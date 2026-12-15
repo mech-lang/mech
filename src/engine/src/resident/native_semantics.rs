@@ -490,6 +490,7 @@ mod tests {
             ("math", "add", U64Add),
             ("math", "sub", U64Sub),
             ("math", "mul", U64Mul),
+            ("math", "pow", U64Power),
             ("math", "div", U64Div),
             ("math", "mod", U64Rem),
             ("compare", "eq", U64Eq),
@@ -883,7 +884,8 @@ mod tests {
 
     #[test]
     fn uncertified_numeric_shapes_and_operations_remain_uncertified() {
-        let binding = Binding::scalar(NativeScalarOp::U64Add);
+        // Signed power is still outside the checked unsigned vocabulary.
+        let binding = Binding::scalar(NativeScalarOp::I64Add);
         let kernel = binding.bind(&catalog(), "math", "pow");
         assert!(
             validated_scalar(&bind_call(

@@ -101,7 +101,11 @@ fn compile_limits(path: Option<&Path>) -> MResult<NativeCompileLimits> {
 }
 fn with_prepared_artifact<T>(
     prepared: &PreparedBuildInput,
-    generate: impl FnOnce(&ProgramArtifact, &FunctionCatalog, &[u8]) -> MResult<T>,
+    generate: impl FnOnce(
+        &ProgramArtifact,
+        &FunctionCatalog,
+        Option<&mech_runtime::CanonicalCompilationSources>,
+    ) -> MResult<T>,
 ) -> MResult<T> {
     match &prepared.origin {
         PreparedBuildOrigin::CanonicalSource {
@@ -111,7 +115,7 @@ fn with_prepared_artifact<T>(
         } => generate(
             artifact,
             sources.function_catalog(),
-            &provenance(artifact, Some(sources))?,
+            Some(sources),
         ),
         PreparedBuildOrigin::SourceUnpairedBytecode => {
             let artifact =
@@ -119,7 +123,7 @@ fn with_prepared_artifact<T>(
             generate(
                 &artifact,
                 &mech_stdlib::source_catalog(),
-                &provenance(&artifact, None)?,
+                None,
             )
         }
     }
@@ -132,9 +136,9 @@ fn generate(
     name: &str,
     limits: NativeCompileLimits,
 ) -> MResult<GeneratedLinkedApplication> {
-    with_prepared_artifact(prepared, |artifact, catalog, provenance| {
+    with_prepared_artifact(prepared, |artifact, catalog, sources| {
         generate_linked_hosted_program_application_with_limits(
-            workspace, directory, name, artifact, catalog, provenance, limits,
+            workspace, directory, name, artifact, catalog, &provenance(artifact, sources)?, limits,
         )
         .map_err(native_error)
     })
@@ -164,11 +168,14 @@ pub(super) fn run(options: BuildOptions) -> MResult<CliOutcome> {
     validate_linked_application_binary_name(&name).map_err(|error| native_error(format!(
         "canonical linked binary names must be 1..64 ASCII letters/digits/hyphens, starting with a letter: {error}"
     )))?;
-    let workspace = options
-        .workspace_root
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")))
-        .canonicalize()?;
+    let release = options.profile == BuildProfile::Release;
+    let prebuilt = cfg!(mech_prebuilt_thin) && options.thin_host && release;
+    // A distributed compiler need not have its original checkout on disk.
+    let workspace = match &options.workspace_root {
+        Some(dir) => dir.canonicalize()?,
+        None if prebuilt => PathBuf::new(),
+        None => PathBuf::from(env!("CARGO_MANIFEST_DIR")).canonicalize()?,
+    };
     let output = options
         .output_path
         .clone()
@@ -187,36 +194,50 @@ pub(super) fn run(options: BuildOptions) -> MResult<CliOutcome> {
         .prefix("mech-canonical-aot-")
         .tempdir()?;
     let project = temporary.path().join("app");
-    if options.thin_host {
+    let linked = if options.thin_host {
         let config = configuration
             .as_ref()
             .ok_or_else(|| native_error("missing explicit thin host config"))?;
-        with_prepared_artifact(&prepared, |artifact, catalog, provenance| {
+        with_prepared_artifact(&prepared, |artifact, catalog, sources| {
             thin::generate(
-                &project,
-                &name,
+                thin::Target {
+                    directory: &project,
+                    name: &name,
+                    #[cfg(mech_prebuilt_thin)]
+                    prebuilt,
+                    #[cfg(mech_prebuilt_thin)]
+                    keep: kept_project.is_some(),
+                    #[cfg(mech_prebuilt_thin)]
+                    workspace: options.workspace_root.as_ref().map(|_| workspace.as_path()),
+                },
                 artifact,
                 catalog,
-                provenance,
+                sources,
                 &config.document,
                 limits,
             )
-        })?;
+        })?
     } else {
         generate(&prepared, &workspace, &project, &name, limits)?;
-    }
-    let paths = CargoProjectPaths::new(&project);
-    let seed = fs::read(workspace.join("Cargo.lock"))?;
-    generate_cargo_project_lockfile(&paths, &seed, options.offline)?;
-    let artifact = build_linked_native_host(
-        &paths,
-        &name,
-        None,
-        &temporary.path().join("cargo-target"),
-        options.profile == BuildProfile::Release,
-        options.offline,
-    )?;
-    copy_exact_file(&artifact.executable, &output)?;
+        None
+    };
+    let executable = if let Some(path) = linked {
+        path
+    } else {
+        let paths = CargoProjectPaths::new(&project);
+        let seed = fs::read(workspace.join("Cargo.lock"))?;
+        generate_cargo_project_lockfile(&paths, &seed, options.offline)?;
+        build_linked_native_host(
+            &paths,
+            &name,
+            None,
+            &temporary.path().join("cargo-target"),
+            release,
+            options.offline,
+        )?
+        .executable
+    };
+    copy_exact_file(&executable, &output)?;
     if let Some(destination) = kept_project {
         copy_project(&project, &destination)?;
     }

@@ -821,12 +821,18 @@ fn validate_schemas(
             // Scalar arithmetic retains the direct native scalar path. These
             // witnesses select only the maintained matrix/broadcast binders;
             // the live binder still checks exact broadcast geometry.
-            is_f64_matrix(output)
-                && inputs.iter().all(|input| {
-                    is_f64_matrix(input.body())
-                        || input.body() == &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
-                })
-                && inputs.iter().any(|input| is_f64_matrix(input.body()))
+            let arithmetic_schemas = |kind| {
+                let matrix = |body: &SchemaBody| {
+                    matches!(body, SchemaBody::Matrix { element, dimensions }
+                        if dimensions.len() == 2 && element.as_ref() == &kind)
+                };
+                matrix(output)
+                    && inputs.iter().all(|input| input.body() == &kind || matrix(input.body()))
+                    && inputs.iter().any(|input| matrix(input.body()))
+            };
+            arithmetic_schemas(SchemaBody::FloatingPoint(mech_core::FloatWidth::W64))
+                || (!matches!(primitive, NativeCollectionPrimitive::MatrixDivide)
+                    && arithmetic_schemas(SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64)))
         }
         NativeCollectionPrimitive::CompositePack(_)
         | NativeCollectionPrimitive::MatrixHorizontal(_)

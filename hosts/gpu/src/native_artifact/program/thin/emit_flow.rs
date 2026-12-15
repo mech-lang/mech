@@ -33,6 +33,14 @@ mod assertion_bounds;
 mod matrix;
 #[path = "flow_indicator.rs"]
 mod indicator;
+#[path = "flow_row_banks.rs"]
+mod row_banks;
+#[path = "flow_inline_suffix.rs"]
+mod inline_suffix;
+#[path = "flow_word_fields.rs"]
+mod word_fields;
+#[path = "flow_integer_rows.rs"]
+mod integer_rows;
 #[path = "flow_carriers.rs"]
 mod carriers;
 #[path = "flow_library.rs"]
@@ -51,6 +59,16 @@ mod private_rows;
 mod pair_index;
 #[path = "flow_csr.rs"]
 mod csr;
+#[path = "flow_group.rs"]
+mod group;
+#[path = "flow_path_cache.rs"]
+mod path_cache;
+#[path = "flow_invariant_rows.rs"]
+mod invariant_rows;
+#[path = "flow_scan.rs"]
+mod scan;
+#[path = "flow_relaxation.rs"]
+mod relaxation;
 #[path = "flow_layer_search.rs"]
 mod layer_search;
 #[path = "flow_pair_text.rs"]
@@ -87,7 +105,7 @@ const U128: S = S::UnsignedInteger(IntegerWidth::W128);
 
 fn words(body: &S) -> bool {
     matches!(body, S::Matrix { element, dimensions }
-        if matches!(element.as_ref(), S::UnsignedInteger(IntegerWidth::W64) | S::FloatingPoint(FloatWidth::W64) | S::Index | S::Bool)
+        if matches!(element.as_ref(), &U64 | &I64 | &F64 | S::Index | S::Bool)
             && dimensions.len() == 2
             && dimensions.iter().any(|axis| *axis == D::Constant(1)))
 }
@@ -240,12 +258,18 @@ struct Flow<'a, 'm, 'f> {
     seen_sets: seen_sets::Edits,
     invariant_lanes: Vec<Vec<usize>>,
     invariant_word_views: carriers::WordViews,
+    collection_word_views: carriers::CollectionWordViews,
     stable_word_views: Vec<Option<(Variable, Variable)>>,
+    set_prefixes: Vec<Option<StackSlot>>,
     singleton_cells: Vec<Option<Id>>,
     lengths: Vec<bool>,
     first_elements: Vec<Option<Variable>>,
     matrix_blocks: Vec<Option<Variable>>,
-    full_range_writes: Vec<Option<Variable>>,
+    // A sum-only row carries the running word instead of a buffer handle.
+    sum_overflow: Vec<Option<Variable>>,
+    full_row_writes: Vec<Option<Variable>>,
+    row_banks: row_banks::Banks,
+    row_batches: Vec<Option<row_banks::Batch>>,
     text_joins: Vec<Option<text_join::Join>>,
     indexed_join_selections: Vec<bool>,
     matrix_histograms: Vec<Option<text_rows::MatrixHistogram>>,
@@ -408,6 +432,7 @@ pub(super) fn emit(
     let stable_word_views = stable_word_views(facts, &private_maps, &mut body.b);
     let invariant_lanes = carriers::invariant_lanes(facts);
     let invariant_word_views = carriers::WordViews::derive(facts, &invariant_lanes, &mut body.b);
+    let collection_word_views = carriers::CollectionWordViews::derive(facts, &mut body.b);
     let ascii_projections = map_projections(facts);
     let first_elements = first_elements(facts, &mut body.b, &uniform_words, &ascii_projections);
     let ascii_byte_rows = ascii_byte_rows(facts, &ascii_projections, &stable_word_views);
@@ -467,19 +492,24 @@ pub(super) fn emit(
         pair_count_filters,
         invariant_lanes,
         invariant_word_views,
+        collection_word_views,
         stable_word_views,
         singleton_cells: library::singleton_cells(facts),
         lengths: vec![false; plan.values().len()],
         first_elements,
         matrix_blocks: vec![None; plan.collections().len()],
-        full_range_writes: vec![None; plan.collections().len()],
+        sum_overflow: vec![None; plan.values().len()],
+        full_row_writes: vec![None; plan.collections().len()],
+        row_banks: row_banks::Banks::default(),
+        row_batches: vec![None; plan.collections().len()],
         text_joins: vec![None; plan.collections().len()],
         indexed_join_selections: vec![false; plan.blocks().len()],
         matrix_histograms,
         indexed_matrices: indicators.collections.clone(),
         ascii_projections,
+        set_prefixes: vec![None; plan.values().len()],
         ascii_byte_rows,
-        decimal_effect_words: decimal_effect_words(facts),
+        decimal_effect_words: decimal_effect_words(facts, direct_line.is_none()),
         uniform_words,
         string_ranges,
         reverse_text,
@@ -503,12 +533,19 @@ pub(super) fn emit(
         period_scratch: None,
         facts,
     };
-    flow.prepare(&unused_constants, &indexed_text_joins)?;
+    let mut word_fields = word_fields::Projections::reserve(&mut flow, max_stack_bytes);
+    let suffixes = inline_suffix::Suffixes::derive(facts);
+    flow.prepare(&unused_constants, &indexed_text_joins, &word_fields, &suffixes)?;
+    flow.reserve_row_batches(max_stack_bytes);
     flow.reserve_pair_indices()?;
     flow.reserve_memberships()?;
     flow.reserve_private_maps()?;
+    flow.reserve_private_row_buffers()?;
     flow.reserve_line_prefix_indexes()?;
     flow.reserve_word_caches(max_stack_bytes);
+    flow.reserve_local_joins(max_stack_bytes, result)?;
+    word_fields.fuse_split_lines(&flow);
+    let elided_generator = |i| word_fields.skipped(i) || suffixes.skipped(i);
     let words_storage = lifetime::buffer_storage(
         plan,
         flow.buffers
@@ -516,7 +553,10 @@ pub(super) fn emit(
             .enumerate()
             .filter_map(|(index, buffer)| {
                 (buffer.is_some() && !lines(plan.values()[index].definition().body())).then_some(index)
-            }),
+            })
+            // Owned private rows only survive until their loop is entered
+            // again. Protect any result that carries their storage out.
+            .chain(flow.private_rows.local_returns().iter().map(|id| id.get() as usize)),
         lifetime::BufferKind::Words,
         &flow.word_views,
     )?;
@@ -543,6 +583,7 @@ pub(super) fn emit(
             flow.result_buffers[result.get() as usize].push((offset, handle));
         }
     }
+    flow.row_banks = row_banks::Banks::reserve(&mut flow, &suffixes, max_stack_bytes, result);
     csr::parse_private_graphs(flow.facts, &mut graphs, &degrees, &csr_searches, &flow.pair_text);
     let whole_graph_input = graphs.iter().flatten().any(|graph| graph.reads_text())
         || flow.packed_indexes.contains(&Some(pair_index::PackedIndex::CheckRectangle));
@@ -550,6 +591,15 @@ pub(super) fn emit(
     if !whole_graph_input {
         flow.cached_stdin_lines = flow.word_views.initial_stdin_lines(flow.facts, activation, input);
     }
+    flow.index_small_sets(max_stack_bytes);
+    let positions = scan::prepare(&flow);
+    let invariant_rows = invariant_rows::reserve(&mut flow);
+    let relaxations = relaxation::Schedules::reserve(&mut flow)?;
+    let group = if direct_line.is_some() && cfg!(target_os = "macos") {
+        group::prepare(&mut flow, &relaxations)?
+    } else {
+        None
+    };
     let residue_queries = residue::queries(flow.facts, max_stack_bytes);
     let joined_rows = residue::paired_text_periods(flow.facts, &residue_queries).map(|(lines, join)| {
         let cursor = flow.body.b.declare_var(types::I64);
@@ -563,11 +613,20 @@ pub(super) fn emit(
         .b
         .ins()
         .jump(flow.blocks[plan.entry() as usize], &[]);
+    // A bulk projection still emits its initializer, but the old loop
+    // body must not retain otherwise unused imports in the executable.
+    let bulk: Vec<_> = (0..plan.iterations().len())
+        .map(|i| flow.bulk_row(i as u32)).collect();
     for (site, block) in plan.blocks().iter().enumerate() {
-        if indicators.skipped[site] {
+        if indicators.skipped[site] || block.iteration().is_some_and(|i| {
+            elided_generator(i) || bulk[i as usize]
+        }) {
             continue;
         }
         flow.body.b.switch_to_block(flow.blocks[site]);
+        if let Some(group) = &group {
+            group.emit(&mut flow, site as u32)?;
+        }
         flow.borrow_asserted_rows(site)?;
         if let Some(iteration) = block.iteration()
             && let Loop::Tail(tail) = &plan.iterations()[iteration as usize]
@@ -600,6 +659,15 @@ pub(super) fn emit(
             };
             flow.write(input, &text)?;
         }
+        if let Some(row) = &invariant_rows[site]
+            && row.enter(&mut flow)?
+        {
+            continue;
+        }
+        if let Some(scan) = &positions[site] {
+            scan.emit(&mut flow)?;
+        }
+        relaxations.emit(&mut flow, site)?;
         if let Some(broadcast) = indicators.broadcasts[site] {
             flow.emit_broadcast_indicator(broadcast)?;
             continue;
@@ -623,7 +691,21 @@ pub(super) fn emit(
             flow.search_csr(search, tail)?;
             continue;
         }
-        if let Some((output, length)) = repeated_lengths[site] {
+        if let Action::Initialize { iteration } = block.action()
+            && elided_generator(*iteration)
+            && let Loop::Collection(cursor) = &plan.iterations()[*iteration as usize]
+        {
+            flow.body.b.ins().jump(flow.blocks[cursor.exit() as usize], &[]);
+            continue;
+        }
+        if let Action::Initialize { iteration } = block.action()
+            && (flow.emit_nonempty_row(*iteration)? || flow.emit_tuple_column(*iteration)?)
+        {
+            continue;
+        }
+        if word_fields.emit(&mut flow, site)? || suffixes.emit(&mut flow, site)? {
+            // Projected field accesses preserve their existing terminators.
+        } else if let Some((output, length)) = repeated_lengths[site] {
             flow.copy(length, output)?;
         } else if !flow.indexed_join_selections[site] {
             flow.action(
@@ -633,11 +715,25 @@ pub(super) fn emit(
                 .map_err(|err| backend(format!("thin control action {site}: {err:?}")))?;
         }
         let proof = flow.scalar_proofs[site];
-        if let Some(target) = proof.branch_target {
+        if let Some((steps, target)) = numeric_bounds::literal_successor(facts, site) {
+            for step in steps {
+                match step {
+                    numeric_bounds::ThreadStep::Constant(id, bits) => {
+                        let value = flow.iconst(bits);
+                        flow.write(id, &[value])?;
+                    }
+                    numeric_bounds::ThreadStep::Compare(index) => {
+                        let scalar = &plan.blocks()[index];
+                        flow.action(scalar.action(), scalar.iteration(), None, Default::default())?;
+                    }
+                }
+            }
+            flow.terminate(Term::Scalar(End::Jump(target)))?;
+        } else if let Some(target) = proof.branch_target {
             flow.terminate(Term::Scalar(End::Jump(target)))?;
         } else if let Some((value, no, yes)) = proof.boolean_branch {
             let predicate = flow.word(value)?;
-            flow.branch(predicate, yes, no);
+            flow.branch_or_select(predicate, yes, no)?;
         } else {
             flow.terminate(block.terminator())?;
         }
@@ -665,8 +761,14 @@ pub(super) fn emit(
             continue;
         }
         let status = if let Some(word) = decimal {
+            let signed = flow.schema(word).body() == &I64;
             let word = flow.word(word)?;
-            flow.body.raw(Helper::StdoutWord, &[word])?
+            if signed {
+                flow.body.output_lines += 1;
+                flow.call("mech_thin_flow_stdout_i64", &[word])?
+            } else {
+                flow.body.raw(Helper::StdoutWord, &[word])?
+            }
         } else {
             let text = flow.get(output);
             flow.body.output_lines += 1;
@@ -912,7 +1014,7 @@ fn ascii_byte_rows(
 
 // A decimal conversion used only by stdout can be formatted at publication.
 // Other uses retain the ordinary String and the original evaluation point.
-fn decimal_effect_words(facts: &NativeProgramFacts<'_>) -> Vec<Option<Id>> {
+fn decimal_effect_words(facts: &NativeProgramFacts<'_>, signed: bool) -> Vec<Option<Id>> {
     let plan = facts.plan();
     let mut words = vec![None; plan.values().len()];
     for block in plan.blocks() {
@@ -920,7 +1022,7 @@ fn decimal_effect_words(facts: &NativeProgramFacts<'_>) -> Vec<Option<Id>> {
         let [input] = operands.as_ref() else { continue };
         if block.iteration().is_some()
             || template.primitive() != P::ScalarTextConversion
-            || template.inputs()[0].body() != &U64
+            || !(template.inputs()[0].body() == &U64 || (signed && template.inputs()[0].body() == &I64))
             || template.output().body() != &S::String
             || !matches!(facts.definition_sites(output.get()), Ok([_]))
         {
@@ -1115,6 +1217,13 @@ impl Flow<'_, '_, '_> {
                 }
                 Ok(vec![handle])
             }
+            (kind, ValueData::Matrix(matrix))
+                if aggregate_buffer(kind) && matrix.elements().is_empty() =>
+            {
+                // An empty aggregate row has no payload lanes to materialize.
+                let zero = self.iconst(0);
+                Ok(vec![self.body.handle(Helper::Zeroed, &[zero])?])
+            }
             (kind, ValueData::Matrix(matrix)) if words(kind) => {
                 use mech_core::snapshot::SequenceView;
                 let elements = matrix.elements();
@@ -1125,6 +1234,8 @@ impl Flow<'_, '_, '_> {
                         SequenceView::U64(words) | SequenceView::Index(words) => {
                             words.iter().flat_map(|word| word.to_ne_bytes()).collect::<Vec<_>>()
                         }
+                        SequenceView::I64(words) => words.iter()
+                            .flat_map(|word| word.to_ne_bytes()).collect(),
                         SequenceView::F64(words) => words.iter()
                             .flat_map(|word| word.bits().to_ne_bytes()).collect(),
                         SequenceView::Bool(words) => words.iter()
@@ -1272,6 +1383,8 @@ impl Flow<'_, '_, '_> {
         &mut self,
         unused_constants: &BTreeSet<usize>,
         indexed_text_joins: &[Option<text_join::Projection>],
+        fields: &word_fields::Projections,
+        suffixes: &inline_suffix::Suffixes,
     ) -> Result<()> {
         let plan = self.plan;
         let facts = self.facts;
@@ -1308,7 +1421,8 @@ impl Flow<'_, '_, '_> {
         }
         for (collection_id, collection) in self.plan.collections().iter().enumerate() {
             let index = collection_id;
-            if self.indexed_matrices[index] {
+            let begin = collection.begin() as usize;
+            if self.indexed_matrices[index] || fields.omits(begin) || suffixes.omits(begin) {
                 continue;
             }
             if matches!(collection.kind(), mech_engine::ComprehensionKind::MatrixHorizontalBlocks { .. }) {
@@ -1358,6 +1472,19 @@ impl Flow<'_, '_, '_> {
             let index = output.get() as usize;
             if !set && !lines(kind) && super::super::lower::only_length_is_used(self.plan, output) {
                 self.lengths[index] = true;
+            } else if collection.kind() == mech_engine::ComprehensionKind::Matrix
+                && matches!(kind, S::Matrix { element, .. } if matches!(element.as_ref(), &I64 | &U64))
+                && let [generator] = collection.generators()
+                && self.direct_row_source(*generator)
+                && let Ok([Read::Action(site)]) = facts.read_roles(output)
+                && let Action::LibraryCall { template, operands, .. } = plan.blocks()[*site as usize].action()
+                && template.primitive() == P::Sum
+                && operands.as_ref() == [output]
+                && wide::is_flat_word_matrix(kind, template.output().body())
+            {
+                // Defer the overflow error to the actual sum. A failure in
+                // a later element of the comprehension must still win.
+                self.sum_overflow[index] = Some(self.body.b.declare_var(types::I8));
             } else if self.first_elements[index].is_none()
                 && !matches!(self.canonical_set_builder(collection.generators()),
                     Some(library::CanonicalSetBuilder::Copy { reuse_buffer: true, .. }
@@ -1370,24 +1497,31 @@ impl Flow<'_, '_, '_> {
                     self.root_text_rows[index] = Some(self.body.b.declare_var(types::I64));
                 } else {
                     self.reserve_buffer(output)?;
+                    let kind = self.schema(output).body();
                     if collection.kind() == mech_engine::ComprehensionKind::Matrix
-                        && wide::is_word_row(self.schema(output).body(), &U64)
                         && let [generator] = collection.generators()
                         && self.uniform_words[*generator as usize].is_none()
+                        // A single push can contain a variable number of words.
+                        // Keep the entry builder that writes the set length and
+                        // its members before converting the row to a map.
+                        && maps::pair_set_entries(kind).is_none()
                         && let Loop::Collection(cursor) = &plan.iterations()[*generator as usize]
-                        && matches!(cursor.source(), Source::U64Range(_))
+                        && ((matches!(cursor.source(), Source::U64Range(_))
+                                && wide::is_word_row(kind, &U64))
+                            || (self.direct_row_source(*generator) && (words(kind) || aggregate_buffer(kind))))
                         && plan.blocks()[collection.push() as usize].iteration() == Some(*generator)
                         && facts.strictly_dominates(collection.push(), cursor.latch()) == Ok(true)
                     {
-                        // One push on every range visit gives an exact output
+                        // One push on every generator visit gives an exact output
                         // size. The builder owns the buffer until it finishes.
                         let pointer = self.body.b.declare_var(types::I64);
-                        self.full_range_writes[collection_id] = Some(pointer);
+                        self.full_row_writes[collection_id] = Some(pointer);
                     }
                 }
             }
         }
-        for block in self.plan.blocks() {
+        for (site, block) in self.plan.blocks().iter().enumerate() {
+            if fields.omits(site) || suffixes.omits(site) { continue; }
             if let Action::LibraryCall {
                 template, operands, output,
             } = block.action() {
@@ -1473,7 +1607,8 @@ impl Flow<'_, '_, '_> {
             }
         }
         for output in strings::reusable_text_outputs(plan, &self.string_ranges, &self.reverse_text) {
-            if !self.split_words.elides(output)
+            if self.decimal_effect_words[output.get() as usize].is_none()
+                && !self.split_words.elides(output)
                 && !self.reverse_text.owns_output(output)
                 && self.word_views.view(output).is_none()
                 && !self.word_views.replaces(output)
@@ -1838,7 +1973,10 @@ impl Flow<'_, '_, '_> {
             }
             Action::CollectionBegin { collection } => {
                 if let Some(join) = self.text_joins[*collection as usize] {
-                    let buffer = if let Some(scratch) = join.scratch {
+                    let buffer = if join.indexed.is_some_and(|i| i.has_local_buffer()) {
+                        // The range initializer selects a private slot or an owned string.
+                        self.iconst(0)
+                    } else if let Some(scratch) = join.scratch {
                         let status = self.call("mech_thin_flow_clear_text", &[scratch])?;
                         self.check_status(status);
                         scratch
@@ -1857,6 +1995,12 @@ impl Flow<'_, '_, '_> {
                 if let Some(known) = self.matrix_blocks[*collection as usize] {
                     return self.start_matrix_blocks(*collection, known);
                 }
+                if self.full_row_writes[*collection as usize].is_some() {
+                    // Initialization resizes the private row to its exact
+                    // length. Every surviving cell is overwritten before use.
+                    return Ok(());
+                }
+                let batch = self.row_batches[*collection as usize];
                 let collection = &self.plan.collections()[*collection as usize];
                 if let NativeCollectionResult::Histogram(sink) = collection.result() {
                     let target = self.buffer(sink.output())?;
@@ -1878,13 +2022,22 @@ impl Flow<'_, '_, '_> {
                     self.body.b.def_var(first, zero);
                     return self.write(output, &[zero]);
                 }
+                if let Some(overflow) = self.sum_overflow[index] {
+                    let clear = self.body.b.ins().iconst(types::I8, 0);
+                    self.body.b.def_var(overflow, clear);
+                    return self.write(output, &[zero]);
+                }
                 if self.lengths[index] {
                     return self.write(output, &[zero]);
                 }
                 if let Some(row) = self.root_text_rows[index] {
+                    if self.word_views.borrows_tails(output) { return Ok(()); }
                     let handle = self.reserve_text_row()?;
                     self.body.b.def_var(row, handle);
                     return Ok(());
+                }
+                if let Some(batch) = batch {
+                    self.body.b.def_var(batch.used, zero);
                 }
                 let handle = self.buffer(output)?;
                 if lines(self.schema(output).body()) {
@@ -1932,14 +2085,35 @@ impl Flow<'_, '_, '_> {
                     return Ok(());
                 }
                 let index = output.get() as usize;
-                if let Some(pointer) = self.full_range_writes[collection_id] {
+                if let Some(overflow) = self.sum_overflow[index] {
+                    let sum = self.word(output)?;
+                    let word = self.word(*value)?;
+                    let (next, bad) = if self.schema(*value).body() == &I64 {
+                        self.body.b.ins().sadd_overflow(sum, word)
+                    } else {
+                        self.body.b.ins().uadd_overflow(sum, word)
+                    };
+                    let prior = self.body.b.use_var(overflow);
+                    let failed = self.body.b.ins().bor(prior, bad);
+                    self.body.b.def_var(overflow, failed);
+                    return self.write(output, &[next]);
+                }
+                if let Some(pointer) = self.full_row_writes[collection_id] {
                     let generator = collection.generators()[0] as usize;
                     let position = self.body.b.use_var(self.iterations[generator].cursor);
                     let base = self.body.b.use_var(pointer);
-                    let offset = self.body.b.ins().ishl_imm(position, 3);
+                    let lanes = self.get(*value);
+                    if lanes.len() != self.buffer_lanes(output)? as usize {
+                        return Err(backend("thin collection element lane count differs"));
+                    }
+                    let stride = i32::try_from(lanes.len() * size_of::<u64>())
+                        .map_err(|_| backend("thin row stride exceeds the address range"))?;
+                    let offset = self.body.b.ins().imul_imm(position, i64::from(stride));
                     let address = self.body.b.ins().iadd(base, offset);
-                    let word = self.word(*value)?;
-                    self.body.b.ins().store(MemFlags::new(), word, address, 0);
+                    for (lane, word) in lanes.into_iter().enumerate() {
+                        let offset = (lane * size_of::<u64>()) as i32;
+                        self.body.b.ins().store(MemFlags::new(), word, address, offset);
+                    }
                     return Ok(());
                 }
                 let first = self.first_elements[index];
@@ -1984,6 +2158,9 @@ impl Flow<'_, '_, '_> {
                 if lanes.len() != self.buffer_lanes(output)? as usize {
                     return Err(backend("thin collection element lane count differs"));
                 }
+                if let Some(batch) = self.row_batches[collection_id] {
+                    return self.batch_cell(batch, output, &lanes, None);
+                }
                 let status = if let [lane] = lanes.as_slice()
                     && self.seen_sets.collecting(output).is_none()
                 {
@@ -2004,7 +2181,11 @@ impl Flow<'_, '_, '_> {
                 if self.matrix_blocks[*collection as usize].is_some() {
                     return self.finish_matrix_blocks(*collection);
                 }
+                let batch = self.row_batches[*collection as usize];
                 let collection = &self.plan.collections()[*collection as usize];
+                if let Some(batch) = batch {
+                    self.flush_batch(batch, collection.output())?;
+                }
                 if matches!(
                     collection.result(),
                     NativeCollectionResult::Histogram(_) | NativeCollectionResult::TextJoin(_)
@@ -2013,12 +2194,14 @@ impl Flow<'_, '_, '_> {
                 }
                 let output = collection.output();
                 if self.lengths[output.get() as usize] || self.first_elements[output.get() as usize].is_some()
+                    || self.sum_overflow[output.get() as usize].is_some()
                     || self.pair_indices.discarded(output) || self.pair_text.discards(output)
                     || matches!(self.canonical_set_builder(collection.generators()),
                         Some(library::CanonicalSetBuilder::TaggedUnion))
                 {
                     return Ok(());
                 }
+                if self.word_views.borrows_tails(output) { return Ok(()); }
                 let handle = self.buffer(output)?;
                 if lines(self.schema(output).body()) {
                     return self.write_text_row(output, handle);
@@ -2047,6 +2230,9 @@ impl Flow<'_, '_, '_> {
                     self.body.b.def_var(pointer_var, pointer);
                     self.body.b.def_var(length_var, length);
                 }
+                if let Some(slot) = self.set_prefixes[index] {
+                    self.build_set_prefix(slot, handle)?;
+                }
                 self.finish_pair_indices(output, handle)?;
                 self.write(output, &[handle])
             }
@@ -2067,10 +2253,11 @@ impl Flow<'_, '_, '_> {
                 let join = self.text_joins[index]
                     .ok_or_else(|| backend("thin text join has no buffer"))?;
                 let buffer = self.body.b.use_var(join.buffer);
-                if let Some(indexed) = join.indexed {
-                    self.finish_indexed_join(buffer, indexed)?;
-                }
-                let text = self.full_text(buffer)?;
+                let text = if let Some(indexed) = join.indexed {
+                    self.finish_indexed_join(buffer, indexed)?
+                } else {
+                    self.full_text(buffer)?
+                };
                 self.write(sink.output(), &text)
             }
             Action::PrepareU64Range { iteration } => self.prepare_range(*iteration),
@@ -2231,12 +2418,14 @@ impl Flow<'_, '_, '_> {
             let output = self.plan.collections()[generator.collection() as usize].output();
             return self.expand_pair_frontier(expansion, output);
         }
+        self.start_collection_word_views(iteration)?;
         let position = match plan {
             Loop::Tail(tail) => {
                 if let Some(search) = self.layer_searches[iteration as usize] {
                     self.try_search(search, tail)?;
                 }
                 self.transfer_carrier(iteration, tail.seed(), tail.carrier(), false)?;
+                self.start_banks(iteration, tail.carrier())?;
                 return self.advance_bounded_reverse_append(iteration, tail);
             }
             Loop::Collection(generator) => match generator.source() {
@@ -2256,17 +2445,10 @@ impl Flow<'_, '_, '_> {
                         count
                     } else {
                         let collection_id = generator.collection();
-                        if let Some(pointer) = self.full_range_writes[collection_id as usize] {
-                            let output = self.plan.collections()[collection_id as usize].output();
-                            let handle = self.buffer(output)?;
-                            let count = self.body.b.use_var(frame.limit);
-                            let status = self.call("mech_thin_flow_resize_words", &[handle, count])?;
-                            self.check_status(status);
-                            let base = self.body.handle(Helper::DataMut, &[handle])?;
-                            self.body.b.def_var(pointer, base);
-                        }
+                        let count = self.body.b.use_var(frame.limit);
+                        self.prepare_row_write(collection_id, count)?;
                         self.prepare_indexed_join(collection_id)?;
-                        zero
+                        self.join_prefix(collection_id)?
                     }
                 }
                 Source::Value(value) if self.singleton_cells[value.get() as usize].is_some() => {
@@ -2289,7 +2471,11 @@ impl Flow<'_, '_, '_> {
                 }
                 Source::Value(value) if flat_buffer(self.schema(*value).body()) => {
                     let handle = self.word(*value)?;
-                    let count = self.buffer_length(*value, handle)?;
+                    let bank = self.bank_source(iteration);
+                    let count = match bank {
+                        Some((_, count)) => count,
+                        None => self.buffer_length(*value, handle)?,
+                    };
                     let output = self.plan.collections()[generator.collection() as usize].output();
                     let limit = if self.first_elements[output.get() as usize].is_some()
                         && library::projects_row_tag(self.facts, iteration)
@@ -2301,11 +2487,17 @@ impl Flow<'_, '_, '_> {
                     };
                     self.body.b.def_var(frame.limit, limit);
                     self.body.b.def_var(frame.owner, handle);
+                    self.prepare_row_write(generator.collection(), limit)?;
                     if self.has_stable_word_source(iteration, *value) {
-                        let pointer = self.body.handle(Helper::Data, &[handle])?;
+                        let pointer = match bank {
+                            Some((base, _)) => base,
+                            None => self.body.handle(Helper::Data, &[handle])?,
+                        };
                         self.body.b.def_var(frame.first, pointer);
+                        self.integer_chunks(iteration, *value, pointer, limit)?.unwrap_or(zero)
+                    } else {
+                        zero
                     }
-                    zero
                 }
                 Source::Value(_) if self.split_words.generator(iteration).is_some() => {
                     let split = self.split_words.generator(iteration).expect("proved thin word split");
@@ -2323,14 +2515,14 @@ impl Flow<'_, '_, '_> {
                 }
                 Source::Value(value)
                     if self.schema(*value).body() == &S::String
-                        || lines(self.schema(*value).body()) =>
+                        || matrix::is_text_vector(self.schema(*value).body()) =>
                 {
                     let [owner, start, length] = self
                         .get(*value)
                         .try_into()
                         .map_err(|_| backend("invalid thin text source"))?;
                     let end = self.body.b.ins().iadd(start, length);
-                    let (position, limit) = if lines(self.schema(*value).body()) {
+                    let (position, limit) = if matrix::is_text_vector(self.schema(*value).body()) {
                         let materialized = self.body.b.ins().icmp_imm(
                             IntCC::Equal, start, text_rows::MATERIALIZED as i64,
                         );
@@ -2343,7 +2535,16 @@ impl Flow<'_, '_, '_> {
                     self.body.b.def_var(frame.owner, owner);
                     self.body.b.def_var(frame.first, start);
                     self.body.b.def_var(frame.limit, limit);
-                    if let Some(map) = self.ascii_projections[iteration as usize] {
+                    if let Some(map) = self.mapped_text(iteration) {
+                        let row = self.plan.collections()[generator.collection() as usize].output();
+                        let target = self.buffer(row)?;
+                        let table = self.word(map)?;
+                        let appended = self.call(
+                            "mech_thin_flow_append_mapped_ascii",
+                            &[target, table, owner, start, length],
+                        )?;
+                        self.body.b.ins().select(appended, limit, position)
+                    } else if let Some(map) = self.ascii_projections[iteration as usize] {
                         let output = self.plan.collections()[generator.collection() as usize].output();
                         if !self.lengths[output.get() as usize] {
                             let buffer = self.buffer(output)?;
@@ -2429,13 +2630,16 @@ impl Flow<'_, '_, '_> {
             Source::Value(value)
                 if self.split_words.generator(iteration).is_some()
                     || self.schema(*value).body() == &S::String
-                    || lines(self.schema(*value).body()) =>
+                    || matrix::is_text_vector(self.schema(*value).body()) =>
             {
                 let mode = self.split_words.generator(iteration).map_or_else(
-                    || u64::from(lines(self.schema(*value).body())),
+                    || u64::from(matrix::is_text_vector(self.schema(*value).body())),
                     |split| u64::from(split.separator) + 2,
                 );
-                let mode = self.iconst(mode);
+                // Mode 1 scans lines. Its high bit permits borrowing
+                // immutable stdin directly for non-escaping projections.
+                let borrow = mode == 1 && self.word_views.borrows_line(self.facts, output);
+                let mode = self.iconst(mode | (u64::from(borrow) << 63));
                 let first = self.body.b.use_var(frame.first);
                 let owner = self.body.b.use_var(frame.owner);
                 let limit = self.body.b.use_var(frame.limit);
@@ -2470,22 +2674,52 @@ impl Flow<'_, '_, '_> {
         })
     }
 
-    fn has_stable_word_source(&self, iteration: u32, source: Id) -> bool {
-        let owner = match self.plan.value_scopes()[source.get() as usize] {
-            Scope::Immutable { iteration: None } => return true,
-            Scope::Immutable { iteration: Some(owner) } | Scope::Carrier { iteration: owner } => owner,
-        };
-        // Local word buffers are private to their producer. The lifetime check
-        // has already proved their borrows stay in scope. An ancestor producer
-        // or carrier cannot reset its storage while this generator is active.
-        let mut parent = self.plan.iterations()[iteration as usize].as_ref().parent();
-        while let Some(ancestor) = parent {
-            if ancestor == owner {
-                return true;
-            }
-            parent = self.plan.iterations()[ancestor as usize].as_ref().parent();
+    // Use only the ordinary contiguous generator. Other plans may consume
+    // their whole source at initialization, bypassing individual pushes.
+    fn direct_row_source(&self, iteration: u32) -> bool {
+        let index = iteration as usize;
+        let Loop::Collection(generator) = &self.plan.iterations()[index] else { return false };
+        let Source::Value(source) = generator.source() else { return false };
+        let kind = self.schema(*source).body();
+        (words(kind) || aggregate_buffer(kind))
+            && self.singleton_cells[source.get() as usize].is_none()
+            && self.pair_indices.view(*source).is_none()
+            && self.pair_indices.query_at(iteration).is_none()
+            && !self.pair_indices.appends(iteration)
+            && self.pair_text.inputs[index].is_none()
+            && self.uniform_words[index].is_none()
+            && self.ascii_projections[index].is_none()
+            && self.frontier_expansions[index].is_none()
+            && self.canonical_set_builders[index].is_none()
+            && self.pair_count_filters[index].is_none()
+    }
+
+    fn prepare_row_write(&mut self, collection: u32, count: Value) -> Result<()> {
+        let Some(pointer) = self.full_row_writes[collection as usize] else { return Ok(()) };
+        if let Some(target) = self.bank_target(collection, count)? {
+            self.body.b.def_var(pointer, target);
+            return Ok(());
         }
-        false
+        let output = self.plan.collections()[collection as usize].output();
+        let handle = self.buffer(output)?;
+        let lanes = self.buffer_lanes(output)?;
+        let length = if lanes == 1 {
+            count
+        } else {
+            let limit = isize::MAX as i64 / size_of::<u64>() as i64 / lanes;
+            let too_long = self.body.b.ins().icmp_imm(IntCC::UnsignedGreaterThan, count, limit);
+            self.body.reject(too_long, self.body.failure);
+            self.body.b.ins().imul_imm(count, lanes)
+        };
+        let status = self.call("mech_thin_flow_resize_words", &[handle, length])?;
+        self.check_status(status);
+        let base = self.body.handle(Helper::DataMut, &[handle])?;
+        self.body.b.def_var(pointer, base);
+        Ok(())
+    }
+
+    fn has_stable_word_source(&self, iteration: u32, source: Id) -> bool {
+        carriers::stable_word_source(self.plan, iteration, source)
     }
 
     fn buffer_lanes(&self, row: Id) -> Result<i64> {
@@ -2511,13 +2745,15 @@ impl Flow<'_, '_, '_> {
         if let Some((_, length)) = self.private_row(row) {
             return Ok(length);
         }
-        if let Some((_, length)) = self.invariant_word_views.view(row)
-            .or(self.stable_word_views[row.get() as usize])
-        {
+        if let Some((_, length)) = self.stable_word_views[row.get() as usize] {
             return Ok(self.body.b.use_var(length));
         }
         let lanes = self.buffer_lanes(row)?;
-        let length = self.body.raw(Helper::Length, &[handle])?;
+        let length = if let Some((_, length)) = self.invariant_word_views.view(row) {
+            self.body.b.use_var(length)
+        } else {
+            self.body.raw(Helper::Length, &[handle])?
+        };
         Ok(if lanes == 1 {
             length
         } else {
@@ -2637,7 +2873,7 @@ impl Flow<'_, '_, '_> {
                 Source::Value(value)
                     if self.split_words.generator(iteration).is_some()
                         || self.schema(*value).body() == &S::String
-                        || lines(self.schema(*value).body()) =>
+                        || matrix::is_text_vector(self.schema(*value).body()) =>
                 {
                     self.body.b.use_var(frame.next)
                 }
@@ -2664,7 +2900,7 @@ impl Flow<'_, '_, '_> {
             Term::TailHeader { body, .. } => jump(self.blocks[body as usize]),
             Term::Scalar(End::Branch { condition, yes, no }) => {
                 let condition = self.word(condition)?;
-                self.branch(condition, yes, no);
+                self.branch_or_select(condition, yes, no)?;
             }
             Term::Scalar(End::LiteralBranch {
                 left,
@@ -2678,7 +2914,7 @@ impl Flow<'_, '_, '_> {
                 let left = self.word(left)?;
                 let right = self.word(right)?;
                 let condition = literal_equal(&mut self.body.b, kind, left, right);
-                self.branch(condition, yes, no);
+                self.branch_or_select(condition, yes, no)?;
             }
             Term::Header {
                 iteration,
@@ -2717,6 +2953,53 @@ impl Flow<'_, '_, '_> {
             }
         }
         Ok(())
+    }
+
+    // A conditional choice between two already available integers can be
+    // emitted as a select inside a comprehension. Require a single copy on
+    // each path to the same result and join. In particular never speculate a
+    // subscript, conversion, arithmetic check or a nested condition.
+    fn branch_or_select(&mut self, condition: Value, yes: u32, no: u32) -> Result<()> {
+        if self.predicated_push(condition, yes, no)?
+            || self.select_arithmetic(condition, yes, no)?
+        {
+            return Ok(());
+        }
+        if let Some(iteration) = self.plan.blocks()[yes as usize].iteration()
+            && matches!(self.plan.iterations()[iteration as usize], Loop::Collection(_))
+            && let Some((a, output, join)) = self.copy_arm(yes, iteration)
+            && let Some((b, other, next)) = self.copy_arm(no, iteration)
+            && output == other && join == next
+            && matches!(self.schema(output).body(), &I64 | &U64)
+            && self.schema(a).body() == self.schema(output).body()
+            && self.schema(b).body() == self.schema(output).body()
+        {
+            let on_true = self.word(a)?;
+            let on_false = self.word(b)?;
+            let chosen = self.body.b.ins().select(condition, on_true, on_false);
+            self.write(output, &[chosen])?;
+            self.body.b.ins().jump(self.blocks[join as usize], &[]);
+        } else {
+            self.branch(condition, yes, no);
+        }
+        Ok(())
+    }
+
+    fn copy_arm(&self, mut site: u32, iteration: u32) -> Option<(Id, Id, u32)> {
+        // Bound the search even for cyclic control flow.
+        for _ in 0..8 {
+            let block = self.plan.blocks().get(site as usize)?;
+            if block.iteration() != Some(iteration) {
+                return None;
+            }
+            let Term::Scalar(End::Jump(next)) = block.terminator() else { return None };
+            match block.action() {
+                Action::Scalar(Scalar::None) => site = next,
+                Action::Scalar(Scalar::Copy { source, output }) => return Some((*source, *output, next)),
+                _ => return None,
+            }
+        }
+        None
     }
 
     fn branch(&mut self, condition: Value, yes: u32, no: u32) {

@@ -24,9 +24,18 @@ pub(super) fn failed(ctx: &mut Context, reason: &str) -> u64 {
     1
 }
 
+// Use the same arena for a fused input projection as for its unfused
+// stdin span. This keeps the input and short outputs on a shared page.
+const SPAN_CAPACITY: usize = if cfg!(all(mech_thin_macos_release, mech_thin_direct_line, mech_thin_inline_input)) {
+    8192
+} else { 0 };
+
 #[unsafe(no_mangle)]
 unsafe extern "C" fn mech_thin_flow_stdin_span(ctx: &mut Context, output: *mut u64) -> Handle {
-    let owner = super::stdin_text(ctx, 0);
+    // A general line-producing flow also builds text projections. Read
+    // directly into the growable arena so input and short outputs can
+    // share one page instead of using separate stack and heap pages.
+    let owner = super::stdin_text(ctx, SPAN_CAPACITY);
     let Some(text) = ctx.text(owner) else { return super::FAILED };
     // SAFETY: the linked entry supplies one aligned scratch word.
     unsafe { output.write(text.len() as u64) };
@@ -46,6 +55,9 @@ extern "C" fn mech_thin_flow_equal_short_text(
     ctx: &Context, owner: Handle, start: u64, length: u64, expected: u64,
 ) -> u64 {
     let Some(text) = span(ctx, owner, start, length) else { return u64::MAX };
+    if let [byte] = text.as_bytes() {
+        return u64::from(u64::from(*byte) == expected);
+    }
     if let Some(key) = small_text_key(text.as_bytes()) {
         return u64::from(key == (expected | ((text.len() as u64) << 56)));
     }
@@ -85,6 +97,52 @@ unsafe extern "C" fn mech_thin_flow_parse_u64(
     u64::from(parsed.is_some())
 }
 
+// The short decimal path validates up to two blocks of eight digits.
+// Preserve the shared parser for boundaries, long inputs and other kinds.
+#[inline]
+pub(super) fn parse_number_word(kind: super::text_number::TextNumberKind, text: &str) -> Option<u64> {
+    // Short decimal integers are exact in binary64. Apply the sign
+    // after conversion to retain negative zero. Delegate decimal points,
+    // exponents and longer inputs to the standard finite-number parser.
+    if kind == super::text_number::TextNumberKind::F64 {
+        let (negative, digits) = match text.as_bytes() {
+            [b'-', rest @ ..] => (true, rest),
+            [b'+', rest @ ..] => (false, rest),
+            rest => (false, rest),
+        };
+        if (1..=9).contains(&digits.len()) {
+            let mut n = 0_u32;
+            for &d in digits {
+                let digit = d.wrapping_sub(b'0');
+                if digit > 9 { return kind.parse_word(text); }
+                n = n * 10 + u32::from(digit);
+            }
+            let value = f64::from(n);
+            return Some(if negative { -value } else { value }.to_bits());
+        }
+    }
+    if kind == super::text_number::TextNumberKind::I64 {
+        let (negative, digits) = match text.as_bytes() {
+            [b'-', rest @ ..] => (true, rest),
+            [b'+', rest @ ..] => (false, rest),
+            rest => (false, rest),
+        };
+        if (8..=16).contains(&digits.len()) {
+            let tail = digits.last_chunk::<8>()?;
+            let low = ascii_eight_digits(*tail)?;
+            let head = digits.first_chunk::<8>()?;
+            let shift = ((16 - digits.len()) * 8) as u32;
+            let high = if shift == 64 { 0 } else {
+                let bytes = (u64::from_le_bytes(*head) << shift) | (0x3030_3030_3030_3030 & ((1u64 << shift) - 1));
+                ascii_eight_digits(bytes.to_le_bytes())?
+            };
+            let value = high * 100_000_000 + low;
+            return Some(if negative { value.wrapping_neg() } else { value });
+        }
+    }
+    kind.parse_word(text)
+}
+
 macro_rules! parse_text_word {
     ($name:ident, $kind:ident) => {
         #[unsafe(no_mangle)]
@@ -94,7 +152,7 @@ macro_rules! parse_text_word {
             let Some(text) = span(ctx, owner, start, bytes) else {
                 return u64::MAX;
             };
-            let parsed = super::text_number::TextNumberKind::$kind.parse_word(text);
+            let parsed = parse_number_word(super::text_number::TextNumberKind::$kind, text);
             // SAFETY: The linked entry supplies one aligned output word.
             unsafe { output.write(parsed.unwrap_or(0)) };
             u64::from(parsed.is_some())
@@ -200,14 +258,17 @@ fn concatenate(
     ctx: &Context,
     left: [u64; 3],
     right: [u64; 3],
+    separator: &str,
     text: &mut String,
 ) -> Result<(), &'static str> {
     let left = span(ctx, left[0], left[1], left[2]).ok_or("invalid left thin text span")?;
     let right = span(ctx, right[0], right[1], right[2]).ok_or("invalid right thin text span")?;
-    let count = left.len().checked_add(right.len()).ok_or("concatenated thin text is too large")?;
+    let count = left.len().checked_add(right.len()).and_then(|n| n.checked_add(separator.len()))
+        .ok_or("concatenated thin text is too large")?;
     text.clear();
     text.try_reserve_exact(count).map_err(|_| "concatenated thin text allocation failed")?;
     text.push_str(left);
+    text.push_str(separator);
     text.push_str(right);
     Ok(())
 }
@@ -224,7 +285,30 @@ extern "C" fn mech_thin_flow_string_concat(
 ) -> Handle {
     let mut text = String::new();
     if let Err(error) = concatenate(
-        ctx, [left, left_start, left_len], [right, right_start, right_len], &mut text,
+        ctx, [left, left_start, left_len], [right, right_start, right_len], "", &mut text,
+    ) {
+        return ctx.fail(error);
+    }
+    ctx.insert(Value::Text(text))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_string_concat_separated(
+    ctx: &mut Context,
+    left: Handle,
+    left_start: u64,
+    left_len: u64,
+    right: Handle,
+    right_start: u64,
+    right_len: u64,
+    separator: Handle,
+) -> Handle {
+    let Some(Value::LiteralText(separator)) = ctx.get(separator) else {
+        return ctx.fail("expected a string literal between text spans");
+    };
+    let mut text = String::new();
+    if let Err(error) = concatenate(
+        ctx, [left, left_start, left_len], [right, right_start, right_len], separator, &mut text,
     ) {
         return ctx.fail(error);
     }
@@ -251,7 +335,7 @@ extern "C" fn mech_thin_flow_string_concat_into(
         return failed(ctx, "thin text buffer aliases its input");
     }
     replace_text(ctx, target, |ctx, text| {
-        concatenate(ctx, [left, left_start, left_len], [right, right_start, right_len], text)
+        concatenate(ctx, [left, left_start, left_len], [right, right_start, right_len], "", text)
     })
 }
 
@@ -529,19 +613,49 @@ unsafe extern "C" fn mech_thin_cache_lines(
 unsafe extern "C" fn mech_thin_cache_stdin_lines(
     ctx: &mut Context, limit: u64, flags: u64, output: *mut u64, input: *mut [u64; 2],
 ) -> u64 {
-    let owner = super::stdin_text(ctx, 0);
+    let owner = super::stdin_text(ctx, SPAN_CAPACITY);
     let Some(text) = ctx.text(owner) else { return u64::MAX };
     // SAFETY: the compiler reserves both the input descriptor and projected fields.
     unsafe {
         input.write([owner, text.len() as u64]);
+        if flags & 2 != 0 && ctx.input_ascii == Some(true) {
+            return cache_ascii_tails(text.as_bytes(), limit, output);
+        }
         cache_line_fields(text, 0, ctx.input_ascii == Some(true), limit, flags, output)
     }
+}
+
+// SAFETY: the immutable ASCII input and the space for limit pairs
+// are provided by the same projected reader as cache_line_fields.
+#[inline(always)]
+unsafe fn cache_ascii_tails(mut bytes: &[u8], limit: u64, output: *mut u64) -> u64 {
+    let mut count = 0;
+    while let Some(line) = next_ascii_line(&mut bytes) {
+        if line.is_empty() { continue; }
+        let Some(word) = last_ascii_word(line) else { return u64::MAX };
+        if count < limit {
+            let field = [word.as_ptr() as u64, (1 << 63) | word.len() as u64];
+            unsafe { output.cast::<[u64; 2]>().add(count as usize).write(field) };
+        }
+        count += 1;
+    }
+    count
 }
 
 unsafe fn cache_line_fields(
     text: &str, start: u64, borrowed_ascii: bool, limit: u64, flags: u64, output: *mut u64,
 ) -> u64 {
     let origin = text.as_ptr() as usize;
+    let projected_word = |word: &str| {
+        let pointer = word.as_ptr() as usize;
+        if borrowed_ascii {
+            // ASCII split words contain no CRLF. The high length bit marks
+            // a directly addressable span of single-byte graphemes.
+            [pointer as u64, (1 << 63) | word.len() as u64]
+        } else {
+            [start + (pointer - origin) as u64, word.len() as u64]
+        }
+    };
     let require_total = flags & 1 != 0;
     let word_mask = (flags >> 8) as u8;
     let decimal_mask = (flags >> 16) as u8;
@@ -549,6 +663,24 @@ unsafe fn cache_line_fields(
     let mut lines = text.lines();
     let mut ascii = text.as_bytes();
     let mut count = 0;
+    if flags & 2 != 0 {
+        // Last words of nonempty lines. A whitespace-only line must still
+        // fail its split[-1] even after the last projected position.
+        if borrowed_ascii {
+            return unsafe { cache_ascii_tails(ascii, limit, output) };
+        }
+        for line in lines {
+            if line.is_empty() { continue; }
+            let Some(word) = last_word(line, 256) else { return u64::MAX };
+            if count < limit {
+                let field = projected_word(word);
+                // SAFETY: the caller reserves limit pairs of u64 offsets and lengths.
+                unsafe { output.cast::<[u64; 2]>().add(count as usize).write(field) };
+            }
+            count += 1;
+        }
+        return count;
+    }
     while count < limit {
         let line = if borrowed_ascii {
             let Some(line) = next_ascii_line(&mut ascii) else { return count };
@@ -571,15 +703,7 @@ unsafe fn cache_line_fields(
                 let word = if borrowed_ascii { last_ascii_word(line) } else { last_word(line, 256) };
                 (word, if parse { word.and_then(decimal_word) } else { None })
             };
-            let (position, length) = word.map_or((0, 0), |word| {
-                let pointer = word.as_ptr() as usize;
-                if borrowed_ascii {
-                    // An ASCII word has one byte per grapheme and contains no CRLF.
-                    (pointer as u64, (1 << 63) | word.len() as u64)
-                } else {
-                    (start + (pointer - origin) as u64, word.len() as u64)
-                }
-            });
+            let [position, length] = word.map_or([0, 0], projected_word);
             unsafe {
                 field.add(2).cast::<[u64; 4]>().write([
                     position, length, number.unwrap_or(0), u64::from(number.is_some()),
@@ -705,29 +829,41 @@ unsafe extern "C" fn mech_thin_flow_line_at(
         unsafe { output.write(selected) };
         return 0;
     }
-    if ordinal == 1 {
-        let Some(text) = span(ctx, owner, start, length).filter(|text| !text.is_empty()) else {
+    let Some(text) = span(ctx, owner, start, length) else {
+        return failed(ctx, "thin text row position is out of range");
+    };
+    let selected = if ordinal > 0 {
+        // A fold over lines asks for positions 1, 2, ... . Resume at the
+        // previous newline instead of rescanning the entire input prefix.
+        // Only stdin is immutable across reuse of temporary text slots.
+        let input = ctx.input == Some(owner) && start == 0;
+        let offset = match ctx.next_input_line {
+            _ if ordinal == 1 => Some(0),
+            Some((next, offset)) if input && next == ordinal => Some(offset),
+            _ => memchr::memchr_iter(b'\n', text.as_bytes()).nth((ordinal - 2) as usize)
+                .map(|end| end + 1),
+        };
+        let Some(offset) = offset.filter(|&at| at < text.len()) else {
             return failed(ctx, "thin text row position is out of range");
         };
-        let size = memchr::memchr(b'\n', text.as_bytes()).map_or(text.len(), |end| {
-            end - usize::from(end > 0 && text.as_bytes()[end - 1] == b'\r')
+        let bytes = &text.as_bytes()[offset..];
+        let newline = memchr::memchr(b'\n', bytes);
+        let size = newline.map_or(bytes.len(), |end| {
+            end - usize::from(end > 0 && bytes[end - 1] == b'\r')
         });
-        // The linked entry supplies three aligned output words.
-        unsafe { output.write([owner, start, size as u64]) };
-        return 0;
-    }
-    let selected = span(ctx, owner, start, length).and_then(|text| {
+        if input {
+            ctx.next_input_line = newline.map(|end| (ordinal + 1, offset + end + 1));
+        }
+        start.checked_add(offset as u64).map(|at| [owner, at, size as u64])
+    } else {
         let mut lines = text.lines();
-        let line = if ordinal < 0 {
-            let position = positional::relative_positional_index(ordinal, lines.clone().count()).ok()?;
-            lines.nth(position)?
-        } else {
-            let position = usize::try_from(ordinal.checked_sub(1)?).ok()?;
-            lines.nth(position)?
-        };
-        let offset = (line.as_ptr() as usize).checked_sub(text.as_ptr() as usize)?;
-        Some([owner, start.checked_add(offset as u64)?, line.len() as u64])
-    });
+        positional::relative_positional_index(ordinal, lines.clone().count()).ok()
+            .and_then(|position| lines.nth(position))
+            .and_then(|line| {
+                let offset = (line.as_ptr() as usize).checked_sub(text.as_ptr() as usize)?;
+                Some([owner, start.checked_add(offset as u64)?, line.len() as u64])
+            })
+    };
     let Some(selected) = selected else {
         return failed(ctx, "thin text row position is out of range");
     };
@@ -736,7 +872,7 @@ unsafe extern "C" fn mech_thin_flow_line_at(
     0
 }
 
-fn last_word(text: &str, separator: u64) -> Option<&str> {
+pub(super) fn last_word(text: &str, separator: u64) -> Option<&str> {
     let bytes = text.as_bytes();
     let delimiter = |byte| matches!(byte, b' ' | 0x09..=0x0d) || u64::from(byte) == separator;
     let end = bytes.iter().rposition(|&byte| !delimiter(byte))? + 1;
@@ -848,43 +984,286 @@ fn whitespace_mask(word: u64, separator: u64) -> Option<u64> {
     Some(((delimiters >> 7).wrapping_mul(0x0102_0408_1020_4080)) >> 56)
 }
 
+// A set bit denotes a separator. Padding terminates the last word and
+// makes the mask useful for both ordinal projections and whole-row reads.
+pub(super) fn short_word_mask(bytes: &[u8], separator: u64) -> Option<u64> {
+    let len = bytes.len();
+    if len >= 64 {
+        return None;
+    }
+    let (chunks, tail) = bytes.as_chunks::<8>();
+    let mut delimiters = 0;
+    for (index, chunk) in chunks.iter().enumerate() {
+        let mask = whitespace_mask(u64::from_le_bytes(*chunk), separator)?;
+        delimiters |= mask << (index * 8);
+    }
+    if !tail.is_empty() {
+        if let Some(last) = bytes.last_chunk::<8>() {
+            // Overlap a previous load rather than copying a variable-sized tail.
+            let mask = whitespace_mask(u64::from_le_bytes(*last), separator)?;
+            delimiters |= mask << (len - 8);
+        } else {
+            let mut last = [0; 8];
+            last[..len].copy_from_slice(tail);
+            delimiters = whitespace_mask(u64::from_le_bytes(last), separator)?;
+        }
+    }
+    Some(delimiters | (u64::MAX << len))
+}
+
 fn cache_ascii_spans(bytes: &[u8], start: u64, separator: u64, output: &mut [[u64; 2]]) -> bool {
     let len = bytes.len();
     if len >= 64 {
         return cache_long_ascii_spans(bytes, start, separator, output);
     }
-    let (chunks, tail) = bytes.as_chunks::<8>();
-    let mut delimiters = 0;
-    for (index, chunk) in chunks.iter().enumerate() {
-        let Some(mask) = whitespace_mask(u64::from_le_bytes(*chunk), separator) else {
-            return false;
-        };
-        delimiters |= mask << (index * 8);
-    }
-    if !tail.is_empty() {
-        let mut last = [0; 8];
-        last[..tail.len()].copy_from_slice(tail);
-        let Some(mask) = whitespace_mask(u64::from_le_bytes(last), separator) else {
-            return false;
-        };
-        delimiters |= mask << (len - tail.len());
-    }
-    // Padding ends the final word without requiring an extra bounds check.
-    delimiters |= u64::MAX << len;
-
-    let mut cursor = 0;
-    for slot in output {
-        cursor += (delimiters >> cursor).trailing_ones() as usize;
-        if cursor >= len {
-            *slot = [0, 0];
-            cursor = len;
-            continue;
-        }
-        let width = (delimiters >> cursor).trailing_zeros() as usize;
-        *slot = [start + cursor as u64, width as u64];
-        cursor += width;
-    }
+    let Some(delimiters) = short_word_mask(bytes, separator) else { return false };
+    fill_word_spans(delimiters, start, output);
     true
+}
+
+fn fill_word_spans(delimiters: u64, start: u64, output: &mut [[u64; 2]]) {
+    // A word starts immediately after a separator (or at byte zero) and
+    // ends at the next separator. Padding supplies the last end marker.
+    let mut starts = !delimiters & ((delimiters << 1) | 1);
+    let mut ends = delimiters & (!delimiters << 1);
+    for slot in output {
+        let first = starts.trailing_zeros();
+        let end = ends.trailing_zeros();
+        *slot = if first == 64 { [0, 0] } else {
+            [start + u64::from(first), u64::from(end - first)]
+        };
+        starts &= starts.wrapping_sub(1);
+        ends &= ends.wrapping_sub(1);
+    }
+}
+
+// The fixed string row is already in evaluation order. Keep only the
+// requested numeric prefix, while counting all successful conversions.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_project_unsigned_row(
+    ctx: &mut Context, count: usize, kept: usize, output: *mut u64,
+) -> u64 {
+    // SAFETY: the caller reserves three header words, kept scalar slots,
+    // then count initialized triples. The latter never overlap the writes.
+    let fields = unsafe {
+        core::slice::from_raw_parts(output.add(3 + kept).cast::<[u64; 3]>(), count)
+    };
+    let mut accepted = 0usize;
+    for &[owner, start, length] in fields {
+        let Some(text) = span(ctx, owner, start, length) else {
+            return failed(ctx, "invalid thin numeric field");
+        };
+        if let Some(value) = super::text_number::TextNumberKind::U64.parse_word(text) {
+            if accepted < kept {
+                unsafe { output.add(3 + accepted).write(value) };
+            }
+            accepted += 1;
+        }
+    }
+    unsafe { output.cast::<[u64; 3]>().write([count as u64, accepted as u64, 0]) };
+    0
+}
+
+// Encode scalar projections of a split in one pass. The two low masks
+// select single-byte and signed decimal fields by zero-based position.
+// A filtered numeric row needs its full count but only a bounded prefix.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_project_words(
+    ctx: &mut Context, owner: Handle, start: u64, length: u64, spec: u64, output: *mut u64,
+) -> u64 {
+    let Some(text) = span(ctx, owner, start, length) else {
+        return failed(ctx, "invalid thin word projection");
+    };
+    unsafe { project_words(text, spec, output) };
+    0
+}
+
+// A line projection into the existing stack cache can compute both
+// the next byte offset and the first K word spans in one pass.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_cache_line_words(
+    ctx: &mut Context, owner: Handle, start: u64, cursor: u64, limit: u64,
+    count: u64, output: *mut [u64; 2], size: *mut u64,
+) -> u64 {
+    if cursor < start || cursor >= limit { return 0; }
+    let Some(rest) = span(ctx, owner, cursor, limit - cursor) else { return 0 };
+    let (length, advance) = match memchr::memchr(b'\n', rest.as_bytes()) {
+        Some(n) => (n - usize::from(n != 0 && rest.as_bytes()[n-1] == b'\r'), n + 1),
+        None => (rest.len(), rest.len()),
+    };
+    // SAFETY: the generated entry reserves count offset/length pairs
+    // and a separate aligned scratch word. CR and LF delimit UTF-8.
+    let output = unsafe { core::slice::from_raw_parts_mut(output, count as usize) };
+    let line = &rest[..length];
+    unsafe { size.write(length as u64) };
+    if !cache_ascii_spans(line.as_bytes(), cursor, 256, output) {
+        cache_word_spans(line.as_bytes(), cursor, output, line.split_whitespace().map(str::as_bytes));
+    }
+    cursor + advance as u64
+}
+
+// TextLines consumes a borrowed UTF-8 span. Cursor and limit are absolute
+// byte offsets. A final carriage return is stripped only before a newline.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_project_line(
+    ctx: &mut Context, owner: Handle, start: u64, cursor: u64, limit: u64,
+    spec: u64, output: *mut u64, size: *mut u64,
+) -> u64 {
+    if cursor < start || cursor >= limit { return 0; }
+    let Some(rest) = span(ctx, owner, cursor, limit - cursor) else { return 0 };
+    let (length, advance) = match memchr::memchr(b'\n', rest.as_bytes()) {
+        Some(n) => (n - usize::from(n != 0 && rest.as_bytes()[n - 1] == b'\r'), n + 1),
+        None => (rest.len(), rest.len()),
+    };
+    // SAFETY: newline and CR are UTF-8 boundaries. The generated entry
+    // supplies separate aligned scratch space for the line and fields.
+    unsafe {
+        size.write(length as u64);
+        project_words(rest.get_unchecked(..length), spec, output);
+    }
+    cursor + advance as u64
+}
+
+#[inline(always)]
+unsafe fn project_words(text: &str, spec: u64, output: *mut u64) {
+    if (spec >> 40) & 1 != 0 {
+        unsafe { project_columns::<true>(text, spec, output) }
+    } else {
+        unsafe { project_columns::<false>(text, spec, output) }
+    }
+}
+
+// If every field contains a signed integer of at most nine digits,
+// conversion to binary64 is exact. Stop on unsupported syntax and let
+// the regular projection rewrite the scratch prefix, including counts.
+#[inline]
+unsafe fn delimited_integers(text: &[u8], separator: u8, kept: usize, output: *mut u64) -> Option<usize> {
+    if separator.is_ascii_digit() || matches!(separator, b'-' | b'+') { return None; }
+    let mut input = text;
+    let mut count = 0;
+    while !input.is_empty() {
+        let neg = input[0] == b'-';
+        if neg || input[0] == b'+' { input = &input[1..] }
+        let mut value = 0u32;
+        let start = input.len();
+        while let Some((&head, rest)) = input.split_first() {
+            let d = head.wrapping_sub(b'0');
+            if d > 9 { break; }
+            value = value.wrapping_mul(10).wrapping_add(d as u32);
+            input = rest;
+        }
+        if !(1..=9).contains(&(start - input.len())) { return None; }
+        if count < kept {
+            let n = f64::from(value);
+            // SAFETY: the caller supplies header plus kept writable words.
+            unsafe { output.add(3 + count).write(if neg { -n } else { n }.to_bits()); }
+        }
+        count += 1;
+        if let Some((&head, rest)) = input.split_first() {
+            if head != separator { return None; }
+            input = rest;
+        }
+    }
+    Some(count)
+}
+
+#[inline(always)]
+unsafe fn project_columns<const FILTER: bool>(text: &str, spec: u64, output: *mut u64) {
+    let bytes = spec as u16;
+    let numbers = (spec >> 16) as u16;
+    let width = (16 - (bytes | numbers).leading_zeros()) as usize;
+    let prefix = (spec >> 32) as u8 as usize;
+    let filter = FILTER;
+    let float = (spec >> 41) & 1 != 0;
+    let separator = (spec >> 42).checked_sub(1).unwrap_or(256);
+    if FILTER && float && width == 0 && separator < 128
+        && let Some(n) = unsafe { delimited_integers(text.as_bytes(), separator as u8, prefix, output) }
+    {
+        unsafe { output.cast::<[u64;3]>().write([n as u64,n as u64,0]) };
+        return;
+    }
+    // SAFETY: the native caller reserves three header words, one word per
+    // column and a bounded numeric prefix. A checked read never touches a
+    // missing column. Use raw writes because the stack slot starts uninitialized.
+    let mut total = 0usize;
+    let mut accepted = 0usize;
+    let mut valid = 0u64;
+    let mut push = |word: &str| {
+        let index = total;
+        total += 1;
+        let bit = if index < 16 { 1u16 << index } else { 0 };
+        let first = word.as_bytes()[0];
+        if bytes & bit != 0 {
+            let key = if word.len() == 1 { u64::from(first) } else { 256 };
+            unsafe { output.add(3 + index).write(key) };
+        }
+        if filter || numbers & bit != 0 {
+            let value = if float {
+                parse_number_word(super::text_number::TextNumberKind::F64, word)
+            } else if first.is_ascii_digit() || first == b'-' || first == b'+' {
+                parse_number_word(super::text_number::TextNumberKind::I64, word)
+            } else { None };
+            if numbers & bit != 0 {
+                unsafe { output.add(3 + index).write(value.unwrap_or(0)) };
+                if value.is_some() { valid |= u64::from(bit); }
+            }
+            if let Some(value) = value {
+                if accepted < prefix {
+                    unsafe { output.add(3 + width + accepted).write(value) };
+                }
+                accepted += 1;
+            }
+        }
+    };
+    if let Some(mask) = short_word_mask(text.as_bytes(), separator) {
+        let mut starts = !mask & ((mask << 1) | 1);
+        let mut ends = mask & (!mask << 1);
+        while starts != 0 {
+            let first = starts.trailing_zeros() as usize;
+            let last = ends.trailing_zeros() as usize;
+            // The mask only accepts ASCII. Padding supplies the final end.
+            // SAFETY: consecutive start/end bits enclose a nonempty ASCII word.
+            push(unsafe { text.get_unchecked(first..last) });
+            starts &= starts - 1;
+            ends &= ends - 1;
+        }
+    } else if separator == 256 {
+        for word in text.split_whitespace() { push(word); }
+    } else {
+        for word in text.split(|c: char| c.is_whitespace() || c as u64 == separator) {
+            if !word.is_empty() { push(word); }
+        }
+    }
+    unsafe { output.cast::<[u64; 3]>().write([total as u64, accepted as u64, valid]) };
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_cache_counted_words(
+    ctx: &mut Context, owner: Handle, start: u64, length: u64,
+    separator: u64, count: u64, output: *mut [u64; 2],
+) -> u64 {
+    let Some(text) = span(ctx, owner, start, length) else {
+        failed(ctx, "invalid thin word row");
+        return u64::MAX;
+    };
+    // SAFETY: The generated caller reserves count pairs in its stack slot.
+    let output = unsafe { core::slice::from_raw_parts_mut(output, count as usize) };
+    if let Some(mask) = short_word_mask(text.as_bytes(), separator) {
+        fill_word_spans(mask, start, output);
+        return u64::from((!mask & ((mask << 1) | 1)).count_ones());
+    }
+    output.fill([0, 0]);
+    let mut total = 0;
+    for word in text.split(|c: char| {
+        c.is_whitespace() || (separator < 128 && u64::from(u32::from(c)) == separator)
+    }).filter(|word| !word.is_empty()) {
+        if let Some(slot) = output.get_mut(total) {
+            let offset = word.as_ptr() as usize - text.as_ptr() as usize;
+            *slot = [start + offset as u64, word.len() as u64];
+        }
+        total += 1;
+    }
+    total as u64
 }
 
 fn cache_word_spans<'a>(
@@ -1405,6 +1784,8 @@ unsafe extern "C" fn mech_thin_flow_text_element(
     mode: u64,
     output: *mut [u64; 3],
 ) -> u64 {
+    let borrow_line = mode == ((1 << 63) | 1);
+    let mode = if borrow_line { 1 } else { mode };
     if mode == 1 && first == super::text_row::MATERIALIZED {
         let Some(selected) = super::text_row::zero_based_span(ctx, owner, cursor) else {
             return ctx.fail("thin text row cursor is out of range");
@@ -1451,9 +1832,15 @@ unsafe extern "C" fn mech_thin_flow_text_element(
         };
         (end - position, end - position)
     };
-    unsafe {
-        output.write([owner, cursor, bytes as u64]);
-    }
+    // The input remains immutable for the entire native entry. The line
+    // starts at a checked UTF-8 boundary and ends at a newline or EOF.
+    let element = if borrow_line && ctx.input == Some(owner) {
+        [u64::MAX, rest.as_ptr() as u64, bytes as u64]
+    } else {
+        [owner, cursor, bytes as u64]
+    };
+    // SAFETY: The linked entry supplies three aligned output words.
+    unsafe { output.write(element) };
     // Zero is reserved for failure. A successful element always advances.
     cursor + advance as u64
 }
@@ -1563,6 +1950,28 @@ unsafe extern "C" fn mech_thin_flow_map_ascii_bytes(
         ctx.fail(error);
         u64::MAX
     })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_word_column(
+    ctx: &mut Context, target: Handle, source: Handle, stride: usize, offset: usize,
+) -> u64 {
+    let Some(data) = ctx.words(source) else {
+        return failed(ctx, "invalid thin tuple row");
+    };
+    if offset >= stride || data.len() % stride != 0 || target == source {
+        return failed(ctx, "invalid thin tuple column");
+    }
+    let mut column = Vec::new();
+    if column.try_reserve_exact(data.len() / stride).is_err() {
+        return failed(ctx, "thin tuple column is too large");
+    }
+    column.extend(data.chunks_exact(stride).map(|record| record[offset]));
+    let Some(Value::Words(dst)) = Context::index(target).and_then(|i| ctx.values.get_mut(i)) else {
+        return failed(ctx, "invalid thin tuple destination");
+    };
+    *dst = column;
+    0
 }
 
 #[unsafe(no_mangle)]
@@ -3080,7 +3489,9 @@ extern "C" fn mech_thin_flow_resize_words(ctx: &mut Context, handle: Handle, len
     else {
         return failed(ctx, "invalid thin word buffer");
     };
-    if words.try_reserve_exact(length.saturating_sub(words.len())).is_err() {
+    // Builders often grow by a few cells on each pass. Retain spare
+    // capacity just as the ordinary push helpers do.
+    if words.try_reserve(length.saturating_sub(words.len())).is_err() {
         return failed(ctx, "thin word buffer is too large");
     }
     words.resize(length, 0);
@@ -3094,9 +3505,42 @@ extern "C" fn mech_thin_flow_copy_words(ctx: &mut Context, target: Handle, sourc
     }
     write_words(ctx, target, source, |_, input, output| {
         output
-            .try_reserve_exact(input.len())
+            .try_reserve(input.len())
             .map_err(|_| "thin carrier is too large")?;
         output.extend_from_slice(input);
+        Ok(())
+    })
+}
+
+/// Append inline cells to a flat vector. For a dead private prefix,
+/// exchange allocations so its builder can reuse the old destination.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_extend_words(
+    ctx: &mut Context, target: Handle, source: Handle, cells: *const u64, count: u64, take: u64,
+) -> u64 {
+    let Ok(count) = usize::try_from(count) else {
+        return failed(ctx, "invalid thin vector suffix length");
+    };
+    // SAFETY: the generated entry provides count initialized stack words.
+    let suffix = unsafe { core::slice::from_raw_parts(cells, count) };
+    if take != 0 {
+        let pair = Context::index(source).zip(Context::index(target))
+            .and_then(|(a, b)| ctx.values.two_mut(a, b));
+        let Some((Value::Words(input), Value::Words(output))) = pair else {
+            return failed(ctx, "invalid thin vector transfer");
+        };
+        if input.try_reserve(count).is_err() {
+            return failed(ctx, "thin vector is too large");
+        }
+        input.extend_from_slice(suffix);
+        mem::swap(input, output);
+        return 0;
+    }
+    write_words(ctx, target, source, |_, input, output| {
+        let length = input.len().checked_add(count).ok_or("thin vector is too large")?;
+        output.try_reserve(length).map_err(|_| "thin vector is too large")?;
+        output.extend_from_slice(input);
+        output.extend_from_slice(suffix);
         Ok(())
     })
 }
@@ -4423,6 +4867,12 @@ extern "C" fn mech_thin_flow_gather(
 }
 
 #[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_stdout_i64(ctx: &mut Context, word: u64) -> u64 {
+    ctx.pending_lines.push(OutputLine::Signed(word as i64));
+    0
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn mech_thin_flow_stdout(
     ctx: &mut Context,
     owner: Handle,
@@ -4841,4 +5291,235 @@ extern "C" fn mech_thin_flow_merge_row_sets(
         }
         Ok(())
     })
+}
+
+// Each subrange re-enters the same compiled function with a separate arena.
+// Only the ordered word result and bounded, private scheduling hints survive.
+// No language operations are evaluated by the scheduler.
+#[cfg(all(target_os = "macos", mech_thin_direct_line, not(mech_thin_jit)))]
+mod parallel {
+    use super::super::{layout, Slots};
+    use super::{Context, Handle, Value, Vec, mem};
+    use core::{ffi::c_void, mem::MaybeUninit};
+
+    #[derive(Default)]
+    pub(crate) struct Group {
+        tasks: Vec<Task>,
+        active: Option<core::ptr::NonNull<Task>>,
+    }
+
+    #[derive(Default)]
+    struct Task {
+        fields: Vec<u64>,
+        rows: Vec<(usize, Vec<u64>)>,
+        history: Vec<u64>,
+        result: Vec<u64>,
+        output: Handle,
+        trace: Handle,
+        ok: bool,
+    }
+
+    pub(super) fn resume(ctx: &mut Context, output: Handle, trace: Handle) -> u64 {
+        let Some(mut active) = ctx.group.active else {
+            return 0;
+        };
+        // The synchronous callback owns the task until the entry returns.
+        let task = unsafe { active.as_mut() };
+        task.output = output;
+        task.trace = trace;
+        if let Some(Value::Words(data)) = Context::index(trace).and_then(|i| ctx.values.get_mut(i))
+        {
+            mem::swap(data, &mut task.history);
+        }
+        task.fields.as_ptr() as u64
+    }
+
+    unsafe extern "C" {
+        fn dispatch_apply_f(
+            jobs: usize,
+            queue: *mut c_void,
+            data: *mut c_void,
+            work: extern "C" fn(*mut c_void, usize),
+        );
+    }
+
+    extern "C" fn run(data: *mut c_void, i: usize) {
+        // dispatch_apply_f visits each in-bounds ordinal exactly once and
+        // joins all callbacks before the backing vector can move or drop.
+        let task = unsafe { &mut *data.cast::<Task>().add(i) };
+        let Ok(values) = Slots::with_capacity(layout::value_slots()) else {
+            return;
+        };
+        let Ok(pending_lines) = Slots::with_capacity(0) else {
+            return;
+        };
+        let Ok(mut inline_text) = layout::text_storage() else { return };
+        #[cfg(mech_thin_inline_input)]
+        let mut prefix = [MaybeUninit::uninit(); super::super::INLINE_STDIN_BYTES];
+        #[cfg(mech_thin_inline_ranked_input)]
+        let mut ranks = [const { MaybeUninit::<super::super::RankedWords>::uninit() };
+            super::super::INLINE_VALUES];
+        let mut child = Context {
+            values,
+            input: None,
+            #[cfg(mech_thin_inline_input)]
+            input_prefix: &raw mut prefix,
+            #[cfg(mech_thin_inline_ranked_input)]
+            ranks: ranks.as_mut_ptr(),
+            input_ascii: None,
+            next_input_line: None,
+            inline_text: inline_text.as_mut_ptr(),
+            pending_lines,
+            byte_scratch: Vec::new(),
+            error: None,
+            group: Group::default(),
+        };
+        for (position, row) in &mut task.rows {
+            task.fields[*position] = child.insert(Value::Words(mem::take(row)));
+        }
+        child.group.active = Some(core::ptr::NonNull::from(&mut *task));
+        let mut line = [0u64; 5];
+        // The worker branch is compiler-owned and cannot enter input,
+        // effects, or nested dispatch. Failures resume ordered serial code.
+        let status =
+            unsafe { super::super::mech_standalone_line_entry((&raw mut child).cast(), &mut line) };
+        if status != 0 || child.error.is_some() {
+            return;
+        }
+        let mut take = |handle| {
+            let Value::Words(data) = child.values.get_mut(Context::index(handle)?)? else {
+                return None;
+            };
+            Some(mem::take(data))
+        };
+        let (Some(out), Some(history)) = (take(task.output), take(task.trace)) else {
+            return;
+        };
+        task.result = out;
+        task.history = history;
+        for (position, row) in &mut task.rows {
+            let Some(input) = take(task.fields[*position]) else {
+                return;
+            };
+            *row = input;
+        }
+        task.ok = true;
+    }
+
+    pub(super) fn dispatch(
+        ctx: &mut Context,
+        output: Handle,
+        first: u64,
+        count: u64,
+        mask: u64,
+        captures: &[u64],
+    ) -> Option<()> {
+        if count < 8 || ctx.group.active.is_some() {
+            return None;
+        }
+        let width = (count as usize).min(8);
+        let mut group = mem::take(&mut ctx.group);
+        group
+            .tasks
+            .try_reserve(width.saturating_sub(group.tasks.len()))
+            .ok()?;
+        group.tasks.resize_with(width, Task::default);
+        for (i, task) in group.tasks.iter_mut().enumerate() {
+            task.ok = false;
+            // Contiguous ranges make concatenation reproduce source order.
+            let begin = count * i as u64 / width as u64;
+            let end = count * (i as u64 + 1) / width as u64;
+            task.fields.clear();
+            task.fields.try_reserve(2 + captures.len()).ok()?;
+            task.fields.extend([first + begin, end - begin]);
+            task.fields.extend_from_slice(captures);
+            let mut n = 0;
+            for (position, &arg) in captures.iter().enumerate() {
+                if (mask >> position) & 1 == 0 {
+                    continue;
+                }
+                if task.rows.len() == n {
+                    task.rows.try_reserve(1).ok()?;
+                    task.rows.push((position + 2, Vec::new()));
+                }
+                let (_, row) = &mut task.rows[n];
+                let immutable = (mask >> (32 + position)) & 1 != 0;
+                if !immutable || row.is_empty() {
+                    let words = ctx.words(arg)?;
+                    if words.len() > 262144 {
+                        return None;
+                    }
+                    row.clear();
+                    row.try_reserve(words.len()).ok()?;
+                    row.extend_from_slice(words);
+                }
+                n += 1;
+            }
+        }
+        // A null queue selects the libdispatch automatic concurrent queue.
+        unsafe {
+            dispatch_apply_f(
+                width,
+                core::ptr::null_mut(),
+                group.tasks.as_mut_ptr().cast(),
+                run,
+            );
+        }
+        if group.tasks.iter().any(|t| !t.ok) {
+            return None;
+        }
+        let Value::Words(result) = ctx.values.get_mut(Context::index(output)?)? else {
+            return None;
+        };
+        let size = group
+            .tasks
+            .iter()
+            .try_fold(0usize, |n, t| n.checked_add(t.result.len()))?;
+        result.try_reserve(size).ok()?;
+        for task in &group.tasks {
+            result.extend_from_slice(&task.result);
+        }
+        ctx.group = group;
+        Some(())
+    }
+}
+
+#[cfg(all(target_os = "macos", mech_thin_direct_line, not(mech_thin_jit)))]
+pub(super) use parallel::Group;
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_task(_ctx: &mut Context, _output: Handle, _trace: Handle) -> u64 {
+    #[cfg(all(target_os = "macos", mech_thin_direct_line, not(mech_thin_jit)))]
+    {
+        parallel::resume(_ctx, _output, _trace)
+    }
+    #[cfg(not(all(target_os = "macos", mech_thin_direct_line, not(mech_thin_jit))))]
+    {
+        0
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_distribute(
+    _ctx: &mut Context,
+    _output: Handle,
+    _first: u64,
+    _count: u64,
+    _mask: u64,
+    _inputs: *const u64,
+    _len: usize,
+) -> u64 {
+    #[cfg(all(target_os = "macos", mech_thin_direct_line, not(mech_thin_jit)))]
+    {
+        if _len > 32 || _inputs.is_null() {
+            return 0;
+        }
+        // The compiler supplies one stack word for every captured value.
+        let inputs = unsafe { core::slice::from_raw_parts(_inputs, _len) };
+        parallel::dispatch(_ctx, _output, _first, _count, _mask, inputs).is_some() as u64
+    }
+    #[cfg(not(all(target_os = "macos", mech_thin_direct_line, not(mech_thin_jit))))]
+    {
+        0
+    }
 }

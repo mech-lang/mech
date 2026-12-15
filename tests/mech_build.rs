@@ -541,7 +541,13 @@ third := head[3]
     let dense = "003\n003\n010\n905\n905\n902\n902\n033\n901\n904\n999\n904";
     let batch = format!("{dense}\n{dense}\n{dense}\n");
     let inline_capacity = "001\n002\n003\n004\n".repeat(1024);
+    // Cross the dense rank threshold with repeated low counts, including
+    // ties at both ends of the ordering.
+    let small_frequencies: String = (840..1000)
+        .flat_map(|id| std::iter::repeat_n(format!("{id:03}\n"), id % 7 + 1))
+        .collect();
     let payloads = [
+        small_frequencies,
         inline_capacity[..inline_capacity.len() - 1].to_owned(),
         inline_capacity.clone(),
         format!("{inline_capacity}0"),
@@ -713,4 +719,315 @@ third := head[3]
             assert_eq!(run.stdout, expected.as_bytes(), "{name} input {index}");
         }
     }
+}
+
+#[cfg(all(
+    feature = "cranelift_build",
+    feature = "standard_source",
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+))]
+fn signed_thin_runner(source_text: &str) -> impl Fn(&str) -> Output {
+    use std::fs;
+    use std::process::Stdio;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let config = root.join("run.mcfg");
+    fs::write(
+        &config,
+        r#"config := {run: {grants: [
+  {target: "cli/stdin" operations: ["read"] paths: ["text"]}
+  {target: "cli/stdout" operations: ["write"] paths: ["line"]}
+]}}"#,
+    )
+    .unwrap();
+    let source = root.join("signed.mec");
+    fs::write(&source, source_text).unwrap();
+    let executable = root.join("signed");
+    let build = Command::new(env!("CARGO_BIN_EXE_mech"))
+        .current_dir(root)
+        .args(["build", "--backend", "cranelift", "--host", "thin"])
+        .args(["--offline", "--workspace-root", env!("CARGO_MANIFEST_DIR")])
+        .arg("--config")
+        .arg(&config)
+        .arg("--out")
+        .arg(&executable)
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert_success(build, "build signed thin program");
+
+    let stdin = root.join("stdin");
+    move |input: &str| {
+        fs::write(&stdin, input).unwrap();
+        Command::new(&executable)
+            .current_dir(directory.path())
+            .env_clear()
+            .stdin(Stdio::from(fs::File::open(&stdin).unwrap()))
+            .output()
+            .unwrap()
+    }
+}
+
+#[cfg(all(
+    feature = "cranelift_build",
+    feature = "standard_source",
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+))]
+#[test]
+#[ignore = "explicit public CLI thin build and standalone execution"]
+fn public_thin_host_folds_signed_rows_and_binds_signed_array_patterns() {
+    let run = signed_thin_runner(
+        r#"+> text/*
++> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+advance(total<i64>, row<string>) => result<i64> :=
+  words := row_split
+  values := [n | n<i64> <- words]
+  result := values?
+    | [x], words_length == 9 => ((words[9] == "negate")? | true => -x | * => x)
+    | [x], words_length == 3 => ((words[2] == "negate")? | true => -x | * => x)
+    | [x, y] => total + x - y
+    | [x] => x
+    | * => total.
+
+<pairs> := <[(i64,i64)]:1,_>
+extend(prior<pairs>, row<string>) => result<pairs> :=
+  delta := [(n, n) | n<i64> <- row_split]
+  swapped := [(y, x) | (x, y) <- delta]
+  result := [prior swapped (-1i64, 1i64)].
+
+seed<[i64]> := [-7i64 5i64]
+rows := lines(@input/text)
+result := rows_fold(seed[1], advance)
+pairs := rows_fold([], extend)
+swapped := [(w, x) | (x,w) <- pairs]
+negative := sum([((w == 0i64)? | true => 0i64 | * => w) | (w,x) <- swapped, x < 0i64])
+@output/line <- result<string>
+@output/line <- (seed[2])<string>
+@output/line <- negative<string>
+"#,
+    );
+    for (input, expected, negative) in [
+        ("", "-7", "0"),
+        ("a -12 b +3\n5 1\n", "-18", "-10"),
+        ("α -12 b +3\r\n\r\n5 1\n3 -4", "-11", "-12"),
+        ("min -9223372036854775808\n", "-9223372036854775808", "-9223372036854775807"),
+        ("max +9223372036854775807\n", "9223372036854775807", "1"),
+        ("bad 9223372036854775808\n", "-7", "1"),
+        ("+1234567 negate once", "-1234567", "1"),
+        ("-12345678 negate once", "12345678", "-12345677"),
+        ("+123456789 negate once", "-123456789", "1"),
+        ("+123456789012345 negate once", "-123456789012345", "1"),
+        ("-1234567890123456 negate once", "1234567890123456", "-1234567890123455"),
+        ("+12345678901234567 negate once", "-12345678901234567", "1"),
+        ("+12345678x9012345 negate once", "-7", "1"),
+        ("-1234567α9 negate once", "-7", "1"),
+        ("  +21\tnegate  once ", "-21", "1"),
+        ("+21\u{2003}negate\u{000b}once", "-21", "1"),
+        ("+21 negate once more", "21", "1"),
+        ("+21 a b c d e f g negate", "-21", "1"),
+        ("+21 a b c d e f g negate twice", "21", "1"),
+        ("1 a b c d e f g negate\n-7 negate once", "7", "-5"),
+        ("+21 negate 012345678901234567890123456789012345678901234567890123456789x", "-21", "1"),
+        ("-1 -2 -3\n-4\n\n6 7\n", "-5", "-6"),
+    ] {
+        let output = run(input);
+        assert_eq!(output.stdout, format!("{expected}\n5\n{negative}\n").as_bytes(), "{input}");
+        assert_success(output, "run signed sequence fold");
+    }
+    // The two equal values cancel in advance, but their sum underflows.
+    let underflow = run("-4611686018427387905 -4611686018427387905\n");
+    assert!(!underflow.status.success());
+    assert!(underflow.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&underflow.stderr).contains("overflow"));
+}
+
+#[cfg(all(
+    feature = "cranelift_build",
+    feature = "standard_source",
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+))]
+#[test]
+#[ignore = "explicit public CLI thin build and standalone execution"]
+fn public_thin_host_preserves_aliases_and_checked_row_arithmetic() {
+    let run = signed_thin_runner(
+        r#"+> text/*
++> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+xs := [n | n<i64> <- lines(@input/text)]
+pairs := [(x, x) | x <- xs]
+moved := [((x < 0i64)? | true => (x + 1i64, w) | * => (x - 1i64, w)) | (x, w) <- pairs]
+extended := [moved (0i64, 5i64)]
+zeros := sum([((x == 0i64)? | true => 1i64 | * => 0i64) | (x, w) <- extended])
+kept := sum([((x < zeros)? | true => 1i64 | * => 0i64) | (x, w) <- moved])
+checked := sum([((x == 42i64)? | true => x + 9223372036854775807i64 | * => x) | x <- xs])
+@output/line <- zeros<string>
+@output/line <- kept<string>
+@output/line <- checked<string>
+"#,
+    );
+    // Reading moved after extending it must exclude the extra tuple.
+    // Each extreme would overflow if both arms of its match were checked.
+    for (input, expected) in [
+        ("", "1\n0\n0\n"),
+        ("0", "1\n1\n0\n"),
+        ("1\n0\n-1\n3", "3\n4\n3\n"),
+        ("-9223372036854775808\n9223372036854775807\n-1\n1\n0\n4\n-6", "3\n5\n-3\n"),
+        ("1\n-1\n0\n0\n2\n6\n7\n-3\n2\n", "3\n7\n14\n"),
+    ] {
+        let output = run(input);
+        assert_eq!(output.stdout, expected.as_bytes(), "{input}");
+        assert_success(output, "map, append and read retained row");
+    }
+    // Check both selected element overflow and a running total that
+    // overflows before a later element would bring it back into range.
+    for input in ["42\n1\n2\n3", "1\n2\n3\n4\n42", "0\n9223372036854775807\n1\n-1"] {
+        let output = run(input);
+        assert!(!output.status.success(), "{input}");
+        assert!(output.stdout.is_empty(), "{input}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("overflow"), "{input}");
+    }
+}
+
+#[cfg(all(
+    feature = "cranelift_build",
+    feature = "standard_source",
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+))]
+#[test]
+#[ignore = "explicit public CLI thin build and standalone execution"]
+fn public_thin_host_projects_signed_words_and_grows_a_filtered_fold() {
+    let run = signed_thin_runner(
+        r#"+> text/*
++> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+<pair> := <(i64, i64)>
+<row> := <[(i64, i64)]:1,_>
+
+read(line<string>) => entry<pair> :=
+  words := line_split
+  values := [n | n<i64> <- words]
+  valid! := values_length == 2
+  sign := (words[1] == "-")? | true => -1i64 | * => 1i64.
+  entry := (values[1], sign * values[2]).
+
+advance(previous<row>, entry<pair>) => result<row> :=
+  (limit, amount) := entry
+  moved := [((x < limit)? | true => (x + 1i64, w) | * => (x, w)) | (x, w) <- previous]
+  extra := [pair | pair <- [(limit, amount) (0i64, 0i64)], amount != 0i64]
+  result := [moved extra].
+
+entries := [read(line) | line <- lines(@input/text), line != ""]
+final := entries_fold([], advance)
+total := sum([((x < 0i64)? | true => -w | * => w) | (x, w) <- final])
+positions := sum([((x == 0i64)? | true => 0i64 | * => x) | (x, w) <- final])
+@output/line <- total<string>
+@output/line <- positions<string>
+"#,
+    );
+    for (input, expected) in [
+        ("", "0\n0\n"),
+        ("\n-\t2\u{2003}+6\r\n\r\n+ 5 0\n+ 0 7", "1\n4\n"),
+        ("- 2 -6\n+ 5 0", "6\n4\n"),
+        ("+ -1 4\n+ -1 3", "-7\n-2\n"),
+        ("+ 0 -9223372036854775808", "-9223372036854775808\n0\n"),
+        ("+ 0 9223372036854775807\n+ 0 -9223372036854775807", "0\n0\n"),
+        ("+ a b c d e f g h i j k l m n o p q r s t 0 +1234567890123456", "1234567890123456\n0\n"),
+    ] {
+        let output = run(input);
+        assert_eq!(output.stdout, expected.as_bytes(), "{input}");
+        assert_success(output, "project words, conditionally append and sum");
+    }
+
+    // Cross both the staged input block and multiple row capacities.
+    // A zero amount suppresses the suffix but must still move the prefix.
+    for count in [15, 16, 17, 63, 64, 65, 193] {
+        let input = "+ 0 1\n".repeat(count) + "+ 1 0\n";
+        let output = run(&input);
+        assert_eq!(output.stdout, format!("{count}\n{}\n", 2 * count).as_bytes());
+        assert_success(output, "grow a private row and retain its logical length");
+    }
+    // A later cancellation cannot erase an earlier overflow. The negation
+    // of MIN must fail only when the corresponding match arm is selected.
+    for input in [
+        "+ 0 9223372036854775807\n+ 0 1\n+ 0 -1",
+        "+ -1 -9223372036854775808",
+        "+ 0 1\n+ 0 2\n+ -1 -9223372036854775808",
+    ] {
+        let output = run(input);
+        assert!(!output.status.success(), "{input}");
+        assert!(output.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("overflow"), "{input}");
+    }
+    for input in ["+ 0 x", "+ 0 9223372036854775808", "+ 1 2 a b c d e f g h i j k l m n o 3"] {
+        let output = run(input);
+        assert!(!output.status.success(), "{input}");
+        assert!(output.stdout.is_empty());
+    }
+}
+
+#[cfg(all(
+    feature = "cranelift_build",
+    feature = "standard_source",
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+))]
+#[test]
+#[ignore = "explicit public CLI thin build and standalone execution"]
+fn public_thin_host_retains_a_shared_seed_and_selects_the_correct_row() {
+    let run = signed_thin_runner(
+        r#"+> text/*
++> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+first(line<string>) => result<i64> :=
+  words := line_split
+  numbers := [n | n<i64> <- words]
+  extra := [n | n<i64> <- split("42 0")]
+  selected := (words[1] == "use")? | true => numbers | * => extra.
+  result := selected[1].
+
+<row> := <[(i64, i64)]:1,_>
+add(previous<row>, amount<i64>) => result<row> :=
+  moved := [((x < amount)? | true => (x + 1i64, w) | * => (x, w)) | (x, w) <- previous]
+  extra := [p | p <- [(amount, amount) (0i64, 0i64)], amount != 0i64]
+  result := [moved extra].
+
+entries := [first(line) | line <- lines(@input/text), line != ""]
+initial<row> := [(1i64, 7i64) (0i64, 2i64)]
+final := entries_fold(initial, add)
+total := sum([((x < 0i64)? | true => -w | * => w) | (x, w) <- final])
+original := sum([((x < 0i64)? | true => -w | * => w) | (x, w) <- initial])
+@output/line <- total<string>
+@output/line <- original<string>
+"#,
+    );
+    // A row selected at runtime cannot inherit the other arm's fields.
+    // The borrowed seed also remains visible after any number of rotations.
+    for (input, expected) in [
+        ("", "9\n9\n"),
+        ("use 3", "12\n9\n"),
+        ("skip 3", "51\n9\n"),
+        ("use 3\nskip -9\nuse 7", "61\n9\n"),
+        ("skip invalid\nuse +0", "51\n9\n"),
+    ] {
+        let output = run(input);
+        assert_eq!(output.stdout, expected.as_bytes(), "{input}");
+        assert_success(output, "preserve branch selection and keep the borrowed seed");
+    }
+    let output = run(&"use 1\n".repeat(129));
+    assert_eq!(output.stdout, b"138\n9\n");
+    assert_success(output, "keep the nonempty seed through buffer growth");
 }

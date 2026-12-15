@@ -71,37 +71,66 @@ mod platform {
 
     // The generated host owns one invocation. Its small allocations can
     // share a short monotonic arena before falling back to the system.
-    const SMALL_ARENA_SIZE: usize = 64 * 1024;
+    // Start with a small working set. Only larger streams justify
+    // retaining more temporary allocations for the life of the process.
+    // The additional zero-filled pages are virtual until first written.
+    const INITIAL_ARENA: usize = 64 * 1024;
+    const SMALL_ARENA_SIZE: usize = if cfg!(mech_thin_inline_input) {
+        INITIAL_ARENA
+    } else {
+        2 * 1024 * 1024
+    };
+    static ARENA_LIMIT: core::sync::atomic::AtomicUsize =
+        core::sync::atomic::AtomicUsize::new(INITIAL_ARENA);
+
+    fn arena_limit() -> usize {
+        if SMALL_ARENA_SIZE == INITIAL_ARENA {
+            INITIAL_ARENA
+        } else {
+            ARENA_LIMIT.load(core::sync::atomic::Ordering::Relaxed)
+        }
+    }
+
     const SMALL_ARENA_ALIGN: usize = 64;
 
+    // Keep the bump cursor and the first allocations on the same VM
+    // page. The bytes still have their own alignment and provenance.
     #[repr(align(64))]
-    struct SmallArena(core::cell::UnsafeCell<[u8; SMALL_ARENA_SIZE]>);
+    struct ArenaBytes(core::cell::UnsafeCell<[u8; SMALL_ARENA_SIZE]>);
+
+    #[repr(C)]
+    struct SmallArena {
+        end: core::sync::atomic::AtomicUsize,
+        bytes: ArenaBytes,
+    }
 
     // Atomic allocation offsets keep independently issued slices disjoint.
     unsafe impl Sync for SmallArena {}
 
-    static SMALL_ARENA: SmallArena = SmallArena(core::cell::UnsafeCell::new([0; SMALL_ARENA_SIZE]));
-    static SMALL_ARENA_END: core::sync::atomic::AtomicUsize =
-        core::sync::atomic::AtomicUsize::new(0);
+    static SMALL_ARENA: SmallArena = SmallArena {
+        end: core::sync::atomic::AtomicUsize::new(0),
+        bytes: ArenaBytes(core::cell::UnsafeCell::new([0; SMALL_ARENA_SIZE])),
+    };
 
     fn reserve_small(layout: Layout) -> Option<*mut u8> {
         use core::sync::atomic::Ordering::Relaxed;
         if layout.align() > SMALL_ARENA_ALIGN || layout.size() > SMALL_ARENA_SIZE {
             return None;
         }
+        let limit = arena_limit();
         let mask = layout.align() - 1;
         let align = |position| (position + mask) & !mask;
-        let offset = SMALL_ARENA_END.fetch_update(Relaxed, Relaxed, |position| {
+        let offset = SMALL_ARENA.end.fetch_update(Relaxed, Relaxed, |position| {
             let end = align(position) + layout.size().max(1);
-            (end <= SMALL_ARENA_SIZE).then_some(end)
+            (end <= limit).then_some(end)
         }).ok()?;
         // The arena has the required alignment, and the successful atomic
         // update reserved the entire region exclusively for this allocation.
-        Some(unsafe { SMALL_ARENA.0.get().cast::<u8>().add(align(offset)) })
+        Some(unsafe { SMALL_ARENA.bytes.0.get().cast::<u8>().add(align(offset)) })
     }
 
     fn small_offset(address: *const u8) -> Option<usize> {
-        let offset = address.addr().checked_sub(SMALL_ARENA.0.get().cast::<u8>().addr())?;
+        let offset = address.addr().checked_sub(SMALL_ARENA.bytes.0.get().cast::<u8>().addr())?;
         (offset < SMALL_ARENA_SIZE).then_some(offset)
     }
 
@@ -110,9 +139,9 @@ mod platform {
         if size <= old_size {
             return true;
         }
-        let Some(end) = offset.checked_add(size).filter(|&end| end <= SMALL_ARENA_SIZE)
+        let Some(end) = offset.checked_add(size).filter(|&end| end <= arena_limit())
         else { return false };
-        SMALL_ARENA_END.compare_exchange(offset + old_size, end, Relaxed, Relaxed).is_ok()
+        SMALL_ARENA.end.compare_exchange(offset + old_size, end, Relaxed, Relaxed).is_ok()
     }
 
     struct SystemAllocator;
@@ -251,7 +280,14 @@ mod platform {
             let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
             usize::try_from(page).ok().filter(|size| *size != 0).unwrap_or(4096)
         };
-        let default = initial_capacity.max(prefix.len().saturating_mul(2));
+        // A pipe can supply more than one page per read. Increasing
+        // the initial reservation doesn't commit the untouched pages.
+        let default = if cfg!(mech_thin_inline_input) {
+            // Leave space for small text projections on the same arena page.
+            initial_capacity
+        } else {
+            initial_capacity * 4
+        }.max(prefix.len().saturating_mul(2));
         input.try_reserve_exact(default.max(requested))
             .or_else(|_| input.try_reserve_exact(default))
             .map_err(|_| "stdin is too large")?;
@@ -262,6 +298,9 @@ mod platform {
             }
             let read = read_chunk(input.spare_capacity_mut())?;
             if read == 0 {
+                if SMALL_ARENA_SIZE > INITIAL_ARENA && input.len() > initial_capacity {
+                    ARENA_LIMIT.store(SMALL_ARENA_SIZE, core::sync::atomic::Ordering::Relaxed);
+                }
                 return Ok(input);
             }
             // A successful read initializes exactly the returned prefix of spare.

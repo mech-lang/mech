@@ -142,6 +142,10 @@ pub fn native_project_structural_value(
                         scalar_item = ValueData::U64(*values.get(index).ok_or(Error::InvalidInput)?);
                         &scalar_item
                     }
+                    SequenceView::I64(values) => {
+                        scalar_item = ValueData::I64(*values.get(index).ok_or(Error::InvalidInput)?);
+                        &scalar_item
+                    }
                     SequenceView::Values(values) => values.get(index).ok_or(Error::InvalidInput)?,
                     _ => return Err(Error::InvalidInput),
                 },

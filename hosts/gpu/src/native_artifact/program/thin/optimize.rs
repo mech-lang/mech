@@ -311,6 +311,35 @@ fn fuse_mapped_adjacent(steps: &mut [Step], users: &[Vec<usize>], projection: us
     } = steps[projection] else {
         return;
     };
+    // A successful scan proves that each joined grapheme mapped to one
+    // word. The extent includes the one-byte prefix. Only reuse it after
+    // validation and only for the same source.
+    for &user in &users[read] {
+        if user <= *length {
+            continue;
+        }
+        match &mut steps[user] {
+            Step::Call(Helper::JoinedTextLength, args) if args.as_slice() == [Arg::Register(read)] => {
+                steps[user] = Step::Arithmetic(
+                    mech_engine::native_artifact::NativeScalarOp::U64Sub,
+                    length_arg,
+                    Arg::Literal(1),
+                );
+            }
+            Step::FilterRange(range) => {
+                // Both the vector path and its checked fallback reject every
+                // non-ASCII key. Joining only discarded LF and CRLF bytes.
+                for row in &mut range.rows {
+                    if let RangeRow::JoinedAsciiBits { source, ascii_source, .. } = row
+                        && *source == Arg::Register(read)
+                    {
+                        *ascii_source = true;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
     if read + 1 == projection
         && users[read].as_slice() == [projection]
         && matches!(&steps[read], Step::Call(Helper::Stdin, args) if args.is_empty())

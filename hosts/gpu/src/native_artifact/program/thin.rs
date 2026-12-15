@@ -272,6 +272,7 @@ enum Helper {
     GraphemeMembership,
     JoinedGraphemeMembership,
     JoinedAsciiBits,
+    JoinedByteBits,
     JoinedFirstPosition,
     JoinedTextMetrics,
     PackRows,
@@ -317,6 +318,7 @@ impl Helper {
             GraphemeMembership => ("mech_thin_grapheme_membership", 2),
             JoinedGraphemeMembership => ("mech_thin_joined_grapheme_membership", 2),
             JoinedAsciiBits => ("mech_thin_joined_ascii_bits", 3),
+            JoinedByteBits => ("mech_thin_joined_byte_bits", 3),
             JoinedFirstPosition => ("mech_thin_joined_first_position", 3),
             JoinedTextMetrics => ("mech_thin_joined_text_metrics", 4),
             PackRows => ("mech_thin_pack_rows", 4),
@@ -494,7 +496,7 @@ enum TextSource {
 enum RangeRow {
     Words(Arg),
     GraphemeMembership { text: TextSource, probes: Arg },
-    JoinedAsciiBits { source: Arg, probes: Box<[u8]> },
+    JoinedAsciiBits { source: Arg, probes: Box<[u8]>, ascii_source: bool },
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]

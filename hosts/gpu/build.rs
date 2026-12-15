@@ -6,6 +6,7 @@ fn main() {
     }
 
     for name in [
+        "mech_thin_prebuilt",
         "mech_thin_jit",
         "mech_thin_byte_entry",
         "mech_thin_byte_fallback",

@@ -16,11 +16,14 @@ pub(in crate::native_artifact) const STATUS_INTEGRITY: u64 = 9;
 /// explicit scalar/guard/load/store bookkeeping action, not machine cycles.
 /// Each finite primitive template is checked during definition: explicit CLIF
 /// instructions plus64 fixed allocation-free callback bookkeeping actions must
-/// fit these256 units, including admission dispatch, guards and local store.
+/// fit the declared units, including admission dispatch, guards and local store.
 /// This cost policy is separate from the selected binder's semantic witness
 /// and from the adapter's conservative source scratch metadata.
 pub(in crate::native_artifact) const fn primitive_work(op: NativeScalarOp) -> u64 {
     match op {
+        // At most 64 exponent bits. Each bit uses fewer than 32 CLIF actions,
+        // including both checked products. Retain normal fixed overhead too.
+        NativeScalarOp::U64Power => 256 + 64 * 32,
         NativeScalarOp::U16Add
         | NativeScalarOp::U16Sub
         | NativeScalarOp::U16Mul

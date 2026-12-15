@@ -66,7 +66,7 @@ impl Bounds {
         check: u32, valid: u32, row: Id, extent: usize,
     ) {
         let plan = facts.plan();
-        let Some((producer, candidates)) = immutable_reads(facts, row) else { return };
+        let Some((producer, candidates, _)) = immutable_reads(facts, row) else { return };
         let early = match plan.blocks()[producer as usize].terminator() {
             Term::Scalar(End::Jump(next)) if facts.predecessors(next) == Ok(&[producer]) => Some(next),
             _ => None,
@@ -210,7 +210,9 @@ pub(super) fn rejects_integrity(plan: &Plan, mut site: u32) -> bool {
 
 /// Only completed root collections with immutable, nonescaping row handles
 /// can lend their end offsets across later host calls.
-fn immutable_reads(facts: &NativeProgramFacts<'_>, origin: Id) -> Option<(u32, Vec<u32>)> {
+pub(super) fn immutable_reads(
+    facts: &NativeProgramFacts<'_>, origin: Id,
+) -> Option<(u32, Vec<u32>, Vec<Id>)> {
     let plan = facts.plan();
     let index = origin.get() as usize;
     if !lines(plan.values()[index].definition().body())
@@ -227,12 +229,14 @@ fn immutable_reads(facts: &NativeProgramFacts<'_>, origin: Id) -> Option<(u32, V
         return None;
     }
     let mut pending = vec![origin];
+    let mut aliases = Vec::new();
     let mut visited = vec![false; plan.values().len()];
     let mut reads = Vec::new();
     while let Some(row) = pending.pop() {
         if std::mem::replace(&mut visited[row.get() as usize], true) {
             continue;
         }
+        aliases.push(row);
         for &read in facts.read_roles(row).ok()? {
             let Read::Action(site) = read else {
                 return None;
@@ -259,12 +263,13 @@ fn immutable_reads(facts: &NativeProgramFacts<'_>, origin: Id) -> Option<(u32, V
             }
         }
     }
-    Some((definition.site()?, reads))
+    Some((definition.site()?, reads, aliases))
 }
 
 impl Flow<'_, '_, '_> {
     pub(super) fn borrow_asserted_rows(&mut self, site: usize) -> Result<()> {
         for view in self.assertion_bounds.views[site].clone() {
+            if self.word_views.borrows_tails(view.row) { continue; }
             let row = self.get(view.row);
             let ends = self.call("mech_thin_text_row_ends", &[row[0]])?;
             let ends = if let Some(extent) = view.expected_extent {
@@ -284,6 +289,7 @@ impl Flow<'_, '_, '_> {
     }
 
     pub(super) fn asserted_row_access(&mut self, row: Id, output: Id) -> Result<bool> {
+        if self.word_views.borrows_tails(row) { return Ok(false); }
         let Some(read) = self.assertion_bounds.accesses[output.get() as usize] else {
             return Ok(false);
         };

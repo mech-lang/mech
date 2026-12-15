@@ -107,20 +107,37 @@ pub(super) fn word_vector_concat(template: &NativeProgramLibraryTemplate) -> boo
         P::MatrixVertical(_) => 1,
         _ => return false,
     };
+    // Each block must have the same inline cell layout. In particular,
+    // tuples of words concatenate by copying complete cells in lane order.
+    fn inline_cell(cell: &S) -> bool {
+        match cell {
+            &I64 | &U64 => true,
+            S::Tuple(fields) => !fields.is_empty() && fields.iter().all(inline_cell),
+            _ => false,
+        }
+    }
+    let S::Matrix { element: cell, .. } = template.output().body() else {
+        return false;
+    };
+    if !inline_cell(cell) {
+        return false;
+    }
     if let [input] = template.inputs()
         && input.body() == template.output().body()
-        && wide::is_word_row(input.body(), &U64)
+        && wide::is_word_row(input.body(), cell)
     {
         return true;
     }
     let compatible = |body: &S| {
         matches!(body, S::Matrix { element, dimensions }
-            if element.as_ref() == &U64 && dimensions.len() == 2
+            if element == cell && dimensions.len() == 2
                 && dimensions[shared_axis] == super::D::Constant(1))
     };
     !template.inputs().is_empty()
         && compatible(template.output().body())
-        && template.inputs().iter().all(|input| compatible(input.body()))
+        && template.inputs().iter().all(|input| {
+            input.body() == cell.as_ref() || compatible(input.body())
+        })
 }
 
 // The exact singleton is consumed immediately by one generator. Its checked
@@ -322,6 +339,38 @@ pub(super) fn materializes_word_range(template: &NativeProgramLibraryTemplate) -
 }
 
 impl Flow<'_, '_, '_> {
+    // A root (prefix + separator) + suffix needs one allocation. Only
+    // postpone the first concatenation when its input is immutable, the
+    // separator is a retained literal, and there is exactly one observer.
+    // A chain must not defer its interior nodes twice.
+    fn deferred_separator(&self, id: Id) -> Option<Id> {
+        use super::{Action, Read};
+        let [definition] = self.facts.definition_sites(id.get()).ok()? else { return None };
+        let site = definition.site()?;
+        let [Read::Action(consumer)] = self.facts.read_roles(id).ok()? else { return None };
+        let pair = |at: u32| {
+            let block = &self.plan.blocks()[at as usize];
+            let Action::LibraryCall { template, operands, output } = block.action() else { return None };
+            let &[a, b] = operands.as_ref() else { return None };
+            let i = output.get() as usize;
+            (template.primitive() == P::StringConcat && block.iteration().is_none()
+                && self.text_buffers[i].is_none() && !self.line_prefix.elides(*output)
+                && !self.text_ops.elides(*output) && !self.reverse_text.elides(*output)
+                && self.reverse_text.concat(*output).is_none())
+                .then_some((a, b))
+        };
+        let (prefix, separator) = pair(site)?;
+        let (first, second) = pair(*consumer)?;
+        if first != id || second == id
+            || !matches!(self.constant(separator), Some(ValueData::String(s)) if !s.is_empty())
+            || self.plan.value_scopes()[prefix.get() as usize] != (Scope::Immutable { iteration: None })
+            || self.facts.definition_sites(prefix.get()).ok()?.iter().any(|d| d.site().and_then(pair).is_some())
+        {
+            return None;
+        }
+        Some(separator)
+    }
+
     fn parse_text_word(&mut self, helper: &str, source: Id) -> Result<[Value; 2]> {
         let mut span = self.get(source);
         span.push(self.scratch);
@@ -345,6 +394,9 @@ impl Flow<'_, '_, '_> {
         }
         if let Some(read) = self.pair_map_reads.read_at[output.get() as usize] {
             return self.observe_pair_set(read, operands);
+        }
+        if let Some(earlier) = self.private_rows.reused_cell(output) {
+            return self.copy(earlier, output);
         }
         if self.matrix_library(template.primitive(), operands, output, iteration.is_some())? {
             return Ok(());
@@ -453,15 +505,27 @@ impl Flow<'_, '_, '_> {
                 if let Some(range) = self.reverse_text.concat(output) {
                     return self.reverse_concat(*left, range, output, root);
                 }
+                if root && self.deferred_separator(output).is_some() {
+                    return self.copy(*left, output);
+                }
                 let mut spans = self.get(*left);
                 spans.extend(self.get(*right));
+                let (left_bytes, mut right_bytes) = (spans[2], spans[5]);
                 let owner = if let Some(owner) = self.text_buffers[output.get() as usize] {
                     spans.insert(0, owner);
                     let status = self.call("mech_thin_flow_string_concat_into", &spans)?;
                     self.check_status(status);
                     owner
                 } else if root {
-                    let owner = self.call("mech_thin_flow_string_concat", &spans)?;
+                    let helper = if let Some(id) = self.deferred_separator(*left) {
+                        let literal = self.get(id);
+                        spans.push(literal[0]);
+                        right_bytes = self.body.b.ins().iadd(right_bytes, literal[2]);
+                        "mech_thin_flow_string_concat_separated"
+                    } else {
+                        "mech_thin_flow_string_concat"
+                    };
+                    let owner = self.call(helper, &spans)?;
                     let invalid = self.body.b.ins().icmp_imm(IntCC::Equal, owner, 0);
                     self.body.reject(invalid, self.body.failure);
                     self.body.value_slots += 1;
@@ -469,8 +533,10 @@ impl Flow<'_, '_, '_> {
                 } else {
                     return Err(backend("thin concatenated text can outlive its iteration"));
                 };
-                let text = self.full_text(owner)?;
-                self.write(output, &text)
+                // A successful concatenation checked the byte sum before allocating.
+                let bytes = self.body.b.ins().iadd(left_bytes, right_bytes);
+                let zero = self.iconst(0);
+                self.write(output, &[owner, zero, bytes])
             }
             (op, [input], S::Option(_))
                 if super::text_rows::optional_number(op)
@@ -574,10 +640,7 @@ impl Flow<'_, '_, '_> {
                 if self.schema(*member).body() == &U64 && word_set(self.schema(*set).body()) =>
             {
                 let member = self.word(*member)?;
-                let handle = self.word(*set)?;
-                let length = self.buffer_length(*set, handle)?;
-                let data = self.body.handle(Helper::Data, &[handle])?;
-                let contained = self.body.set_contains(data, length, member);
+                let contained = self.query_words(*set, member)?;
                 let result = if op == P::SetNotContains {
                     self.body.b.ins().bxor_imm(contained, 1)
                 } else {
@@ -634,11 +697,23 @@ impl Flow<'_, '_, '_> {
                     count
                 } else if self.lengths[input.get() as usize] {
                     self.word(*input)?
+                } else if let Some((_, length)) = self.collection_word_views.read(output)
+                    && self.first_elements[input.get() as usize].is_none()
+                    && !self.private_rows.has_view(*input)
+                    && self.invariant_word_views.view(*input).is_none()
+                    && self.stable_word_views[input.get() as usize].is_none()
+                {
+                    self.body.b.use_var(length)
                 } else if flat_buffer(self.schema(*input).body()) {
                     let handle = self.word(*input)?;
                     self.buffer_length(*input, handle)?
-                } else if lines(self.schema(*input).body()) || self.schema(*input).body() == &S::String {
-                    let length = if lines(self.schema(*input).body()) {
+                } else if super::matrix::is_text_vector(self.schema(*input).body())
+                    || self.schema(*input).body() == &S::String
+                {
+                    let length = if self.word_views.view(*input).is_some() {
+                        let words = self.text_operand(*input);
+                        self.call("mech_thin_text_row_count", &words)?
+                    } else if super::matrix::is_text_vector(self.schema(*input).body()) {
                         let lanes = self.get(*input);
                         self.call("mech_thin_flow_line_count", &lanes)?
                     } else {
@@ -728,14 +803,7 @@ impl Flow<'_, '_, '_> {
             (P::MatrixHorizontal(_) | P::MatrixVertical(_), blocks, _)
                 if word_vector_concat(template) =>
             {
-                let handles = blocks.iter()
-                    .map(|&block| self.word(block))
-                    .collect::<Result<Vec<_>>>()?;
-                let (handles, count) = self.body.array(&handles)?;
-                let target = self.buffer(output)?;
-                let status = self.call("mech_thin_flow_concat_words", &[target, handles, count])?;
-                self.check_status(status);
-                self.write(output, &[target])
+                self.concat_word_blocks(blocks, output)
             }
             (P::CompositePack(_), entries, S::Map { key, value, .. })
                 if key.as_ref() == &S::String && value.as_ref() == &U64
@@ -846,7 +914,9 @@ impl Flow<'_, '_, '_> {
             (P::MapKeyAccess, [source, key], &U64) if self.schema(*key).body() == &S::String => {
                 self.map_key(*source, *key, output)
             }
-            (P::MatrixScalarAccess, [row, index], S::String) if lines(self.schema(*row).body()) => {
+            (P::MatrixScalarAccess, [row, index], S::String)
+                if super::matrix::is_text_vector(self.schema(*row).body()) =>
+            {
                 if self.asserted_row_access(*row, output)?
                     || self.cached_line(*row, *index, output)?
                     || self.cached_line_word(*row, *index, output)?
@@ -879,8 +949,17 @@ impl Flow<'_, '_, '_> {
             {
                 let handle = self.word(*row)?;
                 let length = self.buffer_length(*row, handle)?;
+                // positional_index checks this exact buffer extent. No call
+                // between the check and the load can change the row.
                 let position = self.positional_index(*index, length)?;
-                let lanes = self.buffer_element(*row, handle, position)?;
+                let pointer = if let Some((data, _)) = self.invariant_word_views.view(*row)
+                    .or(self.stable_word_views[row.get() as usize])
+                {
+                    self.body.b.use_var(data)
+                } else {
+                    self.body.handle(Helper::Data, &[handle])?
+                };
+                let lanes = self.load_buffer_element(pointer, position, self.buffer_lanes(*row)?);
                 self.write(output, &lanes)
             }
             (P::SequenceValueSortIndices, [row, direction], result)
@@ -909,6 +988,14 @@ impl Flow<'_, '_, '_> {
                     self.call("mech_thin_flow_sort", &[output_handle, handle, direction])?;
                 self.check_status(status);
                 self.write(output, &[output_handle])
+            }
+            (P::MatrixRangeAccess, [row, index], result)
+                if super::matrix::is_text_vector(result)
+                    && super::matrix::is_text_vector(self.schema(*row).body())
+                    && matches!(self.schema(*index).body(), S::Matrix { element, .. }
+                        if element.as_ref() == &S::Index || element.as_ref() == &U64) =>
+            {
+                self.gather_text_row(*row, *index, output)
             }
             (P::MatrixRangeAccess, [row, index], result)
                 if words(result)
@@ -1163,10 +1250,16 @@ impl Flow<'_, '_, '_> {
                 let text = self.full_text(owner)?;
                 self.write(output, &text)
             }
-            (P::Sum, [row], &U64)
-                if wide::is_flat_word_matrix(self.schema(*row).body(), &U64) =>
+            (P::Sum, [row], kind @ (&U64 | &I64))
+                if wide::is_flat_word_matrix(self.schema(*row).body(), kind) =>
             {
-                let accumulated = self.sum_words(*row)?;
+                let accumulated = if let Some(overflow) = self.sum_overflow[row.get() as usize] {
+                    let bad = self.body.b.use_var(overflow);
+                    self.body.reject(bad, self.body.overflow);
+                    self.word(*row)?
+                } else {
+                    self.sum_words(*row, kind == &I64)?
+                };
                 self.write(output, &[accumulated])
             }
             (P::ScalarTextConversion, [word], S::String)
@@ -1176,6 +1269,9 @@ impl Flow<'_, '_, '_> {
                 self.transform_text("mech_thin_flow_format_f64", &[value], output)
             }
             (P::ScalarTextConversion, [word], S::String) if self.schema(*word).body() == &I64 => {
+                if self.decimal_effect_words[output.get() as usize].is_some() {
+                    return Ok(());
+                }
                 let value = self.word(*word)?;
                 self.transform_text("mech_thin_flow_format_i64", &[value], output)
             }
@@ -1286,7 +1382,7 @@ impl Flow<'_, '_, '_> {
         self.write(output, &[value])
     }
 
-    pub(super) fn matrix_word(&mut self, row: Id, index: Id) -> Result<Value> {
+    pub(super) fn matrix_word(&mut self, row: Id, index: Id, output: Id) -> Result<Value> {
         if let Some(first) = self.first_elements[row.get() as usize] {
             let length = self.word(row)?;
             self.positional_index(index, length)?;
@@ -1311,6 +1407,12 @@ impl Flow<'_, '_, '_> {
                 let byte = self.body.b.ins().load(types::I8, MemFlags::new(), address, 0);
                 return Ok(self.body.b.ins().uextend(types::I64, byte));
             }
+            let position = self.matrix_axis(index, length)?;
+            return Ok(self.native_word_at(pointer, position));
+        }
+        if let Some((pointer, length)) = self.collection_word_views.read(output) {
+            let pointer = self.body.b.use_var(pointer);
+            let length = self.body.b.use_var(length);
             let position = self.matrix_axis(index, length)?;
             return Ok(self.native_word_at(pointer, position));
         }
@@ -1364,7 +1466,101 @@ impl Flow<'_, '_, '_> {
         })
     }
 
-    fn sum_words(&mut self, row: Id) -> Result<Value> {
+    /// A freshly filled vector can donate its allocation at its sole read.
+    /// Follow identity copies through a match, requiring a private builder
+    /// in this same invocation on *every* arm. Retained aliases, captured
+    /// values and loop carriers must keep their original storage.
+    pub(super) fn can_take_prefix(&self, prefix: Id, output: Id) -> Option<Vec<u32>> {
+        let mut builders = Vec::new();
+        let [definition] = self.facts.definition_sites(output.get()).ok()? else { return None };
+        let scope = self.plan.value_scopes()[output.get() as usize];
+        let Scope::Immutable { .. } = scope else { return None };
+        let mut pending = vec![(prefix, definition.site()?)];
+        let mut visited = std::collections::BTreeSet::new();
+        while let Some((row, reader)) = pending.pop() {
+            let i = row.get() as usize;
+            if !visited.insert(i) || self.plan.value_scopes()[i] != scope
+                || !self.result_buffers[i].is_empty() || self.rotating_buffers[i].is_some()
+                || self.facts.read_roles(row).ok()? != [NativeProgramReadRole::Action(reader)]
+            {
+                return None;
+            }
+            let mut produced = false;
+            for def in self.facts.definition_sites(row.get()).ok()? {
+                if def.role() == super::Producer::CollectionBuilder { continue; }
+                let site = def.site()?;
+                match self.plan.blocks()[site as usize].action() {
+                    super::Action::Scalar(super::Scalar::Copy { source, .. }) => pending.push((*source, site)),
+                    super::Action::CollectionFinish { collection }
+                        if def.role() == super::Producer::MaterializedCollection =>
+                    {
+                        self.full_row_writes[*collection as usize]?;
+                        builders.push(*collection);
+                        let handle = self.buffers[i]?;
+                        if self.buffers.iter().filter(|&&h| h == Some(handle)).count() != 1 {
+                            return None;
+                        }
+                    }
+                    _ => return None,
+                }
+                produced = true;
+            }
+            if !produced { return None; }
+        }
+        Some(builders)
+    }
+
+    fn concat_word_blocks(&mut self, blocks: &[Id], output: Id) -> Result<()> {
+        let target = self.buffer(output)?;
+        if let [row, suffix @ ..] = blocks
+            && !suffix.is_empty()
+            && matches!(self.schema(*row).body(), S::Matrix { .. })
+            && suffix.iter().all(|&id| !matches!(self.schema(id).body(), S::Matrix { .. }))
+        {
+            let source = self.word(*row)?;
+            let mut cells = Vec::new();
+            for &cell in suffix {
+                cells.extend(self.get(cell));
+            }
+            if self.bank_append(output, &cells, None)? { return Ok(()); }
+            let (data, count) = self.body.array(&cells)?;
+            let take = self.iconst(u64::from(self.can_take_prefix(*row, output).is_some()));
+            let status = self.call("mech_thin_flow_extend_words", &[target, source, data, count, take])?;
+            self.check_status(status);
+        } else if blocks.iter().all(|&id| matches!(self.schema(id).body(), S::Matrix { .. })) {
+            let handles = blocks.iter().map(|&id| self.word(id)).collect::<Result<Vec<_>>>()?;
+            let (handles, count) = self.body.array(&handles)?;
+            let status = self.call("mech_thin_flow_concat_words", &[target, handles, count])?;
+            self.check_status(status);
+        } else {
+            // Borrow row storage and put literal or computed cells directly on
+            // the stack. Check every source before clearing the destination.
+            let mut spans = Vec::with_capacity(blocks.len());
+            for &id in blocks {
+                spans.push(if matches!(self.schema(id).body(), S::Matrix { .. }) {
+                    let source = self.word(id)?;
+                    let alias = self.body.b.ins().icmp(IntCC::Equal, source, target);
+                    self.body.reject(alias, self.body.failure);
+                    let data = self.body.handle(Helper::Data, &[source])?;
+                    let count = self.body.raw(Helper::Length, &[source])?;
+                    (data, count)
+                } else {
+                    let cell = self.get(id);
+                    self.body.array(&cell)?
+                });
+            }
+            let zero = self.iconst(0);
+            let status = self.body.raw(Helper::Truncate, &[target, zero])?;
+            self.check_status(status);
+            for (data, count) in spans {
+                let status = self.call("mech_thin_flow_push_lanes", &[target, data, count])?;
+                self.check_status(status);
+            }
+        }
+        self.write(output, &[target])
+    }
+
+    fn sum_words(&mut self, row: Id, signed: bool) -> Result<Value> {
         let handle = self.word(row)?;
         let length = self.body.raw(Helper::Length, &[handle])?;
         let pointer = self.body.handle(Helper::Data, &[handle])?;
@@ -1388,7 +1584,11 @@ impl Flow<'_, '_, '_> {
             .brif(more, element, &[], done, &[sum.into()]);
         self.body.b.switch_to_block(element);
         let value = self.native_word_at(pointer, index);
-        let (sum, overflow) = self.body.b.ins().uadd_overflow(sum, value);
+        let (sum, overflow) = if signed {
+            self.body.b.ins().sadd_overflow(sum, value)
+        } else {
+            self.body.b.ins().uadd_overflow(sum, value)
+        };
         self.body.reject(overflow, self.body.overflow);
         let next = self.body.b.ins().iadd_imm(index, 1);
         self.body.b.ins().jump(test, &[next.into(), sum.into()]);

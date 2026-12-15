@@ -13,7 +13,11 @@ pub(crate) fn sequence_pattern_element(body: &SchemaBody) -> Option<&SchemaBody>
         SchemaBody::Set { element, .. } => element,
         _ => return None,
     };
+    let signed_sequence = matches!(body, SchemaBody::Matrix { dimensions, .. }
+        if dimensions.contains(&mech_core::DimensionExpr::Constant(1)))
+        && matches!(element.as_ref(), SchemaBody::SignedInteger(IntegerWidth::W64));
     let supported = element.as_ref() == &U64
+        || signed_sequence
         || (matches!(body, SchemaBody::Set { .. }) && crate::artifact::is_u64_row_key(element))
         || matches!(element.as_ref(), SchemaBody::Tuple(fields) if fields.as_ref() == [U64, U64]);
     supported.then_some(element.as_ref())

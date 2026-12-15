@@ -54,6 +54,10 @@ pub(super) fn axis(word: u64, kind: u64, size: usize) -> Option<usize> {
 extern "C" fn mech_thin_matrix_geometry(ctx: &Context, handle: Handle) -> u64 {
     match ctx.get(handle) {
         Some(Value::Matrix { rows, columns, .. }) => (u64::from(*rows) << 32) | u64::from(*columns),
+        Some(Value::SolveProduct(product)) => {
+            let (rows, columns) = product.geometry();
+            (rows as u64) << 32 | columns as u64
+        }
         Some(Value::SparseMatrix(matrix)) => {
             let (rows, columns) = matrix.geometry();
             (rows as u64) << 32 | columns as u64
@@ -240,7 +244,11 @@ fn concatenate(
     for block in blocks {
         let (words, block_rows, _) = concatenation_block(ctx, block)?;
         if vertical {
-            if block_rows != 0 {
+            if block_rows == 1 {
+                for (column, &value) in result.chunks_exact_mut(rows).zip(words) {
+                    column[offset] = value;
+                }
+            } else if block_rows != 0 {
                 for (column, values) in words.chunks_exact(block_rows).enumerate() {
                     let start = column * rows + offset;
                     result[start..start + block_rows].copy_from_slice(values);
@@ -290,7 +298,7 @@ fn floating_binary(
         }
     }
     word_binary(ctx, [left, lr, lc], [right, rr, rc], |left, right| {
-        op(f64::from_bits(left), f64::from_bits(right)).to_bits()
+        Some(op(f64::from_bits(left), f64::from_bits(right)).to_bits())
     })
 }
 
@@ -298,7 +306,7 @@ fn word_binary(
     ctx: &mut Context,
     [left, lr, lc]: [u64; 3],
     [right, rr, rc]: [u64; 3],
-    op: impl Fn(u64, u64) -> u64,
+    op: impl Fn(u64, u64) -> Option<u64>,
 ) -> Handle {
     let left_scalar = [left];
     let right_scalar = [right];
@@ -325,7 +333,7 @@ fn word_binary(
 fn broadcast_elements<T: Copy>(
     (left, lr, lc): (&[T], usize, usize),
     (right, rr, rc): (&[T], usize, usize),
-    op: impl Fn(T, T) -> u64,
+    op: impl Fn(T, T) -> Option<u64>,
 ) -> Result<(Vec<u64>, usize, usize), &'static str> {
     let broadcast = |left, right| {
         if left == 1 || left == right {
@@ -347,14 +355,14 @@ fn broadcast_elements<T: Copy>(
         for row in 0..rows {
             let x = left[left_start + if lr == 1 { 0 } else { row }];
             let y = right[right_start + if rr == 1 { 0 } else { row }];
-            result[column * rows + row] = op(x, y);
+            result[column * rows + row] = op(x, y).ok_or("thin matrix arithmetic overflow")?;
         }
     }
     Ok((result, rows, columns))
 }
 
 macro_rules! binary {
-    ($name:ident, $op:expr) => {
+    ($name:ident, $apply:ident, $op:expr) => {
         #[unsafe(no_mangle)]
         extern "C" fn $name(
             ctx: &mut Context,
@@ -365,14 +373,17 @@ macro_rules! binary {
             rr: u64,
             rc: u64,
         ) -> Handle {
-            floating_binary(ctx, [left, lr, lc], [right, rr, rc], $op)
+            $apply(ctx, [left, lr, lc], [right, rr, rc], $op)
         }
     };
 }
 
-binary!(mech_thin_matrix_add, |x, y| x + y);
-binary!(mech_thin_matrix_subtract, |x, y| x - y);
-binary!(mech_thin_matrix_multiply_elements, |x, y| x * y);
+binary!(mech_thin_matrix_add, floating_binary, |x, y| x + y);
+binary!(mech_thin_matrix_subtract, floating_binary, |x, y| x - y);
+binary!(mech_thin_matrix_multiply_elements, floating_binary, |x, y| x * y);
+binary!(mech_thin_u64_matrix_add, word_binary, u64::checked_add);
+binary!(mech_thin_u64_matrix_subtract, word_binary, u64::checked_sub);
+binary!(mech_thin_u64_matrix_multiply, word_binary, u64::checked_mul);
 
 #[unsafe(no_mangle)]
 extern "C" fn mech_thin_matrix_equal(
@@ -386,9 +397,9 @@ extern "C" fn mech_thin_matrix_equal(
     floating: u64,
 ) -> Handle {
     match floating {
-        0 => word_binary(ctx, [left, lr, lc], [right, rr, rc], |x, y| u64::from(x == y)),
+        0 => word_binary(ctx, [left, lr, lc], [right, rr, rc], |x, y| Some(u64::from(x == y))),
         1 => word_binary(ctx, [left, lr, lc], [right, rr, rc], |x, y| {
-            u64::from(f64::from_bits(x) == f64::from_bits(y))
+            Some(u64::from(f64::from_bits(x) == f64::from_bits(y)))
         }),
         _ => ctx.fail("invalid thin matrix equality kind"),
     }
@@ -426,9 +437,25 @@ extern "C" fn mech_thin_matrix_equal_text(
     left_shape: u64, right_shape: u64,
 ) -> Handle {
     let result = (|| {
+        // A unique indexed column has at most one match per query.
+        // Leave all other Boolean cells at zero, including missing keys.
+        if left_shape == 2 && right_shape == 1 && left_start == text_row::MATERIALIZED
+            && let Some(keys) = text_row::get(ctx, left_owner)
+            && let Some(index) = keys.index()
+        {
+            let (queries, _, columns) = text_elements(ctx, [right_owner, right_start, right_length], right_mode, right_shape)?;
+            let rows = keys.len();
+            let mut words = rows.checked_mul(columns).and_then(blank).ok_or("matrix storage is too large")?;
+            for (i, key) in queries.into_iter().enumerate() {
+                if let Some(row) = index.lookup(key) {
+                    words[i*rows + row as usize] = 1;
+                }
+            }
+            return Ok((words, rows, columns));
+        }
         let (left, lr, lc) = text_elements(ctx, [left_owner, left_start, left_length], left_mode, left_shape)?;
         let (right, rr, rc) = text_elements(ctx, [right_owner, right_start, right_length], right_mode, right_shape)?;
-        broadcast_elements((&left, lr, lc), (&right, rr, rc), |x, y| u64::from(x == y))
+        broadcast_elements((&left, lr, lc), (&right, rr, rc), |x, y| Some(u64::from(x == y)))
     })();
     match result {
         Ok((words, rows, columns)) => store(ctx, words, rows, columns),
@@ -487,6 +514,20 @@ extern "C" fn mech_thin_matrix_multiply(
     };
     for column in 0..columns {
         let output = &mut result[column * rows..][..rows];
+        // Keep short dot products in registers without changing their
+        // summation order. This is a common shape for projected vectors.
+        if let [x, y] = output {
+            let mut a = 0.0;
+            let mut b = 0.0;
+            for (pair, &weight) in left.chunks_exact(2).zip(&right[column * inner..][..inner]) {
+                let value = f64::from_bits(weight);
+                a += f64::from_bits(pair[0]) * value;
+                b += f64::from_bits(pair[1]) * value;
+            }
+            *x = a.to_bits();
+            *y = b.to_bits();
+            continue;
+        }
         for k in 0..inner {
             let value = f64::from_bits(right[column * inner + k]);
             let lhs = &left[k * rows..][..rows];
@@ -529,9 +570,21 @@ unsafe extern "C" fn mech_thin_matrix_dot(
         ctx.fail("incompatible dot product dimensions");
         return 1;
     }
-    let sum = left.iter().zip(right).fold(0.0, |sum, (&x, &y)| {
+    // For a Boolean indicator (including the zero vector) the squared
+    // norm is exactly its population. Check the bits while counting.
+    let population = if core::ptr::eq(left, right) && left.len() >= 64 && left.len() as u64 <= 1<<53 {
+        let mut invalid = 0u64;
+        let mut count = 0u64;
+        for &x in left {
+            let one = x == 1.0_f64.to_bits();
+            invalid |= u64::from(x != 0 && !one);
+            count += u64::from(one);
+        }
+        (invalid == 0).then_some(count as f64)
+    } else { None };
+    let sum = population.unwrap_or_else(|| left.iter().zip(right).fold(0.0, |sum, (&x, &y)| {
         sum + f64::from_bits(x) * f64::from_bits(y)
-    });
+    }));
     // SAFETY: the native caller provides one aligned result word.
     unsafe { result.write(sum.to_bits()) };
     0
@@ -554,6 +607,16 @@ extern "C" fn mech_thin_matrix_solve(
     rr: u64,
     rc: u64,
 ) -> Handle {
+    if let Some(output) = sparse_matrix::solve_products(ctx, [left, lr, lc], [rhs, rr, rc]) {
+        return output;
+    }
+    // If the products do not share a factor or we cannot prove an exact
+    // result, reproduce both original products in their existing slots.
+    for handle in [left, rhs] {
+        if let Err(error) = sparse_matrix::evaluate_product(ctx, handle) {
+            return ctx.fail(error);
+        }
+    }
     if let Some(output) = sparse_matrix::solve(ctx, [left, lr, lc], [rhs, rr, rc]) {
         return output;
     }

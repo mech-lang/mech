@@ -178,7 +178,7 @@ impl Lower<'_> {
             _ => None,
         }
     }
-    fn library(&mut self, op: P, operands: &[V], output: V) -> Result<Value> {
+    fn library(&mut self, op: P, operands: &[V], output: V, elided: &[bool]) -> Result<Value> {
         let args = operands
             .iter()
             .map(|&v| self.get(v))
@@ -201,7 +201,7 @@ impl Lower<'_> {
                     _ => return Err(unsupported()),
                 };
                 if matches!(self.constant(separator), Some(ValueData::String(s)) if s.is_empty())
-                    && collection::can_use_joined_view(self.plan, output)
+                    && collection::can_use_joined_view(self.plan, output, elided)
                 {
                     Value::JoinedLines(source)
                 } else {
@@ -701,7 +701,7 @@ pub(super) fn derive(plan: &Plan) -> Result<Vec<Step>> {
                 output,
             } => {
                 if !elided_steps[at as usize] {
-                    let v = lower.library(template.primitive(), operands, *output)?;
+                    let v = lower.library(template.primitive(), operands, *output, &elided_steps)?;
                     lower.set(*output, v);
                 }
             }

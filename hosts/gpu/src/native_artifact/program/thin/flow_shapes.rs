@@ -1,12 +1,34 @@
 //! Transport unbounded unsigned matrices through control using their word
 //! buffer. Only operations that depend on the flat element extent consume
 //! these buffers until a separate shape witness is available.
-use super::{D, Result, S, Schema, U64, U128, backend, set_buffer, wide, words};
+use super::{D, I64, Result, S, Schema, U64, U128, backend, set_buffer, wide, words};
 use mech_core::{CardinalitySpec, DimensionLifetime};
+
+/// A virtual row must have one builder and one publication. A second
+/// producer on a different branch could otherwise bypass its private
+/// storage. Keep fixed extents and constrained shapes on the ordinary path.
+pub(super) fn single_dynamic_row(facts: &super::NativeProgramFacts<'_>, index: u32) -> bool {
+    let plan = facts.plan();
+    let collection = &plan.collections()[index as usize];
+    let row = collection.output();
+    let schema = plan.values()[row.get() as usize].definition();
+    let S::Matrix { dimensions, .. } = schema.body() else { return false };
+    let [D::Constant(1), D::Parameter(columns)] = dimensions.as_ref() else { return false };
+    let [extent] = schema.dimension_parameters() else { return false };
+    let Ok([begin, end]) = facts.definition_sites(row.get()) else { return false };
+    columns.get() == 0
+        && extent.lifetime() == DimensionLifetime::Turn
+        && extent.lower_bound() == &D::Constant(0)
+        && extent.upper_bound().is_none()
+        && begin.role() == super::Producer::CollectionBuilder
+        && begin.site() == Some(collection.begin())
+        && end.role() == super::Producer::MaterializedCollection
+        && end.site() == Some(collection.finish())
+}
 
 pub(super) fn open_words(body: &S) -> bool {
     matches!(body, S::Matrix { element, dimensions }
-        if matches!(element.as_ref(), &U64 | &U128)
+        if matches!(element.as_ref(), &I64 | &U64 | &U128)
             && matches!(dimensions.as_ref(), [D::Parameter(rows), D::Parameter(columns)]
                         if rows != columns))
 }

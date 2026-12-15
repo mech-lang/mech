@@ -57,7 +57,7 @@ pub(super) fn uncopy(facts: &NativeProgramFacts<'_>, mut value: Id) -> Option<Id
     None
 }
 
-fn unchanged_field(facts: &NativeProgramFacts<'_>, carrier: Id, field: usize, argument: Id) -> bool {
+pub(super) fn unchanged_field(facts: &NativeProgramFacts<'_>, carrier: Id, field: usize, argument: Id) -> bool {
     let Some(value) = uncopy(facts, argument) else { return false };
     let Ok([definition]) = facts.definition_sites(value.get()) else { return false };
     let Some(site) = definition.site() else { return false };
@@ -151,9 +151,12 @@ impl WordViews {
                 continue;
             }
             let Some(&row) = operands.first() else { continue };
-            if !super::wide::is_flat_word_matrix(
-                plan.values()[row.get() as usize].definition().body(), &super::U64,
-            ) {
+            let kind = plan.values()[row.get() as usize].definition().body();
+            // Store the extent in words for all lanes. Tuple readers divide
+            // it by the checked cell stride when forming the logical length.
+            if !super::wide::is_flat_word_matrix(kind, &super::U64)
+                && !super::aggregate_buffer(kind)
+            {
                 continue;
             }
             let Some((owner, lane)) = invariant_word_source(facts, invariants, row) else {
@@ -172,6 +175,150 @@ impl WordViews {
 
     pub(super) fn view(&self, row: Id) -> Option<(Variable, Variable)> {
         self.rows[row.get() as usize]
+    }
+}
+
+/// Borrow an ancestor's word row for one visit to a collection or tail loop.
+/// Neither a root definition nor an ancestor can reset its storage during
+/// this visit. Private indexed writes preserve the backing address and length.
+pub(super) fn stable_word_source(plan: &super::Plan, iteration: u32, source: Id) -> bool {
+    let owner = match plan.value_scopes()[source.get() as usize] {
+        Scope::Immutable { iteration: None } => return true,
+        Scope::Immutable { iteration: Some(owner) } | Scope::Carrier { iteration: owner } => owner,
+    };
+    let mut parent = plan.iterations()[iteration as usize].as_ref().parent();
+    while let Some(ancestor) = parent {
+        if ancestor == owner {
+            return true;
+        }
+        parent = plan.iterations()[ancestor as usize].as_ref().parent();
+    }
+    false
+}
+
+fn all_paths_copy(facts: &NativeProgramFacts<'_>, source: Id, initialize: u32) -> bool {
+    let plan = facts.plan();
+    if !matches!(plan.value_scopes()[source.get() as usize], Scope::Immutable { .. }) {
+        return false;
+    }
+    let Ok(definitions) = facts.definition_sites(source.get()) else { return false };
+    let mut copies = BTreeSet::new();
+    for definition in definitions {
+        let Some(site) = definition.site() else { return false };
+        if !matches!(plan.blocks()[site as usize].action(),
+            Action::Scalar(Scalar::Copy { output, .. }) if *output == source)
+        {
+            return false;
+        }
+        copies.insert(site);
+    }
+    let mut pending = vec![initialize];
+    let mut seen = BTreeSet::new();
+    while let Some(site) = pending.pop() {
+        if copies.contains(&site) || !seen.insert(site) { continue; }
+        if site == plan.entry() { return false; }
+        let Ok(previous) = facts.predecessors(site) else { return false };
+        if previous.is_empty() { return false; }
+        pending.extend_from_slice(previous);
+    }
+    true
+}
+
+pub(super) struct CollectionWordViews {
+    reads: Vec<Option<(Variable, Variable)>>,
+    initializers: Vec<BTreeMap<u32, (Id, Variable, Variable)>>,
+}
+
+impl CollectionWordViews {
+    pub(super) fn derive(
+        facts: &NativeProgramFacts<'_>,
+        builder: &mut FunctionBuilder<'_>,
+    ) -> Self {
+        let plan = facts.plan();
+        let mut views = Self {
+            reads: vec![None; plan.values().len()],
+            initializers: vec![BTreeMap::new(); plan.iterations().len()],
+        };
+        for block in plan.blocks() {
+            let Action::LibraryCall { template, operands, output } = block.action() else { continue };
+            let Some(iteration) = block.iteration() else { continue };
+            let initialize = match &plan.iterations()[iteration as usize] {
+                Loop::Collection(generator) => generator.initialize(),
+                Loop::Tail(tail) => tail.initialize(),
+                Loop::Iteration(_) => continue,
+            };
+            let [source, _] = operands.as_ref() else { continue };
+            if template.primitive() != P::MatrixScalarAccess
+                || !super::wide::is_flat_word_matrix(template.inputs()[0].body(), &super::U64)
+                || !stable_word_source(plan, iteration, *source)
+                || !matches!(facts.definition_sites(output.get()), Ok([_]))
+            {
+                continue;
+            }
+            let Ok(definitions) = facts.definition_sites(source.get()) else { continue };
+            let mut published = definitions.iter().filter(|site| site.role() != Producer::CollectionBuilder);
+            let Some(definition) = published.next() else { continue };
+            // A view is acquired before the first iteration, so the source
+            // must have been published on every entry path into the loop.
+            if published.next().is_some() {
+                // A branch may publish the same immutable binding from
+                // multiple arms. Require a copy on every incoming path.
+                if !all_paths_copy(facts, *source, initialize) {
+                    continue;
+                }
+            } else if definition.site().is_some_and(|site|
+                facts.strictly_dominates(site, initialize) != Ok(true))
+            {
+                continue;
+            }
+            let view = views.initializers[iteration as usize].entry(source.get()).or_insert_with(|| {
+                (*source, builder.declare_var(types::I64), builder.declare_var(types::I64))
+            });
+            views.reads[output.get() as usize] = Some((view.1, view.2));
+        }
+        // Share only an existing scalar projection. A length-only row
+        // may have been replaced by a scalar with no backing allocation.
+        for block in plan.blocks() {
+            let Action::LibraryCall { template, operands, output } = block.action() else { continue };
+            let [source] = operands.as_ref() else { continue };
+            let Some(iteration) = block.iteration() else { continue };
+            if template.primitive() == P::SequenceLength
+                && matches!(facts.definition_sites(output.get()), Ok([_]))
+                && let Some(&(_, pointer, length)) = views.initializers[iteration as usize].get(&source.get())
+            {
+                views.reads[output.get() as usize] = Some((pointer, length));
+            }
+        }
+        views
+    }
+
+    pub(super) fn read(&self, output: Id) -> Option<(Variable, Variable)> {
+        self.reads[output.get() as usize]
+    }
+}
+
+impl Flow<'_, '_, '_> {
+    pub(super) fn start_collection_word_views(&mut self, iteration: u32) -> Result<()> {
+        for (source, pointer, length) in
+            self.collection_word_views.initializers[iteration as usize].clone().into_values()
+        {
+            let index = source.get() as usize;
+            // These representations already provide direct access, or have
+            // no ordinary word buffer to borrow.
+            if self.first_elements[index].is_some()
+                || self.private_rows.has_view(source)
+                || self.invariant_word_views.view(source).is_some()
+                || self.stable_word_views[index].is_some()
+            {
+                continue;
+            }
+            let handle = self.word(source)?;
+            let extent = self.body.raw(Helper::Length, &[handle])?;
+            let data = self.body.handle(Helper::Data, &[handle])?;
+            self.body.b.def_var(pointer, data);
+            self.body.b.def_var(length, extent);
+        }
+        Ok(())
     }
 }
 
@@ -225,17 +372,63 @@ fn invariant_word_source(
     None
 }
 
+/// A vector fold or tail call can return a freshly concatenated row
+/// directly in its next bank. The only other legal update keeps that same
+/// field. Invariant rows and scalars cannot retain a previous output bank.
+fn rotating_row(
+    facts: &NativeProgramFacts<'_>, iteration: u32, fields: &[S], carrier: Id, next: Id,
+) -> Option<Vec<Option<Id>>> {
+    let plan = facts.plan();
+    let packs = next_packs(facts, next)?;
+    if packs.iter().any(|pack| pack.len() != fields.len()) {
+        return None;
+    }
+    let mut producer = None;
+    for (index, field) in fields.iter().enumerate() {
+        if NativeScalarKind::from_schema_body(field).is_some() {
+            continue;
+        }
+        if !super::buffered(field) || width(field).ok()? != 1 {
+            return None;
+        }
+        for pack in &packs {
+            let argument = pack[index];
+            if unchanged_field(facts, carrier, index, argument) {
+                continue;
+            }
+            let source = uncopy(facts, argument)?;
+            if plan.value_scopes()[source.get() as usize] != (Scope::Immutable { iteration: Some(iteration) }) {
+                return None;
+            }
+            let [definition] = facts.definition_sites(source.get()).ok()? else { return None };
+            let Action::LibraryCall { template, operands, .. } = plan.blocks()[definition.site()? as usize].action()
+            else { return None };
+            if !super::library::word_vector_concat(template)
+                || super::library::fixed_vector_lanes(plan, template, operands).is_some()
+                || producer.is_some_and(|prior| prior != (index, source))
+            {
+                return None;
+            }
+            producer = Some((index, source));
+        }
+    }
+    let (index, source) = producer?;
+    let mut sources = vec![None; fields.len()];
+    sources[index] = Some(source);
+    Some(sources)
+}
+
 /// Every rotating field must be replaced by a local set on every backedge.
 /// All other set fields still have private copies. Restricting the carrier
 /// to flat sets and scalars keeps a retired bank from escaping through a
 /// retained aggregate or matrix alias.
-fn rotating_sources(facts: &NativeProgramFacts<'_>, iteration: u32) -> Vec<Option<Id>> {
+pub(super) fn rotating_sources(facts: &NativeProgramFacts<'_>, iteration: u32) -> Vec<Option<Id>> {
     let plan = facts.plan();
     let Loop::Tail(tail) = &plan.iterations()[iteration as usize] else { return Vec::new() };
     let S::Tuple(fields) = plan.values()[tail.carrier().get() as usize].definition().body()
     else { return Vec::new() };
     if !fields.iter().all(|field| set_buffer(field) || NativeScalarKind::from_schema_body(field).is_some()) {
-        return Vec::new();
+        return rotating_row(facts, iteration, fields, tail.carrier(), tail.next()).unwrap_or_default();
     }
     let Some(packs) = next_packs(facts, tail.next()) else { return Vec::new() };
     let [arguments] = packs.as_slice() else { return Vec::new() };
@@ -453,7 +646,7 @@ impl Flow<'_, '_, '_> {
         let Some(storage) = self.carriers[iteration as usize].clone() else {
             return self.write_tail(iteration, to, &output, backedge);
         };
-        let phase = storage.phase.map(|phase| {
+        let mut phase = storage.phase.map(|phase| {
             if backedge {
                 let current = self.body.b.use_var(phase);
                 self.body.b.ins().bxor_imm(current, 1)
@@ -463,8 +656,15 @@ impl Flow<'_, '_, '_> {
         });
         for lane in storage.lanes {
             if backedge && lane.rotates {
-                // The builder filled the inactive bank. Publishing its handle
-                // as the next field leaves the previous bank ready to reuse.
+                // A row may also pass through unchanged. Pick the next
+                // writable bank from the actual result, not the trip count.
+                // Set builders always advance in lockstep.
+                if let S::Tuple(fields) = self.schema(to).body()
+                    && fields.get(lane.index).is_some_and(super::buffered)
+                {
+                    let second = self.body.b.ins().icmp(IntCC::Equal, input[lane.index], lane.banks[1]);
+                    phase = Some(self.body.b.ins().uextend(types::I64, second));
+                }
                 continue;
             }
             if backedge && lane.kind == BufferKind::Words && lane.active.iter().any(Vec::is_empty) {

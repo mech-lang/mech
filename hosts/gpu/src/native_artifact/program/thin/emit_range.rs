@@ -200,11 +200,12 @@ impl Body<'_, '_> {
                     let probes = self.arg(probes);
                     self.handle(helper, &[text, probes])?
                 }
-                RangeRow::JoinedAsciiBits { source, ref probes } => {
+                RangeRow::JoinedAsciiBits { source, ref probes, ascii_source } => {
                     let source = self.arg(source);
                     let length = self.arg(Arg::Literal(probes.len() as u64));
                     let address = self.static_data(probes.to_vec(), 1)?;
-                    let mask = self.raw(Helper::JoinedAsciiBits, &[source, address, length])?;
+                    let helper = if ascii_source { Helper::JoinedByteBits } else { Helper::JoinedAsciiBits };
+                    let mask = self.raw(helper, &[source, address, length])?;
                     let failed = self.b.ins().icmp_imm(IntCC::Equal, mask, -1);
                     self.reject(failed, self.failure);
                     rows.push(CapturedRow::Bits { mask, length });

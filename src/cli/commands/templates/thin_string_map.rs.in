@@ -324,7 +324,7 @@ unsafe extern "C" fn mech_thin_flow_string_histogram_matrix(
     target: Handle,
     parts: *const [u64; 4],
     count: u64,
-    mut expected: u64,
+    expected: u64,
     sum_extents: u64,
 ) -> u64 {
     let Ok(count) = usize::try_from(count) else {
@@ -335,24 +335,109 @@ unsafe extern "C" fn mech_thin_flow_string_histogram_matrix(
     let parts = unsafe { core::slice::from_raw_parts(parts, count) };
     update(ctx, target, |ctx, output| {
         output.entries.clear();
-        let mut total = 0u64;
-        for &[owner, start, length, mode] in parts {
-            let mut extent = 0u64;
-            text_row::visit(ctx, [owner, start, length], mode, |item| {
-                extent = extent.checked_add(1).ok_or("thin histogram matrix extent overflowed")?;
-                output.increment(item)
-            })?;
-            if sum_extents != 0 {
-                total = total.checked_add(extent).ok_or("thin histogram matrix extent overflowed")?;
-            } else {
-                if expected != u64::MAX && expected != extent {
-                    return Err("incompatible text matrix concatenation dimensions");
-                }
-                expected = extent;
-            }
+        // Use at most one input column as a hint. Repeated keys can make
+        // the distinct count much smaller, so bound speculative storage.
+        if let Some(&[owner, text_row::MATERIALIZED, ..]) = parts.first()
+            && let Some(first) = text_row::get(ctx, owner)
+        {
+            let _ = output.entries.try_reserve(first.len().min(4096), |entry| entry.hash);
         }
-        if sum_extents != 0 && expected != u64::MAX && expected != total {
-            return Err("incompatible text matrix concatenation dimensions");
+        visit_parts(ctx, parts, expected, sum_extents, |item| output.increment(item))
+    })
+}
+
+fn visit_parts<'a>(
+    ctx: &'a Context,
+    parts: &[[u64; 4]],
+    expected: u64,
+    sum_extents: u64,
+    mut consume: impl FnMut(&'a str) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    visit_extents(parts, expected, sum_extents, |[owner, start, length, mode]| {
+        let mut extent = 0u64;
+        text_row::visit(ctx, [owner, start, length], mode, |item| {
+            extent = extent.checked_add(1).ok_or("thin histogram matrix extent overflowed")?;
+            consume(item)
+        })?;
+        Ok(extent)
+    })
+}
+
+fn visit_extents(
+    parts: &[[u64; 4]],
+    mut expected: u64,
+    sum_extents: u64,
+    mut visit: impl FnMut([u64; 4]) -> Result<u64, &'static str>,
+) -> Result<(), &'static str> {
+    let mut total = 0u64;
+    for &part in parts {
+        let extent = visit(part)?;
+        if sum_extents != 0 {
+            total = total.checked_add(extent).ok_or("thin histogram matrix extent overflowed")?;
+        } else {
+            if expected != u64::MAX && expected != extent {
+                return Err("incompatible text matrix concatenation dimensions");
+            }
+            expected = extent;
+        }
+    }
+    if sum_extents != 0 && expected != u64::MAX && expected != total {
+        return Err("incompatible text matrix concatenation dimensions");
+    }
+    Ok(())
+}
+
+// A key-only histogram can sort packed byte strings without allocating
+// a general-purpose map. Longer keys use the same UTF-8 ordering on spans.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_string_distinct_matrix(
+    ctx: &mut Context,
+    target: Handle,
+    parts: *const [u64; 4],
+    count: u64,
+    expected: u64,
+    sum_extents: u64,
+) -> u64 {
+    let Ok(count) = usize::try_from(count) else {
+        return flow::failed(ctx, "invalid thin histogram matrix block count");
+    };
+    // SAFETY: the caller passes count initialized, aligned span records.
+    let parts = unsafe { core::slice::from_raw_parts(parts, count) };
+    text_row::change(ctx, target, |ctx, row| {
+        row.clear();
+        let mut packed = Vec::new();
+        let mut wide = !parts.iter().all(|part| part[1] == text_row::MATERIALIZED);
+        if !wide {
+            visit_extents(parts, expected, sum_extents, |[owner, ..]| {
+                let source = text_row::get(ctx, owner).ok_or("invalid thin text row")?;
+                if !wide {
+                    packed.try_reserve(source.len()).map_err(|_| ALLOCATION)?;
+                    for key in source.packed_keys() {
+                        let Some(key) = key else {
+                            wide = true;
+                            break;
+                        };
+                        packed.push(key.swap_bytes());
+                    }
+                }
+                Ok(source.len() as u64)
+            })?;
+        }
+        if wide {
+            drop(packed);
+            let mut keys = Vec::new();
+            visit_parts(ctx, parts, expected, sum_extents, |item| {
+                keys.try_reserve(1).map_err(|_| ALLOCATION)?;
+                keys.push(item);
+                Ok(())
+            })?;
+            keys.sort_unstable();
+            keys.dedup();
+            for key in keys { row.push(key)?; }
+        } else {
+            packed.sort_unstable();
+            // SAFETY: all elements above came from validated UTF-8 cells.
+            unsafe { row.push_sorted_keys(&packed)? };
         }
         Ok(())
     })
@@ -417,6 +502,22 @@ extern "C" fn mech_thin_flow_string_map_keys(ctx: &mut Context, target: Handle, 
     text_row::change(ctx, target, |ctx, row| {
         row.clear();
         let Some(source) = map(ctx, source)? else { return Ok(()); };
+        // For packed keys, big-endian comparison orders UTF-8 bytes
+        // first and then the length after any zero padding.
+        if source.entries.iter().all(|entry| matches!(entry.key, Key::Small(_))) {
+            let mut packed = Vec::new();
+            packed.try_reserve_exact(source.entries.len()).map_err(|_| ALLOCATION)?;
+            for entry in source.entries.iter() {
+                if let Key::Small(key) = entry.key {
+                    packed.push(key.swap_bytes());
+                }
+            }
+            packed.sort_unstable();
+            for key in packed {
+                Key::Small(key.swap_bytes()).with_text(|key| row.push(key))?;
+            }
+            return Ok(());
+        }
         let mut keys = Vec::new();
         keys.try_reserve_exact(source.entries.len()).map_err(|_| ALLOCATION)?;
         keys.extend(source.entries.iter().map(|entry| &entry.key));
@@ -691,4 +792,62 @@ unsafe extern "C" fn mech_thin_flow_string_map_get_words(
         }
         Err(error) => flow::failed(ctx, error),
     }
+}
+
+// Append one mapped string to an existing comprehension. Rebuild the
+// small index from the current map, so updates between rows stay visible.
+// Decline before mutating the destination for general graphemes or a
+// large dictionary. The original generator handles those cases.
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_append_mapped_ascii(
+    ctx: &mut Context,
+    target: Handle,
+    source: Handle,
+    owner: Handle,
+    start: u64,
+    length: u64,
+) -> u64 {
+    let Some(Value::Words(words)) = Context::index(target).and_then(|i| ctx.values.get_mut(i)) else {
+        return 0;
+    };
+    let mut output = core::mem::take(words);
+    let before = output.len();
+    let complete = (|| {
+        let text = flow::span(ctx, owner, start, length)?;
+        if !text.is_ascii() || memchr::memchr(b'\r', text.as_bytes()).is_some() {
+            return None;
+        }
+        let map = map(ctx, source).ok()??;
+        if map.entries.len() > 128 {
+            return None;
+        }
+        let mut values = [0u64; 128];
+        let mut present = 0u128;
+        for entry in map.entries.iter() {
+            let Key::Small(word) = entry.key else { continue };
+            if word >> 56 != 1 {
+                continue;
+            }
+            let byte = word as u8;
+            let &[value] = entry.payload.words()? else { return None };
+            values[usize::from(byte)] = value;
+            present |= 1u128 << byte;
+        }
+        output.try_reserve(text.len()).ok()?;
+        for &byte in text.as_bytes() {
+            if present & (1u128 << byte) == 0 {
+                return None;
+            }
+            output.push(values[usize::from(byte)]);
+        }
+        Some(())
+    })();
+    if complete.is_none() {
+        // Preserve the scalar error path, including the first missing key.
+        output.truncate(before);
+    }
+    if let Some(Value::Words(words)) = Context::index(target).and_then(|i| ctx.values.get_mut(i)) {
+        *words = output;
+    }
+    u64::from(complete.is_some())
 }

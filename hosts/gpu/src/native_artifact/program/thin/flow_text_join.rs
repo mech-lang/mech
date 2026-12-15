@@ -1,4 +1,7 @@
 //! Append private scalar string selections without constructing a span per item.
+#[path = "flow_join_batches.rs"]
+mod batches;
+
 use super::{
     Action, Flow, Id, IntCC, Loop, MemFlags, P, Plan, Producer, Read, Result, S, Scope, Source, U64,
     Value, ValueData, Variable, backend, types,
@@ -151,6 +154,8 @@ pub(super) struct Join {
 #[derive(Clone, Copy)]
 pub(super) struct Indexed {
     projection: Projection,
+    local: Option<cranelift_codegen::ir::StackSlot>,
+    lookup: Option<Value>,
     source: Variable,
     destination: Variable,
     capacity: Variable,
@@ -161,11 +166,17 @@ impl Indexed {
     pub(super) fn new(builder: &mut FunctionBuilder<'_>, projection: Projection) -> Self {
         Self {
             projection,
+            local: None,
+            lookup: None,
             source: builder.declare_var(types::I64),
             destination: builder.declare_var(types::I64),
             capacity: builder.declare_var(types::I64),
             written: builder.declare_var(types::I64),
         }
+    }
+
+    pub(super) fn has_local_buffer(self) -> bool {
+        self.local.is_some()
     }
 
     pub(super) fn reset(self, builder: &mut FunctionBuilder<'_>, zero: Value) {
@@ -175,9 +186,74 @@ impl Indexed {
     }
 }
 
+const SHORT_JOIN: u64 = 64;
+
+// A stack span may reach a copying concatenation through a match or alias,
+// but must never become a returned value, effect, or loop carrier.
+fn copied_locally(facts: &NativeProgramFacts<'_>, source: Id, result: Option<Id>) -> bool {
+    let mut pending = vec![source];
+    let mut visited = std::collections::BTreeSet::new();
+    let mut consumed = false;
+    while let Some(id) = pending.pop() {
+        if result == Some(id) { return false; }
+        if !visited.insert(id.get()) { continue; }
+        let Ok(reads) = facts.read_roles(id) else { return false };
+        for &read in reads {
+            let Read::Action(at) = read else { return false };
+            let block = &facts.plan().blocks()[at as usize];
+            if block.iteration().is_some() { return false; }
+            match block.action() {
+                Action::Scalar(super::Scalar::Copy { source, output }) if *source == id => {
+                    pending.push(*output);
+                }
+                Action::LibraryCall { template, .. } if template.primitive() == P::StringConcat => {
+                    consumed = true;
+                }
+                _ => return false,
+            }
+        }
+    }
+    consumed
+}
+
 impl Flow<'_, '_, '_> {
+    pub(super) fn reserve_local_joins(&mut self, max_stack_bytes: u64, result: Option<Id>) -> Result<()> {
+        use cranelift_codegen::ir::{StackSlotData, StackSlotKind};
+        let mut remaining = (max_stack_bytes / 16).min(512);
+        for (index, join) in self.text_joins.iter_mut().enumerate() {
+            let Some(Join { scratch: None, indexed: Some(indexed), .. }) = join else { continue };
+            let NativeCollectionResult::TextJoin(sink) = self.plan.collections()[index].result()
+                else { continue };
+            if remaining < SHORT_JOIN || !copied_locally(self.facts, sink.output(), result) { continue; }
+            indexed.local = Some(self.body.b.create_sized_stack_slot(StackSlotData::new(
+                StackSlotKind::ExplicitSlot, SHORT_JOIN as u32, 0,
+            )));
+            remaining -= SHORT_JOIN;
+        }
+        // Intern identical read-only tables at the entry. One base address
+        // dominates all users, including joins on different match arms.
+        let mut tables = std::collections::BTreeMap::new();
+        for index in 0..self.text_joins.len() {
+            let Some(Join { indexed: Some(mut indexed), .. }) = self.text_joins[index] else { continue };
+            if indexed.local.is_none() { continue; }
+            let Some(cells) = batches::Batch::derive(self, indexed.projection)
+                .and_then(|batch| batch.small_domain(self)) else { continue };
+            let address = if let Some(&address) = tables.get(&cells) {
+                address
+            } else {
+                let address = self.body.static_data(cells.clone(), 1)?;
+                tables.insert(cells, address);
+                address
+            };
+            indexed.lookup = Some(address);
+            if let Some(join) = &mut self.text_joins[index] { join.indexed = Some(indexed); }
+        }
+        Ok(())
+    }
+
     pub(super) fn prepare_indexed_join(&mut self, collection: u32) -> Result<()> {
         let Some(Join {
+            buffer,
             indexed: Some(join),
             ..
         }) = self.text_joins[collection as usize]
@@ -185,9 +261,54 @@ impl Flow<'_, '_, '_> {
             return Ok(());
         };
         let source = self.get(join.projection.source);
-        let data = self.call("mech_thin_flow_ascii_graphemes", &source)?;
+        let data = if self.word_views.can_borrow_ascii() {
+            let known = self.body.b.ins().icmp_imm(IntCC::Equal, source[0], super::strings::ASCII_SPAN_OWNER as i64);
+            let scan = self.body.b.create_block();
+            let ready = self.body.b.create_block();
+            self.body.b.append_block_param(ready, types::I64);
+            self.body.b.ins().brif(known, ready, &[source[1].into()], scan, &[]);
+            self.body.b.switch_to_block(scan);
+            let data = self.call("mech_thin_flow_ascii_graphemes", &source)?;
+            self.body.b.ins().jump(ready, &[data.into()]);
+            self.body.b.switch_to_block(ready);
+            self.body.b.block_params(ready)[0]
+        } else {
+            self.call("mech_thin_flow_ascii_graphemes", &source)?
+        };
         self.body.b.def_var(join.source, data);
+        if let Some(slot) = join.local {
+            let limit = self.body.b.use_var(self.iterations[join.projection.iteration as usize].limit);
+            let short = self.body.b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, limit, SHORT_JOIN as i64);
+            let ascii = self.body.b.ins().icmp_imm(IntCC::NotEqual, data, 0);
+            let local = self.body.b.ins().band(short, ascii);
+            let small = self.body.b.create_block();
+            let owned = self.body.b.create_block();
+            let done = self.body.b.create_block();
+            self.body.b.ins().brif(local, small, &[], owned, &[]);
+            self.body.b.switch_to_block(small);
+            // At most one byte per range element. Keep the ordinary push
+            // bounds checks even on this path.
+            let destination = self.body.b.ins().stack_addr(types::I64, slot, 0);
+            self.body.b.def_var(join.destination, destination);
+            self.body.b.def_var(join.capacity, limit);
+            self.body.b.ins().jump(done, &[]);
+            self.body.b.switch_to_block(owned);
+            let owner = self.reserve_text_buffer()?;
+            self.body.b.def_var(buffer, owner);
+            self.body.b.ins().jump(done, &[]);
+            self.body.b.switch_to_block(done);
+        }
         Ok(())
+    }
+
+    pub(super) fn join_prefix(&mut self, collection: u32) -> Result<Value> {
+        if let Some(Join { indexed: Some(indexed), buffer, .. }) = self.text_joins[collection as usize]
+            && indexed.local.is_some()
+            && let Some(batch) = batches::Batch::derive(self, indexed.projection)
+        {
+            return batch.emit(self, indexed, buffer);
+        }
+        Ok(self.iconst(0))
     }
 
     pub(super) fn append_indexed_join(&mut self, target: Value, join: Indexed) -> Result<()> {
@@ -270,8 +391,21 @@ impl Flow<'_, '_, '_> {
         Ok(())
     }
 
-    pub(super) fn finish_indexed_join(&mut self, target: Value, join: Indexed) -> Result<()> {
+    pub(super) fn finish_indexed_join(&mut self, target: Value, join: Indexed) -> Result<[Value; 3]> {
         let written = self.body.b.use_var(join.written);
+        let merge = if let Some(slot) = join.local {
+            let local = self.body.b.ins().icmp_imm(IntCC::Equal, target, 0);
+            let owned = self.body.b.create_block();
+            let ready = self.body.b.create_block();
+            for _ in 0..3 { self.body.b.append_block_param(ready, types::I64); }
+            let pointer = self.body.b.ins().stack_addr(types::I64, slot, 0);
+            let tag = self.iconst(u64::MAX);
+            self.body.b.ins().brif(local, ready, &[tag.into(), pointer.into(), written.into()], owned, &[]);
+            self.body.b.switch_to_block(owned);
+            Some(ready)
+        } else {
+            None
+        };
         let empty = self.body.b.ins().icmp_imm(IntCC::Equal, written, 0);
         let commit = self.body.b.create_block();
         let done = self.body.b.create_block();
@@ -281,6 +415,12 @@ impl Flow<'_, '_, '_> {
         self.check_status(status);
         self.body.b.ins().jump(done, &[]);
         self.body.b.switch_to_block(done);
-        Ok(())
+        let text = self.full_text(target)?;
+        if let Some(ready) = merge {
+            self.body.b.ins().jump(ready, &text.map(Into::into));
+            self.body.b.switch_to_block(ready);
+            return Ok(self.body.b.block_params(ready).try_into().unwrap());
+        }
+        Ok(text)
     }
 }

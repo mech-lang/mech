@@ -24,6 +24,11 @@ pub const SOURCE_MODULES: &[(&str, &str)] = &[
         "graph/search/product",
         include_str!("../source/graph/search/product.mec"),
     ),
+    (
+        "graph/search/undirected-distances",
+        include_str!("../source/graph/search/undirected-distances.mec"),
+    ),
+    ("number/limits", include_str!("../source/number-limits.mec")),
     ("reduce", include_str!("../source/reduce.mec")),
 ];
 

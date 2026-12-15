@@ -20,6 +20,7 @@ can instead generate the next states as it goes.
 |:-----|:-------|:-------|
 | Query an undirected graph | `graph/edge-index/*` | Neighbors, degrees or distances |
 | Find a minimum-cost path | `graph/search/*` | Reachability and cost |
+| Find weighted distances in an undirected graph | `graph/search/undirected-distances/*` | Single-source or selected-pair costs |
 | Apply the same actions to several positions | `graph/search/product/*` | Reachability and step count |
 
 The two searches each provide an `a-star` function with a different

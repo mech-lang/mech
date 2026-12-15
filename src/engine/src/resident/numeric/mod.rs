@@ -3509,6 +3509,11 @@ fn bind_snapshot_numeric_binary(
         (true, SemanticArithmetic::Multiply) => super::native_semantics::NativeScalarOp::I64Mul,
         (true, SemanticArithmetic::Divide) => super::native_semantics::NativeScalarOp::I64Div,
         (true, SemanticArithmetic::Remainder) => super::native_semantics::NativeScalarOp::I64Rem,
+        (false, SemanticArithmetic::Power)
+            if output_element == &SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64) =>
+        {
+            super::native_semantics::NativeScalarOp::U64Power
+        }
         (_, SemanticArithmetic::Power) => return Ok(kernel),
     };
     Ok(super::native_semantics::certify(request, kernel, op))

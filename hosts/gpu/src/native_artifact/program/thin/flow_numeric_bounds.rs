@@ -111,6 +111,293 @@ impl Bounds {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum ThreadStep {
+    Constant(Id, u64),
+    Compare(usize),
+}
+
+impl Bounds {
+    fn singleton(self) -> Option<u64> {
+        match self {
+            Self::Unsigned(lo, hi) if lo == hi => Some(lo),
+            Self::Signed(lo, hi) if lo == hi => Some(lo as u64),
+            Self::Float(lo, hi) if lo.to_bits() == hi.to_bits() => Some(lo.to_bits()),
+            _ => None,
+        }
+    }
+
+    // Fold only singleton inputs. General interval bounds may prove
+    // safety without uniquely determining the value of a remainder.
+    fn exact(op: NativeScalarOp, args: &[Id], read: impl Fn(Id) -> Option<Self>) -> Option<Self> {
+        use Bounds::Unsigned;
+        use NativeScalarOp::*;
+        let boolean = |value: bool| Some(Unsigned(value as u64, value as u64));
+        match args {
+            &[a] => Self::for_operation(op, &[read(a)]),
+            &[a, b] => {
+                let (x, y) = (read(a), read(b));
+                let (Some(Unsigned(l, _)), Some(Unsigned(r, _))) = (x, y) else {
+                    return match (op, x.or(y)) {
+                        (BoolOr, Some(Unsigned(1, _))) => boolean(true),
+                        (BoolAnd, Some(Unsigned(0, _))) => boolean(false),
+                        _ => Self::for_operation(op, &[x, y]),
+                    };
+                };
+                match op {
+                    U64Rem => l.checked_rem(r).map(|n| Unsigned(n, n)),
+                    U64Eq => boolean(l == r),
+                    U64Ne => boolean(l != r),
+                    U64Lt => boolean(l < r),
+                    U64Le => boolean(l <= r),
+                    U64Gt => boolean(l > r),
+                    U64Ge => boolean(l >= r),
+                    BoolAnd => boolean(l != 0 && r != 0),
+                    BoolOr => boolean(l != 0 || r != 0),
+                    _ => Self::for_operation(op, &[x, y]),
+                }
+            }
+            _ => None,
+        }
+    }
+}
+
+// Evaluate a bounded pure expression using the same checked operations
+// as branch threading. Unknown values, non-singletons or a failing
+// selected operation prevent folding the corresponding input.
+pub(super) struct Constants {
+    cells: Vec<(Id, Bounds)>,
+    literals: usize,
+}
+
+impl Constants {
+    pub(super) fn new(plan: &Plan) -> Self {
+        use Bounds::{Float, Unsigned};
+        let mut cells = Vec::new();
+        for entry in plan.constants() {
+            let value = match entry.constant().data() {
+                ValueData::U64(n) => Unsigned(*n, *n),
+                ValueData::F64(n) if f64::from_bits(n.bits()).is_finite() => {
+                    let x = f64::from_bits(n.bits());
+                    Float(x, x)
+                }
+                _ => continue,
+            };
+            cells.push((entry.value(), value));
+        }
+        Self { literals: cells.len(), cells }
+    }
+
+    pub(super) fn reset(&mut self) {
+        self.cells.truncate(self.literals);
+    }
+
+    pub(super) fn bind(&mut self, input: Id, n: u64) {
+        self.cells.push((input, Bounds::Unsigned(n, n)));
+    }
+
+    fn read(&self, input: Id) -> Option<Bounds> {
+        self.cells.iter().rev().find(|(id, _)| *id == input).map(|(_, v)| *v)
+    }
+
+    pub(super) fn unsigned(&self, input: Id) -> Option<u64> {
+        let value @ Bounds::Unsigned(..) = self.read(input)? else { return None };
+        value.singleton()
+    }
+
+    pub(super) fn primitive(&mut self, plan: &Plan, site: u32) -> Option<()> {
+        let Action::Scalar(Scalar::Primitive { op, operands, output }) =
+            plan.blocks()[site as usize].action() else { return None };
+        let value = Bounds::exact(*op, operands, |id| self.read(id))?;
+        value.singleton()?;
+        self.cells.push((*output, value));
+        Some(())
+    }
+
+    pub(super) fn arm(&mut self, plan: &Plan, arm: &ArithmeticArm) -> Option<()> {
+        for &at in &arm.ops {
+            self.primitive(plan, at)?;
+        }
+        let value = self.read(arm.source)?;
+        self.cells.push((arm.output, value));
+        Some(())
+    }
+}
+
+// Follow a literal arm through a scalar join until the last branch we
+// can prove. Other incoming edges still run the original checked code.
+// Unknown comparisons may feed a later boolean identity. Replay them at
+// their original position because their result can have other readers.
+pub(super) fn literal_successor(
+    facts: &NativeProgramFacts<'_>,
+    site: usize,
+) -> Option<(Vec<ThreadStep>, u32)> {
+    use Bounds::{Float, Signed, Unsigned};
+    use NativeScalarOp::*;
+    let plan = facts.plan();
+    let block = &plan.blocks()[site];
+    let Action::Scalar(Scalar::Copy { source, output }) = block.action() else { return None };
+    let Term::Scalar(End::Jump(mut target)) = block.terminator() else { return None };
+    let iteration = block.iteration()?;
+    let super::Loop::Tail(tail) = &plan.iterations()[iteration as usize] else { return None };
+    let literal = |id: Id| {
+        let datum = plan.constants().iter().find(|item| item.value() == id)?.constant().data();
+        match datum {
+            ValueData::U64(n) => Some(Unsigned(*n, *n)),
+            ValueData::I64(n) => Some(Signed(*n, *n)),
+            ValueData::Bool(v) => Some(Unsigned(*v as u64, *v as u64)),
+            ValueData::F64(n) => {
+                let value = f64::from_bits(n.bits());
+                Bounds::float(value, value)
+            }
+            _ => None,
+        }
+    };
+    let mut known = vec![(*output, Some(literal(*source)?))];
+    let mut steps = Vec::new();
+    let mut proven = None;
+    // Bound analysis time and emitted code even for cyclic input.
+    for _ in 0..48 {
+        let block = plan.blocks().get(target as usize)?;
+        if block.iteration() != Some(iteration) || target == tail.finish() { break; }
+        let read = |id: Id| known.iter().rev().find(|(v, _)| *v == id)
+            .map_or_else(|| literal(id), |(_, value)| *value);
+        let result = match block.action() {
+            Action::Scalar(Scalar::None) => None,
+            Action::Scalar(Scalar::Copy { source, output }) => {
+                let Some(value) = read(*source) else { break };
+                Some((*output, Some(value)))
+            }
+            Action::Scalar(Scalar::Primitive { op, operands, output }) => {
+                let value = Bounds::exact(*op, operands, read);
+                if value.is_none() && !matches!(op, U64Eq | U64Ne | U64Lt | U64Le | U64Gt | U64Ge) {
+                    break;
+                }
+                Some((*output, value))
+            }
+            _ => break,
+        };
+        if let Some((id, value)) = result {
+            steps.push(match value {
+                Some(n) => ThreadStep::Constant(id, n.singleton()?),
+                None => ThreadStep::Compare(target as usize),
+            });
+            known.push((id, value));
+        }
+        if let Term::Scalar(End::Jump(next)) = block.terminator() {
+            target = next;
+            continue;
+        }
+        let Some((condition, no, yes)) = boolean_branch(facts, target) else { break };
+        let Some((_, Some(Unsigned(bit, _)))) = known.iter().rev().find(|(v, _)| *v == condition)
+        else { break };
+        target = if *bit == 0 { no } else { yes };
+        proven = Some((steps.len(), target));
+    }
+    let (count, destination) = proven?;
+    steps.truncate(count);
+    Some((steps, destination))
+}
+
+pub(super) struct ArithmeticArm {
+    pub(super) literal_copy: Option<u32>,
+    ops: Vec<u32>,
+    source: Id,
+    pub(super) output: Id,
+    pub(super) join: u32,
+}
+
+impl super::Flow<'_, '_, '_> {
+    // A short unsigned expression on each side of a loop branch can
+    // execute in parallel. Only the chosen arm can report an overflow.
+    pub(super) fn select_arithmetic(&mut self, condition: Value, yes: u32, no: u32) -> super::Result<bool> {
+        let Some(iteration) = self.plan.blocks()[yes as usize].iteration() else { return Ok(false) };
+        if !matches!(self.plan.iterations()[iteration as usize], super::Loop::Tail(_)) {
+            return Ok(false);
+        }
+        let Some(a) = self.arithmetic_arm(yes, iteration) else { return Ok(false) };
+        let Some(b) = self.arithmetic_arm(no, iteration) else { return Ok(false) };
+        if a.output != b.output || a.join != b.join || a.ops.is_empty() || b.ops.is_empty()
+            || a.ops.len() + b.ops.len() > 8 {
+            return Ok(false);
+        }
+        let (left, left_failed) = self.arm_result(&a)?;
+        let (right, right_failed) = self.arm_result(&b)?;
+        let failed = self.body.b.ins().select(condition, left_failed, right_failed);
+        self.body.reject(failed, self.body.overflow);
+        let value = self.body.b.ins().select(condition, left, right);
+        self.write(a.output, &[value])?;
+        self.body.b.ins().jump(self.blocks[a.join as usize], &[]);
+        Ok(true)
+    }
+
+    pub(super) fn arithmetic_arm(&self, mut site: u32, iteration: u32) -> Option<ArithmeticArm> {
+        use NativeScalarOp::*;
+        let mut ops = Vec::new();
+        for _ in 0..10 {
+            let block = &self.plan.blocks()[site as usize];
+            if block.iteration() != Some(iteration) { return None; }
+            let Term::Scalar(End::Jump(next)) = block.terminator() else { return None };
+            match block.action() {
+                Action::Scalar(Scalar::None) => {}
+                Action::Scalar(Scalar::Primitive { op, .. })
+                    if matches!(op, U64Sub | U64Add)
+                        || (*op == U64Mul && self.scalar_proofs[site as usize].arithmetic) =>
+                {
+                    ops.push(site);
+                }
+                Action::Scalar(Scalar::Copy { source, output })
+                    if self.schema(*source).body() == &super::U64
+                        && self.schema(*output).body() == &super::U64 =>
+                {
+                    // No intermediate may be observed after the arm or by
+                    // its sibling. In particular, rule out carrier updates.
+                    for (i, &at) in ops.iter().enumerate() {
+                        let Action::Scalar(Scalar::Primitive { output: tmp, .. }) =
+                            self.plan.blocks()[at as usize].action() else { return None };
+                        let [_] = self.facts.definition_sites(tmp.get()).ok()? else { return None };
+                        for read in self.facts.read_roles(*tmp).ok()? {
+                            let super::Read::Action(use_at) = read else { return None };
+                            if *use_at != site && !ops[i+1..].contains(use_at) { return None; }
+                        }
+                    }
+                    return Some(ArithmeticArm { literal_copy: ops.is_empty().then_some(site), ops, source: *source, output: *output, join: next });
+                }
+                _ => return None,
+            }
+            site = next;
+        }
+        None
+    }
+
+    pub(super) fn arm_result(&mut self, arm: &ArithmeticArm) -> super::Result<(Value, Value)> {
+        use NativeScalarOp::*;
+        let mut failed = self.body.b.ins().iconst(cranelift_codegen::ir::types::I8, 0);
+        for &at in &arm.ops {
+            let Action::Scalar(Scalar::Primitive { op, operands, output }) =
+                self.plan.blocks()[at as usize].action() else { unreachable!() };
+            let (a, b) = (self.word(operands[0])?, self.word(operands[1])?);
+            let value = match (*op, self.scalar_proofs[at as usize].arithmetic) {
+                (U64Add, true) => self.body.b.ins().iadd(a, b),
+                (U64Sub, true) => self.body.b.ins().isub(a, b),
+                (U64Mul, true) => self.body.b.ins().imul(a, b),
+                (U64Add | U64Sub, false) => {
+                    let (value, overflow) = if *op == U64Add {
+                        self.body.b.ins().uadd_overflow(a, b)
+                    } else {
+                        self.body.b.ins().usub_overflow(a, b)
+                    };
+                    failed = self.body.b.ins().bor(failed, overflow);
+                    value
+                }
+                _ => unreachable!(),
+            };
+            self.write(*output, &[value])?;
+        }
+        Ok((self.word(arm.source)?, failed))
+    }
+}
+
 struct Inference<'a, 'p> {
     facts: &'a NativeProgramFacts<'p>,
     constants: Vec<Option<Bounds>>,
@@ -316,7 +603,7 @@ struct RootFacts {
     unsigned: BTreeMap<u32, Vec<OnEdge<(u64, u64)>>>,
 }
 
-fn boolean_branch(facts: &NativeProgramFacts<'_>, site: u32) -> Option<(Id, u32, u32)> {
+pub(super) fn boolean_branch(facts: &NativeProgramFacts<'_>, site: u32) -> Option<(Id, u32, u32)> {
     let condition = match facts.plan().blocks()[site as usize].terminator() {
         Term::Scalar(End::Branch { condition, .. }) => condition,
         Term::Scalar(End::LiteralBranch { left, right, .. }) => [left, right]

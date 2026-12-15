@@ -424,6 +424,116 @@ fn thin_text_build(
     command
 }
 
+#[cfg(mech_prebuilt_thin)]
+#[test]
+#[ignore = "explicit public release build with only the system linker available"]
+fn public_thin_host_links_without_a_rust_toolchain() {
+    use std::process::{Command, Stdio};
+    let directory = case_directory("prebuilt-thin-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let source = root.join("repeat.mec");
+    // More output lines than the inline queue can hold.
+    fs::write(
+        &source,
+        format!(
+            "+> @input := cli/stdin\n+> @output := cli/stdout\nvalue := @input/text\n{}",
+            "@output/line <- value\n".repeat(5)
+        ),
+    )
+    .unwrap();
+    let input = root.join("stdin");
+    for keep in [false, true] {
+        let tag = if keep { "kept" } else { "plain" };
+        let executable = root.join(tag);
+        let mut build = Command::new(env!("CARGO_BIN_EXE_mech"));
+        build
+            .current_dir(root)
+            .env("PATH", "/usr/bin:/bin")
+            .env("CARGO_HOME", root.join("no-cargo"))
+            .env("RUSTUP_HOME", root.join("no-rust"))
+            .args([
+                "build",
+                "--offline",
+                "--backend",
+                "cranelift",
+                "--host",
+                "thin",
+                "--profile",
+                "release",
+            ])
+            .arg("--config")
+            .arg(&config)
+            .arg("--out")
+            .arg(&executable)
+            .stdin(Stdio::null());
+        if keep {
+            build.arg("--keep-project");
+        }
+        success(&bounded(build.arg(&source), root, tag, 60), tag);
+        let retained = project(&executable);
+        assert_eq!(retained.exists(), keep);
+        if keep {
+            assert!(retained.join("Cargo.lock").is_file());
+            assert!(retained.join("program.o").is_file());
+            assert!(!retained.join("host.o").exists());
+        }
+        for value in ["one", "two"] {
+            fs::write(&input, value).unwrap();
+            let run = bounded(
+                Command::new(&executable)
+                    .current_dir(root)
+                    .env_clear()
+                    .stdin(fs::File::open(&input).unwrap()),
+                root,
+                &format!("{tag}-{value}"),
+                10,
+            );
+            success(&run, tag);
+            assert_eq!(run.stdout, format!("{value}\n").repeat(5).as_bytes());
+            assert!(run.stderr.is_empty());
+        }
+    }
+}
+
+#[cfg(mech_prebuilt_thin)]
+#[test]
+#[ignore = "explicit public release build with a rejected retained project"]
+fn public_thin_host_does_not_publish_a_linked_program_after_export_failure() {
+    let directory = case_directory("prebuilt-thin-export-error-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let source = root.join("echo.mec");
+    fs::write(
+        &source,
+        "+> @input := cli/stdin\n+> @output := cli/stdout\n@output/line <- @input/text\n",
+    )
+    .unwrap();
+    // The program links independently of Cargo. A seed with no admitted
+    // registry packages must still prevent publication of either output.
+    fs::write(root.join("Cargo.lock"), "version = 4\n").unwrap();
+    let executable = root.join("echo");
+    let mut build = std::process::Command::new(env!("CARGO_BIN_EXE_mech"));
+    build
+        .current_dir(root)
+        .args([
+            "build", "--backend", "cranelift", "--host", "thin", "--profile", "release",
+            "--offline", "--keep-project", "--workspace-root",
+        ])
+        .arg(root)
+        .arg("--config")
+        .arg(config)
+        .arg("--out")
+        .arg(&executable)
+        .arg(&source);
+    let failed = bounded(&mut build, root, "failed-export", 60);
+    assert!(!failed.status.success());
+    let stderr = String::from_utf8_lossy(&failed.stderr);
+    assert!(stderr.contains("unfrozen registry package"), "{stderr}");
+    assert!(!executable.exists());
+    assert!(!project(&executable).exists());
+}
+
 #[test]
 #[ignore = "explicit public CLI thin build with runtime tuple collection checks"]
 fn public_thin_host_lowers_fixed_tuple_collections() {
@@ -863,12 +973,14 @@ fn public_thin_host_indexes_delimited_pairs() {
 +> @output := cli/stdout
 
 rows := [pair | line <- lines(@input/text), pair<(string,string)> <- [split-once(line, "=")]]
-pairs := [(a, b) | (left, right) <- rows, a := parse-u64(left), token <- split(replace(right, ";", " ")), b := parse-u64(token)]
+pairs := [(a, b) | (left, right) <- rows, a<u64> <- [parse-u64(left)], token <- split(replace(right, ";", " ")), b<u64> <- [parse-u64(token)]]
 
 neighbors(key<u64>) => found<{u64}> :=
   found := {b | (a, b) <- pairs, a == key} ∪ {a | (a, b) <- pairs, b == key}.
 
-labels := {parse-u64(left) | (left, right) <- rows} ∪ {b | (a, b) <- pairs}
+starts := [n | (left, right) <- rows, n<u64> <- [parse-u64(left)]]
+valid-starts! := starts_length == rows_length
+labels := {n | n <- starts} ∪ {b | (a, b) <- pairs}
 leaves := {key | key <- labels, adjacent := neighbors(key), adjacent_size < 2}
 answer := sum(leaves<[u64]>)
 @output/line <- answer<string>
@@ -932,12 +1044,12 @@ fn public_thin_host_preserves_pair_projection_order() {
 +> @output := cli/stdout
 
 rows := [pair | line <- lines(@input/text), pair<(string,string)> <- [split-once(line, "=")]]
-pairs := [(a, b) | (left, right) <- rows, a := parse-u64(left), token <- split(replace(right, ";", " ")), b := parse-u64(token)]
+pairs := [(a, b) | (left, right) <- rows, a<u64> <- [parse-u64(left)], token <- split(replace(right, ";", " ")), b<u64> <- [parse-u64(token)]]
 
 neighbors(key<u64>) => found<{u64}> :=
   found := {b | (a, b) <- pairs, a == key} ∪ {a | (a, b) <- pairs, b == key}.
 
-labels := {parse-u64(left) | (left, right) <- rows} ∪ {b | (a, b) <- pairs}
+labels := {n | (left, right) <- rows, n<u64> <- [parse-u64(left)]} ∪ {b | (a, b) <- pairs}
 reviewed := {id | id <- labels, adjacent := neighbors(id), adjacent_size < 16}
 total := [id | id <- reviewed]_length
 selected := neighbors(9)
@@ -998,7 +1110,7 @@ fn public_thin_host_preserves_indexed_frontier_order_and_snapshots() {
 +> @output := cli/stdout
 
 rows := [row | line <- lines(@input/text), row<(string,string)> <- [split-once(line, "=")]]
-edges := [(a, b) | (left, right) <- rows, a := parse-u64(left), token <- split(replace(right, ";", " ")), b := parse-u64(token)]
+edges := [(a, b) | (left, right) <- rows, a<u64> <- [parse-u64(left)], token <- split(replace(right, ";", " ")), b<u64> <- [parse-u64(token)]]
 
 neighbors(key<u64>) => adjacent<{u64}> :=
   adjacent := {b | (a, b) <- edges, a == key} ∪ {a | (a, b) <- edges, b == key}.
@@ -1016,7 +1128,7 @@ walk(i<u64>, frontier<{u64}>, visited<{u64}>, previous<{u64}>) => answer<(u64,u6
     | true => extremes(next, previous)
     | false => walk(i + 1, next, seen, frontier).
 
-labels := {parse-u64(left) | (left, right) <- rows} ∪ {b | (a, b) <- edges}
+labels := {n | (left, right) <- rows, n<u64> <- [parse-u64(left)]} ∪ {b | (a, b) <- edges}
 count := [id | id <- labels]_length
 seed := {0u64}
 (first, last, prior) := walk(1, seed, seed, seed)
@@ -1075,8 +1187,8 @@ fn public_thin_host_preserves_indexed_layer_searches() {
 +> @output := cli/stdout
 
 rows := [row | line <- lines(@input/text), row<(string,string)> <- [split-once(line, "=")]]
-edges := [(a, b) | (left, right) <- rows, a := parse-u64(left), token <- split(replace(right, ";", " ")), b := parse-u64(token)]
-labels := {parse-u64(left) | (left, right) <- rows} ∪ {b | (a, b) <- edges}
+edges := [(a, b) | (left, right) <- rows, a<u64> <- [parse-u64(left)], token <- split(replace(right, ";", " ")), b<u64> <- [parse-u64(token)]]
+labels := {n | (left, right) <- rows, n<u64> <- [parse-u64(left)]} ∪ {b | (a, b) <- edges}
 
 neighbors(key<u64>) => adjacent<{u64}> :=
   adjacent := {b | (a, b) <- edges, a == key} ∪ {a | (a, b) <- edges, b == key}.
@@ -1982,6 +2094,131 @@ fresh(seed<u64>, limit<u64>) => result<u64> :=
 }
 
 #[test]
+#[ignore = "explicit public CLI thin build for indexed word folds"]
+fn public_thin_host_reuses_word_fold_rows_and_preserves_old_cells() {
+    use std::process::Command;
+
+    let directory = case_directory("thin-private-fold-row-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let prelude = r#"+> @input := cli/stdin
++> @output := cli/stdout
+
+<words> := <[u64]:1,_>
+n := (@input/text)_length + 2
+edit(row<words>, pair<(u64,u64)>) => next<words> :=
+  (a,b) := pair
+  ~next := row
+  next[a] = row[a] + row[b]
+  next[b] = row[a] * 2 + row[b].
+
+"#;
+    for (label, body, populated, empty) in [
+        (
+            "fresh",
+            r#"first := (n == 3)? | true => n + 1 | * => 1u64.
+moves := [(first, 2u64) (1u64, 1u64) (2u64, 1u64)]
+steps := [(a, b) | (a, b) <- moves, n > 2]
+
+seed := [i | i <- 1..=n]
+result := steps_fold(seed, edit)
+@output/line <- (result[1])<string>
+@output/line <- (result[2])<string>
+"#,
+            "17\n13\n",
+            "1\n2\n",
+        ),
+        (
+            "shared",
+            r#"moves := [(1u64, 2u64) (1u64, 1u64) (2u64, 1u64)]
+steps := [(a, b) | (a, b) <- moves, n > 2]
+
+preserve(row<words>, pair<(u64,u64)>) => next<words> :=
+  (a,b) := pair
+  bonus := (a == b)? | true => row[a] | * => 0u64.
+  ~next := row
+  next[a] = 50u64
+  next[b] = row[a] + 1 + bonus.
+
+repeat(row<words>, turns<u64>) => versions<(words,words)> :=
+  next := steps_fold(row, edit)
+  versions := (turns == 1)? | true => (row,next) | * => repeat(next, turns - 1).
+
+seed := [i | i <- 1..=n]
+(left,right) := repeat(seed, 2)
+retained := steps_fold(seed, preserve)
+@output/line <- (seed[1])<string>
+@output/line <- (left[1])<string>
+@output/line <- (left[2])<string>
+@output/line <- (right[1])<string>
+@output/line <- (right[2])<string>
+@output/line <- (retained[1])<string>
+@output/line <- (retained[2])<string>
+"#,
+            "1\n17\n13\n184\n137\n3\n50\n",
+            "1\n1\n2\n1\n2\n1\n2\n",
+        ),
+    ] {
+        let source = root.join(format!("{label}.mec"));
+        fs::write(&source, format!("{prelude}{body}")).unwrap();
+        let bytecode = source.with_extension("mecb");
+        success(
+            &bounded(
+                &mut cli(root, &source, &bytecode, false),
+                root,
+                &format!("encode-{label}"),
+                120,
+            ),
+            "encode the indexed fold",
+        );
+        for (variant, input) in [&source, &bytecode].into_iter().enumerate() {
+            let executable = root.join(format!("{label}-{variant}"));
+            success(
+                &bounded(
+                    &mut thin_text_build(root, &config, input, &executable),
+                    root,
+                    &format!("build-{label}-{variant}"),
+                    300,
+                ),
+                "build the indexed fold",
+            );
+            if label == "fresh" {
+                let object = fs::read(project(&executable).join("program.o")).unwrap();
+                let copy = b"mech_thin_flow_copy_words";
+                assert!(!object.windows(copy.len()).any(|bytes| bytes == copy));
+            }
+
+            for (case, payload, expected) in [
+                ("moves", "abc", Some(populated)),
+                ("empty", "", Some(empty)),
+                ("checked-index", "a", (label == "shared").then_some(populated)),
+            ] {
+                let stdin = root.join("stdin");
+                fs::write(&stdin, payload).unwrap();
+                let run = bounded(
+                    Command::new(&executable)
+                        .env_clear()
+                        .current_dir(root)
+                        .stdin(fs::File::open(&stdin).unwrap()),
+                    root,
+                    &format!("run-{label}-{variant}-{case}"),
+                    30,
+                );
+                if let Some(expected) = expected {
+                    success(&run, "run the indexed fold");
+                    assert_eq!(run.stdout, expected.as_bytes(), "{label}-{case}");
+                    assert!(run.stderr.is_empty());
+                } else {
+                    assert!(!run.status.success());
+                    assert!(run.stdout.is_empty());
+                }
+            }
+        }
+    }
+    complete(root);
+}
+
+#[test]
 #[ignore = "explicit public CLI build and resident run for collection-local indexed updates"]
 fn public_collection_calls_own_their_indexed_updates() {
     use std::process::Command;
@@ -2348,6 +2585,89 @@ words := split(replace(@input/text, ",", " "))
         } else {
             assert!(!actual.status.success());
             assert!(actual.stdout.is_empty());
+        }
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "public CLI thin build with a shared join and a checked projection"]
+fn public_thin_host_reuses_checked_joined_text() {
+    use std::process::Command;
+
+    let directory = case_directory("thin-shared-join-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let source = root.join("joined.mec");
+    fs::write(
+        &source,
+        r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+joined := join(lines(@input/text), "")
+map := {"a": 0, "b": 1, "c": 2}
+prefixed := "a" + joined
+words := [map{letter} | letter <- prefixed]
+n := words_length
+count := [i | i <- 1..=n, i > 1, words[i] <= words[i - 1]]_length
+result := 3 * count + words[-1]
+@output/line <- result<string>
+letters<{string}> := [letter | letter <- joined]
+order := "cba"
+k := order_length
+positions := [i | i <- 1..=k, (i == k) ∨ (order[i] ∈ letters)]
+first := positions[1]
+size := joined_length
+@output/line <- first<string>
+@output/line <- size<string>
+"#,
+    )
+    .unwrap();
+    let executable = root.join("joined");
+    success(
+        &bounded(
+            &mut thin_text_build(root, &config, &source, &executable),
+            root,
+            "build",
+            300,
+        ),
+        "build shared join",
+    );
+    let object = fs::read(project(&executable).join("program.o")).unwrap();
+    let imports = |name: &[u8]| object.windows(name.len()).any(|bytes| bytes == name);
+    assert!(imports(b"mech_thin_joined_byte_bits"));
+    assert!(!imports(b"mech_thin_join_text"));
+    assert!(!imports(b"mech_thin_concat_text"));
+    assert!(!imports(b"mech_thin_joined_text_len"));
+
+    let stdin = root.join("stdin");
+    for (i, (bytes, expected)) in [
+        (b"".as_slice(), Some("0\n3\n0\n")),
+        (b"\r\n\n", Some("0\n3\n0\n")),
+        (b"b\r\n\nab", Some("4\n2\n3\n")),
+        (b"cab\n", Some("4\n1\n3\n")),
+        (b"accc\r\n", Some("11\n1\n4\n")),
+        (b"a\rb", None),
+        (b"bcx", None),
+        ("b\n\u{301}".as_bytes(), None),
+        (b"b\xff", None),
+    ].into_iter().enumerate() {
+        fs::write(&stdin, bytes).unwrap();
+        let output = bounded(
+            Command::new(&executable)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(&stdin).unwrap()),
+            root,
+            &format!("run-{i}"),
+            30,
+        );
+        if let Some(expected) = expected {
+            success(&output, "run shared join");
+            assert_eq!(output.stdout, expected.as_bytes());
+        } else {
+            assert!(!output.status.success());
+            assert!(output.stdout.is_empty());
         }
     }
     complete(root);
@@ -4140,6 +4460,67 @@ joined := join([row | offset <- 0..count, row := rows[offset + 2], row != "skip"
 }
 
 #[test]
+#[ignore = "explicit public CLI thin build for string vector slices"]
+fn public_thin_host_gathers_dynamic_string_vectors() {
+    use std::process::Command;
+
+    let directory = case_directory("thin-string-slices-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let source = root.join("string-slices.mec");
+    fs::write(
+        &source,
+        r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+fields := lines(@input/text)
+picked := fields[2..=fields_length]
+kept := [field | field <- fields, field != "skip"]
+selected := kept[2..=kept_length]
+one := join([cell | (i, cell) <- enumerate(picked), i > 0], "/")
+two := join([cell | (i, cell) <- enumerate(selected), i > 0], "/")
+@output/line <- one
+@output/line <- two
+"#,
+    )
+    .unwrap();
+    let bytecode = root.join("string-slices.mecb");
+    success(
+        &bounded(&mut cli(root, &source, &bytecode, false), root, "encode", 120),
+        "encode string vector slices",
+    );
+
+    let stdin = root.join("stdin");
+    fs::write(&stdin, "skip\r\né\r\n\r\n🟢\r\n尾\r\n").unwrap();
+    for (variant, input) in [&source, &bytecode].into_iter().enumerate() {
+        let executable = root.join(format!("string-slices-{variant}"));
+        success(
+            &bounded(
+                &mut thin_text_build(root, &config, input, &executable),
+                root,
+                &format!("build-{variant}"),
+                300,
+            ),
+            "build string vector slices",
+        );
+        let run = bounded(
+            Command::new(&executable)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(&stdin).unwrap()),
+            root,
+            &format!("run-{variant}"),
+            30,
+        );
+        success(&run, "run string vector slices");
+        assert_eq!(run.stdout, "é//🟢/尾\n/🟢/尾\n".as_bytes());
+        assert!(run.stderr.is_empty());
+    }
+    complete(root);
+}
+
+#[test]
 #[ignore = "explicit public CLI thin build for indexed string joins"]
 fn public_thin_host_fuses_private_indexed_string_joins() {
     use std::process::Command;
@@ -4157,8 +4538,9 @@ fn public_thin_host_fuses_private_indexed_string_joins() {
 
 source := @input/text
 rows := lines(source)
-count := parse-u64(rows[1])
-first := parse-u64(rows[2])
+numbers := [n | n<u64> <- [parse-u64(rows[1]) parse-u64(rows[2])]]
+count := numbers[1]
+first := numbers[2]
 joined := join([source[first + offset] | count > 0, offset <- 0..count, offset % 2 == 0], "")
 @output/line <- joined
 size := joined_length
@@ -4271,8 +4653,9 @@ rows := lines(@input/text)
 seed := rows[1]
 limit-line := rows[2]
 last-line := rows[3]
-limit := parse-u64(limit-line_split[-1])
-last<u64> := parse-u64(last-line_split[-1])
+numbers := [n | n<u64> <- [parse-u64(limit-line_split[-1]) parse-u64(last-line_split[-1])]]
+limit := numbers[1]
+last := numbers[2]
 prefix := grow(seed, 1i64, limit)
 reversed := prefix[last<i64>..-1i64..=1i64]
 tail := prefix[-1i64..-1i64..=-2i64]
@@ -4639,6 +5022,87 @@ fn public_thin_host_reuses_integrity_facts_only_on_the_checked_path() {
 }
 
 #[test]
+#[ignore = "explicit public CLI thin build for constant paths in scalar tail loops"]
+fn public_thin_host_preserves_nonconstant_tail_paths_and_overflow() {
+    use std::process::Command;
+
+    let directory = case_directory("thin-tail-constants-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let source = root.join("checked.mec");
+    fs::write(
+        &source,
+        r#"Thin literal arms in a tail loop
+==================================
++> text/*
++> math/sqrt
++> @input := cli/stdin
++> @output := cli/stdout
+==================================
+
+  reduce(x<u64>, cut<u64>) => result<u64> :=
+    delta := (x <= cut)? | true => 0 | * => x - cut.
+    root<u64> := sqrt(2 * delta<f64>)
+    v := delta + root
+    candidate := (v < 2)? | true => v + 1 | * => v - 1.
+    result := (delta == 0)? | true => x + candidate | * => reduce(x - 1, cut).
+
+  fields := [n | n<u64> <- lines(@input/text)]
+  answer := reduce(fields[1], fields[2])
+  @output/line <- answer<string>
+"#,
+    )
+    .unwrap();
+    let bytecode = root.join("checked.mecb");
+    success(
+        &bounded(
+            &mut cli(root, &source, &bytecode, false),
+            root,
+            "encode",
+            120,
+        ),
+        "encode scalar tail constants",
+    );
+
+    let cases = [
+        ("literal", "2\n3\n", 0, "3\n", ""),
+        ("after-latch", "16\n3\n", 0, "4\n", ""),
+        ("at-zero", "5\n0\n", 0, "1\n", ""),
+        ("overflow-before-test", "18446744073709551615\n0\n", 1, "", "arithmetic overflow\n"),
+        ("overflow-after-test", "18446744073709551615\n18446744073709551615\n", 1, "", "arithmetic overflow\n"),
+    ];
+    for (variant, input) in [&source, &bytecode].into_iter().enumerate() {
+        let executable = root.join(format!("checked-{variant}"));
+        success(
+            &bounded(
+                &mut thin_text_build(root, &config, input, &executable),
+                root,
+                &format!("build-{variant}"),
+                300,
+            ),
+            "build scalar tail constants",
+        );
+        for (case, payload, status, stdout, stderr) in cases {
+            let stdin = root.join("stdin");
+            fs::write(&stdin, payload).unwrap();
+            let output = bounded(
+                Command::new(&executable)
+                    .env_clear()
+                    .current_dir(root)
+                    .stdin(fs::File::open(&stdin).unwrap()),
+                root,
+                &format!("run-{variant}-{case}"),
+                30,
+            );
+            assert_eq!(output.status.code(), Some(status), "{case}");
+            assert_eq!(output.stdout, stdout.as_bytes(), "{case}");
+            assert_eq!(output.stderr, stderr.as_bytes(), "{case}");
+        }
+    }
+    complete(root);
+}
+
+#[test]
 #[ignore = "explicit public CLI thin build for guarded integrity facts"]
 fn public_thin_host_guards_text_row_bounds_before_publication() {
     use std::process::Command;
@@ -4658,7 +5122,8 @@ fields := [row | row <- lines(@input/text), row_length > 0]
 first := fields[1]
 middle := fields[2]
 last := fields[-1]
-parsed := parse-u64(last)
+numbers := [n | n<u64> <- [parse-u64(last)]]
+parsed := numbers[1]
 valid! := (fields_length == 3) ∧ (parsed > 0)
 @output/line <- first + middle + parsed<string>
 "#,
@@ -4989,6 +5454,79 @@ gram := stacked ** joined
 }
 
 #[test]
+#[ignore = "explicit public CLI thin builds for checked unsigned matrix arithmetic"]
+fn public_thin_host_broadcasts_unsigned_matrix_arithmetic() {
+    use std::process::Command;
+
+    let directory = case_directory("thin-u64-matrix-broadcast-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let source = root.join("broadcast.mec");
+    fs::write(
+        &source,
+        r#"+> text/*
++> number/limits/u64-max
++> @input := cli/stdin
++> @output := cli/stdout
+
+row<[u64]:1,_> := [n | n<u64> <- lines(@input/text)]
+products := (row + 1) * row'
+values := products - 1
+answer := values[1, 2]
+@output/line <- answer<string>
+@output/line <- u64-max<string>
+"#,
+    )
+    .unwrap();
+    let bytecode = root.join("broadcast.mecb");
+    success(
+        &bounded(&mut cli(root, &source, &bytecode, false), root, "encode", 120),
+        "encode unsigned matrix broadcasts",
+    );
+    for (variant, input) in [&source, &bytecode].into_iter().enumerate() {
+        let executable = root.join(format!("broadcast-{variant}"));
+        success(
+            &bounded(
+                &mut thin_text_build(root, &config, input, &executable),
+                root,
+                &format!("build-{variant}"),
+                300,
+            ),
+            "build unsigned matrix broadcasts",
+        );
+        for (name, payload, expected) in [
+            ("broadcast", "2\n4\n", Some("9\n18446744073709551615\n")),
+            ("add-overflow", "18446744073709551615\n2\n", None),
+            ("multiply-overflow", "4294967296\n2\n", None),
+            ("subtract-underflow", "0\n2\n", None),
+        ] {
+            let stdin = root.join("stdin");
+            fs::write(&stdin, payload).unwrap();
+            let run = bounded(
+                Command::new(&executable)
+                    .env_clear()
+                    .current_dir(root)
+                    .stdin(fs::File::open(&stdin).unwrap()),
+                root,
+                &format!("run-{variant}-{name}"),
+                30,
+            );
+            if let Some(expected) = expected {
+                success(&run, "run unsigned matrix broadcasts");
+                assert_eq!(run.stdout, expected.as_bytes());
+                assert!(run.stderr.is_empty());
+            } else {
+                assert!(!run.status.success());
+                assert!(run.stdout.is_empty());
+                assert!(String::from_utf8_lossy(&run.stderr)
+                    .contains("thin matrix arithmetic overflow"));
+            }
+        }
+    }
+    complete(root);
+}
+
+#[test]
 #[ignore = "explicit public CLI thin build for string matrix broadcasts"]
 fn public_thin_host_broadcasts_string_equality_with_two_live_axes() {
     use std::process::Command;
@@ -5043,6 +5581,8 @@ numeric<[f64]> := row-numbers' == column-numbers
         }
         for (case, payload, output) in [
             ("duplicate-columns", "a\nb\na\n?\n", "272\n1\n12\n"),
+            // Exercise indexed equalities, including an unmatched cell.
+            ("indexed", "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\nm\nn\no\np\n?\n", "256\n1\n272\n"),
             ("unicode", "?\n?\né\né\n", "256\n4\n8\n"),
             ("empty", "", "0\n0\n0\n"),
         ] {
@@ -5159,6 +5699,510 @@ negative-relative := negative[:,[-1 1]]
                 assert!(!run.status.success());
                 assert!(run.stdout.is_empty());
             }
+        }
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "public thin build for fixed string rows and unsigned numeric projections"]
+fn public_thin_host_filters_projected_unsigned_rows() {
+    use std::process::Command;
+    let directory = case_directory("thin-fixed-row-parse-");
+    let root = directory.path();
+    let source = root.join("fields.mec");
+    let config = thin_text_config(root);
+    let output = root.join("fields");
+    fs::write(
+        &source,
+        r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+rows := lines(@input/text)
+parsed := [x | x<u64> <- [rows[1] rows[2] rows[3]]]
+n := parsed_length
+first := parsed[1]
+second := parsed[2]
+@output/line <- n<string>
+@output/line <- first<string>
+@output/line <- second<string>
+"#,
+    )
+    .unwrap();
+    success(
+        &bounded(&mut thin_text_build(root, &config, &source, &output), root, "build", 300),
+        "build fixed unsigned row",
+    );
+    let object = fs::read(project(&output).join("program.o")).unwrap();
+    let symbol = b"mech_thin_project_unsigned_row";
+    assert!(object.windows(symbol.len()).any(|bytes| bytes == symbol));
+    for (name, input, expected) in [
+        ("spaces", "1 2\n0\n9\n", Some("2\n0\n9\n")),
+        ("overflow", "18446744073709551616\n2\n3\n", Some("2\n2\n3\n")),
+        ("extra", "11\n22\n33\n", Some("3\n11\n22\n")),
+        ("missing", "a\n8\nb\n", None),
+        ("short", "4\n5\n", None),
+    ] {
+        let stdin = root.join("stdin");
+        fs::write(&stdin, input).unwrap();
+        let run = bounded(
+            Command::new(&output)
+                .current_dir(root)
+                .env_clear()
+                .stdin(fs::File::open(&stdin).unwrap()),
+            root,
+            name,
+            30,
+        );
+        if let Some(expected) = expected {
+            success(&run, name);
+            assert_eq!(run.stdout, expected.as_bytes());
+        } else {
+            assert!(!run.status.success() && run.stdout.is_empty(), "{name}");
+        }
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "public thin build for single-use literal separators"]
+fn public_thin_host_fuses_only_private_literal_separators() {
+    use std::process::Command;
+    let directory = case_directory("thin-separators-");
+    let root = directory.path();
+    let source = root.join("concat.mec");
+    let config = thin_text_config(root);
+    for (name, publication, fuse) in [
+        ("single", "@output/line <- a + \"✓\" + b", true),
+        ("shared", "prefix := a + \"✓\"\n@output/line <- prefix + b\n@output/line <- prefix", false),
+    ] {
+        let output = root.join(name);
+        fs::write(
+            &source,
+            format!(r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+rows := lines(@input/text)
+a := rows[1]
+b := rows[2]
+{publication}
+"#),
+        )
+        .unwrap();
+        success(
+            &bounded(&mut thin_text_build(root, &config, &source, &output), root, name, 300),
+            "build literal separator",
+        );
+        let object = fs::read(project(&output).join("program.o")).unwrap();
+        let symbol = b"mech_thin_flow_string_concat_separated";
+        assert_eq!(object.windows(symbol.len()).any(|bytes| bytes == symbol), fuse);
+        for (case, (left, right)) in [("", ""), ("A", "B"), ("東京", "大阪")].into_iter().enumerate() {
+            let stdin = root.join("stdin");
+            fs::write(&stdin, format!("{left}\n{right}\n")).unwrap();
+            let run = bounded(
+                Command::new(&output)
+                    .current_dir(root)
+                    .env_clear()
+                    .stdin(fs::File::open(&stdin).unwrap()),
+                root, &format!("{name}-{case}"), 30,
+            );
+            success(&run, "run literal separator");
+            let mut expected = format!("{left}✓{right}\n");
+            if !fuse { expected.push_str(&format!("{left}✓\n")); }
+            assert_eq!(run.stdout, expected.as_bytes());
+        }
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "public thin build for nonempty line suffix projections"]
+fn public_thin_host_borrows_bounded_last_words() {
+    use std::process::Command;
+    let directory = case_directory("thin-bounded-tails-");
+    let root = directory.path();
+    let source = root.join("fields.mec");
+    let config = thin_text_config(root);
+    let output = root.join("fields");
+    fs::write(
+        &source,
+        r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+fields := [line_split[-1] | line <- lines(@input/text), line_length > 0]
+alias := fields
+first := alias[1]
+n := fields_length
+enough! := n >= 3
+last := fields[3]
+@output/line <- first + "|" + last
+@output/line <- n<string>
+"#,
+    )
+    .unwrap();
+    success(
+        &bounded(&mut thin_text_build(root, &config, &source, &output), root, "build", 300),
+        "build borrowed last words",
+    );
+    let object = fs::read(project(&output).join("program.o")).unwrap();
+    let imports = |symbol: &[u8]| object.windows(symbol.len()).any(|bytes| bytes == symbol);
+    assert!(imports(b"mech_thin_cache_stdin_lines"));
+    assert!(!imports(b"mech_thin_flow_stdin_span"));
+    assert!(!imports(b"mech_thin_cache_lines"));
+    assert!(!imports(b"mech_thin_text_row_new"));
+    assert!(!imports(b"mech_thin_text_row_ends"));
+    for (name, input, expected) in [
+        ("crlf", "\r\nx a \r\nb\r\n\r\ny c\t\r\n", Some("a|c\n3\n")),
+        ("unicode", "n\u{2003}雪\nz\nx é\nfour", Some("雪|é\n4\n")),
+        ("too-short", "\nfoo\n\nbar", None),
+        ("empty", "\n", None),
+        ("empty-split", "x\n \t\ny\nz\n", None),
+        ("past-limit", "x\ny\nz\n \t\n", None),
+        ("past-limit-unicode", "x\ny\nz\n\u{2003}\n", None),
+    ] {
+        let stdin = root.join("stdin");
+        fs::write(&stdin, input).unwrap();
+        let run = bounded(
+            Command::new(&output)
+                .current_dir(root)
+                .env_clear()
+                .stdin(fs::File::open(&stdin).unwrap()),
+            root,
+            name,
+            30,
+        );
+        if let Some(expected) = expected {
+            success(&run, name);
+            assert_eq!(run.stdout, expected.as_bytes());
+        } else {
+            assert!(!run.status.success() && run.stdout.is_empty(), "{name}");
+        }
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "public thin build for independent index searches in ASCII joins"]
+fn public_thin_host_preserves_order_in_independent_index_searches() {
+    use std::process::Command;
+    let directory = case_directory("thin-independent-searches-");
+    let root = directory.path();
+    let source = root.join("fields.mec");
+    let config = thin_text_config(root);
+    let output = root.join("fields");
+    fs::write(
+        &source,
+        r#"+> text/*
++> math/sqrt
++> @input := cli/stdin
++> @output := cli/stdout
+
+reduce(position<u64>, limit<u64>) => index<u64> :=
+  next<u64> := sqrt(position<f64>)
+  index := (position <= limit)? | true => position | * => reduce(next, limit).
+
+fields := [line_split[-1] | line <- lines(@input/text), line_length > 0]
+numbers := [n | n<u64> <- [fields[1] fields[2]]]
+size := numbers[1]
+first := numbers[2]
+seed := fields[3]
+password(start<u64>) => word<string> :=
+  word := (size == 0)? | true => "" | * => join([seed[reduce(start + i, seed_length)] | i <- 0..size], "").
+@output/line <- password(first) + "|" + password(first + 1)
+"#,
+    )
+    .unwrap();
+    success(
+        &bounded(&mut thin_text_build(root, &config, &source, &output), root, "build", 300),
+        "build repeated-root gather",
+    );
+    for (name, input, expected) in [
+        ("one", "1\n2\nab", Some("b|a\n")),
+        ("odd", "17\n1\nabc", Some("abcbbbbbcccccccbb|bcbbbbbcccccccbbb\n")),
+        ("mixed-depth", "6\n4\nab", Some("bbbbba|bbbbaa\n")),
+        ("unicode", "6\n4\nβ猫", Some("猫猫猫猫猫β|猫猫猫猫ββ\n")),
+        ("overflow", "2\n18446744073709551615\nabc", None),
+        ("zero", "4\n0\nabc", None),
+    ] {
+        let stdin = root.join("stdin");
+        fs::write(&stdin, input).unwrap();
+        let run = bounded(
+            Command::new(&output)
+                .current_dir(root)
+                .env_clear()
+                .stdin(fs::File::open(&stdin).unwrap()),
+            root,
+            name,
+            30,
+        );
+        if let Some(expected) = expected {
+            success(&run, name);
+            assert_eq!(run.stdout, expected.as_bytes());
+        } else {
+            assert!(!run.status.success() && run.stdout.is_empty(), "{name}");
+        }
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "public thin build for bounded evaluation of checked tail calls"]
+fn public_thin_host_folds_only_terminating_index_searches() {
+    use std::process::Command;
+    let directory = case_directory("thin-bounded-searches-");
+    let root = directory.path();
+    let source = root.join("fields.mec");
+    let config = thin_text_config(root);
+    let output = root.join("fields");
+    fs::write(
+        &source,
+        r#"+> text/*
++> math/sqrt
++> @input := cli/stdin
++> @output := cli/stdout
+
+reduce(position<u64>, limit<u64>) => index<u64> :=
+  delta := (limit >= position)? | true => 0 | * => position - limit.
+  base<u64> := sqrt(delta<f64>)
+  next := base + 1
+  index := ((delta == 0) ∨ (next >= position))? | true => position | * => reduce(next, limit).
+
+fields := [line_split[-1] | line <- lines(@input/text), line_length > 0]
+numbers := [n | n<u64> <- [fields[1] fields[2]]]
+size := numbers[1]
+first := numbers[2]
+seed := fields[3]
+password(start<u64>) => word<string> :=
+  word := (size == 0)? | true => "" | * => join([seed[reduce(start + i, seed_length)] | i <- 0..size], "").
+@output/line <- password(first) + "|" + password(first + 1)
+"#,
+    )
+    .unwrap();
+    success(
+        &bounded(&mut thin_text_build(root, &config, &source, &output), root, "build", 300),
+        "build decreasing searches",
+    );
+    for (name, input, expected) in [
+        ("width-5-1", "8\n1\nabcde", Some("abcdebbb|bcdebbbc\n")),
+        ("width-3-59", "7\n59\nabc", Some("ccccccc|ccccccc\n")),
+        ("width-8-252", "8\n252\nabcdefgh", Some("cccccccc|cccccccc\n")),
+        ("width-5-1000", "8\n1000\nabcde", Some("bbbbbbbb|bbbbbbbb\n")),
+        ("width-16-230", "8\n230\nabcdefghijklmnop", Some("oooooooo|oooooooo\n")),
+        ("width-17-230", "8\n230\nabcdefghijklmnopq", Some("oooooooo|oooooooo\n")),
+        ("unusable-result", "4\n2\na", None),
+        ("invalid-ordinal", "4\n0\nxyz", None),
+        ("addition-overflow", "5\n18446744073709551613\nabc", None),
+    ] {
+        let stdin = root.join("stdin");
+        fs::write(&stdin, input).unwrap();
+        let run = bounded(
+            Command::new(&output)
+                .current_dir(root)
+                .env_clear()
+                .stdin(fs::File::open(&stdin).unwrap()),
+            root,
+            name,
+            30,
+        );
+        if let Some(expected) = expected {
+            success(&run, name);
+            assert_eq!(run.stdout, expected.as_bytes());
+        } else {
+            assert!(!run.status.success() && run.stdout.is_empty(), "{name}");
+        }
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "public thin build for local joined text and owned fallbacks"]
+fn public_thin_host_copies_short_indexed_joins_before_return() {
+    use std::process::Command;
+    let directory = case_directory("thin-local-joins-");
+    let root = directory.path();
+    let source = root.join("fields.mec");
+    let config = thin_text_config(root);
+    let output = root.join("fields");
+    fs::write(
+        &source,
+        r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+fields := [line_split[-1] | line <- lines(@input/text), line_length > 0]
+numbers := [n | n<u64> <- [fields[1] fields[2]]]
+size := numbers[1]
+first := numbers[2]
+seed := fields[3]
+left := join([seed[first + i] | size > 0, i <- 0..size], "")
+right := join([seed[first + j] | size > 0, j <- 0..size, j % 2 == 0], "")
+@output/line <- left + "|" + right
+"#,
+    )
+    .unwrap();
+    success(
+        &bounded(&mut thin_text_build(root, &config, &source, &output), root, "build", 300),
+        "build temporary joins",
+    );
+    for (name, input, expected) in [
+        ("empty", "0\n1\nx".to_owned(), Some("|\n".to_owned())),
+        ("zero-index", "1\n0\nabc".to_owned(), None),
+        ("too-short", "2\n1\nx".to_owned(), None),
+        ("unicode", "3\n1\ntext a\u{301}猫👩‍🚀".to_owned(), Some("a\u{301}猫👩‍🚀|a\u{301}👩‍🚀\n".to_owned())),
+        ("local", format!("64\n1\n{}", "xy".repeat(32)), Some(format!("{}|{}\n", "xy".repeat(32), "x".repeat(32)))),
+        ("owned", format!("65\n1\n{}z", "xy".repeat(32)), Some(format!("{}z|{}z\n", "xy".repeat(32), "x".repeat(32)))),
+        ("grow", format!("600\n1\n{}", "ab".repeat(300)), Some(format!("{}|{}\n", "ab".repeat(300), "a".repeat(300)))),
+    ] {
+        let stdin = root.join("stdin");
+        fs::write(&stdin, input).unwrap();
+        let run = bounded(
+            Command::new(&output)
+                .current_dir(root)
+                .env_clear()
+                .stdin(fs::File::open(&stdin).unwrap()),
+            root,
+            name,
+            30,
+        );
+        if let Some(expected) = expected {
+            success(&run, name);
+            assert_eq!(run.stdout, expected.as_bytes());
+        } else {
+            assert!(!run.status.success() && run.stdout.is_empty(), "{name}");
+        }
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "public thin build for conditional overflow in tail loops"]
+fn public_thin_host_checks_only_the_selected_arithmetic_arm() {
+    use std::process::Command;
+    let directory = case_directory("thin-selected-arithmetic-");
+    let root = directory.path();
+    let source = root.join("fields.mec");
+    let config = thin_text_config(root);
+    let output = root.join("fields");
+    fs::write(
+        &source,
+        r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+step(x<u64>, up<bool>, left<u64>) => result<u64> :=
+  next := up? | true => x + 1 | * => x - 1.
+  result := (left == 1)? | true => next | * => step(next, up, left - 1).
+
+fields := [n | n<u64> <- lines(@input/text)]
+answer := step(fields[1], fields[2] > 0, fields[3])
+@output/line <- answer<string>
+"#,
+    )
+    .unwrap();
+    success(
+        &bounded(&mut thin_text_build(root, &config, &source, &output), root, "build", 300),
+        "build checked arithmetic in tail loop",
+    );
+    for (name, input, expected) in [
+        ("unselected-sub", "0\n1\n3\n", Some("3\n")),
+        ("unselected-add", "18446744073709551615\n0\n3\n", Some("18446744073709551612\n")),
+        ("overflow", "18446744073709551614\n1\n2\n", None),
+        ("underflow", "1\n0\n2\n", None),
+    ] {
+        let stdin = root.join("stdin");
+        fs::write(&stdin, input).unwrap();
+        let run = bounded(
+            Command::new(&output)
+                .current_dir(root)
+                .env_clear()
+                .stdin(fs::File::open(&stdin).unwrap()),
+            root,
+            name,
+            30,
+        );
+        if let Some(expected) = expected {
+            success(&run, name);
+            assert_eq!(run.stdout, expected.as_bytes());
+        } else {
+            assert!(!run.status.success() && run.stdout.is_empty(), "{name}");
+        }
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "public thin build for guarded word projections and optional decimal fields"]
+fn public_thin_host_preserves_projected_word_bounds_and_counts() {
+    use std::process::Command;
+    let directory = case_directory("thin-guarded-word-fields-");
+    let root = directory.path();
+    let source = root.join("fields.mec");
+    let config = thin_text_config(root);
+    let output = root.join("fields");
+    fs::write(
+        &source,
+        r#"+> text/*
++> number/format
++> @input := cli/stdin
++> @output := cli/stdout
+
+rows := lines(@input/text)
+tails := [line_split[-1] | line <- rows, line_length > 0]
+fields<[f64?]> := tails[1]_replace(",", " ")_split
+values := [n | n<f64> <- fields]
+tuples := [(word, word_length) | word <- tails]
+labels := [pair.1 | pair <- tuples]
+sizes := [pair.2 | pair <- tuples]
+label := labels[-1]
+width := sizes[1]
+n-fields := fields_length
+n-values := values_length
+@output/line <- label
+@output/line <- width<string>
+@output/line <- n-fields<string>
+@output/line <- n-values<string>
+@output/line <- format(values[1] + values[2], 2)
+"#,
+    )
+    .unwrap();
+    success(
+        &bounded(&mut thin_text_build(root, &config, &source, &output), root, "build", 300),
+        "build guarded word fields",
+    );
+    let object = fs::read(project(&output).join("program.o")).unwrap();
+    for symbol in [
+        b"mech_thin_text_row_last_words".as_slice(),
+        b"mech_thin_project_words".as_slice(),
+        b"mech_thin_text_row_column".as_slice(),
+    ] {
+        assert!(object.windows(symbol.len()).any(|bytes| bytes == symbol));
+    }
+    for (name, input, expected) in [
+        ("mixed", "\nstart +3.75,junk,-1.25,3e4\r\nend 終\n", Some("終\n20\n4\n3\n2.50\n")),
+        ("spaces", "input 8,,,-2,inf\n\nZ\n", Some("Z\n10\n3\n2\n6.00\n")),
+        ("missing", "input 1,nope\n", None),
+        ("blank", "input 1,2\n   \n", None),
+        ("empty", "", None),
+    ] {
+        let stdin = root.join("stdin");
+        fs::write(&stdin, input).unwrap();
+        let run = bounded(
+            Command::new(&output)
+                .current_dir(root)
+                .env_clear()
+                .stdin(fs::File::open(&stdin).unwrap()),
+            root,
+            name,
+            30,
+        );
+        if let Some(expected) = expected {
+            success(&run, name);
+            assert_eq!(run.stdout, expected.as_bytes());
+        } else {
+            assert!(!run.status.success() && run.stdout.is_empty(), "{name}");
         }
     }
     complete(root);
@@ -5391,6 +6435,83 @@ answer := gram \ rhs
 
 
 #[test]
+#[ignore = "explicit public CLI thin build with private products on both sides of a solve"]
+fn public_thin_host_checks_sparse_normal_equations_and_fallback() {
+    use std::process::Command;
+    let directory = case_directory("thin-normal-equations-");
+    let root = directory.path();
+    let source = root.join("weights.mec");
+    let config = thin_text_config(root);
+    let output = root.join("weights");
+    // A path admits a sequence of single-unknown pivots. Closing it into
+    // an odd cycle needs ordinary elimination. An even cycle is singular.
+    fs::write(
+        &source,
+        r#"+> text/*
++> number/format
++> @input := cli/stdin
++> @output := cli/stdout
+
+rows := [pair | line <- lines(@input/text), pair<(string,string)> <- [split-once(line, ",")]]
+labels := [label | (label, target) <- rows]
+targets := [target | (label, target) <- rows]
+same<[f64]> := labels' == labels
+links<[f64]> := targets' == labels
+a := same + links
+unit<[f64]> := labels' == ["L0" "L1"]
+t := a'
+answer := (a ** t) \ (a ** unit)
+error := t ** answer - unit
+valid! := error · error < 0.000000001
+@output/line <- format(2 * answer[1,1], 0) + "," + format(2 * answer[labels_length,1], 0)
+@output/line <- format(2 * answer[1,2], 0) + "," + format(2 * answer[labels_length,2], 0)
+"#,
+    )
+    .unwrap();
+    success(
+        &bounded(
+            &mut thin_text_build(root, &config, &source, &output),
+            root,
+            "build",
+            300,
+        ),
+        "compile sparse normal equations",
+    );
+    for (case, n, cycle, expected) in [
+        ("path", 40, false, Some("2,-2\n0,2\n")),
+        ("odd", 41, true, Some("1,1\n1,-1\n")),
+        ("even", 40, true, None),
+    ] {
+        let payload: String = (0..n)
+            .map(|i| {
+                let next = if cycle { (i + 1) % n } else { i + 1 };
+                format!("L{i},L{next}\n")
+            })
+            .collect();
+        let input = root.join("stdin");
+        fs::write(&input, payload).unwrap();
+        let run = bounded(
+            Command::new(&output)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(&input).unwrap()),
+            root,
+            case,
+            30,
+        );
+        if let Some(expected) = expected {
+            success(&run, case);
+            assert_eq!(run.stdout, expected.as_bytes());
+            assert!(run.stderr.is_empty());
+        } else {
+            assert!(!run.status.success());
+            assert!(run.stdout.is_empty());
+        }
+    }
+    complete(root);
+}
+
+#[test]
 #[ignore = "explicit public CLI thin build with runtime fold inputs"]
 fn public_thin_host_runs_ordered_fold_and_returns_empty_seed() {
     use std::process::Command;
@@ -5505,6 +6626,603 @@ positions := [10 * y + x | (y, row) <- enumerate(lines(@input/text)), (x, glyph)
         success(&run, "run thin enumeration and set updates");
         assert_eq!(run.stdout, expected.as_bytes(), "{case}");
         assert!(run.stderr.is_empty(), "{case}");
+    }
+    complete(root);
+}
+
+
+#[test]
+#[ignore = "explicit thin CLI build for checked reads of a borrowed row"]
+fn public_thin_host_keeps_bounds_checks_for_borrowed_rows() {
+    use std::process::Command;
+
+    let directory = case_directory("thin-borrowed-row-scan-");
+    let root = directory.path();
+    let source = root.join("scan.mec");
+    fs::write(&source, r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+<words> := <[u64]:1,_>
+compare-twice(pass<u64>, left<words>, right<words>, total<u64>) => count<u64> :=
+  hits := [1 | (i,n) <- enumerate(right), left[i] > n]_length
+  count := (pass == 0)?
+    | true => total + hits
+    | * => compare-twice(pass - 1, [n - 1 | n <- left], right, total + hits).
+
+values := [n | n<u64> <- lines(@input/text)]
+left := [n | n <- values, n >= 10]
+right := [n | n <- values, n < 10]
+count := compare-twice(1,left,right,0)
+@output/line <- count<string>
+"#).unwrap();
+    let config = thin_text_config(root);
+    let executable = root.join("scan");
+    success(
+        &bounded(&mut thin_text_build(root, &config, &source, &executable), root, "build", 300),
+        "build a checked borrowed-row scan",
+    );
+    for (case, input, expected) in [
+        ("empty", "", Some("0\n")),
+        ("new-backing-row", "10\n9\n20\n5\n", Some("3\n")),
+        ("missing-last-cell", "10\n3\n5\n", None),
+    ] {
+        let path = root.join("stdin");
+        fs::write(&path, input).unwrap();
+        let run = bounded(
+            Command::new(&executable)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(&path).unwrap()),
+            root,
+            case,
+            30,
+        );
+        if let Some(expected) = expected {
+            success(&run, "run the borrowed-row scan");
+            assert_eq!(run.stdout, expected.as_bytes(), "{case}");
+            assert!(run.stderr.is_empty(), "{case}");
+        } else {
+            assert!(!run.status.success(), "{case}");
+            assert!(run.stdout.is_empty(), "{case}");
+        }
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "explicit thin CLI build for repeated weighted fixed points"]
+fn public_thin_host_rechecks_relaxations_after_weight_and_topology_changes() {
+    use std::process::Command;
+    let directory = case_directory("thin-changing-edges-");
+    let root = directory.path();
+    let source = root.join("paths.mec");
+    fs::write(&source, r#"+> text/*
++> graph/search/undirected-distances/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+values := [n | n<u64> <- lines(@input/text)]
+batch(round<u64>, prior<[u64]:1,_>) => result<[u64]:1,_> :=
+  g<weighted-edges> := [(values[i + 1],values[i + 2],values[i + 3]) | i <- 1..=values_length, i % 4 == 0, values[i] == round]
+  paths := pair-distances(g,values[2],[1u64 2u64 3u64])
+  single := distances(g,values[2],values[3])
+  all := [prior paths single]
+  result := (round == 1)? | true => all | * => batch(round - 1,all).
+
+initial<[u64]:1,_> := [v | v <- values, v < 0]
+out := batch(values[1],initial)
+@output/line <- join([n<string> | n <- out],",")
+"#).unwrap();
+    let config = graph_search_config(root);
+    let executable = root.join("paths");
+    success(
+        &bounded(
+            &mut thin_text_build(root, &config, &source, &executable),
+            root,
+            "build",
+            300,
+        ),
+        "build repeated pair and single-source distances",
+    );
+    // Input starts with round count, vertex count and source, followed by
+    // (decreasing round, from, to, weight) records. Every round prints
+    // pair distances in selection order and then the full distance row.
+    let inf = u64::MAX / 2;
+    let cases: &[(&str, &[u64], &[u64])] = &[
+        // The first two edges reach 3 cheaply on pass one. The last
+        // edge replaces that path on pass two, and must also lower 2.
+        (
+            "new-shortcut",
+            &[
+                2, 3, 1, 2, 1, 2, 1, 2, 2, 3, 1, 2, 1, 3, 7, 1, 1, 2, 9, 1, 2, 3, 4, 1, 1, 3, 2,
+            ],
+            &[1, 2, 1, 0, 1, 2, 6, 2, 4, 0, 6, 2],
+        ),
+        (
+            "changed-order-empty-and-zero",
+            &[3, 3, 3, 3, 2, 3, 2, 3, 1, 2, 1, 1, 3, 1, 0],
+            &[
+                1, 3, 2, 3, 2, 0, inf, inf, inf, inf, inf, 0, inf, 0, inf, 0, inf, 0,
+            ],
+        ),
+        (
+            "capped",
+            &[1, 3, 2, 1, 1, 2, u64::MAX, 1, 2, 3, 1],
+            &[inf, inf, 1, inf, 0, 1],
+        ),
+        (
+            "invalid-later-endpoint",
+            &[2, 3, 1, 2, 1, 2, 1, 1, 4, 2, 1],
+            &[],
+        ),
+        ("invalid-source", &[1, 3, 0, 1, 1, 2, 1], &[]),
+    ];
+    for &(case, input, expected) in cases {
+        let path = root.join("stdin");
+        fs::write(
+            &path,
+            input.iter().map(|x| format!("{x}\n")).collect::<String>(),
+        )
+        .unwrap();
+        let run = bounded(
+            Command::new(&executable)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(&path).unwrap()),
+            root,
+            case,
+            30,
+        );
+        if expected.is_empty() {
+            assert!(!run.status.success(), "{case}");
+            assert!(run.stdout.is_empty(), "{case}");
+        } else {
+            success(&run, "run repeated distances");
+            let row = expected
+                .iter()
+                .map(u64::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            assert_eq!(run.stdout, format!("{row}\n").as_bytes(), "{case}");
+            assert!(run.stderr.is_empty(), "{case}");
+        }
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "explicit thin CLI build for fixed nested enumeration and checked squares"]
+fn public_thin_host_preserves_indexed_tuple_products_and_checked_squares() {
+    use std::process::Command;
+    let directory = case_directory("thin-nested-pairs-");
+    let root = directory.path();
+    let source = root.join("pairs.mec");
+    fs::write(
+        &source,
+        r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+values := [v | v<u64> <- lines(@input/text)]
+side := values[1]
+area := side ^ 2
+pairs<[(u64,u64)]:1,_> := [(4,2) (9,5) (1,7)]
+products := [(i,a,b) | i <- 1u64..=area, (k,(a,b)) <- enumerate(pairs), k != 2]
+@output/line <- join([n<string> | (i,a,b) <- products, n := 100 * i + 10 * a + b],",")
+"#,
+    )
+    .unwrap();
+    let config = thin_text_config(root);
+    let executable = root.join("pairs");
+    success(
+        &bounded(
+            &mut thin_text_build(root, &config, &source, &executable),
+            root,
+            "build",
+            300,
+        ),
+        "build filtered tuple products",
+    );
+    for side in [1u64, 7, 12, 1 << 32] {
+        let path = root.join("stdin");
+        fs::write(&path, format!("{side}\n")).unwrap();
+        let run = bounded(
+            Command::new(&executable)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(&path).unwrap()),
+            root,
+            &format!("square-{side}"),
+            30,
+        );
+        if let Some(square) = side.checked_pow(2) {
+            success(&run, "run tuple products");
+            let row = (1..=square)
+                .flat_map(|i| [100 * i + 42, 100 * i + 17])
+                .map(|v| v.to_string())
+                .collect::<Vec<_>>()
+                .join(",");
+            assert_eq!(run.stdout, format!("{row}\n").as_bytes());
+            assert!(run.stderr.is_empty());
+        } else {
+            assert!(!run.status.success());
+            assert!(run.stdout.is_empty());
+            assert!(
+                String::from_utf8_lossy(&run.stderr)
+                    .to_lowercase()
+                    .contains("arithmetic")
+            );
+        }
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "explicit thin CLI build for ordered range work across repeated graph queries"]
+fn public_thin_host_joins_independent_queries_in_source_order() {
+    use std::process::Command;
+    let directory = case_directory("thin-grouped-graphs-");
+    let root = directory.path();
+    let source = root.join("range.mec");
+    fs::write(
+        &source,
+        r#"+> text/*
++> graph/search/undirected-distances/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+args := [n | n<u64> <- lines(@input/text)]
+solve(pass<u64>, prior<[u64]:1,_>) => result<[u64]:1,_> :=
+  paths := [d | j <- 1u64..=args[1],
+    g<weighted-edges> := [(1u64,2u64,j) (2u64,args[2],pass) (1u64,3u64,pass + 2)],
+    d <- pair-distances(g,args[3],[1u64 2u64 3u64])]
+  combined := [prior paths]
+  result := (pass == 1)? | true => combined | * => solve(pass - 1,combined).
+
+initial := [v | v <- args, v < 0]
+distances-out := solve(3,initial)
+@output/line <- join([x<string> | x <- distances-out],",")
+"#,
+    )
+    .unwrap();
+    let config = graph_search_config(root);
+    let executable = root.join("range");
+    success(
+        &bounded(
+            &mut thin_text_build(root, &config, &source, &executable),
+            root,
+            "build",
+            300,
+        ),
+        "build ordered graph batches",
+    );
+    for (count, endpoint) in [(1, 3), (7, 3), (8, 3), (11, 3), (36, 3), (36, 4)] {
+        let path = root.join("stdin");
+        fs::write(&path, format!("{count}\n{endpoint}\n3\n")).unwrap();
+        let run = bounded(
+            Command::new(&executable)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(path).unwrap()),
+            root,
+            &format!("batch-{count}-{endpoint}"),
+            30,
+        );
+        if endpoint == 4 {
+            assert!(!run.status.success());
+            assert!(run.stdout.is_empty());
+            continue;
+        }
+        success(&run, "run ordered graph batches");
+        let expected = (1..=3)
+            .rev()
+            .flat_map(|pass| {
+                (1..=count).flat_map(move |j| [j.min(2 * pass + 2), (j + pass).min(pass + 2), pass])
+            })
+            .map(|v| v.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        assert_eq!(run.stdout, format!("{expected}\n").as_bytes());
+        assert!(run.stderr.is_empty());
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "explicit thin CLI build for repeated selected distances with changing costs"]
+fn public_thin_host_certifies_selected_paths_on_each_visit() {
+    use std::process::Command;
+    let directory = case_directory("thin-path-projection-");
+    let root = directory.path();
+    let source = root.join("paths.mec");
+    fs::write(
+        &source,
+        r#"+> text/*
++> graph/search/undirected-distances/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+fields := [n | n<u64> <- lines(@input/text)]
+width := fields[1]
+nodes := fields[2]
+terminals := [fields[3] fields[4] fields[5]]
+fixed<weighted-edges> := [(fields[6],fields[7],fields[8]) | j <- 1u64..=1]
+indices := [i | i <- 10u64..=fields_length, (i - 10) % 3 == 0, i <= fields[9] * 3 + 9]
+initial := [fields[i] | i <- 10u64..=fields_length, i > fields[9] * 3 + 9]
+reduce(depth<u64>, weights<[u64]:1,_>) => output<[u64]:1,_> :=
+  output := (depth == 0)?
+    | true => weights
+    | * => reduce(depth - 1,[d | j <- 1u64..=width,
+      variable<weighted-edges> := [(fields[i],fields[i + 1],w) | i <- indices, w := weights[fields[i + 2]], w < infinity],
+      net<weighted-edges> := [variable fixed],
+      d <- pair-distances(net,nodes,terminals)]).
+
+answer := reduce(4,initial)
+@output/line <- join([v<string> | v <- answer],",")
+"#,
+    )
+    .unwrap();
+    let executable = root.join("paths");
+    let config = graph_search_config(root);
+    success(
+        &bounded(
+            &mut thin_text_build(root, &config, &source, &executable),
+            root,
+            "build",
+            300,
+        ),
+        "build projected paths",
+    );
+    let cap = u64::MAX / 2;
+    for (i, (terminal, link, key, seed, expected)) in [
+        (4, 1, 2, [7, 6, 5], Some([7, 10, 9])),
+        // The initial triangle is tight. On the second visit its direct
+        // edge becomes more expensive than going through the first node.
+        (4, 1, 1, [1, 2, 2], Some([1, 2, 3])),
+        (4, 1, 2, [3, 2, cap], Some([3, 6, 9])),
+        (
+            4,
+            1,
+            2,
+            [cap - 4, cap - 3, cap - 2],
+            Some([cap - 4, cap, cap]),
+        ),
+        (4, u64::MAX, 2, [7, 6, 5], Some([7, cap, cap])),
+        (4, 0, 2, [0, 0, 0], Some([0, 0, 0])),
+        (5, 1, 2, [1, 2, 3], None),
+        (4, 1, 100, [1, 2, 3], None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let [a, b, c] = seed;
+        let path = root.join("stdin");
+        // Input describes the selected vertices, a fixed edge, three
+        // weighted links and one row of starting costs per independent job.
+        let header = format!("8\n4\n1\n2\n{terminal}\n3\n4\n{link}\n3\n");
+        let edges = format!("1\n2\n1\n1\n3\n{key}\n2\n3\n3\n");
+        let costs = format!("{a}\n{b}\n{c}\n").repeat(8);
+        fs::write(&path, header + &edges + &costs).unwrap();
+        let run = bounded(
+            Command::new(&executable)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(path).unwrap()),
+            root,
+            &format!("visit-{i}"),
+            30,
+        );
+        if let Some(row) = expected {
+            success(&run, "project selected paths");
+            let text = row
+                .repeat(8)
+                .iter()
+                .map(u64::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            assert_eq!(run.stdout, format!("{text}\n").as_bytes(), "{i}");
+        } else {
+            assert!(!run.status.success());
+            assert!(run.stdout.is_empty());
+        }
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "explicit thin CLI build for grapheme filtering and nested string map reads"]
+fn public_thin_host_maps_and_indexes_graphemes_across_bitset_boundary() {
+    use std::process::Command;
+    let directory = case_directory("thin-grapheme-index-");
+    let root = directory.path();
+    let source = root.join("positions.mec");
+    fs::write(
+        &source,
+        r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+rows := lines(@input/text)
+letters := [v | v <- rows[1]]
+ids<{string:u64}> := {letter: i | (i,letter) <- enumerate(letters)}
+flat<[u64]:1,_> := [ids{c} | j <- 2u64..=rows_length, c <- rows[j]]
+seen := {j | (j,c) <- enumerate(rows[2]), c == "."}
+hits := [i | i <- 1u64..=rows[2]_length, i ∈ seen]
+@output/line <- join([i<string> | i <- flat],",") + "|" + join([i<string> | i <- hits],",")
+"#,
+    )
+    .unwrap();
+    let executable = root.join("positions");
+    let config = thin_text_config(root);
+    success(
+        &bounded(
+            &mut thin_text_build(root, &config, &source, &executable),
+            root,
+            "build",
+            300,
+        ),
+        "build indexed graphemes",
+    );
+    for (i, (alphabet, row, last)) in [
+        ("a.", format!("{}.a..", "a".repeat(510)), ".a."),
+        ("a.🍒", ".🍒.a".to_owned(), "🍒."),
+        ("a.", "a.".to_owned(), "..x"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let path = root.join("stdin");
+        fs::write(&path, format!("{alphabet}\r\n{row}\r\n{last}\r\n")).unwrap();
+        let run = bounded(
+            Command::new(&executable)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(path).unwrap()),
+            root,
+            &format!("indexed-{i}"),
+            30,
+        );
+        if last.contains('x') {
+            assert!(!run.status.success());
+            assert!(run.stdout.is_empty());
+            continue;
+        }
+        success(&run, "map and filter graphemes");
+        let values = row
+            .chars()
+            .chain(last.chars())
+            .map(|c| (alphabet.chars().position(|key| key == c).unwrap() + 1).to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        let positions = row
+            .chars()
+            .enumerate()
+            .filter(|(_, c)| *c == '.')
+            .map(|(i, _)| (i + 1).to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        assert_eq!(run.stdout, format!("{values}|{positions}\n").as_bytes());
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "public thin AOT builds from source and serialized programs"]
+fn public_thin_host_preserves_filtered_rows_across_control_flow() {
+    use std::process::Command;
+
+    let directory = case_directory("thin-filtered-rows-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let text = r#"+> text/*
++> map/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+rows := lines(@input/text)
+fields<[f64?]> := rows[1]_replace(",", " ")_split
+parsed := [x | x<f64> <- fields]
+words<|name<string> marker<string>|> := [(word, "fixed") | word <- rows]
+labels := [s | s <- keys(histogram((words.name,marker)<[string]>)), s != ""]
+@output/line <- join(labels, "|")
+field-count := fields_length
+@output/line <- field-count<string>
+parsed-count := parsed_length
+@output/line <- parsed-count<string>
+label-count := labels_length
+@output/line <- label-count<string>
+"#;
+    let indices = r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+sum-items(items<[u64]>, i<u64>, total<u64>) => value<u64> :=
+  next := total + items[i]
+  value := (i == items_length)? | true => next | * => sum-items(items, i + 1, next).
+
+rows := lines(@input/text)
+numbers := [n | n<u64> <- rows]
+positions := [i | (i, n) <- enumerate(numbers), n == 7]
+elements := (positions_length == 0)? | true => numbers | * => positions.
+answer := (elements_length == 0)? | true => 0u64 | * => sum-items(elements, 1, 0).
+@output/line <- answer<string>
+"#;
+    let text_cases = [
+        ("-1,+2\n\n-1,+2\né\n", "-1,+2|fixed|é\n2\n2\n3\n"),
+        ("1,?,2.5e2\r\nlong-string\r\n", "1,?,2.5e2|fixed|long-string\n3\n2\n3\n"),
+        ("\n\n", "fixed\n0\n0\n1\n"),
+    ];
+    // Cross several flush boundaries and exercise both arms of the
+    // branch producing the row that is read by the final tail loop.
+    let alternating = "7\n9\n".repeat(127);
+    let positions = [
+        ("", "0\n"),
+        ("3\n4\n", "7\n"),
+        ("7\n7\n8\n7\n7\n\n7\n", "18\n"),
+        (alternating.as_str(), "16129\n"),
+    ];
+    // A second predicate prevents the presence-only projection. Both
+    // lowerings must count malformed fields and work from bytecode too.
+    let guarded = text.replace("x<f64> <- fields]", "x<f64> <- fields, x != 0]");
+    let guarded_cases = [("0,-2,?,3\n", "0,-2,?,3|fixed\n4\n2\n2\n")];
+    for (name, program, cases) in [
+        ("fields", text, text_cases.as_slice()),
+        ("guarded", guarded.as_str(), guarded_cases.as_slice()),
+        ("indices", indices, positions.as_slice()),
+    ] {
+        let source = root.join(format!("{name}.mec"));
+        let bytecode = root.join(format!("{name}.mecb"));
+        fs::write(&source, program).unwrap();
+        success(
+            &bounded(&mut cli(root, &source, &bytecode, false), root, &format!("encode-{name}"), 120),
+            "encode filtered rows",
+        );
+        for (variant, input) in [&source, &bytecode].into_iter().enumerate() {
+            let executable = root.join(format!("{name}-{variant}"));
+            success(
+                &bounded(
+                    &mut thin_text_build(root, &config, input, &executable),
+                    root,
+                    &format!("build-{name}-{variant}"),
+                    300,
+                ),
+                "build filtered rows",
+            );
+            if name == "fields" || name == "guarded" {
+                let object = fs::read(executable.with_extension("project").join("program.o")).unwrap();
+                let projection = b"mech_thin_project_words".as_slice();
+                let has_projection = object.windows(projection.len()).any(|s| s == projection);
+                assert_eq!(has_projection, name == "fields");
+                for symbol in [
+                    b"mech_thin_flow_string_distinct_matrix".as_slice(),
+                    b"mech_thin_text_row_nonempty".as_slice(),
+                    if name == "fields" { projection } else { b"mech_thin_text_row_f64".as_slice() },
+                ] {
+                    assert!(
+                        object.windows(symbol.len()).any(|bytes| bytes == symbol),
+                        "missing {}", String::from_utf8_lossy(symbol)
+                    );
+                }
+                let replace = b"mech_thin_flow_replace";
+                assert!(!object.windows(replace.len()).any(|bytes| bytes == replace));
+            }
+            for (i, &(payload, expected)) in cases.iter().enumerate() {
+                let stdin = root.join("stdin");
+                fs::write(&stdin, payload).unwrap();
+                let run = bounded(
+                    Command::new(&executable)
+                        .env_clear()
+                        .current_dir(root)
+                        .stdin(fs::File::open(&stdin).unwrap()),
+                    root,
+                    &format!("run-{name}-{variant}-{i}"),
+                    30,
+                );
+                success(&run, "run filtered rows");
+                assert_eq!(run.stdout, expected.as_bytes());
+                assert!(run.stderr.is_empty());
+            }
+        }
     }
     complete(root);
 }

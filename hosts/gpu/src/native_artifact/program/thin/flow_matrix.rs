@@ -71,7 +71,8 @@ pub(super) fn is_text_vector(body: &S) -> bool {
 }
 
 // A private product can keep sparse storage when every alias is private
-// and its final read is the coefficient argument to a solve.
+// and its final read is a single argument to a solve. This also permits
+// a solve to use both factors before either product has been allocated.
 fn feeds_only_solve(facts: &super::NativeProgramFacts<'_>, mut value: Id) -> bool {
     let plan = facts.plan();
     for _ in 0..plan.blocks().len() {
@@ -84,7 +85,8 @@ fn feeds_only_solve(facts: &super::NativeProgramFacts<'_>, mut value: Id) -> boo
             }
             Action::LibraryCall { template, operands, .. } => {
                 return template.primitive() == P::MatrixSolve
-                    && matches!(operands.as_ref(), [left, right] if *left == value && *right != value);
+                    && matches!(operands.as_ref(), [left, right]
+                        if *left != *right && (*left == value || *right == value));
             }
             _ => return false,
         }
@@ -419,6 +421,20 @@ impl Flow<'_, '_, '_> {
                 };
                 (helper, args)
             }
+            (P::MatrixAdd | P::MatrixSubtract | P::MatrixMultiply, &[left, right])
+                if matrix_element(self.schema(output).body()) == &U64 =>
+            {
+                reject_repeating()?;
+                let mut args = self.matrix_argument(left)?.to_vec();
+                args.extend(self.matrix_argument(right)?);
+                let helper = match op {
+                    P::MatrixAdd => "mech_thin_u64_matrix_add",
+                    P::MatrixSubtract => "mech_thin_u64_matrix_subtract",
+                    P::MatrixMultiply => "mech_thin_u64_matrix_multiply",
+                    _ => unreachable!(),
+                };
+                (helper, args)
+            }
             (P::MatrixEqual, &[left, right])
                 if matrix_element(self.schema(left).body()) == &S::String =>
             {
@@ -488,7 +504,7 @@ impl Flow<'_, '_, '_> {
             (P::MatrixScalarAccess, &[source, index])
                 if super::wide::is_flat_word_matrix(self.schema(source).body(), &U64) =>
             {
-                let word = self.matrix_word(source, index)?;
+                let word = self.matrix_word(source, index, output)?;
                 self.write(output, &[word])?;
                 return Ok(true);
             }

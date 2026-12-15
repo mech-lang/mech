@@ -8681,6 +8681,12 @@ impl SemanticBuilder {
                 None,
             ));
         }
+        // An identical draft already shares its dimension bindings with the
+        // value. Re-solving it would import the same computed axis twice as
+        // independent rigid expressions (for example, a concatenation's sum).
+        if actual == expected {
+            return Ok(value);
+        }
         let specialized;
         let expected = if !expected.dimension_parameters.is_empty()
             && !matches!(actual.body, SchemaBody::Dynamic)
@@ -8805,8 +8811,13 @@ impl SemanticBuilder {
                 dimension_parameters,
             }) => {
                 let mut parameters = dimension_parameters.into_vec();
+                // The contextual element draft can still carry the outer
+                // matrix's axis declarations. Keep only axes referenced by
+                // the element before embedding it into the existing block.
+                let element =
+                    comprehension::canonical_component_schema_draft(element, &element.body, syntax)?;
                 let element = embed_schema_draft(
-                    element, &mut parameters, SourceSemanticAnchor::for_node(syntax),
+                    &element, &mut parameters, SourceSemanticAnchor::for_node(syntax),
                 )?;
                 SchemaDraft {
                     body: SchemaBody::Matrix { element: Box::new(element), dimensions },

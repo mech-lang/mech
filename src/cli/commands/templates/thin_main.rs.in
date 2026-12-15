@@ -70,7 +70,8 @@ enum Value {
     LiteralText(&'static str),
     Words(Vec<u64>),
     Matrix { words: Vec<u64>, rows: u32, columns: u32 },
-    SparseMatrix(alloc::boxed::Box<sparse_matrix::SparseMatrix>),
+    SparseMatrix(alloc::rc::Rc<sparse_matrix::SparseMatrix>),
+    SolveProduct(alloc::boxed::Box<sparse_matrix::SolveProduct>),
     StringMap(Option<alloc::boxed::Box<[string_map::Map; 1]>>),
     LinePrefixIndex(Vec<line_prefix::Index>),
     ByteWords { _storage: Vec<u8> },
@@ -83,6 +84,22 @@ enum OutputLine {
     Text(Handle),
     Span { owner: Handle, start: u64, length: u64 },
     Word(u64),
+    Signed(i64),
+}
+
+// A retained Cargo project knows the layout at Rust compilation time.
+// The distributable host receives the same counts from the native linker.
+#[cfg(mech_thin_prebuilt)]
+mod layout;
+#[cfg(not(any(mech_thin_prebuilt, mech_thin_jit)))]
+mod layout {
+    use super::*;
+    pub(super) const fn value_slots() -> usize { VALUE_SLOTS }
+    pub(super) const fn output_lines() -> usize { OUTPUT_LINES }
+    pub(super) const fn text_slots() -> usize { INLINE_TEXT_SLOTS }
+    pub(super) fn text_storage() -> Result<[InlineText; INLINE_TEXT_SLOTS], TryReserveError> {
+        Ok([[MaybeUninit::uninit(); INLINE_TEXT_BYTES]; INLINE_TEXT_SLOTS])
+    }
 }
 
 const INLINE_VALUE_LIMIT: usize = if cfg!(mech_thin_inline_ranked_input) {
@@ -177,6 +194,8 @@ impl<T, const N: usize> Drop for Slots<T, N> {
 }
 
 struct Context {
+    #[cfg(all(target_os = "macos", mech_thin_direct_line, not(mech_thin_jit)))]
+    group: flow::Group,
     values: Slots<Value, INLINE_VALUES>,
     input: Option<Handle>,
     #[cfg(mech_thin_inline_input)]
@@ -184,6 +203,8 @@ struct Context {
     #[cfg(mech_thin_inline_ranked_input)]
     ranks: *mut MaybeUninit<RankedWords>,
     input_ascii: Option<bool>,
+    // One-based ordinal and byte offset after a newline in immutable stdin.
+    next_input_line: Option<(i64, usize)>,
     inline_text: *mut InlineText,
     #[cfg(mech_thin_jit)]
     inline_text_slots: usize,
@@ -238,7 +259,7 @@ impl Context {
         #[cfg(mech_thin_jit)]
         let slots = self.inline_text_slots;
         #[cfg(not(mech_thin_jit))]
-        let slots = INLINE_TEXT_SLOTS;
+        let slots = layout::text_slots();
         (slot < slots).then(|| unsafe { self.inline_text.add(slot).cast() })
     }
 
@@ -740,8 +761,7 @@ fn select_small_frequencies(
     count_descending: bool,
     key_descending: bool,
 ) -> Option<RankedWords> {
-    let (blocks, tail) = counts.as_chunks::<16>();
-    if !tail.is_empty() || first + last > 8 {
+    if first + last > 8 {
         return None;
     }
     let (present, range) = counts.iter().fold((0u32, 0), |(seen, range), &count| {
@@ -754,17 +774,23 @@ fn select_small_frequencies(
     if present.count_ones() > 8 {
         return None;
     }
+    // Every count is at most 31. Its one nonzero byte, if any, is
+    // inside that counter on either byte order. Searching for a positive
+    // frequency can therefore use the platform's vectorized byte search.
+    // SAFETY: Every counter byte is initialized and valid as a u8, whose
+    // alignment of one lets the byte slice cover the whole counter array.
+    let (_, bytes, _) = unsafe { counts.align_to::<u8>() };
     let mut leading = [0; MAX_RANK_END];
     let mut trailing = [0; MAX_RANK_END];
     let prefix = frequency_keys(
-        blocks,
+        bytes,
         present,
         count_descending,
         key_descending,
         &mut leading[..first],
     );
     let suffix = frequency_keys(
-        blocks,
+        bytes,
         present,
         !count_descending,
         !key_descending,
@@ -787,7 +813,7 @@ fn select_small_frequencies(
 }
 
 fn frequency_keys(
-    blocks: &[[u32; 16]],
+    bytes: &[u8],
     mut present: u32,
     count_descending: bool,
     key_descending: bool,
@@ -801,30 +827,16 @@ fn frequency_keys(
             present.trailing_zeros()
         };
         present &= !(1 << count);
-        for index in 0..blocks.len() {
+        let mut matching = memchr::memchr_iter(count as u8, bytes);
+        while filled < out.len() {
             let index = if key_descending {
-                blocks.len() - 1 - index
+                matching.next_back()
             } else {
-                index
+                matching.next()
             };
-            let block = &blocks[index];
-            // The mask records all matching lanes in a single pass.
-            let mut matches = block.iter().enumerate().fold(0u32, |mask, (lane, &value)| {
-                mask | (u32::from(value == count) << lane)
-            });
-            while matches != 0 {
-                let lane = if key_descending {
-                    u32::BITS - 1 - matches.leading_zeros()
-                } else {
-                    matches.trailing_zeros()
-                };
-                matches ^= 1 << lane;
-                out[filled] = (index * block.len() + lane as usize) as u64;
-                filled += 1;
-                if filled == out.len() {
-                    return filled;
-                }
-            }
+            let Some(index) = index else { break };
+            out[filled] = (index / core::mem::size_of::<u32>()) as u64;
+            filled += 1;
         }
     }
     filled
@@ -933,6 +945,10 @@ extern "C" fn mech_thin_truncate(ctx: &mut Context, handle: Handle, length: u64)
 
 #[unsafe(no_mangle)]
 extern "C" fn mech_thin_len(ctx: &mut Context, handle: Handle) -> u64 {
+    if let Some(Value::SolveProduct(product)) = ctx.get(handle) {
+        let (rows, cols) = product.geometry();
+        return rows as u64 * cols as u64;
+    }
     match ctx.words(handle) {
         Some(words) => words.len() as u64,
         None => ctx.fail("expected a word buffer"),
@@ -1294,6 +1310,14 @@ fn decimal_line(mut word: u64, bytes: &mut [u8; 21]) -> &[u8] {
     }
 }
 
+fn signed_decimal_line(word: i64, bytes: &mut [u8; 21]) -> &[u8] {
+    let length = decimal_line(word.unsigned_abs(), bytes).len();
+    // Even MIN needs at most 19 digits, a minus sign and a newline.
+    let start = bytes.len() - length - usize::from(word < 0);
+    if word < 0 { bytes[start] = b'-'; }
+    &bytes[start..]
+}
+
 // Short numeric publications can share a single write. Only publish the
 // batch after checking every staged line, so mixed output uses the usual path.
 fn write_small_lines(ctx: &Context) -> Option<Result<(), String>> {
@@ -1307,6 +1331,7 @@ fn write_small_lines(ctx: &Context) -> Option<Result<(), String>> {
         let mut digit_buffer = [0; 21];
         let (line, newline) = match *ctx.pending_lines.get(index)? {
             OutputLine::Word(word) => (decimal_line(word, &mut digit_buffer), false),
+            OutputLine::Signed(word) => (signed_decimal_line(word, &mut digit_buffer), false),
             OutputLine::Text(line) => (ctx.text(line)?.as_bytes(), true),
             OutputLine::Span { owner, start, length } =>
                 (flow::span(ctx, owner, start, length)?.as_bytes(), true),
@@ -1395,18 +1420,21 @@ fn execute_context(input: Option<Vec<u8>>) -> Result<(), String> {
     let mut input_prefix = [MaybeUninit::uninit(); INLINE_STDIN_BYTES];
     #[cfg(mech_thin_inline_ranked_input)]
     let mut ranks = [const { MaybeUninit::<RankedWords>::uninit() }; INLINE_VALUES];
-    let mut inline_text = [[MaybeUninit::uninit(); INLINE_TEXT_BYTES]; INLINE_TEXT_SLOTS];
+    let mut inline_text = layout::text_storage().map_err(|_| "thin text slots are too large")?;
     // Every helper that publishes a value or output has a compiler-counted slot.
     let mut ctx = Context {
-        values: Slots::with_capacity(VALUE_SLOTS).map_err(|_| "thin value slots are too large")?,
+        #[cfg(all(target_os = "macos", mech_thin_direct_line, not(mech_thin_jit)))]
+        group: flow::Group::default(),
+        values: Slots::with_capacity(layout::value_slots()).map_err(|_| "thin value slots are too large")?,
         input: None,
         #[cfg(mech_thin_inline_input)]
         input_prefix: &raw mut input_prefix,
         #[cfg(mech_thin_inline_ranked_input)]
         ranks: ranks.as_mut_ptr(),
         input_ascii: None,
+        next_input_line: None,
         inline_text: inline_text.as_mut_ptr(),
-        pending_lines: Slots::with_capacity(OUTPUT_LINES)
+        pending_lines: Slots::with_capacity(layout::output_lines())
             .map_err(|_| "thin output slots are too large")?,
         byte_scratch: Vec::new(),
         error: None,
@@ -1465,6 +1493,7 @@ fn publish_context(ctx: &Context) -> Result<(), String> {
                 process::text_line(text)?;
             }
             OutputLine::Word(word) => process::output(decimal_line(word, &mut [0; 21]))?,
+            OutputLine::Signed(word) => process::output(signed_decimal_line(word, &mut [0; 21]))?,
         }
     }
     Ok(())
@@ -1545,6 +1574,7 @@ pub(super) fn evaluate_queued_text_with(
                     flow::span(ctx, owner, start, length).map(str::to_owned)
                 }
                 OutputLine::Word(word) => Some(word.to_string()),
+                OutputLine::Signed(word) => Some(word.to_string()),
             }
             .ok_or_else(|| "thin native entry returned invalid output text".to_owned())
         });
@@ -1574,6 +1604,7 @@ fn with_captured_text<T>(
         values: Slots::with_capacity(value_slots.max(1)).map_err(|_| "thin value slots are too large")?,
         input: None,
         input_ascii: Some(input.is_ascii()),
+        next_input_line: None,
         inline_text: inline_text.cast(),
         inline_text_slots: text_slots,
         pending_lines: Slots::with_capacity(output_lines).map_err(|_| "thin output slots are too large")?,

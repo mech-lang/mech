@@ -144,6 +144,7 @@ impl Body<'_, '_> {
             | Helper::TextLength
             | Helper::JoinedTextLength
             | Helper::JoinedAsciiBits
+            | Helper::JoinedByteBits
             | Helper::JoinedFirstPosition
             | Helper::JoinedTextMetrics
             | Helper::LineLength

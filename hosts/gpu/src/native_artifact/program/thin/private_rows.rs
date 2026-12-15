@@ -66,6 +66,7 @@ struct Contract {
     mutates: bool,
     rows: Vec<usize>,
     loans: Vec<(usize, usize)>,
+    reused_cells: Vec<(Id, Id)>,
 }
 
 struct Proof<'a, 'p> {
@@ -82,6 +83,7 @@ struct Proof<'a, 'p> {
     aliases: BTreeMap<u32, Alias>,
     pending: Vec<Id>,
     reads: BTreeMap<u32, Id>,
+    cells: BTreeMap<u32, (Id, Id)>,
     writes: BTreeMap<u32, Id>,
 }
 
@@ -309,7 +311,16 @@ impl Proof<'_, '_> {
                             self.observes_cells = true;
                             match template.primitive() {
                                 P::SequenceLength => continue,
-                                P::MatrixScalarAccess => {},
+                                P::MatrixScalarAccess => {
+                                    if let [_, index] = operands.as_ref()
+                                        && self.body(*output) == &U64
+                                        && let Ok([definition]) =
+                                            self.facts.definition_sites(output.get())
+                                        && definition.site() == Some(site)
+                                    {
+                                        self.cells.insert(site, (*index, *output));
+                                    }
+                                }
                                 _ => return None,
                             }
                         }
@@ -322,7 +333,7 @@ impl Proof<'_, '_> {
         Some(())
     }
 
-    fn verify_visits(&self, tail: &NativeTailLoop) -> Option<()> {
+    fn verify_visits(&self, tail: &NativeTailLoop) -> Option<Vec<(Id, Id)>> {
         if (!self.mutates && !self.observes_cells) || !self.reads.contains_key(&tail.latch()) {
             return None;
         }
@@ -334,9 +345,6 @@ impl Proof<'_, '_> {
                     return None;
                 }
                 continue;
-            }
-            if self.reads.get(&site).is_some_and(|&read| read != version) {
-                return None;
             }
             if site != tail.latch() && site != tail.finish() {
                 let version = self.writes.get(&site).copied().unwrap_or(version);
@@ -367,10 +375,42 @@ impl Proof<'_, '_> {
                 return None;
             }
         }
-        self.reads
-            .keys()
-            .all(|site| seen.contains_key(site))
-            .then_some(())
+        let mut reused = Vec::new();
+        for (&site, &version) in &self.reads {
+            if *seen.get(&site)? == version {
+                continue;
+            }
+            // Keep the scalar that was loaded from this exact row version
+            // and ordinal earlier in the same visit. A prior successful
+            // check of that ordinal also covers this read.
+            let &(ordinal, output) = self.cells.get(&site)?;
+            let earlier = self.cells.iter().find_map(|(&producer, &(index, result))| {
+                (index == ordinal
+                    && seen.get(&producer) == Some(&version)
+                    && self.reads.get(&producer) == Some(&version)
+                    && self.precedes_in_visit(tail, producer, site) == Some(true))
+                .then_some(result)
+            })?;
+            reused.push((output, earlier));
+        }
+        Some(reused)
+    }
+
+    fn precedes_in_visit(&self, tail: &NativeTailLoop, producer: u32, target: u32) -> Option<bool> {
+        let mut visited = BTreeSet::new();
+        let mut pending = vec![tail.body()];
+        while let Some(site) = pending.pop() {
+            if site == producer || site == tail.latch() || site == tail.finish()
+                || !visited.insert(site)
+            {
+                continue;
+            }
+            if site == target {
+                return Some(false);
+            }
+            pending.extend(self.facts.successors(site).ok()?.into_iter().flatten());
+        }
+        Some(true)
     }
 }
 
@@ -383,6 +423,7 @@ struct View {
     borrowed: bool,
     use_seed: bool,
     mutates: bool,
+    buffer: Option<Value>,
 }
 
 pub(super) struct Rows {
@@ -390,6 +431,8 @@ pub(super) struct Rows {
     by_loop: Vec<Vec<usize>>,
     by_value: Vec<Option<usize>>,
     root_updates: Vec<bool>,
+    local_returns: Vec<Id>,
+    reused_cells: Vec<Option<Id>>,
 }
 
 impl Rows {
@@ -400,6 +443,8 @@ impl Rows {
             by_loop: vec![Vec::new(); plan.iterations().len()],
             by_value: vec![None; plan.values().len()],
             root_updates: vec![false; plan.values().len()],
+            local_returns: Vec::new(),
+            reused_cells: vec![None; plan.values().len()],
         };
         if !plan.blocks().iter().any(|block| {
             matches!(block.action(), Action::LibraryCall { template, .. }
@@ -474,11 +519,15 @@ impl Rows {
                     )]),
                     pending: vec![tail.carrier()],
                     reads: BTreeMap::new(),
+                    cells: BTreeMap::new(),
                     writes: BTreeMap::new(),
                 };
-                if proof.follow(tail, field).is_none() || proof.verify_visits(tail).is_none() {
+                if proof.follow(tail, field).is_none() {
                     continue;
                 }
+                let Some(reused_cells) = proof.verify_visits(tail) else {
+                    continue;
+                };
                 let contract = Contract {
                     lane: physical,
                     extent,
@@ -486,6 +535,7 @@ impl Rows {
                     use_seed: !proof.mutates || exclusive_seed(facts, tail, field, index),
                     mutates: proof.mutates,
                     loans: proof.loans,
+                    reused_cells,
                     rows: proof
                         .aliases
                         .into_iter()
@@ -499,13 +549,7 @@ impl Rows {
         }
         let mut assigned = BTreeSet::new();
         for (&key, contract) in &contracts {
-            // A nested writer can use a fresh row from its caller. With a
-            // shared seed, it still needs a loan from the enclosing loop.
-            if assigned.contains(&key)
-                || (contract.mutates
-                    && !contract.use_seed
-                    && plan.iterations()[key.0].as_ref().parent().is_some())
-            {
+            if assigned.contains(&key) {
                 continue;
             }
             let pointer = builder.declare_var(types::I64);
@@ -524,13 +568,24 @@ impl Rows {
                     borrowed,
                     use_seed: contract.use_seed,
                     mutates: contract.mutates,
+                    buffer: None,
                 });
                 rows.by_loop[owner.0].push(view);
+                if !borrowed && !contract.use_seed && contract.returned.is_some()
+                    && let Loop::Tail(tail) = &plan.iterations()[owner.0]
+                {
+                    rows.local_returns.push(tail.returned());
+                }
+                for &(output, earlier) in &contract.reused_cells {
+                    rows.reused_cells[output.get() as usize] = Some(earlier);
+                }
                 for &id in &contract.rows {
                     if rows.by_value[id].replace(view).is_some() {
                         rows.by_value.fill(None);
                         rows.by_loop.iter_mut().for_each(Vec::clear);
                         rows.views.clear();
+                        rows.local_returns.clear();
+                        rows.reused_cells.fill(None);
                         return rows;
                     }
                 }
@@ -543,6 +598,18 @@ impl Rows {
             }
         }
         rows
+    }
+
+    pub(super) fn local_returns(&self) -> &[Id] {
+        &self.local_returns
+    }
+
+    pub(super) fn reused_cell(&self, output: Id) -> Option<Id> {
+        self.reused_cells[output.get() as usize]
+    }
+
+    pub(super) fn has_view(&self, row: Id) -> bool {
+        self.by_value[row.get() as usize].is_some()
     }
 
     pub(super) fn has_update(&self, from: Id, to: Id) -> bool {
@@ -673,6 +740,21 @@ fn packed_row(
 }
 
 impl Flow<'_, '_, '_> {
+    pub(super) fn reserve_private_row_buffers(&mut self) -> Result<()> {
+        for index in 0..self.private_rows.views.len() {
+            let view = self.private_rows.views[index];
+            if view.borrowed || view.use_seed {
+                continue;
+            }
+            // Reserve one reusable handle for this loop, even when a nested
+            // fold runs again on every visit of an enclosing loop.
+            let zero = self.iconst(0);
+            let handle = self.body.handle(Helper::Zeroed, &[zero])?;
+            self.private_rows.views[index].buffer = Some(handle);
+        }
+        Ok(())
+    }
+
     pub(super) fn initialize_private_rows(
         &mut self,
         iteration: u32,
@@ -687,6 +769,7 @@ impl Flow<'_, '_, '_> {
                 borrowed,
                 use_seed,
                 mutates,
+                buffer,
             } = self.private_rows.views[view];
             if borrowed {
                 continue;
@@ -705,8 +788,7 @@ impl Flow<'_, '_, '_> {
             let handle = if use_seed {
                 source
             } else {
-                let zero = self.iconst(0);
-                let handle = self.body.handle(Helper::Zeroed, &[zero])?;
+                let handle = buffer.expect("reserved private row buffer");
                 let status = self.call("mech_thin_flow_copy_words", &[handle, source])?;
                 self.check_status(status);
                 handle

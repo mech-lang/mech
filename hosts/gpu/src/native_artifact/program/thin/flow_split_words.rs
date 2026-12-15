@@ -138,7 +138,7 @@ fn stable_owner(facts: &NativeProgramFacts<'_>, value: Id, depth: u8) -> bool {
 /// Projecting individual words does not require normalized, owned text.
 #[derive(Clone, Copy)]
 pub(super) struct WordView {
-    producer: Id,
+    pub(super) producer: Id,
     pub(super) input: Id,
     pub(super) separator: u64,
     only_last: bool,
@@ -156,6 +156,7 @@ pub(super) struct Views {
     counts: Vec<u8>,
     slots: Vec<Option<cranelift_codegen::ir::StackSlot>>,
     line_producers: Vec<Option<Id>>,
+    projected_tails: Vec<Id>,
     line_totals: Vec<bool>,
     line_counts: Vec<Option<cranelift_frontend::Variable>>,
     line_cells: Vec<Option<LineCell>>,
@@ -190,8 +191,9 @@ impl Views {
             if template.primitive() != P::TextSplit {
                 continue;
             }
-            let Some((consumers, count, _, only_last)) = projected_cells(facts, *output, false) else { continue };
+            let Some((consumers, count, total, only_last)) = projected_cells(facts, *output, false) else { continue };
             counts[output.get() as usize] = count;
+            line_totals[output.get() as usize] = total;
             let mut view = WordView { producer: *output, input: source, separator: 256, only_last };
             if let Some((input, separator)) = replaced_separator(facts, source, site as u32) {
                 view = WordView { input, separator: u64::from(separator), ..view };
@@ -203,6 +205,7 @@ impl Views {
         }
         Self {
             views, replaced, counts, slots: vec![None; plan.values().len()], line_producers,
+            projected_tails: Vec::new(),
             line_totals, line_counts: vec![None; plan.values().len()],
             line_cells: vec![None; plan.values().len()],
             checked_line_cells: vec![false; plan.values().len()],
@@ -289,6 +292,39 @@ impl Views {
                 return None;
             }
             match plan.blocks()[site as usize].action() {
+                // A root generator may immediately project nonempty line
+                // tails. Its begin allocates no row once all uses are cached.
+                // Only fuse adjacent actions on a single unbranched path.
+                Action::CollectionBegin { collection } => {
+                    let row = plan.collections()[*collection as usize].output();
+                    if !self.borrows_tails(row) { return None; }
+                    let producer = after(plan, site)?;
+                    let Action::LibraryCall { template, operands, output } =
+                        plan.blocks()[producer as usize].action() else { return None };
+                    let &[source] = operands.as_ref() else { return None };
+                    if template.primitive() != P::TextLines
+                        || super::carriers::uncopy(facts, source) != Some(input)
+                    {
+                        return None;
+                    }
+                    let init = after(plan, producer)?;
+                    let Action::Initialize { iteration } = plan.blocks()[init as usize].action()
+                        else { return None };
+                    let Loop::Collection(cursor) = &plan.iterations()[*iteration as usize]
+                        else { return None };
+                    if cursor.collection() != *collection
+                        || !matches!(cursor.source(), Source::Value(lines) if lines == output)
+                    {
+                        return None;
+                    }
+                    while site != init {
+                        let super::Term::Scalar(super::End::Jump(next)) = plan.blocks()[site as usize].terminator()
+                            else { return None };
+                        if facts.predecessors(next).ok()? != [site] { return None; }
+                        site = next;
+                    }
+                    return Some(row);
+                }
                 Action::LibraryCall { template, operands, output }
                     if template.primitive() == P::TextLines => {
                     let &[source] = operands.as_ref() else { return None };
@@ -314,12 +350,52 @@ impl Views {
         None
     }
 
+    /// Permit the host to lend the address of an immutable input line
+    /// only to local comparisons, conversions and projected split words.
+    /// Any retained string or materialized text row keeps its owner handle.
+    pub(super) fn borrows_line(&self, facts: &NativeProgramFacts<'_>, line: Id) -> bool {
+        let actions = |id| facts.read_roles(id).ok().map(|reads| reads.iter().map(|read| {
+            let Read::Action(site) = read else { return None };
+            let Action::LibraryCall { template, output, .. } =
+                facts.plan().blocks()[*site as usize].action() else { return None };
+            Some((template.primitive(), *output))
+        }));
+        let scalar = |op| matches!(op, P::StringEqual | P::StringNotEqual)
+            || super::text_rows::optional_number(op);
+        let Some(mut uses) = actions(line) else { return false };
+        uses.all(|use_| match use_ {
+            Some((P::TextSplit, row)) if self.view(row).is_some() => {
+                let Some(mut readers) = actions(row) else { return false };
+                readers.all(|read| match read {
+                    Some((P::SequenceLength, _)) => true,
+                    Some((P::MatrixScalarAccess, word)) => actions(word).is_some_and(|mut uses| {
+                        uses.all(|use_| use_.is_some_and(|(op, _)| scalar(op)))
+                    }),
+                    _ => false,
+                })
+            }
+            Some((op, _)) => scalar(op),
+            None => false,
+        })
+    }
+
     pub(super) fn can_borrow_ascii(&self) -> bool {
-        self.line_words.iter().any(|&mask| mask != 0)
+        !self.projected_tails.is_empty() || self.line_words.iter().any(|&mask| mask != 0)
+    }
+
+    pub(super) fn borrows_tails(&self, row: Id) -> bool {
+        self.line_producers[row.get() as usize]
+            .is_some_and(|producer| self.projected_tails.contains(&producer))
     }
 
     fn line_stride(&self, producer: usize) -> i32 {
         if self.line_words[producer] == 0 { 16 } else { 48 }
+    }
+
+    pub(super) fn split_storage(&self, row: Id) -> Option<(cranelift_codegen::ir::StackSlot, u8)> {
+        let index = row.get() as usize;
+        if self.line_counts[index].is_some() { return None; }
+        Some((self.slots[index]?, self.counts[index]))
     }
 
     pub(super) fn view(&self, row: Id) -> Option<WordView> {
@@ -372,13 +448,18 @@ fn positional_literal(plan: &Plan, id: Id) -> Option<i64> {
     mech_core::selector::signed_positional_ordinal(entry.constant().data()).ok()
 }
 
-fn is_last_word(plan: &Plan, index: Id) -> bool {
+pub(super) fn is_last_word(plan: &Plan, index: Id) -> bool {
     positional_literal(plan, index) == Some(-1)
 }
 
 fn constant_position(plan: &Plan, id: Id) -> Option<u8> {
-    let index = positional_literal(plan, id)?;
-    u8::try_from(index).ok().filter(|n| (1..=8).contains(n))
+    // Projected lines also index the eight-bit suffix masks.
+    word_position(plan, id).filter(|n| *n <= 8)
+}
+
+fn word_position(plan: &Plan, id: Id) -> Option<u8> {
+    // Words have no suffix masks. The stack budget limits the actual cache.
+    u8::try_from(positional_literal(plan, id)?).ok().filter(|n| *n != 0)
 }
 
 fn projected_cells(
@@ -409,12 +490,31 @@ fn projected_cells(
                 {
                     projected = true;
                     only_last &= is_last_word(plan, operands[1]);
-                    count = count.zip(constant_position(plan, operands[1])).map(|(a, b)| a.max(b));
+                    let position = if lines {
+                        constant_position(plan, operands[1])
+                    } else {
+                        word_position(plan, operands[1])
+                    };
+                    count = count.zip(position).map(|(a, b)| a.max(b));
                 }
                 Action::LibraryCall { template, operands, .. }
-                    if lines && template.primitive() == P::SequenceLength && operands.as_ref() == [row] =>
+                    if template.primitive() == P::SequenceLength && operands.as_ref() == [row] =>
                 {
                     total = true;
+                    only_last = false;
+                }
+                // Both the numeric row reader and the count helper accept
+                // the original span plus its delimiter. Other consumers still
+                // require an owned split, so reject the entire view for them.
+                Action::LibraryCall { template, operands, .. }
+                    if !lines && super::text_rows::optional_number(template.primitive())
+                        && super::aggregate_buffer(template.output().body())
+                        && operands.as_ref() == [row] =>
+                {
+                    // A conversion reads every field directly from the span.
+                    // It is a projection even if no scalar word is indexed.
+                    projected = true;
+                    only_last = false;
                 }
                 _ => return None,
             }
@@ -446,6 +546,29 @@ fn replaced_separator(facts: &NativeProgramFacts<'_>, source: Id, reader: u32) -
 }
 
 impl super::Flow<'_, '_, '_> {
+    /// A nonescaping projection of the last word on each nonempty line
+    /// can use offsets into a stable text owner. Materialized rows, split
+    /// sources and dynamic selectors keep the ordinary collection path.
+    fn projected_tails(&self, iteration: u32) -> Option<(Id, Vec<Id>, u8)> {
+        let (input, output, _) = self.last_words(iteration)?;
+        let lines = super::carriers::uncopy(self.facts, input)?;
+        let [definition] = self.facts.definition_sites(lines.get()).ok()? else { return None };
+        let Action::LibraryCall { template, operands, .. } =
+            self.plan.blocks()[definition.site()? as usize].action() else { return None };
+        let &[source] = operands.as_ref() else { return None };
+        if template.primitive() != P::TextLines || !stable_owner(self.facts, source, 0) {
+            return None;
+        }
+        let (_, reads, aliases) = super::assertion_bounds::immutable_reads(self.facts, output)?;
+        let mut width = 0;
+        for site in reads {
+            let Action::LibraryCall { operands, .. } =
+                self.plan.blocks()[site as usize].action() else { return None };
+            width = width.max(constant_position(self.plan, operands[1])?);
+        }
+        (width != 0).then_some((output, aliases, width))
+    }
+
     pub(super) fn reserve_word_caches(&mut self, max_stack_bytes: u64) {
         use cranelift_codegen::ir::{StackSlotData, StackSlotKind, types};
 
@@ -457,11 +580,29 @@ impl super::Flow<'_, '_, '_> {
                 self.word_views.slots[index] = Some(self.body.b.create_sized_stack_slot(StackSlotData::new(
                     StackSlotKind::ExplicitSlot, bytes as u32, 3,
                 )));
-                if self.word_views.line_producers[index].is_some() {
+                if self.word_views.line_producers[index].is_some() || self.word_views.line_totals[index] {
                     self.word_views.line_counts[index] = Some(self.body.b.declare_var(types::I64));
                 }
                 remaining -= bytes;
             }
+        }
+        // Switch every alias together, only after admitting the stack slot.
+        for iteration in 0..self.plan.iterations().len() {
+            let Some((output, aliases, width)) = self.projected_tails(iteration as u32) else { continue };
+            let i = output.get() as usize;
+            let bytes = u64::from(width) * self.word_views.line_stride(i) as u64;
+            if bytes > remaining { continue; }
+            self.word_views.slots[i] = Some(self.body.b.create_sized_stack_slot(StackSlotData::new(
+                StackSlotKind::ExplicitSlot, bytes as u32, 3,
+            )));
+            self.word_views.line_counts[i] = Some(self.body.b.declare_var(types::I64));
+            self.word_views.counts[i] = width;
+            self.word_views.line_totals[i] = true;
+            self.word_views.projected_tails.push(output);
+            for alias in aliases {
+                self.word_views.line_producers[alias.get() as usize] = Some(output);
+            }
+            remaining -= bytes;
         }
     }
 
@@ -475,6 +616,7 @@ impl super::Flow<'_, '_, '_> {
         let storage = self.body.b.ins().stack_addr(types::I64, slot, 0);
         let limit = self.iconst(u64::from(self.word_views.counts[i]));
         let flags = self.iconst(u64::from(self.word_views.line_totals[i])
+            | (u64::from(self.word_views.borrows_tails(output)) << 1)
             | (u64::from(self.word_views.line_words[i]) << 8)
             | (u64::from(self.word_views.line_numbers[i]) << 16));
         Some(([limit, flags, storage], count))
@@ -512,7 +654,8 @@ impl super::Flow<'_, '_, '_> {
     }
 
     pub(super) fn cached_line_count(&mut self, row: Id) -> Option<super::Value> {
-        let producer = self.word_views.line_producers[row.get() as usize]?;
+        let producer = self.word_views.line_producers[row.get() as usize]
+            .or_else(|| self.word_views.view(row).map(|view| view.producer))?;
         let variable = self.word_views.line_counts[producer.get() as usize]?;
         Some(self.body.b.use_var(variable))
     }
@@ -544,6 +687,11 @@ impl super::Flow<'_, '_, '_> {
         let flags = MemFlags::trusted();
         let start = self.body.b.ins().load(types::I64, flags, address, offset);
         let length = self.body.b.ins().load(types::I64, flags, address, offset + 8);
+        let (owner, length) = if self.word_views.borrows_tails(row) {
+            self.unpack_word_length(owner, length)
+        } else {
+            (owner, length)
+        };
         self.write(output, &[owner, start, length])?;
         Ok(true)
     }
@@ -583,12 +731,20 @@ impl super::Flow<'_, '_, '_> {
         let missing = self.body.b.ins().icmp_imm(IntCC::Equal, tagged_length, 0);
         self.body.reject(missing, self.body.failure);
         let owner = self.get(row)[0];
+        let (owner, length) = self.unpack_word_length(owner, tagged_length);
+        self.write(output, &[owner, start, length])?;
+        Ok(true)
+    }
+
+    fn unpack_word_length(
+        &mut self, owner: super::Value, tagged_length: super::Value,
+    ) -> (super::Value, super::Value) {
+        use cranelift_codegen::ir::{InstBuilder, condcodes::IntCC};
         let ascii = self.body.b.ins().icmp_imm(IntCC::SignedLessThan, tagged_length, 0);
         let tag = self.iconst(super::strings::ASCII_SPAN_OWNER);
         let owner = self.body.b.ins().select(ascii, tag, owner);
         let length = self.body.b.ins().band_imm(tagged_length, i64::MAX);
-        self.write(output, &[owner, start, length])?;
-        Ok(true)
+        (owner, length)
     }
 
     pub(super) fn cache_words(&mut self, view: WordView) -> super::Result<()> {
@@ -601,8 +757,13 @@ impl super::Flow<'_, '_, '_> {
             let separator = self.iconst(view.separator);
             let mut args = self.get(view.input);
             args.extend([separator, count, storage]);
-            let status = self.call("mech_thin_cache_words", &args)?;
-            self.check_status(status);
+            if let Some(total) = self.word_views.line_counts[i] {
+                let length = self.call("mech_thin_cache_counted_words", &args)?;
+                self.publish_line_count(total, length);
+            } else {
+                let status = self.call("mech_thin_cache_words", &args)?;
+                self.check_status(status);
+            }
         }
         Ok(())
     }
@@ -616,7 +777,7 @@ impl super::Flow<'_, '_, '_> {
         let Some(slot) = self.word_views.slots[view.producer.get() as usize] else {
             return Ok(false);
         };
-        let Some(position) = constant_position(self.plan, index) else { return Ok(false) };
+        let Some(position) = word_position(self.plan, index) else { return Ok(false) };
         let offset = i32::from(position - 1) * 16;
         let start = self.body.b.ins().stack_load(types::I64, slot, offset);
         let size = self.body.b.ins().stack_load(types::I64, slot, offset + 8);

@@ -219,6 +219,7 @@ pub(in crate::native_artifact) fn op_tag(op: NativeScalarOp) -> u8 {
         NativeScalarOp::U64Add => 1,
         NativeScalarOp::U64Sub => 2,
         NativeScalarOp::U64Mul => 3,
+        NativeScalarOp::U64Power => 100,
         NativeScalarOp::U64Div => 4,
         NativeScalarOp::U64Rem => 5,
         NativeScalarOp::U64Eq => 6,

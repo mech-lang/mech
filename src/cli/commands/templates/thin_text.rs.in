@@ -285,7 +285,7 @@ extern "C" fn mech_thin_joined_grapheme_membership(
         hits.extend(
             probes
                 .bytes()
-                .map(|probe| u64::from(probe != b'\n' && text.as_bytes().contains(&probe))),
+                .map(|probe| u64::from(probe != b'\n' && memchr::memchr(probe, text.as_bytes()).is_some())),
         );
         Some(hits)
     } else {
@@ -304,6 +304,27 @@ unsafe extern "C" fn mech_thin_joined_ascii_bits(
     probes: *const u8,
     count: u64,
 ) -> u64 {
+    unsafe { joined_bits::<false>(ctx, source, probes, count) }
+}
+
+// The preceding checked projection already proved the source ASCII.
+// Keep Unicode segmentation out of programs that cannot reach it.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_joined_byte_bits(
+    ctx: &mut Context,
+    source: Handle,
+    probes: *const u8,
+    count: u64,
+) -> u64 {
+    unsafe { joined_bits::<true>(ctx, source, probes, count) }
+}
+
+unsafe fn joined_bits<const ASCII_SOURCE: bool>(
+    ctx: &mut Context,
+    source: Handle,
+    probes: *const u8,
+    count: u64,
+) -> u64 {
     let fail = |ctx: &mut Context| {
         ctx.fail("invalid joined ASCII probes");
         u64::MAX
@@ -316,10 +337,10 @@ unsafe extern "C" fn mech_thin_joined_ascii_bits(
     if count >= u64::BITS as u64 {
         return fail(ctx);
     }
-    if ascii {
+    if ASCII_SOURCE || ascii {
         let mut mask = 0;
         for (i, &probe) in probes.iter().enumerate() {
-            let found = probe != b'\n' && text.as_bytes().contains(&probe);
+            let found = probe != b'\n' && memchr::memchr(probe, text.as_bytes()).is_some();
             mask |= u64::from(found) << i;
         }
         return mask;

@@ -154,7 +154,8 @@ fn literal_string<'a>(plan: &'a Plan, facts: &NativeProgramFacts<'_>, value: V) 
 /// Joining lines with an empty separator removes every LF and CRLF. On that
 /// text, including an ASCII affix without LF, each ASCII byte is a complete
 /// grapheme if the whole lookup succeeds. A non-ASCII grapheme cannot match.
-/// Only replace producers that have no other reads.
+/// A private affix can be removed even when other consumers read the join.
+/// Keep the original producers for those consumers.
 pub(super) fn joined_ascii_projection(
     plan: &Plan,
     facts: &NativeProgramFacts<'_>,
@@ -178,7 +179,7 @@ pub(super) fn joined_ascii_projection(
     }
 
     let (site, operation, operands) = library_definition(plan, facts, text)?;
-    let (concat, join, affix, append) = if operation == P::StringConcat {
+    let (concat, join, affix, append, private_join) = if operation == P::StringConcat {
         let [left, right] = operands else {
             return None;
         };
@@ -186,10 +187,7 @@ pub(super) fn joined_ascii_projection(
             Some(prefix) => (*right, prefix, false),
             None => (*left, literal_string(plan, facts, *right)?, true),
         };
-        if !literal.is_ascii()
-            || literal.contains('\n')
-            || facts.read_roles(joined).ok()? != [Read::Action(site)]
-        {
+        if !literal.is_ascii() || literal.contains('\n') {
             return None;
         }
         (
@@ -197,9 +195,10 @@ pub(super) fn joined_ascii_projection(
             library_definition(plan, facts, joined)?,
             literal,
             append,
+            facts.read_roles(joined).ok()? == [Read::Action(site)],
         )
     } else {
-        (None, (site, operation, operands), "", false)
+        (None, (site, operation, operands), "", false, true)
     };
     let (join, primitive, [input, separator]) = join else {
         return None;
@@ -226,7 +225,7 @@ pub(super) fn joined_ascii_projection(
     };
     Some(AsciiProjection {
         source,
-        steps: [lines, Some(join), concat],
+        steps: if private_join { [lines, Some(join), concat] } else { [None, None, concat] },
         joined: JoinedLines {
             affix: affix.into(),
             append,
@@ -234,11 +233,12 @@ pub(super) fn joined_ascii_projection(
     })
 }
 
-/// Keep an empty-separator join as a view when every use accepts its logical
-/// graphemes or length. Shared text values still use the ordinary join.
-pub(super) fn can_use_joined_view(plan: &Plan, value: V) -> bool {
+/// A folded projection reads the original source directly. Only the remaining
+/// consumers need to accept a view instead of materialized text.
+pub(super) fn can_use_joined_view(plan: &Plan, value: V, elided: &[bool]) -> bool {
     plan.facts().read_roles(value).is_ok_and(|uses| {
         uses.iter().all(|role| match *role {
+            Read::Action(site) if elided.get(site as usize) == Some(&true) => true,
             Read::Action(site) => matches!(
                 plan.blocks()[site as usize].action(),
                 A::LibraryCall { template, operands, .. }
@@ -473,6 +473,7 @@ impl Lower<'_> {
                                 RangeRow::JoinedAsciiBits {
                                     source,
                                     probes: literal.as_bytes().to_vec().into_boxed_slice(),
+                                    ascii_source: false,
                                 }
                             } else {
                                 let probes = self.text(&probes)?;

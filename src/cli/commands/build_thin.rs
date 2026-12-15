@@ -4,22 +4,9 @@ use mech_gpu::native_artifact::ThinByteEntry;
 use mech_runtime::{MechConfigDocument, run_resource_grant_path_allows};
 use sha2::{Digest, Sha256};
 
-const MAIN: &str = include_str!("templates/thin_main.rs.in");
-const FLOW: &str = include_str!("templates/thin_flow.rs.in");
-const MATRIX: &str = include_str!("templates/thin_matrix.rs.in");
-const SPARSE_MATRIX: &str = include_str!("templates/thin_sparse_matrix.rs.in");
-const DENSE_SOLVE: &str = include_str!("../../engine/src/resident/numeric/dense_solve.rs");
-const STRING_MAP: &str = include_str!("templates/thin_string_map.rs.in");
-const SMALL_TABLE: &str = include_str!("templates/thin_small_table.rs.in");
-const LINE_PREFIX: &str = include_str!("templates/thin_line_prefix.rs.in");
-const TEXT: &str = include_str!("templates/thin_text.rs.in");
-const TEXT_ROW: &str = include_str!("templates/thin_text_row.rs.in");
-const TEXT_NUMBER: &str = include_str!("../../core/src/type_system/text_number.rs");
-const PROCESS: &str = include_str!("templates/thin_process.rs.in");
-const PACKED_TEXT_ROWS: &str = include_str!("../../engine/src/resident/packed_text_rows.rs");
-const JOINED_ASCII_NEON: &str = include_str!("../../engine/src/intrinsics/joined_ascii_neon.rs");
-const POSITIONAL: &str = include_str!("../../core/src/selector/positional.rs");
-const TEXT_RADIX: &str = include_str!("../../engine/src/intrinsics/text_radix.rs");
+#[path = "thin_sources.rs"]
+mod sources;
+use sources::MAIN;
 const BUILD: &str = include_str!("templates/thin_build.rs.in");
 
 fn bind_requirement(
@@ -118,15 +105,31 @@ fn validate_config(config: &MechConfigDocument) -> MResult<()> {
     Ok(())
 }
 
+#[cfg(mech_prebuilt_thin)]
+#[path = "link_thin.rs"]
+mod prebuilt;
+
+pub(super) struct Target<'a> {
+    pub directory: &'a Path,
+    pub name: &'a str,
+    #[cfg(mech_prebuilt_thin)]
+    pub prebuilt: bool,
+    #[cfg(mech_prebuilt_thin)]
+    pub keep: bool,
+    #[cfg(mech_prebuilt_thin)]
+    pub workspace: Option<&'a Path>,
+}
+
 pub(super) fn generate(
-    directory: &Path,
-    name: &str,
+    target: Target<'_>,
     artifact: &ProgramArtifact,
     catalog: &FunctionCatalog,
-    provenance: &[u8],
+    sources: Option<&mech_runtime::CanonicalCompilationSources>,
     config: &MechConfigDocument,
     limits: NativeCompileLimits,
-) -> MResult<()> {
+) -> MResult<Option<PathBuf>> {
+    let directory = target.directory;
+    let name = target.name;
     validate_config(config)?;
     let grants = config
         .run
@@ -140,117 +143,82 @@ pub(super) fn generate(
     let object =
         mech_gpu::native_artifact::emit_thin_program_object_with_limits(artifact, catalog, limits)
             .map_err(native_error)?;
-    // The Darwin host enters through libc and links core and alloc. Aborting
-    // on a panic avoids an unwinder in that standalone process.
-    let (platform, panic) = if cfg!(target_os = "macos") {
-        (
-            r#"[target.'cfg(target_os = "macos")'.dependencies]
-libc = { version = "=0.2.189", default-features = false }
-
-"#,
-            "panic = \"abort\"\n",
-        )
-    } else {
-        ("", "")
-    };
-    // Apple Silicon release hosts fit their support code in fewer executable
-    // pages at opt-level 2. The linked Cranelift program is already compiled.
-    let host_optimization = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        "opt-level = 2\n"
-    } else {
-        ""
-    };
-    let manifest = format!(
-        r#"[package]
-name = "{name}"
-version = "0.0.0"
-edition = "2024"
-publish = false
-
-[workspace]
-
-[dependencies]
-unicode-segmentation = "=1.13.3"
-hashbrown = "=0.15.5"
-memchr = {{ version = "=2.8.3", default-features = false }}
-
-[build-dependencies]
-sha2 = "0.10"
-
-{platform}[profile.release]
-{panic}strip = "symbols"
-lto = "fat"
-codegen-units = 1
-{host_optimization}"#
-    );
-    let main = format!(
-        "{MAIN}\nconst VALUE_SLOTS: usize = {};\nconst OUTPUT_LINES: usize = {};\nconst INLINE_TEXT_SLOTS: usize = {};\nconst INLINE_TEXT_BYTES: usize = {};\nconst ASCII_SPAN_OWNER: u64 = {};\n",
-        object.value_slots, object.output_lines, object.inline_text_slots,
-        mech_gpu::native_artifact::ThinProgramObject::INLINE_TEXT_BYTES,
-        mech_gpu::native_artifact::ThinProgramObject::ASCII_SPAN_OWNER
-    );
-    let entry = if object.byte_entry.is_some() {
-        "mech_standalone_byte_entry"
-    } else if object.direct_line {
-        "mech_standalone_line_entry"
-    } else {
-        "mech_standalone_entry"
-    };
     // A small one-shot context can lend its validated stdin buffer
     // directly to a native entry. Larger streams continue into owned storage.
     let inline_input = object.inline_ranked_input
         || (object.byte_entry.is_none()
-            && object.value_slots <= 16
+            && object.value_slots <= sources::SMALL_SLOTS
             && bindings.iter().any(|binding| binding["target"] == "cli/stdin"));
-    let binding_record = serde_json::to_vec_pretty(&json!({
-        "schema":"mech.canonical-thin-host-bindings.v1",
-        "entry":entry, "program_revision":revision(artifact), "resources":bindings,
-        "memory_layout":{"value_slots":object.value_slots, "output_lines":object.output_lines},
-    })).map_err(native_error)?;
-    let inputs = [
-        ("program.o", object.object.as_slice()),
-        ("src/main.rs", main.as_bytes()),
-        ("src/text.rs", TEXT.as_bytes()),
-        ("src/text_row.rs", TEXT_ROW.as_bytes()),
-        ("src/text_number.rs", TEXT_NUMBER.as_bytes()),
-        ("src/flow.rs", FLOW.as_bytes()),
-        ("src/matrix.rs", MATRIX.as_bytes()),
-        ("src/sparse_matrix.rs", SPARSE_MATRIX.as_bytes()),
-        ("src/dense_solve.rs", DENSE_SOLVE.as_bytes()),
-        ("src/string_map.rs", STRING_MAP.as_bytes()),
-        ("src/small_table.rs", SMALL_TABLE.as_bytes()),
-        ("src/line_prefix.rs", LINE_PREFIX.as_bytes()),
-        ("src/process.rs", PROCESS.as_bytes()),
-        ("src/positional.rs", POSITIONAL.as_bytes()),
-        ("src/text_radix.rs", TEXT_RADIX.as_bytes()),
-        ("src/packed_text_rows.rs", PACKED_TEXT_ROWS.as_bytes()),
-        ("src/joined_ascii_neon.rs", JOINED_ASCII_NEON.as_bytes()),
-        ("Cargo.toml", manifest.as_bytes()),
-        ("thin-bindings.json", binding_record.as_slice()),
-        ("source-provenance.json", provenance),
-    ];
-    let mut pins = String::new();
-    for (path, bytes) in inputs {
-        use std::fmt::Write;
-        writeln!(pins, "    ({path:?}, \"{:x}\"),", Sha256::digest(bytes))
-            .expect("string writes succeed");
-    }
     fs::create_dir(directory)?;
-    fs::create_dir(directory.join("src"))?;
-    for (path, bytes) in inputs {
-        fs::write(directory.join(path), bytes)?;
+    fs::write(directory.join("program.o"), &object.object)?;
+
+    // The program object is immutable from here on. A retained project
+    // needs the same object and grants, but the linker needs no Rust files.
+    let export = || -> MResult<()> {
+        let provenance = provenance(artifact, sources)?;
+        let manifest = sources::manifest(name);
+        let main = format!(
+            "{MAIN}\nconst VALUE_SLOTS: usize = {};\nconst OUTPUT_LINES: usize = {};\nconst INLINE_TEXT_SLOTS: usize = {};\nconst INLINE_TEXT_BYTES: usize = {};\nconst ASCII_SPAN_OWNER: u64 = {};\n",
+            object.value_slots, object.output_lines, object.inline_text_slots,
+            mech_gpu::native_artifact::ThinProgramObject::INLINE_TEXT_BYTES,
+            mech_gpu::native_artifact::ThinProgramObject::ASCII_SPAN_OWNER
+        );
+        let entry = if object.byte_entry.is_some() {
+            "mech_standalone_byte_entry"
+        } else if object.direct_line {
+            "mech_standalone_line_entry"
+        } else {
+            "mech_standalone_entry"
+        };
+        let binding_record = serde_json::to_vec_pretty(&json!({
+            "schema":"mech.canonical-thin-host-bindings.v1",
+            "entry":entry, "program_revision":revision(artifact), "resources":bindings,
+            "memory_layout":{"value_slots":object.value_slots, "output_lines":object.output_lines},
+        })).map_err(native_error)?;
+        let inputs = [
+            ("src/main.rs", main.as_bytes()),
+            ("Cargo.toml", manifest.as_bytes()),
+            ("thin-bindings.json", binding_record.as_slice()),
+            ("source-provenance.json", provenance.as_slice()),
+        ];
+        let mut pins = String::new();
+        for (path, bytes) in std::iter::once(("program.o", object.object.as_slice()))
+            .chain(inputs)
+            .chain(sources::FILES.iter().copied())
+        {
+            use std::fmt::Write;
+            writeln!(pins, "    ({path:?}, \"{:x}\"),", Sha256::digest(bytes))
+                .expect("string writes succeed");
+        }
+        fs::create_dir(directory.join("src"))?;
+        // program.o has already been written and pinned.
+        for (path, bytes) in inputs.into_iter().chain(sources::FILES.iter().copied()) {
+            fs::write(directory.join(path), bytes)?;
+        }
+        fs::write(
+            directory.join("build.rs"),
+            BUILD
+                .replace("@INPUT_PINS@", &pins)
+                .replace("@BYTE_ENTRY@", if object.byte_entry.is_some() { "true" } else { "false" })
+                .replace("@DIRECT_LINE@", if object.direct_line { "true" } else { "false" })
+                .replace("@BYTE_FALLBACK@", if object.byte_entry == Some(ThinByteEntry::CanMiss) { "true" } else { "false" })
+                .replace("@INLINE_INPUT@", if inline_input { "true" } else { "false" })
+                .replace("@INLINE_RANKED_INPUT@", if object.inline_ranked_input { "true" } else { "false" }),
+        )?;
+        Ok(())
+    };
+    #[cfg(mech_prebuilt_thin)]
+    if target.prebuilt {
+        return prebuilt::link(directory, &object, inline_input, || {
+            if target.keep {
+                export()?;
+                prebuilt::retain_lock(&CargoProjectPaths::new(directory), target.workspace, name)?;
+            }
+            Ok(())
+        }).map(Some);
     }
-    fs::write(
-        directory.join("build.rs"),
-        BUILD
-            .replace("@INPUT_PINS@", &pins)
-            .replace("@BYTE_ENTRY@", if object.byte_entry.is_some() { "true" } else { "false" })
-            .replace("@DIRECT_LINE@", if object.direct_line { "true" } else { "false" })
-            .replace("@BYTE_FALLBACK@", if object.byte_entry == Some(ThinByteEntry::CanMiss) { "true" } else { "false" })
-            .replace("@INLINE_INPUT@", if inline_input { "true" } else { "false" })
-            .replace("@INLINE_RANKED_INPUT@", if object.inline_ranked_input { "true" } else { "false" }),
-    )?;
-    Ok(())
+    export()?;
+    Ok(None)
 }
 
 #[cfg(test)]

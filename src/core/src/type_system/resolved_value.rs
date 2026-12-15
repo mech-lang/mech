@@ -1055,10 +1055,59 @@ pub fn shape_for_value_data(
             .parameter_values()
             .to_vec(),
     };
-    assign_data_extent_witness(schema.body(), data, &mut values)?;
-    schema
-        .instantiate_shape(values.into_boxed_slice())
-        .map_err(TypeResolutionError::semantic)
+    let shape = assign_data_extent_witness(schema.body(), data, &mut values)
+        .and_then(|()| {
+            schema
+                .instantiate_shape(values.into_boxed_slice())
+                .map_err(TypeResolutionError::semantic)
+        });
+    match shape {
+        Err(error) if seed.is_none() => unseeded_set_capacity(schema, data).ok_or(error),
+        result => result,
+    }
+}
+
+/// A chained set operation can bound its output by the capacities of earlier
+/// sets. Assigning the entire size to one term of that expression can exceed
+/// that term's bound. Reconstruct capacities in declaration order, respecting
+/// their dependencies. Only turn dimensions of a closed-key set are
+/// eligible here, so a key shape or a supplied witness cannot change.
+fn unseeded_set_capacity(
+    schema: &Schema,
+    data: &crate::snapshot::ValueDataDraft,
+) -> Option<ShapeInstance> {
+    let (
+        SchemaBody::Set {
+            element,
+            cardinality: CardinalitySpec::Dynamic { upper_bound: Some(bound) },
+        },
+        crate::snapshot::ValueDataDraft::Set(elements),
+    ) = (schema.body(), data) else {
+        return None;
+    };
+    if !(SchemaDraft {
+        dimension_parameters: Box::new([]),
+        body: element.as_ref().clone(),
+    }).finalize().is_ok() {
+        return None;
+    }
+    let cardinality = u64::try_from(elements.len()).ok()?;
+    let mut values = Vec::with_capacity(schema.dimension_parameters().len());
+    for parameter in schema.dimension_parameters() {
+        if parameter.lifetime() != crate::DimensionLifetime::Turn {
+            return None;
+        }
+        let lower = crate::evaluate_dimension(parameter.lower_bound(), &values).ok()?;
+        let upper = parameter.upper_bound()
+            .map(|bound| crate::evaluate_dimension(bound, &values))
+            .transpose().ok()?.unwrap_or(u64::MAX);
+        values.push(cardinality.max(lower).min(upper));
+    }
+    let capacity = crate::evaluate_dimension(bound, &values).ok()?;
+    if capacity < cardinality {
+        return None;
+    }
+    schema.instantiate_shape(values.into_boxed_slice()).ok()
 }
 
 /// Refreshes data-dependent extents of actual declared components while keeping

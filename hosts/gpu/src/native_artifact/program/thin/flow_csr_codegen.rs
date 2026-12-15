@@ -47,7 +47,7 @@ impl Adjacency {
 }
 
 impl Flow<'_, '_, '_> {
-    fn graph_block(&mut self, lanes: usize) -> Block {
+    pub(in super::super) fn graph_block(&mut self, lanes: usize) -> Block {
         let block = self.body.b.create_block();
         for _ in 0..lanes {
             self.body.b.append_block_param(block, types::I64);
@@ -55,18 +55,18 @@ impl Flow<'_, '_, '_> {
         block
     }
 
-    fn graph_jump(&mut self, block: Block, words: &[Value]) {
+    pub(in super::super) fn graph_jump(&mut self, block: Block, words: &[Value]) {
         let arguments: Vec<_> = words.iter().copied().map(BlockArg::Value).collect();
         self.body.b.ins().jump(block, &arguments);
     }
 
-    fn graph_guard(&mut self, condition: Value, fallback: Block) {
+    pub(in super::super) fn graph_guard(&mut self, condition: Value, fallback: Block) {
         let next = self.graph_block(0);
         self.body.b.ins().brif(condition, next, &[], fallback, &[]);
         self.body.b.switch_to_block(next);
     }
 
-    fn graph_params<const N: usize>(&self, block: Block) -> [Value; N] {
+    pub(in super::super) fn graph_params<const N: usize>(&self, block: Block) -> [Value; N] {
         self.body
             .b
             .block_params(block)
@@ -74,7 +74,7 @@ impl Flow<'_, '_, '_> {
             .expect("matching generated block parameters")
     }
 
-    fn graph_if<const N: usize>(
+    pub(in super::super) fn graph_if<const N: usize>(
         &mut self,
         condition: Value,
         yes: impl FnOnce(&mut Self) -> Result<[Value; N]>,
@@ -94,7 +94,7 @@ impl Flow<'_, '_, '_> {
         Ok(self.graph_params(joined))
     }
 
-    fn graph_scan<const N: usize>(
+    pub(in super::super) fn graph_scan<const N: usize>(
         &mut self,
         start: Value,
         end: Value,
@@ -143,7 +143,7 @@ impl Flow<'_, '_, '_> {
         Ok((handle, data))
     }
 
-    fn graph_store(&mut self, pointer: Value, index: Value, word: Value) {
+    pub(in super::super) fn graph_store(&mut self, pointer: Value, index: Value, word: Value) {
         let offset = self.body.b.ins().ishl_imm(index, 3);
         let address = self.body.b.ins().iadd(pointer, offset);
         self.body
@@ -158,7 +158,7 @@ impl Flow<'_, '_, '_> {
         Ok(())
     }
 
-    fn graph_output(&mut self, handle: Value, words: Value) -> Result<Value> {
+    pub(in super::super) fn graph_output(&mut self, handle: Value, words: Value) -> Result<Value> {
         let status = self.call("mech_thin_flow_resize_words", &[handle, words])?;
         self.check_status(status);
         self.body.handle(Helper::DataMut, &[handle])
