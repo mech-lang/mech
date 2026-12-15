@@ -67,7 +67,8 @@ impl Kernel {
         words: &Words,
     ) {
         let rebase_cursor = super::paired::PackedRange::supports_rebased_cursor(self);
-        let origins = super::paired::OriginPair::prove(self).map(|_| self.accumulators.len());
+        let origins = super::paired::OriginPair::prove(self)
+            .map(|pair| (self.accumulators.len(), pair.two_pairs(self)));
         if let Some(outer) = &mut self.outer {
             outer.admit_schedule(b, words, &self.streams, &self.reads, rebase_cursor, origins);
         }

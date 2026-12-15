@@ -1,5 +1,5 @@
-//! Evaluate one admitted neighbor range for two consecutive origins.
-//! Both output lanes see the source element order. On a mixed guard,
+//! Evaluate one admitted neighbor range for one or two pairs of origins.
+//! All output lanes see the source element order. On a mixed guard,
 //! finish only that member through the original scalar comparison chain.
 use super::super::{Limit, Operands, SourceValue};
 use super::{
@@ -47,6 +47,20 @@ impl<'a> OriginPair<'a> {
         Some(Self { guard, origin })
     }
 
+    // Use the same expression-size limit as the four-member fold.
+    // Budget two sets of fixed inputs and sums plus one shared cursor
+    // set. Leave at least twelve AArch64 vector registers for temporaries.
+    pub(in super::super) fn two_pairs(&self, fold: &Kernel) -> bool {
+        let fixed = fold
+            .reads
+            .iter()
+            .filter(|read| read.fixed().is_some())
+            .count();
+        cfg!(target_arch = "aarch64")
+            && self.guard.plan.arm.ops.len() <= 28
+            && fold.reads.len() + fixed + 2 * fold.accumulators.len() <= 20
+    }
+
     pub(in super::super) fn reduce(
         &self,
         fold: &Kernel,
@@ -82,22 +96,43 @@ impl<'a> OriginPair<'a> {
         b.switch_to_block(head);
         let sums = b.block_params(head)[1..].to_vec();
         let flags = MemFlags::new().with_readonly();
-        let cells: Vec<_> = fold
-            .reads
-            .iter()
-            .zip(&inputs.stable)
-            .map(|(read, fixed)| {
-                fixed.unwrap_or_else(|| {
-                    let ptr = b.ins().iadd(inputs.pointers[&read.source.get()], offset);
-                    let neighbor = b.ins().load(types::F64, flags, ptr, 0);
-                    b.ins().splat(types::F64X2, neighbor)
-                })
+        // A cursor operand is the same for every fixed origin. Read
+        // it once and broadcast it to both pairs of independent sums.
+        let cells = inputs.stable.chunks_exact(fold.reads.len());
+        let mut shared = vec![None; fold.reads.len()];
+        let groups = cells
+            .map(|stable| {
+                fold.reads
+                    .iter()
+                    .zip(stable)
+                    .enumerate()
+                    .map(|(i, (read, fixed))| {
+                        fixed.unwrap_or_else(|| {
+                            *shared[i].get_or_insert_with(|| {
+                                let ptr = b.ins().iadd(inputs.pointers[&read.source.get()], offset);
+                                let neighbor = b.ins().load(types::F64, flags, ptr, 0);
+                                b.ins().splat(types::F64X2, neighbor)
+                            })
+                        })
+                    })
+                    .collect::<Vec<_>>()
             })
-            .collect();
+            .collect::<Vec<_>>();
+        let count = self.guard.plan.reductions.len();
+        debug_assert_eq!(count * groups.len(), sums.len());
         let next = b.ins().iadd_imm(offset, 8);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, next, stop);
-        let [left, right] = self.guard.cells.map(|i| cells[i]);
-        let condition = f64_comparison(b, self.guard.test, left, right);
+        let mut condition = None;
+        for cells in &groups {
+            let [left, right] = self.guard.cells.map(|i| cells[i]);
+            let mask = f64_comparison(b, self.guard.test, left, right);
+            condition = Some(match condition {
+                None => mask,
+                Some(prior) if self.guard.take_if_true => b.ins().band(prior, mask),
+                Some(prior) => b.ins().bor(prior, mask),
+            });
+        }
+        let condition = condition.expect("at least one origin pair");
         if self.guard.take_if_true {
             let both = b.ins().vall_true(condition);
             b.ins().brif(both, update, &[], mixed, &[]);
@@ -108,29 +143,36 @@ impl<'a> OriginPair<'a> {
 
         b.switch_to_block(update);
         b.seal_block(update);
-        let values = self
-            .guard
-            .plan
-            .evaluate(b, fold, inputs, &cells, types::F64X2);
-        let carried = sums
-            .iter()
-            .zip(&self.guard.plan.reductions)
-            .map(|(&sum, &(op, term))| {
-                f64_arithmetic(b, op, sum, values[term].expect("proved term"))
-            })
-            .collect::<Vec<_>>();
+        let mut carried = Vec::with_capacity(sums.len());
+        for (cells, sums) in groups.iter().zip(sums.chunks_exact(count)) {
+            let values = self
+                .guard
+                .plan
+                .evaluate(b, fold, inputs, cells, types::F64X2);
+            for (&sum, &(op, term)) in sums.iter().zip(&self.guard.plan.reductions) {
+                carried.push(f64_arithmetic(
+                    b,
+                    op,
+                    sum,
+                    values[term].expect("proved term"),
+                ));
+            }
+        }
         let forward = args(next, &carried);
         b.ins().brif(more, head, &forward, done, &forward[1..]);
 
         b.switch_to_block(mixed);
         b.seal_block(mixed);
-        let [first, second] =
-            [0, 1].map(|lane| self.scalar_member(fold, b, inputs, &cells, &sums, lane));
-        let carried = first
-            .into_iter()
-            .zip(second)
-            .map(|(a, c)| pack_pair(b, a, c))
-            .collect::<Vec<_>>();
+        // Do not speculate a division or update through a mixed
+        // comparison. Revisit each lane with its original guard chain.
+        let mut carried = Vec::with_capacity(sums.len());
+        for (cells, sums) in groups.iter().zip(sums.chunks_exact(count)) {
+            let [first, second] =
+                [0, 1].map(|lane| self.scalar_member(fold, b, inputs, cells, sums, lane));
+            for (a, c) in first.into_iter().zip(second) {
+                carried.push(pack_pair(b, a, c));
+            }
+        }
         let forward = args(next, &carried);
         b.ins().brif(more, head, &forward, done, &forward[1..]);
         b.seal_block(head);
