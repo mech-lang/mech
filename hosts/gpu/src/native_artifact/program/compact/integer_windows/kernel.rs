@@ -1,4 +1,5 @@
 //! Emit packed signed arithmetic after checking the current immutable loans.
+mod reuse;
 use super::proof::{Cell, Expression, Extent, HalfwordSums, Index, Lane, Packing, Window};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{
@@ -364,7 +365,9 @@ impl Bank<'_> {
                 let lanes = flags.with_endianness(cranelift_codegen::ir::Endianness::Little);
                 return b.ins().bitcast(types::I32X4, lanes, vector);
             }
-            return b.ins().load(self.lane.vector(), flags, pointer, displacement);
+            return b
+                .ins()
+                .load(self.lane.vector(), flags, pointer, displacement);
         }
         let flags = MemFlags::new().with_readonly();
         debug_assert_eq!(self.lane, Lane::I32);
@@ -391,6 +394,7 @@ impl Bank<'_> {
         at: Value,
         two_columns: bool,
         previous: Option<(&RowBatch, &[[Value; N]])>,
+        carried: &[Option<Value>],
     ) -> Vec<[Value; N]> {
         debug_assert_eq!(N as u64 * 4, self.lane.group());
         let mut results: Vec<[Value; N]> = Vec::with_capacity(self.expression.cells.len());
@@ -409,7 +413,9 @@ impl Bank<'_> {
             }
             let loaded = match *cell {
                 Cell::Load(input, index @ Index::Offset(_)) => {
-                    Some(self.narrow(b, input.get(), index, at, two_columns, &mut origins))
+                    Some(carried.get(i).copied().flatten().unwrap_or_else(|| {
+                        self.narrow(b, input.get(), index, at, two_columns, &mut origins)
+                    }))
                 }
                 _ => self.invariants[i],
             };
@@ -464,15 +470,11 @@ impl Bank<'_> {
         }
     }
 
-    fn store_pair(
-        &self,
-        b: &mut FunctionBuilder<'_>,
-        destination: Value,
-        values: [Value; 2],
-    ) {
+    fn store_pair(&self, b: &mut FunctionBuilder<'_>, destination: Value, values: [Value; 2]) {
         let flags = MemFlags::new();
         if self.interleave_stores {
-            b.ins().store_widened_i32x4_pair(flags, values[0], values[1], destination, 0);
+            b.ins()
+                .store_widened_i32x4_pair(flags, values[0], values[1], destination, 0);
             return;
         }
         let bits = flags.with_endianness(cranelift_codegen::ir::Endianness::Little);
@@ -481,7 +483,8 @@ impl Bank<'_> {
             let hi = b.ins().swiden_high(value);
             let lo = b.ins().bitcast(types::F64X2, bits, lo);
             let hi = b.ins().bitcast(types::F64X2, bits, hi);
-            b.ins().store_f64x2_pair(flags, lo, hi, destination, (pack * 32) as i32);
+            b.ins()
+                .store_f64x2_pair(flags, lo, hi, destination, (pack * 32) as i32);
         }
     }
 
@@ -500,7 +503,8 @@ impl Bank<'_> {
             } else {
                 b.ins().iadd_imm(at, row as i64 * batch.unwrap().stride)
             };
-            let next = self.evaluate::<N>(b, row_at, two_columns, batch.zip(values.as_deref()));
+            let next =
+                self.evaluate::<N>(b, row_at, two_columns, batch.zip(values.as_deref()), &[]);
             let outputs = next[self.expression.result];
             if N == 2 && cfg!(all(target_arch = "aarch64", target_endian = "little")) {
                 let destination = address(b, self.output, row_at);
@@ -624,9 +628,10 @@ impl Bank<'_> {
         first_column: u64,
         valid: &Range<u64>,
         edge_cell: usize,
+        carried: &[Option<Value>],
     ) {
         use cranelift_codegen::ir::ConstantData;
-        let values = self.evaluate::<2>(b, at, false, None);
+        let values = self.evaluate::<2>(b, at, false, None, carried);
         let mut output = values[self.expression.result];
         for (half, value) in output.iter_mut().enumerate() {
             let start = first_column + half as u64 * 4;
@@ -649,13 +654,20 @@ impl Bank<'_> {
     fn row(&self, b: &mut FunctionBuilder<'_>, start: Value, window: &Window) {
         let columns = &window.axes[0];
         if let Some(row) = self.halfword_sums.and_then(|sums| sums.full_row.as_ref()) {
-            self.blended_group(b, start, 0, &columns.valid, row.edge_cell);
+            self.blended_group(b, start, 0, &columns.valid, row.edge_cell, &[]);
             if columns.size > 8 {
                 let second = b.ins().iadd_imm(start, 8);
                 let last = chunks(b, second, columns.size - 16, 8, |b, at| {
                     self.group::<2>(b, at, None, false);
                 });
-                self.blended_group(b, last, columns.size - 8, &columns.valid, row.edge_cell);
+                self.blended_group(
+                    b,
+                    last,
+                    columns.size - 8,
+                    &columns.valid,
+                    row.edge_cell,
+                    &[],
+                );
             }
             return;
         }
@@ -771,9 +783,15 @@ impl Bank<'_> {
         let length = (axis.valid.end - axis.valid.start) * axis.stride;
         self.edge(b, start, before);
         let interior = b.ins().iadd_imm(start, before as i64);
-        let after = chunks(b, interior, length, axis.stride, |b, slab| {
-            self.rectangular_rows(b, slab, window, inner);
-        });
+        let after = if inner.is_empty()
+            && let Some(end) = self.carried_rows(b, window, axis, interior)
+        {
+            end
+        } else {
+            chunks(b, interior, length, axis.stride, |b, slab| {
+                self.rectangular_rows(b, slab, window, inner);
+            })
+        };
         self.edge(b, after, (axis.size - axis.valid.end) * axis.stride);
     }
 
@@ -825,8 +843,11 @@ fn row_inside(b: &mut FunctionBuilder<'_>, at: Value, axis: &Extent) -> Value {
 }
 
 fn prefers_interleaved_stores(window: &Window) -> bool {
-    if !cfg!(all(target_os = "macos", target_arch = "aarch64", target_endian = "little"))
-        || window.lane != Lane::I16
+    if !cfg!(all(
+        target_os = "macos",
+        target_arch = "aarch64",
+        target_endian = "little"
+    )) || window.lane != Lane::I16
     {
         return false;
     }
@@ -1079,8 +1100,7 @@ fn packed_origins_are_local_to_each_input_and_cursor() {
         let mut origins = BTreeMap::new();
         let at = b.ins().iadd_imm(cursor, shift);
         for (slot, (input, delta)) in taps.into_iter().enumerate() {
-            let value =
-                bank.narrow(&mut b, input, Index::Offset(delta), at, false, &mut origins);
+            let value = bank.narrow(&mut b, input, Index::Offset(delta), at, false, &mut origins);
             let offset = slot * 28 + shift as usize * 4;
             b.ins().store(MemFlags::new(), value, output, offset as i32);
         }
