@@ -120,7 +120,16 @@ impl Memo {
             records.count,
             packed,
             |_| inputs,
-            |b, start, stop, carried, inputs| pair.reduce(fold, b, start..stop, carried, inputs),
+            |b, start, stop, carried, inputs| {
+                pair.reduce(
+                    fold,
+                    b,
+                    start..stop,
+                    carried,
+                    inputs,
+                    cache.packed.is_none(),
+                )
+            },
         );
         let mut result = Vec::new();
         for (lane, (&sum, &seed)) in sums.iter().zip(seeds).enumerate() {
