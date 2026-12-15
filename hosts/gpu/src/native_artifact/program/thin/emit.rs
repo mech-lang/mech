@@ -287,54 +287,49 @@ impl Body<'_, '_> {
         let keys = self.pointer(Helper::Data, keys, nk)?;
         let probes = self.pointer(Helper::Data, probes, np)?;
         let dst = self.pointer(Helper::DataMut, out, np)?;
-        let done = self.b.create_block();
-        // Preserve the two source loops in the restricted profile. This
-        // also avoids allocating a dense table for the count operation.
-        if !cfg!(feature = "thin-general") {
-            let calloc = self.c_import("calloc", 2, Some(types::I64))?;
-            let free = self.c_import("free", 1, None)?;
-            let b = &mut self.b;
-            let fallback = b.create_block();
-            let count = b.create_block();
-            let bounded = b.create_block();
-            let gather = b.create_block();
-            for _ in 0..3 {
-                b.append_block_param(count, types::I64);
-            }
-            for _ in 0..2 {
-                b.append_block_param(bounded, types::I64);
-            }
-            dense::select(b, probes, np, nk, dst, count, bounded, fallback, done);
-
-            b.switch_to_block(bounded);
-            let base = b.block_params(bounded)[0];
-            let width = b.block_params(bounded)[1];
-            let word_bytes = b.ins().iconst(types::I64, 8);
-            let scratch = b.ins().call(calloc, &[width, word_bytes]);
-            let scratch = b.inst_results(scratch)[0];
-            b.ins().brif(
-                scratch,
-                count,
-                &[base.into(), width.into(), scratch.into()],
-                fallback,
-                &[],
-            );
-
-            b.switch_to_block(count);
-            let base = b.block_params(count)[0];
-            let width = b.block_params(count)[1];
-            let counters = b.block_params(count)[2];
-            dense::count_keys(b, keys, nk, base, width, counters);
-            let direct = b.ins().icmp(IntCC::Equal, counters, dst);
-            b.ins().brif(direct, done, &[], gather, &[]);
-            b.switch_to_block(gather);
-            dense::gather(b, probes, np, dst, base, counters);
-            b.ins().call(free, &[counters]);
-            b.ins().jump(done, &[]);
-
-            b.switch_to_block(fallback);
-        }
+        let calloc = self.c_import("calloc", 2, Some(types::I64))?;
+        let free = self.c_import("free", 1, None)?;
         let b = &mut self.b;
+        let fallback = b.create_block();
+        let done = b.create_block();
+        let count = b.create_block();
+        let bounded = b.create_block();
+        let gather = b.create_block();
+        for _ in 0..3 {
+            b.append_block_param(count, types::I64);
+        }
+        for _ in 0..2 {
+            b.append_block_param(bounded, types::I64);
+        }
+        dense::select(b, probes, np, nk, dst, count, bounded, fallback, done);
+
+        b.switch_to_block(bounded);
+        let base = b.block_params(bounded)[0];
+        let width = b.block_params(bounded)[1];
+        let word_bytes = b.ins().iconst(types::I64, 8);
+        let scratch = b.ins().call(calloc, &[width, word_bytes]);
+        let scratch = b.inst_results(scratch)[0];
+        b.ins().brif(
+            scratch,
+            count,
+            &[base.into(), width.into(), scratch.into()],
+            fallback,
+            &[],
+        );
+
+        b.switch_to_block(count);
+        let base = b.block_params(count)[0];
+        let width = b.block_params(count)[1];
+        let counters = b.block_params(count)[2];
+        dense::count_keys(b, keys, nk, base, width, counters);
+        let direct = b.ins().icmp(IntCC::Equal, counters, dst);
+        b.ins().brif(direct, done, &[], gather, &[]);
+        b.switch_to_block(gather);
+        dense::gather(b, probes, np, dst, base, counters);
+        b.ins().call(free, &[counters]);
+        b.ins().jump(done, &[]);
+
+        b.switch_to_block(fallback);
         let outer = b.create_block();
         let read_probe = b.create_block();
         let inner = b.create_block();

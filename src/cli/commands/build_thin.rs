@@ -175,7 +175,7 @@ pub(super) fn generate(
             "entry":entry, "program_revision":revision(artifact), "resources":bindings,
             "codegen": {
                 "backend": "cranelift",
-                "profile": if cfg!(feature = "thin-general") { "thin-general-v1" } else { "standard" },
+                "profile": if cfg!(feature = "thin-general") { "thin-general-indexed-v2" } else { "standard" },
                 "object_sha256": format!("{:x}", Sha256::digest(&object.object)),
             },
             "memory_layout":{"value_slots":object.value_slots, "output_lines":object.output_lines},
