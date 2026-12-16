@@ -74,8 +74,9 @@ See §6 for the index and public functions.
 (1.3) Representing a state
 
 Each position is one **factor** of the product. Within each component the
-root has local rank zero. Use the largest component size as a base and
-store one rank per digit. The all-goals state then has key zero.
+root has local rank zero. The largest component size gives a sufficient
+radix. For small components round that radix up to a power of two when
+the whole key still fits. The all-goals state has key zero either way.
 
   <words> := <[u64]:1,_>
   <pairs> := <[(u64, u64)]:1,_>
@@ -113,32 +114,39 @@ For each incoming label on the first factor, look up the predecessors
 with the same label on the second. Breadth-first search records distance
 plus one, leaving zero for pairs that cannot reach the roots together.
 
-  reverse-wave(back<words>, row<words>, base<u64>, a<u64>, b<u64>, head<u64>, tail<u64>, move<u64>, more<u64>) => distances<words> :=
-    area := base * base
-    s := row[area + head]
-    edge := back[a + (s / base) * 4 + move] / 4096
-    x := edge / 4
-    edges := (more == 0)? | true => back[b + (s % base) * 4 + edge % 4 + 1] % 4096 | * => more.
-    valid := edges > 0
-    p := valid? | true => x * base + edges % 64 | * => 1.
-    fresh := valid ∧ row[p] == 0
-    end := fresh? | true => tail + 1 | * => tail.
-    q := area + end
-    value := fresh? | true => row[s + 1] + 1 | * => row[p].
-    state := fresh? | true => p - 1 | * => row[q].
-    advance := edges < 64
-    next-head := (advance ∧ move == 4)? | true => head + 1 | * => head.
-    label := advance? | true => move % 4 + 1 | * => move.
-    ~next := row
-    next[p] = value
-    next[q] = state
-    distances := (next-head > end)? | true => next | * => reverse-wave(back, next, base, a, b, next-head, end, label, edges / 64).
+  queue-vertex(row<words>, area<u64>, p<u64>, cost<u64>, tail<u64>) => result<(words, u64)> :=
+    fresh := row[p] == 0
+    result := fresh? | true => add-vertex(row, area, p, cost, tail + 1) | * => (row, tail).
+
+  add-vertex(row<words>, area<u64>, p<u64>, cost<u64>, next<u64>) => result<(words, u64)> :=
+    q := area + next
+    ~out := row
+    out[p] = cost
+    out[q] = p - 1
+    result := (out, next).
+
+  cross(row<words>, back<words>, base<u64>, b<u64>, edge<u64>, cost<u64>, tail<u64>) => result<(words, u64)> :=
+    mask := back[b + edge % 4 + 1] % 4096
+    offset := (edge / 4) * base
+    (one, n) := (mask == 0)? | true => (row, tail) | * => queue-vertex(row, base * base, offset + mask % 64, cost, tail).
+    result := (mask < 64)? | true => (one, n) | * => queue-vertex(one, base * base, offset + mask / 64, cost, n).
+
+  reverse-wave(back<words>, row<words>, base<u64>, a<u64>, b<u64>, head<u64>, tail<u64>) => distances<words> :=
+    s := row[base * base + head]
+    cost := row[s + 1] + 1
+    x := a + (s / base) * 4
+    y := b + (s % base) * 4
+    (one, i) := cross(row, back, base, y, back[x + 1] / 4096, cost, tail)
+    (two, j) := cross(one, back, base, y, back[x + 2] / 4096, cost, i)
+    (three, k) := cross(two, back, base, y, back[x + 3] / 4096, cost, j)
+    (four, l) := cross(three, back, base, y, back[x + 4] / 4096, cost, k)
+    distances := (head == l)? | true => four | * => reverse-wave(back, four, base, a, b, head + 1, l).
 
   database(back<words>, base<u64>, a<u64>, b<u64>) => distances<words> :=
     area := base * base
     ~seed := [0u64 | i <- 1..=(2 * area)]
     seed[1] = 1u64
-    distances := reverse-wave(back, seed, base, (a - 1) * base * 4, (b - 1) * base * 4, 1, 1, 1, 0).
+    distances := reverse-wave(back, seed, base, (a - 1) * base * 4, (b - 1) * base * 4, 1, 1).
 
 (2.2) Required moves in trees
 
@@ -201,10 +209,27 @@ bound plus one so it already includes the step into that state.
   <key-slot> := <(u64, u64, bool)>
   digit(state<u64>, weight<u64>, base<u64>) => <u64> :=
     (state / weight) % base.
+For exact tables the component size is at most 32. When digits can
+occupy equal bit fields, the plan stores two shifts and a nonzero
+mask. Otherwise it stores divisors and a zero mask. The table stride
+always uses the original size, independent of the encoding.
+
+  field-width(base<u64>) => n<u64> :=
+    n := (base <= 2, base <= 4, base <= 8, base <= 16)?
+      | (true, *, *, *) => 1
+      | (*, true, *, *) => 2
+      | (*, *, true, *) => 3
+      | (*, *, *, true) => 4
+      | * => 5.
+
   expected(w<world>, g<guide>, s<u64>) => h<u64> :=
     (moves, weights, base) := w
     (depths, project, plan, costs, queues) := g
-    h := (base <= 32 ∧ plan_length != 0)? | true => exact-bound(plan, costs, base, s, 1, 1) | * => rank-guide(w, g, s, 0, 1).
+    h := (base <= 32 ∧ plan_length != 0)?
+      | true => ((plan[4] == 0)?
+        | true => exact-bound(plan, costs, base, s, 1, 1)
+        | * => packed-bound(plan, costs, base, s, 1, 1))
+      | * => rank-guide(w, g, s, 0, 1).
 
   exact-bound(plan<words>, costs<words>, base<u64>, s<u64>, i<u64>, best<u64>) => limit<u64> :=
     x := (s / plan[i]) % base
@@ -214,6 +239,15 @@ bound plus one so it already includes the step into that state.
       | (true, *) => 0
       | (*, true) => greater(h, best)
       | * => exact-bound(plan, costs, base, s, i + 4, greater(h, best)).
+
+  packed-bound(plan<words>, costs<words>, base<u64>, s<u64>, i<u64>, best<u64>) => limit<u64> :=
+    x := bits/and(bits/shift-right-wrap(s, plan[i]), plan[4])
+    y := bits/and(bits/shift-right-wrap(s, plan[i + 1]), plan[4])
+    h := costs[plan[i + 2] + x * base + y]
+    limit := (h == 0, i + 4 > plan_length)?
+      | (true, *) => 0
+      | (*, true) => greater(h, best)
+      | * => packed-bound(plan, costs, base, s, i + 4, greater(h, best)).
 
 When using projected routes, also check every individual distance.
 This keeps the estimate valid for factors with cycles and for positions
@@ -268,8 +302,8 @@ store the full keys in a hash table with open addressing.
     word := mem[i]
     slot := (i, bits/or(word, mask), bits/and(word, mask) == 0).
 
-  cell(q<u64>, n<u64>, capacity<u64>, queues<u64>) => <u64> :=
-    queues + 1 + ((q - 1) * capacity + n - 1) * 2.
+  boundary(queues<u64>, cap<u64>) => <u64> :=
+    queues + 2 + 3 * cap.
 
 (3.2) Applying a label to all factors
 
@@ -286,7 +320,7 @@ keys together, one for each possible label.
   collect-moves(w<world>, state<u64>, i<u64>, acc<choices>) => moves<choices> :=
     (table, weights, base) := w
     weight := weights[i]
-    at := ((i - 1) * base + (state / weight) % base) * 4
+    at := ((i - 1) * base + (state / weight) % weights[2]) * 4
     moves := (acc.1 + weight * table[at + 1], acc.2 + weight * table[at + 2],
       acc.3 + weight * table[at + 3], acc.4 + weight * table[at + 4]).
 
@@ -295,8 +329,13 @@ keys together, one for each possible label.
 
 (3.3) Removing the next state
 
-Each priority bucket holds pairs of state and cost so far. Skip closed
-states and stop when the all-zero key leaves the frontier.
+The first entries are bucket heads followed by the head of a free list.
+Every bucket draws from the same pool of triples containing state, cost
+so far and a link. A pop puts the triple on the free list. A push takes
+a free triple first. If the free list is empty, all previously allocated
+triples are live, so the pending count identifies the next unused slot.
+
+Skip closed states and stop when the all-zero key leaves the frontier.
 
   <phase> := <(words, u64, u64, u64, u64, u64, u64)>
 
@@ -312,22 +351,25 @@ states and stop when the all-zero key leaves the frontier.
 
   pop-state(mem<words>, area<u64>, cap<u64>, queues<u64>, f<u64>, pending<u64>) => result<phase> :=
     b := f % queues + 1
-    size := mem[b]
-    result := (pending == 0, size == 0)?
+    head := mem[b]
+    result := (pending == 0, head == 0)?
       | (true, *) => (mem, f, pending, 0u64, 0u64, 0u64, 1u64)
       | (*, true) => (mem, f + 1, pending, 0u64, 0u64, 0u64, 0u64)
-      | * => pop-live(mem, area, cap, queues, f, pending, b, size).
+      | * => pop-live(mem, area, cap, queues, f, pending, b, head).
 
-  pop-live(mem<words>, area<u64>, cap<u64>, queues<u64>, f<u64>, pending<u64>, bucket<u64>, size<u64>) => result<phase> :=
-    i := cell(bucket, size, cap, queues)
+  pop-live(mem<words>, area<u64>, cap<u64>, queues<u64>, f<u64>, pending<u64>, bucket<u64>, i<u64>) => result<phase> :=
     s := mem[i]
     g := mem[i + 1]
-    first := queues * (2 * cap + 1) + 1
-    (slot, key, fresh) := flag(mem, first, s, 4 * cap + 1, area != 0)
+    first := boundary(queues, cap)
+    (slot, key, fresh) := flag(mem, first, s, 2 * cap + 1, area != 0)
     address := greater(slot, first)
     dir := fresh? | true => 1u64 | * => 0.
+    rest := mem[i + 2]
+    available := mem[queues + 1]
     ~next := mem
-    next[bucket] = size - 1
+    next[bucket] = rest
+    next[i + 2] = available
+    next[queues + 1] = i
     next[address] = key
     result := (s == 0, slot == 0)?
       | (true, *) => (next, f, pending, s, g, 0u64, g + 3)
@@ -340,8 +382,8 @@ Skip a successor if it is closed or a pair cannot reach its roots.
 For the others, the priority is the cost so far plus the lower bound.
 
   push-state(w<world>, g<guide>, mem<words>, area<u64>, cap<u64>, f<u64>, pending<u64>, s<u64>, cost<u64>, d<u64>, q<u64>) => result<phase> :=
-    first := g.5 * (2 * cap + 1) + 1
-    (slot, key, fresh) := flag(mem, first, q, 4 * cap + 1, area != 0)
+    first := boundary(g.5, cap)
+    (slot, key, fresh) := flag(mem, first, q, 2 * cap + 1, area != 0)
     next-d := (d == 4)? | true => 0 | * => d + 1.
     lower := (fresh ∧ q != s)? | true => expected(w, g, q) | * => 0.
     result := (lower == 0, slot == 0)?
@@ -350,33 +392,39 @@ For the others, the priority is the cost so far plus the lower bound.
       | * => push-live(mem, g.5, cap, f, pending, s, cost, next-d, q, (cost + lower) % g.5 + 1).
 
   push-live(mem<words>, queues<u64>, cap<u64>, f<u64>, pending<u64>, s<u64>, depth<u64>, d<u64>, q<u64>, bucket<u64>) => result<phase> :=
-    size := mem[bucket]
-    result := (size == cap)?
+    recycled := mem[queues + 1]
+    i := (recycled != 0)? | true => recycled | * => queues + 2 + pending * 3.
+    result := (pending >= cap)?
       | true => (mem, f, pending, s, depth, d, 2u64)
-      | * => insert-state(mem, queues, cap, f, pending, s, depth, d, q, bucket, size + 1).
+      | * => insert-state(mem, queues, cap, f, pending, s, depth, d, q, bucket, i).
 
-  insert-state(mem<words>, queues<u64>, cap<u64>, f<u64>, pending<u64>, s<u64>, depth<u64>, d<u64>, q<u64>, bucket<u64>, size<u64>) => result<phase> :=
-    i := cell(bucket, size, cap, queues)
+  insert-state(mem<words>, queues<u64>, cap<u64>, f<u64>, pending<u64>, s<u64>, depth<u64>, d<u64>, q<u64>, bucket<u64>, i<u64>) => result<phase> :=
+    rest := mem[i + 2]
+    occupied := mem[bucket]
     ~next := mem
-    next[bucket] = size
+    next[queues + 1] = rest
+    next[i + 2] = occupied
+    next[bucket] = i
     next[i] = q
     next[i + 1] = depth + 1
     result := (next, f, pending + 1, s, depth, d, 0u64).
 
 (3.5) Growing the frontier
 
-The inner loop returns zero for exhaustion, one for a full bucket or hash
+The inner loop returns zero for exhaustion, one for a full pool or hash
 table, and the solution length plus two for success. A full search retries
-with twice the capacity.
+with twice the capacity. For sparse keys with exact pair tables, allow
+more space as the number of factors grows. Bound the initial multiplier
+by the component size squared so that repeated small factors stay cheap.
 
   search-budget(w<world>, g<guide>, area<u64>, start<u64>, cap<u64>, lower<u64>) => distance<u64> :=
     queues := g.5
     f := lower - 1
     b := f % queues + 1
-    p := cell(b, 1, cap, queues)
-    slots := (area == 0)? | true => 4 * cap + 1 | * => area / 64 + 1.
-    ~mem := [0u64 | i <- 1..=(queues * (2 * cap + 1) + slots)]
-    mem[b] = 1u64
+    p := queues + 2
+    slots := (area == 0)? | true => 2 * cap + 1 | * => area / 64 + 1.
+    ~mem := [0u64 | i <- 1..=(boundary(queues, cap) - 1 + slots)]
+    mem[b] = p
     mem[p] = start
     found := run-search(w, g, mem, area, cap, f, 1, 0, 0, 0, (0u64, 0u64, 0u64, 0u64))
     distance := (found == 1, found > 1)?
@@ -498,17 +546,17 @@ a full bucket.
 
 (5.1) Selecting pairs
 
-If each component has at most 32 vertices, choose anchors among the
-positions farthest from their roots. Break ties by the greatest mean
-distance from a vertex in the component to its root. This favors goals
-that are hard to reach from many positions. Compare fractions by cross
-multiplication, counting only real vertices. Keep all remaining ties.
+For small components, score each factor by the mean squared distance
+from its vertices to the root. Scale by the largest component size
+before integer division. Long branches matter more under this measure
+than they do under the mean distance.
 
-Pair each anchor with every other factor, counting a pair only once.
-Reordering the factors preserves the selected pairs. Each pair gives
-a lower bound because a shared sequence must also solve that pair.
-The mean only chooses which tables to build. It never estimates the
-number of remaining steps. Fixed-size tables use direct offsets.
+Each highest-scoring factor pairs with every other one. Also include
+pairs whose average score reaches 90% of the overall mean. The margin
+is a tuning choice for trading table construction against search work.
+Every factor is covered and reordering cannot change the selected pairs.
+Only the exact pair distances contribute to the estimate. The maximum
+is a lower bound because a shared solution must also solve every pair.
 
 For larger components, pair trees whose starting routes are nonempty.
 The remaining factors still contribute individual distances. Only two
@@ -525,20 +573,25 @@ eligible factors in a two-position dense product use the loop in §4.
         | * => [0u64 | i <- 1..=(2 * base)]., v <- route]
     projection := [factor-projection(routes, base, i) | (i, p) <- enumerate(cells), exact == false]
     steps := [routes[(factor - 1) * base * 2 + base + i] | (factor, c) <- enumerate(sizes), i <- 1..=base, exact == false]
-    longest := maximum(lengths)
-    tied := [i | (i, d) <- enumerate(lengths), exact, d == longest]
-    totals := [sum([depths[(i - 1) * base + j] | j <- 1..=n]) | (i, n) <- enumerate(sizes), exact]
-    anchors := {i | i <- tied,
-      [j | j <- tied, totals[j] * sizes[i] > totals[i] * sizes[j]]_length == 0}
-    pairs<pairs> := [(a, b) | a <- usable, b <- usable, a < b, ¬exact ∨ a ∈ anchors ∨ b ∈ anchors]
+    ranks := [sum([depths[(i - 1) * base + j] ^ 2 | j <- 1..=n]) * base / n
+      | (i, n) <- enumerate(sizes), exact]
+    total := sum(ranks)
+    peak := exact? | true => maximum(ranks) | * => 0.
+    pairs<pairs> := [(a, b) | a <- usable, b <- usable, a < b,
+      (exact?
+        | true => ranks[a] == peak ∨ ranks[b] == peak ∨ (ranks[a] + ranks[b]) * ranks_length * 10 >= total * 2 * 9
+        | * => true)]
     widths := [chunks(lengths[b]) | (a, b) <- pairs, ¬exact]
     spans := [2 * (lengths[a] + 1) * widths[k] | (k, (a, b)) <- enumerate(pairs), ¬exact]
     back := [predecessor(moves, (i - 1) * 4, (i - 1) % base, d)
       | (i, p) <- enumerate(cells), exact, d <- directions]
     costs := [value | (a, b) <- pairs, row := pair-cost(back, steps, lengths, base, a, b), value <- row]
+    width := field-width(base)
+    packed := exact ∧ width * weights_length < 64
     plan := [v | (i, (a, b)) <- enumerate(pairs),
-      entry := exact?
-        | true => [weights[a] weights[b] ((i - 1) * base * base + 1) base]
+      entry := (exact, packed)?
+        | (true, true) => [((a - 1) * width) ((b - 1) * width) ((i - 1) * base * base + 1) (weights[2] - 1)]
+        | (true, *) => [weights[a] weights[b] ((i - 1) * base * base + 1) 0u64]
         | * => [a b prefix(spans, i, 1) widths[i]].
       v <- entry]
     queues := exact? | true => maximum(costs) + 2 | * => 3.
@@ -547,11 +600,12 @@ eligible factors in a two-position dense product use the loop in §4.
     lower := expected(w, guide, start)
     factor-weight := weights[-1]
     area := (factor-weight <= 4194304 / base)? | true => factor-weight * base | * => 0.
-    scale<u64> := (base < 64)? | true => 8 | * => 2.
+    span := (base < weights_length)? | true => base | * => weights_length.
+    scale := (exact ∧ area == 0)? | true => greater(16, span * span) | * => 8u64.
     capacity := greater(128, base * weights_length * scale)
     score := (lower == 0, ¬exact ∧ weights_length == 2 ∧ plan_length == 4 ∧ area != 0)?
       | (true, *) => 0
-      | (*, true) => pair-search(w, guide, start, capacity, lower)
+      | (*, true) => pair-search(w, guide, start, base * 4, lower)
       | * => search-budget(w, guide, area, start, capacity, lower).
 
 (5.2) Projecting detours onto a route
@@ -674,7 +728,10 @@ for each factor and pack its local rank into the key described in §1.3.
     cells := [rank | (i, f) <- enumerate(first), j <- 1..=base, rank := (j <= sizes[i])? | true => (f + j - 1) | * => (f).]
     depths := [data[2 * n + r] | r <- cells]
     initial := [data[p] - first[i] | (i, p) <- enumerate(start)]
-    weights := [power(base, i - 1, 1) | (i, p) <- enumerate(start)]
+    width := field-width(base)
+    packed := base <= 32 ∧ width * start_length < 64
+    radix := packed? | true => bits/shift-left-wrap(1u64, width) | * => base.
+    weights := [power(radix, i - 1, 1) | (i, p) <- enumerate(start)]
     moves := [data[5 * n + (r - 1) * alphabet + d] | r <- cells, d <- 1..=alphabet]
     world := (moves, weights, base)
     answer := guide-search(world, depths, sizes, cells, initial).

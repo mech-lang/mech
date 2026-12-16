@@ -664,6 +664,12 @@ paths := reversible(shape[1], goals, shape[2], arc)
         &bounded(&mut thin_text_build(root, &config, &source, &program), root, "build", 300),
         "build product graph search",
     );
+    // The interpreter builds hundreds of pair tables for the two radix
+    // boundary cases. Keep its output budget and the harness timeout.
+    let settings = fs::read_to_string(&config).unwrap();
+    let stress = root.join("stress.mcfg");
+    let limits = settings.replace("limits: {", "limits: {\n    max-turn-duration-ms: 20000");
+    fs::write(&stress, limits).unwrap();
     // The two factors below head in opposite directions. A factor that
     // starts at its goal still has to move when the other one advances.
     let opposite = "2 1 1 1 2 2 1 2 3 3 4 3 3 4 4 4";
@@ -685,13 +691,18 @@ paths := reversible(shape[1], goals, shape[2], arc)
         ("equal-means-reversed", tied("12 9 5 2"), "1\n"),
         ("solved", format!("4 4\n1 3\n1 3\n{opposite}\n"), "0\n"),
         ("unreachable", format!("4 4\n1 3\n2 3\n{opposite}\n"), "none\n"),
+        // A padded ternary digit takes two bits. At 32 factors the
+        // unpadded ternary product still fits in a word.
+        ("padded", format!("3 4\n1\n{}\n{tracks}\n", "3 ".repeat(31)), "2\n"),
+        ("radix", format!("3 4\n1\n{}\n{tracks}\n", "3 ".repeat(32)), "2\n"),
         ("two-labels", "3 2\n1\n3 2\n2 1 3 1 3 2\n".into(), "2\n"),
         ("wide", format!("2 4\n1\n{}\n2 1 1 1 2 2 1 2\n", "2 ".repeat(65)), "1\n"),
         ("empty-route", format!("35 4\n1 35\n34 35\n{line} 35 35 35 35\n"), "33\n"),
         ("two-trees", format!("34 4\n1\n34 6\n{line}\n"), "33\n"),
     ] {
         fs::write(root.join("stdin"), input).unwrap();
-        check_search_backends(root, &source, &config, &program, name, Some(expected), "");
+        let cfg = if matches!(name, "padded" | "radix") { &stress } else { &config };
+        check_search_backends(root, &source, cfg, &program, name, Some(expected), "");
     }
     complete(root);
 }

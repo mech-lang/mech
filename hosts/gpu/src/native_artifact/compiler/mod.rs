@@ -44,7 +44,9 @@ impl Default for NativeCompileLimits {
         Self {
             max_definition_table_bytes:
                 mech_engine::native_artifact::DEFAULT_NATIVE_DEFINITION_TABLE_BYTES,
-            max_nodes: 4096,
+            // The same admission budget covers scalar nodes and control
+            // blocks after inlining. Keep code, stack and table limits separate.
+            max_nodes: 8192,
             max_inputs: 4096,
             max_outputs: 4096,
             max_code_bytes: 16 * 1024 * 1024,
