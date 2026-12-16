@@ -4,6 +4,34 @@ use super::{Context, Handle, Value, stack_words};
 use alloc::{string::String, vec::Vec};
 use unicode_segmentation::UnicodeSegmentation;
 
+// A newline cannot occur inside a UTF-8 code point. Search for that byte
+// directly and strip CR only when it precedes LF. A final unterminated
+// line remains intact, including any trailing CR.
+#[derive(Clone, Copy)]
+pub(super) struct Lines<'a>(&'a str);
+
+pub(super) fn lines(text: &str) -> Lines<'_> {
+    Lines(text)
+}
+
+impl<'a> Iterator for Lines<'a> {
+    type Item = &'a str;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let text = self.0;
+        if text.is_empty() {
+            return None;
+        }
+        if let Some(at) = memchr::memchr(b'\n', text.as_bytes()) {
+            self.0 = &text[at + 1..];
+            Some(text[..at].strip_suffix('\r').unwrap_or(&text[..at]))
+        } else {
+            self.0 = "";
+            Some(text)
+        }
+    }
+}
+
 /// The generated call supplies a pointer into the linked object's data.
 unsafe fn constant_bytes(data: *const u8, len: u64) -> Option<&'static [u8]> {
     let len = usize::try_from(len).ok()?;
@@ -136,14 +164,14 @@ pub(super) fn join_lines(source: &str, separator: &str) -> Option<String> {
     let extent = if separator.is_empty() {
         source.len()
     } else {
-        source.lines().enumerate().try_fold(0usize, |total, (i, line)| {
+        lines(source).enumerate().try_fold(0usize, |total, (i, line)| {
             let separator_bytes = if i == 0 { 0 } else { separator.len() };
             total.checked_add(separator_bytes)?.checked_add(line.len())
         })?
     };
     let mut joined = String::new();
     joined.try_reserve_exact(extent).ok()?;
-    for (i, line) in source.lines().enumerate() {
+    for (i, line) in lines(source).enumerate() {
         if i != 0 {
             joined.push_str(separator);
         }
@@ -515,7 +543,7 @@ fn single_line_metrics(bytes: &[u8], probes: &[u8]) -> Option<JoinedMetrics> {
 fn joined_ascii_metrics(text: &str, probes: &[u8]) -> JoinedMetrics {
     JoinedMetrics {
         first: first_present_byte(text.as_bytes(), probes),
-        count: text.lines().map(str::len).sum::<usize>() as u64,
+        count: lines(text).map(str::len).sum::<usize>() as u64,
     }
 }
 
@@ -886,7 +914,7 @@ extern "C" fn mech_thin_joined_text_len(ctx: &mut Context, lines: Handle) -> u64
         return ctx.fail("joined length requires lines");
     };
     if ascii {
-        text.lines().map(|line| line.len() as u64).sum()
+        self::lines(text).map(|line| line.len() as u64).sum()
     } else if let Some(joined) = join_lines(text, "") {
         joined.graphemes(true).count() as u64
     } else {
@@ -909,7 +937,7 @@ extern "C" fn mech_thin_text_len(ctx: &mut Context, handle: Handle) -> u64 {
 #[unsafe(no_mangle)]
 extern "C" fn mech_thin_line_len(ctx: &mut Context, handle: Handle) -> u64 {
     if let Some(text) = ctx.text(handle) {
-        text.lines().count() as u64
+        self::lines(text).count() as u64
     } else {
         ctx.fail("sequence length requires lines")
     }
@@ -977,7 +1005,7 @@ unsafe extern "C" fn mech_thin_map_ascii_lines(
     let after = (append != 0).then_some(affix);
     let slices = before
         .into_iter()
-        .chain(text.lines().map(str::as_bytes))
+        .chain(lines(text).map(str::as_bytes))
         .chain(after);
     let keys = [low_keys, high_keys];
     for bytes in slices {

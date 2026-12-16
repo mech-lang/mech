@@ -168,7 +168,7 @@ pub(super) fn decimal_words(text: &str) -> Vec<u64> {
         } else {
             // CRLF, long integers (including leading zeroes), overflow and
             // malformed lines retain the ordinary conversion semantics.
-            words.extend(text[start..].lines().filter_map(decimal_word));
+            words.extend(super::text::lines(&text[start..]).filter_map(decimal_word));
             return words;
         }
     }

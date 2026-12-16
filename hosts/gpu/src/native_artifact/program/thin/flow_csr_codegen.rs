@@ -15,7 +15,7 @@ struct Words {
 
 #[derive(Clone, Copy)]
 enum Adjacency {
-    /// Each row stores four one-based 32-bit neighbor slots.
+    /// Each row stores four one-based 16-bit neighbor slots in one word.
     Packed(Words),
     Rows {
         labels: Words,
@@ -227,73 +227,34 @@ impl Flow<'_, '_, '_> {
         Ok([labels, starts, neighbors])
     }
 
-    fn packed_groups(&mut self, handle: Value) -> Result<Words> {
-        let words = self.graph_words(handle)?;
-        let len = self.body.b.ins().ushr_imm(words.len, 1);
-        Ok(Words { data: words.data, len })
+    // Keep this private layout only while labels plus one fit in u16.
+    // Zero denotes a vacant lane, including at label zero. A fifth
+    // distinct edge or a wider label replays via full-width CSR.
+    fn packed_lane(&mut self, group: Value, lane: usize) -> Value {
+        let word = self.body.b.ins().ushr_imm(group, (lane * 16) as i64);
+        self.body.b.ins().band_imm(word, u16::MAX as i64)
     }
 
-    fn allocate_groups(&mut self, capacity: Value) -> Result<(Value, Value)> {
-        let words = self.body.b.ins().ishl_imm(capacity, 1);
-        self.graph_alloc(words)
+    fn packed_has_neighbor(&mut self, group: Value, slot: Value) -> Value {
+        // The subtraction may borrow across lanes after a match. Only
+        // existence matters, so that cannot introduce a false positive.
+        let ones = self.iconst(0x0001_0001_0001_0001);
+        let broadcast = self.body.b.ins().imul(slot, ones);
+        let difference = self.body.b.ins().bxor(group, broadcast);
+        let zeros = self.body.b.ins().isub(difference, ones);
+        let bits = self.body.b.ins().band_not(zeros, difference);
+        let hit = self.body.b.ins().band_imm(bits, 0x8000_8000_8000_8000_u64 as i64);
+        self.body.b.ins().icmp_imm(IntCC::NotEqual, hit, 0)
     }
 
-    fn group_address(&mut self, groups: Value, index: Value) -> Value {
-        let offset = self.body.b.ins().ishl_imm(index, 4);
-        self.body.b.ins().iadd(groups, offset)
-    }
-
-    fn packed_group(&mut self, groups: Value, index: Value) -> [Value; 2] {
-        let address = self.group_address(groups, index);
-        [0, 8].map(|offset| {
-            self.body.b.ins().load(types::I64, MemFlags::trusted(), address, offset)
-        })
-    }
-
-    fn packed_lane(&mut self, group: [Value; 2], lane: usize) -> Value {
-        let word = group[lane / 2];
-        if lane % 2 == 0 {
-            self.body.b.ins().band_imm(word, u32::MAX as i64)
-        } else {
-            self.body.b.ins().ushr_imm(word, 32)
-        }
-    }
-
-    fn packed_has_neighbor(&mut self, group: [Value; 2], slot: Value) -> Value {
-        let lane_ones = self.iconst(0x0000_0001_0000_0001);
-        let broadcast = self.body.b.ins().imul(slot, lane_ones);
-        let zeros = group.map(|word| {
-            let difference = self.body.b.ins().bxor(word, broadcast);
-            let zero_bits = self.body.b.ins().isub(difference, lane_ones);
-            self.body.b.ins().band_not(zero_bits, difference)
-        });
-        let present = self.body.b.ins().bor(zeros[0], zeros[1]);
-        let present = self.body.b.ins().band_imm(present, 0x8000_0000_8000_0000_u64 as i64);
-        self.body.b.ins().icmp_imm(IntCC::NotEqual, present, 0)
-    }
-
-    fn insert_packed_neighbor(
-        &mut self,
-        groups: Value,
-        index: Value,
-        [low, high]: [Value; 2],
-        slot: Value,
-    ) {
-        let carry = self.body.b.ins().ushr_imm(low, 32);
-        let low = self.body.b.ins().ishl_imm(low, 32);
-        let high = self.body.b.ins().ishl_imm(high, 32);
-        let words = [
-            self.body.b.ins().bor(low, slot),
-            self.body.b.ins().bor(high, carry),
-        ];
-        let address = self.group_address(groups, index);
-        for (offset, word) in [0, 8].into_iter().zip(words) {
-            self.body.b.ins().store(MemFlags::trusted(), word, address, offset);
-        }
+    fn insert_packed_neighbor(&mut self, groups: Value, index: Value, group: Value, slot: Value) {
+        let shifted = self.body.b.ins().ishl_imm(group, 16);
+        let row = self.body.b.ins().bor(shifted, slot);
+        self.graph_store(groups, index, row);
     }
 
     fn add_packed_pair(&mut self, groups: Value, a: Value, b: Value, fallback: Block) {
-        let forward = self.packed_group(groups, a);
+        let forward = self.native_word_at(groups, a);
         let to = self.body.b.ins().iadd_imm(b, 1);
         let present = self.packed_has_neighbor(forward, to);
         // Each previous insertion added both directions. One membership
@@ -302,9 +263,9 @@ impl Flow<'_, '_, '_> {
         let absent = self.graph_block(0);
         self.body.b.ins().brif(present, done, &[], absent, &[]);
         self.body.b.switch_to_block(absent);
-        let reverse = self.packed_group(groups, b);
-        let filled = self.body.b.ins().bor(forward[1], reverse[1]);
-        let high_lane = self.body.b.ins().ushr_imm(filled, 32);
+        let reverse = self.native_word_at(groups, b);
+        let filled = self.body.b.ins().bor(forward, reverse);
+        let high_lane = self.body.b.ins().ushr_imm(filled, 48);
         let full = self.body.b.ins().icmp_imm(IntCC::NotEqual, high_lane, 0);
         let room = self.graph_block(0);
         self.body.b.ins().brif(full, fallback, &[], room, &[]);
@@ -332,7 +293,7 @@ impl Flow<'_, '_, '_> {
             .body
             .b
             .ins()
-            .icmp_imm(IntCC::UnsignedLessThan, maximum, u32::MAX as i64);
+            .icmp_imm(IntCC::UnsignedLessThan, maximum, u16::MAX as i64);
         let dense = self
             .body
             .b
@@ -347,7 +308,7 @@ impl Flow<'_, '_, '_> {
             .ins()
             .brif(use_packed, compact, &[], fallback, &[]);
         self.body.b.switch_to_block(compact);
-        let (packed, groups) = self.allocate_groups(extent)?;
+        let (packed, groups) = self.graph_alloc(extent)?;
         self.graph_scan(zero, pairs, [], |emitter, p, []| {
             let (a, b) = emitter.edge_pair(edges, p);
             emitter.add_packed_pair(groups, a, b, fallback);
@@ -470,7 +431,7 @@ impl Flow<'_, '_, '_> {
             self.graph_if(
                 packed,
                 |emitter| {
-                    let view = Adjacency::Packed(emitter.packed_groups(index)?);
+                    let view = Adjacency::Packed(emitter.graph_words(index)?);
                     use_view(emitter, view)
                 },
                 |emitter| {
@@ -532,7 +493,7 @@ impl Flow<'_, '_, '_> {
                 self.graph_if(
                     within,
                     |emitter| {
-                        let [first, _] = emitter.packed_group(groups.data, label);
+                        let first = emitter.native_word_at(groups.data, label);
                         let present = emitter.body.b.ins().icmp_imm(IntCC::NotEqual, first, 0);
                         let position = emitter.body.b.ins().iadd_imm(label, 1);
                         Ok([emitter.body.b.ins().select(present, position, zero)])
@@ -575,12 +536,12 @@ impl Flow<'_, '_, '_> {
 
     fn vertex_at(&mut self, data: Value, index: Value, narrow: bool) -> Value {
         if narrow {
-            let offset = self.body.b.ins().ishl_imm(index, 2);
+            let offset = self.body.b.ins().ishl_imm(index, 1);
             let address = self.body.b.ins().iadd(data, offset);
             self.body
                 .b
                 .ins()
-                .uload32(MemFlags::trusted(), address, 0)
+                .uload16(types::I64, MemFlags::trusted(), address, 0)
         } else {
             self.native_word_at(data, index)
         }
@@ -588,12 +549,12 @@ impl Flow<'_, '_, '_> {
 
     fn write_vertex(&mut self, data: Value, index: Value, value: Value, narrow: bool) {
         if narrow {
-            let offset = self.body.b.ins().ishl_imm(index, 2);
+            let offset = self.body.b.ins().ishl_imm(index, 1);
             let address = self.body.b.ins().iadd(data, offset);
             self.body
                 .b
                 .ins()
-                .istore32(MemFlags::trusted(), value, address, 0);
+                .istore16(MemFlags::trusted(), value, address, 0);
         } else {
             self.graph_store(data, index, value);
         }
@@ -629,10 +590,10 @@ impl Flow<'_, '_, '_> {
         let narrow = matches!(view, Adjacency::Packed(_));
         let slots = self.body.b.ins().iadd_imm(view.count(), 1);
         let words = if narrow {
-            // Packed adjacency guarantees that the largest one-based slot
-            // and every finite distance plus one fit in 32 bits.
-            let rounded = self.body.b.ins().iadd_imm(slots, 1);
-            self.body.b.ins().ushr_imm(rounded, 1)
+            // Every finite BFS distance plus one is at most the number of
+            // vertices. Four 16-bit slots share each aligned word.
+            let rounded = self.body.b.ins().iadd_imm(slots, 3);
+            self.body.b.ins().ushr_imm(rounded, 2)
         } else {
             slots
         };
@@ -667,7 +628,7 @@ impl Flow<'_, '_, '_> {
             let index = emitter.body.b.ins().iadd_imm(slot, -1);
             let tail = match view {
                 Adjacency::Packed(groups) => {
-                    let group = emitter.packed_group(groups.data, index);
+                    let group = emitter.native_word_at(groups.data, index);
                     let mut tail = tail;
                     for lane in 0..4 {
                         let neighbor = emitter.packed_lane(group, lane);
@@ -836,16 +797,12 @@ impl Flow<'_, '_, '_> {
         Ok(())
     }
 
-    fn packed_degree(&mut self, [low, high]: [Value; 2]) -> Value {
-        // Insertion fills the least significant lanes first.
-        let second_word = self.body.b.ins().icmp_imm(IntCC::NotEqual, high, 0);
-        let last = self.body.b.ins().select(second_word, high, low);
-        let leading = self.body.b.ins().clz(last);
-        let used = self.body.b.ins().irsub_imm(leading, 95);
-        let used = self.body.b.ins().ushr_imm(used, 5);
-        let offset = self.body.b.ins().uextend(types::I64, second_word);
-        let offset = self.body.b.ins().ishl_imm(offset, 1);
-        self.body.b.ins().iadd(used, offset)
+    fn packed_degree(&mut self, group: Value) -> Value {
+        // Occupied lanes are contiguous from the low end. Round the bit
+        // length up to a whole number of lanes, with zero for an empty row.
+        let leading = self.body.b.ins().clz(group);
+        let used = self.body.b.ins().irsub_imm(leading, 64 + 15);
+        self.body.b.ins().ushr_imm(used, 4)
     }
 
     fn project_degrees(&mut self, view: Adjacency, target: Value) -> Result<()> {
@@ -856,7 +813,7 @@ impl Flow<'_, '_, '_> {
         let [count] = self.graph_scan(zero, limit, [zero], |emitter, index, [count]| {
             let (label, degree) = match view {
                 Adjacency::Packed(groups) => {
-                    let group = emitter.packed_group(groups.data, index);
+                    let group = emitter.native_word_at(groups.data, index);
                     (index, emitter.packed_degree(group))
                 }
                 Adjacency::Rows { starts, .. } => {

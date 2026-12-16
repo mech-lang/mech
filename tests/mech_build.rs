@@ -762,6 +762,58 @@ fn signed_thin_runner(source_text: &str) -> impl Fn(&str) -> Output {
 ))]
 #[test]
 #[ignore = "explicit public CLI thin build and standalone execution"]
+fn public_thin_host_selects_scalar_sorted_positions() {
+    let run = signed_thin_runner(
+        r#"+> text
++> @input := cli/stdin
++> @output := cli/stdout
+
+samples<[u64?]> := text/lines(@input/text)
+readings := [n | n<u64> <- samples]
+records := | reading<u64> | readings |
+permutation := records_sort-indices([(.reading, :asc)])
+second := readings[permutation[2]]
+largest := readings[permutation[-1]]
+@output/line <- second<string>
+@output/line <- largest<string>
+"#,
+    );
+    for (input, expected) in [
+        ("45\n3\n12\n8\n", "8\n45\n"),
+        ("9\n9\n4\n", "9\n9\n"),
+        ("18446744073709551615\n0\n7", "7\n18446744073709551615\n"),
+    ] {
+        let output = run(input);
+        assert!(output.status.success() && output.stderr.is_empty());
+        assert_eq!(output.stdout, expected.as_bytes());
+    }
+    // Exercise an incomplete final stripe, both ends of u64, and a
+    // wider span requiring the general sort. Check CRLF and no final LF.
+    for (base, span) in [(0u64, 32), (u64::MAX - 31, 32), (63, 67)] {
+        for n in [127, 128, 129, 130, 131, 1003] {
+            let mut values: Vec<u64> = (0..n).map(|i| base + (i * 13) % span).collect();
+            let input = values.iter().map(u64::to_string).collect::<Vec<_>>().join("\r\n");
+            let output = run(&input);
+            values.sort();
+            let expected = format!("{}\n{}\n", values[1], values.last().unwrap());
+            assert!(output.status.success() && output.stderr.is_empty());
+            assert_eq!(output.stdout, expected.as_bytes());
+        }
+    }
+    for short in ["", "5\n"] {
+        let output = run(short);
+        assert!(!output.status.success() && output.stdout.is_empty());
+    }
+}
+
+#[cfg(all(
+    feature = "cranelift_build",
+    feature = "standard_source",
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+))]
+#[test]
+#[ignore = "explicit public CLI thin build and standalone execution"]
 fn public_thin_host_folds_signed_rows_and_binds_signed_array_patterns() {
     let run = signed_thin_runner(
         r#"+> text/*

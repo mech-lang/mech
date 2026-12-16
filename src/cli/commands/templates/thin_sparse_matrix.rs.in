@@ -299,6 +299,27 @@ impl SmallRows {
             let j = (pos >> 2) as usize;
             let row = &self.rows[j];
             let v = row[(pos & 3) as usize].value();
+            // A zero RHS has an exact zero quotient in every lane. The
+            // result was zero-filled. Still retire every incidence, since
+            // its degree determines which column becomes a singleton.
+            if amount == [0; K] {
+                if v == 0 {
+                    return None;
+                }
+                solved += 1;
+                for (k, &edge) in row.iter().enumerate() {
+                    if edge.0 == 0 {
+                        continue;
+                    }
+                    let (degree, xor, _) = &mut rhs[edge.index()];
+                    *degree -= 1;
+                    *xor ^= (j as u32) << 2 | k as u32;
+                    if *degree == 1 {
+                        queue.push(edge.index());
+                    }
+                }
+                continue;
+            }
             let mut quot = [0i64; K];
             for c in 0..K {
                 let q = amount[c].checked_div(v)?;

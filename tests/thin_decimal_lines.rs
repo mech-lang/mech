@@ -1,6 +1,14 @@
 //! Differential tests of the exact module shipped in the thin host.
 extern crate alloc;
 
+// Standalone parser tests use the standard LF/CRLF iterator as the
+// fallback dependency. Thin-host tests exercise the linked text iterator.
+mod text {
+    pub(super) fn lines(text: &str) -> core::str::Lines<'_> {
+        text.lines()
+    }
+}
+
 #[path = "../src/cli/commands/templates/thin_decimal_lines.rs.in"]
 mod decimal_lines;
 use decimal_lines::decimal_words;

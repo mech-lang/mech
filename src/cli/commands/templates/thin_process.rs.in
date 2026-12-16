@@ -74,7 +74,11 @@ mod platform {
     // Start with a small working set. Only larger streams justify
     // retaining more temporary allocations for the life of the process.
     // The additional zero-filled pages are virtual until first written.
-    const INITIAL_ARENA: usize = 64 * 1024;
+    const INITIAL_ARENA: usize = if cfg!(mech_thin_inline_input) {
+        64 * 1024
+    } else {
+        512 * 1024
+    };
     const SMALL_ARENA_SIZE: usize = if cfg!(mech_thin_inline_input) {
         INITIAL_ARENA
     } else {
@@ -382,7 +386,11 @@ mod platform {
         ];
         loop {
             // Both slices remain valid until the write returns.
-            let size = unsafe { libc::writev(fd, parts.as_ptr(), 2) };
+            #[cfg(target_arch = "aarch64")]
+            use deferred::writev;
+            #[cfg(not(target_arch = "aarch64"))]
+            use libc::writev;
+            let size = unsafe { writev(fd, parts.as_ptr(), 2) };
             if size < 0 {
                 let error = errno();
                 if error == libc::EINTR {
@@ -401,9 +409,9 @@ mod platform {
         }
     }
 
-    #[cfg(any(mech_thin_inline_input, all(target_arch = "aarch64", mech_thin_byte_entry)))]
+    #[cfg(all(target_arch = "aarch64", any(mech_thin_inline_input, mech_thin_pair, mech_thin_byte_entry)))]
     use deferred as allocator_api;
-    #[cfg(not(any(mech_thin_inline_input, all(target_arch = "aarch64", mech_thin_byte_entry))))]
+    #[cfg(not(all(target_arch = "aarch64", any(mech_thin_inline_input, mech_thin_pair, mech_thin_byte_entry))))]
     use libc as allocator_api;
 
     #[cfg(target_arch = "aarch64")]
@@ -451,6 +459,7 @@ mod platform {
             unsafe { exit(status) }
         }
 
+        deferred_function!(writev, c"writev", (fd: libc::c_int, parts: *const libc::iovec, count: libc::c_int) -> libc::ssize_t);
         deferred_function!(malloc, c"malloc", (size: usize) -> *mut c_void);
         deferred_function!(calloc, c"calloc", (count: usize, size: usize) -> *mut c_void);
         deferred_function!(realloc, c"realloc", (address: *mut c_void, size: usize) -> *mut c_void);

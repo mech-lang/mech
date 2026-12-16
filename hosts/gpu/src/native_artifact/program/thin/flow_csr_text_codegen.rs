@@ -117,9 +117,13 @@ impl Flow<'_, '_, '_> {
         // The general builder can replay the original text if a guard fails.
         let estimate = self.body.b.ins().ushr_imm(length, 3);
         let estimate = self.body.b.ins().iadd_imm(estimate, 16);
-        let narrow_extent = self.iconst(10_000);
+        // A decimal field with at most four digits also leaves room for
+        // the one-based sentinel encoding in a 16-bit neighbor lane.
+        const DECIMAL_EXTENT: u64 = 10_000;
+        const _: () = assert!(DECIMAL_EXTENT <= u16::MAX as u64);
+        let narrow_extent = self.iconst(DECIMAL_EXTENT);
         let capacity = self.body.b.ins().umin(estimate, narrow_extent);
-        let (packed, groups) = self.allocate_groups(capacity)?;
+        let (packed, groups) = self.graph_alloc(capacity)?;
         let input_end = self.body.b.ins().iadd(data, length);
         // Share the decimal constants across both scanning loops.
         let constants = [0x4646_4646_u32, 0x5050_5050, 2_561, 6_553_601];
@@ -262,8 +266,7 @@ impl Flow<'_, '_, '_> {
 
         self.body.b.switch_to_block(done);
         let [extent] = self.graph_params(done);
-        let words = self.body.b.ins().ishl_imm(extent, 1);
-        self.graph_truncate(packed, words)?;
+        self.graph_truncate(packed, extent)?;
         Ok(packed)
     }
 }

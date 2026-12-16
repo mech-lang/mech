@@ -33,6 +33,9 @@ enum Element {
 enum Value {
     Constant(usize),
     Scalar(Arg),
+    // One-based position extracted from a typed index vector. It may
+    // select another row without becoming a general arithmetic operand.
+    Position(Arg),
     Text(Arg),
     DecimalOutput(Arg),
     Lines(Arg),
@@ -529,8 +532,9 @@ impl Lower<'_> {
             {
                 Value::Scalar(self.step(Step::SelectedFirst(*summary)))
             }
-            (P::MatrixScalarAccess, [Value::Vector(words, Element::U64, _), index], body)
-                if *body == u64_body()
+            (P::MatrixScalarAccess, [Value::Vector(words, element, _), index], body)
+                if ((*element == Element::U64 && *body == u64_body())
+                    || (*element == Element::Index && *body == S::Index))
                     && mech_core::is_positional_selector_schema(
                         self.plan.values()[operands[1].get() as usize]
                             .definition()
@@ -542,10 +546,19 @@ impl Lower<'_> {
                         n if n < 0 => self.step(Step::FromEnd(*words, n.unsigned_abs())),
                         n => Arg::Literal(n as u64),
                     }
+                } else if let Value::Position(position) = index {
+                    *position
                 } else {
                     self.unsigned(index).ok_or_else(unsupported)?
                 };
-                Value::Scalar(self.step(Step::At(*words, index)))
+                // Both accesses use the checked scalar helper. In particular
+                // the selected column need not have the permutation's length.
+                let result = self.step(Step::At(*words, index));
+                if *element == Element::Index {
+                    Value::Position(result)
+                } else {
+                    Value::Scalar(result)
+                }
             }
             (P::ScalarTextConversion, [v], S::String) => {
                 let word = self.unsigned(v).ok_or_else(unsupported)?;

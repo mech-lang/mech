@@ -408,6 +408,10 @@ unsafe extern "C" fn mech_thin_flow_string_distinct_matrix(
         let mut packed = Vec::new();
         let mut wide = !parts.iter().all(|part| part[1] == text_row::MATERIALIZED);
         if !wide {
+            // Discard repeated short keys before sorting. A collision only
+            // evicts the prior key. The final sort still sees every unique
+            // key, and still coalesces all duplicates missed by the cache.
+            let mut cache = [u64::MAX; 1024];
             visit_extents(parts, expected, sum_extents, |[owner, ..]| {
                 let source = text_row::get(ctx, owner).ok_or("invalid thin text row")?;
                 if !wide {
@@ -417,7 +421,12 @@ unsafe extern "C" fn mech_thin_flow_string_distinct_matrix(
                             wide = true;
                             break;
                         };
-                        packed.push(key.swap_bytes());
+                        // The length tag is at most seven, so u64::MAX is not a key.
+                        let slot = &mut cache[(key.wrapping_mul(0x9e3779b97f4a7c15) >> 54) as usize];
+                        if *slot != key {
+                            *slot = key;
+                            packed.push(key.swap_bytes());
+                        }
                     }
                 }
                 Ok(source.len() as u64)

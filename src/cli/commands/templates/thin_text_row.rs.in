@@ -233,7 +233,7 @@ pub(super) fn visit<'a>(
     }
     let text = flow::span(ctx, owner, start, length).ok_or("invalid thin text row")?;
     if mode == 0 {
-        for line in text.lines() {
+        for line in super::text::lines(text) {
             consume(line)?;
         }
     } else {

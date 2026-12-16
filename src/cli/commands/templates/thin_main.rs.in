@@ -712,6 +712,59 @@ fn table_sort_indices(
     ctx.insert(Value::Words(indices))
 }
 
+// Dense counting sort for packed data. Disjoint stripes break up long
+// dependency chains on frequently repeated values. Prefix sums visit
+// stripes in input order within each key, so scattering remains stable.
+// One invocation handles a single column, regardless of its direction.
+fn stripe_order(column: &[u64], reverse: bool) -> Option<Vec<u64>> {
+    const LANES: usize = 4;
+    const BUCKETS: usize = 32;
+    let n = column.len();
+    if n < LANES * BUCKETS || n > u32::MAX as usize {
+        return None;
+    }
+    // A window aligned on the first key handles arbitrary unsigned ranges.
+    // Stop on the first key outside it. The general pass permits larger spans.
+    let base = column[0] & !(BUCKETS as u64 - 1);
+    let lane_size = n / LANES;
+    let mut cursor = [[0u32; BUCKETS]; LANES];
+    for j in 0..lane_size {
+        for lane in 0..LANES {
+            let offset = column[lane * lane_size + j].wrapping_sub(base);
+            *cursor[lane].get_mut(usize::try_from(offset).ok()?)? += 1;
+        }
+    }
+    for &key in &column[LANES * lane_size..] {
+        *cursor[LANES - 1].get_mut(usize::try_from(key.wrapping_sub(base)).ok()?)? += 1;
+    }
+    let mut prefix = 0;
+    for i in 0..BUCKETS {
+        let k = if reverse { BUCKETS - 1 - i } else { i };
+        for lane in &mut cursor {
+            let count = lane[k];
+            lane[k] = prefix;
+            prefix += count;
+        }
+    }
+    let mut order = Vec::new();
+    order.try_reserve_exact(n).ok()?;
+    order.resize(n, 0);
+    let mut put = |i: usize, pos: &mut [u32; BUCKETS]| {
+        let target = &mut pos[(column[i] as usize) & (BUCKETS - 1)];
+        order[*target as usize] = i as u64 + 1;
+        *target += 1;
+    };
+    for j in 0..lane_size {
+        for lane in 0..LANES {
+            put(lane * lane_size + j, &mut cursor[lane]);
+        }
+    }
+    for i in LANES * lane_size..n {
+        put(i, &mut cursor[LANES - 1]);
+    }
+    Some(order)
+}
+
 // Stable counting passes from least to most significant sort key.
 // This produces the complete one-based permutation for any number of
 // unsigned columns, including mixed directions and equal key tuples.
@@ -728,6 +781,10 @@ fn stable_column_order(order: &[(&[u64], bool)], rows: usize) -> Option<Vec<u64>
                 column.windows(2).all(|w| w[0] <= w[1])
             }
         {
+            continue;
+        }
+        if indices.is_empty() && let Some(ordered) = stripe_order(column, reverse) {
+            indices = ordered;
             continue;
         }
         let (base, span) = compact_domain(column, 4, 1 << 14)?;

@@ -660,7 +660,7 @@ unsafe fn cache_line_fields(
     let word_mask = (flags >> 8) as u8;
     let decimal_mask = (flags >> 16) as u8;
     let stride = if word_mask == 0 { 2 } else { 6 };
-    let mut lines = text.lines();
+    let mut lines = super::text::lines(text);
     let mut ascii = text.as_bytes();
     let mut count = 0;
     if flags & 2 != 0 {
@@ -856,7 +856,7 @@ unsafe extern "C" fn mech_thin_flow_line_at(
         }
         start.checked_add(offset as u64).map(|at| [owner, at, size as u64])
     } else {
-        let mut lines = text.lines();
+        let mut lines = super::text::lines(text);
         positional::relative_positional_index(ordinal, lines.clone().count()).ok()
             .and_then(|position| lines.nth(position))
             .and_then(|line| {
@@ -2633,7 +2633,7 @@ extern "C" fn mech_thin_flow_split_pair_lines(
         let separator = u8::try_from(separator).map(char::from)
             .map_err(|_| "invalid thin line delimiter")?;
         let base = text.as_ptr().addr();
-        for line in text.lines() {
+        for line in super::text::lines(text) {
             let Some(split) = line.find(separator) else { continue };
             let offset = line.as_ptr().addr() - base;
             let first = start + offset as u64;
@@ -2722,7 +2722,7 @@ extern "C" fn mech_thin_flow_parse_flat_pairs(
         if keep_labels {
             let _ = keys.try_reserve(text.len() / 4);
         }
-        for line in text.lines() {
+        for line in super::text::lines(text) {
             let Some((key, right)) = parse_decimal_prefix(line, line_separator, ascii, skip_invalid)?
             else { continue };
             if keep_labels {
