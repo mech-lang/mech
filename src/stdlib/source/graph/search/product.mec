@@ -75,7 +75,7 @@ See §6 for the index and public functions.
 
 Each position is one **factor** of the product. Within each component the
 root has local rank zero. The largest component size gives a sufficient
-radix. For small components round that radix up to a power of two when
+radix. For pair tables round that radix up to a power of two when
 the whole key still fits. The all-goals state has key zero either way.
 
   <words> := <[u64]:1,_>
@@ -158,12 +158,6 @@ That gives the lower bound `x + y − LCS`.
   chunks(n<u64>) => <u64> :=
     n / 64 + 1.
 
-  popcount(v<u64>) => n<u64> :=
-    pairs := v - bits/and(bits/shift-right-wrap(v, 1u64), 6148914691236517205u64)
-    quads := bits/and(pairs, 3689348814741910323u64) + bits/and(bits/shift-right-wrap(pairs, 2u64), 3689348814741910323u64)
-    octets := bits/and(quads + bits/shift-right-wrap(quads, 4u64), 1085102592571150095u64)
-    n := bits/shift-right-wrap(bits/wrapping-mul(octets, 72340172838076673u64), 56u64).
-
 Each bit marks a position where the common subsequence grows. Counting
 the set bits in a prefix recovers the bound for a shorter remaining route
 without rebuilding the table.
@@ -180,7 +174,7 @@ without rebuilding the table.
     needs-borrow := end == false ∧ ((x < y) ∨ (x == y ∧ borrow != 0))
     next-borrow := needs-borrow? | true => 1u64 | * => 0.
     next-carry := end? | true => 1 | * => bits/shift-right-wrap(old, 63u64).
-    next-prefix := end? | true => 0 | * => prefix + popcount(value).
+    next-prefix := end? | true => 0 | * => prefix + bits/count-ones(value).
     finish := at + 1 == row_length
     ~next := row
     next[at] = value
@@ -197,7 +191,7 @@ without rebuilding the table.
   route-length(costs<words>, x<u64>, y<u64>, start<u64>, width<u64>) => h<u64> :=
     offset := start + 2 * (x * width + y / 64)
     mask := bits/shift-left-wrap(1u64, y % 64) - 1
-    h := x + y + 1 - costs[offset + 1] - popcount(bits/and(costs[offset], mask)).
+    h := x + y + 1 - costs[offset + 1] - bits/count-ones(bits/and(costs[offset], mask)).
 
   <guide> := <(words, words, words, words, u64)>
 
@@ -209,18 +203,15 @@ bound plus one so it already includes the step into that state.
   <key-slot> := <(u64, u64, bool)>
   digit(state<u64>, weight<u64>, base<u64>) => <u64> :=
     (state / weight) % base.
-For exact tables the component size is at most 32. When digits can
-occupy equal bit fields, the plan stores two shifts and a nonzero
+
+For both reverse-distance and supersequence tables each rank needs only
+as many bits as the largest possible rank. If all ranks fit with a spare
+bit for the hash sentinel, the plan stores two shifts and a nonzero
 mask. Otherwise it stores divisors and a zero mask. The table stride
 always uses the original size, independent of the encoding.
 
-  field-width(base<u64>) => n<u64> :=
-    n := (base <= 2, base <= 4, base <= 8, base <= 16)?
-      | (true, *, *, *) => 1
-      | (*, true, *, *) => 2
-      | (*, *, true, *) => 3
-      | (*, *, *, true) => 4
-      | * => 5.
+  field-width(base<u64>) => <u64> :=
+    64 - bits/leading-zeros(base - 1).
 
   expected(w<world>, g<guide>, s<u64>) => h<u64> :=
     (moves, weights, base) := w
@@ -463,44 +454,54 @@ For two tree routes the estimate changes by at most one per action.
 The cost so far increases by one. A state at priority `f` therefore adds
 successors only at `f`, `f + 1` or `f + 2`.
 
-  add-pair(mem<words>, cap<u64>, g<u64>, base<u64>, guide<guide>, x<u64>, y<u64>) => result<(words, u64)> :=
+Store the three lengths and the closed-state bitmap first. Interleave
+entries from the three stacks by depth. Doubling the stack storage
+then leaves every live entry and bitmap word in place relative to the
+start of the new row. A dense pair has at most 2²² states. Each expansion
+closes a new state, so the key and the number of steps to any successor
+each fit in 32 bits. One word holds both.
+
+  add-pair(mem<words>, header<u64>, g<u64>, base<u64>, guide<guide>, x<u64>, y<u64>) => result<(words, u64)> :=
     s := y * base + x
-    slot := 4 + 6 * cap + s / 64
+    slot := 4 + s / 64
     mask := bits/shift-left-wrap(1u64, s % 64)
     fresh := bits/and(mem[slot], mask) == 0
     result := fresh?
-      | true => enqueue(mem, cap, g, s, (g + bound-pair(guide, x + 1, base + y + 1)) % 3 + 1)
+      | true => enqueue(mem, header, g, s, (g + bound-pair(guide, x + 1, base + y + 1)) % 3 + 1)
       | * => (mem, 0u64).
 
-  enqueue(mem<words>, cap<u64>, g<u64>, s<u64>, b<u64>) => result<(words, u64)> :=
+  enqueue(mem<words>, header<u64>, g<u64>, s<u64>, b<u64>) => result<(words, u64)> :=
     n := mem[b]
-    result := (n == cap)? | true => (mem, 8u64) | * => store(mem, cap, g, s, b, n + 1).
-
-  store(mem<words>, cap<u64>, g<u64>, s<u64>, b<u64>, n<u64>) => result<(words, u64)> :=
-    p := 2 + ((b - 1) * cap + n) * 2
+    p := header + n * 3 + b
     ~next := mem
-    next[b] = n
-    next[p] = s
-    next[p + 1] = g + 1
+    next[b] = n + 1
+    next[p] = bits/or(s, bits/shift-left-wrap(g + 1, 32u64))
     result := (next, 1u64).
+
+  extend-buckets(mem<words>, header<u64>) => more<words> :=
+    more := [v | i <- 1..=(2 * mem_length - header), v := (i <= mem_length)? | true => mem[i] | * => 0u64.].
 
   bound-pair(g<guide>, x<u64>, y<u64>) => <u64> :=
     greater(route-length(g.4, g.2[x], g.2[y], 1, g.3[4]), 1 + greater(g.1[x], g.1[y])).
 
 (4.3) Expanding a pair
 
-Keep both local ranks while generating the four successors. An expansion
-can insert at most four entries, so a count of eight unambiguously signals
-a full bucket.
+Start with space proportional to the number of transitions in one
+factor. An expansion pushes at most four successors. Keep four slots
+beyond the growth threshold in each stack so the entire expansion can
+finish before checking capacity. On growth, resume at the same priority
+with the same pending count and closed states. A zero pending count
+signals a final result. Doubling the physical capacity also doubles the
+threshold and adds four, since the reserve stays fixed.
 
-  pair-run(moves<words>, base<u64>, guide<guide>, mem<words>, cap<u64>, f<u64>, count<u64>) => answer<u64> :=
+  pair-run(moves<words>, base<u64>, guide<guide>, mem<words>, header<u64>, f<u64>, count<u64>, cap<u64>) => answer<(words, u64, u64, u64)> :=
     bucket := f % 3 + 1
     size := mem[bucket]
     empty := size == 0
-    top := empty? | true => 4u64 | * => 2 + ((bucket - 1) * cap + size) * 2.
-    s := mem[top]
-    g := mem[top + 1]
-    slot := 4 + 6 * cap + s / 64
+    top := empty? | true => header + 1 | * => header + (size - 1) * 3 + bucket.
+    s := bits/and(mem[top], 4294967295u64)
+    g := bits/shift-right-wrap(mem[top], 32u64)
+    slot := 4 + s / 64
     mask := bits/shift-left-wrap(1u64, s % 64)
     word := mem[slot]
     fresh := ¬empty ∧ bits/and(word, mask) == 0
@@ -509,37 +510,39 @@ a full bucket.
     ~next := mem
     next[bucket] = end
     next[slot] = mark
-    (out, added) := (fresh ∧ s != 0)? | true => expand-pair(moves, base, guide, next, cap, g, s) | * => (next, 0u64).
+    (out, added) := (fresh ∧ s != 0)? | true => expand-pair(moves, base, guide, next, header, g, s) | * => (next, 0u64).
     priority := empty? | true => f + 1 | * => f.
     pending := empty? | true => count | * => count - 1 + added.
-    answer := (fresh ∧ s == 0, added >= 8, pending == 0)?
-      | (true, *, *) => g + 2
-      | (*, true, *) => 1
-      | (*, *, true) => 0
-      | * => pair-run(moves, base, guide, out, cap, priority, pending).
+    full := greater(out[1], greater(out[2], out[3])) >= cap
+    answer := (fresh ∧ s == 0, pending == 0, full)?
+      | (true, *, *) => (out, priority, 0u64, g + 1)
+      | (*, true, *) => (out, priority, 0u64, 0u64)
+      | (*, *, true) => (out, priority, pending, 0u64)
+      | * => pair-run(moves, base, guide, out, header, priority, pending, cap).
 
-  expand-pair(moves<words>, base<u64>, guide<guide>, mem<words>, cap<u64>, g<u64>, s<u64>) => result<(words, u64)> :=
+  resume-pair(moves<words>, base<u64>, guide<guide>, mem<words>, header<u64>, f<u64>, count<u64>, cap<u64>) => distance<u64> :=
+    (out, priority, pending, result) := pair-run(moves, base, guide, mem, header, f, count, cap)
+    distance := (pending == 0)?
+      | true => result
+      | * => resume-pair(moves, base, guide, extend-buckets(out, header), header, priority, pending, 2 * cap + 4).
+
+  expand-pair(moves<words>, base<u64>, guide<guide>, mem<words>, header<u64>, g<u64>, s<u64>) => result<(words, u64)> :=
     a := 4 * (s % base)
     b := 4 * (base + s / base)
-    (one, i) := add-pair(mem, cap, g, base, guide, moves[a + 1], moves[b + 1])
-    (two, j) := add-pair(one, cap, g, base, guide, moves[a + 2], moves[b + 2])
-    (three, k) := add-pair(two, cap, g, base, guide, moves[a + 3], moves[b + 3])
-    (four, l) := add-pair(three, cap, g, base, guide, moves[a + 4], moves[b + 4])
+    (one, i) := add-pair(mem, header, g, base, guide, moves[a + 1], moves[b + 1])
+    (two, j) := add-pair(one, header, g, base, guide, moves[a + 2], moves[b + 2])
+    (three, k) := add-pair(two, header, g, base, guide, moves[a + 3], moves[b + 3])
+    (four, l) := add-pair(three, header, g, base, guide, moves[a + 4], moves[b + 4])
     result := (four, i + j + k + l).
 
   pair-search(w<world>, g<guide>, start<u64>, cap<u64>, lower<u64>) => distance<u64> :=
     (moves, weights, base) := w
-    (depths, project, plan, costs, queues) := g
     b := (lower - 1) % 3 + 1
-    p := (b - 1) * cap * 2 + 4
-    ~mem := [0u64 | i <- 1..=(3 + 6 * cap + base * base / 64 + 1)]
+    header := 3 + (base * base + 63) / 64
+    ~mem := [0u64 | i <- 1..=(header + 3 * (cap + 4))]
     mem[b] = 1u64
-    mem[p] = start
-    found := pair-run(moves, base, g, mem, cap, lower - 1, 1)
-    distance := (found == 1, found > 1)?
-      | (true, *) => pair-search(w, g, start, cap * 2, lower)
-      | (*, true) => found - 1
-      | * => 0.
+    mem[header + b] = start
+    distance := resume-pair(moves, base, g, mem, header, lower - 1, 1, cap).
 
 5. Building the heuristic
 -------------------------------------------------------------------------------
@@ -567,14 +570,14 @@ use §5.2. Otherwise project onto the starting routes as in §5.3.
 The table budget and initial frontier size are tuning choices.
 The frontier grows on demand regardless of these initial sizes.
 
-  guide-search(w<world>, depths<words>, sizes<words>, cells<words>, initial<words>) => score<u64> :=
-    (moves, weights, base) := w
+  guide-search(moves<words>, base<u64>, depths<words>, sizes<words>, cells<words>, initial<words>) => score<u64> :=
     exact := base <= 32
     lengths := [depths[(factor - 1) * base + s + 1] | (factor, s) <- enumerate(initial)]
     usable := {factor | (factor, n) <- enumerate(sizes),
       exact ∨ (lengths[factor] > 0 ∧ is-tree(moves, base, factor, n))}
-    pair-count := weights_length * (weights_length - 1) / 2
-    tabulate := ¬exact ∧ weights_length >= 3 ∧ weights_length == usable_size ∧ pair-count <= 131072 / base / base
+    factors := initial_length
+    pair-count := factors * (factors - 1) / 2
+    tabulate := ¬exact ∧ factors >= 3 ∧ factors == usable_size ∧ pair-count <= 131072 / base / base
     lookup := tabulate ∨ exact
     links := [link(moves, depths, (i - 1) * base, j - 1, 1) | (i, count) <- enumerate(sizes), tabulate, j <- 1..=base]
     routes := [v | (factor, count) <- enumerate(sizes), ¬lookup, selected := factor ∈ usable,
@@ -598,7 +601,10 @@ The frontier grows on demand regardless of these initial sizes.
       row := tabulate? | true => scs(links, base, a, b) | * => pair-cost(back, steps, lengths, base, a, b).
       value <- row]
     width := field-width(base)
-    packed := exact ∧ width * weights_length < 64
+    packed := lookup ∧ width * factors < 64
+    radix := packed? | true => bits/shift-left-wrap(1u64, width) | * => base.
+    weights := [power(radix, i - 1, 1) | (i, p) <- enumerate(initial)]
+    w := (moves, weights, base)
     plan := [v | (i, (a, b)) <- enumerate(pairs),
       entry := (lookup, packed)?
         | (true, true) => [((a - 1) * width) ((b - 1) * width) ((i - 1) * base * base + 1) (weights[2] - 1)]
@@ -616,7 +622,7 @@ The frontier grows on demand regardless of these initial sizes.
     capacity := greater(128, base * weights_length * scale)
     score := (lower == 0, ¬exact ∧ weights_length == 2 ∧ plan_length == 4 ∧ area != 0)?
       | (true, *) => 0
-      | (*, true) => pair-search(w, guide, start, base * 4, lower)
+      | (*, true) => pair-search(w, guide, start, base * directions_length, lower)
       | * => search-budget(w, guide, area, start, capacity, lower).
 
 (5.2) Shortest common supersequences on trees
@@ -708,9 +714,20 @@ Ignoring the detour can only shorten the required sequence.
 
 Visit each component in breadth-first order from its root. The first five
 columns store rank by vertex, vertex by rank, distance, component start
-and component size. The remaining entries hold local transition targets.
+and component size. Write these fields only on discovery. Later visits
+need only record the local transition target.
 
   <transition-index> := <(words, u64, u64)>
+
+  discover(data<words>, n<u64>, first<u64>, head<u64>, q<u64>, rank<u64>, seed<bool>) => indexed<words> :=
+    depth := seed? | true => 0u64 | * => data[2 * n + head] + 1.
+    ~next := data
+    next[q] = rank
+    next[n + rank] = q
+    next[2 * n + rank] = depth
+    next[3 * n + rank] = first
+    next[4 * n + first] = rank - first + 1
+    indexed := next.
 
   visit(n<u64>, alphabet<u64>, roots<words>, transition<(u64, u64) => u64>, data<words>, k<u64>, first<u64>, head<u64>, tail<u64>, d<u64>) => values<words> :=
     seed := d == 0
@@ -722,15 +739,10 @@ and component size. The remaining entries hold local transition targets.
     separate! := fresh ∨ (¬seed ∧ prior >= first)
     end := fresh? | true => tail + 1 | * => tail.
     rank := fresh? | true => end | * => prior.
-    depth := fresh? | true => (seed? | true => 0u64 | * => data[2 * n + head] + 1) | * => data[2 * n + rank].
     arc := seed? | true => 5 * n + 1 | * => 5 * n + (head - 1) * alphabet + d.
     value := seed? | true => data[arc] | * => rank - first.
-    ~next := data
-    next[q] = rank
-    next[n + rank] = q
-    next[2 * n + rank] = depth
-    next[3 * n + rank] = first
-    next[4 * n + first] = end - first + 1
+    known := fresh? | true => discover(data, n, first, head, q, rank, seed) | * => data.
+    ~next := known
     next[arc] = value
     advance := d == alphabet
     done := advance ∧ head == end
@@ -779,13 +791,8 @@ for each factor and pack its local rank into the key described in §1.3.
     cells := [rank | (i, f) <- enumerate(first), j <- 1..=base, rank := (j <= sizes[i])? | true => (f + j - 1) | * => (f).]
     depths := [data[2 * n + r] | r <- cells]
     initial := [data[p] - first[i] | (i, p) <- enumerate(start)]
-    width := field-width(base)
-    packed := base <= 32 ∧ width * start_length < 64
-    radix := packed? | true => bits/shift-left-wrap(1u64, width) | * => base.
-    weights := [power(radix, i - 1, 1) | (i, p) <- enumerate(start)]
     moves := [data[5 * n + (r - 1) * alphabet + d] | r <- cells, d <- 1..=alphabet]
-    world := (moves, weights, base)
-    answer := guide-search(world, depths, sizes, cells, initial).
+    answer := guide-search(moves, base, depths, sizes, cells, initial).
 
 For other alphabets or wider products, use rows of ranks as set keys.
 Each action costs one, so breadth-first search can advance a whole
