@@ -2606,6 +2606,128 @@ far<point> := (n,1000000000 * n)
 }
 
 #[test]
+#[ignore = "explicit public CLI thin build and native execution"]
+fn public_thin_host_checks_coordinate_bitmap_boundaries() {
+    use std::process::Command;
+
+    let directory = case_directory("thin-checks-coordinate-bitmap-boundaries-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let source = root.join("test.mec");
+    fs::write(
+        &source,
+        r#"+> @input := cli/stdin
++> @output := cli/stdout
+
+<point> := <(u64,u64)>
+<map> := <{point:u64}>
+n := (@input/text)_length
+g<map> := {(n * 3 - 3 * i,7): i | i <- 1..=n}
+first<point> := (0,7)
+last<point> := (n * 3 - 3,7)
+gap<point> := (n * 3 - 4,7)
+changed := g_replace(first,0)
+@output/line <- (changed{first})<string>
+@output/line <- (g{first})<string>
+@output/line <- (changed{last})<string>
+@output/line <- (gap ∈ changed)<string>
+"#,
+    )
+    .unwrap();
+    let program = root.join("test");
+    success(
+        &bounded(
+            &mut thin_text_build(root, &config, &source, &program),
+            root,
+            "build",
+            300,
+        ),
+        "build thin program",
+    );
+    let stdin = root.join("stdin");
+    // Every third column is present. Exercise both sides of a bitmap
+    // word and the break-even point for direct values vs sorted triples.
+    // For 43 keys 127 + 2 == 3 * 43. For 44 keys 130 + 3 > 3 * 44.
+    for n in [2, 21, 22, 23, 42, 43, 44, 300] {
+        let input = "x".repeat(n);
+        fs::write(&stdin, input).unwrap();
+        let result = bounded(
+            Command::new(&program)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(&stdin).unwrap()),
+            root,
+            &format!("run-{n}"),
+            30,
+        );
+        success(&result, "run thin program");
+        assert!(result.stderr.is_empty());
+        assert_eq!(result.stdout, format!("0\n{n}\n1\nfalse\n").as_bytes());
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "explicit public CLI thin build and native execution"]
+fn public_thin_host_retains_concatenation_spans_across_buffer_limits() {
+    use std::process::Command;
+
+    let directory = case_directory("thin-retains-concatenation-spans-across-buffer-limits-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let source = root.join("test.mec");
+    fs::write(
+        &source,
+        r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+a := lines(@input/text)[1]
+b := a + "é" + a
+c := b + "☀" + a
+@output/line <- c + b
+"#,
+    )
+    .unwrap();
+    let program = root.join("test");
+    success(
+        &bounded(
+            &mut thin_text_build(root, &config, &source, &program),
+            root,
+            "build",
+            300,
+        ),
+        "build thin program",
+    );
+    let stdin = root.join("stdin");
+    // Keep the first row and all outputs constant. Vary only the bytes
+    // available after EOF, including exact fits and a spill during reuse.
+    let a = "δ🧑‍🚀";
+    let b = format!("{a}é{a}");
+    let c = format!("{b}☀{a}");
+    let answer = format!("{c}{b}");
+    let size = 16 * 1024;
+    let exact = size - b.len() - c.len() - answer.len();
+    for n in [exact - 1, exact, exact + 1, size - b.len(), size - 1, size, size + 1] {
+        let input = format!("{a}\n{}", "x".repeat(n - a.len() - 1));
+        fs::write(&stdin, input).unwrap();
+        let result = bounded(
+            Command::new(&program)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(&stdin).unwrap()),
+            root,
+            &format!("run-{n}"),
+            30,
+        );
+        success(&result, "run thin program");
+        assert!(result.stderr.is_empty());
+        assert_eq!(result.stdout, format!("{answer}\n").as_bytes());
+    }
+    complete(root);
+}
+
+#[test]
 #[ignore = "explicit public thin build with retained map versions and borrowed word projections"]
 fn public_thin_host_preserves_old_maps_and_projects_words() {
     use std::process::Command;

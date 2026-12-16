@@ -68,6 +68,8 @@ enum Value {
     InputBytes(Vec<u8>),
     #[cfg(mech_thin_inline_input)]
     InputPrefix(usize),
+    #[cfg(mech_thin_inline_input)]
+    BufferedText { start: usize, end: usize },
     LiteralText(&'static str),
     Words(Vec<u64>),
     #[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
@@ -197,6 +199,8 @@ struct Context {
     input: Option<Handle>,
     #[cfg(mech_thin_inline_input)]
     input_prefix: *mut [MaybeUninit<u8>; INLINE_STDIN_BYTES],
+    #[cfg(mech_thin_inline_input)]
+    text_cursor: Option<usize>,
     input_ascii: Option<bool>,
     // One-based ordinal and byte offset after a newline in immutable stdin.
     next_input_line: Option<(i64, usize)>,
@@ -245,6 +249,12 @@ impl Context {
                 // Text capture validated the initialized prefix before publishing its handle.
                 Some(unsafe { core::str::from_utf8_unchecked(self.borrowed_input(*length)) })
             }
+            #[cfg(mech_thin_inline_input)]
+            Value::BufferedText { start, end } => {
+                // Concatenation only publishes complete, initialized UTF-8 spans.
+                let bytes = self.borrowed_input(*end).get(*start..)?;
+                Some(unsafe { core::str::from_utf8_unchecked(bytes) })
+            }
             Value::LiteralText(text) => Some(text),
             _ => None,
         }
@@ -270,7 +280,7 @@ impl Context {
     #[cfg(mech_thin_inline_input)]
     fn borrowed_input(&self, length: usize) -> &[u8] {
         // A successful capture publishes the initialized prefix length.
-        // The caller-owned buffer stays live and immutable through execution.
+        // The caller owns the buffer. Its published bytes stay immutable through execution.
         unsafe { slice::from_raw_parts(self.input_prefix.cast(), length) }
     }
 
@@ -358,6 +368,8 @@ fn capture_input_text(ctx: &mut Context) -> Result<(Value, Option<bool>), String
             if !ascii {
                 core::str::from_utf8(bytes).map_err(|_| STDIN_UTF8_ERROR)?;
             }
+            // EOF seals the prefix. New immutable text can share the unused suffix.
+            ctx.text_cursor = Some(length);
             (Value::InputPrefix(length), ascii)
         }
         process::CapturedBytes::Owned(bytes) => {
@@ -1041,6 +1053,8 @@ fn execute_context(input: Option<Vec<u8>>) -> Result<(), String> {
         input: None,
         #[cfg(mech_thin_inline_input)]
         input_prefix: &raw mut input_prefix,
+        #[cfg(mech_thin_inline_input)]
+        text_cursor: None,
         input_ascii: None,
         next_input_line: None,
         inline_text: inline_text.as_mut_ptr(),

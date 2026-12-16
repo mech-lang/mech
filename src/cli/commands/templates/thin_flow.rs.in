@@ -24,18 +24,9 @@ pub(super) fn failed(ctx: &mut Context, reason: &str) -> u64 {
     1
 }
 
-// Use the same arena for a fused input projection as for its unfused
-// stdin span. This keeps the input and short outputs on a shared page.
-const SPAN_CAPACITY: usize = if cfg!(all(mech_thin_macos_release, mech_thin_direct_line, mech_thin_inline_input)) {
-    8192
-} else { 0 };
-
 #[unsafe(no_mangle)]
 unsafe extern "C" fn mech_thin_flow_stdin_span(ctx: &mut Context, output: *mut u64) -> Handle {
-    // A general line-producing flow also builds text projections. Read
-    // directly into the growable arena so input and short outputs can
-    // share one page instead of using separate stack and heap pages.
-    let owner = super::stdin_text(ctx, SPAN_CAPACITY);
+    let owner = super::stdin_text(ctx, 0);
     let Some(text) = ctx.text(owner) else { return super::FAILED };
     // SAFETY: the linked entry supplies one aligned scratch word.
     unsafe { output.write(text.len() as u64) };
@@ -254,23 +245,55 @@ extern "C" fn mech_thin_flow_string_equal(
     }
 }
 
-fn concatenate(
-    ctx: &Context,
+fn join_parts<'a>(
+    ctx: &'a Context,
     left: [u64; 3],
     right: [u64; 3],
     separator: &str,
-    text: &mut String,
-) -> Result<(), &'static str> {
+) -> Result<(&'a str, &'a str, usize), &'static str> {
     let left = span(ctx, left[0], left[1], left[2]).ok_or("invalid left thin text span")?;
     let right = span(ctx, right[0], right[1], right[2]).ok_or("invalid right thin text span")?;
     let count = left.len().checked_add(right.len()).and_then(|n| n.checked_add(separator.len()))
         .ok_or("concatenated thin text is too large")?;
+    Ok((left, right, count))
+}
+
+fn copy_parts(text: &mut String, left: &str, separator: &str, right: &str, count: usize) -> Result<(), &'static str> {
     text.clear();
     text.try_reserve_exact(count).map_err(|_| "concatenated thin text allocation failed")?;
     text.push_str(left);
     text.push_str(separator);
     text.push_str(right);
     Ok(())
+}
+
+fn joined_text(ctx: &mut Context, left: [u64; 3], right: [u64; 3], separator: &str) -> Handle {
+    let (left, right, count) = match join_parts(ctx, left, right, separator) {
+        Ok(parts) => parts,
+        Err(reason) => return ctx.fail(reason),
+    };
+    #[cfg(mech_thin_inline_input)]
+    if let Some(start) = ctx.text_cursor
+        && let Some(end) = start.checked_add(count).filter(|&n| n <= super::INLINE_STDIN_BYTES)
+    {
+        // SAFETY: The capture buffer is outside Context and remains live through
+        // publication. Only the unused suffix is written, disjoint from stdin,
+        // every earlier result and the immutable inputs to this operation.
+        let mut dest = unsafe { ctx.input_prefix.cast::<u8>().add(start) };
+        for part in [left, separator, right] {
+            unsafe {
+                core::ptr::copy_nonoverlapping(part.as_ptr(), dest, part.len());
+                dest = dest.add(part.len());
+            }
+        }
+        ctx.text_cursor = Some(end);
+        return ctx.insert(Value::BufferedText { start, end });
+    }
+    let mut text = String::new();
+    if let Err(error) = copy_parts(&mut text, left, separator, right, count) {
+        return ctx.fail(error);
+    }
+    ctx.insert(Value::Text(text))
 }
 
 #[unsafe(no_mangle)]
@@ -283,13 +306,7 @@ extern "C" fn mech_thin_flow_string_concat(
     right_start: u64,
     right_len: u64,
 ) -> Handle {
-    let mut text = String::new();
-    if let Err(error) = concatenate(
-        ctx, [left, left_start, left_len], [right, right_start, right_len], "", &mut text,
-    ) {
-        return ctx.fail(error);
-    }
-    ctx.insert(Value::Text(text))
+    joined_text(ctx, [left, left_start, left_len], [right, right_start, right_len], "")
 }
 
 #[unsafe(no_mangle)]
@@ -306,13 +323,7 @@ extern "C" fn mech_thin_flow_string_concat_separated(
     let Some(Value::LiteralText(separator)) = ctx.get(separator) else {
         return ctx.fail("expected a string literal between text spans");
     };
-    let mut text = String::new();
-    if let Err(error) = concatenate(
-        ctx, [left, left_start, left_len], [right, right_start, right_len], separator, &mut text,
-    ) {
-        return ctx.fail(error);
-    }
-    ctx.insert(Value::Text(text))
+    joined_text(ctx, [left, left_start, left_len], [right, right_start, right_len], separator)
 }
 
 #[unsafe(no_mangle)]
@@ -335,7 +346,8 @@ extern "C" fn mech_thin_flow_string_concat_into(
         return failed(ctx, "thin text buffer aliases its input");
     }
     replace_text(ctx, target, |ctx, text| {
-        concatenate(ctx, [left, left_start, left_len], [right, right_start, right_len], "", text)
+        let (left, right, count) = join_parts(ctx, [left, left_start, left_len], [right, right_start, right_len], "")?;
+        copy_parts(text, left, "", right, count)
     })
 }
 
@@ -613,7 +625,7 @@ unsafe extern "C" fn mech_thin_cache_lines(
 unsafe extern "C" fn mech_thin_cache_stdin_lines(
     ctx: &mut Context, limit: u64, flags: u64, output: *mut u64, input: *mut [u64; 2],
 ) -> u64 {
-    let owner = super::stdin_text(ctx, SPAN_CAPACITY);
+    let owner = super::stdin_text(ctx, 0);
     let Some(text) = ctx.text(owner) else { return u64::MAX };
     // SAFETY: the compiler reserves both the input descriptor and projected fields.
     unsafe {
@@ -3482,7 +3494,7 @@ extern "C" fn mech_thin_flow_index_pair_set_entries(
 
 const DENSE_COORDINATE_SLOTS: u64 = 1 << 63;
 
-fn dense_coordinate_bounds<const WIDTH: usize>(index: &[[u64; WIDTH]]) -> Option<(u64, u64, usize, usize)> {
+fn coordinate_bounds<const WIDTH: usize>(index: &[[u64; WIDTH]]) -> Option<(u64, u64, usize, usize)> {
     let first = index.first()?;
     let last = index.last()?;
     let min_x = first[0];
@@ -3490,7 +3502,7 @@ fn dense_coordinate_bounds<const WIDTH: usize>(index: &[[u64; WIDTH]]) -> Option
     let (min_y, max_y) = coordinate_column_bounds(index, first[1]);
     let columns = usize::try_from(max_y.checked_sub(min_y)?.checked_add(1)?).ok()?;
     let area = rows.checked_mul(columns)?;
-    (area <= index.len().saturating_mul(2)).then_some((min_x, min_y, columns, area))
+    Some((min_x, min_y, columns, area))
 }
 
 fn coordinate_column_bounds<const WIDTH: usize>(index: &[[u64; WIDTH]], first: u64) -> (u64, u64) {
@@ -3502,7 +3514,8 @@ fn coordinate_column_bounds<const WIDTH: usize>(index: &[[u64; WIDTH]], first: u
 fn append_dense_coordinate_slots(words: &mut Vec<u64>, count: usize) {
     let index_end = 1 + count * 4;
     let Some((min_x, min_y, columns, area)) =
-        dense_coordinate_bounds(words[1..index_end].as_chunks::<4>().0)
+        coordinate_bounds(words[1..index_end].as_chunks::<4>().0)
+            .filter(|&(_, _, _, area)| area <= count.saturating_mul(2))
     else { return };
     let Some(extra) = area.checked_add(4) else { return };
     if words.try_reserve(extra).is_err() {
@@ -3601,11 +3614,17 @@ fn store_coordinate_words(entries: &[[u64; 3]], output: &mut Vec<u64>) -> Result
     if entries.windows(2).any(|pair| pair[0][..2] == pair[1][..2]) {
         return Err("duplicate coordinate map key");
     }
-    if let Some((min_x, min_y, columns, area)) = dense_coordinate_bounds(entries) {
+    // Both representations have the same header. A direct lookup is worthwhile
+    // whenever the values and presence bitmap fit in the space of sorted triples.
+    let sparse = entries.as_flattened();
+    let dense = coordinate_bounds(entries).and_then(|(x, y, columns, area)| {
+        let presence = if area == entries.len() { 0 } else { area.div_ceil(u64::BITS as usize) };
+        let payload = area.checked_add(presence)?;
+        (payload <= sparse.len()).then_some((x, y, columns, area, payload))
+    });
+    if let Some((min_x, min_y, columns, area, payload)) = dense {
         let complete = area == entries.len();
-        let presence = if complete { 0 } else { area.div_ceil(u64::BITS as usize) };
-        let size = COORDINATE_WORD_HEADER.checked_add(area)
-            .and_then(|n| n.checked_add(presence)).ok_or("coordinate map is too large")?;
+        let size = COORDINATE_WORD_HEADER.checked_add(payload).ok_or("coordinate map is too large")?;
         output.try_reserve(size).map_err(|_| "coordinate map is too large")?;
         output.extend([area as u64, min_x, min_y, columns as u64, (area / columns) as u64]);
         output.resize(size, 0);
@@ -3618,11 +3637,11 @@ fn store_coordinate_words(entries: &[[u64; 3]], output: &mut Vec<u64>) -> Result
             }
         }
     } else {
-        let size = COORDINATE_WORD_HEADER.checked_add(entries.len() * 3)
+        let size = COORDINATE_WORD_HEADER.checked_add(sparse.len())
             .ok_or("coordinate map is too large")?;
         output.try_reserve(size).map_err(|_| "coordinate map is too large")?;
         output.extend([0; COORDINATE_WORD_HEADER]);
-        output.extend_from_slice(entries.as_flattened());
+        output.extend_from_slice(sparse);
     }
     Ok(())
 }
@@ -5176,6 +5195,8 @@ mod parallel {
             input: None,
             #[cfg(mech_thin_inline_input)]
             input_prefix: &raw mut prefix,
+            #[cfg(mech_thin_inline_input)]
+            text_cursor: None,
             input_ascii: None,
             next_input_line: None,
             inline_text: inline_text.as_mut_ptr(),
