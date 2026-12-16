@@ -26,7 +26,6 @@ fn main() {
         println!("cargo:rustc-cfg=mech_thin_byte_fallback");
     }
     println!("cargo:rustc-check-cfg=cfg(mech_thin_inline_input)");
-    println!("cargo:rustc-check-cfg=cfg(mech_thin_inline_ranked_input)");
     println!("cargo:rustc-check-cfg=cfg(mech_thin_macos_release)");
     println!("cargo:rustc-check-cfg=cfg(mech_thin_prebuilt)");
     println!("cargo:rustc-check-cfg=cfg(mech_thin_jit)");
@@ -36,9 +35,6 @@ fn main() {
         if cfg!(target_arch = "aarch64") {
             if @INLINE_INPUT@ {
                 println!("cargo:rustc-cfg=mech_thin_inline_input");
-            }
-            if @INLINE_RANKED_INPUT@ {
-                println!("cargo:rustc-cfg=mech_thin_inline_ranked_input");
             }
             // Eager binding lets the Apple linker place platform imports
             // in the existing constant segment without lazy pointer stubs.

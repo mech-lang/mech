@@ -1,0 +1,179 @@
+//! Parse present unsigned decimal lines from validated UTF-8.
+use alloc::vec::Vec;
+
+pub(super) fn decimal_word(text: &str) -> Option<u64> {
+    if text.is_empty() {
+        return None;
+    }
+    let digits = if text.len() > 19 {
+        text.trim_start_matches('0').as_bytes()
+    } else {
+        text.as_bytes()
+    };
+    if digits.len() > 20 {
+        return None;
+    }
+    // At most nineteen digits always fit. Only the twentieth needs an
+    // overflow check. Arbitrarily many leading zeroes are still accepted.
+    let (prefix, last) = digits.split_at(digits.len().min(19));
+    let mut value = 0u64;
+    for &byte in prefix {
+        let digit = byte.wrapping_sub(b'0');
+        if digit > 9 {
+            return None;
+        }
+        value = value.wrapping_mul(10).wrapping_add(u64::from(digit));
+    }
+    if let &[byte] = last {
+        let digit = byte.wrapping_sub(b'0');
+        if digit > 9 {
+            return None;
+        }
+        return value.checked_mul(10)?.checked_add(u64::from(digit));
+    }
+    Some(value)
+}
+
+// AArch64 has interleaving loads for two, three and four byte records.
+// Split a block into columns, validate every byte, then widen the values.
+// Stop before a mixed block so the ordinary decoder sees it in full.
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+fn decimal_columns<const STRIDE: usize>(text: &[u8], words: &mut Vec<u64>) -> usize {
+    use core::arch::aarch64::*;
+    if !(2..=4).contains(&STRIDE) {
+        return 0;
+    }
+    let mut used = 0;
+    for block in text.chunks_exact(16 * STRIDE) {
+        // SAFETY: each interleaved load reads exactly the current block.
+        // NEON is enabled at compile time and the byte pointer is aligned.
+        let values = unsafe {
+            let zero = vdupq_n_u8(b'0');
+            let (a, b, c, sep) = match STRIDE {
+                2 => {
+                    let v = vld2q_u8(block.as_ptr());
+                    (zero, zero, v.0, v.1)
+                }
+                3 => {
+                    let v = vld3q_u8(block.as_ptr());
+                    (zero, v.0, v.1, v.2)
+                }
+                _ => {
+                    let v = vld4q_u8(block.as_ptr());
+                    (v.0, v.1, v.2, v.3)
+                }
+            };
+            let a = vsubq_u8(a, zero);
+            let b = vsubq_u8(b, zero);
+            let c = vsubq_u8(c, zero);
+            let digits = vmaxq_u8(vmaxq_u8(a, b), c);
+            let valid = vandq_u8(
+                vcleq_u8(digits, vdupq_n_u8(9)),
+                vceqq_u8(sep, vdupq_n_u8(b'\n')),
+            );
+            if vminvq_u8(valid) == 0 {
+                break;
+            }
+            let pair = vmlaq_u8(c, b, vdupq_n_u8(10));
+            let lo = vmlal_u8(vmovl_u8(vget_low_u8(pair)), vget_low_u8(a), vdup_n_u8(100));
+            let hi = vmlal_high_u8(vmovl_high_u8(pair), a, vdupq_n_u8(100));
+            [lo, hi]
+        };
+        words.reserve(16);
+        let start = words.len();
+        // SAFETY: reserve guarantees sixteen writable elements beyond the
+        // live prefix. Both halves are initialized before extending the length.
+        unsafe {
+            let mut dst = words.as_mut_ptr().add(start);
+            for half in values {
+                for v in [vmovl_u16(vget_low_u16(half)), vmovl_high_u16(half)] {
+                    vst1q_u64(dst, vmovl_u32(vget_low_u32(v)));
+                    vst1q_u64(dst.add(2), vmovl_high_u32(v));
+                    dst = dst.add(4);
+                }
+            }
+            words.set_len(start + 16);
+        }
+        used += 16 * STRIDE;
+    }
+    used
+}
+
+// Consume complete, equal-width decimal records. One to nine digits
+// fit in a u32. Validate every byte, including the separator, before
+// publishing a value. A mismatch leaves that whole line for the normal
+// parser, even if it is longer than the previous line.
+fn decimal_prefix<const STRIDE: usize>(text: &str, words: &mut Vec<u64>) -> usize {
+    debug_assert!((2..=10).contains(&STRIDE));
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    let mut used = decimal_columns::<STRIDE>(text.as_bytes(), words);
+    #[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
+    let mut used = 0;
+    for row in text.as_bytes()[used..].chunks_exact(STRIDE) {
+        let mut value = 0u32;
+        for &byte in &row[..STRIDE - 1] {
+            let digit = byte.wrapping_sub(b'0');
+            if digit > 9 {
+                return used;
+            }
+            value = value * 10 + u32::from(digit);
+        }
+        if row[STRIDE - 1] != b'\n' {
+            break;
+        }
+        words.push(u64::from(value));
+        used += STRIDE;
+    }
+    used
+}
+
+pub(super) fn decimal_words(text: &str) -> Vec<u64> {
+    // An ill-formed decimal contributes an absent element to the conversion.
+    // The typed comprehension only consumes present elements, so walking the
+    // borrowed line view can produce its word vector directly.
+    let mut words = Vec::new();
+    // The first record suggests a stride and an initial reservation.
+    // Every record is checked and the vector grows on demand.
+    let width = text
+        .bytes()
+        .take(21)
+        .position(|b| b == b'\n')
+        .map_or(21, |i| i + 1);
+    let _ = words.try_reserve_exact(text.len().div_ceil(width.max(2)).min(8192));
+    let used = match width {
+        2 => decimal_prefix::<2>(text, &mut words),
+        3 => decimal_prefix::<3>(text, &mut words),
+        4 => decimal_prefix::<4>(text, &mut words),
+        5 => decimal_prefix::<5>(text, &mut words),
+        6 => decimal_prefix::<6>(text, &mut words),
+        7 => decimal_prefix::<7>(text, &mut words),
+        8 => decimal_prefix::<8>(text, &mut words),
+        9 => decimal_prefix::<9>(text, &mut words),
+        10 => decimal_prefix::<10>(text, &mut words),
+        _ => 0,
+    };
+    let text = &text[used..];
+    let mut value = 0u64;
+    let mut start = 0usize;
+    for (i, &byte) in text.as_bytes().iter().enumerate() {
+        let digit = byte.wrapping_sub(b'0');
+        if digit < 10 && i - start < 19 {
+            value = value * 10 + u64::from(digit);
+        } else if byte == b'\n' {
+            if i != start {
+                words.push(value);
+            }
+            value = 0;
+            start = i + 1;
+        } else {
+            // CRLF, long integers (including leading zeroes), overflow and
+            // malformed lines retain the ordinary conversion semantics.
+            words.extend(text[start..].lines().filter_map(decimal_word));
+            return words;
+        }
+    }
+    if start != text.len() {
+        words.push(value);
+    }
+    words
+}

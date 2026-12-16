@@ -9,8 +9,6 @@ mod closed_comprehension;
 mod closed_set_conversion_tests;
 #[cfg(feature = "pure_text")]
 mod collection_reductions;
-#[cfg(all(feature = "pure_text", feature = "native-artifact"))]
-mod grid_reductions;
 #[cfg(feature = "pure_text")]
 mod observed_text;
 mod comprehension;
@@ -578,8 +576,6 @@ pub struct ActivatedPlan {
     pub memory_plan: ProgramMemoryPlan,
     pub slots: Box<[ResolvedSlot]>,
     pub steps: Box<[ActivatedTurnStep]>,
-    #[cfg(all(feature = "pure_text", feature = "native-artifact"))]
-    grid_lengths: BTreeMap<usize, grid_reductions::LengthRoute>,
     external_step_count: usize,
     has_suspending_matches: bool,
     pure_kernel_steps: Option<Box<[ActivatedKernelNode]>>,
@@ -2186,12 +2182,8 @@ pub fn preflight_activation(
     let facts = complete_activation_shape_facts(artifact, facts, &classification, &schedule)?;
     #[cfg(feature = "pure_text")]
     let facts = observed_text::retain(artifact, catalog, &classification, facts);
-    #[cfg(all(feature = "pure_text", feature = "native-artifact"))]
-    let grids = grid_reductions::select(artifact, catalog);
     let layout = build_layout(
         artifact, &facts, &classification, &schedule.positions,
-        #[cfg(all(feature = "pure_text", feature = "native-artifact"))]
-        &grids.length_reads(),
     )?;
     let mut static_selectors = ArtifactStaticSelectorResolver::new(artifact);
     let plan = build_plan(
@@ -2203,8 +2195,6 @@ pub fn preflight_activation(
         facts_fingerprint,
         options,
         &mut static_selectors,
-        #[cfg(all(feature = "pure_text", feature = "native-artifact"))]
-        grids,
     )?;
     Ok(ResidentActivationPreflight {
         plan,
@@ -2763,12 +2753,8 @@ fn activate_internal(
     let facts = complete_activation_shape_facts(artifact, facts, &classification, &schedule)?;
     #[cfg(feature = "pure_text")]
     let facts = observed_text::retain(artifact, catalog, &classification, facts);
-    #[cfg(all(feature = "pure_text", feature = "native-artifact"))]
-    let grids = grid_reductions::select(artifact, catalog);
     let layout = build_layout(
         artifact, &facts, &classification, &schedule.positions,
-        #[cfg(all(feature = "pure_text", feature = "native-artifact"))]
-        &grids.length_reads(),
     )?;
     let mut static_selectors = ArtifactStaticSelectorResolver::new(artifact);
     let plan = build_plan(
@@ -2780,8 +2766,6 @@ fn activate_internal(
         facts_fingerprint,
         options,
         &mut static_selectors,
-        #[cfg(all(feature = "pure_text", feature = "native-artifact"))]
-        grids,
     )?;
     realize_resident_plan(id, artifact, plan, memory_budget)
 }
@@ -12421,8 +12405,6 @@ fn build_layout(
     facts: &ActivationFacts,
     classes: &[NodeClass],
     positions: &BTreeMap<NodeId, u32>,
-    #[cfg(all(feature = "pure_text", feature = "native-artifact"))]
-    grid_reads: &[(CellSlotId, NodeId)],
 ) -> Result<LayoutBuild, ResidentActivationError> {
     let mut last_consumers = BTreeMap::<CellSlotId, NodeId>::new();
     for binding in artifact.bindings() {
@@ -12441,17 +12423,6 @@ fn build_layout(
                 })
                 .or_insert(*node);
         }
-    }
-    #[cfg(all(feature = "pure_text", feature = "native-artifact"))]
-    for &(slot, consumer) in grid_reads {
-        last_consumers
-            .entry(slot)
-            .and_modify(|last| {
-                if positions[last] < positions[&consumer] {
-                    *last = consumer;
-                }
-            })
-            .or_insert(consumer);
     }
     let mut planned = Vec::with_capacity(artifact.constants().len() + artifact.slots().len());
     let mut constant_layouts = Vec::with_capacity(artifact.constants().len());
@@ -13374,8 +13345,6 @@ fn build_plan(
     activation_facts_fingerprint: [u8; 32],
     options: ResidentActivationOptions,
     static_selectors: &mut ArtifactStaticSelectorResolver,
-    #[cfg(all(feature = "pure_text", feature = "native-artifact"))]
-    grids: grid_reductions::GridReductions,
 ) -> Result<ActivatedPlan, ResidentActivationError> {
     let mut reads = Vec::new();
     let mut steps = Vec::new();
@@ -13715,11 +13684,6 @@ fn build_plan(
             #[cfg(feature = "pure_text")]
             let reduction =
                 collection_reductions::select(control, catalog, artifact, &instructions, &steps);
-            #[cfg(all(feature = "pure_text", feature = "native-artifact"))]
-            let reduction = reduction.or_else(|| {
-                grids.collections.get(&node.node).copied()
-                    .map(collection_reductions::SelectedReduction::existing)
-            });
             let ActivatedTurnStep::Comprehension(prepared) = &mut steps[index] else {
                 unreachable!()
             };
@@ -13778,16 +13742,6 @@ fn build_plan(
         };
         matched.arms = arms;
     }
-    #[cfg(all(feature = "pure_text", feature = "native-artifact"))]
-    let grid_lengths = grid_reductions::prepare_lengths(
-        &grids,
-        artifact,
-        &layout,
-        &artifact_to_activated,
-        &mut steps,
-        &mut reads,
-        &mut control_calls,
-    )?;
     let mut pending = activation_steps
         .into_iter()
         .map(|step| (step.artifact_node, step))
@@ -14464,8 +14418,6 @@ fn build_plan(
         memory_plan: layout.memory_plan,
         slots: layout.slots,
         steps: steps.into_boxed_slice(),
-        #[cfg(all(feature = "pure_text", feature = "native-artifact"))]
-        grid_lengths,
         external_step_count,
         has_suspending_matches,
         pure_kernel_steps,

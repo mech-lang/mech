@@ -75,8 +75,6 @@ mod layer_search;
 mod pair_text;
 #[path = "flow_lifetime.rs"]
 mod lifetime;
-#[path = "flow_residue.rs"]
-mod residue;
 #[path = "flow_shapes.rs"]
 mod shapes;
 #[path = "flow_reverse_text.rs"]
@@ -240,7 +238,6 @@ struct Flow<'a, 'm, 'f> {
     buffers: Vec<Option<Value>>,
     result_buffers: Vec<Vec<(usize, Value)>>,
     csr_indexes: Vec<Option<Value>>,
-    csr_coordinates: Vec<Option<csr::CoordinateIndex>>,
     rotating_buffers: Vec<Option<carriers::RotatingBuffer>>,
     carriers: Vec<Option<carriers::Storage>>,
     private_rows: private_rows::Rows,
@@ -248,7 +245,7 @@ struct Flow<'a, 'm, 'f> {
     pair_map_reads: maps::PairMapReads,
     pair_indices: pair_index::Indices,
     prebuilt_indexes: Vec<bool>,
-    packed_indexes: Vec<Option<pair_index::PackedIndex>>,
+    packed_indexes: Vec<bool>,
     frontier_expansions: Vec<Option<pair_index::Expansion>>,
     layer_searches: Vec<Option<layer_search::Search>>,
     canonical_set_builders: Vec<Option<library::CanonicalSetBuilder>>,
@@ -297,7 +294,6 @@ struct Flow<'a, 'm, 'f> {
     completed: Block,
     integrity_error: Block,
     scratch: Value,
-    period_scratch: Option<StackSlot>,
 }
 
 fn short_text_literal_is_immediate(plan: &Plan, id: Id, roles: &[Read]) -> bool {
@@ -448,7 +444,7 @@ pub(super) fn emit(
     let prebuilt_indexes = pair_index::prebuilt_indexes(facts, &pair_indices, &pair_text);
     let packed_indexes = pair_index::packed_indexes(
         facts, &pair_indices, &prebuilt_indexes, &frontier_expansions,
-        &pair_count_filters, &layer_searches,
+        &pair_count_filters,
     );
     let mut graphs = csr::graphs(facts);
     let degrees = csr::degree_projections(facts, &graphs);
@@ -474,7 +470,6 @@ pub(super) fn emit(
         buffers: vec![None; plan.values().len()],
         result_buffers: vec![Vec::new(); plan.values().len()],
         csr_indexes: vec![None; plan.values().len()],
-        csr_coordinates: vec![None; plan.values().len()],
         rotating_buffers: vec![None; plan.values().len()],
         carriers: vec![None; plan.iterations().len()],
         private_rows,
@@ -530,7 +525,6 @@ pub(super) fn emit(
         completed,
         integrity_error,
         scratch,
-        period_scratch: None,
         facts,
     };
     let mut word_fields = word_fields::Projections::reserve(&mut flow, max_stack_bytes);
@@ -585,8 +579,7 @@ pub(super) fn emit(
     }
     flow.row_banks = row_banks::Banks::reserve(&mut flow, &suffixes, max_stack_bytes, result);
     csr::parse_private_graphs(flow.facts, &mut graphs, &degrees, &csr_searches, &flow.pair_text);
-    let whole_graph_input = graphs.iter().flatten().any(|graph| graph.reads_text())
-        || flow.packed_indexes.contains(&Some(pair_index::PackedIndex::CheckRectangle));
+    let whole_graph_input = graphs.iter().flatten().any(|graph| graph.reads_text());
     let activation = plan.activation_boundary().unwrap_or(plan.entry());
     if !whole_graph_input {
         flow.cached_stdin_lines = flow.word_views.initial_stdin_lines(flow.facts, activation, input);
@@ -600,15 +593,6 @@ pub(super) fn emit(
     } else {
         None
     };
-    let residue_queries = residue::queries(flow.facts, max_stack_bytes);
-    let joined_rows = residue::paired_text_periods(flow.facts, &residue_queries).map(|(lines, join)| {
-        let cursor = flow.body.b.declare_var(types::I64);
-        let length = flow.body.b.declare_var(types::I64);
-        let zero = flow.iconst(0);
-        flow.body.b.def_var(cursor, zero);
-        flow.body.b.def_var(length, zero);
-        (lines, join, residue::JoinedPrefix { cursor, length })
-    });
     flow.body
         .b
         .ins()
@@ -633,12 +617,6 @@ pub(super) fn emit(
             && tail.finish() as usize == site
         {
             flow.finish_reverse_append(iteration, tail)?;
-        }
-        if let Some(query) = &residue_queries[site] {
-            let prefix = joined_rows
-                .filter(|&(lines, join, _)| site == lines || site == join)
-                .map(|(_, _, prefix)| prefix);
-            flow.residue_query(query, prefix)?;
         }
         if site as u32 == activation {
             let text = if let Some(output) = flow.cached_stdin_lines {
@@ -2359,11 +2337,9 @@ impl Flow<'_, '_, '_> {
                         let flags = separators | (u64::from(include_targets) << 16)
                             | (u64::from(skip_invalid) * pair_text::SKIP_INVALID_PAIRS);
                         if let Some((index, ordered)) = self.prebuilt_index(output) {
-                            let layout = self.packed_indexes[output.get() as usize];
-                            let check_rectangle = layout == Some(pair_index::PackedIndex::CheckRectangle);
-                            let delimiters = self.iconst(flags | (u64::from(ordered) << 17)
-                                | (u64::from(check_rectangle) << 18));
-                            let parse = if layout.is_some() {
+                            let packed = self.packed_indexes[output.get() as usize];
+                            let delimiters = self.iconst(flags | (u64::from(ordered) << 17));
+                            let parse = if packed {
                                 "mech_thin_flow_parse_packed_pairs"
                             } else {
                                 "mech_thin_flow_parse_indexed_pairs"

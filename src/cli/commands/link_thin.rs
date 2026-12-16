@@ -24,13 +24,6 @@ fn library(program: &ThinProgramObject, inline: bool) -> &'static [u8] {
     if program.output_lines > sources::INLINE_LINES {
         return host!("many");
     }
-    if program.inline_ranked_input {
-        return if direct {
-            host!("line_ranked")
-        } else {
-            host!("ranked")
-        };
-    }
     if inline {
         return if direct {
             host!("line_small")
@@ -58,13 +51,14 @@ pub(super) fn link(
     project: &Path,
     object: &ThinProgramObject,
     inline_input: bool,
-    export: impl FnOnce() -> MResult<()>,
+    export: impl FnOnce(&[u8]) -> MResult<()>,
 ) -> MResult<PathBuf> {
     // Staging files stay outside the optional retained Cargo project.
     let dir = project
         .parent()
         .ok_or_else(|| native_error("missing staging directory"))?;
-    fs::write(dir.join("host.o"), library(object, inline_input))?;
+    let host = library(object, inline_input);
+    fs::write(dir.join("host.o"), host)?;
     // Matched by templates/thin_layout.rs.in. Pass the exact inferred counts,
     // including the bound on short text buffers, independently of the ABI.
     let layout = [
@@ -102,7 +96,7 @@ pub(super) fn link(
     // Do the optional export while the linker runs. Always reap it, even
     // when validation rejects the lockfile. Neither output is published
     // until both operations have succeeded.
-    let exported = export();
+    let exported = export(host);
     let result = child.wait_with_output();
     exported?;
     let result = result?;

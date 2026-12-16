@@ -1651,7 +1651,7 @@ first := positions[1]
 }
 
 #[test]
-fn resident_rotated_grid_publishes_only_the_scalar_length() {
+fn resident_rotated_grid_uses_budgeted_comprehensions() {
     use mech_core::{ReactiveInstanceId, ResidentValueRef, ValueData};
     use mech_engine::resident::{
         ActivatedTurnStep, ActivationFacts, CapturedSignalInput, ResidentExecutionLimits,
@@ -1666,6 +1666,10 @@ fn resident_rotated_grid_publishes_only_the_scalar_length() {
     let catalog = mech_stdlib::source_catalog();
     let limits = ResidentExecutionLimits {
         output_elements: 4_150,
+        work: ResidentWorkLimits {
+            compute: 512_000_000,
+            comparison: 8_000_000,
+        },
         ..ResidentExecutionLimits::DEFAULT
     };
     let has_packed_length = |steps: &[ActivatedTurnStep]| {
@@ -1680,10 +1684,9 @@ fn resident_rotated_grid_publishes_only_the_scalar_length() {
             ReactiveInstanceId::new(0x47524944, 1),
             &artifact, &catalog, &ActivationFacts::default(),
         )).unwrap();
-        assert!(has_packed_length(&instance.plan.steps));
-        let dense = format!("{}\n", "x".repeat(67)).repeat(70);
-        let dense_count = (1..67).map(|span| span * (70 - span) * (67 - span)).sum::<u64>();
-        let tall = "xxx\n".repeat(4107);
+        assert!(!has_packed_length(&instance.plan.steps));
+        let dense = format!("{}\n", "x".repeat(7)).repeat(10);
+        let dense_count = (1..7).map(|span| span * (10 - span) * (7 - span)).sum::<u64>();
         for (input, expected) in [
             ("", 0),
             ("xx\r\nxx", 1),
@@ -1691,7 +1694,6 @@ fn resident_rotated_grid_publishes_only_the_scalar_length() {
             (dense.as_str(), dense_count),
             ("éx\nx🧑‍🚀x\n.x", 1),
             ("xx\nx\nx", 0),
-            (tall.as_str(), 16422),
             (dense.as_str(), dense_count),
         ] {
             let payload = [input.to_owned()];
@@ -1704,12 +1706,34 @@ fn resident_rotated_grid_publishes_only_the_scalar_length() {
                 ValueData::U64(actual) if *actual == expected), "{input:?}");
         }
 
+        // Materializing either dense input exceeds the explicit output
+        // allowance. A scalar result cannot bypass intermediate work limits.
+        for input in [format!("{}\n", "x".repeat(67)).repeat(70), "xxx\n".repeat(4107)] {
+            let slot = instance.plan.inputs[0].slot;
+            let result = limits.with(|| instance.turn(&[CapturedSignalInput {
+                slot,
+                value: ResidentValueRef::String(&[input]),
+            }]));
+            let error = result.unwrap_err();
+            assert!(
+                matches!(
+                    error,
+                    mech_engine::resident::ResidentExecutionError::Kernel {
+                        error: mech_core::ResidentKernelError::ResourceLimit {
+                            dimension: mech_core::MemoryBudgetDimension::OutputElements,
+                            required: 4_151,
+                            limit: 4_150,
+                            ..
+                        },
+                        ..
+                    }
+                ),
+                "{error:?}"
+            );
+        }
+
         let sparse_limits = ResidentExecutionLimits {
             temporary_bytes: 450_000,
-            work: ResidentWorkLimits {
-                compute: 3_000_000,
-                ..limits.work
-            },
             ..limits
         };
         let mut sparse_instance = sparse_limits

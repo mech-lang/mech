@@ -1038,6 +1038,29 @@ impl Flow<'_, '_, '_> {
                 self.write(output, &[target])
             }
             (P::MatrixToSetConversion, [source], body)
+                if pair_set(body)
+                    && aggregate_buffer(self.schema(*source).body())
+                    && matches!(self.schema(*source).body(), S::Matrix { element, .. }
+                        if super::maps::pair_key(element)) =>
+            {
+                // A pair occupies two consecutive words. Sort whole records in
+                // the destination so the input retains its order and duplicates.
+                let expected = super::word_set_cardinality(template.output())?;
+                let source = self.word(*source)?;
+                let target = self.buffer(output)?;
+                let status = self.call("mech_thin_flow_copy_words", &[target, source])?;
+                self.check_status(status);
+                self.deduplicate_set(output, target)?;
+                if let Some(count) = expected {
+                    let words = count.checked_mul(2)
+                        .ok_or_else(|| backend("thin pair set extent overflows"))?;
+                    let length = self.body.raw(Helper::Length, &[target])?;
+                    let wrong = self.body.b.ins().icmp_imm(IntCC::NotEqual, length, words as i64);
+                    self.body.reject(wrong, self.body.failure);
+                }
+                self.write(output, &[target])
+            }
+            (P::MatrixToSetConversion, [source], body)
                 if word_set(body) && wide::is_flat_word_matrix(self.schema(*source).body(), &U64) =>
             {
                 let count = super::word_set_cardinality(template.output())?;

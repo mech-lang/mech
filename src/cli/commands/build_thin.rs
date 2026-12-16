@@ -145,16 +145,15 @@ pub(super) fn generate(
             .map_err(native_error)?;
     // A small one-shot context can lend its validated stdin buffer
     // directly to a native entry. Larger streams continue into owned storage.
-    let inline_input = object.inline_ranked_input
-        || (object.byte_entry.is_none()
+    let inline_input = object.byte_entry.is_none()
             && object.value_slots <= sources::SMALL_SLOTS
-            && bindings.iter().any(|binding| binding["target"] == "cli/stdin"));
+            && bindings.iter().any(|binding| binding["target"] == "cli/stdin");
     fs::create_dir(directory)?;
     fs::write(directory.join("program.o"), &object.object)?;
 
     // The program object is immutable from here on. A retained project
     // needs the same object and grants, but the linker needs no Rust files.
-    let export = || -> MResult<()> {
+    let export = |host: Option<&[u8]>| -> MResult<()> {
         let provenance = provenance(artifact, sources)?;
         let manifest = sources::manifest(name);
         let main = format!(
@@ -177,6 +176,7 @@ pub(super) fn generate(
                 "backend": "cranelift",
                 "profile": if cfg!(feature = "thin-general") { "thin-general-indexed-v2" } else { "standard" },
                 "object_sha256": format!("{:x}", Sha256::digest(&object.object)),
+                "prebuilt_host_sha256": host.map(|bytes| format!("{:x}", Sha256::digest(bytes))),
             },
             "memory_layout":{"value_slots":object.value_slots, "output_lines":object.output_lines},
         })).map_err(native_error)?;
@@ -208,21 +208,20 @@ pub(super) fn generate(
                 .replace("@DIRECT_LINE@", if object.direct_line { "true" } else { "false" })
                 .replace("@BYTE_FALLBACK@", if object.byte_entry == Some(ThinByteEntry::CanMiss) { "true" } else { "false" })
                 .replace("@INLINE_INPUT@", if inline_input { "true" } else { "false" })
-                .replace("@INLINE_RANKED_INPUT@", if object.inline_ranked_input { "true" } else { "false" }),
         )?;
         Ok(())
     };
     #[cfg(mech_prebuilt_thin)]
     if target.prebuilt {
-        return prebuilt::link(directory, &object, inline_input, || {
+        return prebuilt::link(directory, &object, inline_input, |host| {
             if target.keep {
-                export()?;
+                export(Some(host))?;
                 prebuilt::retain_lock(&CargoProjectPaths::new(directory), target.workspace, name)?;
             }
             Ok(())
         }).map(Some);
     }
-    export()?;
+    export(None)?;
     Ok(None)
 }
 

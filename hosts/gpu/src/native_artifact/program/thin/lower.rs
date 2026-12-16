@@ -16,7 +16,7 @@ use mech_engine::native_artifact::{
     NativeCollectionPrimitive as P, NativeCollectionSource, NativeControlLoop,
     NativeIterationAction as A, NativeIterationTerminator as T, NativeMatchAction as Scalar,
     NativeMatchTerminator as End, NativeMatchValue as V, NativeProgramArtifactPlan as Plan,
-    NativeRotatedSquareCount, NativeScalarOp as Op, NativeSquareCount,
+    NativeScalarOp as Op,
 };
 use mech_engine::resident::collection_reductions::{CountKeyKind, unrestricted_row};
 
@@ -44,7 +44,6 @@ enum Value {
     Set(Arg),
     Vector(Arg, Element, Option<u64>),
     LengthOnly(Arg),
-    PackedTreeGrid(Arg),
     FirstOnly(Arg),
     Table(Arg, Vec<u64>),
     Key(u64, bool),
@@ -97,16 +96,6 @@ pub(super) fn only_length_is_used(plan: &Plan, output: V) -> bool {
 }
 
 impl Lower<'_> {
-    pub(super) fn square_count(&mut self, proof: &NativeSquareCount) -> Option<Value> {
-        let Value::Lines(text) = self.get(proof.rows()).ok()? else {
-            return None;
-        };
-        Some(Value::LengthOnly(self.step(Step::SquareCount {
-            text,
-            needle: proof.needle(),
-        })))
-    }
-
     fn get(&self, slot: V) -> Result<Value> {
         self.values
             .get(slot.get() as usize)
@@ -509,7 +498,7 @@ impl Lower<'_> {
                     })
                     .collect::<Result<Vec<_>>>()?;
                 Value::Vector(
-                    self.step(Step::Sort(*table, criteria, None)),
+                    self.step(Step::Sort(*table, criteria)),
                     Element::Index,
                     None,
                 )
@@ -638,26 +627,10 @@ pub(super) fn derive(plan: &Plan) -> Result<Vec<Step>> {
     let regions = collection_reductions::derive(plan);
     let facts = plan.facts();
     let mut joined_projections = BTreeMap::new();
-    let mut square_counts = BTreeMap::new();
-    let mut tree_grids = BTreeMap::new();
-    let mut rotated_counts = BTreeMap::new();
     let mut elided_steps = vec![false; plan.blocks().len()];
     for id in 0..plan.collections().len() as u32 {
         if cfg!(feature = "thin-general") {
             continue;
-        }
-        if let Some(count) = NativeSquareCount::prove(plan, &facts, id) {
-            if let Some(site) = count.elided_height() {
-                elided_steps[site as usize] = true;
-            }
-            square_counts.insert(id, count);
-        }
-        if let Some(count) = NativeRotatedSquareCount::prove(plan, &facts, id) {
-            if let Some(site) = count.elided_height() {
-                elided_steps[site as usize] = true;
-            }
-            tree_grids.insert(count.coordinates(), (count.rows(), count.needle()));
-            rotated_counts.insert(id, count.keys());
         }
         if let Some(projection) = collection::joined_ascii_projection(plan, &facts, id) {
             for step in projection.steps.into_iter().flatten() {
@@ -720,17 +693,7 @@ pub(super) fn derive(plan: &Plan) -> Result<Vec<Step>> {
                     return Err(backend("unsupported thin collection shape"));
                 }
                 let words = |handle| Value::Vector(handle, Element::U64, None);
-                let value = if let Some(&(rows, needle)) = tree_grids.get(collection) {
-                    let Value::Lines(text) = lower.get(rows)? else {
-                        return Err(backend("rotated square coordinates need text lines"));
-                    };
-                    Value::PackedTreeGrid(lower.step(Step::PackShiftedRows { text, needle }))
-                } else if let Some(&keys) = rotated_counts.get(collection) {
-                    let Value::PackedTreeGrid(grid) = lower.get(keys)? else {
-                        return Err(backend("rotated square count needs packed rows"));
-                    };
-                    Value::LengthOnly(lower.step(Step::RotatedSquareCount(grid)))
-                } else if graphemes {
+                let value = if graphemes {
                     let source = collection_reductions::identity_source(plan, *collection)
                         .ok_or_else(|| backend("unsupported thin grapheme collection"))?;
                     let input = lower.get(source)?;
@@ -741,11 +704,6 @@ pub(super) fn derive(plan: &Plan) -> Result<Vec<Step>> {
                         })?),
                     };
                     Value::Graphemes(text)
-                } else if let Some(value) = square_counts
-                    .get(collection)
-                    .and_then(|proof| lower.square_count(proof))
-                {
-                    value
                 } else if let Some(value) = regions.iter().find_map(|r| {
                     (r.collection == *collection)
                         .then(|| lower.adjacent_count(r))

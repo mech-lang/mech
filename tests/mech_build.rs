@@ -482,7 +482,7 @@ fn host_free_build_preserves_configured_runtime_settings() {
 ))]
 #[test]
 #[ignore = "explicit public CLI thin build and standalone execution"]
-fn public_thin_host_fuses_decimal_histogram_and_private_rank_ends() {
+fn public_thin_host_composes_indexed_counts_with_general_table_sort() {
     use std::collections::BTreeMap;
     use std::fs;
 
@@ -636,30 +636,14 @@ third := head[3]
         );
         let object = fs::read(executable.with_extension("project").join("program.o")).unwrap();
         let imports = |symbol: &[u8]| object.windows(symbol.len()).any(|bytes| bytes == symbol);
-        let specialized = matches!(name, "private" | "shared-head" | "selected-index")
-            || max_stack_bytes.is_some();
-        if specialized || name == "shared-counts" {
-            assert_eq!(imports(b"calloc"), max_stack_bytes.is_some());
-            assert_eq!(
-                imports(b"memset"),
-                max_stack_bytes.is_none() && !cfg!(target_arch = "aarch64")
-            );
-        }
-        assert_eq!(imports(b"mech_thin_ranked_histogram"), specialized);
-        assert_eq!(imports(b"mech_thin_word_slice"), specialized);
-        assert_eq!(
-            imports(b"mech_thin_gather"),
-            !matches!(name, "private" | "selected-index") && max_stack_bytes.is_none()
-        );
-        assert_eq!(
-            imports(b"mech_thin_decimal_histogram"),
-            name == "shared-counts"
-        );
-        assert_eq!(imports(b"mech_thin_sort_ends"), name == "shared-counts");
-        assert_eq!(imports(b"mech_thin_stdin_bytes"), name != "observed");
+        // Observing more of the result must not select a different algorithm.
+        assert!(imports(b"mech_thin_sort_indices"));
+        assert!(imports(b"mech_thin_gather"));
+        assert!(!imports(b"mech_thin_ranked_histogram"));
+        assert!(!imports(b"mech_thin_decimal_histogram"));
+        assert!(!imports(b"mech_thin_sort_ends"));
 
-        // On the fused path even a failed packed scan still reports invalid
-        // UTF-8 from stdin before publishing any results.
+        // Malformed UTF-8 must fail before publishing any results.
         let mut invalid = batch.as_bytes().to_vec();
         invalid[5] = 0xff;
         let bad_input = root.join("invalid-stdin");

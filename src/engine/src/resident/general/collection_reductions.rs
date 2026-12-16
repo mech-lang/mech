@@ -19,23 +19,6 @@ use packed_word_pairs::PackedWordPairs;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Reduction {
-    #[cfg(feature = "native-artifact")]
-    AlignedGrid {
-        rows: u16,
-        needle: u8,
-        by_top_edge: bool,
-    },
-    #[cfg(feature = "native-artifact")]
-    GridCoordinates {
-        rows: u16,
-        needle: u8,
-    },
-    #[cfg(feature = "native-artifact")]
-    RotatedGrid {
-        rows: u16,
-        keys: u16,
-        needle: u8,
-    },
     Count {
         keys: u16,
         probes: u16,

@@ -5939,10 +5939,6 @@ impl ReactiveInstance {
             | Reduction::WordPairs { keys }
             | Reduction::AsciiMembership { keys, .. } => keys,
             Reduction::AsciiWordMap { map } => map,
-            #[cfg(feature = "native-artifact")]
-            Reduction::AlignedGrid { rows, .. }
-            | Reduction::GridCoordinates { rows, .. }
-            | Reduction::RotatedGrid { rows, .. } => rows,
         };
         let Some(key_matrix) = snapshot(keys) else {
             return Ok(None);
@@ -5966,14 +5962,6 @@ impl ReactiveInstance {
                 | Reduction::WordPairs { .. }
                 | Reduction::AsciiMembership { .. }
         );
-        #[cfg(feature = "native-artifact")]
-        let numeric = numeric
-            || matches!(
-                reduction,
-                Reduction::AlignedGrid { .. }
-                    | Reduction::GridCoordinates { .. }
-                    | Reduction::RotatedGrid { .. }
-            );
         let element_type = if numeric {
             SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64)
         } else {
@@ -6072,126 +6060,6 @@ impl ReactiveInstance {
             },
         };
         let (shape, result) = match reduction {
-            #[cfg(feature = "native-artifact")]
-            Reduction::AlignedGrid { needle, .. }
-            | Reduction::GridCoordinates { needle, .. }
-            | Reduction::RotatedGrid { needle, .. } => {
-                use crate::resident::general::grid_reductions::AsciiGrid;
-                use mech_core::snapshot::SequenceView;
-                if !counts::unrestricted_row(schema, counts::CountKeyKind::U64) {
-                    return Ok(None);
-                }
-                let Some(rows) = counts::strings(key_matrix) else {
-                    return Ok(None);
-                };
-                let bytes = rows
-                    .iter()
-                    .try_fold(0_u64, |total, row| total.checked_add(row.len() as u64 + 1))
-                    .ok_or_else(overflow)?;
-                meter.charge_compute_work(bytes)?;
-                let Some(grid) = AsciiGrid::new(rows, needle) else {
-                    return Ok(None);
-                };
-                if let Reduction::AlignedGrid { by_top_edge, .. } = reduction {
-                    // Both visits share the bound. Count before reserving the
-                    // packed result, then publish columns in generator order.
-                    let candidates = grid.aligned_candidates(by_top_edge).ok_or_else(overflow)?;
-                    let scan = candidates
-                        .checked_mul(12)
-                        .and_then(|cost| bytes.checked_mul(4)?.checked_add(cost))
-                        .ok_or_else(overflow)?;
-                    meter.charge_compute_work(scan)?;
-                    meter.charge_comparison_work(candidates.checked_mul(8).ok_or_else(overflow)?)?;
-                    let mut len = Some(0_usize);
-                    grid.aligned_columns(by_top_edge, |_| {
-                        len = len.and_then(|value| value.checked_add(1));
-                    });
-                    let (shape, mut result) = packed_output(len.ok_or_else(overflow)?, meter)?;
-                    grid.aligned_columns(by_top_edge, |column| result.push(column));
-                    (shape, result)
-                } else if let Reduction::RotatedGrid { keys, .. } = reduction {
-                    let Some(ValueData::Matrix(coordinates)) = snapshot(keys).map(Value::data) else {
-                        return Ok(None);
-                    };
-                    let SequenceView::U64(coordinates) = coordinates.elements() else {
-                        return Ok(None);
-                    };
-                    let n = budget::checked_u64(coordinates.len())?;
-                    let pairs = n.checked_mul(n).ok_or_else(overflow)?;
-                    let count_rotations = || grid.rotated_counts(coordinates);
-                    let expand = |a, count| std::iter::repeat_n(a, count);
-                    let memory = self.memory_budget();
-                    if crate::resident::budget::ResidentExecutionLimits::current().temporary_bytes
-                        == u64::MAX
-                        && memory
-                            .as_ref()
-                            .is_none_or(|budget| budget.limit_bytes() == u64::MAX)
-                    {
-                        // The two coordinates loops only compare later keys
-                        // against the origin. Count each bounded window once
-                        // and keep just the repeat counts until publication.
-                        let workspace = n
-                            .checked_mul(size_of::<usize>() as u64)
-                            .ok_or_else(overflow)?;
-                        meter.charge_temporary_bytes(workspace)?;
-                        let work = pairs
-                            .checked_mul(8)
-                            .and_then(|work| work.checked_add(workspace))
-                            .ok_or_else(overflow)?;
-                        meter.charge_compute_work(work)?;
-                        meter.charge_comparison_work(pairs)?;
-                        let _reservation = memory
-                            .as_ref()
-                            .map(|budget| budget.reserve_capacity(workspace))
-                            .transpose()
-                            .map_err(|_| overflow())?;
-                        let mut repeats = Vec::new();
-                        repeats
-                            .try_reserve_exact(coordinates.len())
-                            .map_err(|_| overflow())?;
-                        if repeats.capacity() != coordinates.len() {
-                            return Err(overflow());
-                        }
-                        repeats.extend(count_rotations());
-                        let len = repeats
-                            .iter()
-                            .copied()
-                            .try_fold(0_usize, usize::checked_add)
-                            .ok_or_else(overflow)?;
-                        let (shape, mut result) = packed_output(len, meter)?;
-                        result.extend(
-                            coordinates
-                                .iter()
-                                .copied()
-                                .zip(repeats)
-                                .flat_map(|(a, n)| expand(a, n)),
-                        );
-                        (shape, result)
-                    } else {
-                        // Respect tighter workspace without the auxiliary buffer.
-                        meter.charge_compute_work(pairs.checked_mul(16).ok_or_else(overflow)?)?;
-                        meter.charge_comparison_work(pairs.checked_mul(2).ok_or_else(overflow)?)?;
-                        let len = count_rotations()
-                            .try_fold(0_usize, usize::checked_add)
-                            .ok_or_else(overflow)?;
-                        let (shape, mut result) = packed_output(len, meter)?;
-                        result.extend(
-                            coordinates
-                                .iter()
-                                .copied()
-                                .zip(count_rotations())
-                                .flat_map(|(a, n)| expand(a, n)),
-                        );
-                        (shape, result)
-                    }
-                } else {
-                    meter.charge_compute_work(bytes.checked_mul(4).ok_or_else(overflow)?)?;
-                    let len = grid.coordinates().count();
-                    let (shape, mut result) = packed_output(len, meter)?;
-                    result.extend(grid.coordinates());
-                    (shape, result)
-                }
-            }
             Reduction::Count { probes, kind, .. } => {
                 let Some(inputs) = snapshot(probes)
                     .and_then(|probes| counts::CountInputs::new(kind, key_matrix, probes))

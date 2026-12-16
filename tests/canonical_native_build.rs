@@ -782,6 +782,42 @@ correct! := a ∧ b ∧ ¬c ∧ d ∧ x == y ∧ z == 0 ∧ w == 0
 }
 
 #[test]
+#[ignore = "explicit public CLI build and pair set conversion"]
+fn public_thin_host_converts_pair_rows_without_reordering_the_source() {
+    let directory = case_directory("thin-pair-conversion-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let source = root.join("pairs.mec");
+    fs::write(&source, r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+pairs := [(a,b) | row <- lines(@input/text), w := row_split, a<u64> <- [w[1]], b<u64> <- [w[2]]]
+unique<{(u64,u64)}> := pairs
+count := unique_size
+@output/line <- count<string>
+reverse := [a | (a,b) <- pairs, (b,a) ∈ unique]
+hits := reverse_length
+first := (hits > 0)? | true => reverse[1] | * => 0u64.
+@output/line <- hits<string>
+@output/line <- first<string>
+"#).unwrap();
+    let program = root.join("pairs");
+    success(
+        &bounded(&mut thin_text_build(root, &config, &source, &program), root, "build", 300),
+        "build pair conversion",
+    );
+    for (name, input, answer) in [
+        ("empty", "", "0\n0\n0\n"),
+        ("repeated", "2 1\n1 2\n4 1\n1 2\n", "3\n3\n2\n"),
+        ("wide", "18446744073709551615 0\n0 0\n", "2\n1\n0\n"),
+    ] {
+        fs::write(root.join("stdin"), input).unwrap();
+        check_search_backends(root, &source, &config, &program, name, Some(answer), "");
+    }
+    complete(root);
+}
+
+#[test]
 #[ignore = "public CLI comparison of resident and thin runtime-width row keys"]
 fn public_thin_host_owns_runtime_sized_row_set_keys() {
     let directory = case_directory("thin-row-keys-");
@@ -3683,8 +3719,8 @@ edges := [
 }
 
 #[test]
-#[ignore = "explicit public CLI build and managed packed grid qualification; no timings"]
-fn public_managed_host_packs_axis_aligned_grids_with_unlimited_work() {
+#[ignore = "explicit public CLI build and managed grid qualification; no timings"]
+fn public_managed_host_evaluates_axis_aligned_grids_with_unlimited_work() {
     let directory = case_directory("managed-aligned-grid-");
     let root = directory.path();
     let source = root.join("aligned.mec");
@@ -3728,11 +3764,11 @@ squares := [
     let input = root.join("input");
     let wide = ".".repeat(63) + "xx";
     let wide = format!("{wide}\r\n{wide}");
-    for (label, grid, answer, word_tests) in [
-        ("square", "xx\nxx", "1\n", 1),
-        ("rotated-only", ".x\nx.x\n.x", "0\n", 3),
-        ("unicode", "éxx\r\n👩‍🚀xx", "1\n", 1),
-        ("carry", wide.as_str(), "1\n", 1),
+    for (label, grid, answer) in [
+        ("square", "xx\nxx", "1\n"),
+        ("rotated-only", ".x\nx.x\n.x", "0\n"),
+        ("unicode", "éxx\r\n👩‍🚀xx", "1\n"),
+        ("carry", wide.as_str(), "1\n"),
     ] {
         fs::write(&input, grid).unwrap();
         let report = root.join(format!("packed-{label}.json"));
@@ -3742,11 +3778,10 @@ squares := [
             label,
             30,
         );
-        success(&run, "run managed packed grid");
+        success(&run, "run managed grid");
         assert_eq!(run.stdout, answer.as_bytes());
         assert!(run.stderr.is_empty());
         let receipt: Value = serde_json::from_slice(&fs::read(report).unwrap()).unwrap();
-        assert_eq!(receipt["native_packed_grid_word_tests"], word_tests);
         assert_eq!(receipt["native_aot"], true);
         assert_eq!(receipt["resident_body_evaluation"], false);
     }
@@ -3759,7 +3794,9 @@ squares := [
     success(&run, "run the finite managed program");
     assert_eq!(run.stdout, b"1\n");
     let receipt: Value = serde_json::from_slice(&fs::read(report).unwrap()).unwrap();
-    assert!(receipt["native_packed_grid_word_tests"].is_null());
+
+    assert_eq!(receipt["native_aot"], true);
+    assert_eq!(receipt["resident_body_evaluation"], false);
 
     unlimited["grants"].as_array_mut().unwrap().pop().unwrap();
     let denied_path = root.join("denied.json");

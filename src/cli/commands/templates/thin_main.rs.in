@@ -13,12 +13,13 @@ mod dense_solve;
 mod string_map;
 mod small_table;
 mod line_prefix;
-mod packed_text_rows;
 #[cfg(all(mech_thin_byte_entry, target_arch = "aarch64", target_feature = "neon"))]
 mod joined_ascii_neon;
 mod process;
 mod text;
 mod text_number;
+mod decimal_lines;
+use decimal_lines::{decimal_word, decimal_words};
 mod text_row;
 mod text_radix;
 
@@ -75,8 +76,6 @@ enum Value {
     StringMap(Option<alloc::boxed::Box<[string_map::Map; 1]>>),
     LinePrefixIndex(Vec<line_prefix::Index>),
     ByteWords { _storage: Vec<u8> },
-    #[cfg(mech_thin_inline_ranked_input)]
-    Ranked(usize),
     Table { columns: Vec<Handle>, rows: usize },
 }
 
@@ -102,11 +101,7 @@ mod layout {
     }
 }
 
-const INLINE_VALUE_LIMIT: usize = if cfg!(mech_thin_inline_ranked_input) {
-    16
-} else {
-    2048 / core::mem::size_of::<Option<Value>>()
-};
+const INLINE_VALUE_LIMIT: usize = 2048 / core::mem::size_of::<Option<Value>>();
 const INLINE_VALUES: usize = if VALUE_SLOTS <= INLINE_VALUE_LIMIT { VALUE_SLOTS } else { 0 };
 const INLINE_LINES: usize = if OUTPUT_LINES <= 4 { OUTPUT_LINES } else { 0 };
 
@@ -200,8 +195,6 @@ struct Context {
     input: Option<Handle>,
     #[cfg(mech_thin_inline_input)]
     input_prefix: *mut [MaybeUninit<u8>; INLINE_STDIN_BYTES],
-    #[cfg(mech_thin_inline_ranked_input)]
-    ranks: *mut MaybeUninit<RankedWords>,
     input_ascii: Option<bool>,
     // One-based ordinal and byte offset after a newline in immutable stdin.
     next_input_line: Option<(i64, usize)>,
@@ -302,25 +295,8 @@ impl Context {
     fn words(&self, handle: Handle) -> Option<&[u64]> {
         match self.get(handle)? {
             Value::Words(words) | Value::Matrix { words, .. } => Some(words),
-            #[cfg(mech_thin_inline_ranked_input)]
-            Value::Ranked(index) => {
-                // This arm can refer only to a fully initialized slot in the
-                // caller's rank storage. Later calls can fill a different slot.
-                let words = unsafe { (&*self.ranks.add(*index)).assume_init_ref() };
-                Some(words.as_slice())
-            }
             _ => None,
         }
-    }
-
-    #[cfg(mech_thin_inline_ranked_input)]
-    fn insert_ranked(&mut self, words: RankedWords) -> Handle {
-        let index = self.values.len;
-        assert!(index < INLINE_VALUES);
-        // Each compiler-counted value slot has a distinct rank slot. Keeping
-        // this outside Context preserves native slices across helper calls.
-        unsafe { self.ranks.add(index).write(MaybeUninit::new(words)) };
-        self.insert(Value::Ranked(index))
     }
 
     fn fail(&mut self, reason: &str) -> Handle {
@@ -431,111 +407,6 @@ unsafe extern "C" fn mech_thin_text_bytes(
     bytes.as_ptr()
 }
 
-fn decimal_word(text: &str) -> Option<u64> {
-    if text.is_empty() {
-        return None;
-    }
-    let digits = if text.len() > 19 {
-        text.trim_start_matches('0').as_bytes()
-    } else {
-        text.as_bytes()
-    };
-    if digits.len() > 20 {
-        return None;
-    }
-    // At most nineteen digits always fit. Only the twentieth needs an
-    // overflow check. Arbitrarily many leading zeroes are still accepted.
-    let (prefix, last) = digits.split_at(digits.len().min(19));
-    let mut value = 0u64;
-    for &byte in prefix {
-        let digit = byte.wrapping_sub(b'0');
-        if digit > 9 {
-            return None;
-        }
-        value = value.wrapping_mul(10).wrapping_add(u64::from(digit));
-    }
-    if let &[byte] = last {
-        let digit = byte.wrapping_sub(b'0');
-        if digit > 9 {
-            return None;
-        }
-        return value.checked_mul(10)?.checked_add(u64::from(digit));
-    }
-    Some(value)
-}
-
-// Consume complete, equal-width decimal records. One to nine digits
-// fit in a u32. Validate every byte, including the separator, before
-// publishing a value. A mismatch leaves that whole line for the normal
-// parser, even if it is longer than the previous line.
-fn decimal_prefix<const STRIDE: usize>(text: &str, words: &mut Vec<u64>) -> usize {
-    debug_assert!((2..=10).contains(&STRIDE));
-    let mut used = 0;
-    for row in text.as_bytes().chunks_exact(STRIDE) {
-        let mut value = 0u32;
-        for &byte in &row[..STRIDE - 1] {
-            let digit = byte.wrapping_sub(b'0');
-            if digit > 9 {
-                return used;
-            }
-            value = value * 10 + u32::from(digit);
-        }
-        if row[STRIDE - 1] != b'\n' {
-            break;
-        }
-        words.push(u64::from(value));
-        used += STRIDE;
-    }
-    used
-}
-
-fn decimal_words(text: &str) -> Vec<u64> {
-    // An ill-formed decimal contributes an absent element to the conversion.
-    // The typed comprehension only consumes present elements, so walking the
-    // borrowed line view can produce its word vector directly.
-    let mut words = Vec::new();
-    // The first record suggests a stride and an initial reservation.
-    // Every record is checked and the vector grows on demand.
-    let width = text.bytes().take(21).position(|b| b == b'\n').map_or(21, |i| i + 1);
-    let _ = words.try_reserve_exact(text.len().div_ceil(width.max(2)).min(8192));
-    let used = match width {
-        2 => decimal_prefix::<2>(text, &mut words),
-        3 => decimal_prefix::<3>(text, &mut words),
-        4 => decimal_prefix::<4>(text, &mut words),
-        5 => decimal_prefix::<5>(text, &mut words),
-        6 => decimal_prefix::<6>(text, &mut words),
-        7 => decimal_prefix::<7>(text, &mut words),
-        8 => decimal_prefix::<8>(text, &mut words),
-        9 => decimal_prefix::<9>(text, &mut words),
-        10 => decimal_prefix::<10>(text, &mut words),
-        _ => 0,
-    };
-    let text = &text[used..];
-    let mut value = 0u64;
-    let mut start = 0usize;
-    for (i, &byte) in text.as_bytes().iter().enumerate() {
-        let digit = byte.wrapping_sub(b'0');
-        if digit < 10 && i - start < 19 {
-            value = value * 10 + u64::from(digit);
-        } else if byte == b'\n' {
-            if i != start {
-                words.push(value);
-            }
-            value = 0;
-            start = i + 1;
-        } else {
-            // CRLF, long integers (including leading zeroes), overflow and
-            // malformed lines retain the ordinary conversion semantics.
-            words.extend(text[start..].lines().filter_map(decimal_word));
-            return words;
-        }
-    }
-    if start != text.len() {
-        words.push(value);
-    }
-    words
-}
-
 #[unsafe(no_mangle)]
 extern "C" fn mech_thin_present_u64(ctx: &mut Context, source: Handle) -> Handle {
     let Some(text) = ctx.text(source) else {
@@ -543,374 +414,6 @@ extern "C" fn mech_thin_present_u64(ctx: &mut Context, source: Handle) -> Handle
     };
     let words = decimal_words(text);
     ctx.insert(Value::Words(words))
-}
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn mech_thin_decimal_histogram(
-    ctx: &mut Context,
-    source: Handle,
-    dense: *const u32,
-    width: u64,
-    rows: u64,
-) -> Handle {
-    let (keys, counts) = if dense.is_null() {
-        let text = match ctx.decoded_input(source) {
-            Ok(text) => text,
-            Err(reason) => return ctx.fail(reason),
-        };
-        sparse_decimal_histogram(text)
-    } else {
-        let width = width as usize;
-        let capacity = (rows as usize).min(width);
-        let mut keys = Vec::with_capacity(capacity);
-        let mut counts = Vec::with_capacity(capacity);
-        // A non-null dense pointer names a complete, validated counter buffer
-        // owned by the entry and live across this call.
-        for (key, &count) in unsafe { slice::from_raw_parts(dense, width) }
-            .iter()
-            .enumerate()
-        {
-            if count != 0 {
-                keys.push(key as u64);
-                counts.push(u64::from(count));
-            }
-        }
-        (keys, counts)
-    };
-    // The native entry receives the keys handle and addresses the associated
-    // frequencies through the immediately following handle.
-    let keys = ctx.insert(Value::Words(keys));
-    ctx.insert(Value::Words(counts));
-    keys
-}
-
-fn sparse_decimal_histogram(text: &str) -> (Vec<u64>, Vec<u64>) {
-    let mut words = decimal_words(text);
-    words.sort_unstable();
-    let mut keys = Vec::new();
-    let mut counts = Vec::new();
-    for group in words.chunk_by(|left, right| left == right) {
-        keys.push(group[0]);
-        counts.push(group.len() as u64);
-    }
-    (keys, counts)
-}
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn mech_thin_ranked_histogram(
-    ctx: &mut Context,
-    source: Handle,
-    dense: *const u32,
-    width: usize,
-    first: usize,
-    last: usize,
-    directions: u64,
-) -> Handle {
-    let count_descending = directions & 1 != 0;
-    let key_descending = directions & 2 != 0;
-    let selected = if dense.is_null() {
-        let text = match ctx.decoded_input(source) {
-            Ok(text) => text,
-            Err(reason) => return ctx.fail(reason),
-        };
-        match select_sparse_histogram_keys(text, first, last, count_descending, key_descending) {
-            Ok(keys) => keys,
-            Err(reason) => return ctx.fail(reason),
-        }
-    } else {
-        // The emitter passes a live bounded counter buffer. The rank demand
-        // was also checked at compilation, so two small stacks suffice.
-        let counts = unsafe { slice::from_raw_parts(dense, width) };
-        // Fixed-width rows use at least four bytes except the final three
-        // digits. A small upper bound on rows also bounds occupied buckets.
-        let input = ctx.bytes(source);
-        let few_rows = input.is_some_and(|bytes| bytes.len().div_ceil(4) <= width / 8);
-        let tiny_input = input.filter(|bytes| bytes.len() <= 80);
-        select_dense_histogram_keys(
-            counts,
-            first,
-            last,
-            count_descending,
-            key_descending,
-            few_rows,
-            tiny_input,
-        )
-    };
-    #[cfg(mech_thin_inline_ranked_input)]
-    return ctx.insert_ranked(selected);
-    #[cfg(not(mech_thin_inline_ranked_input))]
-    ctx.insert(Value::Words(selected))
-}
-
-const MAX_RANK_END: usize = 16;
-
-#[cfg(not(mech_thin_inline_ranked_input))]
-type RankedWords = Vec<u64>;
-
-#[cfg(mech_thin_inline_ranked_input)]
-struct RankedWords {
-    keys: [MaybeUninit<u64>; 2 * MAX_RANK_END],
-    len: usize,
-}
-
-#[cfg(mech_thin_inline_ranked_input)]
-impl RankedWords {
-    fn as_slice(&self) -> &[u64] {
-        // Collection increments len only after writing the corresponding key.
-        unsafe { slice::from_raw_parts(self.keys.as_ptr().cast(), self.len) }
-    }
-}
-
-#[cfg(mech_thin_inline_ranked_input)]
-impl FromIterator<u64> for RankedWords {
-    fn from_iter<T: IntoIterator<Item = u64>>(iter: T) -> Self {
-        let mut ranks = Self {
-            keys: [MaybeUninit::uninit(); 2 * MAX_RANK_END],
-            len: 0,
-        };
-        for key in iter {
-            ranks.keys[ranks.len].write(key);
-            ranks.len += 1;
-        }
-        ranks
-    }
-}
-
-fn select_sparse_histogram_keys(
-    text: &str,
-    first: usize,
-    last: usize,
-    count_descending: bool,
-    key_descending: bool,
-) -> Result<RankedWords, &'static str> {
-    let mut words = decimal_words(text);
-    words.sort_unstable();
-
-    // Counts are positive and bounded by the length of the word vector.
-    // Neither order can collide with the unused rank slots.
-    let mut first_ranks = [(u64::MAX, u64::MAX); MAX_RANK_END];
-    let mut last_ranks = [(u64::MAX, u64::MAX); MAX_RANK_END];
-    let first_ranks = &mut first_ranks[..first];
-    let last_ranks = &mut last_ranks[..last];
-    let count_direction = if count_descending { u64::MAX } else { 0 };
-    let key_direction = if key_descending { u64::MAX } else { 0 };
-    let mut rows = 0;
-    for group in words.chunk_by(|left, right| left == right) {
-        let count = group.len() as u64 ^ count_direction;
-        let key = group[0] ^ key_direction;
-        keep_lowest(first_ranks, (count, key));
-        keep_lowest(last_ranks, (!count, !key));
-        rows += 1;
-    }
-    if rows as u64 > positional::PORTABLE_SELECTOR_INDEX_MAX {
-        return Err("position exceeds the portable index range");
-    }
-
-    let prefix = first.min(rows);
-    let suffix = last.min(rows - prefix);
-    Ok(first_ranks[..prefix]
-        .iter()
-        .map(|&(_, key)| key ^ key_direction)
-        .chain(
-            last_ranks[..suffix]
-                .iter()
-                .rev()
-                .map(|&(_, key)| !key ^ key_direction),
-        )
-        .collect())
-}
-
-fn select_dense_histogram_keys(
-    counts: &[u32],
-    first: usize,
-    last: usize,
-    count_descending: bool,
-    key_descending: bool,
-    few_rows: bool,
-    tiny_input: Option<&[u8]>,
-) -> RankedWords {
-    if !few_rows
-        && let Some(keys) =
-            select_small_frequencies(counts, first, last, count_descending, key_descending)
-    {
-        return keys;
-    }
-    let mut first_ranks = [u64::MAX; MAX_RANK_END];
-    let mut last_ranks = [u64::MAX; MAX_RANK_END];
-    let first_ranks = &mut first_ranks[..first];
-    let last_ranks = &mut last_ranks[..last];
-
-    // A count and its key fit in one rank word. Inverting either field
-    // reverses that field alone, retaining the requested lexicographic order.
-    let key_bits = counts.len().next_power_of_two().trailing_zeros();
-    let key_mask = (1u64 << key_bits) - 1;
-    let count_mask = u64::from(u32::MAX) << key_bits;
-    let rank_mask = key_mask | count_mask;
-    let key_direction = if key_descending { key_mask } else { 0 };
-    let count_direction = if count_descending { count_mask } else { 0 };
-    let direction = key_direction | count_direction;
-    let mut rows = 0;
-    let mut record = |start: usize, counts: &[u32]| {
-        for (offset, &count) in counts.iter().enumerate() {
-            if count != 0 {
-                let key = start + offset;
-                let rank = ((u64::from(count) << key_bits) | key as u64) ^ direction;
-                keep_lowest(first_ranks, rank);
-                keep_lowest(last_ranks, rank_mask ^ rank);
-                rows += 1;
-            }
-        }
-    };
-    if let Some(input) = tiny_input {
-        // The dense histogram proves that every row contains exactly three
-        // decimal digits with a consistent line ending. Visiting those keys
-        // avoids traversing the full counter array for a short input.
-        let stride = if input.get(3) == Some(&b'\r') { 5 } else { 4 };
-        let mut visited = [0u64; 16];
-        for digits in input.chunks(stride) {
-            let [a, b, c, ..] = digits else {
-                unreachable!("validated row width")
-            };
-            let key = usize::from(a - b'0') * 100
-                + usize::from(b - b'0') * 10
-                + usize::from(c - b'0');
-            let word = &mut visited[key / 64];
-            let bit = 1u64 << (key % 64);
-            if *word & bit == 0 {
-                *word |= bit;
-                record(key, core::slice::from_ref(&counts[key]));
-            }
-        }
-    } else if few_rows {
-        // Skip empty blocks before running the rank updates on a sparse input.
-        const BLOCK: usize = 16;
-        let (blocks, tail) = counts.as_chunks::<BLOCK>();
-        for (index, block) in blocks.iter().enumerate() {
-            if block.iter().fold(0, |seen, count| seen | count) != 0 {
-                record(index * BLOCK, block);
-            }
-        }
-        record(blocks.len() * BLOCK, tail);
-    } else {
-        record(0, counts);
-    }
-
-    // Keep one copy of each row when the requested ends overlap, so both
-    // relative and absolute selectors see the original length in that case.
-    let prefix = first.min(rows);
-    let suffix = last.min(rows - prefix);
-    first_ranks[..prefix]
-        .iter()
-        .map(|rank| (rank ^ key_direction) & key_mask)
-        .chain(
-            last_ranks[..suffix]
-                .iter()
-                .rev()
-                .map(|rank| (rank ^ rank_mask ^ key_direction) & key_mask),
-        )
-        .collect()
-}
-
-fn select_small_frequencies(
-    counts: &[u32],
-    first: usize,
-    last: usize,
-    count_descending: bool,
-    key_descending: bool,
-) -> Option<RankedWords> {
-    if first + last > 8 {
-        return None;
-    }
-    let (present, range) = counts.iter().fold((0u32, 0), |(seen, range), &count| {
-        (seen | 1u32.wrapping_shl(count), range | count)
-    });
-    if range >= 32 {
-        return None;
-    }
-    let present = present & !1;
-    if present.count_ones() > 8 {
-        return None;
-    }
-    // Every count is at most 31. Its one nonzero byte, if any, is
-    // inside that counter on either byte order. Searching for a positive
-    // frequency can therefore use the platform's vectorized byte search.
-    // SAFETY: Every counter byte is initialized and valid as a u8, whose
-    // alignment of one lets the byte slice cover the whole counter array.
-    let (_, bytes, _) = unsafe { counts.align_to::<u8>() };
-    let mut leading = [0; MAX_RANK_END];
-    let mut trailing = [0; MAX_RANK_END];
-    let prefix = frequency_keys(
-        bytes,
-        present,
-        count_descending,
-        key_descending,
-        &mut leading[..first],
-    );
-    let suffix = frequency_keys(
-        bytes,
-        present,
-        !count_descending,
-        !key_descending,
-        &mut trailing[..last],
-    );
-    let leading = &leading[..prefix];
-    Some(
-        leading
-            .iter()
-            .copied()
-            .chain(
-                trailing[..suffix]
-                    .iter()
-                    .rev()
-                    .copied()
-                    .filter(|key| !leading.contains(key)),
-            )
-            .collect(),
-    )
-}
-
-fn frequency_keys(
-    bytes: &[u8],
-    mut present: u32,
-    count_descending: bool,
-    key_descending: bool,
-    out: &mut [u64],
-) -> usize {
-    let mut filled = 0;
-    while present != 0 && filled < out.len() {
-        let count = if count_descending {
-            31 - present.leading_zeros()
-        } else {
-            present.trailing_zeros()
-        };
-        present &= !(1 << count);
-        let mut matching = memchr::memchr_iter(count as u8, bytes);
-        while filled < out.len() {
-            let index = if key_descending {
-                matching.next_back()
-            } else {
-                matching.next()
-            };
-            let Some(index) = index else { break };
-            out[filled] = (index / core::mem::size_of::<u32>()) as u64;
-            filled += 1;
-        }
-    }
-    filled
-}
-
-fn keep_lowest<R: Copy + Ord>(ranks: &mut [R], rank: R) {
-    let Some(mut index) = ranks.len().checked_sub(1) else {
-        return;
-    };
-    if rank >= ranks[index] {
-        return;
-    }
-    while index != 0 && rank < ranks[index - 1] {
-        ranks[index] = ranks[index - 1];
-        index -= 1;
-    }
-    ranks[index] = rank;
 }
 
 #[unsafe(no_mangle)]
@@ -1114,29 +617,6 @@ extern "C" fn mech_thin_selector_range(
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn mech_thin_word_slice(
-    ctx: &mut Context,
-    handle: Handle,
-    first: i64,
-    last: i64,
-) -> *const u64 {
-    if let Some(words) = ctx.words(handle)
-        && let Ok(start) = positional::relative_positional_index(first, words.len())
-        && positional::relative_positional_index(last, words.len()).is_ok()
-    {
-        // The compiler passes same-sign, unit-stride endpoints. The ranked
-        // word buffer stays immutable and live until the entry returns.
-        return words.as_ptr().wrapping_add(start);
-    }
-    ctx.fail(if first < 0 {
-        "invalid selector range for this collection"
-    } else {
-        "position outside the collection"
-    });
-    ptr::null()
-}
-
-#[unsafe(no_mangle)]
 extern "C" fn mech_thin_gather(ctx: &mut Context, handle: Handle, selectors: Handle) -> Handle {
     let (Some(words), Some(indices)) = (ctx.words(handle), ctx.words(selectors)) else {
         return ctx.fail("gather requires U64 words and positions");
@@ -1205,29 +685,13 @@ unsafe extern "C" fn mech_thin_sort_indices(
     let Some(keys) = (unsafe { stack_words(data, count) }) else {
         return ctx.fail("invalid sort keys");
     };
-    table_sort_indices(ctx, table, keys, None)
-}
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn mech_thin_sort_ends(
-    ctx: &mut Context,
-    table: Handle,
-    data: *const u64,
-    count: u64,
-    first: usize,
-    last: usize,
-) -> Handle {
-    let Some(keys) = (unsafe { stack_words(data, count) }) else {
-        return ctx.fail("invalid sort keys");
-    };
-    table_sort_indices(ctx, table, keys, Some((first, last)))
+    table_sort_indices(ctx, table, keys)
 }
 
 fn table_sort_indices(
     ctx: &mut Context,
     table: Handle,
     keys: &[u64],
-    ends: Option<(usize, usize)>,
 ) -> Handle {
     let Some(Value::Table { columns, rows }) = ctx.get(table) else {
         return ctx.fail("expected a table");
@@ -1244,7 +708,7 @@ fn table_sort_indices(
         };
         order.push((column, key & 1 != 0));
     }
-    let indices = select_rank_indices(&order, rows, ends);
+    let indices = select_rank_indices(&order, rows);
     ctx.insert(Value::Words(indices))
 }
 
@@ -1252,32 +716,35 @@ fn table_sort_indices(
 // This produces the complete one-based permutation for any number of
 // unsigned columns, including mixed directions and equal key tuples.
 fn stable_column_order(order: &[(&[u64], bool)], rows: usize) -> Option<Vec<u64>> {
-    let mut indices: Vec<_> = (1..=rows as u64).collect();
+    // Keep the identity permutation implicit until one key needs reordering.
+    let mut indices = Vec::new();
     let mut scratch = Vec::new();
     let mut counts = Vec::new();
     for &(column, reverse) in order.iter().rev() {
-        // A suffix that already agrees with the original row order
-        // contributes no permutation. Later stable passes preserve ties.
-        if scratch.is_empty() && if reverse {
-            column.windows(2).all(|w| w[0] >= w[1])
-        } else {
-            column.windows(2).all(|w| w[0] <= w[1])
-        } {
+        if indices.is_empty()
+            && if reverse {
+                column.windows(2).all(|w| w[0] >= w[1])
+            } else {
+                column.windows(2).all(|w| w[0] <= w[1])
+            }
+        {
             continue;
         }
         let (base, span) = compact_domain(column, 4, 1 << 14)?;
         if span == 1 {
             continue;
         }
-        let bucket = |i: u64| {
-            let offset = (column[i as usize - 1] - base) as usize;
+        let bucket = |v: u64| {
+            let offset = (v - base) as usize;
             if reverse { span - 1 - offset } else { offset }
         };
         counts.clear();
         counts.try_reserve_exact(span).ok()?;
         counts.resize(span, 0usize);
-        for &i in &indices {
-            counts[bucket(i)] += 1;
+        // Every pass visits each row once. Bucket sizes do not depend on
+        // earlier permutations. Only the stable scatter needs their order.
+        for &value in column {
+            counts[bucket(value)] += 1;
         }
         let mut next = 0;
         for n in &mut counts {
@@ -1287,14 +754,25 @@ fn stable_column_order(order: &[(&[u64], bool)], rows: usize) -> Option<Vec<u64>
         }
         if scratch.is_empty() {
             scratch.try_reserve_exact(rows).ok()?;
-            scratch.resize(rows, 0);
+            scratch.resize(rows, 0u64);
         }
-        for &i in &indices {
-            let target = &mut counts[bucket(i)];
-            scratch[*target] = i;
-            *target += 1;
+        if indices.is_empty() {
+            for (i, &value) in column.iter().enumerate() {
+                let target = &mut counts[bucket(value)];
+                scratch[*target] = i as u64 + 1;
+                *target += 1;
+            }
+        } else {
+            for &i in &indices {
+                let target = &mut counts[bucket(column[i as usize - 1])];
+                scratch[*target] = i;
+                *target += 1;
+            }
         }
         core::mem::swap(&mut indices, &mut scratch);
+    }
+    if indices.is_empty() {
+        indices.extend(1..=rows as u64);
     }
     Some(indices)
 }
@@ -1302,21 +780,8 @@ fn stable_column_order(order: &[(&[u64], bool)], rows: usize) -> Option<Vec<u64>
 fn select_rank_indices(
     order: &[(&[u64], bool)],
     rows: usize,
-    ends: Option<(usize, usize)>,
 ) -> Vec<u64> {
-    // Preserve the complete permutation for short tables, including overlap
-    // and range errors, and when gathering every ordinal could fail validation.
-    let ends = ends.filter(|&(first, last)| {
-        first.checked_add(last).is_some_and(|keep| keep < rows)
-            && rows as u64 <= positional::PORTABLE_SELECTOR_INDEX_MAX
-    });
-    if let Some((first, last)) = ends
-        && let Some(indices) = bounded_rank_ends(order, first, last)
-    {
-        return indices;
-    }
-
-    if ends.is_none() && rows >= 64
+    if rows >= 64
         && let Some(indices) = stable_column_order(order, rows)
     {
         return indices;
@@ -1331,73 +796,8 @@ fn select_rank_indices(
         left.cmp(&right)
     };
     let mut indices: Vec<_> = (1..=rows as u64).collect();
-    if let Some((first, last)) = ends {
-        // The comparison includes the original ordinal, so selection and
-        // sorting implement the same tie order as the complete permutation.
-        if first != 0 {
-            indices.select_nth_unstable_by(first, compare);
-            indices[..first].sort_unstable_by(compare);
-        }
-        if last != 0 {
-            let start = rows - last;
-            indices[first..].select_nth_unstable_by(start - first, compare);
-            indices[start..].sort_unstable_by(compare);
-            indices.copy_within(start.., first);
-        }
-        indices.truncate(first + last);
-    } else {
-        indices.sort_unstable_by(compare);
-    }
+    indices.sort_unstable_by(compare);
     indices
-}
-
-fn bounded_rank_ends(order: &[(&[u64], bool)], first: usize, last: usize) -> Option<Vec<u64>> {
-    let (&(primary, descending), secondary) = order.split_first()?;
-    if secondary.len() > 1 {
-        return None;
-    }
-    // For small primary keys, tally the size of each rank bucket. If the
-    // secondary column is already ordered, original row order also orders
-    // rows within a bucket, including stable ties.
-    let mut ranks = [0usize; 64];
-    for &key in primary {
-        *ranks.get_mut(usize::try_from(key).ok()?)? += 1;
-    }
-    if let [(words, reverse)] = secondary
-        && !words.windows(2).all(|pair| {
-            if *reverse {
-                pair[0] >= pair[1]
-            } else {
-                pair[0] <= pair[1]
-            }
-        })
-    {
-        return None;
-    }
-    let mut rank = 0;
-    for key in 0..ranks.len() {
-        let key = if descending {
-            ranks.len() - 1 - key
-        } else {
-            key
-        };
-        let size = ranks[key];
-        ranks[key] = rank;
-        rank += size;
-    }
-
-    let suffix = primary.len() - last;
-    let mut selected = alloc::vec![0; first + last];
-    for (row, &key) in primary.iter().enumerate() {
-        let rank = &mut ranks[key as usize];
-        if *rank < first {
-            selected[*rank] = row as u64 + 1;
-        } else if *rank >= suffix {
-            selected[first + (*rank - suffix)] = row as u64 + 1;
-        }
-        *rank += 1;
-    }
-    Some(selected)
 }
 
 #[unsafe(no_mangle)]
@@ -1571,8 +971,6 @@ fn execute_context(input: Option<Vec<u8>>) -> Result<(), String> {
     // borrowed by host helpers. Native pointers can survive later calls.
     #[cfg(mech_thin_inline_input)]
     let mut input_prefix = [MaybeUninit::uninit(); INLINE_STDIN_BYTES];
-    #[cfg(mech_thin_inline_ranked_input)]
-    let mut ranks = [const { MaybeUninit::<RankedWords>::uninit() }; INLINE_VALUES];
     let mut inline_text = layout::text_storage().map_err(|_| "thin text slots are too large")?;
     // Every helper that publishes a value or output has a compiler-counted slot.
     let mut ctx = Context {
@@ -1582,8 +980,6 @@ fn execute_context(input: Option<Vec<u8>>) -> Result<(), String> {
         input: None,
         #[cfg(mech_thin_inline_input)]
         input_prefix: &raw mut input_prefix,
-        #[cfg(mech_thin_inline_ranked_input)]
-        ranks: ranks.as_mut_ptr(),
         input_ascii: None,
         next_input_line: None,
         inline_text: inline_text.as_mut_ptr(),

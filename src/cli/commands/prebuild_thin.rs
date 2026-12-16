@@ -37,13 +37,11 @@ pub fn build() -> io::Result<()> {
     for name in [
         "byte",
         "retry",
-        "ranked",
         "small",
         "stack",
         "heap",
         "pair",
         "many",
-        "line_ranked",
         "line_small",
         "line_stack",
         "line_heap",
@@ -62,11 +60,8 @@ pub fn build() -> io::Result<()> {
         if name == "retry" {
             flags.push("byte_fallback");
         }
-        if matches!(storage, "ranked" | "small") {
+        if storage == "small" {
             flags.push("inline_input");
-        }
-        if storage == "ranked" {
-            flags.push("inline_ranked_input");
         }
         let (values, lines) = match storage {
             "many" => (usize::MAX, sources::INLINE_LINES + 1),
@@ -118,6 +113,14 @@ pub fn build() -> io::Result<()> {
         }
         build.args(["run", NATIVE_RUST_TOOLCHAIN, "cargo"]);
         build.env("CARGO_TARGET_DIR", &target);
+        // A copied target directory may contain absolute dep-info pointing
+        // at a different, still-present checkout. Make the actual source root
+        // part of Cargo's rustflags fingerprint. Remapping also keeps the
+        // builder's path out of diagnostics embedded in the host libraries.
+        let mut remap = std::ffi::OsString::from("--remap-path-prefix=");
+        remap.push(root.as_os_str());
+        remap.push("=/mech/thin-runtime");
+        build.env("CARGO_ENCODED_RUSTFLAGS", remap);
         let result = build
             .current_dir("/")
             .args([action, "--offline", "--manifest-path"])

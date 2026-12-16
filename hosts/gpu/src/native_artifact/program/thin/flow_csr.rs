@@ -25,15 +25,6 @@ pub(super) struct Graph {
     input: GraphInput,
     output: Id,
     continuation: u32,
-    cache_coordinates: bool,
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct CoordinateIndex {
-    width: Value,
-    height: Value,
-    order: Value,
-    ranks: Value,
 }
 
 struct Pattern<'a, 'p> {
@@ -420,7 +411,6 @@ impl<'p> Pattern<'_, 'p> {
             input: GraphInput::Edges(edges),
             output,
             continuation,
-            cache_coordinates: false,
         })
     }
 }
@@ -1115,20 +1105,11 @@ pub(super) fn parse_private_graphs(
                 return None;
             };
             let (start, text) = pairs.private_graph_input(facts, edges, site as u32)?;
-            // Amortize the coordinate check only when the source reuses
-            // the same index across multiple recognized searches.
-            let cache_coordinates = searches
-                .iter()
-                .flatten()
-                .filter(|search| search.graph == graph.output)
-                .take(2)
-                .count() == 2;
             Some((
                 site,
                 start,
                 Graph {
                     input: GraphInput::Text(text),
-                    cache_coordinates,
                     ..graph
                 },
             ))

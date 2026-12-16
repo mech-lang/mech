@@ -14,6 +14,16 @@ pub(super) fn is_flat_word_matrix(body: &S, kind: &S) -> bool {
             && matches!(body, S::Matrix { element, .. } if element.as_ref() == kind))
 }
 
+// These vectors have one ordinary u64 storage lane per element. Their
+// immutable views share the same length, stride and checked index rules.
+// Floating matrices can have deferred sparse storage and are excluded.
+pub(super) fn is_direct_word_vector(body: &S) -> bool {
+    is_flat_word_matrix(body, &U64)
+        || is_word_row(body, &S::Bool)
+        || is_word_row(body, &S::Index)
+        || is_word_row(body, &super::I64)
+}
+
 pub(super) fn is_widening_conversion(template: &NativeProgramLibraryTemplate) -> bool {
     if template.primitive() != P::MatrixConversion {
         return false;

@@ -100,13 +100,34 @@ impl Drop for TextCode {
 }
 
 impl HostedTextJit {
+    /// Until the fused region reports finite work counters it is selected
+    /// solely for explicitly unrestricted invocations. Other configurations
+    /// continue through the managed JIT.
+    pub fn supports_limits(limits: &mech_runtime::RuntimeLimits) -> bool {
+        [
+            limits.max_compute_work.unwrap_or(0),
+            limits.max_comparison_work.unwrap_or(0),
+            limits.max_output_elements.unwrap_or(0),
+            limits.max_retained_nodes.unwrap_or(0),
+            limits.max_output_bytes.unwrap_or(0),
+            limits.max_cloned_bytes.unwrap_or(0),
+            limits.max_temporary_bytes.unwrap_or(0),
+            limits.max_steps_per_turn.unwrap_or(u64::MAX),
+            limits.max_turn_duration_ms.unwrap_or(u64::MAX),
+            limits.max_memory_bytes.unwrap_or(u64::MAX),
+        ]
+        .into_iter()
+        .all(|limit| limit == u64::MAX)
+    }
+
+
     pub fn compile_if_supported(
         artifact: &ProgramArtifact,
         catalog: &FunctionCatalog,
         strategy: NativeJitStrategy,
     ) -> Result<Option<Self>, NativeCompileError> {
         let limits = NativeProgramLimitMode::NoLimits.compilation();
-        let Some(TextPlan { plan, input, result, histogram }) =
+        let Some(TextPlan { plan, input, result }) =
             select_text_plan(artifact, catalog, limits)
         else {
             return Ok(None);
@@ -123,8 +144,7 @@ impl HostedTextJit {
         let mut code_owner = TextCode(Some(jit_with_symbols(&flags, host::register_symbols)?));
         let module = code_owner.0.as_mut().expect("new text code owner");
         super::super::compiler::preflight(&plan, module, limits)?;
-        if histogram.is_none()
-            && WordProgram::supports_abi(module)
+        if WordProgram::supports_abi(module)
             && let Some(steps) = captured_word_steps(&plan)
             && let Some(word) = WordProgram::derive(&steps)
         {
@@ -141,9 +161,7 @@ impl HostedTextJit {
         }
         let module = code_owner.0.as_mut().expect("text code owner");
         let mut context = module.make_context();
-        let (emission, child_stack, child_bytes) = if let Some(steps) = histogram {
-            (define_histogram(module, &mut context, &steps)?, 0, 0)
-        } else {
+        let (emission, child_stack, child_bytes) = {
             let children = emit::recursive_scalar::compile(module, &plan, limits)?;
             let Ok(emission) = emit::define(
                 module,
@@ -155,7 +173,6 @@ impl HostedTextJit {
                     max_stack_bytes: limits.max_stack_bytes,
                     recursive_entries: &children.entries,
                 },
-                None,
             ) else {
                 return Ok(None);
             };
@@ -347,7 +364,7 @@ impl HostedTextInterpreter {
             return Ok(None);
         }
         let limits = NativeProgramLimitMode::NoLimits.compilation();
-        let Some(TextPlan { plan, input, result, histogram }) =
+        let Some(TextPlan { plan, input, result }) =
             select_text_plan(artifact, catalog, limits)
         else {
             return Ok(None);
@@ -367,20 +384,6 @@ impl HostedTextInterpreter {
         let mut module = text_vm_module::TextModule::new(host_control_isa(&brief)?);
         super::super::compiler::preflight(&plan, &module, limits)?;
         let mut context = module.make_context();
-        if let Some(steps) = histogram {
-            let emission = define_histogram(&mut module, &mut context, &steps)?;
-            let Some(code) = prepare_text_bytecode(&mut context, &module)? else {
-                return Ok(None);
-            };
-            return Ok(Some(Self {
-                entry: InterpretedEntry::Queued {
-                    code,
-                    workspace: QueuedWorkspace::from(&emission),
-                },
-                _module: module,
-                revision: plan.program_revision(),
-            }));
-        }
         if WordProgram::supports_abi(&module)
             && let Some(steps) = captured_word_steps(&plan)
             && let Some(word) = WordProgram::derive(&steps)
@@ -415,7 +418,6 @@ impl HostedTextInterpreter {
                 max_stack_bytes: limits.max_stack_bytes,
                 recursive_entries: &recursive_entries,
             },
-            None,
         ) else {
             return Ok(None);
         };
@@ -513,46 +515,6 @@ fn prepare_text_bytecode(
     Ok(text_vm::Code::lower(&context.func, module).ok())
 }
 
-fn define_histogram(
-    module: &mut dyn Module,
-    context: &mut cranelift_codegen::Context,
-    steps: &[Step],
-) -> Result<emit::Emission, NativeCompileError> {
-    emit::define(
-        module,
-        context,
-        emit::Program::Linear { steps, inline_histogram: true },
-        None,
-    )
-}
-
-fn captured_histogram_steps(plan: &NativeProgramArtifactPlan) -> Option<Vec<Step>> {
-    use NativeCollectionPrimitive as P;
-
-    if !plan.blocks().iter().any(|block| {
-        matches!(block.action(), NativeIterationAction::LibraryCall { template, .. }
-            if template.primitive() == P::OptionalU64Conversion)
-    }) {
-        return None;
-    }
-    // Every ordinary output must be a checked word consumed by an effect's
-    // decimal conversion. The entry still evaluates each word in source order.
-    if plan.outputs().iter().any(|output| {
-        output.ty().scalar_kind() != Some(NativeScalarKind::U64)
-            || !plan.effects().iter().any(|effect| {
-                decimal_output_input(plan, effect.value()) == Some(output.value())
-            })
-    }) {
-        return None;
-    }
-    let mut steps = lower::derive(plan).ok()?;
-    optimize::linear(&mut steps);
-    steps
-        .iter()
-        .any(|step| matches!(step, Step::DecimalHistogram { .. }))
-        .then_some(steps)
-}
-
 fn decimal_output_input(
     plan: &NativeProgramArtifactPlan,
     result: NativeMatchValue,
@@ -646,7 +608,7 @@ fn run_text_program(
     revision: ProgramRevision,
     evaluate: impl FnOnce(&str) -> MResult<host::CapturedText>,
 ) -> Result<(), CanonicalNativeResourceRunError> {
-    let unrestricted = super::HostedGridJit::supports_limits(&runtime.config().limits);
+    let unrestricted = HostedTextJit::supports_limits(&runtime.config().limits);
     let schemas = std::sync::Arc::new(artifact.schemas().clone());
     runtime.with_canonical_native_resources_phased(
         artifact,
@@ -703,7 +665,6 @@ struct TextPlan {
     plan: NativeProgramArtifactPlan,
     input: NativeMatchValue,
     result: Option<NativeMatchValue>,
-    histogram: Option<Vec<Step>>,
 }
 
 fn select_text_plan(
@@ -722,7 +683,7 @@ fn select_text_plan(
     ) else {
         return None;
     };
-    let (input, result, histogram) = if artifact.requirements().is_empty() {
+    let (input, result) = if artifact.requirements().is_empty() {
         let ([input], [output], [], []) = (
             plan.inputs(),
             plan.outputs(),
@@ -737,15 +698,15 @@ fn select_text_plan(
         }) {
             return None;
         }
-        (input.value(), Some(output.value()), None)
+        (input.value(), Some(output.value()))
     } else {
         let Ok(input) = lower::stdin_observation(&plan) else {
             return None;
         };
-        (input, None, captured_histogram_steps(&plan))
+        (input, None)
     };
 
-    Some(TextPlan { plan, input, result, histogram })
+    Some(TextPlan { plan, input, result })
 }
 
 fn error(reason: impl Into<String>) -> MechError {

@@ -36,8 +36,6 @@ pub(crate) mod native_factory_linkage;
 pub(crate) mod native_semantics;
 #[cfg(feature = "resident-artifact")]
 pub(crate) mod numeric;
-#[cfg(feature = "native-artifact")]
-pub(crate) mod packed_text_rows;
 #[cfg(feature = "resident-artifact")]
 mod packed_word_matrix;
 #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]

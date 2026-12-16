@@ -9,82 +9,15 @@ use mech_engine::native_artifact::lower_native_program_artifact_with_definition_
 
 #[path = "thin/emit.rs"]
 mod emit;
-#[cfg(feature = "canonical-native-program-host-runtime")]
-#[path = "thin/hosted_grid_jit.rs"]
-mod hosted_grid_jit;
 #[path = "thin/lower.rs"]
 mod lower;
 #[path = "thin/optimize.rs"]
 mod optimize;
-#[cfg(feature = "canonical-native-program-host-runtime")]
-pub use hosted_grid_jit::HostedGridJit;
 #[cfg(feature = "canonical-native-program-host")]
 #[path = "thin/hosted_text_jit.rs"]
 mod hosted_text_jit;
 #[cfg(feature = "canonical-native-program-host")]
 pub use hosted_text_jit::{HostedTextInterpreter, HostedTextJit};
-
-#[cfg(feature = "canonical-native-program-host-runtime")]
-use super::compiled_module::PackedGridSpec;
-
-#[cfg(feature = "canonical-native-program-host-runtime")]
-pub(super) fn has_grid_candidate(artifact: &ProgramArtifact) -> bool {
-    use mech_engine::native_artifact::{NativeRotatedSquareCount, NativeSquareCount};
-    NativeRotatedSquareCount::has_candidate(artifact) || NativeSquareCount::has_candidate(artifact)
-}
-
-/// The whole resource-hosted program must reduce to one captured input,
-/// a finished grid kernel, and its decimal output effect.
-#[cfg(feature = "canonical-native-program-host-runtime")]
-pub(super) fn fused_grid_marker(
-    plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
-) -> Option<PackedGridSpec> {
-    let steps = lower::derive(plan).ok()?;
-    match steps.as_slice() {
-        [
-            Step::Call(Helper::Stdin, read),
-            Step::SquareCount {
-                text: Arg::Register(0),
-                needle,
-            },
-            Step::Call(Helper::StdoutWord, write),
-        ] if read.is_empty() && write.as_slice() == [Arg::Register(1)] => {
-            Some(PackedGridSpec::Aligned(*needle))
-        }
-        [
-            Step::Call(Helper::Stdin, read),
-            Step::PackShiftedRows {
-                text: Arg::Register(0),
-                needle,
-            },
-            Step::RotatedSquareCount(Arg::Register(1)),
-            Step::Call(Helper::StdoutWord, write),
-        ] if read.is_empty() && write.as_slice() == [Arg::Register(2)] => {
-            Some(PackedGridSpec::Rotated(*needle))
-        }
-        _ => None,
-    }
-}
-
-pub(super) fn define_grid<M: Module>(
-    module: &mut M,
-    limits: NativeCompileLimits,
-    rotated: bool,
-) -> Result<(cranelift_module::FuncId, u64, u64), NativeCompileError> {
-    let mut context = module.make_context();
-    let entry = emit::define_grid(module, &mut context, rotated)?;
-    module
-        .define_function(entry, &mut context)
-        .map_err(backend)?;
-    let code = context
-        .compiled_code()
-        .ok_or_else(|| backend("packed grid entry has no machine code"))?;
-    let stack = compiled_stack_bytes(&code.buffer)?;
-    let bytes = u64::from(code.code_info().total_size);
-    limit("packed grid stack bytes", stack, limits.max_stack_bytes)?;
-    limit("packed grid code bytes", bytes, limits.max_code_bytes)?;
-    Ok((entry, stack, bytes))
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ThinByteEntry {
@@ -106,8 +39,6 @@ pub struct ThinProgramObject {
     pub byte_entry: Option<ThinByteEntry>,
     /// The control entry returns its single line after successful completion.
     pub direct_line: bool,
-    /// The small context can keep both captured input and retained ranks inline.
-    pub inline_ranked_input: bool,
 }
 
 impl ThinProgramObject {
@@ -138,14 +69,13 @@ fn emit_thin_object(
     plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
     limits: NativeCompileLimits,
     allow_byte_entry: bool,
-    allow_inline_histogram: bool,
+    allow_inline_scratch: bool,
 ) -> Result<ThinProgramObject, NativeCompileError> {
     let mut module = object("mech_standalone", super::compiler::PROGRAM_CODEGEN_FLAGS)?;
     super::compiler::preflight(plan, &module, limits)?;
     plan.validate_current_visits().map_err(backend)?;
     let mut context = module.make_context();
-    let mut inline_histogram = false;
-    let mut captures_ranked_input = false;
+    let mut index_column = None;
     let (emission, child_stack, child_code) = match lower::derive(plan) {
         Ok(mut steps) => {
             // The restricted profile keeps ordinary text, arithmetic, range,
@@ -154,15 +84,20 @@ fn emit_thin_object(
             if !cfg!(feature = "thin-general") {
                 optimize::linear(&mut steps);
             }
-            inline_histogram = allow_inline_histogram
-                && limits.max_stack_bytes >= u64::from(emit::decimal_histogram::COUNTER_BYTES)
-                && steps.iter().any(|step| matches!(step, Step::DecimalHistogram { .. }));
+            // The shared page is optional. Preserve admission under a tight
+            // stack or code budget by retrying without the private scratch.
+            if allow_inline_scratch
+                && limits.max_stack_bytes >= u64::from(emit::word_index::BYTES)
+                && module.isa().endianness() == cranelift_codegen::ir::Endianness::Little
+            {
+                index_column = emit::word_index::candidate(&steps);
+            }
             if !cfg!(feature = "thin-general")
                 && allow_byte_entry
                 && let Some((entry, stack, code)) = emit::borrowed::define(&mut module, &steps)?
             {
                 if stack > limits.max_stack_bytes || code > limits.max_code_bytes {
-                    return emit_thin_object(plan, limits, false, allow_inline_histogram);
+                    return emit_thin_object(plan, limits, false, allow_inline_scratch);
                 }
                 return Ok(ThinProgramObject {
                     object: module.finish().emit().map_err(backend)?,
@@ -171,35 +106,17 @@ fn emit_thin_object(
                     inline_text_slots: 0,
                     byte_entry: Some(entry),
                     direct_line: false,
-                    inline_ranked_input: false,
                 });
             }
-            captures_ranked_input = inline_histogram && steps.iter().any(|step| {
-                matches!(
-                    step,
-                    Step::DecimalHistogram {
-                        text: Arg::Register(source),
-                        ranks: Some(_),
-                    } if matches!(steps.get(*source), Some(Step::Call(Helper::StdinBytes, _)))
-                )
-            });
-            let packed = steps
-                .iter()
-                .any(|step| matches!(step, Step::RotatedSquareCount(_)))
-                .then(|| define_grid(&mut module, limits, true))
-                .transpose()?;
             let emission = emit::define(
                 &mut module,
                 &mut context,
                 emit::Program::Linear {
                     steps: &steps,
-                    inline_histogram,
+                    index_column,
                 },
-                packed.map(|(entry, _, _)| entry),
             )?;
-            (emission,
-                packed.map_or(0, |(_, stack, _)| stack),
-                packed.map_or(0, |(_, _, bytes)| bytes))
+            (emission, 0, 0)
         }
         Err(_) => {
             let input = lower::stdin_observation(plan)?;
@@ -214,7 +131,6 @@ fn emit_thin_object(
                     max_stack_bytes: limits.max_stack_bytes,
                     recursive_entries: &functions.entries,
                 },
-                None,
             )?;
             (emission, functions.stack_bytes, functions.code_bytes)
         }
@@ -231,9 +147,11 @@ fn emit_thin_object(
     let code_bytes = u64::from(code.code_info().total_size)
         .checked_add(child_code)
         .ok_or_else(|| backend("thin entry code size overflows"))?;
-    if inline_histogram && (stack > limits.max_stack_bytes || code_bytes > limits.max_code_bytes) {
+    if index_column.is_some()
+        && (stack > limits.max_stack_bytes || code_bytes > limits.max_code_bytes)
+    {
         // Register spills and the actual frame layout are known after
-        // codegen. Preserve admission for programs that need heap counters.
+        // codegen. Retry using the ordinary collection operations and heap counters.
         return emit_thin_object(plan, limits, allow_byte_entry, false);
     }
     limit("compiled entry stack bytes", stack, limits.max_stack_bytes)?;
@@ -249,11 +167,6 @@ fn emit_thin_object(
         ),
         byte_entry: None,
         direct_line: emission.direct_line,
-        // Leave room in the stack allowance for the 16 KiB stdin prefix,
-        // the inline value slots, and the host's helper frames.
-        inline_ranked_input: captures_ranked_input
-            && emission.value_slots <= 16
-            && limits.max_stack_bytes - stack >= 32 * 1024,
     })
 }
 
@@ -281,23 +194,17 @@ enum Helper {
     JoinedByteBits,
     JoinedFirstPosition,
     JoinedTextMetrics,
-    PackRows,
-    PackShiftedRows,
     TextLength,
     JoinedTextLength,
     LineLength,
     Present,
-    DecimalHistogram,
-    RankedHistogram,
     TextBytes,
     Unique,
     Range,
     SelectorRange,
     Gather,
-    WordSlice,
     Table,
     Sort,
-    SortEnds,
     Text,
     At,
     Stdout,
@@ -327,23 +234,17 @@ impl Helper {
             JoinedByteBits => ("mech_thin_joined_byte_bits", 3),
             JoinedFirstPosition => ("mech_thin_joined_first_position", 3),
             JoinedTextMetrics => ("mech_thin_joined_text_metrics", 4),
-            PackRows => ("mech_thin_pack_rows", 4),
-            PackShiftedRows => ("mech_thin_pack_shifted_rows", 4),
             TextLength => ("mech_thin_text_len", 1),
             JoinedTextLength => ("mech_thin_joined_text_len", 1),
             LineLength => ("mech_thin_line_len", 1),
             Present => ("mech_thin_present_u64", 1),
-            DecimalHistogram => ("mech_thin_decimal_histogram", 4),
-            RankedHistogram => ("mech_thin_ranked_histogram", 6),
             TextBytes => ("mech_thin_text_bytes", 2),
             Unique => ("mech_thin_unique_u64", 1),
             Range => ("mech_thin_range", 2),
             SelectorRange => ("mech_thin_selector_range", 5),
             Gather => ("mech_thin_gather", 2),
-            WordSlice => ("mech_thin_word_slice", 3),
             Table => ("mech_thin_table_u64", 2),
             Sort => ("mech_thin_sort_indices", 3),
-            SortEnds => ("mech_thin_sort_ends", 5),
             Text => ("mech_thin_text_u64", 1),
             At => ("mech_thin_at", 3),
             Stdout => ("mech_thin_stdout_line", 1),
@@ -376,15 +277,6 @@ enum Step {
         text: Arg,
         probes: Box<[u8]>,
     },
-    SquareCount {
-        text: Arg,
-        needle: u8,
-    },
-    PackShiftedRows {
-        text: Arg,
-        needle: u8,
-    },
-    RotatedSquareCount(Arg),
     SelectedFirst(Arg),
     AdjacentCount {
         words: Arg,
@@ -399,13 +291,8 @@ enum Step {
     UnsignedPosition(Arg),
     FromEnd(Arg, u64),
     Table(Vec<Arg>),
-    Sort(Arg, Vec<u64>, Option<RankEnds>),
+    Sort(Arg, Vec<u64>),
     At(Arg, Arg),
-    WordSlice {
-        words: Arg,
-        first: i64,
-        last: i64,
-    },
     LoadWord {
         slice: Arg,
         byte_offset: i32,
@@ -414,30 +301,8 @@ enum Step {
         keys: Arg,
         probes: Arg,
     },
-    DecimalHistogram {
-        text: Arg,
-        ranks: Option<HistogramRanks>,
-    },
     Alias(Arg),
-    HistogramColumn {
-        histogram: Arg,
-        offset: u8,
-    },
     Arithmetic(mech_engine::native_artifact::NativeScalarOp, Arg, Arg),
-}
-
-/// Row positions to keep at each end of an ordered vector.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct RankEnds {
-    first: u64,
-    last: u64,
-}
-
-#[derive(Clone, Copy)]
-struct HistogramRanks {
-    ends: RankEnds,
-    count_descending: bool,
-    key_descending: bool,
 }
 
 struct AdjacentByteTable {

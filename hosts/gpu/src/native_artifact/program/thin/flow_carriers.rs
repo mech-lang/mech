@@ -154,7 +154,7 @@ impl WordViews {
             let kind = plan.values()[row.get() as usize].definition().body();
             // Store the extent in words for all lanes. Tuple readers divide
             // it by the checked cell stride when forming the logical length.
-            if !super::wide::is_flat_word_matrix(kind, &super::U64)
+            if !super::wide::is_direct_word_vector(kind)
                 && !super::aggregate_buffer(kind)
             {
                 continue;
@@ -249,7 +249,7 @@ impl CollectionWordViews {
             };
             let [source, _] = operands.as_ref() else { continue };
             if template.primitive() != P::MatrixScalarAccess
-                || !super::wide::is_flat_word_matrix(template.inputs()[0].body(), &super::U64)
+                || !super::wide::is_direct_word_vector(template.inputs()[0].body())
                 || !stable_word_source(plan, iteration, *source)
                 || !matches!(facts.definition_sites(output.get()), Ok([_]))
             {

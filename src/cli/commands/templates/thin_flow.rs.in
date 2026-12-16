@@ -2228,172 +2228,8 @@ fn packed_degree(group: u64) -> u64 {
     u64::from((79 - group.leading_zeros()) >> 4)
 }
 
-
-// Certify a Cartesian product of two paths in one connected component.
-// The layout is published only after checking all of that component's
-// edges, so distance and boundary observations can use its coordinates.
-// Most packed indexes fit a smaller scratch array. Both paths use
-// the same certificate with a workspace sized for the actual extent.
-fn try_pair_grid(index: &mut Vec<u64>, extent: usize) -> Option<()> {
-    if extent <= 2048 {
-        return certify_pair_grid::<2048>(index, extent);
-    }
-    certify_pair_grid::<4096>(index, extent)
-}
-
-fn certify_pair_grid<const CAPACITY: usize>(index: &mut Vec<u64>, extent: usize) -> Option<()> {
-    let groups = &index[2..2 + extent];
-    let corner = groups.iter().position(|&group| packed_degree(group) == 2)?;
-    let mut row_order = [0u16; CAPACITY];
-    let mut ranks = [0u16; CAPACITY];
-    row_order[0] = corner as u16 + 1;
-    row_order[1] = groups[corner] as u16;
-    let mut width = 2;
-    while packed_degree(*groups.get(usize::from(row_order[width - 1]).checked_sub(1)?)?) != 2 {
-        let current = row_order[width - 1];
-        let previous = row_order[width - 2];
-        let group = groups[usize::from(current - 1)];
-        if packed_degree(group) != 3 || width == groups.len() { return None; }
-        row_order[width] = [group as u16, (group >> 16) as u16, (group >> 32) as u16]
-            .into_iter()
-            .find(|&key| key != 0 && key != previous
-                && packed_degree(groups[usize::from(key - 1)]) < 4)?;
-        width += 1;
-    }
-    if width < 3 { return None; }
-
-    let mut begin = 0;
-    let height = loop {
-        let end = begin + width;
-        let last = end + width;
-        let allow_next = last <= groups.len();
-        let first_key = row_order[begin];
-        let first_degree = packed_degree(groups[usize::from(first_key - 1)]);
-        let up = usize::from(begin != 0);
-        let continue_row = match first_degree.checked_sub(1 + up as u64)? {
-            0 => false,
-            1 if allow_next => true,
-            _ => return None,
-        };
-        let row_basis = up + usize::from(continue_row);
-
-        // The preceding row already proved the upward edges. Verify each
-        // horizontal edge at its right end. Once those edges are accounted
-        // for, the degree and XOR determine the only possible downward edge.
-        for column in 0..width {
-            let order = begin + column;
-            let key = row_order[order];
-            let lookup = usize::from(key.checked_sub(1)?);
-            if *ranks.get(lookup)? != 0 { return None; }
-            ranks[lookup] = (order + 1) as u16;
-            let group = *groups.get(lookup)?;
-
-            let mut needed = row_basis;
-            let mut xored = group ^ (group >> 32);
-            xored ^= xored >> 16;
-            let mut down = xored as u16;
-            if up != 0 {
-                down ^= row_order[order - width];
-            }
-            if column != 0 {
-                let left = row_order[order - 1];
-                if !packed_contains(group, u64::from(left)) { return None; }
-                down ^= left;
-                needed += 1;
-            }
-            if column + 1 != width {
-                down ^= row_order[order + 1];
-                needed += 1;
-            }
-            if packed_degree(group) != needed as u64 { return None; }
-            if continue_row {
-                if down == 0 || usize::from(down) > groups.len() { return None; }
-                row_order[end + column] = down;
-            } else if down != 0 {
-                return None;
-            }
-        }
-        if !continue_row {
-            break end / width;
-        }
-        begin = end;
-    };
-    if height < 3 { return None; }
-
-    let inward = (width.min(height) - 1) / 2;
-    let mut terminal_sum = 0;
-    for y in inward..height - inward {
-        let band = &row_order[y * width + inward..(y + 1) * width - inward];
-        terminal_sum += band.iter().map(|&key| u64::from(key - 1)).sum::<u64>();
-    }
-    let bottom = (height - 1) * width;
-    for &key in row_order[..width].iter().chain(&row_order[bottom..bottom + width]) {
-        ranks[usize::from(key - 1)] |= 0x8000;
-    }
-    for row in row_order[width..bottom].chunks_exact(width) {
-        ranks[usize::from(row[0] - 1)] |= 0x8000;
-        ranks[usize::from(row[width - 1] - 1)] |= 0x8000;
-    }
-    index.try_reserve_exact(3 + extent.div_ceil(4)).ok()?;
-    index.extend_from_slice(&[width as u64, height as u64, terminal_sum]);
-    // A rank fits in twelve bits. Use its high bit to cache whether
-    // the vertex lies on the verified rectangle's perimeter.
-    let (full, remainder) = ranks[..extent].as_chunks::<4>();
-    index.extend(full.iter().map(|&[a, b, c, d]| {
-        u64::from(a) | (u64::from(b) << 16) | (u64::from(c) << 32) | (u64::from(d) << 48)
-    }));
-    if !remainder.is_empty() {
-        let mut tail = 0;
-        for (lane, &rank) in remainder.iter().enumerate() {
-            tail |= u64::from(rank) << (lane * 16);
-        }
-        index.push(tail);
-    }
-    Some(())
-}
-
-#[derive(Clone, Copy)]
-struct PairGrid<'a> {
-    width: usize,
-    height: usize,
-    ranks: &'a [u64],
-    terminal_sum: u64,
-}
-
-impl<'a> PairGrid<'a> {
-    fn get(index: &'a [u64], extent: usize) -> Option<Self> {
-        let [width, height, terminal_sum, ranks @ ..] = index.get(2 + extent..)?
-        else { return None };
-        Some(Self {
-            width: *width as usize,
-            height: *height as usize,
-            terminal_sum: *terminal_sum,
-            ranks,
-        })
-    }
-
-    fn rank(self, key: u64) -> Option<u16> {
-        let packed = *self.ranks.get(usize::try_from(key >> 2).ok()?)?;
-        Some((packed >> ((key & 3) * 16)) as u16)
-    }
-
-    fn coordinates(self, key: u64) -> Option<(usize, usize)> {
-        let rank = self.rank(key)? & 4095;
-        let slot = rank.checked_sub(1)? as usize;
-        Some((slot % self.width, slot / self.width))
-    }
-
-    fn terminal_boundary_sum(self, seeds: &[u64]) -> Option<u64> {
-        if seeds.len() != 2 * (self.width + self.height) - 4 { return None; }
-        for &label in seeds {
-            if self.rank(label)? >> 15 == 0 { return None; }
-        }
-        Some(self.terminal_sum)
-    }
-}
-
 fn compact_packed_pair_index<const WITH_LABELS: bool>(
-    text: &[u8], line_separator: u8, word_separator: u8, check_rectangle: bool,
+    text: &[u8], line_separator: u8, word_separator: u8,
 ) -> Option<(Vec<u64>, Vec<u64>)> {
     if !line_separator.is_ascii_punctuation() || !word_separator.is_ascii_punctuation()
         || line_separator == word_separator
@@ -2401,8 +2237,7 @@ fn compact_packed_pair_index<const WITH_LABELS: bool>(
         return None;
     }
     let count = pair_slot_estimate(text.len()).min(THIN_PACKED_PAIR_LIMIT);
-    let extra = if check_rectangle { 3 + count.div_ceil(4) } else { 0 };
-    let mut index = zero_pair_buffer(2 + count + extra)?;
+    let mut index = zero_pair_buffer(2 + count)?;
     let mut labels = Vec::new();
     let mut extent = 0;
     let groups = &mut index[2..2 + count];
@@ -2439,9 +2274,6 @@ fn compact_packed_pair_index<const WITH_LABELS: bool>(
     }
     index[1] = THIN_PACKED_PAIR_FLAG | extent as u64;
     index.truncate(2 + extent);
-    if check_rectangle {
-        let _ = try_pair_grid(&mut index, extent);
-    }
     Some((index, labels))
 }
 
@@ -2957,8 +2789,7 @@ fn parse_pair_text_index(
         let line = delimiters as u8;
         let word = (delimiters >> 8) as u8;
         let packed = if prefer_packed && !ordered {
-            let check_rectangle = delimiters & (1 << 18) != 0;
-            compact_packed_pair_index::<true>(text.as_bytes(), line, word, check_rectangle)
+            compact_packed_pair_index::<true>(text.as_bytes(), line, word)
         } else {
             None
         };
@@ -4528,17 +4359,6 @@ fn packed_probe_distances(
         let index = ctx.words(index).ok_or("invalid thin packed index")?;
         let groups = packed_groups(index).ok_or("invalid thin packed groups")?;
         output.try_reserve_exact(requested.len() * 2).map_err(|_| "thin probe set is too large")?;
-        if let [seed] = initial
-            && let Some(grid) = PairGrid::get(index, groups.len())
-            && let Some((x0, y0)) = grid.coordinates(*seed)
-        {
-            for &key in requested {
-                if let Some((x, y)) = grid.coordinates(key) {
-                    output.extend_from_slice(&[key, (x0.abs_diff(x) + y0.abs_diff(y)) as u64]);
-                }
-            }
-            return Ok(());
-        }
         packed_layers(groups, initial, Some(requested), |distances, _| {
             for &key in requested {
                 if let Some(slot) = dense_offset(0, groups.len(), key)
@@ -4595,12 +4415,6 @@ extern "C" fn mech_thin_flow_last_layer_sum(
         else { return u64::MAX };
         if seeds != visited || !seeds.iter().all(|&key| key < groups.len() as u64) {
             return u64::MAX;
-        }
-        if let Some(sum) = ctx.words(index).and_then(|index| PairGrid::get(index, groups.len()))
-            .and_then(|grid| grid.terminal_boundary_sum(seeds))
-        {
-            result.write(sum);
-            return 0;
         }
         return match packed_layers(groups, seeds, None, |_, layer| {
             // Both labels and the number of labels fit in 12 bits.
@@ -5356,16 +5170,11 @@ mod parallel {
         let Ok(mut inline_text) = layout::text_storage() else { return };
         #[cfg(mech_thin_inline_input)]
         let mut prefix = [MaybeUninit::uninit(); super::super::INLINE_STDIN_BYTES];
-        #[cfg(mech_thin_inline_ranked_input)]
-        let mut ranks = [const { MaybeUninit::<super::super::RankedWords>::uninit() };
-            super::super::INLINE_VALUES];
         let mut child = Context {
             values,
             input: None,
             #[cfg(mech_thin_inline_input)]
             input_prefix: &raw mut prefix,
-            #[cfg(mech_thin_inline_ranked_input)]
-            ranks: ranks.as_mut_ptr(),
             input_ascii: None,
             next_input_line: None,
             inline_text: inline_text.as_mut_ptr(),

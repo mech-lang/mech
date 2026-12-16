@@ -203,14 +203,8 @@ fn generate_hosted(
     // and shared canonical effect order. No provider/input is observed here.
     let resources = mech_runtime::CanonicalNativeResourceMetadata::prepare(artifact, usize::MAX)
         .map_err(|error| NativeApplicationError::Encoding(format!("{error:?}")))?;
-    let object = super::compiler::emit_hosted_program_object(artifact, catalog, limits)
+    let object = crate::native_artifact::emit_program_object_with_limits(artifact, catalog, limits)
         .map_err(NativeApplicationError::Compile)?;
-    if object.has_packed_grid() {
-        // The linked packed host restores only resource schemas and this
-        // compiler-approved capture/effect plan, not generic CFG metadata.
-        super::runtime::verify_hosted_plan(object.descriptor(), artifact.revision(), resources.plan())
-            .map_err(|error| NativeApplicationError::Encoding(error.to_string()))?;
-    }
     let bytecode = encode_program_artifact_bytecode_v1(artifact)
         .map_err(|error| NativeApplicationError::Encoding(format!("{error:?}")))?;
     let route = if benchmark_policy {

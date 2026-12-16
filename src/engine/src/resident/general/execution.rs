@@ -2791,35 +2791,6 @@ impl ReactiveInstance {
             // unpublished match region, especially when it writes state.
             return Ok(false);
         }
-        #[cfg(all(feature = "pure_text", feature = "native-artifact"))]
-        if let Some(route) = self.plan.grid_lengths.get(&(node_index.get() as usize)).copied() {
-            if route.supports(self, working_epoch)? {
-                let Some(kernel) = route.kernel() else {
-                    // Only the length call observes these private rows.
-                    return Ok(true);
-                };
-                let changed = budget::with_control_work_budget(|| {
-                    self.execute_kernel_with_live_demand(
-                        kernel, before_epoch, working_epoch, probe, live_bytes, live_nodes,
-                    )
-                })?;
-                set_bit(
-                    &mut self.workspace.initialized_output_bits,
-                    node_index.get() as usize,
-                );
-                return Ok(changed);
-            }
-            if route.kernel().is_none() {
-                // A fallback can reproduce an older materialized row after
-                // intervening packed turns. Refresh its private consumer
-                // even when that older row happens to compare equal.
-                budget::charge_planning_step()?;
-                self.execute_comprehension_with_live_demand(
-                    node_index, before_epoch, working_epoch, probe, live_bytes, live_nodes,
-                )?;
-                return Ok(true);
-            }
-        }
         if !matches!(
             self.plan.steps[node_index.get() as usize],
             ActivatedTurnStep::Kernel(_)

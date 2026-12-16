@@ -16,10 +16,10 @@ use std::collections::BTreeMap;
 
 #[path = "emit_borrowed.rs"]
 pub(super) mod borrowed;
-#[path = "decimal_histogram.rs"]
-pub(super) mod decimal_histogram;
 #[path = "dense.rs"]
 mod dense;
+#[path = "word_index.rs"]
+pub(super) mod word_index;
 #[path = "count_domain.rs"]
 mod count_domain;
 #[path = "emit_flow.rs"]
@@ -30,8 +30,6 @@ mod mapped_adjacent;
 pub(super) mod recursive_scalar;
 #[path = "emit_range.rs"]
 mod range;
-#[path = "emit_square_count.rs"]
-mod square_count;
 type Result<T> = std::result::Result<T, NativeCompileError>;
 
 struct Body<'a, 'f> {
@@ -45,28 +43,9 @@ struct Body<'a, 'f> {
     ctx: Option<Value>,
     failure: Block,
     overflow: Block,
-    packed_grid: Option<FuncId>,
-    decimal_counters: Option<StackSlot>,
 }
 
 impl Body<'_, '_> {
-    fn call_packed_grid(&mut self, grid: Arg) -> Result<Value> {
-        let entry = self
-            .packed_grid
-            .ok_or_else(|| backend("packed grid kernel is missing"))?;
-        let grid = self.arg(grid);
-        let slot =
-            self.b
-                .create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3));
-        let output = self.b.ins().stack_addr(types::I64, slot, 0);
-        let reference = self.module.declare_func_in_func(entry, self.b.func);
-        let call = self.b.ins().call(reference, &[grid, output]);
-        let status = self.b.inst_results(call)[0];
-        let failed = self.b.ins().icmp_imm(IntCC::NotEqual, status, 0);
-        self.reject(failed, self.overflow);
-        Ok(self.b.ins().stack_load(types::I64, slot, 0))
-    }
-
     fn arg(&mut self, arg: Arg) -> Value {
         match arg {
             Arg::Register(i) => self.values[i],
@@ -126,8 +105,6 @@ impl Body<'_, '_> {
             | Helper::MapAsciiLines
             | Helper::GraphemeMembership
             | Helper::JoinedGraphemeMembership
-            | Helper::PackRows
-            | Helper::PackShiftedRows
             | Helper::Present
             | Helper::Unique
             | Helper::Range
@@ -135,11 +112,8 @@ impl Body<'_, '_> {
             | Helper::Gather
             | Helper::Table
             | Helper::Sort
-            | Helper::SortEnds
-            | Helper::RankedHistogram
             | Helper::Text
             | Helper::Zeroed => self.value_slots += 1,
-            Helper::DecimalHistogram => self.value_slots += 2,
             Helper::Stdout | Helper::StdoutWord => self.output_lines += 1,
             Helper::At
             | Helper::Length
@@ -151,7 +125,6 @@ impl Body<'_, '_> {
             | Helper::JoinedTextMetrics
             | Helper::LineLength
             | Helper::TextBytes
-            | Helper::WordSlice
             | Helper::Data
             | Helper::DataMut
             | Helper::Truncate => {}
@@ -383,6 +356,65 @@ impl Body<'_, '_> {
         b.switch_to_block(done);
         Ok(out)
     }
+    // One read-only index can serve distinct and/or multiplicity queries
+    // across the entire straight-line program. Every miss follows the
+    // original lowering, including its error checks and output order.
+    fn indexed_step(
+        &mut self,
+        step: &Step,
+        prior: &[Step],
+        column: usize,
+        cache: &mut Option<word_index::Index>,
+    ) -> Result<Value> {
+        let index = if let Some(index) = *cache {
+            index
+        } else {
+            let keys = self.values[column];
+            let n = self.raw(Helper::Length, &[keys])?;
+            let data = self.pointer(Helper::Data, keys, n)?;
+            let index = word_index::build(&mut self.b, self.module.target_config(), data, n);
+            *cache = Some(index);
+            index
+        };
+        let hit = self.b.create_block();
+        let miss = self.b.create_block();
+        let done = self.b.create_block();
+        self.b.append_block_param(done, types::I64);
+        self.b.ins().brif(index.cardinality, hit, &[], miss, &[]);
+
+        self.b.switch_to_block(hit);
+        let slots = self.value_slots;
+        let output = match step {
+            Step::Call(Helper::Unique, _) => {
+                let out = self.handle(Helper::Zeroed, &[index.cardinality])?;
+                let ptr = self.pointer(Helper::DataMut, out, index.cardinality)?;
+                word_index::distinct(&mut self.b, index, ptr);
+                out
+            }
+            Step::Counts { probes, .. } => {
+                let probes = self.arg(*probes);
+                let n = self.raw(Helper::Length, &[probes])?;
+                let data = self.pointer(Helper::Data, probes, n)?;
+                let out = self.handle(Helper::Zeroed, &[n])?;
+                let ptr = self.pointer(Helper::DataMut, out, n)?;
+                word_index::lookup(&mut self.b, index, data, n, ptr);
+                out
+            }
+            _ => return Err(backend("unsupported word index operation")),
+        };
+        self.b.ins().jump(done, &[output.into()]);
+
+        // These paths are exclusive. Account for the larger branch once.
+        let hit_slots = self.value_slots;
+        self.value_slots = slots;
+        self.b.switch_to_block(miss);
+        let ordinary = self.emit_step(step, prior)?;
+        self.value_slots = self.value_slots.max(hit_slots);
+        self.b.ins().jump(done, &[ordinary.into()]);
+        self.b.switch_to_block(done);
+        Ok(self.b.block_params(done)[0])
+    }
+
     fn step(&mut self, step: &Step) -> Result<Value> {
         self.emit_step(step, &[])
     }
@@ -460,11 +492,6 @@ impl Body<'_, '_> {
                 let address = self.static_data(probes.to_vec(), 1)?;
                 self.handle(Helper::JoinedFirstPosition, &[text, address, length])
             }
-            Step::SquareCount { text, needle } => self.square_count(*text, *needle),
-            Step::PackShiftedRows { text, needle } => {
-                self.pack_rows(*text, *needle, Helper::PackShiftedRows)
-            }
-            Step::RotatedSquareCount(grid) => self.call_packed_grid(*grid),
             Step::SelectedFirst(summary) => {
                 let ptr = self.arg(*summary);
                 let count = self.b.ins().load(types::I64, MemFlags::trusted(), ptr, 0);
@@ -503,26 +530,14 @@ impl Body<'_, '_> {
                 let (ptr, len) = self.array(&handles)?;
                 self.handle(Helper::Table, &[ptr, len])
             }
-            Step::Sort(table, keys, ends) => {
+            Step::Sort(table, keys) => {
                 let table = self.arg(*table);
                 let words = keys
                     .iter()
                     .map(|&k| self.arg(Arg::Literal(k)))
                     .collect::<Vec<_>>();
                 let (ptr, len) = self.array(&words)?;
-                if let Some(ends) = ends {
-                    let first = self.arg(Arg::Literal(ends.first));
-                    let last = self.arg(Arg::Literal(ends.last));
-                    self.handle(Helper::SortEnds, &[table, ptr, len, first, last])
-                } else {
-                    self.handle(Helper::Sort, &[table, ptr, len])
-                }
-            }
-            Step::WordSlice { words, first, last } => {
-                let words = self.arg(*words);
-                let first = self.b.ins().iconst(types::I64, *first);
-                let last = self.b.ins().iconst(types::I64, *last);
-                self.handle(Helper::WordSlice, &[words, first, last])
+                self.handle(Helper::Sort, &[table, ptr, len])
             }
             Step::LoadWord { slice, byte_offset } => {
                 let base = self.arg(*slice);
@@ -550,12 +565,7 @@ impl Body<'_, '_> {
                 let probes = self.arg(*probes);
                 self.counts(keys, probes, covered)
             }
-            Step::DecimalHistogram { text, ranks } => self.decimal_histogram(*text, *ranks),
             Step::Alias(value) => Ok(self.arg(*value)),
-            Step::HistogramColumn { histogram, offset } => {
-                let first_column = self.arg(*histogram);
-                Ok(self.b.ins().iadd_imm(first_column, i64::from(*offset)))
-            }
             Step::Arithmetic(op, a, b) => {
                 let a = self.arg(*a);
                 let b = self.arg(*b);
@@ -575,7 +585,7 @@ impl Body<'_, '_> {
 pub(super) enum Program<'a> {
     Linear {
         steps: &'a [Step],
-        inline_histogram: bool,
+        index_column: Option<usize>,
     },
     Control {
         plan: &'a mech_engine::native_artifact::NativeProgramArtifactPlan,
@@ -598,7 +608,6 @@ pub(super) fn define(
     module: &mut dyn Module,
     ctx: &mut Context,
     program: Program<'_>,
-    packed_grid: Option<FuncId>,
 ) -> Result<Emission> {
     if module.target_config().pointer_type() != types::I64 {
         return Err(backend("thin entry requires 64-bit pointers"));
@@ -627,18 +636,6 @@ pub(super) fn define(
     b.switch_to_block(entry);
     let context = b.block_params(entry)[0];
     let line = direct_line.then(|| b.block_params(entry)[1]);
-    // The histogram helper consumes its counters before returning a result
-    // handle. Sequential histogram sites can use the same private slot.
-    let decimal_counters = matches!(
-        &program,
-        Program::Linear { inline_histogram: true, .. }
-    ).then(|| {
-        b.create_sized_stack_slot(StackSlotData::new(
-            StackSlotKind::ExplicitSlot,
-            decimal_histogram::COUNTER_BYTES,
-            4,
-        ))
-    });
     let mut body = Body {
         b,
         module,
@@ -650,11 +647,10 @@ pub(super) fn define(
         ctx: Some(context),
         failure,
         overflow,
-        packed_grid,
-        decimal_counters,
     };
     match program {
-        Program::Linear { steps, .. } => {
+        Program::Linear { steps, index_column, .. } => {
+            let mut index = None;
             body.values.reserve_exact(steps.len());
             let program = steps;
             let mut steps = program.iter().peekable();
@@ -669,7 +665,14 @@ pub(super) fn define(
                     body.values.extend([position, length]);
                     steps.next();
                 } else {
-                    let value = body.emit_step(step, &program[..body.values.len()])?;
+                    let prior = &program[..body.values.len()];
+                    let value = if let Some(column) = index_column
+                        && word_index::column(prior, step) == Some(column)
+                    {
+                        body.indexed_step(step, prior, column, &mut index)?
+                    } else {
+                        body.emit_step(step, prior)?
+                    };
                     body.values.push(value);
                 }
             }
@@ -695,62 +698,4 @@ pub(super) fn define(
         text_builders: body.text_builders,
         direct_line,
     })
-}
-
-/// Emit a checked packed entry for a host that owns the validated input and
-/// output transaction. Its only memory accesses are in the pinned buffers.
-pub(super) fn define_grid<M: Module>(
-    module: &mut M,
-    ctx: &mut Context,
-    rotated: bool,
-) -> Result<FuncId> {
-    ctx.func
-        .signature
-        .params
-        .resize(2, AbiParam::new(types::I64));
-    ctx.func.signature.returns.push(AbiParam::new(types::I64));
-    let name = if rotated { "mech_rotated_grid" } else { "mech_aligned_grid" };
-    let id = module
-        .declare_function(name, Linkage::Local, &ctx.func.signature)
-        .map_err(backend)?;
-    let mut builder_ctx = FunctionBuilderContext::new();
-    let mut b = FunctionBuilder::new(&mut ctx.func, &mut builder_ctx);
-    let entry = b.create_block();
-    let overflow = b.create_block();
-    b.append_block_params_for_function_params(entry);
-    b.switch_to_block(entry);
-    let [grid, output] = b.block_params(entry) else {
-        unreachable!()
-    };
-    let (grid, output) = (*grid, *output);
-    let mut body = Body {
-        b,
-        module,
-        imports: BTreeMap::new(),
-        values: vec![grid],
-        value_slots: 0,
-        output_lines: 0,
-        text_builders: 0,
-        ctx: Some(grid),
-        failure: overflow,
-        overflow,
-        packed_grid: None,
-        decimal_counters: None,
-    };
-    let grid = Arg::Register(0);
-    let answer = if rotated {
-        body.rotated_square_count(grid)
-    } else {
-        body.aligned_packed_count(grid)
-    };
-    let mut b = body.b;
-    b.ins().store(MemFlags::trusted(), answer, output, 0);
-    let ok = b.ins().iconst(types::I64, 0);
-    b.ins().return_(&[ok]);
-    b.switch_to_block(overflow);
-    let bad = b.ins().iconst(types::I64, 1);
-    b.ins().return_(&[bad]);
-    b.seal_all_blocks();
-    b.finalize();
-    Ok(id)
 }

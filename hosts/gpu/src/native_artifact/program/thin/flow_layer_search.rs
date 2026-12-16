@@ -18,12 +18,6 @@ pub(super) struct Search {
     result: SearchResult,
 }
 
-impl Search {
-    pub(super) fn relation(self) -> Id {
-        self.expansion.source
-    }
-}
-
 #[derive(Clone, Copy)]
 enum SearchResult {
     ProbeDistances,

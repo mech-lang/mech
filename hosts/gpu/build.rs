@@ -12,7 +12,6 @@ fn main() {
         "mech_thin_byte_fallback",
         "mech_thin_direct_line",
         "mech_thin_inline_input",
-        "mech_thin_inline_ranked_input",
         "mech_thin_macos_release",
     ] {
         println!("cargo:rustc-check-cfg=cfg({name})");
@@ -52,14 +51,11 @@ fn main() {
     }
     for (module, source) in [
         ("process", format!("{templates}/thin_process.rs.in")),
+        ("decimal_lines", format!("{templates}/thin_decimal_lines.rs.in")),
         ("small_table", format!("{templates}/thin_small_table.rs.in")),
         (
             "dense_solve",
             "../../src/engine/src/resident/numeric/dense_solve.rs".into(),
-        ),
-        (
-            "packed_text_rows",
-            "../../src/engine/src/resident/packed_text_rows.rs".into(),
         ),
         (
             "positional",

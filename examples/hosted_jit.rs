@@ -9,7 +9,7 @@ mod compiler_allocator;
 use mech_core::{MResult, ManagedMemoryBudget, MechError, MechSourceCode, TargetMemoryProfile};
 use mech_gpu::native_artifact::launch::hosted_cli_factory;
 use mech_gpu::native_artifact::{
-    HostedGridJit, HostedTextInterpreter, HostedTextJit, JitProgramArtifact, NativeJitStrategy,
+    HostedTextInterpreter, HostedTextJit, JitProgramArtifact, NativeJitStrategy,
     NativeProgramExecutionLimits, NativeProgramLimitMode,
 };
 use mech_runtime::{
@@ -177,7 +177,7 @@ fn execute() -> Result<(), String> {
         if generic {
             return Err("--interpret and --generic are mutually exclusive".into());
         }
-        if !HostedGridJit::supports_limits(&settings.limits) {
+        if !HostedTextJit::supports_limits(&settings.limits) {
             return Err("the hosted text interpreter requires unlimited execution limits".into());
         }
         let interpreter = HostedTextInterpreter::compile_if_supported(artifact, &catalog)
@@ -195,22 +195,7 @@ fn execute() -> Result<(), String> {
         return Ok(());
     }
     let mode = NativeProgramLimitMode::NoLimits;
-    if !generic && HostedGridJit::supports_limits(&settings.limits) {
-        if let Some(jit) = HostedGridJit::compile_if_supported(artifact, &catalog, mode, strategy)
-            .map_err(|e| e.to_string())?
-        {
-            phase("Lower and compile fused Cranelift grid JIT");
-            let mut runtime = builder()
-                .and_then(RuntimeBuilder::build)
-                .map_err(|e| format!("{e:?}"))?;
-            phase("Create hosted runtime");
-            jit.run(&mut runtime, artifact, limits, &mode.memory_budget())
-                .map_err(|e| e.to_string())?;
-            phase("Read stdin, execute and publish");
-            return Ok(());
-        }
-    }
-    if !generic && HostedGridJit::supports_limits(&settings.limits) {
+    if !generic && HostedTextJit::supports_limits(&settings.limits) {
         if let Some(jit) = HostedTextJit::compile_if_supported(artifact, &catalog, strategy)
             .map_err(|e| e.to_string())?
         {

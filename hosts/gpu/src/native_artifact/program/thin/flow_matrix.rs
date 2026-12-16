@@ -502,7 +502,7 @@ impl Flow<'_, '_, '_> {
             // The flat-word reader can use the backing view proved for a
             // private or stable row, and knows the layout of byte projections.
             (P::MatrixScalarAccess, &[source, index])
-                if super::wide::is_flat_word_matrix(self.schema(source).body(), &U64) =>
+                if super::wide::is_direct_word_vector(self.schema(source).body()) =>
             {
                 let word = self.matrix_word(source, index, output)?;
                 self.write(output, &[word])?;

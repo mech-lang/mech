@@ -15,15 +15,16 @@ const STRING_MAP: &str = include_str!("templates/thin_string_map.rs.in");
 const SMALL_TABLE: &str = include_str!("templates/thin_small_table.rs.in");
 const LINE_PREFIX: &str = include_str!("templates/thin_line_prefix.rs.in");
 const TEXT: &str = include_str!("templates/thin_text.rs.in");
+const DECIMAL_LINES: &str = include_str!("templates/thin_decimal_lines.rs.in");
 const TEXT_ROW: &str = include_str!("templates/thin_text_row.rs.in");
 const TEXT_NUMBER: &str = include_str!("../../core/src/type_system/text_number.rs");
 const PROCESS: &str = include_str!("templates/thin_process.rs.in");
-const PACKED_TEXT_ROWS: &str = include_str!("../../engine/src/resident/packed_text_rows.rs");
 const JOINED_ASCII_NEON: &str = include_str!("../../engine/src/intrinsics/joined_ascii_neon.rs");
 const POSITIONAL: &str = include_str!("../../core/src/selector/positional.rs");
 const TEXT_RADIX: &str = include_str!("../../engine/src/intrinsics/text_radix.rs");
 
 pub(super) const FILES: &[(&str, &[u8])] = &[
+    ("src/decimal_lines.rs", DECIMAL_LINES.as_bytes()),
     ("src/text.rs", TEXT.as_bytes()),
     ("src/text_row.rs", TEXT_ROW.as_bytes()),
     ("src/text_number.rs", TEXT_NUMBER.as_bytes()),
@@ -37,7 +38,6 @@ pub(super) const FILES: &[(&str, &[u8])] = &[
     ("src/process.rs", PROCESS.as_bytes()),
     ("src/positional.rs", POSITIONAL.as_bytes()),
     ("src/text_radix.rs", TEXT_RADIX.as_bytes()),
-    ("src/packed_text_rows.rs", PACKED_TEXT_ROWS.as_bytes()),
     ("src/joined_ascii_neon.rs", JOINED_ASCII_NEON.as_bytes()),
 ];
 

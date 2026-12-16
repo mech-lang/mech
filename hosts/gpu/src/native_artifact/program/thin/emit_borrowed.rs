@@ -250,8 +250,6 @@ impl<'a> WordProgram<'a> {
             ctx: None,
             failure,
             overflow,
-            packed_grid: None,
-            decimal_counters: None,
         };
         let missing_key = matches!(scan, Scan::JoinedLines).then(|| {
             let block = body.b.create_block();

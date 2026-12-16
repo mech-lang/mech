@@ -923,31 +923,6 @@ impl NativeProgramObjectIdentity {
             ),
         })
     }
-    #[cfg(feature = "canonical-native-program-host-runtime")]
-    pub(in crate::native_artifact) fn verify_packed_host_header(
-        identity: &[u8; NATIVE_PROGRAM_LINK_IDENTITY_BYTES],
-        revision: mech_core::ProgramRevision,
-        typed_ir: &[u8; 32],
-        stack_bytes: u64,
-        code_bytes: u64,
-    ) -> bool {
-        let Some(target) = crate::native_artifact::identity::host_target_tag() else {
-            return false;
-        };
-        &identity[..16] == MAGIC
-            && identity[16..24] == NATIVE_PROGRAM_TYPED_IR_VERSION.to_le_bytes()
-            && identity[24..32] == crate::native_artifact::program::protocol::abi::VERSION.to_le_bytes()
-            && identity[32..40] == NATIVE_PROGRAM_WORK_POLICY_VERSION.to_le_bytes()
-            && &identity[40..72] == revision.as_bytes()
-            && &identity[72..104] == typed_ir
-            && identity[104..112] == target
-            && identity[112..120] == stack_bytes.to_le_bytes()
-            && identity[120..128] == code_bytes.to_le_bytes()
-            && identity[128..136] == 1_u64.to_le_bytes()
-            && identity[184..192] ==
-                (core::mem::size_of::<crate::native_artifact::program::protocol::abi::Frame>() as u64).to_le_bytes()
-    }
-
     pub fn bytes(&self) -> &[u8; NATIVE_PROGRAM_LINK_IDENTITY_BYTES] {
         &self.bytes
     }

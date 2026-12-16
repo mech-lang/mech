@@ -101,8 +101,6 @@ pub use crate::native_artifact::program::compiled_module::NativeProgramModule;
 pub use crate::native_artifact::program::thin::{
     ThinByteEntry, ThinProgramObject, emit_thin_program_object_with_limits,
 };
-#[cfg(all(feature = "canonical-native-program", feature = "canonical-native-program-host-runtime"))]
-pub use crate::native_artifact::program::thin::HostedGridJit;
 #[cfg(feature = "canonical-native-program-host")]
 pub use crate::native_artifact::program::thin::{HostedTextInterpreter, HostedTextJit};
 

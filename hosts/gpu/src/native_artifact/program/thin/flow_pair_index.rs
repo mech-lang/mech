@@ -257,12 +257,6 @@ pub(super) fn prebuilt_indexes(
     prebuilt
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum PackedIndex {
-    Adjacency,
-    CheckRectangle,
-}
-
 /// Packed neighbors may replace a borrowed index only when every projection
 /// of that index is consumed by a fused count or frontier expansion.
 pub(super) fn packed_indexes(
@@ -271,12 +265,11 @@ pub(super) fn packed_indexes(
     prebuilt: &[bool],
     expansions: &[Option<Expansion>],
     filters: &[Option<CountFilter>],
-    searches: &[Option<super::layer_search::Search>],
-) -> Vec<Option<PackedIndex>> {
+) -> Vec<bool> {
     let plan = facts.plan();
     let mut absorbed = vec![false; plan.values().len()];
     if cfg!(feature = "thin-general") {
-        return vec![None; plan.values().len()];
+        return vec![false; plan.values().len()];
     }
     for (outer, expansion) in expansions.iter().enumerate() {
         let Some(expansion) = expansion else { continue };
@@ -299,18 +292,7 @@ pub(super) fn packed_indexes(
         let row = query.row.get() as usize;
         packed[row] &= absorbed[output] && indices.order_irrelevant[row] == Some(true);
     }
-    let mut search_counts = vec![0u8; plan.values().len()];
-    for search in searches.iter().flatten() {
-        let count = &mut search_counts[search.relation().get() as usize];
-        *count = count.saturating_add(1);
-    }
-    packed.into_iter().zip(search_counts).map(|(can_pack, count)| {
-        can_pack.then_some(if count > 1 {
-            PackedIndex::CheckRectangle
-        } else {
-            PackedIndex::Adjacency
-        })
-    }).collect()
+    packed
 }
 
 fn query(plan: &Plan, facts: &NativeProgramFacts<'_>, id: u32, iteration: u32) -> Option<Query> {

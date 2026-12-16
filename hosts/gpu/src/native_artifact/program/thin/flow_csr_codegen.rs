@@ -1,11 +1,9 @@
 //! Emit the proved adjacency construction and BFS as Cranelift control flow.
 //! The thin host supplies word buffers and ordinary collection primitives.
-use super::{CoordinateIndex, Degrees, Flow, Graph, GraphInput, Helper, Result, Search, Value};
+use super::{Degrees, Flow, Graph, GraphInput, Helper, Result, Search, Value};
 use cranelift_codegen::ir::{Block, BlockArg, InstBuilder, MemFlags, condcodes::IntCC, types};
 use mech_engine::native_artifact::NativeTailLoop;
 
-#[path = "flow_csr_rectangle_codegen.rs"]
-mod rectangle_codegen;
 #[path = "flow_csr_text_codegen.rs"]
 mod text_codegen;
 
@@ -415,9 +413,6 @@ impl Flow<'_, '_, '_> {
                     self.graph_from_text(span, text.delimiters)?;
                 let output = graph.output.get() as usize;
                 self.csr_indexes[output] = Some(packed);
-                if graph.cache_coordinates {
-                    self.csr_coordinates[output] = Some(self.compute_coordinates(packed)?);
-                }
                 [labels, starts, neighbors]
             }
         };
@@ -823,28 +818,13 @@ impl Flow<'_, '_, '_> {
                 self.graph_words(handle)
             })
             .transpose()?;
-        let index = self.csr_coordinates[search.graph.get() as usize];
         self.graph_view(search.graph, |emitter, view| {
-            let ready = if let (Adjacency::Packed(groups), Some(index)) = (view, index) {
-                let reject = emitter.graph_block(0);
-                let ready = emitter.graph_block(0);
-                emitter.search_rectangle(groups, index, seeds, probes, target, reject)?;
-                emitter.graph_jump(ready, &[]);
-                emitter.body.b.switch_to_block(reject);
-                Some(ready)
-            } else {
-                None
-            };
             let traversal = emitter.graph_layers(view, seeds, probes.is_some())?;
             match probes {
                 Some(probes) => {
                     emitter.emit_graph_distances(view, traversal, seeds, probes, target)?
                 }
                 None => emitter.emit_graph_farthest(view, traversal, seeds_handle, target)?,
-            }
-            if let Some(ready) = ready {
-                emitter.graph_jump(ready, &[]);
-                emitter.body.b.switch_to_block(ready);
             }
             Ok([])
         })?;

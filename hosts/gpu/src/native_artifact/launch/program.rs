@@ -50,25 +50,6 @@ impl ProgramCode {
         }
     }
 
-    #[cfg(feature = "canonical-native-program-host-runtime")]
-    pub(in crate::native_artifact::launch) fn packed_grid(
-        &self,
-    ) -> Result<
-        Option<crate::native_artifact::program::grid_kernel::PackedGridProgram>,
-        NativeLinkError,
-    > {
-        match self.image {
-            ProgramImage::Compiled(module) => {
-                // SAFETY: only the immutable same-Object binding supplies this
-                // different entry. Original resource admission still runs.
-                unsafe {
-                    crate::native_artifact::program::grid_kernel::PackedGridProgram::bind(module)
-                }
-            }
-            ProgramImage::Bound { .. } => Ok(None),
-        }
-    }
-
     pub(in crate::native_artifact::launch) fn bind(
         &self,
         catalog: &FunctionCatalog,
