@@ -782,6 +782,34 @@ correct! := a ∧ b ∧ ¬c ∧ d ∧ x == y ∧ z == 0 ∧ w == 0
 }
 
 #[test]
+#[ignore = "explicit public CLI build and Boolean text conversion"]
+fn public_thin_host_formats_boolean_text() {
+    let directory = case_directory("thin-boolean-text-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let source = root.join("boolean.mec");
+    fs::write(&source, r#"+> @input := cli/stdin
++> @output := cli/stdout
+flag := (@input/text)_length == 1
+@output/line <- flag<string>
+@output/line <- ("value=" + (¬flag)<string>)
+"#).unwrap();
+    let program = root.join("boolean");
+    success(
+        &bounded(&mut thin_text_build(root, &config, &source, &program), root, "build", 300),
+        "build Boolean conversion",
+    );
+    for (name, input, answer) in [
+        ("yes", "x", "true\nvalue=false\n"),
+        ("no", "xy", "false\nvalue=true\n"),
+    ] {
+        fs::write(root.join("stdin"), input).unwrap();
+        check_search_backends(root, &source, &config, &program, name, Some(answer), "");
+    }
+    complete(root);
+}
+
+#[test]
 #[ignore = "explicit public CLI build and pair set conversion"]
 fn public_thin_host_converts_pair_rows_without_reordering_the_source() {
     let directory = case_directory("thin-pair-conversion-");
@@ -6728,6 +6756,79 @@ count := compare-twice(1,left,right,0)
 }
 
 #[test]
+#[ignore = "explicit thin CLI build for ordered tuple batches"]
+fn public_thin_host_flushes_each_private_batch_of_records() {
+    let directory = case_directory("thin-weighted-batches-");
+    let root = directory.path();
+    let source = root.join("links.mec");
+    fs::write(&source, r#"+> text/*
++> graph/search/undirected-distances/*
++> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+values := [n | n<u64> <- lines(@input/text)]
+<arcs> := <[(u64,u64,u64)]:1,_>
+reweight(k<u64>, previous<arcs>) => result<arcs> :=
+  nodes := values[1]
+  edges<weighted-edges> := [(i, i + 1, k) | i <- 1..=nodes, i < nodes]
+  charge := k == 2
+  current<arcs> := [(a,b,w) | i <- 1..=nodes,
+    selected := {a | (a,b,w) <- edges, a % 3 == i % 3} ∪ {b | (a,b,w) <- edges, b == i},
+    d := distances(edges, nodes, i), segments := [(i,j,d[j] + sum([m | m <- 1..=j, charge, m % 2 == 1])) | j <- selected, j >= i], (a,b,w) <- segments]
+  result := (k == 1)? | true => [previous current] | * => reweight(k - 1,current).
+empty<arcs> := [(i,i,i) | i <- values, false]
+rows := reweight(2,empty)
+@output/line <- join([a<string> + "-" + b<string> + "=" + d<string> | (a,b,d) <- rows], ",")
+"#).unwrap();
+    let config = graph_search_config(root);
+    let executable = root.join("links");
+    success(
+        &bounded(
+            &mut thin_text_build(root, &config, &source, &executable),
+            root,
+            "build",
+            300,
+        ),
+        "build batched distances on a chain",
+    );
+    let object = fs::read(project(&executable).join("program.o")).unwrap();
+    let symbol = b"mech_thin_flow_distribute";
+    assert!(object.windows(symbol.len()).any(|window| window == symbol));
+
+    // Empty output, serial fallback, one range per worker, uneven ranges,
+    // and more records than fit in one worker's local staging buffer.
+    for n in [1usize, 2, 7, 8, 9, 19, 56] {
+        let mut expected = Vec::new();
+        for weight in [2, 1] {
+            for i in 1..=n {
+                for j in (i..=n).step_by(3) {
+                    if n > 1 && (j < n || j == i) {
+                        let extra = if weight == 2 { j.div_ceil(2).pow(2) } else { 0 };
+                        expected.push(format!("{i}-{j}={}", (j - i) * weight + extra));
+                    }
+                }
+            }
+        }
+        fs::write(root.join("stdin"), format!("{n}\n")).unwrap();
+        let label = format!("chain-{n}");
+        let result = bounded(
+            std::process::Command::new(&executable)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(root.join("stdin")).unwrap()),
+            root,
+            &label,
+            30,
+        );
+        success(&result, &label);
+        assert!(result.stderr.is_empty(), "{label}");
+        assert_eq!(result.stdout, format!("{}\n", expected.join(",")).as_bytes(), "{label}");
+    }
+    complete(root);
+}
+
+#[test]
 #[ignore = "explicit thin CLI build for repeated weighted fixed points"]
 fn public_thin_host_rechecks_relaxations_after_weight_and_topology_changes() {
     use std::process::Command;
@@ -7260,6 +7361,113 @@ answer := (elements_length == 0)? | true => 0u64 | * => sum-items(elements, 1, 0
                 assert!(run.stderr.is_empty());
             }
         }
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "explicit thin CLI build for dynamic products"]
+fn public_thin_host_batches_dependent_filtered_ranges() {
+    let directory = case_directory("thin-nested-ranges-");
+    let root = directory.path();
+    let source = root.join("pairs.mec");
+    fs::write(&source, r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+n := (@input/text)_length
+pairs := [(i, j, i * j) | i <- 1..=n, j <- 1..=i, j % 3 != 1]
+@output/line <- join([a<string> + "-" + b<string> + "=" + c<string> | (a,b,c) <- pairs], ",")
+"#).unwrap();
+    let config = graph_search_config(root);
+    let executable = root.join("pairs");
+    success(
+        &bounded(
+            &mut thin_text_build(root, &config, &source, &executable),
+            root,
+            "build",
+            300,
+        ),
+        "build filtered products of ranges",
+    );
+    // Changing inner bounds and filters must preserve source order. A
+    // three-word record does not divide the staging allocation evenly.
+    for n in [1usize, 2, 4, 6, 7, 8, 9, 15, 23, 46] {
+        let expected: Vec<_> = (1..=n)
+            .flat_map(|i| (1..=i).filter(|j| j % 3 != 1).map(move |j| format!("{i}-{j}={}", i*j)))
+            .collect();
+        fs::write(root.join("stdin"), "a".repeat(n)).unwrap();
+        let label = format!("ranges-{n}");
+        let result = bounded(
+            std::process::Command::new(&executable)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(root.join("stdin")).unwrap()),
+            root,
+            &label,
+            30,
+        );
+        success(&result, &label);
+        assert!(result.stderr.is_empty(), "{label}");
+        assert_eq!(result.stdout, format!("{}\n", expected.join(",")).as_bytes(), "{label}");
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "explicit thin CLI build for bulk and filtered row appends"]
+fn public_thin_host_appends_only_unmodified_inner_rows() {
+    let directory = case_directory("thin-flat-map-");
+    let root = directory.path();
+    let source = root.join("flatten.mec");
+    fs::write(&source, r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+inputs := [n | n<u64> <- lines(@input/text)]
+flat := [v | n <- inputs, row := [i | i <- 1..=n, i < n], v <- row]
+odd := [v | n <- inputs, row := [i | i <- 1..=n, i < n], v <- row, v % 2 == 1]
+@output/line <- join([x<string> | x <- flat], ",")
+@output/line <- join([x<string> | x <- odd], ",")
+"#).unwrap();
+    let config = graph_search_config(root);
+    let executable = root.join("flatten");
+    success(
+        &bounded(
+            &mut thin_text_build(root, &config, &source, &executable),
+            root,
+            "build",
+            300,
+        ),
+        "build flat map and filtered flat map",
+    );
+    let object = fs::read(project(&executable).join("program.o")).unwrap();
+    let symbol = b"mech_thin_flow_push_lanes";
+    assert!(object.windows(symbol.len()).any(|window| window == symbol));
+
+    // Repeated rows, empty inner rows and filtered elements must keep
+    // their original positions. A long final row forces the output to grow.
+    for (case, sizes) in [vec![], vec![1], vec![2], vec![10, 1, 3, 1, 2], vec![23, 500, 2, 1024]]
+        .into_iter().enumerate()
+    {
+        let values: Vec<usize> = sizes.iter().flat_map(|&n| 1..n).collect();
+        let flat = values.iter().map(usize::to_string).collect::<Vec<_>>().join(",");
+        let odd = values.iter().filter(|&&v| v % 2 == 1).map(usize::to_string).collect::<Vec<_>>().join(",");
+        let stdin = sizes.iter().map(|n| format!("{n}\n")).collect::<String>();
+        fs::write(root.join("stdin"), stdin).unwrap();
+        let label = format!("flat-{case}");
+        let result = bounded(
+            std::process::Command::new(&executable)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(root.join("stdin")).unwrap()),
+            root,
+            &label,
+            30,
+        );
+        success(&result, &label);
+        assert!(result.stderr.is_empty(), "{label}");
+        assert_eq!(result.stdout, format!("{flat}\n{odd}\n").as_bytes(), "{label}");
     }
     complete(root);
 }

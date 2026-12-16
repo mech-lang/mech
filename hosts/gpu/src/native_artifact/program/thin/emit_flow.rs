@@ -2470,7 +2470,24 @@ impl Flow<'_, '_, '_> {
                             None => self.body.handle(Helper::Data, &[handle])?,
                         };
                         self.body.b.def_var(frame.first, pointer);
-                        self.integer_chunks(iteration, *value, pointer, limit)?.unwrap_or(zero)
+                        if bank.is_none() && self.appends_row(iteration, *value) {
+                            // A growing Vec may reallocate. Never hand the host
+                            // a span into the same allocation it will extend.
+                            let target = self.buffer(output)?;
+                            let separate = self.body.b.ins().icmp(IntCC::NotEqual, target, handle);
+                            let [position] = self.graph_if(
+                                separate,
+                                |flow| {
+                                    let status = flow.push_span(output, pointer, limit)?;
+                                    flow.check_status(status);
+                                    Ok([limit])
+                                },
+                                |_| Ok([zero]),
+                            )?;
+                            position
+                        } else {
+                            self.integer_chunks(iteration, *value, pointer, limit)?.unwrap_or(zero)
+                        }
                     } else {
                         zero
                     }

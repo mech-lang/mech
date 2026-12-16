@@ -44,6 +44,7 @@ pub(in crate::native_artifact) const fn primitive_work(op: NativeScalarOp) -> u6
         | NativeScalarOp::U64ShrWrap
         | NativeScalarOp::U64Clz
         | NativeScalarOp::U64Ctz
+        | NativeScalarOp::U64Popcnt
         | NativeScalarOp::U64WrappingAdd
         | NativeScalarOp::U64WrappingSub
         | NativeScalarOp::U64WrappingMul

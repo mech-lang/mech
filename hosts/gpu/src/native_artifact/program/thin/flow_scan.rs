@@ -347,6 +347,46 @@ impl Positions {
 }
 
 impl Flow<'_, '_, '_> {
+    // In a flat map the last generator can contribute its entire row.
+    // Require the exact element -> push -> latch path. An intervening
+    // guard, conversion or checked operation must still run per element.
+    pub(super) fn appends_row(&self, iteration: u32, source: Id) -> bool {
+        let p = self.plan;
+        let Loop::Collection(g) = &p.iterations()[iteration as usize] else {
+            return false;
+        };
+        let ci = g.collection();
+        let c = &p.collections()[ci as usize];
+        let row = c.output();
+        let i = row.get() as usize;
+        let src = source.get() as usize;
+        c.generators().len() > 1
+            && c.generators().last() == Some(&iteration)
+            && matches!(c.result(), super::NativeCollectionResult::Materialized)
+            && matches!(p.blocks()[g.body() as usize].action(),
+                Action::CollectionElement { iteration: id } if *id == iteration)
+            && after(p, g.body()) == Some(c.push())
+            && matches!(p.blocks()[c.push() as usize].action(),
+                Action::CollectionPush { collection, value }
+                    if *collection == ci && Some(*value) == g.element())
+            && after(p, c.push()) == Some(g.latch())
+            && super::wide::is_flat_word_matrix(self.schema(source).body(), &super::U64)
+            && super::unrestricted_row(self.schema(row), super::CountKeyKind::U64)
+            && self.stable_word_views[src].is_none()
+            && !self.ascii_byte_rows[src]
+            && !self.private_rows.has_view(source)
+            && self.buffers[i].is_some()
+            && !self.lengths[i]
+            && self.first_elements[i].is_none()
+            && self.sum_overflow[i].is_none()
+            && self.full_row_writes[ci as usize].is_none()
+            && self.row_batches[ci as usize].is_none()
+            && self.matrix_blocks[ci as usize].is_none()
+            && self.seen_sets.collecting(row).is_none()
+            && !self.pair_indices.discarded(row)
+            && !self.pair_text.discards(row)
+    }
+
     // A scalar lookup and yield at the innermost level of a product can
     // append a whole string at once, without clearing the earlier rows.
     pub(super) fn mapped_text(&self, iteration: u32) -> Option<Id> {

@@ -216,6 +216,8 @@ pub enum NativeScalarOp {
     #[cfg(any(feature = "convert", feature = "native-artifact"))]
     BoolToF64,
     U64Power,
+    #[cfg(any(feature = "integer_bits", feature = "native-artifact"))]
+    U64Popcnt,
 }
 
 impl NativeScalarOp {
@@ -248,7 +250,7 @@ impl NativeScalarOp {
             #[cfg(any(feature = "convert", feature = "native-artifact"))]
             U64ToU32 => (&[U64], U32),
             #[cfg(any(feature = "integer_bits", feature = "native-artifact"))]
-            U64BitNot | U64Clz | U64Ctz => (&[U64], U64),
+            U64BitNot | U64Clz | U64Ctz | U64Popcnt => (&[U64], U64),
             #[cfg(any(feature = "integer_bits", feature = "native-artifact"))]
             U64BitAnd | U64BitOr | U64BitXor | U64ShlWrap | U64ShrWrap | U64WrappingAdd
             | U64WrappingSub | U64WrappingMul => (&[U64, U64], U64),

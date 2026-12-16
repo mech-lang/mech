@@ -262,6 +262,7 @@ fn configured_catalog_census_rejects_unbound_names_before_arguments() {
         "bits/shift-right-wrap",
         "bits/leading-zeros",
         "bits/trailing-zeros",
+        "bits/count-ones",
         "bits/wrapping-add",
         "bits/wrapping-sub",
         "bits/wrapping-mul",

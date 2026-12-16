@@ -138,7 +138,7 @@ pub fn maintained_operation_contract(
         )
     };
     match name {
-        "bits/not" | "bits/leading-zeros" | "bits/trailing-zeros"
+        "bits/not" | "bits/leading-zeros" | "bits/trailing-zeros" | "bits/count-ones"
             if input_count == 1 && !matrix_output =>
         {
             Some(elementwise_operation_contract(

@@ -4472,7 +4472,7 @@ impl SemanticBuilder {
             let mut right = self.formula(&rhs)?;
             if matches!(
                 operator,
-                Add | Subtract | Multiply | Divide | Modulus | Power
+                Add | Subtract | Multiply | Divide | Modulus | Power | And | Or | Xor
                     | EqualTo | NotEqual | GreaterThan | GreaterThanEqual | LessThan | LessThanEqual
             ) {
                 let left_kind = self.schema_draft_of(value)?;
@@ -4552,8 +4552,19 @@ impl SemanticBuilder {
             operator,
             CanonicalOperator::Or | CanonicalOperator::And | CanonicalOperator::Xor
         ) {
-            lhs = self.conform_dynamic_operand(lhs, BuiltinSchema::Bool, syntax)?;
-            rhs = self.conform_dynamic_operand(rhs, BuiltinSchema::Bool, syntax)?;
+            if self.schema_of(lhs)? == Some(BuiltinSchema::U64)
+                && self.schema_of(rhs)? == Some(BuiltinSchema::U64)
+            {
+                name = match operator {
+                    CanonicalOperator::And => "bits/and",
+                    CanonicalOperator::Or => "bits/or",
+                    CanonicalOperator::Xor => "bits/xor",
+                    _ => unreachable!(),
+                };
+            } else {
+                lhs = self.conform_dynamic_operand(lhs, BuiltinSchema::Bool, syntax)?;
+                rhs = self.conform_dynamic_operand(rhs, BuiltinSchema::Bool, syntax)?;
+            }
         }
 
         let resolved = self

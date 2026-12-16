@@ -192,6 +192,38 @@ fn sequence_annotations_collect_runtime_sized_set_algebra_results() {
 
 #[cfg(feature = "resident-artifact")]
 #[test]
+fn infix_logic_dispatches_by_scalar_operand_kind() {
+    for (expr, expected) in [
+        ("14u64 ∧ 11u64 ∧ 7u64 ∧ 3u64", 2),
+        ("9223372036854775809u64 ∧ 9223372036854775808", 1u64 << 63),
+        ("255 ∧ 257u64", 1),
+        ("8u64 ∨ 5", 13),
+        ("12u64 ⊕ 10u64", 6),
+        ("(12u64 && 10u64) || (7u64 ^^ 3u64)", 12),
+    ] {
+        execute_document(expr, [(Vec::new(), ValueDataDraft::U64(expected))]);
+    }
+    for (expr, expected) in [
+        ("true ∧ false", false),
+        ("true ∨ false", true),
+        ("true ⊕ true", false),
+    ] {
+        execute_document(expr, [(Vec::new(), ValueDataDraft::Bool(expected))]);
+    }
+}
+
+#[test]
+fn infix_logic_rejects_mixed_kinds_and_floats() {
+    for expr in ["true ∧ 1u64", "0u64 ∨ false", "1.5 ⊕ 2u64", "1 ∧ 2"] {
+        assert!(
+            CanonicalSourceFrontend.compile_expression(&expression(expr)).is_err(),
+            "{expr}"
+        );
+    }
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
 fn unsigned_matrix_operators_contextualize_bare_integers() {
     for expression in ["6 * xs", "xs * 6"] {
         let source = format!("xs := [1u64 2u64]\n{expression}\n");

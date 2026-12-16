@@ -1291,6 +1291,19 @@ impl Flow<'_, '_, '_> {
                 let value = self.word(*word)?;
                 self.transform_text("mech_thin_flow_format_f64", &[value], output)
             }
+            (P::ScalarTextConversion, [word], S::String) if self.schema(*word).body() == &S::Bool => {
+                // The selected literal lives in the object and outlives every iteration.
+                let value = self.word(*word)?;
+                let yes = self.body.b.ins().icmp_imm(IntCC::NotEqual, value, 0);
+                let base = self.body.static_data(b"falsetrue".to_vec(), 1)?;
+                let truth = self.body.b.ins().iadd_imm(base, 5);
+                let data = self.body.b.ins().select(yes, truth, base);
+                let four = self.iconst(4);
+                let five = self.iconst(5);
+                let size = self.body.b.ins().select(yes, four, five);
+                let owner = self.iconst(u64::MAX);
+                self.write(output, &[owner, data, size])
+            }
             (P::ScalarTextConversion, [word], S::String) if self.schema(*word).body() == &I64 => {
                 if self.decimal_effect_words[output.get() as usize].is_some() {
                     return Ok(());

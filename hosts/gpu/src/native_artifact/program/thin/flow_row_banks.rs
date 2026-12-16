@@ -393,7 +393,7 @@ impl Flow<'_, '_, '_> {
             let line_records = rest.is_empty() && g.parent().is_none()
                 && matches!(g.source(), Source::Value(input) if super::lines(self.schema(*input).body()));
             // One lexical builder spans every inner generator. A filtered
-            // product of word rows can use the same bounded staging buffer
+            // product of ranges or word rows can use the same staging buffer
             // as a line parser. Flush once at the outer collection finish.
             let product = !rest.is_empty() && matches!(g.source(), Source::U64Range(_))
                 && matches!(self.schema(row).body(), S::Matrix { element, .. }
@@ -401,7 +401,10 @@ impl Flow<'_, '_, '_> {
                 && matches!(c.result(), super::NativeCollectionResult::Materialized)
                 && rest.iter().all(|&id| matches!(&self.plan.iterations()[id as usize],
                     Loop::Collection(inner) if inner.collection() as usize == m
-                        && matches!(inner.source(), Source::Value(v) if super::aggregate_buffer(self.schema(*v).body()))));
+                        && match inner.source() {
+                            Source::U64Range(_) => true,
+                            Source::Value(v) => super::aggregate_buffer(self.schema(*v).body()),
+                        }));
             // A filtered scalar range also benefits from a bounded batch:
             // its final length is not known before the guard runs.
             let scalar_range = rest.is_empty() && g.parent().is_none()

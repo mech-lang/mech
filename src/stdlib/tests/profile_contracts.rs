@@ -74,7 +74,7 @@ const SORT_AND_SUM_FACTORY_ADDITIONS: [&str; 3] = [
 ];
 
 #[cfg(any(feature = "full_runtime", feature = "standard_compiler"))]
-const BITS_FACTORIES: [(&str, usize); 11] = [
+const BITS_FACTORIES: [(&str, usize); 12] = [
     ("bits/and", 2),
     ("bits/or", 2),
     ("bits/xor", 2),
@@ -83,6 +83,7 @@ const BITS_FACTORIES: [(&str, usize); 11] = [
     ("bits/shift-right-wrap", 2),
     ("bits/leading-zeros", 1),
     ("bits/trailing-zeros", 1),
+    ("bits/count-ones", 1),
     ("bits/wrapping-add", 2),
     ("bits/wrapping-sub", 2),
     ("bits/wrapping-mul", 2),
@@ -1266,6 +1267,7 @@ fn standard_profile_executes_words_without_wider_integer_factories() {
         for (name, words, expected) in [
             ("bits/not", vec![0], u64::MAX),
             ("bits/trailing-zeros", vec![0], 64),
+            ("bits/count-ones", vec![u64::MAX], 64),
             ("bits/shift-right-wrap", vec![1 << 63, 63], 1),
             ("bits/wrapping-add", vec![u64::MAX, 1], 0),
         ] {

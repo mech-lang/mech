@@ -618,6 +618,7 @@ pub(in crate::native_artifact) fn primitive(
         U64BitNot => return b.ins().bnot(a),
         U64Clz => return b.ins().clz(a),
         U64Ctz => return b.ins().ctz(a),
+        U64Popcnt => return b.ins().popcnt(a),
         _ => {}
     }
     if op == BoolNot {
@@ -656,7 +657,7 @@ pub(in crate::native_artifact) fn primitive(
                 b.ins().ushr(a, count)
             }
         }
-        U64BitNot | U64Clz | U64Ctz => unreachable!(),
+        U64BitNot | U64Clz | U64Ctz | U64Popcnt => unreachable!(),
         U8Add | U16Add | U32Add => {
             // Both inputs are validated exact-width words. Their sum fits the
             // I64 transport lane; overflow is tested at the semantic result width.

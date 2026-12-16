@@ -123,16 +123,23 @@ crates remain independent of standard distribution composition.
 The `bits` module supplies scalar `u64` word operations through the
 `integer_bits` feature, included in the standard and full profiles:
 `and`, `or`, `xor`, `not`, `shift-left-wrap`, `shift-right-wrap`,
-`leading-zeros`, `trailing-zeros`, `wrapping-add`, `wrapping-sub`, and
+`leading-zeros`, `trailing-zeros`, `count-ones`, `wrapping-add`, `wrapping-sub`, and
 `wrapping-mul`. Binary arguments and results are `u64`; the zero-count
-functions return `64` for a zero word. Shifts use the count modulo 64 and
+functions return `64` for a zero word. `count-ones` gives the number of set
+bits in the word, from 0 to 64. Shifts use the count modulo 64 and
 fill vacated bits with zeros. Wrapping arithmetic reduces modulo 2^64;
 ordinary arithmetic remains checked. These are word operations, without
 implicit matrix broadcasting or floating-point conversion.
 
+With two scalar `u64` operands, the infix operators `∧`, `∨` and `⊕` call
+`bits/and`, `bits/or` and `bits/xor`. A bare unsigned decimal literal takes
+its kind from a `u64` operand on either side. With Boolean operands the
+same operators perform logical AND, OR and XOR. Mixing a Boolean and a
+word is a type error.
+
 ```mech
 +> bits
 word := bits/xor(305419896u64, 4294967295u64)
-low-byte := bits/and(word, 255u64)
+low-byte := word ∧ 255
 bits/trailing-zeros(word)
 ```

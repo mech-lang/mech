@@ -164,7 +164,7 @@ fn total(state: &State, terms: &Terms, op: Op, args: &[Id]) -> bool {
         }
         U8ToU16 | U8ToU32 | U8ToU64 | U16ToU32 | U16ToU64 | U32ToU64 | U64BitAnd | U64BitOr
         | U64BitXor | U64BitNot | U64ShlWrap | U64ShrWrap | U64WrappingAdd | U64WrappingSub
-        | U64WrappingMul | U64Clz | U64Ctz => true,
+        | U64WrappingMul | U64Clz | U64Ctz | U64Popcnt => true,
         _ => op.signature().1 == NativeScalarKind::Bool,
     }
 }

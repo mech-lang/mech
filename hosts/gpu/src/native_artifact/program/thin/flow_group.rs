@@ -14,6 +14,7 @@ struct Region {
     start: u32,
     exit: u32,
     result: Id,
+    batch: Option<super::row_banks::Batch>,
     history: Value,
     captures: Vec<Id>,
     mask: u64,
@@ -23,6 +24,14 @@ pub(super) struct Group {
     region: Region,
     worker: Value,
     cache: Option<super::path_cache::Cache>,
+}
+
+/// Workers concatenate complete records in subrange order. A homogeneous
+/// tuple is stored as consecutive words, with no handles to a private arena.
+fn word_records(body: &S) -> bool {
+    matches!(body, S::Matrix { element, .. } if element.as_ref() == &U64
+        || matches!(element.as_ref(), S::Tuple(fields) if !fields.is_empty()
+            && fields.iter().all(|field| field == &U64)))
 }
 
 fn region(flow: &Flow<'_, '_, '_>, schedules: &Schedules, ci: usize) -> Option<Region> {
@@ -41,7 +50,7 @@ fn region(flow: &Flow<'_, '_, '_>, schedules: &Schedules, ci: usize) -> Option<R
         || !matches!(plan.iterations().get(g.parent()? as usize)?, Loop::Tail(_))
         || !matches!(c.result(), NativeCollectionResult::Materialized)
         || !shapes::single_dynamic_row(facts, ci as u32)
-        || !matches!(flow.schema(result).body(),S::Matrix{element,..} if element.as_ref()==&U64)
+        || !word_records(flow.schema(result).body())
         || flow.full_row_writes[ci].is_some()
         || flow.lengths[index]
         || flow.first_elements[index].is_some()
@@ -90,6 +99,26 @@ fn region(flow: &Flow<'_, '_, '_>, schedules: &Schedules, ci: usize) -> Option<R
                     | P::SequenceLength
                     | P::MatrixIndexedReplace
             ) =>
+            {
+                inputs.extend_from_slice(operands)
+            }
+            // A sum of a word row has no side effects. Checked overflow
+            // fails this speculation and resumes the ordinary serial loop.
+            Action::LibraryCall { template, operands, .. }
+                if template.primitive() == P::Sum
+                    && matches!(operands.as_ref(), [row]
+                        if super::wide::is_flat_word_matrix(flow.schema(*row).body(), &U64)) =>
+            {
+                inputs.extend_from_slice(operands)
+            }
+            // These set operations construct or read private word buffers.
+            // The capture check below rejects outside sets and nested handles.
+            Action::LibraryCall { template, operands, .. }
+                if !operands.is_empty()
+                    && operands.iter().all(|v| super::word_set(flow.schema(*v).body()))
+                    && matches!(template.primitive(),
+                        P::SetUnion | P::SetDifference | P::SetIntersection
+                        | P::SetSize | P::MatrixConversion) =>
             {
                 inputs.extend_from_slice(operands)
             }
@@ -156,14 +185,13 @@ fn region(flow: &Flow<'_, '_, '_>, schedules: &Schedules, ci: usize) -> Option<R
             return None;
         }
         match flow.schema(v).body() {
-            k if k == &U64 => {}
-            S::Matrix { element, .. }
-                if element.as_ref() == &U64
-                    || matches!(element.as_ref(),S::Tuple(fields) if fields.iter().all(|x| x==&U64)) =>
+            &U64 | S::Bool => {}
+            body if word_records(body) =>
             {
                 let id = v.get() as usize;
                 if flow.private_rows.has_view(v)
                     || flow.lengths[id]
+                    || flow.sum_overflow[id].is_some()
                     || flow.ascii_byte_rows[id]
                     || flow.first_elements[id].is_some()
                 {
@@ -184,6 +212,7 @@ fn region(flow: &Flow<'_, '_, '_>, schedules: &Schedules, ci: usize) -> Option<R
         exit,
         result,
         history,
+        batch: flow.row_batches[ci],
         captures,
         mask,
     })
@@ -198,7 +227,11 @@ pub(super) fn prepare(flow: &mut Flow<'_, '_, '_>, schedules: &Schedules) -> Res
     // captured row. Its task record starts with the checked subrange.
     flow.body.value_slots += (r.mask as u32).count_ones() as usize;
     let out = flow.buffer(r.result)?;
-    let cache = super::relaxation::certificate::project(flow.facts, r.iteration, &r.captures)
+    let scalar_row = matches!(flow.schema(r.result).body(), S::Matrix { element, .. }
+        if element.as_ref() == &U64);
+    let cache = scalar_row
+        .then(|| super::relaxation::certificate::project(flow.facts, r.iteration, &r.captures))
+        .flatten()
         .map(|p| super::path_cache::Cache::allocate(flow, p, r.history))
         .transpose()?;
     let descriptor = flow.call("mech_thin_flow_task", &[out, r.history])?;
@@ -239,6 +272,12 @@ pub(super) fn prepare(flow: &mut Flow<'_, '_, '_>, schedules: &Schedules) -> Res
         let first = flow.body.b.use_var(frame.first);
         let count = flow.body.b.use_var(frame.limit);
         cache.enter(flow, first, count)?;
+    }
+    // The worker jumps directly to the first generator after the
+    // collection builder. Its staging cursor belongs to this chunk.
+    if let Some(batch) = r.batch {
+        let zero = flow.iconst(0);
+        flow.body.b.def_var(batch.used, zero);
     }
     schedules.reset_history(flow, r.history);
     flow.graph_jump(flow.blocks[r.start as usize], &[]);
@@ -295,6 +334,11 @@ impl Group {
             let finish = flow.graph_block(0);
             flow.body.b.ins().brif(self.worker, finish, &[], join, &[]);
             flow.body.b.switch_to_block(finish);
+            // Only the parent enters CollectionFinish. A worker must
+            // publish its final incomplete batch before it returns.
+            if let Some(batch) = r.batch {
+                flow.flush_batch(batch, r.result)?;
+            }
             if let Some(cache) = &self.cache {
                 let frame = flow.iterations[r.iteration as usize];
                 let count = flow.body.b.use_var(frame.limit);

@@ -35,6 +35,7 @@ fn is_word_operation(name: &str) -> bool {
             | "bits/shift-right-wrap"
             | "bits/leading-zeros"
             | "bits/trailing-zeros"
+            | "bits/count-ones"
             | "bits/wrapping-add"
             | "bits/wrapping-sub"
             | "bits/wrapping-mul"
@@ -382,6 +383,7 @@ fn ordinary_sort_sum_text_and_word_additions_have_exact_families_and_memory_clas
         ("bits/shift-right-wrap", "bits/shift-right-wrap", "F01", 2),
         ("bits/leading-zeros", "bits/leading-zeros", "F01", 1),
         ("bits/trailing-zeros", "bits/trailing-zeros", "F01", 1),
+        ("bits/count-ones", "bits/count-ones", "F01", 1),
         ("bits/wrapping-add", "bits/wrapping-add", "F01", 2),
         ("bits/wrapping-sub", "bits/wrapping-sub", "F01", 2),
         ("bits/wrapping-mul", "bits/wrapping-mul", "F01", 2),

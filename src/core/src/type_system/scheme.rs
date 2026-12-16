@@ -1947,7 +1947,7 @@ pub fn maintained_source_schemes(
             numeric_binary_for_predicate(BuiltinKindPredicate::Ordered)?
         }
         "logic/not" => bool_unary()?,
-        "bits/not" | "bits/leading-zeros" | "bits/trailing-zeros" => vec![exact_unary(
+        "bits/not" | "bits/leading-zeros" | "bits/trailing-zeros" | "bits/count-ones" => vec![exact_unary(
             BuiltinScalarKind::U64.kind_expr(),
             BuiltinScalarKind::U64.kind_expr(),
         )?],
