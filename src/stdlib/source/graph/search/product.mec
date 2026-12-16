@@ -498,9 +498,17 @@ a full bucket.
 
 (5.1) Selecting pairs
 
-If each component has at most 32 vertices, pair the position farthest
-from its root with every other position. This covers all factors with
-one fewer table than there are positions.
+If each component has at most 32 vertices, choose anchors among the
+positions farthest from their roots. Break ties by the greatest mean
+distance from a vertex in the component to its root. This favors goals
+that are hard to reach from many positions. Compare fractions by cross
+multiplication, counting only real vertices. Keep all remaining ties.
+
+Pair each anchor with every other factor, counting a pair only once.
+Reordering the factors preserves the selected pairs. Each pair gives
+a lower bound because a shared sequence must also solve that pair.
+The mean only chooses which tables to build. It never estimates the
+number of remaining steps. Fixed-size tables use direct offsets.
 
 For larger components, pair trees whose starting routes are nonempty.
 The remaining factors still contribute individual distances. Only two
@@ -512,23 +520,28 @@ eligible factors in a two-position dense product use the loop in §4.
     lengths := [depths[(factor - 1) * base + s + 1] | (factor, s) <- enumerate(initial)]
     usable := {factor | (factor, n) <- enumerate(sizes),
       exact ∨ (lengths[factor] > 0 ∧ is-tree(moves, base, factor, n))}
-    routes := [v | (factor, count) <- enumerate(sizes), selected := exact == false ∧ (factor ∈ usable),
+    routes := [v | (factor, count) <- enumerate(sizes), ¬exact, selected := factor ∈ usable,
       route := (selected)? | true => factor-route(moves, depths, base, factor, initial[factor], count, lengths[factor])
         | * => [0u64 | i <- 1..=(2 * base)]., v <- route]
     projection := [factor-projection(routes, base, i) | (i, p) <- enumerate(cells), exact == false]
     steps := [routes[(factor - 1) * base * 2 + base + i] | (factor, c) <- enumerate(sizes), i <- 1..=base, exact == false]
     longest := maximum(lengths)
-    lead := [k | (k, h) <- enumerate(lengths), h == longest]
-    pairs<pairs> := [(a, b) | a <- usable, b <- usable, a < b,
-      (exact == false) ∨ a == lead[1] ∨ b == lead[1]]
-    widths := [pair-width(exact, base, lengths[b]) | (a, b) <- pairs]
-    spans := [pair-span(exact, base, lengths[a], widths[k]) | (k, (a, b)) <- enumerate(pairs)]
+    tied := [i | (i, d) <- enumerate(lengths), exact, d == longest]
+    totals := [sum([depths[(i - 1) * base + j] | j <- 1..=n]) | (i, n) <- enumerate(sizes), exact]
+    anchors := {i | i <- tied,
+      [j | j <- tied, totals[j] * sizes[i] > totals[i] * sizes[j]]_length == 0}
+    pairs<pairs> := [(a, b) | a <- usable, b <- usable, a < b, ¬exact ∨ a ∈ anchors ∨ b ∈ anchors]
+    widths := [chunks(lengths[b]) | (a, b) <- pairs, ¬exact]
+    spans := [2 * (lengths[a] + 1) * widths[k] | (k, (a, b)) <- enumerate(pairs), ¬exact]
     back := [predecessor(moves, (i - 1) * 4, (i - 1) % base, d)
       | (i, p) <- enumerate(cells), exact, d <- directions]
     costs := [value | (a, b) <- pairs, row := pair-cost(back, steps, lengths, base, a, b), value <- row]
     plan := [v | (i, (a, b)) <- enumerate(pairs),
-      v <- [pair-key(exact, weights, a) pair-key(exact, weights, b) prefix(spans, i, 1) widths[i]]]
-    queues := exact? | true => greater(1, maximum(costs)) + 2 | * => 3.
+      entry := exact?
+        | true => [weights[a] weights[b] ((i - 1) * base * base + 1) base]
+        | * => [a b prefix(spans, i, 1) widths[i]].
+      v <- entry]
+    queues := exact? | true => maximum(costs) + 2 | * => 3.
     start := sum([initial[i] * weight | (i, weight) <- enumerate(weights)])
     guide := (depths, projection, plan, costs, queues)
     lower := expected(w, guide, start)
@@ -540,15 +553,6 @@ eligible factors in a two-position dense product use the loop in §4.
       | (true, *) => 0
       | (*, true) => pair-search(w, guide, start, capacity, lower)
       | * => search-budget(w, guide, area, start, capacity, lower).
-
-  pair-key(exact<bool>, weights<words>, factor<u64>) => key<u64> :=
-    key := exact? | true => weights[factor] | * => factor.
-
-  pair-width(exact<bool>, base<u64>, length<u64>) => width<u64> :=
-    width := exact? | true => base | * => chunks(length).
-
-  pair-span(exact<bool>, base<u64>, length<u64>, width<u64>) => count<u64> :=
-    count := exact? | true => base * width | * => 2 * (length + 1) * width.
 
 (5.2) Projecting detours onto a route
 
@@ -701,8 +705,8 @@ layer at once.
 
 (6.4) Find the shortest shared sequence
 
-An empty row is already at its goal. A single position needs just one
-distance lookup. For multiple positions, select a search by alphabet
+An empty row or a product of singletons is already at its goal.
+A single position needs just one distance lookup. For multiple positions, select a search by alphabet
 size and key width, then decode its result into `(found, length)`.
 
   a-star(graph<transition-index>, start<words>) => result<(bool, u64)> :=
@@ -713,7 +717,7 @@ size and key width, then decode its result into `(found, length)`.
     ranks := [data[p] | p <- start]
     layer<states> := {ranks}
     word := alphabet == 4 ∧ fits(base, start_length, 18_446_744_073_709_551_615u64)
-    score := (start_length == 0, start_length == 1, word)?
+    score := (base == 1, start_length == 1, word)?
       | (true, *, *) => 1u64
       | (*, true, *) => 1 + distance(graph, start[1])
       | (*, *, true) => word-search(graph, start, first, sizes, base)

@@ -671,7 +671,18 @@ paths := reversible(shape[1], goals, shape[2], arc)
         .map(|p| format!("{} {p} {} {p}", (p + 1).min(34), (p - 1).max(1)))
         .collect::<Vec<_>>()
         .join(" ");
+    // A 3-vertex track, a 5-vertex star, a singleton and a 4-vertex track.
+    // The two tracks have equal mean root distance, despite different sizes.
+    let tracks = "2 1 1 1 3 2 1 2 3 3 2 3";
+    let star = "5 6 7 8 5 5 4 5 6 6 6 4 4 7 7 7 8 4 8 8";
+    let offset = "11 10 10 10 12 11 10 11 13 12 11 12 13 13 12 13";
+    let tied = |order: &str| format!("13 4\n1 4 9 11\n{order}\n{tracks} {star} 9 9 9 9 {offset}\n");
     for (name, input, expected) in [
+        ("singletons", "1 4\n1\n1 1 1\n1 1 1 1\n".into(), "0\n"),
+        ("track-first", tied("2 5 9"), "1\n"),
+        ("star-first", tied("5 9 2"), "1\n"),
+        ("equal-means", tied("2 5 9 12"), "1\n"),
+        ("equal-means-reversed", tied("12 9 5 2"), "1\n"),
         ("solved", format!("4 4\n1 3\n1 3\n{opposite}\n"), "0\n"),
         ("unreachable", format!("4 4\n1 3\n2 3\n{opposite}\n"), "none\n"),
         ("two-labels", "3 2\n1\n3 2\n2 1 3 1 3 2\n".into(), "2\n"),
