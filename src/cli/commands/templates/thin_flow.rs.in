@@ -5110,8 +5110,9 @@ extern "C" fn mech_thin_flow_merge_row_sets(
 // Each subrange re-enters the same compiled function with a separate arena.
 // Only the ordered word result and bounded, private scheduling hints survive.
 // No language operations are evaluated by the scheduler.
-#[cfg(all(target_os = "macos", mech_thin_direct_line, not(mech_thin_jit)))]
+#[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
 mod parallel {
+    use alloc::sync::Arc;
     use super::super::{layout, Slots};
     use super::{Context, Handle, Value, Vec, mem};
     use core::{ffi::c_void, mem::MaybeUninit};
@@ -5125,7 +5126,7 @@ mod parallel {
     #[derive(Default)]
     struct Task {
         fields: Vec<u64>,
-        rows: Vec<(usize, Vec<u64>)>,
+        rows: Vec<(usize, Arc<Vec<u64>>)>,
         history: Vec<u64>,
         result: Vec<u64>,
         output: Handle,
@@ -5183,13 +5184,17 @@ mod parallel {
             error: None,
             group: Group::default(),
         };
-        for (position, row) in &mut task.rows {
-            task.fields[*position] = child.insert(Value::Words(mem::take(row)));
+        for (position, row) in &task.rows {
+            task.fields[*position] = child.insert(Value::SharedWords(Arc::clone(row)));
         }
         child.group.active = Some(core::ptr::NonNull::from(&mut *task));
+        #[cfg(mech_thin_direct_line)]
         let mut line = [0u64; 5];
         // The worker branch is compiler-owned and cannot enter input,
         // effects, or nested dispatch. Failures resume ordered serial code.
+        #[cfg(not(mech_thin_direct_line))]
+        let status = unsafe { super::super::mech_standalone_entry((&raw mut child).cast()) };
+        #[cfg(mech_thin_direct_line)]
         let status =
             unsafe { super::super::mech_standalone_line_entry((&raw mut child).cast(), &mut line) };
         if status != 0 || child.error.is_some() {
@@ -5201,16 +5206,11 @@ mod parallel {
             };
             Some(mem::take(data))
         };
-        let (Some(out), Some(history)) = (take(task.output), take(task.trace)) else {
-            return;
-        };
+        let Some(out) = take(task.output) else { return };
         task.result = out;
-        task.history = history;
-        for (position, row) in &mut task.rows {
-            let Some(input) = take(task.fields[*position]) else {
-                return;
-            };
-            *row = input;
+        if task.trace != 0 {
+            let Some(history) = take(task.trace) else { return };
+            task.history = history;
         }
         task.ok = true;
     }
@@ -5223,7 +5223,7 @@ mod parallel {
         mask: u64,
         captures: &[u64],
     ) -> Option<()> {
-        if count < 8 || ctx.group.active.is_some() {
+        if count < 2 || ctx.group.active.is_some() {
             return None;
         }
         let width = (count as usize).min(8);
@@ -5233,6 +5233,31 @@ mod parallel {
             .try_reserve(width.saturating_sub(group.tasks.len()))
             .ok()?;
         group.tasks.resize_with(width, Task::default);
+        // Snapshot once per row. Workers can only read this handle.
+        // Captures outside an enclosing loop are stable across invocations.
+        // Mutable builders, output and any replay history stay worker-local.
+        let mut rows = Vec::new();
+        rows.try_reserve((mask as u32).count_ones() as usize).ok()?;
+        for (position, &arg) in captures.iter().enumerate() {
+            if (mask >> position) & 1 == 0 {
+                continue;
+            }
+            let immutable = (mask >> (32 + position)) & 1 != 0;
+            let cached = group.tasks[0].rows.get(rows.len());
+            let snapshot = if immutable && let Some((_, row)) = cached {
+                Arc::clone(row)
+            } else {
+                let words = ctx.words(arg)?;
+                if words.len() > 262144 {
+                    return None;
+                }
+                let mut row = Vec::new();
+                row.try_reserve_exact(words.len()).ok()?;
+                row.extend_from_slice(words);
+                Arc::new(row)
+            };
+            rows.push((position + 2, snapshot));
+        }
         for (i, task) in group.tasks.iter_mut().enumerate() {
             task.ok = false;
             // Contiguous ranges make concatenation reproduce source order.
@@ -5242,28 +5267,9 @@ mod parallel {
             task.fields.try_reserve(2 + captures.len()).ok()?;
             task.fields.extend([first + begin, end - begin]);
             task.fields.extend_from_slice(captures);
-            let mut n = 0;
-            for (position, &arg) in captures.iter().enumerate() {
-                if (mask >> position) & 1 == 0 {
-                    continue;
-                }
-                if task.rows.len() == n {
-                    task.rows.try_reserve(1).ok()?;
-                    task.rows.push((position + 2, Vec::new()));
-                }
-                let (_, row) = &mut task.rows[n];
-                let immutable = (mask >> (32 + position)) & 1 != 0;
-                if !immutable || row.is_empty() {
-                    let words = ctx.words(arg)?;
-                    if words.len() > 262144 {
-                        return None;
-                    }
-                    row.clear();
-                    row.try_reserve(words.len()).ok()?;
-                    row.extend_from_slice(words);
-                }
-                n += 1;
-            }
+            task.rows.clear();
+            task.rows.try_reserve(rows.len()).ok()?;
+            task.rows.extend(rows.iter().cloned());
         }
         // A null queue selects the libdispatch automatic concurrent queue.
         unsafe {
@@ -5293,16 +5299,16 @@ mod parallel {
     }
 }
 
-#[cfg(all(target_os = "macos", mech_thin_direct_line, not(mech_thin_jit)))]
+#[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
 pub(super) use parallel::Group;
 
 #[unsafe(no_mangle)]
 extern "C" fn mech_thin_flow_task(_ctx: &mut Context, _output: Handle, _trace: Handle) -> u64 {
-    #[cfg(all(target_os = "macos", mech_thin_direct_line, not(mech_thin_jit)))]
+    #[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
     {
         parallel::resume(_ctx, _output, _trace)
     }
-    #[cfg(not(all(target_os = "macos", mech_thin_direct_line, not(mech_thin_jit))))]
+    #[cfg(not(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit)))))]
     {
         0
     }
@@ -5318,7 +5324,7 @@ extern "C" fn mech_thin_flow_distribute(
     _inputs: *const u64,
     _len: usize,
 ) -> u64 {
-    #[cfg(all(target_os = "macos", mech_thin_direct_line, not(mech_thin_jit)))]
+    #[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
     {
         if _len > 32 || _inputs.is_null() {
             return 0;
@@ -5327,7 +5333,7 @@ extern "C" fn mech_thin_flow_distribute(
         let inputs = unsafe { core::slice::from_raw_parts(_inputs, _len) };
         parallel::dispatch(_ctx, _output, _first, _count, _mask, inputs).is_some() as u64
     }
-    #[cfg(not(all(target_os = "macos", mech_thin_direct_line, not(mech_thin_jit))))]
+    #[cfg(not(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit)))))]
     {
         0
     }

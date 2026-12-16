@@ -225,7 +225,7 @@ always uses the original size, independent of the encoding.
   expected(w<world>, g<guide>, s<u64>) => h<u64> :=
     (moves, weights, base) := w
     (depths, project, plan, costs, queues) := g
-    h := (base <= 32 ∧ plan_length != 0)?
+    h := (project_length == 0 ∧ plan_length != 0)?
       | true => ((plan[4] == 0)?
         | true => exact-bound(plan, costs, base, s, 1, 1)
         | * => packed-bound(plan, costs, base, s, 1, 1))
@@ -551,7 +551,8 @@ from its vertices to the root. Scale by the largest component size
 before integer division. Long branches matter more under this measure
 than they do under the mean distance.
 
-Each highest-scoring factor pairs with every other one. Also include
+Build all exact tables for up to 16 pairs. Above that budget,
+each highest-scoring factor pairs with every other one. Also include
 pairs whose average score reaches 90% of the overall mean. The margin
 is a tuning choice for trading table construction against search work.
 Every factor is covered and reordering cannot change the selected pairs.
@@ -561,6 +562,10 @@ is a lower bound because a shared solution must also solve every pair.
 For larger components, pair trees whose starting routes are nonempty.
 The remaining factors still contribute individual distances. Only two
 eligible factors in a two-position dense product use the loop in §4.
+With at least three trees and up to one MiB of paired word tables,
+use §5.2. Otherwise project onto the starting routes as in §5.3.
+The table budget and initial frontier size are tuning choices.
+The frontier grows on demand regardless of these initial sizes.
 
   guide-search(w<world>, depths<words>, sizes<words>, cells<words>, initial<words>) => score<u64> :=
     (moves, weights, base) := w
@@ -568,28 +573,34 @@ eligible factors in a two-position dense product use the loop in §4.
     lengths := [depths[(factor - 1) * base + s + 1] | (factor, s) <- enumerate(initial)]
     usable := {factor | (factor, n) <- enumerate(sizes),
       exact ∨ (lengths[factor] > 0 ∧ is-tree(moves, base, factor, n))}
-    routes := [v | (factor, count) <- enumerate(sizes), ¬exact, selected := factor ∈ usable,
+    pair-count := weights_length * (weights_length - 1) / 2
+    tabulate := ¬exact ∧ weights_length >= 3 ∧ weights_length == usable_size ∧ pair-count <= 131072 / base / base
+    lookup := tabulate ∨ exact
+    links := [link(moves, depths, (i - 1) * base, j - 1, 1) | (i, count) <- enumerate(sizes), tabulate, j <- 1..=base]
+    routes := [v | (factor, count) <- enumerate(sizes), ¬lookup, selected := factor ∈ usable,
       route := (selected)? | true => factor-route(moves, depths, base, factor, initial[factor], count, lengths[factor])
         | * => [0u64 | i <- 1..=(2 * base)]., v <- route]
-    projection := [factor-projection(routes, base, i) | (i, p) <- enumerate(cells), exact == false]
-    steps := [routes[(factor - 1) * base * 2 + base + i] | (factor, c) <- enumerate(sizes), i <- 1..=base, exact == false]
+    projection := [factor-projection(routes, base, i) | (i, p) <- enumerate(cells), lookup == false]
+    steps := [routes[(factor - 1) * base * 2 + base + i] | (factor, c) <- enumerate(sizes), i <- 1..=base, lookup == false]
     ranks := [sum([depths[(i - 1) * base + j] ^ 2 | j <- 1..=n]) * base / n
       | (i, n) <- enumerate(sizes), exact]
     total := sum(ranks)
     peak := exact? | true => maximum(ranks) | * => 0.
     pairs<pairs> := [(a, b) | a <- usable, b <- usable, a < b,
       (exact?
-        | true => ranks[a] == peak ∨ ranks[b] == peak ∨ (ranks[a] + ranks[b]) * ranks_length * 10 >= total * 2 * 9
+        | true => pair-count <= 16 ∨ ranks[a] == peak ∨ ranks[b] == peak ∨ (ranks[a] + ranks[b]) * ranks_length * 10 >= total * 2 * 9
         | * => true)]
-    widths := [chunks(lengths[b]) | (a, b) <- pairs, ¬exact]
-    spans := [2 * (lengths[a] + 1) * widths[k] | (k, (a, b)) <- enumerate(pairs), ¬exact]
+    widths := [chunks(lengths[b]) | (a, b) <- pairs, ¬lookup]
+    spans := [2 * (lengths[a] + 1) * widths[k] | (k, (a, b)) <- enumerate(pairs), ¬lookup]
     back := [predecessor(moves, (i - 1) * 4, (i - 1) % base, d)
       | (i, p) <- enumerate(cells), exact, d <- directions]
-    costs := [value | (a, b) <- pairs, row := pair-cost(back, steps, lengths, base, a, b), value <- row]
+    costs := [value | (a, b) <- pairs,
+      row := tabulate? | true => scs(links, base, a, b) | * => pair-cost(back, steps, lengths, base, a, b).
+      value <- row]
     width := field-width(base)
     packed := exact ∧ width * weights_length < 64
     plan := [v | (i, (a, b)) <- enumerate(pairs),
-      entry := (exact, packed)?
+      entry := (lookup, packed)?
         | (true, true) => [((a - 1) * width) ((b - 1) * width) ((i - 1) * base * base + 1) (weights[2] - 1)]
         | (true, *) => [weights[a] weights[b] ((i - 1) * base * base + 1) 0u64]
         | * => [a b prefix(spans, i, 1) widths[i]].
@@ -601,14 +612,54 @@ eligible factors in a two-position dense product use the loop in §4.
     factor-weight := weights[-1]
     area := (factor-weight <= 4194304 / base)? | true => factor-weight * base | * => 0.
     span := (base < weights_length)? | true => base | * => weights_length.
-    scale := (exact ∧ area == 0)? | true => greater(16, span * span) | * => 8u64.
+    scale := (area != 0, exact)? | (true, *) => 32u64 | (*, true) => greater(16, span * span) | * => 8u64.
     capacity := greater(128, base * weights_length * scale)
     score := (lower == 0, ¬exact ∧ weights_length == 2 ∧ plan_length == 4 ∧ area != 0)?
       | (true, *) => 0
       | (*, true) => pair-search(w, guide, start, base * 4, lower)
       | * => search-budget(w, guide, area, start, capacity, lower).
 
-(5.2) Projecting detours onto a route
+(5.2) Shortest common supersequences on trees
+
+When every factor is a tree, we can tabulate the bound in §2.2 directly
+for **all** vertices, including detours. The two routes are empty at
+the roots. Otherwise consume both first labels when equal, or take the
+cheaper of consuming either label. A parent precedes its children in
+breadth-first order, so both subproblems already have answers. Entries
+store one plus the length, as in §2.3.
+
+One action can remove its own label from the front of either route.
+Moving away from a root prepends the inverse label instead. Thus each
+of the two bounds before and after the move is at most one greater
+than the other, and three priority buckets still suffice.
+
+  scs-step(links<words>, table<words>, base<u64>, a<u64>, b<u64>, i<u64>, j<u64>) => values<words> :=
+    left := links[a + i] - 1
+    right := links[b + j] - 1
+    pos := (i - 1) * base + j
+    u := (left / 4) * base
+    v := (right / 4) + 1
+    value := (i == 1, j == 1, left % 4 == right % 4)?
+      | (true, true, *) => 1u64
+      | (true, *, *) => table[v] + 1
+      | (*, true, *) => table[u + 1] + 1
+      | (*, *, true) => table[u + v] + 1
+      | * => lesser(table[u + j], table[(i - 1) * base + v]) + 1.
+    ~next := table
+    next[pos] = value
+    end := j == base
+    x := end? | true => i + 1 | * => i.
+    y := end? | true => 1 | * => j + 1.
+    values := (i == base ∧ end)? | true => next | * => scs-step(links, next, base, a, b, x, y).
+
+  lesser(a<u64>, b<u64>) => <u64> :=
+    (a < b)? | true => a | * => b.
+
+  scs(links<words>, base<u64>, a<u64>, b<u64>) => values<words> :=
+    row := [0u64 | i <- 1..=(base * base)]
+    values := scs-step(links, row, base, (a - 1) * base, (b - 1) * base, 1, 1).
+
+(5.3) Projecting detours onto a route
 
 Trace the starting route through parent links. For a vertex off the
 route, use the first point where its path to the root rejoins that route.

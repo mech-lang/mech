@@ -70,6 +70,8 @@ enum Value {
     InputPrefix(usize),
     LiteralText(&'static str),
     Words(Vec<u64>),
+    #[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
+    SharedWords(alloc::sync::Arc<Vec<u64>>),
     Matrix { words: Vec<u64>, rows: u32, columns: u32 },
     SparseMatrix(alloc::rc::Rc<sparse_matrix::SparseMatrix>),
     SolveProduct(alloc::boxed::Box<sparse_matrix::SolveProduct>),
@@ -189,7 +191,7 @@ impl<T, const N: usize> Drop for Slots<T, N> {
 }
 
 struct Context {
-    #[cfg(all(target_os = "macos", mech_thin_direct_line, not(mech_thin_jit)))]
+    #[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
     group: flow::Group,
     values: Slots<Value, INLINE_VALUES>,
     input: Option<Handle>,
@@ -295,6 +297,8 @@ impl Context {
     fn words(&self, handle: Handle) -> Option<&[u64]> {
         match self.get(handle)? {
             Value::Words(words) | Value::Matrix { words, .. } => Some(words),
+            #[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
+            Value::SharedWords(words) => Some(words.as_slice()),
             _ => None,
         }
     }
@@ -1031,7 +1035,7 @@ fn execute_context(input: Option<Vec<u8>>) -> Result<(), String> {
     let mut inline_text = layout::text_storage().map_err(|_| "thin text slots are too large")?;
     // Every helper that publishes a value or output has a compiler-counted slot.
     let mut ctx = Context {
-        #[cfg(all(target_os = "macos", mech_thin_direct_line, not(mech_thin_jit)))]
+        #[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
         group: flow::Group::default(),
         values: Slots::with_capacity(layout::value_slots()).map_err(|_| "thin value slots are too large")?,
         input: None,

@@ -588,8 +588,8 @@ pub(super) fn emit(
     let positions = scan::prepare(&flow);
     let invariant_rows = invariant_rows::reserve(&mut flow);
     let relaxations = relaxation::Schedules::reserve(&mut flow)?;
-    let group = if direct_line.is_some() && cfg!(target_os = "macos") {
-        group::prepare(&mut flow, &relaxations)?
+    let group = if cfg!(target_os = "macos") {
+        group::prepare(&mut flow, &relaxations, direct_line.is_some())?
     } else {
         None
     };

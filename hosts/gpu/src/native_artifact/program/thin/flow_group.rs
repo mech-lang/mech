@@ -1,11 +1,11 @@
-//! Partition a pure range comprehension enclosing expensive iterative work.
+//! Partition a pure comprehension enclosing expensive iterative work.
 //! Each chunk runs the ordinary emitted body on private buffers. Only the
 //! collection result crosses the join. A failed speculation runs the original
 //! loop serially so the first observable failure stays in source order.
 use super::{
     Action, End, Flow, Helper, Id, IntCC, Loop, MemFlags, NativeCollectionResult, P, Result, S,
-    Scalar, Scope, Source, StackSlotData, StackSlotKind, Term, U64, Value, relaxation::Schedules,
-    shapes, types,
+    Scope, Source, StackSlotData, StackSlotKind, Term, U64, Value, relaxation::Schedules, shapes,
+    types,
 };
 use cranelift_codegen::ir::InstBuilder;
 
@@ -15,7 +15,9 @@ struct Region {
     exit: u32,
     result: Id,
     batch: Option<super::row_banks::Batch>,
-    history: Value,
+    history: Option<Value>,
+    source: Option<Id>,
+    lanes: usize,
     captures: Vec<Id>,
     mask: u64,
 }
@@ -34,7 +36,30 @@ fn word_records(body: &S) -> bool {
             && fields.iter().all(|field| field == &U64)))
 }
 
-fn region(flow: &Flow<'_, '_, '_>, schedules: &Schedules, ci: usize) -> Option<Region> {
+// A captured tuple may contain flat records. Each immutable row gets a local
+// handle in the worker, so no arena-relative handle crosses contexts.
+fn capture_shape(body: &S, lanes: &mut usize, mask: &mut u64) -> Option<()> {
+    match body {
+        S::Tuple(fields) if !fields.is_empty() => {
+            for field in fields.iter() {
+                capture_shape(field, lanes, mask)?;
+            }
+            return Some(());
+        }
+        &U64 | S::Bool => {}
+        row if word_records(row) && *lanes < 32 => *mask |= 1u64 << *lanes,
+        _ => return None,
+    }
+    *lanes += 1;
+    (*lanes <= 32).then_some(())
+}
+
+fn region(
+    flow: &Flow<'_, '_, '_>,
+    schedules: &Schedules,
+    direct: bool,
+    ci: usize,
+) -> Option<Region> {
     let plan = flow.plan;
     let facts = flow.facts;
     let c = &plan.collections()[ci];
@@ -46,9 +71,27 @@ fn region(flow: &Flow<'_, '_, '_>, schedules: &Schedules, ci: usize) -> Option<R
     };
     let result = c.output();
     let index = result.get() as usize;
-    if !matches!(g.source(), Source::U64Range(_))
-        || !matches!(plan.iterations().get(g.parent()? as usize)?, Loop::Tail(_))
-        || !matches!(c.result(), NativeCollectionResult::Materialized)
+    let source = match g.source() {
+        Source::U64Range(_)
+            if direct && matches!(plan.iterations().get(g.parent()? as usize)?, Loop::Tail(_)) =>
+        {
+            None
+        }
+        Source::Value(row)
+            if g.parent().is_none()
+                && c.generators().len() == 1
+                && word_records(flow.schema(*row).body())
+                && flow.constant(*row).is_none()
+                && flow.pair_indices.view(*row).is_none()
+                && flow.singleton_cells[row.get() as usize].is_none()
+                && flow.buffers[row.get() as usize].is_some()
+                && g.initialize() > plan.activation_boundary().unwrap_or(plan.entry()) =>
+        {
+            Some(*row)
+        }
+        _ => return None,
+    };
+    if !matches!(c.result(), NativeCollectionResult::Materialized)
         || !shapes::single_dynamic_row(facts, ci as u32)
         || !word_records(flow.schema(result).body())
         || flow.full_row_writes[ci].is_some()
@@ -69,7 +112,8 @@ fn region(flow: &Flow<'_, '_, '_>, schedules: &Schedules, ci: usize) -> Option<R
         return None;
     }
     let mut history = None;
-    let mut inputs = Vec::new();
+    let mut inputs: Vec<_> = source.into_iter().collect();
+    let mut iterative = false;
     // Require a closed, single-entry/single-exit subgraph. The operations
     // admitted here have no side effects except their private builders.
     for site in start + 1..exit {
@@ -88,68 +132,61 @@ fn region(flow: &Flow<'_, '_, '_>, schedules: &Schedules, ci: usize) -> Option<R
             return None;
         }
         let block = &plan.blocks()[site as usize];
+        // Include implicit reads of seeds, latches and return values.
+        // The fact query rejects templates with external interactions.
+        facts
+            .parallel_action_reads(site, &mut |v| {
+                inputs.push(v);
+                Ok(())
+            })
+            .ok()?;
         match block.action() {
-            Action::LibraryCall {
-                template, operands, ..
-            } if matches!(
-                template.primitive(),
-                P::MatrixScalarAccess
-                    | P::MatrixHorizontal(_)
-                    | P::CompositePack(_)
-                    | P::SequenceLength
-                    | P::MatrixIndexedReplace
-            ) =>
-            {
-                inputs.extend_from_slice(operands)
-            }
-            // A sum of a word row has no side effects. Checked overflow
-            // fails this speculation and resumes the ordinary serial loop.
-            Action::LibraryCall { template, operands, .. }
-                if template.primitive() == P::Sum
-                    && matches!(operands.as_ref(), [row]
-                        if super::wide::is_flat_word_matrix(flow.schema(*row).body(), &U64)) =>
-            {
-                inputs.extend_from_slice(operands)
-            }
-            // These set operations construct or read private word buffers.
-            // The capture check below rejects outside sets and nested handles.
-            Action::LibraryCall { template, operands, .. }
-                if !operands.is_empty()
-                    && operands.iter().all(|v| super::word_set(flow.schema(*v).body()))
-                    && matches!(template.primitive(),
-                        P::SetUnion | P::SetDifference | P::SetIntersection
-                        | P::SetSize | P::MatrixConversion) =>
-            {
-                inputs.extend_from_slice(operands)
-            }
-            Action::Scalar(Scalar::Primitive { operands, .. }) => {
-                inputs.extend_from_slice(operands)
-            }
-            Action::Scalar(Scalar::Copy { source, .. }) | Action::Structural { source, .. } => {
-                inputs.push(*source)
-            }
-            Action::CollectionPush { value, .. } => inputs.push(*value),
             Action::Initialize { iteration: inner } => {
                 if let Some(value) = schedules.history(*inner) {
-                    if history.replace(value).is_some() {
+                    // Only the range scheduler transports replay history.
+                    if source.is_some() || history.replace(value).is_some() {
                         return None;
                     }
                 }
-                match &plan.iterations()[*inner as usize] {
-                    Loop::Collection(child) => match child.source() {
-                        Source::Value(row) => inputs.push(*row),
-                        Source::U64Range(range) => inputs.extend_from_slice(range.operands()),
-                    },
-                    Loop::Tail(tail) => inputs.push(tail.seed()),
+                match plan.iterations().get(*inner as usize)? {
+                    Loop::Collection(_) => {}
+                    Loop::Tail(_) => iterative = true,
                     _ => return None,
                 }
             }
-            Action::Scalar(Scalar::None)
+            Action::Scalar(_)
+            | Action::Structural { .. }
+            | Action::Latch { .. }
+            | Action::PrepareU64Range { .. }
+            | Action::CollectionPush { .. }
             | Action::CollectionBegin { .. }
             | Action::CollectionFinish { .. }
-            | Action::PrepareU64Range { .. }
-            | Action::CollectionElement { .. }
-            | Action::Latch { .. } => {}
+            | Action::CollectionElement { .. } => {}
+            Action::LibraryCall {
+                template, operands, ..
+            } => match template.primitive() {
+                P::MatrixScalarAccess
+                | P::MatrixHorizontal(_)
+                | P::CompositePack(_)
+                | P::SequenceLength
+                | P::MatrixIndexedReplace => {}
+                P::Sum
+                    if source.is_some()
+                        || matches!(operands.as_ref(), [row]
+                        if super::wide::is_flat_word_matrix(flow.schema(*row).body(), &U64)) => {}
+                P::RangeInclusive | P::SetContains | P::SetPack(_) if source.is_some() => {}
+                P::SetUnion
+                | P::SetDifference
+                | P::SetIntersection
+                | P::SetSize
+                | P::MatrixConversion
+                    if source.is_some()
+                        || (!operands.is_empty()
+                            && operands
+                                .iter()
+                                .all(|v| super::word_set(flow.schema(*v).body()))) => {}
+                _ => return None,
+            },
             _ => return None,
         }
         if let Term::Scalar(term) = block.terminator() {
@@ -157,11 +194,17 @@ fn region(flow: &Flow<'_, '_, '_>, schedules: &Schedules, ci: usize) -> Option<R
                 End::Branch { condition, .. } => inputs.push(condition),
                 End::LiteralBranch { left, right, .. } => inputs.extend([left, right]),
                 End::Jump(_) | End::Reject => {}
+                End::IntegrityFailure if source.is_some() => {}
                 _ => return None,
             }
         }
     }
-    let history = history?;
+    // Small per-element arithmetic is cheaper to execute inline. Only
+    // speculate on a row body with an actual data-dependent loop.
+    if (source.is_some() && !iterative) || (source.is_none() && history.is_none()) {
+        return None;
+    }
+    let mut lanes = 0;
     let mut mask = 0;
     let mut captures = Vec::new();
     inputs.sort_by_key(|v| v.get());
@@ -184,25 +227,29 @@ fn region(flow: &Flow<'_, '_, '_>, schedules: &Schedules, ci: usize) -> Option<R
         {
             return None;
         }
-        match flow.schema(v).body() {
-            &U64 | S::Bool => {}
-            body if word_records(body) =>
-            {
-                let id = v.get() as usize;
-                if flow.private_rows.has_view(v)
-                    || flow.lengths[id]
-                    || flow.sum_overflow[id].is_some()
-                    || flow.ascii_byte_rows[id]
-                    || flow.first_elements[id].is_some()
-                {
-                    return None;
-                }
-                mask |= 1u64 << captures.len();
-                if plan.value_scopes()[id] == (Scope::Immutable { iteration: None }) {
-                    mask |= 1u64 << (32 + captures.len());
-                }
-            }
-            _ => return None,
+        let id = v.get() as usize;
+        if flow.private_rows.has_view(v)
+            || flow.lengths[id]
+            || flow.sum_overflow[id].is_some()
+            || flow.ascii_byte_rows[id]
+            || flow.first_elements[id].is_some()
+        {
+            return None;
+        }
+        if source.is_some() && plan.value_scopes()[id] != (Scope::Immutable { iteration: None }) {
+            return None;
+        }
+        let old = mask;
+        let base = lanes;
+        capture_shape(flow.schema(v).body(), &mut lanes, &mut mask)?;
+        if source.is_none() && lanes - base != 1 {
+            return None;
+        }
+        if plan.value_scopes()[id] == (Scope::Immutable { iteration: None }) {
+            mask |= (mask ^ old) << 32;
+        }
+        if super::width(flow.schema(v).body()).ok()? != lanes - base {
+            return None;
         }
         captures.push(v);
     }
@@ -212,14 +259,21 @@ fn region(flow: &Flow<'_, '_, '_>, schedules: &Schedules, ci: usize) -> Option<R
         exit,
         result,
         history,
+        source,
+        lanes,
         batch: flow.row_batches[ci],
         captures,
         mask,
     })
 }
 
-pub(super) fn prepare(flow: &mut Flow<'_, '_, '_>, schedules: &Schedules) -> Result<Option<Group>> {
-    let Some(r) = (0..flow.plan.collections().len()).find_map(|ci| region(flow, schedules, ci))
+pub(super) fn prepare(
+    flow: &mut Flow<'_, '_, '_>,
+    schedules: &Schedules,
+    direct: bool,
+) -> Result<Option<Group>> {
+    let Some(r) =
+        (0..flow.plan.collections().len()).find_map(|ci| region(flow, schedules, direct, ci))
     else {
         return Ok(None);
     };
@@ -229,12 +283,15 @@ pub(super) fn prepare(flow: &mut Flow<'_, '_, '_>, schedules: &Schedules) -> Res
     let out = flow.buffer(r.result)?;
     let scalar_row = matches!(flow.schema(r.result).body(), S::Matrix { element, .. }
         if element.as_ref() == &U64);
-    let cache = scalar_row
-        .then(|| super::relaxation::certificate::project(flow.facts, r.iteration, &r.captures))
-        .flatten()
-        .map(|p| super::path_cache::Cache::allocate(flow, p, r.history))
-        .transpose()?;
-    let descriptor = flow.call("mech_thin_flow_task", &[out, r.history])?;
+    let cache = if let Some(history) = r.history.filter(|_| scalar_row) {
+        super::relaxation::certificate::project(flow.facts, r.iteration, &r.captures)
+            .map(|p| super::path_cache::Cache::allocate(flow, p, history))
+            .transpose()?
+    } else {
+        None
+    };
+    let history = r.history.unwrap_or_else(|| flow.iconst(0));
+    let descriptor = flow.call("mech_thin_flow_task", &[out, history])?;
     let worker = flow.body.b.ins().icmp_imm(IntCC::NotEqual, descriptor, 0);
     let main = flow.graph_block(0);
     let start = flow.graph_block(0);
@@ -249,14 +306,20 @@ pub(super) fn prepare(flow: &mut Flow<'_, '_, '_>, schedules: &Schedules) -> Res
                 .load(types::I64, MemFlags::trusted(), descriptor, (i * 8) as i32);
         flow.body.b.def_var(var, value);
     }
-    for (i, &v) in r.captures.iter().enumerate() {
-        let value = flow.body.b.ins().load(
-            types::I64,
-            MemFlags::trusted(),
-            descriptor,
-            (16 + i * 8) as i32,
-        );
-        flow.write(v, &[value])?;
+    let mut offset = 16;
+    for &v in &r.captures {
+        let mut fields = Vec::new();
+        for _ in 0..super::width(flow.schema(v).body())? {
+            fields.push(flow.body.b.ins().load(
+                types::I64,
+                MemFlags::trusted(),
+                descriptor,
+                offset,
+            ));
+            offset += 8;
+        }
+        flow.write(v, &fields)?;
+        let value = fields[0];
         if let Some((pointer, length)) = flow
             .invariant_word_views
             .view(v)
@@ -264,6 +327,12 @@ pub(super) fn prepare(flow: &mut Flow<'_, '_, '_>, schedules: &Schedules) -> Res
         {
             let data = flow.body.handle(Helper::Data, &[value])?;
             let count = flow.body.raw(Helper::Length, &[value])?;
+            let count = if flow.stable_word_views[v.get() as usize].is_some() {
+                let lanes = flow.buffer_lanes(v)?;
+                flow.body.b.ins().udiv_imm(count, lanes)
+            } else {
+                count
+            };
             flow.body.b.def_var(pointer, data);
             flow.body.b.def_var(length, count);
         }
@@ -279,8 +348,28 @@ pub(super) fn prepare(flow: &mut Flow<'_, '_, '_>, schedules: &Schedules) -> Res
         let zero = flow.iconst(0);
         flow.body.b.def_var(batch.used, zero);
     }
-    schedules.reset_history(flow, r.history);
-    flow.graph_jump(flow.blocks[r.start as usize], &[]);
+    if let Some(source) = r.source {
+        // Parent and workers use the same full immutable source. Limit
+        // just the cursor range so absolute indices keep their meaning.
+        let first = flow.body.b.use_var(frame.first);
+        let count = flow.body.b.use_var(frame.limit);
+        let end = flow.body.b.ins().iadd(first, count);
+        let handle = flow.word(source)?;
+        flow.body.b.def_var(frame.owner, handle);
+        if flow.has_stable_word_source(r.iteration, source) {
+            let pointer = flow.body.handle(Helper::Data, &[handle])?;
+            flow.body.b.def_var(frame.first, pointer);
+        }
+        flow.body.b.def_var(frame.cursor, first);
+        flow.body.b.def_var(frame.limit, end);
+        let header = flow.plan.iterations()[r.iteration as usize]
+            .as_ref()
+            .header();
+        flow.graph_jump(flow.blocks[header as usize], &[]);
+    } else {
+        schedules.reset_history(flow, history);
+        flow.graph_jump(flow.blocks[r.start as usize], &[]);
+    }
     flow.body.b.switch_to_block(main);
     Ok(Some(Group {
         region: r,
@@ -302,23 +391,39 @@ impl Group {
             flow.body.b.switch_to_block(send);
             let slot = flow.body.b.create_sized_stack_slot(StackSlotData::new(
                 StackSlotKind::ExplicitSlot,
-                8 * r.captures.len().max(1) as u32,
+                8 * r.lanes.max(1) as u32,
                 3,
             ));
             let args = flow.body.b.ins().stack_addr(types::I64, slot, 0);
-            for (i, &v) in r.captures.iter().enumerate() {
-                let word = flow.word(v)?;
-                flow.body
-                    .b
-                    .ins()
-                    .store(MemFlags::new(), word, args, 8 * i as i32);
+            let mut offset = 0;
+            for &v in &r.captures {
+                for word in flow.get(v) {
+                    flow.body.b.ins().store(MemFlags::new(), word, args, offset);
+                    offset += 8;
+                }
             }
             let frame = flow.iterations[r.iteration as usize];
-            let first = flow.body.b.use_var(frame.first);
-            let count = flow.body.b.use_var(frame.limit);
+            let (first, count) = if let Some(source) = r.source {
+                let row = flow.word(source)?;
+                (flow.iconst(0), flow.buffer_length(source, row)?)
+            } else {
+                (
+                    flow.body.b.use_var(frame.first),
+                    flow.body.b.use_var(frame.limit),
+                )
+            };
+            let minimum = if r.source.is_some() { 2 } else { 8 };
+            let small = flow
+                .body
+                .b
+                .ins()
+                .icmp_imm(IntCC::UnsignedLessThan, count, minimum);
+            let submit = flow.graph_block(0);
+            flow.body.b.ins().brif(small, serial, &[], submit, &[]);
+            flow.body.b.switch_to_block(submit);
             let output = flow.buffer(r.result)?;
             let mask = flow.iconst(r.mask);
-            let n = flow.iconst(r.captures.len() as u64);
+            let n = flow.iconst(r.lanes as u64);
             let ok = flow.call(
                 "mech_thin_flow_distribute",
                 &[output, first, count, mask, args, n],

@@ -6778,6 +6778,81 @@ count := compare-twice(1,left,right,0)
 }
 
 #[test]
+#[ignore = "explicit thin CLI build for a broadcast over runtime records"]
+fn public_thin_host_partitions_pure_record_broadcasts() {
+    let directory = case_directory("thin-record-broadcast-");
+    let root = directory.path();
+    let source = root.join("series.mec");
+    let executable = root.join("series");
+    fs::write(&source, r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+  ns := [x | x<u64> <- split(@input/text)]
+  <words> := <[u64]:1,_>
+  pairs := [(v, i) | (i, v) <- enumerate(ns), i > 0]
+  series(row<words>, x<u64>, n<u64>) => result<u64> :=
+    ~next := row
+    next[1] = row[1] + x
+    result := (n == 0)? | true => next[1] | * => series(next, x, n - 1).
+  calc(p<(u64,u64)>) => value<(u64,u64)> :=
+    (v, i) := p
+    valid! := v < 20
+    blank := [n | n <- ns, n <= 10]
+    r := series(blank, i, v)
+    value := (i, r).
+  results := calc(pairs)
+  @output/line <- join([n<string> | (n,t) <- results], ",")
+  @output/line <- join([n<string> | (t,n) <- results], ",")
+"#).unwrap();
+    let config = graph_search_config(root);
+    success(
+        &bounded(
+            &mut thin_text_build(root, &config, &source, &executable),
+            root,
+            "build",
+            300,
+        ),
+        "build a broadcast with a private accumulator and a captured row",
+    );
+    let object = fs::read(project(&executable).join("program.o")).unwrap();
+    let symbol = b"mech_thin_flow_distribute";
+    assert!(object.windows(symbol.len()).any(|window| window == symbol));
+    let run = |input: &str, label: &str| {
+        fs::write(root.join("stdin"), input).unwrap();
+        bounded(
+            std::process::Command::new(&executable)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(root.join("stdin")).unwrap()),
+            root,
+            label,
+            30,
+        )
+    };
+    // Each record supplies the step count and its absolute index. Every
+    // private accumulator must start at the same captured first element.
+    for n in [1usize, 2, 5, 8, 9, 17, 257] {
+        let row: Vec<_> = (0..n).map(|i| (7 + 5 * i) % 11).collect();
+        let input = row.iter().map(usize::to_string).collect::<Vec<_>>().join(" ");
+        let first = (1..=n).map(|i| i.to_string()).collect::<Vec<_>>().join(",");
+        let second = row.iter().enumerate()
+            .map(|(i, v)| (row[0] + (i + 1) * (v + 1)).to_string())
+            .collect::<Vec<_>>().join(",");
+        let label = format!("records-{n}");
+        let output = run(&input, &label);
+        success(&output, &label);
+        assert!(output.stderr.is_empty());
+        assert_eq!(output.stdout, format!("{first}\n{second}\n").as_bytes());
+    }
+    // A failure in a late worker cannot publish a prefix of either line.
+    let failure = run("1 8 3 0 2 1 2 20 5", "invalid");
+    assert!(!failure.status.success());
+    assert!(failure.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&failure.stderr).contains("integrity assertion failed"));
+    complete(root);
+}
+
+#[test]
 #[ignore = "explicit thin CLI build for ordered tuple batches"]
 fn public_thin_host_flushes_each_private_batch_of_records() {
     let directory = case_directory("thin-weighted-batches-");
