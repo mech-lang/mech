@@ -63,6 +63,18 @@ impl LinkedCompactProgram {
             last_byte_work: Default::default(),
         })
     }
+
+    /// Instantiate a previously checked, process-lifetime module with a
+    /// private work cache. No input, output or meter crosses this boundary.
+    pub fn fresh_instance(&self) -> Self {
+        Self {
+            capacity_aware: self.capacity_aware,
+            contract: self.contract,
+            entry: self.entry,
+            last_byte_work: Default::default(),
+        }
+    }
+
     pub fn contract(&self) -> CompactContract<'_> {
         self.contract
     }

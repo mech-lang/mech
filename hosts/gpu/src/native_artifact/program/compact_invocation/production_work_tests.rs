@@ -282,6 +282,13 @@ fn remembered_byte_work_checks_both_lengths_and_is_optional_under_contention() {
 
     let held = program.last_byte_work.lock().unwrap();
     assert_eq!(*held, Some(([4, 0], fixed + 2)));
+    // Rebinding must neither inherit a prior value nor share its lock.
+    let fresh = program.fresh_instance();
+    assert_eq!(*fresh.last_byte_work.try_lock().unwrap(), None);
+    let request = args(&[4; 8], &[]);
+    assert_eq!(fresh.requirements(&request).unwrap().work, fixed + 4);
+    assert_eq!(*fresh.last_byte_work.lock().unwrap(), Some(([8, 0], fixed + 4)));
+    assert_eq!(*held, Some(([4, 0], fixed + 2)));
     let distinct = program.requirements(&args(&[4; 8], &[])).unwrap();
     assert_eq!(distinct.work, fixed + 4);
 }

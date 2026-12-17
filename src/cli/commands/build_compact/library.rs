@@ -215,7 +215,7 @@ fn render_binding(
             )
             .replace(
                 "// PACKAGE_LEVEL_ARM",
-                &format!("6 => (&{symbol}, [{input}, {prefix}]),"),
+                &format!("6 => (&{symbol}, &SECONDARY, [{input}, {prefix}]),"),
             );
         header = header.replace("/* PACKAGE_LEVEL_CONSTRUCTOR */",
             "PACKAGE_NAME_status_v1 PACKAGE_NAME_context_create_level_v1(uint32_t level, uint64_t work_per_call,

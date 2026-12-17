@@ -9,6 +9,7 @@ use std::{
     ffi::c_void,
     mem::{align_of, size_of},
     ptr,
+    sync::OnceLock,
 };
 
 unsafe extern "C" {
@@ -193,10 +194,15 @@ unsafe fn create_context(
     if work == 0 || memory == 0 || stack == 0 {
         return status(1);
     }
+    // A cell belongs to one link-time symbol, even when both levels
+    // accept the same argument shapes. No shared invocation state.
+    static PRIMARY: OnceLock<Option<LinkedCompactProgram>> = OnceLock::new();
+    #[cfg(PACKAGE_LEVELS)]
+    static SECONDARY: OnceLock<Option<LinkedCompactProgram>> = OnceLock::new();
     // SAFETY: the package builder linked these immutable, checked modules.
-    let (module, ports) = unsafe {
+    let (module, cell, ports) = unsafe {
         match level {
-            12 => (&MODULE_SYMBOL, [INPUT_INDEX, PREFIX_INDEX]),
+            12 => (&MODULE_SYMBOL, &PRIMARY, [INPUT_INDEX, PREFIX_INDEX]),
             // PACKAGE_LEVEL_ARM
             _ => return status(1),
         }
@@ -205,15 +211,17 @@ unsafe fn create_context(
     if unsafe { mi_version() } != 217 {
         return status(2);
     }
-    // SAFETY: the package builder linked the immutable, genuine checked module.
-    let Ok(program) = (unsafe { LinkedCompactProgram::from_compiled_module(module) }) else {
+    let Some(verified) = cell.get_or_init(|| {
+        // SAFETY: the relocations and adapter are immutable for the life
+        // of this static library. A malformed binding remains a failure.
+        let program = unsafe { LinkedCompactProgram::from_compiled_module(module) }.ok()?;
+        program.byte_loans()?;
+        Some(program)
+    }) else {
         return status(2);
     };
-    if program.byte_loans().is_none() {
-        return status(2);
-    }
     let context = Box::new(Context {
-        program,
+        program: verified.fresh_instance(),
         ports,
         budget: ManagedMemoryBudget::new(memory),
         work,
