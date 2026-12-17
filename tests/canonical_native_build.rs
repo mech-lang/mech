@@ -2668,6 +2668,85 @@ changed := g_replace(first,0)
 }
 
 #[test]
+#[ignore = "explicit public CLI thin build with inline input and direct output"]
+fn public_thin_host_spills_direct_lines_without_global_storage() {
+    use std::process::Command;
+
+    let directory = case_directory("thin-direct-line-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let source = root.join("test.mec");
+    fs::write(
+        &source,
+        r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+rows := lines(@input/text)
+@output/line <- rows[1] + "!"
+"#,
+    )
+    .unwrap();
+    let program = root.join("test");
+    success(
+        &bounded(
+            &mut thin_text_build(root, &config, &source, &program),
+            root,
+            "build",
+            300,
+        ),
+        "build direct line",
+    );
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        // A line transform needs no mutable segment for allocation state.
+        // The system linker still owns the read-only __DATA_CONST bindings.
+        let dump = Command::new("/usr/bin/otool")
+            .arg("-l")
+            .arg(&program)
+            .output()
+            .unwrap();
+        success(&dump, "inspect direct line");
+        let load = String::from_utf8(dump.stdout).unwrap();
+        assert!(load.lines().any(|l| l.trim() == "segname __TEXT"));
+        assert!(!load.lines().any(|l| l.trim() == "segname __DATA"));
+    }
+    let input = root.join("stdin");
+    for n in [1, 254, 255, 256, 16_383, 16_384, 65_537] {
+        let text = "x".repeat(n);
+        fs::write(&input, format!("{text}\nignored\n")).unwrap();
+        let run = bounded(
+            Command::new(&program)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(&input).unwrap()),
+            root,
+            &format!("run-{n}"),
+            30,
+        );
+        success(&run, "publish direct line");
+        assert_eq!(run.stdout, format!("{text}!\n").as_bytes());
+        assert!(run.stderr.is_empty());
+    }
+    // Invalid data after the spill still prevents publication.
+    let mut invalid = vec![b'x'; 65_537];
+    invalid.extend_from_slice(b"\n\xff");
+    fs::write(&input, invalid).unwrap();
+    let bad = bounded(
+        Command::new(&program)
+            .env_clear()
+            .current_dir(root)
+            .stdin(fs::File::open(&input).unwrap()),
+        root,
+        "invalid",
+        30,
+    );
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(bad.stdout.is_empty() && !bad.stderr.is_empty());
+    complete(root);
+}
+
+#[test]
 #[ignore = "explicit public CLI thin build and native execution"]
 fn public_thin_host_retains_concatenation_spans_across_buffer_limits() {
     use std::process::Command;

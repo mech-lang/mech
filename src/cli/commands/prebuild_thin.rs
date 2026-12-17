@@ -89,10 +89,12 @@ pub fn build() -> io::Result<()> {
         put(dir.join("build.rs"), format!("fn main() {{\n{cfgs}}}\n"))?;
         put(dir.join("Cargo.toml"), sources::library(name))?;
     }
+    // Optimize the stack-backed, direct-output host for code footprint.
+    // The Cranelift program and hosts with queued output keep their own settings.
     put(
         root.join("Cargo.toml"),
         format!(
-            "[workspace]\nresolver = \"3\"\nmembers = {members:?}\n\n{}",
+            "[workspace]\nresolver = \"3\"\nmembers = {members:?}\n\n{}\n[profile.release.package.line_small]\nopt-level = \"s\"\n",
             sources::profile()
         ),
     )?;

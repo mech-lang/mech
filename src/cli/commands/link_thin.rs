@@ -72,7 +72,8 @@ pub(super) fn link(
     // The host and application are linked into one standalone executable.
     // Resolve internal references, then discard locals and debug symbols in
     // the same pass. The only dynamic symbols needed are system imports.
-    let child = Command::new("/usr/bin/cc")
+    let mut linker = Command::new("/usr/bin/cc");
+    linker
         .current_dir(dir)
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
@@ -83,11 +84,17 @@ pub(super) fn link(
             "-Wl,-dead_strip,-dead_strip_dylibs,-bind_at_load",
             "-Wl,-x,-S,-no_exported_symbols",
             "-Wl,-sectcreate,__TEXT,__mech_layout,layout",
-            "host.o",
-            "app/program.o",
-            "-o",
-            "linked",
-        ])
+        ]);
+    if inline_input && object.direct_line {
+        // Cluster the two entry points before cold support code. Only
+        // compiler-owned ABI symbols appear in the linker's ordering file.
+        fs::write(dir.join("order"), b"_main\n_mech_standalone_line_entry\n")?;
+        linker.args(["-Wl,-order_file,order", "app/program.o", "host.o"]);
+    } else {
+        linker.args(["host.o", "app/program.o"]);
+    }
+    let child = linker
+        .args(["-o", "linked"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())

@@ -65,6 +65,13 @@ mod platform {
     // can use size-class alignment, so also check the allocation size.
     const MALLOC_ALIGN: usize = 16;
 
+    // With inline stdin, inline handle storage and a direct stdout line,
+    // the host needs no writable globals. Keep this property on a spill:
+    // route heap allocations directly through libSystem.
+    const STACK_IO: bool = cfg!(all(
+        target_arch = "aarch64", mech_thin_inline_input, mech_thin_direct_line
+    ));
+
     fn malloc_layout(layout: Layout) -> bool {
         layout.align() <= MALLOC_ALIGN && layout.align() <= layout.size()
     }
@@ -118,7 +125,7 @@ mod platform {
 
     fn reserve_small(layout: Layout) -> Option<*mut u8> {
         use core::sync::atomic::Ordering::Relaxed;
-        if layout.align() > SMALL_ARENA_ALIGN || layout.size() > SMALL_ARENA_SIZE {
+        if STACK_IO || layout.align() > SMALL_ARENA_ALIGN || layout.size() > SMALL_ARENA_SIZE {
             return None;
         }
         let limit = arena_limit();
@@ -134,6 +141,9 @@ mod platform {
     }
 
     fn small_offset(address: *const u8) -> Option<usize> {
+        if STACK_IO {
+            return None;
+        }
         let offset = address.addr().checked_sub(SMALL_ARENA.bytes.0.get().cast::<u8>().addr())?;
         (offset < SMALL_ARENA_SIZE).then_some(offset)
     }
@@ -409,9 +419,13 @@ mod platform {
         }
     }
 
-    #[cfg(all(target_arch = "aarch64", any(mech_thin_inline_input, mech_thin_pair, mech_thin_byte_entry)))]
+    #[cfg(all(target_arch = "aarch64", any(
+        all(mech_thin_inline_input, not(mech_thin_direct_line)), mech_thin_pair, mech_thin_byte_entry,
+    )))]
     use deferred as allocator_api;
-    #[cfg(not(all(target_arch = "aarch64", any(mech_thin_inline_input, mech_thin_pair, mech_thin_byte_entry))))]
+    #[cfg(not(all(target_arch = "aarch64", any(
+        all(mech_thin_inline_input, not(mech_thin_direct_line)), mech_thin_pair, mech_thin_byte_entry,
+    ))))]
     use libc as allocator_api;
 
     #[cfg(target_arch = "aarch64")]
@@ -423,25 +437,35 @@ mod platform {
         };
 
         #[cold]
-        fn discover(slot: &AtomicPtr<c_void>, name: &CStr) -> *mut c_void {
+        fn discover(name: &CStr) -> *mut c_void {
             let symbol = unsafe { libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr()) };
             if symbol.is_null() {
                 super::terminate(b"thin host could not resolve a platform function\n");
             }
+            symbol
+        }
+
+        // The direct inline host only needs these for exceptional paths,
+        // over-aligned storage or one long line. Avoid an otherwise empty
+        // writable segment for caches that will see no reuse there.
+        fn resolve(slot: &AtomicPtr<c_void>, name: &CStr) -> *mut c_void {
+            if super::STACK_IO {
+                return discover(name);
+            }
+            let symbol = slot.load(Ordering::Relaxed);
+            if !symbol.is_null() {
+                return symbol;
+            }
+            let symbol = discover(name);
             slot.store(symbol, Ordering::Relaxed);
             symbol
         }
 
-        // These are stable C APIs from libSystem. Resolve an uncommon
-        // operation once, when the standalone process first needs it.
         macro_rules! deferred_function {
             ($name:ident, $symbol:expr, ($($arg:ident : $arg_type:ty),*) -> $result:ty) => {
                 pub(super) unsafe fn $name($($arg: $arg_type),*) -> $result {
                     static SLOT: AtomicPtr<c_void> = AtomicPtr::new(core::ptr::null_mut());
-                    let mut symbol = SLOT.load(Ordering::Relaxed);
-                    if symbol.is_null() {
-                        symbol = discover(&SLOT, $symbol);
-                    }
+                    let symbol = resolve(&SLOT, $symbol);
                     let function: unsafe extern "C" fn($($arg_type),*) -> $result = unsafe { mem::transmute(symbol) };
                     unsafe { function($($arg),*) }
                 }
@@ -622,7 +646,14 @@ mod platform {
     #[unsafe(no_mangle)]
     extern "C" fn main() -> libc::c_int {
         // Match Rust's command-line I/O behavior on a closed pipe.
-        unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
+        let ignore = libc::sigaction {
+            sa_sigaction: libc::SIG_IGN,
+            sa_mask: 0,
+            sa_flags: libc::SA_RESTART,
+        };
+        if unsafe { libc::sigaction(libc::SIGPIPE, &ignore, ptr::null_mut()) } != 0 {
+            return 1;
+        }
         #[cfg(all(target_arch = "aarch64", mech_thin_byte_entry))]
         return borrowed::run().into();
         #[cfg(not(all(target_arch = "aarch64", mech_thin_byte_entry)))]
