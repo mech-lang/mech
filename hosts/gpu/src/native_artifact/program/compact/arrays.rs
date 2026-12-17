@@ -1042,6 +1042,7 @@ impl Arrays {
         element: &Type,
         error: Block,
         checked: Option<CheckedAppend<'_>>,
+        exact_count: Option<Value>,
     ) -> Result<Vec<Value>, NativeCompileError> {
         let one = b.ins().iconst(types::I64, 1);
         let length = checked_add(b, view[1], one, error);
@@ -1054,6 +1055,26 @@ impl Arrays {
         let twice = checked_add(b, view[2], view[2], error);
         let four = b.ins().iconst(types::I64, 4);
         let capacity = b.ins().umax(twice, four);
+        // A new, proven total map grows to this power of two anyway.
+        // Keep the ordinary checked writable call and all budget checks.
+        // Preserve scalar growth for an unknown or unrepresentable extent.
+        let capacity = if let Some(count) = exact_count {
+            let width = element.packed_bytes.unwrap() as u64;
+            let maximum = (1_u64 << 62) / width;
+            let fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, count, maximum as i64);
+            let fresh = b.ins().icmp_imm(IntCC::Equal, view[2], 0);
+            let take = b.ins().band(fresh, fits);
+            let safe = b.ins().select(take, count, four);
+            let minimum = b.ins().umax(safe, four);
+            let prior = b.ins().iadd_imm(minimum, -1);
+            let leading = b.ins().clz(prior);
+            let bits = b.ins().iconst(types::I64, 64);
+            let shift = b.ins().isub(bits, leading);
+            let reserved = b.ins().ishl(one, shift);
+            b.ins().select(take, reserved, capacity)
+        } else {
+            capacity
+        };
         b.ins().jump(done, &[capacity.into()]);
         b.switch_to_block(done);
         let capacity = b.block_params(done)[0];

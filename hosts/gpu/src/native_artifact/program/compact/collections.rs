@@ -409,7 +409,23 @@ impl Collections {
                 let values = arrays::read(words, b, layout, *value);
                 if let Some(checked) = checked_push {
                     let site = checked.append.site;
-                    let next = arrays.append_collection(b, &view, &values, element, error, Some(checked.append))?;
+                    // Only the total one-to-one proof gives the materialized
+                    // output count here. A filtered cursor can yield fewer items.
+                    let exact_count = if let Some(region) = checked_read.as_ref().and_then(|access| {
+                        access.prepared.metadata().word_collections.iter().find(|region| {
+                            region.collection == *collection
+                                && region.push as usize == access.site
+                                && access.sites.has_collection_read(region.iteration)
+                                && access.sites.physical_scope(Some(region.iteration)) == Some(region.iteration)
+                        })
+                    }) {
+                        Some(b.use_var(self.cursor(region.iteration)?.count))
+                    } else {
+                        None
+                    };
+                    let next = arrays.append_collection(
+                        b, &view, &values, element, error, Some(checked.append), exact_count,
+                    )?;
                     // The builder already holds one reference. An in-place push
                     // keeps that reference, even when the initialized length changes.
                     // Only a new backing needs to be acquired before releasing the old one.
@@ -427,7 +443,7 @@ impl Collections {
                         self.checked_group(b, words, layout, *collection, &next, access)?;
                     }
                 } else {
-                    let next = arrays.append_collection(b, &view, &values, element, error, None)?;
+                    let next = arrays.append_collection(b, &view, &values, element, error, None, None)?;
                     self.replace(b, arrays, *collection, &next, error);
                 }
             }
