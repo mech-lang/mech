@@ -284,6 +284,24 @@ impl Context {
         unsafe { slice::from_raw_parts(self.input_prefix.cast(), length) }
     }
 
+    #[cfg(mech_thin_direct_line)]
+    fn publish_line(&self, text: &str) -> Result<(), String> {
+        // At publication there are no more builders. If the final span is
+        // the tail of the initialized prefix, append the line ending in
+        // unused space and send it in one write without recopying the text.
+        #[cfg(mech_thin_inline_input)]
+        if let Some(end) = self.text_cursor.filter(|&n| n < INLINE_STDIN_BYTES)
+            && let Some(start) = end.checked_sub(text.len())
+            && self.input_prefix.cast::<u8>().wrapping_add(start).cast_const() == text.as_ptr()
+        {
+            // SAFETY: end is the first uninitialized byte in the caller's
+            // buffer. The store is disjoint from every published span.
+            unsafe { self.input_prefix.cast::<u8>().add(end).write(b'\n') };
+            return process::output(&self.borrowed_input(end + 1)[start..]);
+        }
+        process::text_line(text)
+    }
+
     fn decoded_input(&self, handle: Handle) -> Result<&str, &'static str> {
         let bytes = match self.get(handle) {
             Some(Value::InputBytes(bytes)) => bytes,
@@ -1091,7 +1109,7 @@ fn execute_context(input: Option<Vec<u8>>) -> Result<(), String> {
         } else {
             let text = flow::span(&ctx, owner, start, length)
                 .ok_or("stdout/line requires a valid text span")?;
-            process::text_line(text)
+            ctx.publish_line(text)
         }
     };
     #[cfg(not(mech_thin_direct_line))]

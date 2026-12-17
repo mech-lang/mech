@@ -2712,7 +2712,10 @@ rows := lines(@input/text)
         assert!(!load.lines().any(|l| l.trim() == "segname __DATA"));
     }
     let input = root.join("stdin");
-    for n in [1, 254, 255, 256, 16_383, 16_384, 65_537] {
+    // The captured input has n + 9 bytes. Appending "!" to the first
+    // line brings the cursor to 2*n + 10. Cover room for the newline,
+    // an exact fit without it, a spilled result, and a grown input.
+    for n in [1, 254, 255, 256, 8_186, 8_187, 8_188, 16_383, 16_384, 65_537] {
         let text = "x".repeat(n);
         fs::write(&input, format!("{text}\nignored\n")).unwrap();
         let run = bounded(

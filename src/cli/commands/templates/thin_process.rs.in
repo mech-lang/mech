@@ -163,12 +163,24 @@ mod platform {
     #[global_allocator]
     static ALLOCATOR: SystemAllocator = SystemAllocator;
 
+    // The direct stack host only needs the heap on spill. Keep one
+    // libSystem binding for both fresh and growing storage. Inlining
+    // would let LLVM turn realloc(null, size) back into a malloc import.
+    #[inline(never)]
+    unsafe fn resize(address: *mut u8, size: usize) -> *mut u8 {
+        unsafe { libc::realloc(address.cast(), size) }.cast()
+    }
+
     unsafe impl GlobalAlloc for SystemAllocator {
         unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
             if let Some(address) = reserve_small(layout) {
                 return address;
             }
             if malloc_layout(layout) {
+                if STACK_IO {
+                    // As for malloc, GlobalAlloc requires a nonzero size.
+                    return unsafe { resize(ptr::null_mut(), layout.size()) };
+                }
                 return unsafe { allocator_api::malloc(layout.size()) }.cast();
             }
             let mut address = ptr::null_mut();
@@ -210,6 +222,9 @@ mod platform {
                 return address;
             }
             if offset.is_none() && malloc_layout(layout) && layout.align() <= new_size {
+                if STACK_IO {
+                    return unsafe { resize(address, new_size) };
+                }
                 return unsafe { allocator_api::realloc(address.cast(), new_size) }.cast();
             }
             let Ok(new_layout) = Layout::from_size_align(new_size, layout.align()) else {
