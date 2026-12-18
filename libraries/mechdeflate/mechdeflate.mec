@@ -2632,9 +2632,30 @@ optimal-final-literal-block(tallied<optimal-parse-tally>, precode<block-precode>
   selected := {nodes: nodes, costs: costs, tallied: tallied, use-items: 0u64, used-only-literals: 1u64}
   out := {selected: selected, saved: saved, precode: precode, priced: price}.
 
+// For the Kraft bound at price q, the best of widths 7..10 saves
+// max(f-q,0)+max(q/2-f,0)+max(q/4-f,0) bits vs width 8.
+// Refuse the certificate outside its frequency range, or on budget exhaustion.
+optimal-stored-budget(counts<[u32]>, q<u64>, index<u64>, penalty<u64>) => (out<bool>) :=
+  f := bt-word32(optimal-counter(counts, index))
+  loss := 4u64 * bt-saturating-sub(f, q) + bt-saturating-sub(2u64 * q, 4u64 * f) + bt-saturating-sub(q, 4u64 * f)
+  next := penalty + loss
+  out := (((16u64 * f < 3u64 * q) || (f > 2u64 * q) || (next > 528u64))?
+    | true => false
+    | false => ((index < 255u64)? | true => optimal-stored-budget(counts, q, index + 1u64, next) | false => true)).
+
+// Each position has one header. Every extra entry must be accounted
+// for by a distinct length-three observation. No match can save more
+// than 21 bits of the bound. Budget in quarter bits: 4*(160+12-40).
+optimal-prove-stored(counts<[u32]>, length<u64>, frequencies<[u32]>, cache-end<u64>) => (out<bool>) :=
+  matches := bt-word32(optimal-counter(frequencies, 3u64))
+  q := 7u64 * length / 1280u64
+  possible := (length <= 65535u64) && (cache-end == length + matches) && (q >= 8u64) && (q >= 8u64 * matches)
+  out := (possible? | true => optimal-stored-budget(counts, q, 0u64, 84u64 * matches) | false => false).
+
 optimal-plan-block(input<[u8]>, begin<u64>, length<u64>, first<u64>, frequencies<[u32]>, cache<[u32]>, cache-end<u64>, nodes<[u64]>, costs<[u32]>, saved<[u32]>, previous-observations<[u32]>, previous-number<u64>, observations<[u32]>, number<u64>, length-slots<[u8]>, offset-slots<[u8]>, table0<[u8]>, table1<[u8]>, table2<[u8]>, symbol-costs<[u8]>, permutation<[u8]>, extra-precode<[u8]>, reversed<[u8]>, final-literals<bool>) => (out<optimal-planned-block>) :=
   counts := optimal-count-packed-literals(input, begin, length)
-  out := optimal-solve-and-select(1u64, final-literals, first, frequencies, previous-observations, previous-number, observations, number, table0, table1, table2, symbol-costs, false, false, nodes, costs, saved, 18446744073709551615u64, 10u64, counts, counts, false, length, cache, cache-end, counts, 0u64, 18446744073709551615u64, length-slots, offset-slots, permutation, extra-precode, reversed, counts, counts, counts, 0u64, 0u64, 0u64, 0u64).
+  stored := ((length == sequence/length(input))? | true => optimal-prove-stored(counts, length, frequencies, cache-end) | false => false)
+  out := optimal-solve-and-select(1u64, final-literals || stored, first, frequencies, previous-observations, previous-number, observations, number, table0, table1, table2, symbol-costs, false, false, nodes, costs, saved, 18446744073709551615u64, 10u64, counts, counts, false, length, cache, cache-end, counts, 0u64, 18446744073709551615u64, length-slots, offset-slots, permutation, extra-precode, reversed, counts, counts, counts, 0u64, 0u64, 0u64, 0u64).
 
 // Immutable tables from pinned DeflateTables and HuffmanEncode.
 // Package 671077457ff7ef3a3d44caf715a3fc595addf379; see deflate-huffman-LICENSES.md.
