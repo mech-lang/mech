@@ -2542,12 +2542,22 @@ optimal-literal-price-lower-bound(freqs<[u32]>, cutoff<u64>, target<u64>, index<
   sum := bits/wrapping-add(total, bits/wrapping-mul(freq, bits-per-symbol))
   out := (more? | true => ((sum >= target)? | true => sum | false => optimal-literal-price-lower-bound(freqs, cutoff, target, index + 1u64, sum)) | false => total).
 
+// Fixed literals cost at least eight bits. A length/distance pair
+// costs at least twelve. Charge every unsampled record the maximum
+// possible saving, even if several belong to the same source position.
+optimal-fixed-floor(frequencies<[u32]>, length<u64>, cache-end<u64>) => (out<u64>) :=
+  threes := bt-word32(optimal-counter(frequencies, 3u64))
+  fours := bt-word32(optimal-counter(frequencies, 4u64))
+  seen := length + threes + fours
+  savings := 12u64 * threes + 20u64 * fours + 2052u64 * bt-saturating-sub(cache-end, seen)
+  out := ((seen <= cache-end)? | true => bt-saturating-sub(8u64 * length + 7u64, savings) | false => 0u64).
+
 optimal-solve-and-select(pass-kind<u64>, final-literals<bool>, first<u64>, frequencies<[u32]>, previous-observations<[u32]>, previous-number<u64>, observations<[u32]>, number<u64>, table0<[u8]>, table1<[u8]>, table2<[u8]>, symbol-costs<[u8]>, optimizing<bool>, rebuild<bool>, nodes<[u64]>, model-costs<[u32]>, saved-costs<[u32]>, best<u64>, remaining<u64>, previous-freqs<[u32]>, previous-codewords<[u32]>, previous-valid<bool>, length<u64>, cache<[u32]>, cache-end<u64>, literal-freqs<[u32]>, only-literals-cost<u64>, static-cost<u64>, length-slots<[u8]>, offset-slots<[u8]>, permutation<[u8]>, extra-precode<[u8]>, reversed<[u8]>, previous-header-freqs<[u32]>, previous-header-codewords<[u32]>, previous-header-items<[u32]>, previous-header-num-items<u64>, previous-header-num-litlen-syms<u64>, previous-header-num-offset-syms<u64>, previous-header-num-explicit-lens<u64>) => (out<optimal-planned-block>) :=
   seed := pass-kind == 1u64
   pricing := pass-kind == 2u64
   restoring-literals := pass-kind == 4u64
   fixed := pricing || (pass-kind == 3u64)
-  price-first := seed && !final-literals && (length <= 10000u64)
+  consider-fixed := seed && !final-literals && (length <= 10000u64)
   model := (fixed? | true => optimal-read-fixed-packed-costs() | false => model-costs)
   path := ((seed || restoring-literals)?
     | true => {nodes: nodes}
@@ -2564,7 +2574,9 @@ optimal-solve-and-select(pass-kind<u64>, final-literals<bool>, first<u64>, frequ
     | false => (pricing?
       | true => false
       | false => ((previous-valid)? | true => optimal-frequency-equal(counted, previous-freqs, 0u64, 320u64) | false => false)))
-  keep-codes := same || price-first || literal-dominated
+  lower := (consider-fixed? | true => optimal-fixed-floor(frequencies, length, cache-end) | false => 0u64)
+  defer := consider-fixed && (lower == 0u64)
+  keep-codes := same || defer || literal-dominated
   codes := (keep-codes?
     | true => {tallied: {freqs: counted, codewords: previous-codewords},
         precode: {freqs: previous-header-freqs, codewords: previous-header-codewords, items: previous-header-items, num-items: previous-header-num-items, num-litlen-syms: previous-header-num-litlen-syms, num-offset-syms: previous-header-num-offset-syms, num-explicit-lens: previous-header-num-explicit-lens}}
@@ -2574,6 +2586,7 @@ optimal-solve-and-select(pass-kind<u64>, final-literals<bool>, first<u64>, frequ
   cached-price := ((best == 18446744073709551615u64)? | true => only-literals-cost | false => best)
   model-price := (restoring-literals? | true => only-literals-cost | false => cached-price)
   actual := ((keep-codes || restoring-literals)? | true => model-price | false => optimal-price-packed-header(precode, tallied.codewords, tallied.freqs, extra-precode))
+  price-first := defer || (consider-fixed && (actual >= lower))
   improving := ((optimizing && !seed)? | true => actual + 1u64 <= best | false => false)
   next-best := (improving? | true => actual | false => best)
   next-saved := (improving? | true => model | false => saved-costs)
