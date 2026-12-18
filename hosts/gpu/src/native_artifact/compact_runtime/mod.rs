@@ -93,7 +93,7 @@ mod owner_storage;
 mod sliding_history;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) use sliding_history::{
-    HISTORY_TILE, HOST_SCOPE_STACK, HOST_WORK_PER_PAGE,
+    HISTORY_TILE, HOST_SCOPE_STACK, HOST_WORK_PER_PAGE, PARALLEL_HISTORY_MIN,
     PREPARED_APPLY_WORK, PREPARED_CALL_STACK, PREPARED_PAGE_WORK,
 };
 mod small_scratch;

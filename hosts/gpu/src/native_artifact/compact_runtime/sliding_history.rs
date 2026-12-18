@@ -21,7 +21,11 @@ const WINDOW: usize = 32768;
 const CHUNK: usize = 16384;
 const ROW: usize = 98304;
 const INPUT_RESERVE: usize = 4;
-const LARGE_ROUTE_BOUNDARY: usize = 1 << 20;
+// The initial window is serial. Require at least one further full
+// window to amortize each producer's independent history rebuild.
+pub(in crate::native_artifact) const PARALLEL_HISTORY_MIN: usize =
+    2 * WINDOW + INPUT_RESERVE;
+const _: () = assert!(WINDOW == 2 * CHUNK);
 const STRIPE_PAGES: usize = 8;
 const LEAD_PAGES: usize = 48;
 const HEAD_META: usize = (ROW + 2 * CHUNK) / 4;
@@ -136,6 +140,9 @@ impl Shared<'_> {
     }
 }
 struct Consumer<'s, 'a> {
+    // The source may choose a different scan inside the same entry.
+    // Only demand for a history page starts optional producers.
+    start: Cell<Option<&'s mut dyn FnMut()>>,
     shared: &'s Shared<'a>,
     input: &'s [u8],
     pinned: Option<MutexGuard<'s, Slot<'a>>>,
@@ -144,6 +151,9 @@ struct Consumer<'s, 'a> {
 
 impl<'s, 'a> Consumer<'s, 'a> {
     fn page(&self, page: usize) -> Option<MutexGuard<'s, Slot<'a>>> {
+        if let Some(start) = self.start.take() {
+            start();
+        }
         if page < 2 || page >= self.shared.end {
             return None;
         }
@@ -209,8 +219,9 @@ impl Drop for Close<'_, '_> {
     }
 }
 
-/// An unavailable optional reservation or failed spawn declines before
-/// entering the consumer. Once entered, the consumer runs exactly once.
+/// An unavailable reservation leaves all slots unpublished. On a partial
+/// spawn, close the producers and use the ordinary fill for absent pages.
+/// Never retry a consumer once it has entered.
 /// Normal return, early refusal and unwind all close the workers first.
 fn with_windows<R>(
     data: &[u8],
@@ -219,7 +230,7 @@ fn with_windows<R>(
     queries: Option<groups::Queries>,
     consume: impl FnOnce(&mut Consumer<'_, '_>) -> R,
 ) -> Option<R> {
-    if data.len() <= LARGE_ROUTE_BOUNDARY {
+    if data.len() < PARALLEL_HISTORY_MIN {
         return None;
     }
     let end = (data.len() - INPUT_RESERVE) / CHUNK;
@@ -228,15 +239,18 @@ fn with_windows<R>(
     } else {
         (HISTORY_WORDS, SCRATCH_WORDS)
     };
-    let page_storage = LEAD_PAGES * page_words;
-    let mut storage = Storage::new(budget, page_storage + WORKERS * scratch_words)?;
-    let (pages, scratch) = storage.words.split_at_mut(page_storage);
-    let mut pages = pages.chunks_exact_mut(page_words);
+    // Only pages below end can be addressed. Beyond one lead window
+    // slots wrap modulo LEAD_PAGES, as in the full-size schedule.
+    let page_storage = end.min(LEAD_PAGES) * page_words;
+    let (workers, _) = stripes(end);
+    // Some paths never request history. Keep the budget untouched until the
+    // first read. Storage outlives every slot and all scoped workers.
+    let mut storage = None;
     let shared = Shared {
         slots: std::array::from_fn(|_| {
             Mutex::new(Slot {
                 page: None,
-                words: pages.next().unwrap(),
+                words: &mut [],
             })
         }),
         frontier: AtomicUsize::new(0),
@@ -251,17 +265,49 @@ fn with_windows<R>(
         let close = Close(shared);
         let mut joins: [Option<thread::ScopedJoinHandle<'_, ()>>; WORKERS] =
             std::array::from_fn(|_| None);
-        for (worker, words) in scratch.chunks_exact_mut(scratch_words).enumerate() {
-            let task = move || produce(data, worker, shared, refill, queries, words);
-            // If spawn fails, Close runs before the scope joins earlier workers.
-            joins[worker] = Some(
-                thread::Builder::new()
+        let mut pending = Some(&mut storage);
+        let mut start = || {
+            let Some(storage) = pending.take() else { return };
+            let Some(backing) = Storage::new(budget, page_storage + workers * scratch_words) else {
+                return;
+            };
+            let (pages, scratch) = storage.insert(backing).words.split_at_mut(page_storage);
+            // No producer exists yet. An unpublished slot is never readable.
+            for (slot, words) in shared.slots.iter().zip(pages.chunks_exact_mut(page_words)) {
+                let Ok(mut slot) = slot.try_lock() else { return };
+                slot.words = words;
+            }
+            for (worker, words) in scratch.chunks_exact_mut(scratch_words).enumerate() {
+                let task = move || produce(data, worker, shared, refill, queries, words);
+                let spawn = || thread::Builder::new()
                     .stack_size(WORKER_STACK)
-                    .spawn_scoped(scope, task)
-                    .ok()?,
-            );
-        }
+                    .spawn_scoped(scope, task);
+                #[cfg(test)]
+                let spawn = if DENY_SPAWN.with(|slot| slot.get()) == Some(worker) {
+                    Err(std::io::Error::other("injected spawn failure"))
+                } else {
+                    spawn()
+                };
+                #[cfg(not(test))]
+                let spawn = spawn();
+                let Ok(handle) = spawn else {
+                    shared.publish(None);
+                    return;
+                };
+                joins[worker] = Some(handle);
+            }
+        };
+        // A competing index build may consume the input without a single
+        // history read. Defer optional work while both routes are possible.
+        // Outside the index range, overlap setup with the initial serial scan.
+        let pending = if data.len() > super::indexed_history::INDEX_INPUT_MAX {
+            start();
+            None
+        } else {
+            Some(&mut start as &mut dyn FnMut())
+        };
         let answer = consume(&mut Consumer {
+            start: Cell::new(pending),
             shared,
             input: data,
             pinned: None,
@@ -440,6 +486,12 @@ unsafe fn install_packet(
         .unwrap_or(false)
 }
 
+fn stripes(end: usize) -> (usize, usize) {
+    let pages = end - WINDOW / CHUNK;
+    let workers = (pages / (WINDOW / CHUNK)).min(WORKERS);
+    (workers, pages.div_ceil(workers).min(STRIPE_PAGES))
+}
+
 fn produce(
     data: &[u8],
     worker: usize,
@@ -455,9 +507,10 @@ fn produce(
         let rows = unsafe { slice::from_raw_parts_mut(words.as_mut_ptr().cast::<u16>(), 2 * ROW) };
         rows.split_at_mut(ROW)
     };
-    let first_page = 2 + worker * STRIPE_PAGES;
-    for start in (first_page..shared.end).step_by(WORKERS * STRIPE_PAGES) {
-        let end = (start + STRIPE_PAGES).min(shared.end);
+    let (workers, stripe) = stripes(shared.end);
+    let first_page = WINDOW / CHUNK + worker * stripe;
+    for start in (first_page..shared.end).step_by(workers * stripe) {
+        let end = (start + stripe).min(shared.end);
         if shared.closed.load(Ordering::Acquire) {
             return;
         }
@@ -591,7 +644,7 @@ unsafe fn with_scope(
     queries: Option<groups::Queries>,
 ) -> NativeStatus {
     let serial = || unsafe { entry(heap, input, output) };
-    if len <= LARGE_ROUTE_BOUNDARY || len > isize::MAX as usize || bytes.is_null() {
+    if len < PARALLEL_HISTORY_MIN || len > isize::MAX as usize || bytes.is_null() {
         return serial();
     }
     // SAFETY: heap is the current checked adapter's exclusive context.
@@ -754,3 +807,18 @@ pub unsafe extern "C" fn mech_compact_apply_prepared_matches(
     unsafe { ptr::copy_nonoverlapping(result.as_ptr(), reply, result.len()) };
     1
 }
+
+#[cfg(test)]
+thread_local! { static DENY_SPAWN: Cell<Option<usize>> = const { Cell::new(None) }; }
+
+#[cfg(test)]
+extern "C" fn noop_history_fill(_: *mut c_void, _: *const u64, _: *mut u64) -> NativeStatus {
+    NativeStatus {
+        status: 0,
+        origin: 0,
+    }
+}
+
+#[cfg(test)]
+#[path = "sliding_history_tests.rs"]
+mod tests;

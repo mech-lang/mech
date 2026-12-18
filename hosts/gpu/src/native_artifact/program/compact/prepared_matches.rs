@@ -16,7 +16,8 @@ use cranelift_frontend::FunctionBuilder;
 use cranelift_module::{FuncId, Linkage, Module};
 
 const TILE: i64 = 16384;
-const LIVE_ROUTE: i64 = 1 << 20;
+const HISTORY_MIN: i64 =
+    crate::native_artifact::compact_runtime::PARALLEL_HISTORY_MIN as i64;
 const PACKET_WORDS: usize = 16;
 const REPLY_WORDS: usize = 3;
 
@@ -94,7 +95,7 @@ impl PreparedMatches {
         let take = b.create_block();
         let resume = b.create_block();
         let pin = b.append_block_param(resume, types::I64);
-        let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, len, LIVE_ROUTE);
+        let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, len, HISTORY_MIN);
         b.ins().brif(enough, take, &[], resume, &[zero.into()]);
         b.switch_to_block(take);
         let data = words.read(b, input);
