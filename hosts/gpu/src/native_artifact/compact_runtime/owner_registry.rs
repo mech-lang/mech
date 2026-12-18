@@ -87,10 +87,56 @@ impl OwnerRegistry {
     }
 
     pub(super) fn slots(&self) -> usize {
-        INLINE + self.overflow.len()
+        // Bound the cleanup walk by the last occupied inline slot. The
+        // live mask is maintained by insert/remove, independently of the
+        // public counters. Overflow always retains its full address range.
+        if self.overflow.is_empty() {
+            (u32::BITS - self.live.leading_zeros()) as usize
+        } else {
+            INLINE + self.overflow.len()
+        }
     }
 
     pub(super) fn owners(&self) -> impl Iterator<Item = *mut Owner> + '_ {
         self.inline.iter().chain(&self.overflow).copied()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cleanup_span_tracks_sparse_holes_and_recycled_overflow() {
+        let mut registry = OwnerRegistry::default();
+        // These tokens only exercise the registry. No owner is dereferenced.
+        let token = ptr::dangling_mut::<Owner>();
+        assert_eq!(registry.slots(), 0);
+        for high in 1..=INLINE {
+            registry.insert_inline(high, token);
+            assert_eq!(registry.slots(), high);
+            assert_eq!(registry.get(high), Some(token));
+            registry.remove(high);
+            assert_eq!(registry.slots(), 0);
+        }
+        for i in 1..=INLINE + 2 {
+            assert_eq!(registry.insert(token), i);
+        }
+        for i in 2..=INLINE + 1 {
+            registry.remove(i);
+        }
+        assert_eq!(registry.slots(), INLINE + 2);
+        assert_eq!(registry.get(1), Some(token));
+        assert_eq!(registry.get(INLINE + 2), Some(token));
+        assert_eq!(registry.get(INLINE + 1), Some(ptr::null_mut()));
+        for i in 2..=INLINE + 1 {
+            assert_eq!(registry.insert(token), i);
+        }
+        assert_eq!(registry.slots(), INLINE + 2);
+        for i in 1..=registry.slots() {
+            assert_eq!(registry.get(i), Some(token));
+            registry.remove(i);
+        }
+        assert!(registry.owners().all(|owner| owner.is_null()));
     }
 }
