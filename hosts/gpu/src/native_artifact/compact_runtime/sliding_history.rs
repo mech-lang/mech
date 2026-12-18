@@ -332,19 +332,24 @@ fn prepare_heads(heads: &[u16], begin: usize, page: &mut [u64]) {
     let mut count = 0;
     for index in 0..ROW / 4 {
         let block = unsafe { ptr::read_unaligned(heads.as_ptr().add(index * 4).cast::<u64>()) };
-        if block & ((block << 1) | first_bank) & HEAD_MARKER == 0 {
-            continue;
-        }
+        let active = block & ((block << 1) | first_bank) & HEAD_MARKER != 0;
         if count == MAX_HEAD_PATCHES {
+            if !active {
+                continue;
+            }
+            // As before, only the first excess patch requires a full row.
             unsafe { ptr::copy_nonoverlapping(heads.as_ptr(), values.cast::<u16>(), ROW) };
             page[HEAD_META] = u64::MAX;
             return;
         }
+        // Fill the next free cell speculatively. Both arrays have space
+        // for MAX_HEAD_PATCHES cells. The published count advances only
+        // for a live patch, so an inactive cell is never consumed.
         unsafe {
             values.add(count).write(block);
             indices.add(count).write(index as u16);
         }
-        count += 1;
+        count += usize::from(active);
     }
     page[HEAD_META] = count as u64;
 }

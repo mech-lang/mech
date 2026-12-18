@@ -97,3 +97,49 @@ fn failed_launch_closes_all_partial_groups_before_retry() {
         assert_eq!(budget.used_bytes(), 0);
     }
 }
+
+#[test]
+fn head_updates_publish_only_valid_patches_in_both_banks() {
+    let mut heads = vec![0u16; ROW];
+    let mut out = vec![u64::MAX; HISTORY_WORDS];
+    for begin in [WINDOW, WINDOW + CHUNK] {
+        for count in [
+            0,
+            1,
+            7,
+            MAX_HEAD_PATCHES - 1,
+            MAX_HEAD_PATCHES,
+            MAX_HEAD_PATCHES + 1,
+        ] {
+            heads.fill(if begin == WINDOW { 0x7fff } else { 0xbfff });
+            for i in 0..count {
+                let index = (i * 7) % (ROW / 4);
+                heads[index * 4 + (i & 3)] = 0xc001 + (i as u16 & 127);
+            }
+            prepare_heads(&heads, begin, &mut out);
+            if count > MAX_HEAD_PATCHES {
+                assert_eq!(out[HEAD_META], u64::MAX);
+                for (word, block) in out.iter().zip(heads.chunks_exact(4)) {
+                    let [a, b, c, d]: [[u8; 2]; 4] =
+                        word.to_ne_bytes().as_chunks::<2>().0.try_into().unwrap();
+                    assert_eq!([a, b, c, d].map(u16::from_ne_bytes), block);
+                }
+                continue;
+            }
+            assert_eq!(out[HEAD_META] as usize, count);
+            let mut ordinal = 0;
+            for (index, block) in heads.chunks_exact(4).enumerate() {
+                if block.iter().any(|w| *w >= 0xc000) {
+                    assert_eq!(patch_index(&out[MAX_HEAD_PATCHES..], ordinal), index);
+                    let mut bytes = [0u8; 8];
+                    for (dst, src) in bytes.chunks_exact_mut(2).zip(block) {
+                        dst.copy_from_slice(&src.to_ne_bytes());
+                    }
+                    assert_eq!(out[ordinal], u64::from_ne_bytes(bytes));
+                    ordinal += 1;
+                }
+            }
+            assert_eq!(ordinal, count);
+        }
+    }
+}
