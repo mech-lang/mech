@@ -88,14 +88,19 @@ impl PreparedMatches {
         heap: Value,
         state: &mut State,
     ) -> Result<(), NativeCompileError> {
-        let [input, _, _, through, _, _, _, position, _, _, _, floor] = self.seed;
+        let [input, _, _, through, _, _, _, position, _, _, extent, floor] = self.seed;
         let len = words.read(b, input + 1);
         let through = words.read(b, through);
         let zero = b.ins().iconst(types::I64, 0);
         let take = b.create_block();
         let resume = b.create_block();
         let pin = b.append_block_param(resume, types::I64);
-        let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, len, HISTORY_MIN);
+        // The borrowed row may extend beyond this scan's logical end. Only
+        // speculate when both cover the minimum parallel history window.
+        // The optional pin still receives the full loan for identity checks.
+        let extent = words.read(b, extent);
+        let available = b.ins().umin(len, extent);
+        let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, available, HISTORY_MIN);
         b.ins().brif(enough, take, &[], resume, &[zero.into()]);
         b.switch_to_block(take);
         let data = words.read(b, input);
