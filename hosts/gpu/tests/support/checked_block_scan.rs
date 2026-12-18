@@ -304,8 +304,10 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 assert_eq!(latest["child_tails"], serde_json::json!([16]));
                 let writes = latest["writes"].as_object().unwrap();
                 assert_eq!(writes.keys().map(String::as_str).collect::<Vec<_>>(), ["1263", "875"]);
-                assert_eq!(writes["1263"]["selector"], 2121);
-                assert_eq!(writes["875"]["selector"], 1876);
+                // Selector IDs are SSA values. Pin the two values and connect them
+                // to the actual indexed writes in the resource proof below.
+                assert_eq!(writes["1263"]["selector"], 2126, "{form}");
+                assert_eq!(writes["875"]["selector"], 1881, "{form}");
                 let reuse = &scan["reused_payload"];
                 assert_eq!(reuse["payload_bits"], 32, "{form}");
                 assert_eq!(reuse["maximum_length"], 258, "{form}");
@@ -359,9 +361,9 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 let carry = &production["block_carry"];
                 assert_eq!(carry["checkpoint_write"], 2322);
                 assert_eq!(carry["changed_under_limit"], serde_json::json!([2186]));
-                assert_eq!(carry["carry_backedge"], serde_json::json!([8167, 8166]));
-                assert_eq!(carry["carry_read"], 8189);
-                assert_eq!(carry["carry_write"], 8204);
+                assert_eq!(carry["carry_backedge"], serde_json::json!([8379, 8378]));
+                assert_eq!(carry["carry_read"], 8401);
+                assert_eq!(carry["carry_write"], 8416);
                 assert_eq!(carry["reset_pointer"], 0);
                 assert_eq!(carry["scan_position_is_distinct_from_block_end"], true);
                 assert_eq!(production["entry_premises_discharged"], true);
@@ -399,7 +401,7 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                     assert_eq!(visits(527, length), 262_145 * slides);
                     assert_eq!(visits(2534, length), 2 * length);
                     assert_eq!(visits(2834, length), 2 * length);
-                    assert_eq!(visits(8166, length), 258 * length);
+                    assert_eq!(visits(8378, length), 258 * length);
                 }
                 for (header, maximum) in [
                     (927, 300), (1439, 300), (1014, 33), (1562, 33), (1033, 259), (1581, 259),
@@ -412,6 +414,21 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 let effect = |site: u64| {
                     &effects.iter().find(|effect| effect["site"] == site).unwrap()["proven_extent"]
                 };
+                for site in [875, 1263] {
+                    let write = &writes[&site.to_string()];
+                    let record = effects.iter().find(|e| e["site"] == site).unwrap();
+                    assert_eq!(record["effect"]["operation"], "MatrixIndexedReplace", "{form}/{site}");
+                    assert_eq!(record["effect"]["operands"][1], write["word"], "{form}/{site}");
+                    assert_eq!(record["effect"]["operands"][2], write["selector"], "{form}/{site}");
+                    assert_eq!(effect(site)["selector"]["value"], write["selector"], "{form}/{site}");
+                }
+                let carry_loop = loops.iter().find(|r| r["header"] == 8378).unwrap();
+                assert_eq!(carry_loop["latch"], 8379, "{form}");
+                for (site, access) in [(8401, "certified-read"), (8416, "certified-replacement")] {
+                    let record = effects.iter().find(|e| e["site"] == site).unwrap();
+                    assert_eq!(record["parent"], carry_loop["id"], "{form}/{site}");
+                    assert_eq!(effect(site)["access"], access, "{form}/{site}");
+                }
                 let extent = effect(24);
                 assert_eq!(extent["element_bytes"], 1);
                 assert_eq!(resource_value(resources, &extent["maximum_copy_bytes"], [0, 9]), 10);
@@ -441,8 +458,8 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                     assert_eq!(read["guard"], 614, "{form}/{site}");
                     assert_eq!(resource_value(resources, &read["initialized_extent"], [8, 9]), 8);
                 }
-                assert_eq!(loops.len(), 82, "{form}");
-                assert_eq!(effects.len(), 604, "{form}");
+                assert_eq!(loops.len(), 83, "{form}");
+                assert_eq!(effects.len(), 613, "{form}");
                 assert!(resources["source_gap"].is_null(), "{form}: {}", resources["source_gap"]);
                 assert!(resources["first_unresolved_effect"].is_null(), "{form}");
                 assert_eq!(scan["count_update"]["fresh_subtract"], 2119);
