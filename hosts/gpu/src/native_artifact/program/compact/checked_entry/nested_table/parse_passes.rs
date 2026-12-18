@@ -88,7 +88,7 @@ struct Control {
     staged: Value,
     seed: Value,
     pricing: Value,
-    price_first: Value,
+    deferred_seed: Value,
     replay_lits: Value,
     restore: Value,
     improving: Value,
@@ -188,7 +188,12 @@ fn control(
 
     let [initialize, pricing] = binary(shape, start, Op::BoolOr, latch)?;
     let [setup, not_priced] = binary(shape, initialize, Op::BoolAnd, latch)?;
-    let [for_price, short] = binary(shape, price_first, Op::BoolAnd, latch)?;
+    let (eligible, deferred_seed) = split_guard(
+        price_first,
+        binary(shape, price_first, Op::BoolOr, latch),
+        |arm| binary(shape, arm, Op::BoolAnd, latch),
+    )?;
+    let [for_price, short] = binary(shape, eligible, Op::BoolAnd, latch)?;
     let [seed_guard, not_final] = binary(shape, setup, Op::BoolAnd, latch)?;
     let final_lits = not_input(shape, not_final, latch)?;
     let final_lane = shape.lane(carrier, final_lits)?;
@@ -255,7 +260,7 @@ fn control(
         staged: stage,
         seed: seed_test,
         pricing,
-        price_first,
+        deferred_seed,
         replay_lits,
         restore,
         improving,
@@ -670,6 +675,22 @@ fn rows(
     })
 }
 
+/// Certify skipped setup => visit => eligible. A single guard witnesses
+/// both implications. For (g && a) || (g && b), either arm requires g
+/// and the entire first arm suffices to force the visit. Never accept a
+/// predicate merely because it shares a subexpression with one arm.
+fn split_guard<T: Copy + Eq>(
+    visit: T,
+    disjunction: Option<[T; 2]>,
+    conjunction: impl Fn(T) -> Option<[T; 2]>,
+) -> Option<(T, T)> {
+    let Some([skip, other]) = disjunction else {
+        return Some((visit, visit));
+    };
+    let [gate, _] = conjunction(skip)?;
+    conjunction(other)?.contains(&gate).then_some((gate, skip))
+}
+
 fn deferred_reuse(
     shape: &Shape<'_, '_>,
     control: &Control,
@@ -677,8 +698,8 @@ fn deferred_reuse(
     at: Site,
 ) -> Option<(Value, Value)> {
     let [prior_or_seed, dominated] = binary(shape, reuse, Op::BoolOr, at)?;
-    let [same, price_first] = binary(shape, prior_or_seed, Op::BoolOr, at)?;
-    if price_first != control.price_first {
+    let [same, deferred] = binary(shape, prior_or_seed, Op::BoolOr, at)?;
+    if deferred != control.deferred_seed {
         return None;
     }
     let [(bound, checked_at), (cold, _)] = pick(shape, dominated, control.pricing, at)?;
@@ -742,4 +763,24 @@ fn const_row_len(shape: &Shape<'_, '_>, value: Value, kind: CompactPortKind) -> 
         return None;
     };
     Some(row.elements().len())
+}
+
+#[cfg(test)]
+mod guard_tests {
+    use super::split_guard;
+
+    #[test]
+    fn a_skipped_seed_must_force_a_bounded_visit() {
+        let and = |arm| match arm {
+            1 => Some([10, 11]),
+            2 => Some([12, 10]),
+            3 => Some([12, 13]),
+            _ => None,
+        };
+        assert_eq!(split_guard(1, None, and), Some((1, 1)));
+        assert_eq!(split_guard(4, Some([1, 2]), and), Some((10, 1)));
+        for arms in [[1, 3], [1, 4], [4, 1]] {
+            assert_eq!(split_guard(4, Some(arms), and), None);
+        }
+    }
 }
