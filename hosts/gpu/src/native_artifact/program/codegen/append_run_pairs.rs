@@ -508,43 +508,24 @@ impl Pair {
         } else {
             valid
         };
-        let mut first = Vec::from([count, cache_cursor, length, previous].map(BlockArg::Value));
+        // Try groups from largest to smallest. No fallback can revisit a
+        // wider loop, even when the first selector rejects the entire group.
+        let first = [count, cache_cursor, length, previous].map(BlockArg::Value);
         let four = self.group_four.then(|| {
             let entry = block(b.func);
             for _ in 0..4 {
                 b.func.dfg.append_block_param(entry, types::I64);
             }
-            let stop = b.func.dfg.append_block_param(start, types::I64);
-            // Finish eight ordinary pairs before promotion. The position is
-            // exactly reachable by the two-visit loop and leaves four words.
-            let enough = b
-                .ins()
-                .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, count, 20);
-            let prefix_end = b.ins().iadd_imm(count, -16);
-            let one = b.ins().iconst(types::I64, 1);
-            first.push(b.ins().select(enough, prefix_end, one).into());
-            (entry, stop)
+            entry
         });
-        b.ins().brif(valid, start, &first, scalar, scalar_args);
+        b.ins().brif(valid, four.unwrap_or(start), &first, scalar, scalar_args);
 
         b.goto_bottom(start);
         let [count, cache_cursor, length, previous] =
-            b.func.dfg.block_params(start)[..4].try_into().unwrap();
+            b.func.dfg.block_params(start).try_into().unwrap();
         let resume = [count, cache_cursor, length, previous].map(BlockArg::Value);
-        if let Some((entry, stop)) = four {
-            let leave = block(b.func);
-            let more = b.ins().icmp(IntCC::UnsignedGreaterThan, count, stop);
-            b.ins().brif(more, load, &[], leave, &[]);
-            b.goto_bottom(leave);
-            let prefix_finished = b.ins().icmp_imm(IntCC::NotEqual, stop, 1);
-            b.ins()
-                .brif(prefix_finished, entry, &resume, scalar, &resume);
-        } else {
-            let enough = b
-                .ins()
-                .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, count, 2);
-            b.ins().brif(enough, load, &[], scalar, &resume);
-        }
+        let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, count, 2);
+        b.ins().brif(enough, load, &[], scalar, &resume);
 
         b.goto_bottom(load);
         let next_cache = b.ins().iadd_imm(cache_cursor, -2);
@@ -605,14 +586,11 @@ impl Pair {
         stores.push(b.ins().store(self.output_flags, second_word, address, 8));
         let next_count = b.ins().iadd_imm(count, -2);
         let next_length = b.ins().iadd_imm(length, 2);
-        let mut args =
-            Vec::from([next_count, next_cache, next_length, second_word].map(BlockArg::Value));
-        if let Some((_, stop)) = four {
-            args.push(stop.into());
-        }
-        let mut loops = vec![(start, b.ins().jump(start, &args))];
+        let args = [next_count, next_cache, next_length, second_word].map(BlockArg::Value);
+        let mut loops = Vec::new();
+        let pair_latch = b.ins().jump(start, &args);
 
-        if let Some((entry, _)) = four {
+        if let Some(entry) = four {
             let latch = self.emit_four_loop(
                 b,
                 entry,
@@ -626,6 +604,7 @@ impl Pair {
             );
             loops.push((entry, latch));
         }
+        loops.push((start, pair_latch));
         loops
     }
 
@@ -646,10 +625,8 @@ impl Pair {
         b.goto_bottom(entry);
         let [count, cache_cursor, length, previous] =
             b.func.dfg.block_params(entry).try_into().unwrap();
-        // A failed group returns to the existing pair loop at the same cursor.
-        // Its cutoff of one keeps that loop active for the rest of this run.
-        let tail = b.ins().iconst(types::I64, 1);
-        let resume = [count, cache_cursor, length, previous, tail].map(BlockArg::Value);
+        // Resume at the first uncommitted word, including a short tail.
+        let resume = [count, cache_cursor, length, previous].map(BlockArg::Value);
         let enough = b
             .ins()
             .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, count, 4);

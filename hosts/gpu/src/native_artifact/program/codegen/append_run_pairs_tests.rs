@@ -5,7 +5,7 @@ use cranelift_jit::{JITBuilder, JITModule};
 use cranelift_module::{Linkage, Module, default_libcall_names};
 
 type Run = unsafe extern "C" fn(u64, *const u64, u64) -> u64;
-const APPEND_MODES: [u8; 12] = [0, 1, 2, 3, 4, 5, 12, 13, 28, 29, 36, 45];
+const APPEND_MODES: [u8; 13] = [0, 1, 2, 3, 4, 5, 12, 13, 28, 29, 36, 45, 61];
 
 fn fixture(module: &JITModule, bias: i64, guard_bias: i64) -> (Context, Block) {
     let mut context = module.make_context();
@@ -192,7 +192,25 @@ fn compile(bias: i64, mode: u8) -> (JITModule, Run) {
             })
             .unwrap()
         });
-        super::super::emit(&mut context.func, header, &params, trace, None, pair);
+        let grouped = pair.is_some_and(|pair| pair.group_four);
+        let (_, _, loops) =
+            super::super::emit(&mut context.func, header, &params, trace, None, pair);
+        if grouped {
+            // Ordinary IR validation cannot see an unaccounted cycle. Ignoring
+            // returns to the original loop header,
+            // no narrower fallback may reach its wider predecessor.
+            assert_eq!(loops.len(), 3);
+            let mut reached = std::collections::BTreeSet::new();
+            for &(entry, _) in loops.iter().rev() {
+                assert!(!reached.contains(&entry), "fallback re-entered a wider group");
+                let mut pending = vec![entry];
+                while let Some(block) = pending.pop() {
+                    if block != header && reached.insert(block) {
+                        pending.extend(context.func.block_successors(block));
+                    }
+                }
+            }
+        }
     }
     context.flowgraph();
     context.verify(module.isa()).unwrap();
