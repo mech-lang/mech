@@ -199,6 +199,10 @@ fn copied_locally(facts: &NativeProgramFacts<'_>, source: Id, result: Option<Id>
         if !visited.insert(id.get()) { continue; }
         let Ok(reads) = facts.read_roles(id) else { return false };
         for &read in reads {
+            // A named plan output only escapes through the selected return
+            // (rejected above) or a separate Effect read. Track both for
+            // every alias, including the last local binding before stdout.
+            if matches!(read, Read::Output(_)) { continue; }
             let Read::Action(at) = read else { return false };
             let block = &facts.plan().blocks()[at as usize];
             if block.iteration().is_some() { return false; }
@@ -311,6 +315,29 @@ impl Flow<'_, '_, '_> {
         Ok(self.iconst(0))
     }
 
+    fn grow_indexed_join(
+        &mut self, join: Indexed, target: Value, written: Value, limit: Value,
+    ) -> Result<Value> {
+        let status = self.call(
+            "mech_thin_flow_grow_ascii_join",
+            &[target, written, limit, self.scratch],
+        )?;
+        self.check_status(status);
+        let data = self
+            .body
+            .b
+            .ins()
+            .load(types::I64, MemFlags::trusted(), self.scratch, 0);
+        let capacity = self
+            .body
+            .b
+            .ins()
+            .load(types::I64, MemFlags::trusted(), self.scratch, 8);
+        self.body.b.def_var(join.destination, data);
+        self.body.b.def_var(join.capacity, capacity);
+        Ok(capacity)
+    }
+
     pub(super) fn append_indexed_join(&mut self, target: Value, join: Indexed) -> Result<()> {
         let [owner, start, length] = self
             .get(join.projection.source)
@@ -352,23 +379,7 @@ impl Flow<'_, '_, '_> {
             .body
             .b
             .use_var(self.iterations[join.projection.iteration as usize].limit);
-        let status = self.call(
-            "mech_thin_flow_grow_ascii_join",
-            &[target, written, limit, self.scratch],
-        )?;
-        self.check_status(status);
-        let data = self
-            .body
-            .b
-            .ins()
-            .load(types::I64, MemFlags::trusted(), self.scratch, 0);
-        let capacity = self
-            .body
-            .b
-            .ins()
-            .load(types::I64, MemFlags::trusted(), self.scratch, 8);
-        self.body.b.def_var(join.destination, data);
-        self.body.b.def_var(join.capacity, capacity);
+        self.grow_indexed_join(join, target, written, limit)?;
         self.body.b.ins().jump(store, &[]);
 
         self.body.b.switch_to_block(store);

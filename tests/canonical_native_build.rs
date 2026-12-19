@@ -6497,6 +6497,86 @@ password(start<u64>) => word<string> :=
 }
 
 #[test]
+#[ignore = "public thin build for named join outputs and explicit effects"]
+fn public_thin_host_tracks_published_join_values() {
+    use std::process::Command;
+    let directory = case_directory("thin-published-join-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let mut copied = Vec::new();
+    for (name, publish) in [
+        ("direct", "@output/line <- joined + \"|\" + text"),
+        (
+            "alias",
+            "legend := text\n@output/line <- joined + \"|\" + legend",
+        ),
+        (
+            "escape",
+            "@output/line <- joined + \"|\" + text\n@output/line <- joined",
+        ),
+    ] {
+        let source = root.join(format!("{name}.mec"));
+        let output = root.join(name);
+        fs::write(
+            &source,
+            format!(
+                r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+rows := lines(@input/text)
+text := rows[1]
+joined := join([text[i] | i <- 1..=text_length, i % 2 == 1], "")
+{publish}
+"#
+            ),
+        )
+        .unwrap();
+        success(
+            &bounded(
+                &mut thin_text_build(root, &config, &source, &output),
+                root,
+                name,
+                300,
+            ),
+            "build joined text",
+        );
+        if name != "escape" {
+            copied.push(fs::read(project(&output).join("program.o")).unwrap());
+        }
+        for (tag, text) in [
+            ("ascii", "abcde".to_owned()),
+            ("long", "abc".repeat(65)),
+            ("unicode", "aΣ東de".to_owned()),
+        ] {
+            let joined: String = text.chars().step_by(2).collect();
+            let mut expected = format!("{joined}|{text}\n");
+            if name == "escape" {
+                expected.push_str(&format!("{joined}\n"));
+            }
+            let stdin = root.join("stdin");
+            fs::write(&stdin, &text).unwrap();
+            let run = bounded(
+                Command::new(&output)
+                    .env_clear()
+                    .current_dir(root)
+                    .stdin(fs::File::open(stdin).unwrap()),
+                root,
+                &format!("{name}-{tag}"),
+                60,
+            );
+            success(&run, "run joined text");
+            assert_eq!(run.stdout, expected.as_bytes());
+        }
+    }
+    assert!(
+        copied[0] == copied[1],
+        "an ignored name changed join storage"
+    );
+    complete(root);
+}
+
+#[test]
 #[ignore = "public thin build for local joined text and owned fallbacks"]
 fn public_thin_host_copies_short_indexed_joins_before_return() {
     use std::process::Command;
@@ -6551,6 +6631,7 @@ right := join([seed[first + j] | size > 0, j <- 0..size, j % 2 == 0], "")
             assert_eq!(run.stdout, expected.as_bytes());
         } else {
             assert!(!run.status.success() && run.stdout.is_empty(), "{name}");
+            assert_eq!(run.stderr, b"thin text position is out of range\n", "{name}");
         }
     }
     complete(root);

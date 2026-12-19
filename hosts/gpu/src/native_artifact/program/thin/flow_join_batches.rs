@@ -455,9 +455,8 @@ impl Batch {
         let frame = f.iterations[indexed.projection.iteration as usize];
         let limit = f.body.b.use_var(frame.limit);
         let first = f.body.b.use_var(frame.first);
-        let local = f.body.b.use_var(buffer);
+        let target = f.body.b.use_var(buffer);
         let data = f.body.b.use_var(indexed.source);
-        let output = f.body.b.use_var(indexed.destination);
         let bytes = f.get(indexed.projection.source)[2];
         let table = if let Some(base) = indexed.lookup {
             let row = f.body.b.ins().iadd_imm(bytes, -1);
@@ -480,7 +479,7 @@ impl Batch {
         let zero = f.iconst(0);
         let used = f.body.b.declare_var(types::I64);
         f.body.b.def_var(used, zero);
-        let fallback = f.body.b.ins().icmp_imm(IntCC::NotEqual, local, 0);
+        let fallback = f.body.b.ins().icmp_imm(IntCC::Equal, data, 0);
         f.body.b.ins().brif(fallback, resume, &[], group, &[]);
         f.body.b.switch_to_block(group);
         let base = f.body.b.use_var(used);
@@ -663,6 +662,22 @@ impl Batch {
         }
         f.body.b.ins().brif(invalid, resume, &[], store, &[]);
         f.body.b.switch_to_block(store);
+        // Commit only a complete validated group. A local slot holds the
+        // full range. An owned buffer may be empty or have less than one
+        // group's spare capacity. Grow at the same initialized prefix as
+        // the scalar writer and recheck the actual capacity it returned.
+        let capacity = f.body.b.use_var(indexed.capacity);
+        let room = f.body.b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, capacity);
+        let write = f.body.b.create_block();
+        let grow = f.body.b.create_block();
+        f.body.b.set_cold_block(grow);
+        f.body.b.ins().brif(room, write, &[], grow, &[]);
+        f.body.b.switch_to_block(grow);
+        let capacity = f.grow_indexed_join(indexed, target, base, limit)?;
+        let room = f.body.b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, capacity);
+        f.body.b.ins().brif(room, write, &[], resume, &[]);
+        f.body.b.switch_to_block(write);
+        let output = f.body.b.use_var(indexed.destination);
         let dest = f.body.b.ins().iadd(output, base);
         for (lane, offset) in offsets.into_iter().enumerate() {
             let address = f.body.b.ins().iadd(data, offset);

@@ -1678,6 +1678,12 @@ extern "C" fn mech_thin_flow_text_join_indexed(
     if target == owner {
         return failed(ctx, "thin text join aliases its input");
     }
+    // Stack-backed ASCII joins have no destination handle. Reject an
+    // impossible position before looking up that handle on the slow path.
+    // The grapheme count cannot exceed the byte length.
+    if ordinal == 0 || ordinal.unsigned_abs() > length {
+        return failed(ctx, "thin text position is out of range");
+    }
     update_text(ctx, target, |ctx, joined| {
         let text = span(ctx, owner, start, length).ok_or("invalid thin text span")?;
         let (first, bytes) = grapheme_slice(text, ordinal, ordinal)
