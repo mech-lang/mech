@@ -662,6 +662,7 @@ pub fn emit_compact_closed_object_with_phase_observer_for_diagnostic(
         observe,
         &CompilationInputs::legacy(),
         None,
+        crate::native_artifact::NativeProgramLimitMode::NoLimits.compilation(),
     )
 }
 
@@ -674,7 +675,36 @@ pub fn emit_compact_closed_object_with_configuration_for_diagnostic(
     observe: bool,
     report: Option<&mut NativeCompilationReport>,
 ) -> Result<(Vec<u8>, serde_json::Value), NativeCompileError> {
-    emit_compact_with_inputs(artifact, catalog, observe, &configuration.0, report)
+    emit_compact_with_inputs(artifact, catalog, observe, &configuration.0, report,
+        crate::native_artifact::NativeProgramLimitMode::NoLimits.compilation())
+}
+
+/// Emit the explicit compact numeric ABI. The caller owns the input loans,
+/// output packet and invocation heap. This ABI has no managed service grants
+/// or automatic fallback. The ordinary hosted compiler remains independent.
+pub fn emit_compact_numeric_object_with_limits(
+    artifact: &ProgramArtifact,
+    catalog: &FunctionCatalog,
+    shapes: impl IntoIterator<Item = (String, [u64; 2])>,
+    limits: NativeCompileLimits,
+) -> Result<(Vec<u8>, serde_json::Value), NativeCompileError> {
+    let check = |dimension, required, limit| {
+        if required > limit {
+            Err(NativeCompileError::Limit { dimension, required, limit })
+        } else { Ok(()) }
+    };
+    check("nodes", artifact.nodes().len() as u64, limits.max_nodes)?;
+    check("inputs", artifact.inputs().len() as u64, limits.max_inputs)?;
+    check("outputs", artifact.outputs().len() as u64, limits.max_outputs)?;
+    let configuration = NativeCompilerConfiguration::capture(std::iter::empty())
+        .with_matrix_input_shapes(shapes);
+    let (object, metadata) =
+        emit_compact_with_inputs(artifact, catalog, false, &configuration.0, None, limits)?;
+    for (key, limit) in [("stack_bytes", limits.max_stack_bytes), ("code_bytes", limits.max_code_bytes)] {
+        let bytes = metadata[key].as_u64().ok_or_else(|| backend("missing compact resource usage"))?;
+        check(key, bytes, limit)?;
+    }
+    Ok((object, metadata))
 }
 
 fn emit_compact_with_inputs(
@@ -683,6 +713,7 @@ fn emit_compact_with_inputs(
     observe: bool,
     compiler_inputs: &CompilationInputs,
     report: Option<&mut NativeCompilationReport>,
+    limits: NativeCompileLimits,
 ) -> Result<(Vec<u8>, serde_json::Value), NativeCompileError> {
     host_supported()?;
     let mut measurements = Measurements(report);
@@ -692,7 +723,6 @@ fn emit_compact_with_inputs(
         observe,
     );
     eprintln!("compact-stage: canonical lowering");
-    let limits = crate::native_artifact::NativeProgramLimitMode::NoLimits.compilation();
     let plan = measurements
         .stage("native_plan", || {
             lower_native_program_artifact_with_definition_table_limit(

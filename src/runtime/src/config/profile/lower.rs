@@ -39,6 +39,8 @@ pub struct ActorBootstrapConfig {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BuildHostConfig {
+    /// Declared rectangular input extents for the explicit compact backend.
+    pub matrix_shapes: std::collections::BTreeMap<String, [u64; 2]>,
     pub actor: Option<ActorBootstrapConfig>,
 }
 
@@ -166,6 +168,23 @@ impl ConfigLowerer {
         let mut out = BuildHostConfig::default();
         for (key, value) in map {
             match key.as_str() {
+                "matrix-shapes" => {
+                    for (name, dimensions) in expect_map("build.matrix-shapes", value)? {
+                        let [rows, columns] = expect_list("matrix shape", dimensions)?.as_slice() else {
+                            return invalid("matrix shapes require [rows, columns]".to_string());
+                        };
+                        let rows = expect_u64("matrix rows", rows)?;
+                        let columns = expect_u64("matrix columns", columns)?;
+                        if rows == 0 || columns == 0 || rows.checked_mul(columns)
+                            .is_none_or(|n| n > isize::MAX as u64 / 8)
+                        {
+                            return invalid(format!("invalid matrix extent for {name}"));
+                        }
+                        if out.matrix_shapes.insert(name.clone(), [rows, columns]).is_some() {
+                            return invalid(format!("duplicate matrix extent for {name}"));
+                        }
+                    }
+                }
                 "actor" => out.actor = Some(self.lower_actor_bootstrap(value)?),
                 other => return invalid(format!("unknown build field `{other}`")),
             }
@@ -888,6 +907,16 @@ mod tests {
 
         let error = format!("{err:?}");
         assert!(error.contains("unknown run field `cli`"), "got {error}");
+    }
+
+    #[test]
+    fn matrix_shapes_are_checked_rectangles() {
+        let config = |shape: &str| parse(&format!("config := {{build: {{matrix-shapes: {{a: {shape}}}}}}}"));
+        let parsed = config("[3 5]").unwrap();
+        assert_eq!(parsed.build.unwrap().matrix_shapes["a"], [3, 5]);
+        for invalid in ["[4]", "[0 4]", "[3 4 5]", "[2 false]"] {
+            assert!(config(invalid).is_err());
+        }
     }
 
     #[test]

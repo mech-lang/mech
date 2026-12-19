@@ -5,6 +5,7 @@ fn options(path: &Path) -> BuildOptions {
         paths: vec![path.to_string_lossy().into_owned()],
         emit: BuildEmit::Native,
         cranelift: true,
+        compact: false,
         native_compile_limits: None,
         native_scalar: false,
         native_loop_fma: false,

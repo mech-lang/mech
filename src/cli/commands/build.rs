@@ -63,10 +63,10 @@ pub(crate) fn command() -> Command {
         .arg(
             Arg::new("build_backend")
                 .long("backend")
-                .value_parser(["resident", "cranelift"])
+                .value_parser(["resident", "cranelift", "compact"])
                 .default_value("resident")
                 .help(
-                    "Execution compiler: resident application or canonical Cranelift AOT program.",
+                    "Choose resident execution, hosted Cranelift or a closed numeric compact executable.",
                 ),
         )
         .arg(
@@ -219,6 +219,7 @@ pub(crate) struct BuildOptions {
     pub paths: Vec<String>,
     pub emit: BuildEmit,
     pub cranelift: bool,
+    pub compact: bool,
     pub native_compile_limits: Option<PathBuf>,
     pub native_scalar: bool,
     pub native_loop_fma: bool,
@@ -257,6 +258,7 @@ impl BuildOptions {
                 .get_many::<String>("mech_build_file_paths")
                 .map_or_else(Vec::new, |files| files.cloned().collect()),
             emit,
+            compact: matches.get_one::<String>("build_backend").is_some_and(|b| b == "compact"),
             cranelift: matches
                 .get_one::<String>("build_backend")
                 .is_some_and(|b| b == "cranelift"),
@@ -388,7 +390,7 @@ fn validate_prepared_build_config(
 }
 
 pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
-    if options.cranelift {
+    if options.cranelift || options.compact {
         return run_cranelift(options);
     }
     if options.native_compile_limits.is_some() {
@@ -758,6 +760,9 @@ fn validate_production_build_config(
     config: Option<&crate::LoadedMechConfig>,
     binary_name: &str,
 ) -> MResult<()> {
+    if config.and_then(|c| c.document.build.as_ref()).is_some_and(|b| !b.matrix_shapes.is_empty()) {
+        return build_error("build.matrix-shapes requires --backend compact");
+    }
     let runtime = match config {
         Some(config) => crate::apply_runtime_config_patch(
             RuntimeConfig::new(binary_name),
@@ -967,6 +972,7 @@ mod tests {
                 paths: vec![source.to_string_lossy().into_owned()],
                 emit: BuildEmit::Native,
                 cranelift: true,
+                compact: false,
                 native_compile_limits: None,
                 native_scalar: false,
                 native_loop_fma: false,
