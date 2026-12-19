@@ -82,6 +82,9 @@ pub(super) fn accumulate(
         let destination = address(b, output, row);
         let offset = b.ins().imul_imm(row, pitch as i64);
         let base = b.ins().iadd(matrix, offset);
+        // The row base feeds every pack. Keep the entire displacement on
+        // the load instead of rematerializing a base for each row and lane.
+        b.func.preserve_value_placement(base);
         let paired = count > 1;
         let kind = if paired { types::F64X2 } else { types::F64 };
         let mut sums: Vec<_> = (0..count)
@@ -106,6 +109,9 @@ pub(super) fn accumulate(
                             let term = b.ins().bitcast(types::F64X2, little, lanes);
                             *sum = f64_arithmetic(b, F64Add, *sum, term);
                         }
+                        // Consume this row pair before loading the rest of
+                        // the strip so that only its running sums stay live.
+                        b.func.preserve_value_placement(*sum);
                     } else {
                         for lane in 0..2 {
                             let term = b.ins().extractlane(left, lane);
