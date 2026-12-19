@@ -6,8 +6,8 @@ use crate::native_artifact::codegen::{control::plan::CodePlan, options::Optimiza
 use crate::native_artifact::program::{
     codegen::numeric_generator,
     prepare::numeric_generators::{
+        Region as SourceRegion,
         banks::{Frame, MatrixView},
-        funding::Selected,
         paired_rows::{self, Pairing},
         rows, seed_banks,
     },
@@ -31,8 +31,7 @@ struct Offsets {
 }
 
 impl Offsets {
-    fn for_region(plan: &Plan, selected: &Selected, scratch_cells: u64) -> Option<Self> {
-        let region = &selected.region;
+    fn for_region(plan: &Plan, region: &SourceRegion, scratch_cells: u64) -> Option<Self> {
         let scratch = size_of::<Frame>();
         let bank_cells = usize::try_from(scratch_cells).ok()?;
         let output = scratch.checked_add(bank_cells.checked_mul(8)?)?;
@@ -94,11 +93,10 @@ impl Generators {
             for (selected, group) in prepared
                 .metadata()
                 .numeric_generators
-                .regions
-                .iter()
+                .compact_candidates()
                 .enumerate()
             {
-                let source = &group.region;
+                let source = group.region;
                 if !owns_collection(source.collection as usize)
                     || group
                         .banks
@@ -119,7 +117,7 @@ impl Generators {
                 let mut repeated = false;
                 let mut row_sites = Vec::new();
                 for (map, bridge) in source.maps.iter().zip(&source.map_bridges) {
-                    if let Some(row) = rows::prove(&facts, source, &group.banks, map, bridge) {
+                    if let Some(row) = rows::prove(&facts, source, group.banks, map, bridge) {
                         repeated |=
                             !reads.insert((row.matrix, row.columns, row.first_column, map.count));
                         row_sites.push(serde_json::json!({
@@ -130,13 +128,13 @@ impl Generators {
                     }
                 }
                 let paired =
-                    paired_rows::prove(prepared, source, &group.banks).and_then(|pairing| {
-                        let offsets = Offsets::for_region(plan, group, pairing.scratch_cells)?;
+                    paired_rows::prove(prepared, source, group.banks).and_then(|pairing| {
+                        let offsets = Offsets::for_region(plan, source, pairing.scratch_cells)?;
                         Some((offsets, Some(pairing)))
                     });
                 let Some((offsets, pairing)) = paired.or_else(|| {
                     repeated
-                        .then(|| Offsets::for_region(plan, group, group.banks.elements))
+                        .then(|| Offsets::for_region(plan, source, group.banks.elements))
                         .flatten()
                         .map(|offsets| (offsets, None))
                 }) else {
@@ -173,13 +171,16 @@ impl Generators {
         self.regions
             .values()
             .map(|row| {
-                let group = &prepared.metadata().numeric_generators.regions[row.selected];
-                let seeds = seed_banks::derive(prepared, &group.region, &group.banks, true);
+                let group = prepared.metadata().numeric_generators.compact_candidates().nth(row.selected).expect("proved generator candidate");
+                let seeds = seed_banks::derive(prepared, group.region, group.banks, true);
                 let mut summary = serde_json::json!({"header":group.region.header,"exit":group.region.exit,
                 "borrowed_row_maps":row.row_sites,"source_children":group.banks.children,
                 "reused_seed_banks":seeds.reused,"overwritten_seed_maps":seeds.overwritten,
                 "source_sites":group.region.sites,"scratch_cells":row.offsets.scratch_cells,
                 "private_extent_bytes":row.offsets.bytes,"destination_shape":group.region.extents});
+                if let Some(bound) = group.wide_replay {
+                    summary["managed_replay_bound"] = bound.to_string().into();
+                }
                 if row.offsets.output.is_none() {
                     summary["private_output_owner"] = true.into();
                     summary["private_scratch_owner"] = row.offsets.scratch.is_none().into();
@@ -216,8 +217,13 @@ impl Generators {
         let Some(row) = self.regions.get(&source.collection()) else {
             return Ok(());
         };
-        let group = &prepared.metadata().numeric_generators.regions[row.selected];
-        let region = &group.region;
+        let group = prepared
+            .metadata()
+            .numeric_generators
+            .compact_candidates()
+            .nth(row.selected)
+            .expect("proved generator candidate");
+        let region = group.region;
         if iteration != region.iteration {
             return Ok(());
         }
@@ -258,8 +264,14 @@ impl Generators {
         let frame = b
             .ins()
             .stack_addr(types::I64, self.slot.expect("prepared row frame"), 0);
-        let local_scratch = row.offsets.scratch.map(|at| b.ins().iadd_imm(frame, at as i64));
-        let local_output = row.offsets.output.map(|at| b.ins().iadd_imm(frame, at as i64));
+        let local_scratch = row
+            .offsets
+            .scratch
+            .map(|at| b.ins().iadd_imm(frame, at as i64));
+        let local_output = row
+            .offsets
+            .output
+            .map(|at| b.ins().iadd_imm(frame, at as i64));
         let locals = b.ins().iadd_imm(frame, row.offsets.captures as i64);
         let count = region.extents[0] * region.extents[1];
         let elements = b.ins().iconst(types::I64, count as i64);
@@ -333,7 +345,12 @@ impl Generators {
             denied = Some(refused);
             let result = arrays.allocate(b, elements, element, false, refused)?;
             let address = result[0];
-            b.ins().store(MemFlags::new(), address, frame, offset_of!(Frame, output) as i32);
+            b.ins().store(
+                MemFlags::new(),
+                address,
+                frame,
+                offset_of!(Frame, output) as i32,
+            );
             result_owner = Some(result);
             decline = b.create_block();
             address
@@ -344,7 +361,12 @@ impl Generators {
             let refused = denial(b);
             let bank = arrays.allocate(b, bank_count, element, false, refused)?;
             scratch_owner = Some((bank[5], refused));
-            b.ins().store(MemFlags::new(), bank[0], frame, offset_of!(Frame, scratch) as i32);
+            b.ins().store(
+                MemFlags::new(),
+                bank[0],
+                frame,
+                offset_of!(Frame, scratch) as i32,
+            );
             bank[0]
         };
         // The paired proof admits only borrowed input reads and private
@@ -373,7 +395,7 @@ impl Generators {
             OptimizationOptions::default(),
             CodePlan::Program(prepared),
             region,
-            &group.banks,
+            group.banks,
             row.pairing.as_ref(),
             frame,
             locals,

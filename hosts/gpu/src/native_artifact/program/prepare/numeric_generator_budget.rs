@@ -20,17 +20,43 @@ pub(in crate::native_artifact) struct Budget {
     pub maximum: [u64; banks::MAX_LOOPS],
 }
 #[derive(Clone, Debug, serde::Serialize)]
-pub(in crate::native_artifact) struct Selected {
+pub(in crate::native_artifact) struct Selected<B = Budget> {
     pub region: Region,
     pub banks: banks::Layout,
-    pub budget: Budget,
+    pub budget: B,
+}
+
+/// Only geometry and private bank proofs cross into compact lowering. A
+/// managed admission token cannot be constructed from an oversized bound.
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) struct CompactCandidate<'a> {
+    pub region: &'a Region,
+    pub banks: &'a banks::Layout,
+    pub wide_replay: Option<u128>,
 }
 #[derive(Debug, Default, serde::Serialize)]
 pub(in crate::native_artifact) struct Layout {
     pub regions: Vec<Selected>,
     pub declined: Vec<(u32, &'static str)>,
+    #[serde(skip)]
+    compact_only: Vec<Selected<u128>>,
 }
 impl Layout {
+    #[cfg(feature = "canonical-native-program")]
+    pub fn compact_candidates(&self) -> impl Iterator<Item = CompactCandidate<'_>> {
+        self.regions
+            .iter()
+            .map(|r| CompactCandidate {
+                region: &r.region,
+                banks: &r.banks,
+                wide_replay: None,
+            })
+            .chain(self.compact_only.iter().map(|r| CompactCandidate {
+                region: &r.region,
+                banks: &r.banks,
+                wide_replay: Some(r.budget),
+            }))
+    }
     pub fn at_header(&self, site: usize) -> Option<&Selected> {
         self.regions
             .iter()
@@ -48,6 +74,7 @@ impl Layout {
         let mut out = Self {
             regions: Vec::new(),
             declined: inventory.declined,
+            compact_only: Vec::new(),
         };
         for region in inventory.regions {
             let result = banks::Layout::derive(plan, &region, tails).and_then(|banks| {
@@ -61,20 +88,46 @@ impl Layout {
                     scalar_bytes,
                     schema_bytes,
                 )
-                .map(|budget| Selected {
-                    region: region.clone(),
-                    banks,
-                    budget,
-                })
+                .map(|budget| (banks, budget))
                 .ok_or("generator source/replay envelope is not representable")
             });
             match result {
-                Ok(selected) => out.regions.push(selected),
+                Ok((banks, budget)) => match budget {
+                    Funding::Managed(budget) => out.regions.push(Selected {
+                        region,
+                        banks,
+                        budget,
+                    }),
+                    Funding::WideReplay(budget) => {
+                        out.declined.push((
+                            region.collection,
+                            "generator source/replay envelope is not representable",
+                        ));
+                        out.compact_only.push(Selected {
+                            region,
+                            banks,
+                            budget,
+                        });
+                    }
+                },
                 Err(reason) => out.declined.push((region.collection, reason)),
             }
         }
         out
     }
+}
+
+enum Funding {
+    Managed(Budget),
+    WideReplay(u128),
+}
+
+// Every replay charge is nonnegative. Narrowing once after the full
+// checked sum gives exactly the managed u64 admission decision.
+fn managed_replay(other: u64, replay: u128) -> Option<u64> {
+    let credit = u64::try_from(replay).ok()?;
+    other.checked_add(credit)?;
+    Some(credit)
 }
 
 /// Maximum primitive leaves and aggregate shells for the exact source schema.
@@ -133,7 +186,7 @@ fn budget(
     visits: &[NativeIterationVisit],
     scalar_bytes: u64,
     schema_bytes: u64,
-) -> Option<Budget> {
+) -> Option<Funding> {
     let inventory = (plan.values().len() as u64)
         .checked_add(plan.blocks().len() as u64)?
         .checked_add(plan.iterations().len() as u64)?
@@ -143,13 +196,14 @@ fn budget(
         .checked_add(schema_bytes.checked_mul(128)?)?
         .checked_add(scalar_bytes.checked_mul(128)?)?
         .checked_add(65536)?;
+    let mut replay_total = u128::from(probe);
     let mut out = Budget {
         setup: probe,
         native: 0,
         native_per_visit: 0,
         compute: 0,
         comparison: 0,
-        replay: probe,
+        replay: 0,
         temporary: 0,
         output: 0,
         nodes: 8,
@@ -232,7 +286,7 @@ fn budget(
             replay = replay.checked_add(fees.checked_mul(128)?)?;
         }
         out.compute = out.compute.checked_add(n.checked_mul(compute)?)?;
-        out.replay = out.replay.checked_add(n.checked_mul(replay)?)?;
+        replay_total = replay_total.checked_add(u128::from(n) * u128::from(replay))?;
     }
     // Reuse full existing original range/builder/transpose source envelopes.
     for map in &region.maps {
@@ -240,9 +294,7 @@ fn budget(
         out.compute = out
             .compute
             .checked_add(region.count.checked_mul(b.compute)?)?;
-        out.replay = out
-            .replay
-            .checked_add(region.count.checked_mul(b.replay)?)?;
+        replay_total = replay_total.checked_add(u128::from(region.count) * u128::from(b.replay))?;
         out.comparison = out
             .comparison
             .checked_add(region.count.checked_mul(b.comparison)?)?;
@@ -263,9 +315,8 @@ fn budget(
         let n = maximum(region, child.trips.iteration)?;
         out.compute = out.compute.checked_add(n.checked_mul(r.compute)?)?;
         out.comparison = out.comparison.checked_add(n.checked_mul(r.comparison)?)?;
-        out.replay = out
-            .replay
-            .checked_add(n.checked_mul(r.compute.checked_mul(128)?)?)?;
+        replay_total =
+            replay_total.checked_add(u128::from(n) * u128::from(r.compute.checked_mul(128)?))?;
     }
     let cells = region.extents[0].checked_mul(region.extents[1])?;
     let bytes = cells.checked_mul(8)?;
@@ -295,10 +346,9 @@ fn budget(
         .compute
         .checked_add(drafts.checked_mul(16)?)?
         .checked_add(bytes.checked_mul(1024)?)?;
-    out.replay = out
-        .replay
-        .checked_add(drafts.checked_mul(2048)?)?
-        .checked_add(probe)?;
+    replay_total = replay_total
+        .checked_add(u128::from(drafts.checked_mul(2048)?))?
+        .checked_add(u128::from(probe))?;
     // Conservative physical instruction/copy/guard bound, charged in full
     // before entering generated code, including a failed private attempt.
     // Audit the whole static emitted graph against this per-source-visit
@@ -317,10 +367,27 @@ fn budget(
         .checked_add(bytes.checked_mul(128)?)?
         .checked_add(65536)?;
     out.setup = out.setup.checked_add(out.temporary.checked_mul(16)?)?;
-    out.setup
-        .checked_add(out.native)?
-        .checked_add(out.compute)?
-        .checked_add(out.replay)?;
     out.comparison.checked_mul(2)?;
-    Some(out)
+    let other = out
+        .setup
+        .checked_add(out.native)?
+        .checked_add(out.compute)?;
+    Some(match managed_replay(other, replay_total) {
+        Some(credit) => {
+            out.replay = credit;
+            Funding::Managed(out)
+        }
+        None => Funding::WideReplay(replay_total),
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn paid_replay_must_fit_both_the_field_and_the_full_managed_reservation() {
+    let max = u128::from(u64::MAX);
+    assert_eq!(managed_replay(0, max), Some(u64::MAX));
+    assert_eq!(managed_replay(1, max - 1), Some(u64::MAX - 1));
+    assert_eq!(managed_replay(1, max), None);
+    assert_eq!(managed_replay(0, max + 1), None);
+    assert_eq!(managed_replay(0, max * max), None);
 }

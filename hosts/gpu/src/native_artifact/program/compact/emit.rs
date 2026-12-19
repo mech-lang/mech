@@ -266,7 +266,7 @@ fn define_with_pool<M: Module>(
         direct_literals,
     )?;
     if !prepared.metadata().numeric_generators.declined.is_empty() {
-        report["declined_row_generators"] = serde_json::json!(&prepared.metadata().numeric_generators.declined);
+        report["managed_generator_declines"] = serde_json::json!(&prepared.metadata().numeric_generators.declined);
     }
     if let Some(mut rows) = decisions {
         phases::complete_phase_diagnostics(prepared, &mut rows);
