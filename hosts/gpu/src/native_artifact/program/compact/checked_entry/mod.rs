@@ -1,4 +1,5 @@
 mod adapter;
+mod work_function;
 mod admission;
 mod bounded;
 mod collection;
@@ -369,7 +370,7 @@ impl CheckedDefinition {
         let production = matches!(&self.loop_plan, Some(CheckedLoop::Production(..)));
         let entry = adapter::define(m, &root, &a.inputs, self.capacity_aware, production)?;
         let n = a.inputs.len() as u64;
-        let (r, production_work) = if let Some(CheckedLoop::Production(source, _)) = &mut self.loop_plan {
+        let (mut r, production_work) = if let Some(CheckedLoop::Production(source, _)) = &mut self.loop_plan {
             let selected = m.production_totals(
                 entry, &root, source, self.capacity_aware, observation.as_deref_mut(),
             )?;
@@ -382,6 +383,12 @@ impl CheckedDefinition {
                 observation.as_deref_mut(),
             )?;
             (totals, None)
+        };
+        let evaluator = match &production_work {
+            Some((fixed, records)) if self.capacity_aware => {
+                Some(work_function::define(m, *fixed, records, &mut r)?)
+            }
+            _ => None,
         };
         let loop_plan = self.loop_plan.as_ref();
         let (magic, policy) = match loop_plan {
@@ -544,6 +551,7 @@ impl CheckedDefinition {
             &contract::digest(&bytes, validated.format_version()),
             entry,
             self.capacity_aware,
+            evaluator,
         )?;
         m.export_record(record, &self.symbol);
         Ok(bytes)

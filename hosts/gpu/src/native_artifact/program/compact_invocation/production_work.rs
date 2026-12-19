@@ -65,6 +65,37 @@ impl Op {
     }
 }
 
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact::program) fn encoded_nodes(
+    records: &[u8],
+) -> Option<(u64, Vec<(Op, u64, u64)>)> {
+    // Read only the final, compacted serialization shared with the verifier.
+    let bytes = records.get(DAG_HEADER - HEADER..)?;
+    let count = usize::try_from(word(records, 0)).ok()?;
+    if !(1..=MAX_NODES).contains(&count)
+        || bytes.len() != count * NODE_BYTES
+        || word(records, 8) != count as u64 - 1
+    {
+        return None;
+    }
+    let mut nodes = Vec::with_capacity(count);
+    for bytes in bytes.chunks_exact(NODE_BYTES) {
+        let op = Op::decode(word(bytes, 0))?;
+        let left = word(bytes, 8);
+        let right = word(bytes, 16);
+        if [left, right][..op.references()]
+            .iter()
+            .any(|&id| id >= nodes.len() as u64)
+            || op == Op::FloorDivide && right == 0
+            || op == Op::RowLength && left >= 2
+        {
+            return None;
+        }
+        nodes.push((op, left, right));
+    }
+    Some((evaluation_work(count), nodes))
+}
+
 fn evaluation_work(nodes: usize) -> u64 {
     debug_assert!(nodes <= MAX_NODES);
     EVALUATE_BASE + nodes as u64 * WORK_PER_NODE
@@ -184,3 +215,14 @@ pub(in crate::native_artifact::program) use builder::{Expr, WorkDag};
 #[cfg(test)]
 #[path = "production_work_tests.rs"]
 mod tests;
+
+#[cfg(all(test, feature = "canonical-native-program"))]
+pub(in crate::native_artifact::program) fn evaluate_for_test(
+    fixed: u64,
+    records: &[u8],
+    lengths: [u64; 2],
+) -> Option<u64> {
+    let mut bytes = vec![0; HEADER];
+    bytes.extend_from_slice(records);
+    fixed.checked_add(ProductionWork::read(&bytes)?.evaluate(|i| lengths[i])?)
+}

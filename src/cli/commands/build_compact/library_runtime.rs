@@ -1,8 +1,8 @@
 //! Runtime source for the generated static library.
-use mech_core::ManagedMemoryBudget;
 use mech_gpu::native_artifact::{
-    CompactByteLoan, CompactInvocationError, CompactInvocationLimits, CompactOutput,
-    LinkedCompactProgram, NativeCompactModule, NativeExecutionError, NativeWorkMeter,
+    CompactByteContext, CompactByteLoan, CompactInvocationError, CompactInvocationLimits,
+    CompactOutput, LinkedCompactProgram, NativeCompactModule, NativeExecutionError,
+    NativeWorkMeter,
 };
 use std::{
     alloc::{GlobalAlloc, Layout},
@@ -51,7 +51,7 @@ static ALLOCATOR: Allocator = Allocator;
 pub struct Context {
     program: LinkedCompactProgram,
     ports: [usize; 2],
-    budget: ManagedMemoryBudget,
+    memory: CompactByteContext,
     work: u64,
     stack: u64,
 }
@@ -222,7 +222,7 @@ unsafe fn create_context(
     let context = Box::new(Context {
         program: verified.fresh_instance(),
         ports,
-        budget: ManagedMemoryBudget::new(memory),
+        memory: CompactByteContext::new(memory),
         work,
         stack,
     });
@@ -339,10 +339,10 @@ pub unsafe extern "C" fn PACKAGE_NAME_invoke_v1(
         let loans = unsafe { [input.borrow(), prefix.borrow()] };
         let invocation = context.program.byte_loans().expect("checked at creation");
         let [input_index, prefix_index] = context.ports;
-        if let Err(error) = invocation.invoke_into(
+        if let Err(error) = invocation.invoke_in_context(
             [loans[input_index], loans[prefix_index]],
             &mut meter,
-            &context.budget,
+            &context.memory,
             CompactInvocationLimits {
                 max_native_stack_bytes: context.stack,
             },

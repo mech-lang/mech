@@ -203,6 +203,7 @@ fn dynamic_work_and_heap_denial_preserve_the_prior_output_and_allow_retry() {
         contract: CompactContract::parse(Box::leak(bytes.into_boxed_slice())).unwrap(),
         entry: production_byte_probe,
         capacity_aware: false,
+        byte_work: None,
         last_byte_work: Default::default(),
     };
     let memory = ManagedMemoryBudget::new(256 * 1024);
@@ -266,6 +267,7 @@ fn remembered_byte_work_checks_both_lengths_and_is_optional_under_contention() {
         contract: CompactContract::parse(Box::leak(bytes.into_boxed_slice())).unwrap(),
         entry: production_byte_probe,
         capacity_aware: true,
+        byte_work: None,
         last_byte_work: Default::default(),
     };
     let args = |data, prefix| [CompactInput::bytes(data), CompactInput::bytes(prefix)];
@@ -304,6 +306,7 @@ fn arithmetic_overflow_refuses_before_entry_and_debit() {
         contract: CompactContract::parse(Box::leak(bytes.into_boxed_slice())).unwrap(),
         entry: production_byte_probe,
         capacity_aware: false,
+        byte_work: None,
         last_byte_work: Default::default(),
     };
     let memory = ManagedMemoryBudget::new(1024);

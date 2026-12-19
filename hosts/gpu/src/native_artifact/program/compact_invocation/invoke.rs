@@ -11,11 +11,34 @@ use mech_core::ManagedMemoryBudget;
 use mech_engine::native_artifact::NativeScalarKind;
 type Error = CompactInvocationError;
 
+#[derive(Clone, Copy)]
+enum Memory<'a> {
+    Caller(&'a ManagedMemoryBudget),
+    Context(&'a CompactByteContext),
+}
+
+impl<'a> Memory<'a> {
+    fn budget(self) -> &'a ManagedMemoryBudget {
+        match self {
+            Self::Caller(memory) => memory,
+            Self::Context(context) => context.budget(),
+        }
+    }
+}
+
 impl LinkedCompactProgram {
     /// Inspect this argument list without charging either account or entering generated code.
     pub fn requirements(
         &self,
         inputs: &[CompactInput<'_>],
+    ) -> Result<CompactInvocationRequirements, Error> {
+        self.checked_requirements(inputs, None)
+    }
+
+    fn checked_requirements(
+        &self,
+        inputs: &[CompactInput<'_>],
+        evaluator: Option<binding::ByteWork>,
     ) -> Result<CompactInvocationRequirements, Error> {
         let c = self.contract;
         if c.input_count() != inputs.len() {
@@ -65,7 +88,7 @@ impl LinkedCompactProgram {
                 .composition_work()
                 .expect("validated composition work")
                 .required(c.fixed_work(), inputs),
-            9 => self.production_required(inputs),
+            9 => self.production_required(inputs, evaluator),
             _ => unreachable!("validated compact work policy"),
         }
         .ok_or(Error::ResourceOverflow)?;
@@ -76,9 +99,13 @@ impl LinkedCompactProgram {
         })
     }
 
-    fn production_required(&self, inputs: &[CompactInput<'_>]) -> Option<u64> {
+    fn production_required(&self, inputs: &[CompactInput<'_>], evaluator: Option<binding::ByteWork>) -> Option<u64> {
         let c = self.contract;
         let evaluate = || {
+            if let Some(function) = evaluator && let [a, b] = inputs {
+                let work = function(a.payload[1], b.payload[1]);
+                return (work != 0).then_some(work);
+            }
             c.production_work()
                 .expect("validated production work")
                 .required(c.fixed_work(), inputs)
@@ -127,12 +154,12 @@ impl LinkedCompactProgram {
                 inputs,
                 core::ptr::from_ref(&packet).cast(),
                 work,
-                memory,
+                Memory::Caller(memory),
                 limits,
                 output,
             );
         }
-        self.invoke_prepared(inputs, inputs.as_ptr(), work, memory, limits, output)
+        self.invoke_prepared(inputs, inputs.as_ptr(), work, Memory::Caller(memory), limits, output)
     }
 
     fn invoke_prepared(
@@ -140,23 +167,29 @@ impl LinkedCompactProgram {
         inputs: &[CompactInput<'_>],
         transport: *const CompactInput<'_>,
         work: &mut NativeWorkMeter,
-        memory: &ManagedMemoryBudget,
+        memory: Memory<'_>,
         limits: CompactInvocationLimits,
         output: &mut Option<CompactOutput>,
     ) -> Result<CompactInvocationReport, Error> {
-        let req = self.requirements(inputs)?;
+        // Public inspection and a refused stack limit use the portable
+        // evaluator. Preserve argument/overflow precedence without entering
+        // generated code when the native stack cannot be admitted.
+        let evaluator = self.byte_work.filter(|_| {
+            self.contract.native_stack_bytes() <= limits.max_native_stack_bytes
+        });
+        let req = self.checked_requirements(inputs, evaluator)?;
         if req.native_stack_bytes > limits.max_native_stack_bytes {
             return Err(Error::StackLimit {
                 required: req.native_stack_bytes,
                 limit: limits.max_native_stack_bytes,
             });
         }
-        work.check_memory_budget(memory)?;
+        work.check_memory_budget(memory.budget())?;
         work.charge(NativeExecutionPhase::Setup, req.work)?;
         let staged = if req.uses_heap {
             self.with_heap(transport, work, memory)?
         } else {
-            work.bind_memory_budget(memory)?;
+            work.bind_memory_budget(memory.budget())?;
             let mut words = [0; 6];
             self.enter(core::ptr::null_mut(), transport, &mut words)?;
             self.scalar(words[0])?
@@ -200,7 +233,7 @@ impl LinkedCompactProgram {
         &self,
         transport: *const CompactInput<'_>,
         work: &mut NativeWorkMeter,
-        memory: &ManagedMemoryBudget,
+        memory: Memory<'_>,
     ) -> Result<CompactOutput, Error> {
         let mut words = [0; 6];
         let mut storage = OwnerStorage::default();
@@ -208,9 +241,11 @@ impl LinkedCompactProgram {
         // production admission, zeroed numeric rows are private scratch and
         // cannot escape into a typed allocation returned to the caller.
         let private_numeric_scratch = self.capacity_aware && self.contract.work_policy_version() == 9;
-        let mut heap = Heap::try_with_private_scratch(&mut storage, memory, private_numeric_scratch)
-            .map_err(|_| Error::SetupAllocation)?;
-        work.bind_memory_budget(memory)?;
+        let mut heap = match memory {
+            Memory::Caller(budget) => Heap::try_with_private_scratch(&mut storage, budget, private_numeric_scratch),
+            Memory::Context(context) => context.checkout(&mut storage, private_numeric_scratch),
+        }.map_err(|_| Error::SetupAllocation)?;
+        work.bind_memory_budget(memory.budget())?;
         self.enter((&mut heap as *mut Heap).cast(), transport, &mut words)?;
         let port = self.contract.output();
         let result = if let Some(shape) = port.shape {
@@ -238,8 +273,11 @@ impl LinkedCompactProgram {
         } else {
             self.scalar(words[0])?
         };
-        // Dropping the bounded heap discards every still-registered private owner before publication.
-        drop(heap);
+        // Only a successful transaction can publish an empty registry.
+        // Every failure drops the heap and releases its infrastructure.
+        if let Memory::Context(context) = memory {
+            context.recycle(heap);
+        }
         Ok(result)
     }
 }
@@ -290,6 +328,29 @@ impl CompactByteInvocation<'_> {
         loans: [CompactByteLoan<'_>; 2],
         work: &mut NativeWorkMeter,
         memory: &ManagedMemoryBudget,
+        limits: CompactInvocationLimits,
+        output: &mut Option<CompactOutput>,
+    ) -> Result<CompactInvocationReport, Error> {
+        self.invoke(loans, work, Memory::Caller(memory), limits, output)
+    }
+
+    /// Share a live-memory account and reuse one idle owner registry.
+    pub fn invoke_in_context(
+        &self,
+        loans: [CompactByteLoan<'_>; 2],
+        work: &mut NativeWorkMeter,
+        context: &CompactByteContext,
+        limits: CompactInvocationLimits,
+        output: &mut Option<CompactOutput>,
+    ) -> Result<CompactInvocationReport, Error> {
+        self.invoke(loans, work, Memory::Context(context), limits, output)
+    }
+
+    fn invoke(
+        &self,
+        loans: [CompactByteLoan<'_>; 2],
+        work: &mut NativeWorkMeter,
+        memory: Memory<'_>,
         limits: CompactInvocationLimits,
         output: &mut Option<CompactOutput>,
     ) -> Result<CompactInvocationReport, Error> {

@@ -15,7 +15,8 @@ mod tests;
 
 use crate::native_artifact::NativeExecutionError;
 pub use crate::native_artifact::compact_runtime::{
-    CompactOwnedBytes, CompactOwnedU16Row, CompactOwnedU32Row, CompactOwnedU64Row,
+    CompactByteContext, CompactOwnedBytes, CompactOwnedU16Row, CompactOwnedU32Row,
+    CompactOwnedU64Row,
 };
 pub use binding::{LinkedCompactProgram, NativeCompactModule};
 pub use contract::{CompactContract, CompactPort, CompactPortKind, CompactShape};

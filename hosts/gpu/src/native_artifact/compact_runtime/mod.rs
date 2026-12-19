@@ -71,6 +71,10 @@ const CACHE_WORDS: usize = 1_500_513;
 pub(in crate::native_artifact) mod backing_probe;
 #[cfg(feature = "canonical-native-program-runtime")]
 mod bounded;
+#[cfg(feature = "canonical-native-program-runtime")]
+mod byte_context;
+#[cfg(feature = "canonical-native-program-runtime")]
+pub use byte_context::CompactByteContext;
 #[cfg(all(test, feature = "canonical-native-program-runtime"))]
 mod bounded_tests;
 mod fixed_transform;

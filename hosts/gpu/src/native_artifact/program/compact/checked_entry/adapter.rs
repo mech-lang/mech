@@ -134,11 +134,27 @@ pub(super) fn record<M: Module>(
     digest: &[u8; 32],
     entry: FuncId,
     capacity_aware: bool,
+    evaluator: Option<FuncId>,
 ) -> Result<DataId, NativeCompileError> {
     let data = local(m, contract)?;
-    let binding = local(m, digest)?;
+    let binding = if let Some(evaluator) = evaluator {
+        let id = m.declare_anonymous_data(false, false).map_err(backend)?;
+        let mut bytes = vec![0; 40];
+        bytes[..32].copy_from_slice(digest);
+        let mut desc = DataDescription::new();
+        desc.define(bytes.into());
+        desc.set_align(8);
+        let function = m.declare_func_in_data(evaluator, &mut desc);
+        desc.write_function_addr(32, function);
+        m.define_data(id, &desc).map_err(backend)?;
+        id
+    } else {
+        local(m, digest)?
+    };
     let mut record = vec![0; 64];
-    let magic = if capacity_aware {
+    let magic = if evaluator.is_some() {
+        b"MECHCOMPACTWRKV2"
+    } else if capacity_aware {
         b"MECHCOMPACTMODV2"
     } else {
         b"MECHCOMPACTMODV1"
