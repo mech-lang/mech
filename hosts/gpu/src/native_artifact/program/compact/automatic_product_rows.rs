@@ -37,20 +37,14 @@ pub(super) struct ExactLayout {
     input_shapes: BTreeMap<u32, [u64; 2]>,
     products: [[u64; 2]; 2],
     output: [u64; 2],
-    interleave_rows: bool,
-    grouped: Option<numeric_product::PackedConsumer>,
 }
 
 impl ExactLayout {
-    fn height(&self) -> u64 {
-        self.grouped.map_or(2, |tile| 2 * tile.pairs as u64)
-    }
-
     pub(super) fn summary(&self) -> Json {
         json!({
             "inputs": self.input_shapes,
             "products": self.products,
-            "scratch_bytes": self.products[0][0] * self.height() * 8,
+            "scratch_bytes": self.products[0][0] * 16,
         })
     }
 
@@ -219,23 +213,10 @@ impl<'a> Schedule<'a> {
             cell_count(shape)?;
             shapes.insert(step.output, shape);
         }
-        let products: [[u64; 2]; 2] = products.try_into().ok()?;
-        let [[_, terms], [columns, inner]] = products;
-        let output = *shapes.get(&plan.result)?;
-        // Interleaved values from different rows can share only scalar
-        // producer side inputs. The lane load needs a representable stride.
-        let interleave_rows = self.producer.epilogue.ops.iter().all(|(_, inputs)| {
-            inputs.iter().all(|&input| !matches!(input, Source::External(at) if plan.inputs[at].matrix))
-        }) && terms <= inner + 6 && i32::try_from(terms * 8).is_ok();
-        let grouped = interleave_rows.then(|| {
-            numeric_product::PackedConsumer::derive(output[0], columns, inner, stack_limit)
-        }).flatten();
         Some(ExactLayout {
             input_shapes,
-            products,
-            output,
-            interleave_rows,
-            grouped,
+            products: products.try_into().ok()?,
+            output: *shapes.get(&plan.result)?,
         })
     }
 
@@ -256,14 +237,13 @@ impl<'a> Schedule<'a> {
         let [source, coefficients] = self.producer.product.operands.map(|value| pointers[&value]);
         let right = pointers[&self.consumer.product.operands[1]];
         let [[width, terms], [columns, inner]] = exact.products;
-        let height = exact.height();
-        let scratch = frame(b, (width * height * 8) as usize)?;
+        let scratch = frame(b, width as usize * 16)?;
         let producer_matrix = self.producer.matrix_leaves(&leaves);
         let consumer_matrix = self.consumer.matrix_leaves(&leaves);
         let row_pair = b.create_block();
         let written = b.create_block();
         let done = b.create_block();
-        let pairs = b.ins().iconst(types::I64, (exact.output[0] / height) as i64);
+        let pairs = b.ins().iconst(types::I64, (exact.output[0] / 2) as i64);
         let mut initial = vec![pairs.into(), source.into(), output.into()];
         initial.extend(producer_matrix.iter().chain(&consumer_matrix).map(|&at| BlockArg::from(leaves[at].0)));
         for _ in &initial {
@@ -288,32 +268,13 @@ impl<'a> Schedule<'a> {
         let consumer = CompactProductCell {
             ops: &self.consumer.epilogue.ops, inputs: &bias, transposed_left: false,
         };
-        if let Some(group) = exact.grouped {
-            // Complete adjacent row pairs in disjoint private slices. One
-            // consumer then uses each loaded coefficient across all pairs.
-            let next = b.create_block();
-            let produced = b.create_block();
-            let consume = b.create_block();
-            let row = b.append_block_param(next, types::I64);
-            let offset = b.append_block_param(next, types::I64);
-            let count = b.append_block_param(next, types::I64);
-            let n = b.ins().iconst(types::I64, group.pairs as i64);
-            b.ins().jump(next, &[left, scratch, n].map(Into::into));
-            b.switch_to_block(next);
-            numeric_product::emit_interleaved_row_pair(
-                b, row, coefficients, offset, width as i64, terms as i64,
-                &producer, false, produced,
-            );
-            b.switch_to_block(produced);
-            let row = b.ins().iadd_imm(row, (terms * 16) as i64);
-            let offset = b.ins().iadd_imm(offset, (width * 16) as i64);
-            let count = b.ins().iadd_imm(count, -1);
-            b.ins().brif(count, next, &[row, offset, count].map(Into::into), consume, &[]);
-            b.switch_to_block(consume);
-            group.emit(
-                b, scratch, right, destination, columns as i64, inner as i64, &consumer, written,
-            );
-        } else if exact.interleave_rows {
+        // The target lane load needs a representable row displacement.
+        // Its address calculation and the final layout shuffles trade
+        // against a coefficient load per consumer term and the NaN guard.
+        let interleave_rows = producer_matrix.is_empty()
+            && terms <= inner + 6
+            && i32::try_from(terms * 8).is_ok();
+        if interleave_rows {
             let produced = b.create_block();
             numeric_product::emit_interleaved_row_pair(
                 b, left, coefficients, scratch, width as i64, terms as i64,
@@ -353,14 +314,14 @@ impl<'a> Schedule<'a> {
             }
         }
         b.switch_to_block(written);
-        // Every group spans whole admitted rows. Keep its bases available to
+        // Every group spans two admitted rows. Keep its bases available to
         // each constant-displacement load/store instead of rebuilding them.
         let remaining = b.ins().iadd_imm(remaining, -1);
-        let left = b.ins().iadd_imm(left, (terms * height * 8) as i64);
-        let destination = b.ins().iadd_imm(destination, (columns * height * 8) as i64);
+        let left = b.ins().iadd_imm(left, (terms * 16) as i64);
+        let destination = b.ins().iadd_imm(destination, (columns * 16) as i64);
         let mut next = vec![remaining.into(), left.into(), destination.into()];
-        next.extend(producer_bases.iter().map(|&base| BlockArg::from(b.ins().iadd_imm(base, (width * height * 8) as i64))));
-        next.extend(consumer_bases.iter().map(|&base| BlockArg::from(b.ins().iadd_imm(base, (columns * height * 8) as i64))));
+        next.extend(producer_bases.iter().map(|&base| BlockArg::from(b.ins().iadd_imm(base, (width * 16) as i64))));
+        next.extend(consumer_bases.iter().map(|&base| BlockArg::from(b.ins().iadd_imm(base, (columns * 16) as i64))));
         b.ins().brif(remaining, row_pair, &next, done, &[]);
         b.switch_to_block(done);
         Ok(())
