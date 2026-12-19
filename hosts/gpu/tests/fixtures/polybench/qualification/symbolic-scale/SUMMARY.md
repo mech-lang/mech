@@ -1,6 +1,6 @@
 # Frozen results by cohort
 
-A lower Mech/Clang ratio is faster. The two public rows for each size are the primary results. The worker, larger-size sample and application rows use separate matched campaigns. The final two rows isolate two- versus four-output schedules with the earlier narrow control.
+A lower Mech/Clang ratio is faster. These are the first frozen CLI comparisons. See [the public follow-up](PUBLIC-SUMMARY.md) for the corrected host. The worker, larger-size sample and application rows use separate matched campaigns. The final two rows isolate two- versus four-output schedules with the earlier narrow control.
 
 Each mean weights programs equally. The intervals resample the same matched blocks for the whole cohort, keeping the program list fixed. They describe repeat measurements on this host. The final two columns count revised programs with an upper 95% limit below 1×, first individually and then with a joint band covering both boundaries of that cohort.
 
