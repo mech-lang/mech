@@ -15,9 +15,17 @@ struct Band {
 }
 
 fn panel_packs(updates: usize) -> usize {
-    // Reserve vector registers for the immutable column factors and the
-    // ordered accumulator of each pack, plus space for one pair's updates.
-    (12 / (updates + 1)).max(1)
+    let streams = updates + 1;
+    if !cfg!(target_arch = "aarch64") {
+        return (12 / streams).max(1);
+    }
+    // AArch64 exposes 32 vector registers. Leave v8..v15 for long-lived
+    // values and the surrounding function. A pair of loads and one product
+    // are in flight while each row coefficient and the contraction weight
+    // remain live. Each column pack needs all its factors plus one sum.
+    // Round down to paired loads and stores when they fit.
+    let available = (32usize - 8 - 2 - 1).saturating_sub(streams);
+    ((available / streams) & !1).max(1)
 }
 
 pub(in crate::native_artifact::program) fn band_height(
