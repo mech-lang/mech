@@ -11,6 +11,7 @@ use super::{CellValue, ENTRY_EXPONENT, FINITE_EXPONENT, NativeScalarOp, Operatio
 use NativeScalarOp::{F64Add, F64Mul, F64Neg, F64Sub};
 use cranelift_codegen::ir::{InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::{FunctionBuilder, Variable};
+use std::collections::BTreeMap;
 
 const LOW: u64 = ((FINITE_EXPONENT - ENTRY_EXPONENT) as u64) << 52;
 const HIGH: u64 = ((FINITE_EXPONENT + ENTRY_EXPONENT) as u64) << 52;
@@ -149,12 +150,52 @@ impl ExactScales {
         active
     }
 
-    pub(in crate::native_artifact::program::codegen) fn operands(
+    /// A common positive scale may stay outside a subtree of ordered sums.
+    /// rectangular_growth already charged *zero* exponent reduction for
+    /// every fractional coefficient, so the unscaled sums cannot overflow.
+    /// Both scaled inputs share a lattice no finer than 2^-1074. If their
+    /// sum is subnormal it is exact. Otherwise a binary shift translates
+    /// rounding bins and preserves ties and their even significands. Each
+    /// addition therefore rounds as before, including the sign of zero.
+    pub(in crate::native_artifact::program::codegen) fn lower(
         &self,
+        b: &mut FunctionBuilder<'_>,
         nodes: &[CellValue],
-        node: &CellValue,
-    ) -> Option<[usize; 3]> {
-        contract(nodes, node)
+        at: usize,
+        pending: &mut BTreeMap<usize, (u64, Value, Value)>,
+        value: impl Fn(usize) -> Value,
+    ) -> Option<Value> {
+        let node = &nodes[at];
+        if let CellValue::Binary(F64Mul, [a, c]) = *node {
+            for (k, x) in [(a, c), (c, a)] {
+                if let CellValue::Constant(bits) = nodes[k]
+                    && bits < 1.0f64.to_bits()
+                    && power(&nodes[k]).is_some()
+                {
+                    pending.insert(at, (bits, value(k), value(x)));
+                    break;
+                }
+            }
+        }
+        if let CellValue::Binary(F64Add, [a, c]) = *node {
+            let left = pending.get(&a).copied();
+            let right = pending.get(&c).copied();
+            if let (Some((x, k, l)), Some((y, _, r))) = (left, right)
+                && x == y
+            {
+                let sum = b.ins().fadd(l, r);
+                pending.insert(at, (x, k, sum));
+                // Keep the ordinary value for escaping or unrelated uses.
+                return Some(b.ins().fmul(k, sum));
+            }
+            for (term, other) in [(right, a), (left, c)] {
+                if let Some((_, k, x)) = term {
+                    return Some(b.ins().fma(k, x, value(other)));
+                }
+            }
+        }
+        let [x, y, z] = contract(nodes, node)?;
+        Some(b.ins().fma(value(x), value(y), value(z)))
     }
 }
 

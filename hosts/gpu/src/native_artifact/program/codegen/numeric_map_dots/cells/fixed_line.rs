@@ -405,11 +405,14 @@ impl<'a> Window<'a> {
                 reads.push(values);
             }
             let mut values = Vec::<Vec<Value>>::new();
-            for node in &self.path.values {
+            let mut pending = vec![BTreeMap::new(); pairs as usize];
+            for (at, node) in self.path.values.iter().enumerate() {
                 let mut level = Vec::new();
                 for pair in 0..pairs as usize {
-                    let v = if let Some([x, y, z]) = exact.and_then(|p| p.operands(&self.path.values, node)) {
-                        b.ins().fma(values[x][pair], values[y][pair], values[z][pair])
+                    let v = if let Some(value) = exact.and_then(|p| {
+                        p.lower(b, &self.path.values, at, &mut pending[pair], |i| values[i][pair])
+                    }) {
+                        value
                     } else {
                         evaluate_node(
                             b, context.captures, node, true,

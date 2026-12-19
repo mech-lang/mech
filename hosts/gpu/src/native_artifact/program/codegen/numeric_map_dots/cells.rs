@@ -204,10 +204,12 @@ fn evaluate_scales(
     mut read: impl FnMut(&mut FunctionBuilder<'_>, usize) -> Value,
 ) -> Result<Value, NativeCompileError> {
     let mut values = Vec::<Value>::with_capacity(path.values.len());
-    for node in &path.values {
-        if let Some([x, y, z]) = exact.and_then(|proof| proof.operands(&path.values, node)) {
-            // The product is representable. Only the source sum rounds.
-            values.push(b.ins().fma(values[x], values[y], values[z]));
+    let mut pending = BTreeMap::new();
+    for (at, node) in path.values.iter().enumerate() {
+        if let Some(v) = exact.and_then(|proof| {
+            proof.lower(b, &path.values, at, &mut pending, |i| values[i])
+        }) {
+            values.push(v);
             continue;
         }
         // Keep each source cell's arithmetic order through publication.
