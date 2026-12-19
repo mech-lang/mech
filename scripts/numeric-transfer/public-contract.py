@@ -36,6 +36,13 @@ def exercise(cli, root):
             payload.write_text(bad)
             expect([app,payload],root,False)
         app.unlink()
+    bytecode = root/"project.mecb"
+    expect([cli,"--no-config","build","--emit","bytecode","--out",bytecode,source],root)
+    expect([cli,"--config",config,*build,bytecode],root)
+    payload.write_text(values)
+    if expect([app,payload],root).split() != ["3","1","17","22","27"]:
+        raise ValueError("wrong decoded result")
+    app.unlink()
     expect([cli,"--no-config",*build,source],root,False)
     for rows in (0,3):
         config.write_text(f"config := {{build: {{matrix-shapes: {{A: [{rows} 3]}}}}}}\n")
@@ -53,7 +60,7 @@ def exercise(cli, root):
             raise ValueError((field,test.stderr[-450:]))
     if app.exists():
         raise ValueError("a failed build published an application")
-    print("two ordinary builds, 12 malformed packets, three rejected builds and five resource-limit checks passed")
+    print("two source builds, one bytecode build, 12 malformed packets, three rejected builds and five resource-limit checks passed")
 
 
 if __name__=="__main__":

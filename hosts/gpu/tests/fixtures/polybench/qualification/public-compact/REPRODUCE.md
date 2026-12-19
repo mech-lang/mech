@@ -181,3 +181,22 @@ python3 -B scripts/numeric-transfer/host-diagnostic.py verify --archive "$q/host
 python3 -B scripts/numeric-transfer/cli-comparison.py verify --archive "$q/public-call.json.gz" --table "$tmp/CLI.md"
 diff "$tmp/CLI.md" "$q/CLI.md"
 ```
+
+## Focused regression checks
+
+The compiler test filters exercise the preparation, lowering, compact
+host and transactional projection code. The CLI and runtime test selects
+the source-enabled configuration loader. The public contract script
+also builds the documented example from standalone bytecode.
+
+```sh
+cargo test --release -p mech-gpu --features canonical-native-program,jit --lib -- \
+  'native_artifact::program::codegen::' 'native_artifact::program::compact::' \
+  'native_artifact::program::prepare::' 'transactional_projection_consumers_' --test-threads 2
+cargo test --release -p mech-gpu --features canonical-native-program,jit \
+  --test canonical_artifact_polybench -- --test-threads 2
+cargo test --release -p mech -p mech-runtime --features mech/cranelift_build,mech-runtime/source \
+  --lib --config profile.release.package.mech-gpu.opt-level=0 \
+  --config profile.release.package.mech.opt-level=0 -j 3 -- \
+  'matrix_shapes_are_checked_rectangles' 'cli::commands::build::' --test-threads 2
+```
