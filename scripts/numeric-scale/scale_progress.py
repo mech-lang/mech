@@ -15,6 +15,7 @@ from patch_report import analyze
 from scale_match import CACHE, CONTROLS, LANES, check, read, sha
 from scale_report import replay, summary
 from scale_sizes import historical
+from scale_run import SEED, schedule
 
 SIZES = ('mini', 'small', 'medium', 'large', 'extralarge')
 TITLES = ('Compiled entry', 'Complete call')
@@ -174,8 +175,58 @@ def package(args):
                            events=list(map(json.loads, (d/'events.jsonl').read_text().splitlines()))))
     apps = capture([args.build])
     apps['revision'] = args.revision
-    return dict(identity=apps, groups=stages, extras={f.name: read(f) for f in args.extra},
-                scripts={key: sha(Path(__file__).with_name(key)) for key in SCRIPTS})
+    result = dict(identity=apps, groups=stages, extras={f.name: read(f) for f in args.extra},
+                  scripts={key: sha(Path(__file__).with_name(key)) for key in SCRIPTS})
+    if args.coverage:
+        folder = args.coverage
+        result['coverage'] = dict(plan=read(folder/'plan.json'),
+                                  events=list(map(json.loads, (folder/'events.jsonl').read_text().splitlines())))
+    return result
+
+
+def fill_missing(group, previous, values):
+    """Replay the original actor order and refuse to replace an existing observation."""
+    plan = group['plan']
+    check(applications(plan['build']) == previous, 'changed coverage builds')
+    check(plan['cache'] == CACHE and plan['seed'] == SEED and plan['timeout'] is None
+          and plan['blocks'] == 0 and len(plan['revision']) == 40, 'coverage schedule')
+    check(plan['runner'] == sha(Path(__file__).with_name('scale_run.py')) and
+          plan['controller'] == sha(Path(__file__).with_name('scale_missing.py')), 'coverage scripts')
+    missing = sorted([s, n, lane] for (s, n), lanes in values.items()
+                     for lane in LANES if lane not in lanes)
+    check(missing == plan['missing'] and missing, 'wrong missing boundaries')
+    additions = {}
+    events = iter(group['events'])
+    out = ['## Previously unmeasured boundaries', '',
+           f'One paired observation per missing boundary on the [published build]({link_url(plan["revision"])}). '
+           'Each input and both full output streams match the prior entry validation.', '',
+           '| Program | Size | Boundary | Mech/C |', '|---|---|---|---:|']
+    for block, rotation, record, lane, order in schedule(plan):
+        size, name = key = record['size'], record['name']
+        if [size, name, lane] not in missing:
+            continue
+        event_id = f'{block}/{rotation}/{size}/{name}/{lane}'
+        start, e = next(events, None), next(events, None)
+        check(start is not None and e is not None, 'missing coverage pair')
+        check(start['id'] == event_id and start['status'] == 'start' and
+              e['started'] == start['started'] and e['finished'] >= e['started'], 'coverage launch')
+        check((e['id'], e['status'], e['size'], e['name'], e['lane'], e['order']) ==
+              (event_id, 'ok', size, name, lane, order), 'incomplete or reordered coverage')
+        check(set(e['seconds']) == set(e['outputs']) == set(order) and
+              all(0 < t < math.inf for t in e['seconds'].values()), 'coverage clocks')
+        original, (source, outputs, validation) = surveyed_outputs()[key]
+        check(all(record[k] == original[k] for k in CONTROLS), 'changed coverage control')
+        check((source, outputs, validation) == (e['input'], e['outputs'], e['validation']),
+              ('changed coverage validation', key))
+        check(lane not in values[key] and (key, lane) not in additions, 'duplicate coverage')
+        ratio = e['seconds']['Mech'] / e['seconds']['C']
+        additions[key, lane] = ratio
+        out.append(f'| {name} | {size.upper()} | {lane} | {ratio:.3f}× |')
+    check(next(events, None) is None and len(additions) == len(missing),
+          'incomplete or extra coverage')
+    for (key, lane), ratio in additions.items():
+        values[key][lane] = ratio
+    return out + ['']
 
 
 def render(data, previous, values):
@@ -190,6 +241,8 @@ def render(data, previous, values):
            'Each ratio divides the median for that build by the median for its concurrent strict C '
            'control. Positive speedup means less Mech time. Each block uses fresh observations on '
            'both builds, including any regressions. The results are descriptive.', '']
+    if 'coverage' in data:
+        out += fill_missing(data['coverage'], previous, values)
     known = {key: {pair} for key, pair in previous.items()}
     for stage in data['groups']:
         p = stage['plan']
@@ -233,12 +286,13 @@ if __name__ == '__main__':
     p.add_argument('--previous', type=Path, action='append', default=[])
     p.add_argument('--build', type=Path)
     p.add_argument('--revision')
-    p.add_argument('--groups', type=Path, nargs='+')
+    p.add_argument('--groups', type=Path, nargs='+', default=[])
+    p.add_argument('--coverage', type=Path)
     p.add_argument('--extra', type=Path, action='append', default=[])
     args = p.parse_args()
     archive = args.out/'observations.json.gz'
     if args.build:
-        check(args.revision and len(args.revision) == 40 and args.groups and not archive.exists(),
+        check(args.revision and len(args.revision) == 40 and (args.groups or args.coverage) and not archive.exists(),
               'provide full revision, groups and a new archive')
         args.out.mkdir(parents=True, exist_ok=True)
         archive.write_bytes(gzip.compress(json.dumps(package(args), sort_keys=True,
