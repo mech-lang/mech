@@ -27,9 +27,14 @@ def compile_app(cli, folder, text, dims):
     return app
 
 
-def test(args, folder, n, periodic, kind):
+def test(args, folder, n, periodic, kind, planes=4):
     deny = kind == 'dependent'
-    _, source, inputs, expected, [dims] = lattice(n, deny, periodic)
+    _, source, inputs, expected, [dims] = lattice(n, deny, periodic, planes=planes)
+    if kind == 'long':
+        rows, _ = dims
+        source = source.replace(f'r == 1u64 || r == {rows}u64', f'r <= 2u64 || r > {rows-2}u64')
+        source = source.replace('a[r + 1u64,c]', 'a[r + 2u64,c]')
+        source = source.replace('a[r - 1u64,c]', 'a[r - 2u64,c]')
     if kind == 'local':
         source = source.replace('0.25 * a[r,c - 1u64]', '0.25 * old[r,c]')
     if kind == 'overlap':
@@ -63,7 +68,7 @@ def test(args, folder, n, periodic, kind):
             for values in arrays.values():
                 values[:] = [-0.0 if i % 3 else 0.0 for i in range(len(values))]
         if kind == 'overflow' and mode == 'regular':
-            arrays['signal'][(n+2)*cols+1] = 2.0**1023
+            arrays['signal'][(n+2 if periodic else 2)*cols+1] = 2.0**1023
         def encode(key):
             if key in params:
                 return f'{key} {params[key]}\n'
@@ -82,11 +87,11 @@ def test(args, folder, n, periodic, kind):
         elif kind != 'overflow' or mode != 'regular':
             check(old.returncode == 0, (folder, mode, old.stderr[-300:]))
             a,b = arrays['signal'], arrays['memory']
-            jump = params['stride'] if periodic else 1
+            jump = params['stride'] if periodic else (2 if kind=='long' else 1)
             for _ in range(params['cycles']):
                 for x, y in ((a, b), (b, a)):
                     previous = y.copy()
-                    for i in range(jump, 3*jump if periodic else rows-1):
+                    for i in range(jump, (planes-1)*jump if periodic else rows-jump):
                         if periodic and i % jump in (0, jump-1):
                             continue
                         for c in range(1, cols-1):
@@ -117,6 +122,7 @@ if __name__ == '__main__':
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--same-cell', action='store_true')
     mode.add_argument('--overlap', action='store_true')
+    mode.add_argument('--bands', action='store_true')
     args = p.parse_args()
     cases = [(n, plane, 'centered') for n in (39, 42, 47, 56) for plane in (False, True)]
     cases += [(43, True, kind) for kind in ('dependent', 'shifted', 'overflow')]
@@ -126,6 +132,11 @@ if __name__ == '__main__':
     if args.overlap:
         cases = [(n, plane, 'overlap') for n in (51, 60, 71, 94) for plane in (False, True)]
         cases += [(55, False, 'dependent'), (61, True, 'centered')]
+    if args.bands:
+        cases = [(n, False, kind) for n in (76, 91) for kind in ('centered', 'long', 'overlap')]
+        cases += [(n, True, 'centered', planes) for n, planes in ((23, 7), (28, 9), (43, 5))]
+        cases += [(72, False, 'overflow'), (23, True, 'centered', 4),
+                  (79, False, 'dependent'), (77, False, 'shifted'), (80, False, 'local')]
     with tempfile.TemporaryDirectory() as w:
         results = [test(args, Path(w)/str(i), *case) for i, case in enumerate(cases)]
     if args.same_cell:
@@ -136,4 +147,13 @@ if __name__ == '__main__':
         for r in results:
             check((r['apps'][0] != r['apps'][1]) == (r['kind'] == 'overlap'),
                   ('incorrect overlap selection', r['dims'], r['kind']))
+    if args.bands:
+        for r in results:
+            selected = 'pipelined-bands' in r['placements']
+            check(selected == (r['apps'][0] != r['apps'][1]), ('unexpected change',r['dims']))
+            if r['kind'] in ('dependent','shifted','local') or (r['periodic'] and r['dims'][0]==4*r['n']):
+                check(not selected, ('incorrect band selection',r['dims'],r['kind']))
+        for periodic in (False,True):
+            check(any(r['periodic']==periodic and 'pipelined-bands' in r['placements'] for r in results),
+                  ('band schedule never selected',periodic))
     h['write'](args.out, results)

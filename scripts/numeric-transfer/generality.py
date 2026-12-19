@@ -109,11 +109,10 @@ def row_folds(n, deny):
     return "ordered-prefix-row", src, dict(initial=matrix(initial,n),extent=size(n)), a, [[n,n]]
 
 
-def lattice(n, deny, periodic=False, mismatch=False):
+def lattice(n, deny, periodic=False, mismatch=False, planes=4):
     # A two-pass directional difference. Planes, row pitch and line width
     # are distinct. A mismatched stride must use ordinary checked execution.
     pitch, columns = n, n+2
-    planes = 4
     rows = planes*pitch if periodic else n+1
     steps = 3
     a, b = samples(rows*columns), samples(rows*columns, 14)

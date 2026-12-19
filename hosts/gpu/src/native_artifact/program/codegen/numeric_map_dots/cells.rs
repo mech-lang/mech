@@ -4,6 +4,7 @@
 use super::*;
 mod fixed_line;
 mod fixed_rows;
+pub(in crate::native_artifact::program::codegen) use fixed_rows::BandSchedule;
 pub(in crate::native_artifact::program::codegen) use fixed_line::RegisterBank;
 mod row_pairs;
 mod private_rows;

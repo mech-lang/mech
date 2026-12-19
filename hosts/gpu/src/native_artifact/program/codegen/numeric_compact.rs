@@ -401,6 +401,8 @@ pub(in crate::native_artifact) fn emit(
     };
     let validate_stencil_at_exit = initialized_scan.is_some()
         || stencil_seeds.is_some_and(|seed| seed.validate_at_exit);
+    let band_pair = stencil_plan.as_ref().filter(|_| validate_stencil_at_exit)
+        .and_then(|stencil| stencil.bands(&program.metadata().plan, proof));
     let rectangular_plan = magnitude_phase
         .filter(|_| vector_stencil.is_none() && !validate_stencil_at_exit
             && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none())
@@ -1134,6 +1136,21 @@ pub(in crate::native_artifact) fn emit(
                     super::numeric_phase_maps::guard_map_shape(
                         b, &words, &replacement.source, bailout,
                     );
+                    if let Some(pair) = &band_pair {
+                        pair.emit_site(
+                            b, &words, shadow, proof, site, &replacement.source,
+                            stencil_inputs.map(|(_, _, current, owned)| (current, owned)), bailout,
+                        )?;
+                        b.ins().jump(target(replacement.source.after), &[]);
+                        let second = site == pair.sites[1];
+                        let sites = if second { &pair.sites[..] } else { &pair.sites[..1] };
+                        report.summary_instructions(b.func.dfg.num_insts() - before, proof, sites)?;
+                        report.direct_private_maps.push((
+                            site, replacement.target, replacement.source.elements,
+                            if second { "pipelined-bands" } else { "deferred-bands" },
+                        ));
+                        continue;
+                    }
                     let magnitude = if validate_stencil_at_exit {
                         Some(b.ins().iconst(types::I8, 1))
                     } else {
