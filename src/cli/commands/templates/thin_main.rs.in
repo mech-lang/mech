@@ -353,7 +353,8 @@ extern "C" fn mech_thin_stdin_text_with_capacity(ctx: &mut Context, requested: u
     stdin_text(ctx, usize::try_from(requested).unwrap_or(0))
 }
 
-#[inline]
+#[cfg_attr(all(mech_thin_inline_input, mech_thin_direct_line), inline(always))]
+#[cfg_attr(not(all(mech_thin_inline_input, mech_thin_direct_line)), inline)]
 fn stdin_text(ctx: &mut Context, capacity: usize) -> Handle {
     if let Some(input) = ctx.input {
         return input;

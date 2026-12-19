@@ -299,6 +299,10 @@ mod platform {
         }
     }
 
+    // Inline text readers own the common path. Keep the growable reader
+    // out of their direct-output path, including its allocation failures.
+    #[cfg_attr(all(mech_thin_inline_input, mech_thin_direct_line), cold)]
+    #[cfg_attr(all(mech_thin_inline_input, mech_thin_direct_line), inline(never))]
     fn read_prefixed(prefix: &[u8], requested: usize) -> Result<Vec<u8>, String> {
         let mut input = Vec::new();
         // Start with capacity for a modest stream and still grow through EOF.
@@ -435,12 +439,12 @@ mod platform {
     }
 
     #[cfg(all(target_arch = "aarch64", any(
-        all(mech_thin_inline_input, not(any(mech_thin_direct_line, mech_thin_direct_allocator))),
+        all(mech_thin_inline_input, not(mech_thin_direct_allocator)),
         mech_thin_pair, mech_thin_byte_entry,
     )))]
     use deferred as allocator_api;
     #[cfg(not(all(target_arch = "aarch64", any(
-        all(mech_thin_inline_input, not(any(mech_thin_direct_line, mech_thin_direct_allocator))),
+        all(mech_thin_inline_input, not(mech_thin_direct_allocator)),
         mech_thin_pair, mech_thin_byte_entry,
     ))))]
     use libc as allocator_api;
@@ -507,9 +511,9 @@ mod platform {
         deferred_function!(posix_memalign, c"posix_memalign", (out: *mut *mut c_void, align: usize, size: usize) -> libc::c_int);
         deferred_function!(strerror, c"strerror", (error: libc::c_int) -> *mut libc::c_char);
         deferred_function!(strlen, c"strlen", (text: *const libc::c_char) -> usize);
-        #[cfg(all(mech_thin_prebuilt, mech_thin_inline_input, not(mech_thin_direct_line)))]
+        #[cfg(all(mech_thin_prebuilt, mech_thin_inline_input))]
         deferred_function!(memset, c"memset", (dest: *mut c_void, value: libc::c_int, size: usize) -> *mut c_void);
-        #[cfg(all(mech_thin_prebuilt, mech_thin_inline_input, not(mech_thin_direct_line)))]
+        #[cfg(all(mech_thin_prebuilt, mech_thin_inline_input))]
         deferred_function!(bzero, c"bzero", (dest: *mut c_void, size: usize) -> ());
         deferred_function!(memcpy, c"memcpy", (dest: *mut c_void, source: *const c_void, size: usize) -> *mut c_void);
     }
@@ -663,15 +667,14 @@ mod platform {
         }
     }
 
-    // Keep the prebuilt small host's common transfers local. This removes
-    // three eager libSystem bindings. Larger operations keep the platform
-    // implementation, resolved by the existing per-symbol cache on demand.
+    // Both inline hosts use local transfers for small buffers. Larger
+    // operations resolve the platform implementation on demand. The
+    // stack-backed hosts have no process-wide symbol cache.
     // Private symbols keep that lookup from resolving back to these shims.
     #[cfg(all(
         target_arch = "aarch64",
         mech_thin_prebuilt,
-        mech_thin_inline_input,
-        not(mech_thin_direct_line)
+        mech_thin_inline_input
     ))]
     mod transfers {
         use super::deferred;
@@ -706,12 +709,22 @@ mod platform {
 .p2align 2
 .private_extern _memcpy
 _memcpy:
+    // Direct text output can assemble a line from individual characters.
+    // Skip the block checks for a sub-word copy. Queued hosts copy whole
+    // buffers and keep the block path first.
+.if {direct_text}
+    mov x3, x0
+    cmp x2, #4
+    b.lo 6f
+.endif
     cmp x2, #4, lsl #12
     b.ls 9f
     b _mech_bulk_copy
 9:
-    // A short copy of 64..128 bytes fits in two in-bounds windows.
+.if {direct_text} == 0
     mov x3, x0
+.endif
+    // A short copy of 64..128 bytes fits in two in-bounds windows.
     cmp x2, #128
     b.ls 2f
     ldr q0, [x1]
@@ -828,7 +841,7 @@ _memset:
     strb w1, [x3]
 8:
     ret
-"#);
+"#, direct_text = const cfg!(mech_thin_direct_line) as u8);
     }
 
     #[unsafe(no_mangle)]
