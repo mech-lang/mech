@@ -87,6 +87,7 @@ pub(super) struct Window<'a> {
     repeat: [u64; 2],
     stream_pairs: Option<u64>,
     packed_pairs: Option<u64>,
+    peel: bool,
 }
 
 impl<'a> Window<'a> {
@@ -146,7 +147,18 @@ impl<'a> Window<'a> {
                 pairs >= n && (n + pairs % n + width % 2) * unit <= *budget
                     && inputs().len() as u64 + n + 3 <= 32 - 8
             });
-        *budget -= packed_pairs.map_or(cost, |n| cost.max((n + (width / 2) % n + width % 2) * unit));
+        // Count how many contiguous streams begin a half pack from their
+        // row origin. A leading scalar can align most of them with the
+        // destination. The loads themselves retain unaligned semantics.
+        let shifted = |r: &Read| r.row[1] % 16 == 0 && r.column[1] == 8 && r.column[0] % 16 == 8;
+        let remaining = width - 1;
+        let peeled_cost = packed_pairs.map_or(1, |n| n + (remaining / 2) % n);
+        let peeled_cost = (1 + peeled_cost + remaining % 2) * unit;
+        let peel = cfg!(target_arch = "aarch64") && expansion > *budget && start[0] % 2 == 0
+            && remaining / 2 >= packed_pairs.unwrap_or(1) && peeled_cost <= *budget
+            && reads.iter().filter(|r| shifted(r)).count() * 2 > reads.len();
+        let normal_cost = packed_pairs.map_or(cost, |n| cost.max((n + (width / 2) % n + width % 2) * unit));
+        *budget -= if peel { normal_cost.max(peeled_cost) } else { normal_cost };
         Some(Self {
             start,
             count,
@@ -155,6 +167,7 @@ impl<'a> Window<'a> {
             repeat,
             stream_pairs,
             packed_pairs,
+            peel,
         })
     }
 
@@ -410,6 +423,7 @@ impl<'a> Window<'a> {
     ) -> Result<(), NativeCompileError> {
         let [width, height] = self.count;
         let packed = self.packed_pairs.filter(|_| self.reads.iter().all(|r| r.matrix != target));
+        let prefix = self.peel && columns % 2 == 0;
         let [pitch, repeats] = self.repeat;
         let stride = columns * 8;
         let begin = (self.start[1] - 1) * stride + (self.start[0] - 1) * 8;
@@ -460,13 +474,32 @@ impl<'a> Window<'a> {
                 }
             })
             .collect::<Vec<_>>();
+        let out = if prefix {
+            let value = evaluate(b, context.captures, self.path, false, |b, i| {
+                let offset = if packed.is_some() { self.reads[i].column[0] } else { 0 };
+                b.ins().load(types::F64, MemFlags::new(), origin[i], offset)
+            })?;
+            if let Some(mask) = masks { mask.push(b, value, false); }
+            b.ins().store(MemFlags::new(), value, out, 0);
+            b.ins().iadd_imm(out, 8)
+        } else { out };
         if let Some(group) = packed {
+            let columns = self.reads.iter().map(|r| {
+                let [start, step] = r.column;
+                [start + i32::from(prefix) * step, step]
+            });
             fixed_line::Window::stream_row(
-                b, context, masks, self.path, &origin, self.reads.iter().map(|r| r.column),
-                out, width, group,
+                b, context, masks, self.path, &origin, columns,
+                out, width - u64::from(prefix), group,
             )?;
         } else {
-            self.stream_columns(b, context, masks, &origin, out, zero)?;
+            let mut origin = origin;
+            if prefix {
+                for (ptr, read) in origin.iter_mut().zip(&self.reads) {
+                    *ptr = b.ins().iadd_imm(*ptr, i64::from(read.column[1]));
+                }
+            }
+            self.stream_columns(b, context, masks, &origin, out, zero, prefix)?;
         }
         let next = b.ins().iadd_imm(line, 1);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
@@ -489,8 +522,9 @@ impl<'a> Window<'a> {
         origin: &[Value],
         out: Value,
         zero: Value,
+        prefix: bool,
     ) -> Result<(), NativeCompileError> {
-        let width = self.count[0];
+        let width = self.count[0] - u64::from(prefix);
         let emit = |b: &mut FunctionBuilder<'_>,
                     at: Value,
                     vector: bool|
@@ -533,7 +567,7 @@ impl<'a> Window<'a> {
             let at = b.append_block_param(cols, types::I64);
             b.ins().jump(cols, &[zero.into()]);
             b.switch_to_block(cols);
-            let group = self.stream_pairs.unwrap() as i64;
+            let group = if prefix { 1 } else { self.stream_pairs.unwrap() as i64 };
             for index in 0..group {
                 let tile = b.ins().iadd_imm(at, index * 16);
                 emit(b, tile, true)?;
