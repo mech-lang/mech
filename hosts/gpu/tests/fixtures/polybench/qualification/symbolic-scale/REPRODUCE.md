@@ -144,3 +144,32 @@ python3 "$s/launch.py" verify --archive "$e/launch.json.gz"
 ```
 
 Each of the two executables uses both launch contexts (argument vector, input path, working directory). The files contain identical input bytes. Each block gives all four combinations one turn in each position. The archive contains 12 balanced blocks, hashes of the linked functions up to the following visible text symbol, entry offsets, argument lengths and individual percentile intervals over 5,000 resampled blocks. The first two `binary_on_*` ratios compare new/old binaries in a common context. The `path_on_*` ratios compare the new/old launch context for a fixed executable. The original absolute directory lengths matter for reproducing this diagnostic. Never interpret these ratios as Mech/C.
+
+## Width and placement investigation
+
+Hold the packet source, numerical object hashes and binding flags from the width experiment fixed. The first preflight matched the low twelve address bits but missed the common offset from the image base. No observations were taken. The failed addresses and validation checks are in [width-preflight.json](width-preflight.json). The final script checks the full offsets at 0x44400 and 0x44c00 before timing. It varies the split of 64 KiB of unreachable linker padding on the two sides of the numerical object. Workers use the same call and validation commands as in the formal comparison. The supplementary 12-block comparisons at each placement have their own marginal intervals.
+
+```bash
+python3 "$s/width_placement.py" build --work "$work" --previous "$old" --out "$work/width-fixed"
+python3 "$s/width_placement.py" measure --out "$work/width-fixed" --archive "$work/width-match.json.gz"
+python3 "$s/width_placement.py" verify --archive "$e/width-match.json.gz"
+```
+
+## Public follow-up
+
+After the first public comparison, a separate [host revision](PUBLIC-FREEZE.md) kept ordinary packet calls isolated from the direct-output selector. The original numerical objects and all worker results remain frozen. Reuse the original control and worker trees. Build this last public revision in another worktree. The initial follow-up script hit a Bash 3.2 empty-array error before the MINI build. The script here passes a nonempty reference argument for both sizes. That setup error generated no timing observations.
+
+```bash
+git worktree add --detach "$work/packet-src" f5693ab7288ba73c4f4c52acdcd7f416a5fd826a
+build_cli "$work/packet-src" "$work/cli-packet"
+bash "$s/public_followup.sh" "$work" "$old" "$work/controls"
+```
+
+The identity check requires unchanged ordinary packets to match the original executable and direct-capable links to match their first public revision. Compare the before/after binaries on a common Rust toolchain and SDK. For offline verification of the published comparisons run the following.
+
+```bash
+python3 "$s/report.py" "$e"/{packet-mini,packet-small}.json.gz --out /tmp/mech-public-matched.md
+diff -u "$e/PUBLIC.md" /tmp/mech-public-matched.md
+python3 "$s/overview.py" "$e" --public-followup --out /tmp/mech-public-summary.md
+diff -u "$e/PUBLIC-SUMMARY.md" /tmp/mech-public-summary.md
+```

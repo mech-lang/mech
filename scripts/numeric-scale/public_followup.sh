@@ -9,10 +9,10 @@ revision=f5693ab7288ba73c4f4c52acdcd7f416a5fd826a
 export PYTHONDONTWRITEBYTECODE=1
 python3 "$tools/../numeric-transfer/public-contract.py" --cli "$work/cli-packet" >"$work/packet-contract.log" 2>&1
 for size in mini small;do
-    data=()
-    if test "$size" = small;then data=(--data "$old/small2");fi
+    data=(--reference "$work/rev-$size")
+    if test "$size" = small;then data+=(--data "$old/small2");fi
     python3 "$tools/public_build.py" --cli "$work/cli-packet" --out "$work/packet-$size" \
-        --reference "$work/rev-$size" "${data[@]}" >"$work/packet-$size.log" 2>&1
+        "${data[@]}" >"$work/packet-$size.log" 2>&1
 done
 python3 "$tools/public_identity.py" --work "$work" --previous "$old" --out "$work/public-identity.json.gz"
 for size in mini small;do

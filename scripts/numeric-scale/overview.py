@@ -44,7 +44,7 @@ def means(records,stats):
     return results
 
 
-def report(folder):
+def report(folder,public=False):
     rows=['# Frozen results by cohort','',
         'A lower Mech/Clang ratio is faster. The two public rows for each size are the primary results. The worker, larger-size sample and application rows use separate matched campaigns. '
         'The final two rows isolate two- versus four-output schedules with the earlier narrow control.','',
@@ -53,11 +53,16 @@ def report(folder):
         '| Cohort | Boundary | Previous / C [95%] | Revised / C [95%] | Speedup [95%] | Individual | Joint |',
         '|---|---|---:|---:|---:|---:|---:|']
     detail=[]
-    for name,heading in TITLES.items():
+    titles=TITLES
+    if public:
+        titles={'packet-mini':'Public MINI','packet-small':'Public SMALL'}
+        rows[0]='# Public results after isolating the direct-result ABI'
+        rows[2]='Both sizes compare the starting CLI against the packet host follow-up. Lower Mech/Clang runtime is faster. See the [original campaign](SUMMARY.md) for the previous host, unchanged numerical workers and external tests.'
+    for name,heading in titles.items():
         d=read(folder/(name+'.json.gz'))
         cases=d['observations'][name]
         stats=d['statistics'][name]
-        check(len(cases)==COUNTS[name],name)
+        check(len(cases)==(30 if public else COUNTS[name]),name)
         ci=means(cases,stats)
         for lane in LANES:
             t=stats['summary'][lane]
@@ -81,12 +86,15 @@ def report(folder):
         'These are marginal comparisons across many programs. The group of regressions has no joint significance test. Every other estimate, including unresolved negative estimates, appears in the [complete results](RESULTS.md). An unchanged numerical object can still have a different executable host.','',
         '| Cohort | Boundary | Program | Numerical object | Previous / C | Revised / C | Speedup [95%] |',
         '|---|---|---|---|---:|---:|---:|',*detail]
-    return '\n'.join(rows)+'\n'
+    if not detail: rows.extend(['','No marginal paired interval was strictly below zero.'])
+    text='\n'.join(rows)+'\n'
+    return text.replace('(RESULTS.md)','(PUBLIC.md)') if public else text
 
 
 if __name__=='__main__':
     ap=argparse.ArgumentParser()
     ap.add_argument('folder',type=Path)
     ap.add_argument('--out',type=Path,required=True)
+    ap.add_argument('--public-followup',action='store_true')
     a=ap.parse_args()
-    a.out.write_text(report(a.folder))
+    a.out.write_text(report(a.folder,a.public_followup))
