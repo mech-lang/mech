@@ -372,7 +372,7 @@ impl Body<'_, '_> {
             let keys = self.values[column];
             let n = self.raw(Helper::Length, &[keys])?;
             let data = self.pointer(Helper::Data, keys, n)?;
-            let index = word_index::build(&mut self.b, self.module.target_config(), data, n);
+            let index = word_index::build(&mut self.b, data, n);
             *cache = Some(index);
             index
         };

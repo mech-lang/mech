@@ -52,7 +52,7 @@ fn generated_index_preserves_ordinals_and_multiplicities() {
     b.switch_to_block(entry);
     let [keys, nk, probes, np, unique, counts] =
         *<&[Value; 6]>::try_from(b.block_params(entry)).unwrap();
-    let index = build(&mut b, module.target_config(), keys, nk);
+    let index = build(&mut b, keys, nk);
     let use_index = b.create_block();
     let done = b.create_block();
     b.ins().brif(index.cardinality, use_index, &[], done, &[]);
@@ -117,6 +117,28 @@ fn generated_index_preserves_ordinals_and_multiplicities() {
             base + (width - 1),
             base,
         ];
+        // Exercise every unroll tail, including a page miss at any lane.
+        // A uniform batch can be added at once. A single differing bit in
+        // any lane must force individual updates, even for repeated offsets.
+        for lane in 0..8 {
+            let mut keys = vec![base | 31; 256 + lane];
+            keys[128 + lane] = base | 32;
+            keys[240..248].fill(base | (width - 1));
+            for count in 0..=probes.len() {
+                verify(&keys, &probes[..count], true);
+            }
+            let all = [base | 31, base | 32, base | (width - 1), base, base | 31];
+            verify(&keys, &all, true);
+            keys[128 + lane] = base.wrapping_add(width);
+            verify(&keys, &all, false);
+        }
+        // Occupancy uses all bits of the counter. Include a value with the
+        // sign bit set and a later occupied group in the same table.
+        let mut mixed = vec![base; 32768];
+        mixed.extend([base | 1, base | 63, base | (width - 1)]);
+        verify(&mixed, &probes, true);
+        let full = (0..width).map(|key| base | key).collect::<Vec<_>>();
+        verify(&full, &full, true);
         for length in [1, 255, 256, 257, 511, 2048, 2049, 65535, 65536] {
             let mut keys = (0..length)
                 .map(|i| base + ((i * 37) % width))
