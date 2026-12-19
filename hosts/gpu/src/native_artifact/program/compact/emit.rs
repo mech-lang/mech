@@ -881,6 +881,12 @@ fn define_entry<M: Module>(
             .then(|| super::numeric_matrices::shared_products::Plan::derive(prepared, layout, &flow, actions))
             .flatten();
         let shared_product_entry = shared_products.as_ref().filter(|p| p.reuses_column_extent());
+        let inline_panel = shared_products.as_ref().filter(|_| shared_product_entry.is_none())
+            .and_then(|p| p.matrix_shape(compiler_inputs, prepared.plan()))
+            .and_then(|shape| {
+                super::super::codegen::numeric_product_epilogues::shared_matvec::paired_bands(shape)
+                    .map(|schedule| (shape, schedule))
+            });
         let (fused_sums, fused_scaling, fused_outer_updates, fused_columns, selected_grams, triangular_products) = if worker.is_none() && memory && !partitioned && !is_helper
             && automatic.is_none() && shared_products.is_none()
         {
@@ -1407,7 +1413,10 @@ fn define_entry<M: Module>(
             if shared_product_entry.is_none()
                 && let (Some(shared), Some(arrays)) = (&shared_products, &arrays)
             {
-                shared.emit_inline(module, &mut b, &words, layout, arrays.heap, output)?;
+                shared.emit_inline(
+                    module, &mut b, &words, layout, arrays.heap, output,
+                    inline_panel.map(|(shape, _)| shape),
+                )?;
             }
             if !is_helper && let Some(arrays) = &arrays {
                 for &value in &flow.inputs {
@@ -3382,6 +3391,11 @@ fn define_entry<M: Module>(
                 report["shared_matrix_vector_products"] = shared;
             } else if let Some(shared) = &shared_products {
                 report["shared_matrix_vector_products"] = shared.summary();
+                if let Some((shape, (packs, height))) = inline_panel {
+                    let info = &mut report["shared_matrix_vector_products"];
+                    info["guarded_matrix_shape"] = serde_json::json!(shape);
+                    info["shared_product_band"] = serde_json::json!({"rows":height,"columns":packs*2});
+                }
             }
             if let Some(mut automatic) = automatic_report {
                 automatic["dynamic_fallback"] = serde_json::json!({"symbol":checked_symbol,"code_bytes":code_bytes,"stack_bytes":stack_bytes});

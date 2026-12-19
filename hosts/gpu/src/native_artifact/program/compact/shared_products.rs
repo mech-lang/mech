@@ -436,11 +436,7 @@ impl Plan {
         }
         let count = flow.inputs.len();
         let input = InputPacket { offsets: input_offsets, borrowed_f64_count: Some(count) };
-        let shape = source.inputs().iter()
-            .find(|port| port.value().get() == self.matrix.get())
-            .and_then(|port| compiler.matrix_shape(port.name()))
-            .filter(|&[rows, columns]| rows != 0 && columns != 0
-                && rows.checked_mul(columns).is_some_and(|count| count <= (isize::MAX / 8) as u64));
+        let shape = self.matrix_shape(compiler, source);
         let exact = if let Some(shape) = shape {
             let (dynamic, _) = self.define_entry(
                 module, layout, input, BORROWED_DYNAMIC, signature, replay, None,
@@ -609,6 +605,18 @@ impl Plan {
             .len() == 4
     }
 
+    pub(in crate::native_artifact::program::compact) fn matrix_shape(
+        &self,
+        compiler: &CompilationInputs,
+        source: &NativeProgramArtifactPlan,
+    ) -> Option<[u64; 2]> {
+        source.inputs().iter()
+            .find(|port| port.value().get() == self.matrix.get())
+            .and_then(|port| compiler.matrix_shape(port.name()))
+            .filter(|&[rows, columns]| rows != 0 && columns != 0
+                && rows.checked_mul(columns).is_some_and(|count| count <= (isize::MAX / 8) as u64))
+    }
+
     pub(in crate::native_artifact::program::compact) fn emit_inline<M: Module>(
         &self,
         module: &mut M,
@@ -617,6 +625,7 @@ impl Plan {
         layout: &Layout,
         heap: Value,
         output: Value,
+        geometry: Option<[u64; 2]>,
     ) -> Result<(), NativeCompileError> {
         let ordinary = b.create_block();
         let rejected = b.create_block();
@@ -624,7 +633,8 @@ impl Plan {
         b.set_cold_block(rejected);
         let inputs = InputViews { source: ViewSource::Bound(words), layout };
         let storage = OutputStorage::Owned { heap, packet: output };
-        self.emit(module, b, &inputs, storage, rejected, None)?;
+        let fixed = geometry.map(|shape| FixedMatrix { shape, mismatch: rejected });
+        self.emit(module, b, &inputs, storage, rejected, fixed)?;
         b.switch_to_block(rejected);
         b.ins().jump(ordinary, &[]);
         b.switch_to_block(ordinary);
@@ -690,8 +700,20 @@ impl Plan {
         }
         let matrix = &views[&self.matrix.get()];
         let matrix_data = matrix.data;
-        let rows = matrix.rows;
-        let columns = matrix.columns;
+        // Bound descriptors have already passed the ordinary span and
+        // ownership checks. A shape hint can select a schedule here as well
+        // as in the borrowed packet. Guard it before reserving either result.
+        let (rows, columns) = if let Some(FixedMatrix { shape: [r, c], mismatch }) = fixed
+            && !inputs.is_borrowed_f64()
+        {
+            let height = b.ins().icmp_imm(IntCC::Equal, matrix.rows, r as i64);
+            let width = b.ins().icmp_imm(IntCC::Equal, matrix.columns, c as i64);
+            let matches = b.ins().band(height, width);
+            guard(b, matches, mismatch, INVALID);
+            (b.ins().iconst(types::I64, r as i64), b.ins().iconst(types::I64, c as i64))
+        } else {
+            (matrix.rows, matrix.columns)
+        };
         let zero = b.ins().iconst(types::I64, 0);
         let one = b.ins().iconst(types::I64, 1);
         for length in [rows, columns] {
