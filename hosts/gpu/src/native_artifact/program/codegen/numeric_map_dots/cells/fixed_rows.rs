@@ -160,17 +160,18 @@ impl<'a> Window<'a> {
                 && remaining / 2 >= n && peeled_cost <= *budget
                 && reads.iter().filter(|r| shifted(r)).count() * 2 > reads.len()
         });
-        // A wide expression may have too many live values for the level-wise
-        // packed emitter. Adjacent output packs can still share one or more
-        // of the same source addresses. Evaluate them in order, keeping only
-        // overlapping loads live across stores. Charge the partial tile too.
+        // The sequential emitter also handles private destinations that
+        // are read by the expression. It preserves the load/store order
+        // between consecutive pairs, so an incomplete group can be emitted
+        // as straight-line code after the counted loop. Charge that code
+        // even when an alternative, disjoint packed schedule would fit.
         let overlaps = reads.iter().any(|a| {
             a.column[1] == 8 && reads.iter().any(|b| {
                 a.matrix == b.matrix && a.row == b.row && b.column[1] == 8
                     && a.column[0].checked_add(16) == Some(b.column[0])
             })
         });
-        let stream_pairs = if overlaps && packed_pairs.is_none() && stream_pairs.is_some() {
+        let stream_pairs = if stream_pairs.is_some() && (overlaps || expansion > *budget) {
             let pairs = width / 2;
             let registers = if cfg!(target_arch = "aarch64") { 32 } else { 16 };
             (2..=4).filter(|&n| {

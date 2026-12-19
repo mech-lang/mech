@@ -123,12 +123,18 @@ if __name__ == '__main__':
     mode.add_argument('--same-cell', action='store_true')
     mode.add_argument('--overlap', action='store_true')
     mode.add_argument('--bands', action='store_true')
+    mode.add_argument('--sequential', action='store_true')
     args = p.parse_args()
     cases = [(n, plane, 'centered') for n in (39, 42, 47, 56) for plane in (False, True)]
     cases += [(43, True, kind) for kind in ('dependent', 'shifted', 'overflow')]
     if args.same_cell:
         cases = [(n, plane, 'local') for n in (57, 64, 79, 91) for plane in (False, True)]
         cases.extend((65, plane, 'dependent') for plane in (False, True))
+    if args.sequential:
+        # Exercise all possible pair remainders, scalar tails and a
+        # dependence on the preceding cell of the destination.
+        cases = [(n, plane, 'local') for n in (64, 75, 78, 83, 86, 92) for plane in (False, True)]
+        cases.extend((83, plane, 'dependent') for plane in (False, True))
     if args.overlap:
         cases = [(n, plane, 'overlap') for n in (51, 60, 71, 94) for plane in (False, True)]
         cases += [(55, False, 'dependent'), (61, True, 'centered')]
@@ -143,6 +149,12 @@ if __name__ == '__main__':
         for r in results:
             check((r['apps'][0] != r['apps'][1]) == (r['kind'] == 'local'),
                   ('incorrect same-cell selection', r['dims'], r['kind']))
+    if args.sequential:
+        for r in results:
+            changed = r['apps'][0] != r['apps'][1]
+            partial = (r['n']//2) % 4 != 0
+            check(changed == (r['kind'] == 'local' and partial),
+                  ('sequential group selection', r['dims'], r['kind'], changed))
     if args.overlap:
         for r in results:
             check((r['apps'][0] != r['apps'][1]) == (r['kind'] == 'overlap'),
