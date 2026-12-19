@@ -395,6 +395,39 @@ pub(super) enum StencilPlan {
 }
 
 impl StencilPlan {
+    pub(super) fn pipeline(
+        self,
+        plan: &Plan,
+        tail: &mech_engine::native_artifact::NativeTailLoop,
+        proof: &Proof,
+    ) -> Option<super::numeric_map_dots::cells::LayerPair> {
+        use crate::native_artifact::program::prepare::captured_numeric::immutable_source_id;
+        let returned = match self {
+            Self::Border(seed) if seed.validate_at_exit => seed.returned,
+            Self::Initialized { returned, .. } => returned,
+            _ => return None,
+        };
+        let pair = stencil_maps(proof, returned)?;
+        let mut selectors = BTreeMap::new();
+        let mut stages = Vec::new();
+        for (_, map) in pair {
+            let (_, grid) = fixed_grid(plan, map)?;
+            for &(binding, extent) in &grid.bindings {
+                immutable_source_id(plan, tail, binding).ok()?;
+                if selectors.insert(binding, extent).is_some_and(|n| n != extent) {
+                    return None;
+                }
+            }
+            let [rows, cols] = map.source.extents;
+            let shape = [map.source.elements, rows, cols];
+            stages.push((grid, vec![shape; map.arrays.len()]));
+        }
+        super::numeric_map_dots::cells::LayerPair::derive(
+            pair.map(|(site, _)| site), [returned, pair[0].1.target],
+            selectors, stages.try_into().ok()?,
+        )
+    }
+
     pub(super) fn derive(
         plan: &Plan,
         frames: &mech_engine::native_artifact::NativeBufferFrames,
