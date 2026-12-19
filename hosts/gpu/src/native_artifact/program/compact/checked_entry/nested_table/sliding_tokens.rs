@@ -1,5 +1,5 @@
 //! Only a match appends a token. Each one advances by at least
-//! three input bytes and the phase and block both test the new count.
+//! the proved minimum width. The phase and block both test the new count.
 use super::*;
 
 impl Check<'_, '_> {

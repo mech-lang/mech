@@ -42,8 +42,11 @@ struct Work {
 
 impl Proof {
     pub(super) fn interval(&self) -> Option<(u64, u64, u64)> {
-        self.work.all_active_visits_read.then_some(
-            (self.cursor_seed, self.exclusive_end, self.accumulator_seed))
+        self.work.all_active_visits_read.then_some((
+            self.cursor_seed,
+            self.exclusive_end,
+            self.accumulator_seed,
+        ))
     }
 
     pub(super) fn sampled_from(&self) -> Option<u32> {

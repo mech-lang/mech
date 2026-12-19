@@ -303,8 +303,12 @@ fn define_with_pool<M: ResourceModule>(
             }
         };
         let [first, second] = [emit_query(primary)?, emit_query(lazy)?];
-        let sample = super::prepared_matches::sample_function(module, &scan.sample,
-            &shared.layout, &shared.initial)?;
+        let sample = super::prepared_matches::sample_function(
+            module,
+            &scan.sample,
+            &shared.layout,
+            &shared.initial,
+        )?;
         let queries = [first, second, sample];
         shared.prepared_matches = Some(PreparedMatches::new(module, &shared.layout, scan, queries)?);
     }
@@ -547,9 +551,16 @@ fn define_entry<M: ResourceModule>(
                 && flow.reachable[p.next as usize]
         })
         .map(|mut pack| {
-            // A private query starts after an outer source guard. Recheck
-            // the packed window using the actual worker packet's row.
-            if is_query {
+            // A private cut has no access to the outer guard. Checked
+            // entries without window reuse also need a local witness for
+            // both length >= end and base <= length - end.
+            if is_query
+                || (shared.checked
+                    && shared
+                        .compiler_inputs
+                        .var_os("MECH_REUSE_ADMITTED_INPUT_WINDOWS")
+                        .is_none())
+            {
                 pack.source_window = false;
             }
             pack

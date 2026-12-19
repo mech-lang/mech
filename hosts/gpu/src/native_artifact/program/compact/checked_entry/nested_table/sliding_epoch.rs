@@ -26,7 +26,7 @@ impl FillProof {
 
 #[derive(Serialize)]
 pub(super) struct Insertion {
-    hash: [u64; 3],
+    hash: [u64; 4],
     head_reads: [Site; 2],
     head_writes: [Site; 2],
     link_writes: [Site; 2],
@@ -43,7 +43,7 @@ fn hashes(
     shape: &Shape<'_, '_>,
     [long, short]: [Value; 2],
     at: Site,
-) -> Option<(Value, [u64; 3])> {
+) -> Option<(Value, [u64; 4])> {
     let [one, wide] = binary(shape, long, Op::U64WrappingAdd, at)?;
     let high = operand(shape, wide, Op::U64BitAnd, layout.bank as u64 - 1, at)?;
     let [product, shift] = binary(shape, high, Op::U64ShrWrap, at)?;
@@ -74,11 +74,16 @@ fn hashes(
         return None;
     };
     let packed = operand(shape, masked, Op::U64BitAnd, u32::MAX.into(), at)?;
+    // The grouped key and final scalar key share their low U32.
+    // Keep the exact source mask in the cross-fill identity check.
+    let [source, mask] = binary(shape, packed, Op::U64BitAnd, at)?;
+    let mask = shape.u64(mask)?;
     (shape.u64(one) == Some(1)
         && shape.u64(bank) == Some(layout.bank as u64 + 1)
         && shape.u64(bits) == Some(32)
-        && operand(shape, packed, Op::U64BitAnd, 0xffffff, at)? == key)
-        .then_some((key, [long_factor, long_shift, short_factor]))
+        && mask <= u64::from(u32::MAX)
+        && source == key)
+        .then_some((key, [long_factor, long_shift, short_factor, mask]))
 }
 
 // The enclosing update proof has already established the carried rows,

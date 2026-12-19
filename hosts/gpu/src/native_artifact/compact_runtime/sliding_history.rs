@@ -271,8 +271,8 @@ fn with_windows<R>(
         return None;
     }
     let end = (data.len() - INPUT_RESERVE) / layout.tile;
-    let (page_words, scratch_words) = if queries.is_some() {
-        (layout.words() + groups::words(layout.tile), layout.scratch() + groups::token_words(layout.tile))
+    let (page_words, scratch_words) = if let Some(query) = queries {
+        (layout.words() + groups::words(layout.tile), layout.scratch() + groups::token_words(layout.tile, query.plan.minimum))
     } else {
         (layout.words(), layout.scratch())
     };
@@ -661,10 +661,11 @@ pub unsafe extern "C" fn mech_compact_with_sliding_history_v2(
 /// Prepare history and complete match groups from the checked byte loan.
 ///
 /// # Safety
-/// The adapter binds the root, fill and both read-only query callbacks to
-/// these packets and to this invocation's immutable byte loan.
+/// The adapter binds the root, fill, sampler and both read-only queries
+/// to this invocation. The aligned table holds four bounds followed by
+/// exactly maximum + 1 width symbols and one window of distance symbols.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mech_compact_with_prepared_matches_v3(
+pub unsafe extern "C" fn mech_compact_with_prepared_matches_v4(
     heap: *mut c_void,
     input: *const u64,
     output: *mut u64,
@@ -683,14 +684,14 @@ pub unsafe extern "C" fn mech_compact_with_prepared_matches_v3(
     };
     // SAFETY: the certified adapter provides a read-only, aligned constant.
     // The selected call binds the exact symbol rows and all three callbacks.
-    let [maximum, cap, guard] = unsafe { table.cast::<[u64; 3]>().read() };
-    if !(3..(1 << 9)).contains(&maximum) || cap < 2 || guard >= layout.tile as u64 {
+    let [minimum, maximum, cap, guard] = unsafe { table.cast::<[u64; 4]>().read() };
+    if minimum == 0 || !(minimum..(1 << 9)).contains(&maximum) || cap < 2 || guard >= layout.tile as u64 {
         return unsafe { entry(heap, input, output) };
     }
     let n = maximum as usize + 1;
-    let symbols = unsafe { slice::from_raw_parts(table.add(3).cast::<u16>(), n + layout.window) };
+    let symbols = unsafe { slice::from_raw_parts(table.add(4).cast::<u16>(), n + layout.window) };
     let (widths, distances) = symbols.split_at(n);
-    let plan = groups::Plan { widths, distances, cap: cap as usize, guard: guard as usize };
+    let plan = groups::Plan { minimum: minimum as usize, widths, distances, cap: cap as usize, guard: guard as usize };
     let queries = groups::Queries { primary, lazy, plan, sample };
     unsafe { with_scope(heap, input, output, entry, fill, geometry, bytes, len, Some(queries)) }
 }

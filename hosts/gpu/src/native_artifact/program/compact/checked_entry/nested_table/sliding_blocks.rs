@@ -17,6 +17,7 @@ mod tokens;
 
 #[derive(Serialize)]
 pub(in super::super::super) struct Blocks {
+    pub(in super::super::super) minimum: u64,
     pub(in super::super::super) maximum: u64,
     pub(in super::super::super) scopes: Vec<WriterScope>,
     pub(in super::super::super) reset: Reset,
@@ -335,7 +336,8 @@ impl Check<'_, '_> {
                 body.finish(),
                 "sliding split needs a positive span or the token cap",
             ))?;
-        let minimum_advance = width.min(split).min(a.cap.checked_mul(3).ok_or(bad)?);
+        let minimum = a.minimum.min(b.minimum);
+        let minimum_advance = width.min(split).min(a.cap.checked_mul(minimum).ok_or(bad)?);
         let (last, final_bit) = self
             .final_bit(outer, r.root, body, length, carry[11], interval)
             .ok_or((
@@ -354,7 +356,7 @@ impl Check<'_, '_> {
         let blocks = dag.binary(WorkOp::Add, active, one).ok_or(bad)?;
         let visits = dag.binary(WorkOp::Add, blocks, bytes).ok_or(bad)?;
         let matches = dag
-            .with_constant(WorkOp::FloorDivide, bytes, 3)
+            .with_constant(WorkOp::FloorDivide, bytes, minimum)
             .ok_or(bad)?;
         let calls = dag.binary(WorkOp::Add, matches, visits).ok_or(bad)?;
         let mut scopes = vec![
@@ -393,6 +395,7 @@ impl Check<'_, '_> {
             &mut actions,
         )?;
         Ok(Blocks {
+            minimum,
             maximum: a.maximum,
             scopes,
             reset,

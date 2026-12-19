@@ -69,7 +69,7 @@ pub(in super::super::super) fn derive(
             maximum_span: blocks.maximum_span,
             prefix: 1,
             token_limit: blocks.tokens,
-            match_width: 3,
+            match_width: blocks.minimum,
             direct: None,
         };
         let mut joined = traverse(shape, dag, parent, &geometry, planning, &writers)?;

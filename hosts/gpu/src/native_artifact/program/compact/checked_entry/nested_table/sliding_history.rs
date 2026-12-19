@@ -58,6 +58,7 @@ pub(in crate::native_artifact::program::compact) struct PreparedScan {
     pub seed: Value,
     pub carrier: Value,
     pub result: Value,
+    pub minimum: u64,
     pub maximum: u64,
     #[serde(skip)]
     pub symbols: Vec<u16>,
@@ -115,13 +116,13 @@ impl EpochHistory {
                 seed: body.seed(),
                 carrier: body.carrier(),
                 result: body.result(),
+                minimum: phase.minimum,
                 maximum: phase.maximum,
                 symbols: phase.symbols(self.layout.window)?,
-                sample: super::counts::sample(shape, planning, block.block, route.public)
-                    .or_else(|| { eprintln!("compact-stage: sample declined"); None })?,
+                sample: super::counts::sample(shape, planning, block.block, route.public)?,
                 token_limit: phase.cap,
                 overrun: phase.maximum_overrun,
-                queries: queries::derive(shape, phase, route, probes).or_else(|| { eprintln!("compact-stage: decisions declined"); None }),
+                queries: queries::derive(shape, phase, route, probes),
             })
         })();
     }

@@ -66,7 +66,7 @@ impl PreparedMatches {
         let carrier = frame(scan.carrier.get())?;
         // Only the proved symbol domain and storage bounds cross
         // this boundary. All decisions run inside the private functions.
-        let mut bytes: Vec<u8> = [scan.maximum, scan.token_limit, scan.overrun]
+        let mut bytes: Vec<u8> = [scan.minimum, scan.maximum, scan.token_limit, scan.overrun]
             .into_iter().flat_map(u64::to_ne_bytes).collect();
         bytes.extend(scan.symbols.iter().copied().flat_map(u16::to_ne_bytes));
         let table = module

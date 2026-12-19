@@ -53,28 +53,6 @@ fn join(shape: &Shape<'_, '_>, word: Value, scope: u32) -> Option<Site> {
     (a == b).then_some(a)
 }
 
-fn primary_miss(shape: &Shape<'_, '_>, route: &Route, scope: u32, seek: &Tail) -> Option<(Value, Site)> {
-    let (site, test) = branches(shape, scope).find(|(site, _)| {
-        shape.true_edge_precedes(*site, seek.latch())
-            && shape.branch_edge_precedes(*site, false, seek.finish())
-    })?;
-    let [more, reject] = binary(shape, test, Op::BoolAnd, site)?;
-    let [missing, short_far] = binary(shape, reject, Op::BoolOr, site)?;
-    let [distance, zero] = binary(shape, missing, Op::U64Eq, site)?;
-    let [word, mask] = binary(shape, distance, Op::U64BitAnd, site)?;
-    let [short, far] = binary(shape, short_far, Op::BoolAnd, site)?;
-    let [width, _rejected] = binary(shape, short, Op::U64Eq, site)?;
-    let [same_distance, _maximum] = binary(shape, far, Op::U64Gt, site)?;
-    let [same_word, shift] = binary(shape, width, Op::U64ShrWrap, site)?;
-    (binary(shape, more, Op::U64Lt, site)? == [route.cursor, route.limit]
-        && [zero, mask, shift].map(|v| shape.u64(v))
-            == [0, u16::MAX.into(), u16::BITS.into()].map(Some)
-        && distance == same_distance
-        && word == same_word
-        && word == route.word)
-        .then_some((reject, shape.site(test)?))
-}
-
 pub(super) fn derive(
     shape: &Shape<'_, '_>,
     phase: &Phase,
@@ -110,14 +88,12 @@ pub(super) fn derive(
     }
     // Complete both query cuts at the actual source decision, after
     // its producing action. The host must not reconstruct a predicate.
-    eprintln!("compact-stage: checking source decisions");
-    let (miss, reject_at) = primary_miss(shape, route, seek.source, seek_body)?;
+    let (miss, test) = phase.rejection;
+    let reject_at = shape.site(test)?;
     let (edge, defer) = branches(shape, lazy.source)
         .find(|(branch, _)| shape.true_edge_precedes(*branch, lazy_body.latch()))?;
-    eprintln!("compact-stage: primary decision {miss:?} to {reject_at}, lazy {defer:?}");
     let (branch, _, _) = shape.conditional_copies(defer, edge)?;
     let lazy_stop = join(shape, defer, lazy.source)?;
-    eprintln!("compact-stage: selected decisions end at {reject_at} and {lazy_stop}");
     if !shape.definition_precedes(join(shape, lookahead.word, lazy.source)?, branch)
         || !shape.definition_precedes(seek_stop, reject_at) {
         return None;

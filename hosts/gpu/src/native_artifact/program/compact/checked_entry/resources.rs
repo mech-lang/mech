@@ -2150,6 +2150,23 @@ fn bind_history_launch(
         let sample_body = definitions.get(&estimator)
             .ok_or_else(|| invalid("missing selected page estimator"))?.as_ref().map_err(Clone::clone)?;
         let proof = &scan.sample;
+        // The sampler has one borrowed byte load, one indexed write to
+        // its own stack row, a scalar reduction read and an immutable
+        // lookup. Require exactly those byte effects after selection.
+        let mut accesses = BTreeMap::new();
+        for fact in sample_body.memory.values().flatten() {
+            if fact.shape.bytes != 1 || fact.shape.offset != 0
+                || accesses.insert(fact.marker, fact.shape.opcode.can_store()).is_some()
+            {
+                return Err(invalid("page estimator changed a certified byte access"));
+            }
+        }
+        let expected = [false, true, false, false].into_iter().enumerate()
+            .map(|(lane, store)| (super::production_marks::prepared_match_lane(lane).bits(), store))
+            .collect::<BTreeMap<_, _>>();
+        if sample_body.unmodeled_effect.is_some() || accesses != expected {
+            return Err(invalid("page estimator did not retain the certified read and write effects"));
+        }
         if sample_body.frame > 32 * 1024
             || sample_body.blocks.iter().any(|b| !b.calls.is_empty())
             || sample_body.cycles.len() != 2

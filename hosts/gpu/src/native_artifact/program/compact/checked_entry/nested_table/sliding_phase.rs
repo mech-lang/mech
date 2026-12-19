@@ -1,10 +1,9 @@
 //! Return the latest history, token row and match end on every
 //! deferral edge. On a literal-only step the miss test must keep
 //! seeking until the phase limit. A continuing phase therefore
-//! consumes at least one entire three-byte (or longer) match.
+//! consumes at least the minimum width proved for every probe.
 use super::super::super::huffman_tree::scalar;
 use super::super::operands_for;
-
 
 use super::probe::Probe;
 use super::*;
@@ -14,6 +13,7 @@ use crate::native_artifact::program::compact_invocation::production_work::Op as 
 pub(in super::super::super) struct Phase {
     pub(in super::super::super) scope: WriterScope,
     pub(in super::super) seek: u32,
+    pub(super) rejection: (Value, Value),
     pub(in super::super) result: Value,
     pub(in super::super) limit: Value,
     pub(in super::super) position: Value,
@@ -21,6 +21,7 @@ pub(in super::super::super) struct Phase {
     pub(in super::super) count: Site,
     pub(in super::super) cap: u64,
     pub(in super::super) appends: Vec<Site>,
+    pub(super) minimum: u64,
     pub(super) maximum: u64,
     pub(super) maximum_overrun: u64,
     counts: Option<Result<super::counts::Counts, Missing>>,
@@ -28,7 +29,12 @@ pub(in super::super::super) struct Phase {
 
 impl Phase {
     pub(super) fn symbols(&self, window: usize) -> Option<Vec<u16>> {
-        self.counts.as_ref()?.as_ref().ok()?.symbols.materialize(self.maximum, window)
+        self.counts
+            .as_ref()?
+            .as_ref()
+            .ok()?
+            .symbols
+            .materialize(self.minimum, self.maximum, window)
     }
 }
 
@@ -116,11 +122,10 @@ impl Check<'_, '_> {
         };
         if shape.lane(body.carrier(), tokens) != Some(4)
             || shape.u64(zero) != Some(0)
-            || shape.u64(mask) != Some(65535)
+            || shape.u64(mask) != Some(u64::from(u16::MAX))
             || project(shape, source) != Some((search.result(), 2))
             || project(shape, exhausted) != Some((search.result(), 1))
             || !shape.definition_precedes(search.exit(), choice)
-            || self.miss(search, route).is_none()
         {
             return Err(bad);
         }
@@ -162,20 +167,29 @@ impl Check<'_, '_> {
             let Some(follow) = next else { break };
             current = follow;
         }
-        let maximum = probes.get(&seek).and_then(|r| r.as_ref().ok()).ok_or(bad)?.maximum;
-        if !route.scopes.iter().all(|scope| probes.get(&scope.source)
-            .and_then(|r| r.as_ref().ok()).is_some_and(|probe| probe.maximum == maximum)) {
-            return Err(bad);
+        let origin = probes.get(&seek).and_then(|r| r.as_ref().ok()).ok_or(bad)?;
+        let maximum = origin.maximum;
+        let mut minimum = origin.minimum;
+        for scope in &route.scopes {
+            let probe = probes
+                .get(&scope.source)
+                .and_then(|r| r.as_ref().ok())
+                .ok_or(bad)?;
+            if probe.maximum != maximum {
+                return Err(bad);
+            }
+            minimum = minimum.min(probe.minimum);
         }
         let (weight, margin) = score.ok_or(bad)?;
         let maximum_overrun = overrun(maximum, weight, margin).ok_or(bad)?;
         let length = dag.row_length(route.port, CompactPortKind::U8).ok_or(bad)?;
         let active = dag
-            .with_constant(WorkOp::FloorDivide, length, 3)
+            .with_constant(WorkOp::FloorDivide, length, minimum)
             .ok_or(bad)?;
         let mut proof = Phase {
             scope: scope(parent, body, active, dag),
             seek,
+            rejection: self.miss(search, route).ok_or(bad)?,
             result,
             limit,
             position,
@@ -183,12 +197,16 @@ impl Check<'_, '_> {
             count,
             cap,
             appends,
+            minimum,
             maximum,
             maximum_overrun,
             counts: None,
         };
         if route.reserve != 0
-            && let Some(clipped) = route.scopes.get(2).and_then(|scope| self.tail(scope.source))
+            && let Some(clipped) = route
+                .scopes
+                .get(2)
+                .and_then(|scope| self.tail(scope.source))
         {
             proof.counts = Some(super::counts::derive(
                 shape, &proof, body, search, lazy, clipped,
@@ -197,7 +215,7 @@ impl Check<'_, '_> {
         Ok(proof)
     }
 
-    fn miss(&self, body: &Tail, route: &Route) -> Option<()> {
+    fn miss(&self, body: &Tail, route: &Route) -> Option<(Value, Value)> {
         let shape = self.shape;
         let (site, test) = branches(shape, route.scopes.first()?.source).find(|(site, _)| {
             shape.true_edge_precedes(*site, body.latch())
@@ -209,12 +227,19 @@ impl Check<'_, '_> {
         let [word, mask] = binary(shape, value, Op::U64BitAnd, site)?;
         (binary(shape, more, Op::U64Lt, site)? == [route.cursor, route.limit]
             && shape.u64(zero)? == 0
-            && shape.u64(mask)? == 65535
+            && shape.u64(mask)? == u64::from(u16::MAX)
             && word == route.word)
-            .then_some(())
+            .then_some((reject, test))
     }
 
-    fn gain(&self, body: &Tail, test: Value, branch: Site, n: Value, d: Value) -> Option<(u64, u64)> {
+    fn gain(
+        &self,
+        body: &Tail,
+        test: Value,
+        branch: Site,
+        n: Value,
+        d: Value,
+    ) -> Option<(u64, u64)> {
         let shape = self.shape;
         let (gate, live, [(better, at), (absent, _)]) = shape.conditional_copies(test, branch)?;
         let [long, hit] = binary(shape, live, Op::BoolAnd, gate)?;

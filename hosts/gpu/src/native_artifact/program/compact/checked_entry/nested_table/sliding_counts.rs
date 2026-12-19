@@ -183,13 +183,13 @@ pub(super) struct Symbols {
 }
 
 impl Symbols {
-    pub(super) fn materialize(&self, maximum: u64, window: usize) -> Option<Vec<u16>> {
-        if !(3..(1 << 9)).contains(&maximum) || window > (1 << (u16::BITS - 1)) {
+    pub(super) fn materialize(&self, minimum: u64, maximum: u64, window: usize) -> Option<Vec<u16>> {
+        if minimum == 0 || !(minimum..(1 << 9)).contains(&maximum) || window > (1 << (u16::BITS - 1)) {
             return None;
         }
         let fit = |v: u64| (v < 1 << 9).then_some(v as u16);
-        let mut symbols = vec![0; 3];
-        for length in 3..=maximum as usize {
+        let mut symbols = vec![0; minimum as usize];
+        for length in minimum as usize..=maximum as usize {
             symbols.push(fit(self
                 .length_base
                 .checked_add(u64::from(*self.lengths.get(length)?))?)?);
@@ -322,40 +322,31 @@ pub(super) fn sample(
     let init = body.initialize();
     let args = shape.pack(body.seed(), init)?;
     let &[.., initial, _, terminal] = args else { return None };
-    eprintln!("compact-stage: sample initial {initial:?} terminal {terminal:?}");
     let (choice, condition, [(sampled, then), _]) = shape.conditional_copies(initial, init)?;
-    eprintln!("compact-stage: sample select {condition:?} {sampled:?}");
     if condition != terminal { return None; }
     let sampled = shape.packed_source(sampled, then);
     let (gate, test, [(short, _), (read, at)]) = shape.conditional_copies(sampled, choice)?;
-    eprintln!("compact-stage: sample branch {test:?} read {read:?}");
     let [count, cutoff] = binary(shape, test, Op::U64Lt, gate)?;
     let [stop, begin] = binary(shape, count, Op::U64Sub, gate)?;
-    eprintln!("compact-stage: sample span {stop:?} {begin:?} vs {:?} {:?}", args[11],args[10]);
-    if [stop, begin] != [args[11],args[10]] { return None; }
+    if args.get(10..12)? != [begin, stop] { return None; }
     let (index, branch, table, length, otherwise) = guarded_choice(shape, shape.packed_source(read, at), at)?;
-    eprintln!("compact-stage: sample index {index:?} in {:?}, definitions {:?}",body.parent(),shape.facts.definition_sites(index.get()).ok().map(|defs|defs.iter().filter_map(|d|d.site()).map(|s|(s,shape.action(s))).collect::<Vec<_>>()));
     let (sum, reduction) = planning.reductions.iter().find_map(|(&id, r)| {
         let Loop::Tail(t) = shape.plan().iterations().get(id as usize)? else { return None };
         if t.parent() != body.parent() {
             return None;
         }
         let (source, frontier) = shape.identity_before(index, branch, Some(t.result()));
-        eprintln!("compact-stage: sample candidate {id} result {:?} from {:?}, resolved {:?} {:?}",t.result(),source,shape.packed_source(t.result(),branch),shape.packed_source(index,branch));
         (source == t.result() && shape.definition_precedes(t.exit(), frontier))
             .then_some((id, r.as_ref().ok()?))
     })?;
-    eprintln!("compact-stage: sample reduction {sum} {:?}",reduction.sampled_from());
     let (first, end, seed) = reduction.interval()?;
     let tail = reduction.sampled_from()?;
     let Decision::Certified(proof) = planning.decisions.get(&tail)? else { return None };
     let Loop::Tail(scan) = shape.plan().iterations().get(tail as usize)? else { return None };
     let args = shape.pack(scan.seed(), scan.initialize())?;
-    eprintln!("compact-stage: sample args {args:?}");
     let (extent, limit, _) = shape.clipped_limit(*args.get(proof.cap_lane as usize)?, scan.parent(), scan.initialize())?;
     let Action::LibraryCall {operands, ..} = shape.action(proof.write) else { return None };
     let &[_, mark, _] = operands.as_ref() else { return None };
-    eprintln!("compact-stage: sample extent {extent:?} {count:?} mark {:?} source {:?} expected {input:?} edge {} cap {} vs {limit}",shape.u8(mark),proof.input,shape.branch_edge_precedes(gate, false,scan.initialize()),proof.cap);
     if args.get(proof.start_lane as usize) != Some(&begin)
         || extent != count || proof.input != input || proof.parent != body.parent()
         || proof.seed != 0 || first > end || end > u64::from(u8::MAX) + 1
@@ -404,7 +395,11 @@ fn guarded_choice(shape: &Shape<'_, '_>, value: Value, at: Site) -> Option<(Valu
         }
         (shape.packed_source(row, site), shape.packed_source(base, site))
     };
-    let length = byte_table(shape, table)?.len() as u64;
+    // Borrow the constant row at emission. Its entries are source data,
+    // so only the element kind and the declared extent matter here.
+    let constant = shape.plan().constants().iter().find(|c| c.value() == table)?;
+    let ValueData::Matrix(matrix) = constant.constant().data() else { return None };
+    let length = u64::try_from(matrix.elements().len()).ok()?;
     if index != ordinal || loaded_at.1.is_some_and(|guarded| guarded != table)
         || length != shape.u64(stop)? || length == 0
     {
@@ -425,12 +420,14 @@ mod tests {
             length_base: 303,
             parameters: [333, 1, 0, 0, 0, 0, 0],
         };
-        let table = source.materialize(130, 1 << 14).unwrap();
-        assert_eq!((table[130], table[131 + 111]), (309, 335));
-        assert!(source.materialize(131, 1 << 14).is_none());
+        let table = source.materialize(2, 130, 1 << 14).unwrap();
+        assert_eq!((table[1], table[2], table[130], table[131 + 111]), (0, 309, 309, 335));
+        assert!(source.materialize(0, 130, 8).is_none());
+        assert!(source.materialize(5, 4, 8).is_none());
+        assert!(source.materialize(2, 131, 1 << 14).is_none());
         source.offsets.truncate(10);
-        assert!(source.materialize(130, 1 << 14).is_none());
+        assert!(source.materialize(2, 130, 1 << 14).is_none());
         source.length_base = 511;
-        assert!(source.materialize(130, 8).is_none());
+        assert!(source.materialize(2, 130, 8).is_none());
     }
 }
