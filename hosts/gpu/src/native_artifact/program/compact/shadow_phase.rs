@@ -50,6 +50,7 @@ pub(in crate::native_artifact) struct ShadowPhase {
 impl ShadowPhase {
     pub(super) fn derive(
         plan: &Plan, proof: &Proof, exit: usize, controls: &CompilationControls,
+        mut record: impl FnMut(&'static str, &'static str, u32, u32),
     ) -> Option<Self> {
         let phase = proof.phase.as_ref()?;
         if proof.tagged.as_ref()?.prefix.is_none()
@@ -104,6 +105,7 @@ impl ShadowPhase {
         if returned_roots.is_empty() || !returned_roots.is_subset(&carried)
             || (direct_result.is_none() && carried != returned_roots)
         {
+            record("unsupported", "result is not a closed permutation of carrier loans", 0, 0);
             return None;
         }
 
@@ -130,6 +132,7 @@ impl ShadowPhase {
                         ArrayStorage::PhaseLocal { .. }
                     ) && replacement.arrays.contains(&replacement.target)
                     {
+                        record("invalid", "unseeded local storage would read its own prior value", 0, 0);
                         return None;
                     }
                     if map.elements != bank.elements
@@ -228,11 +231,16 @@ impl ShadowPhase {
         // staged below. Their capacity is unrelated to the frame size. Keep
         // locals and scratch bounded, and never synthesize a large spare slot.
         let direct_only = total > PHASE_FRAME_BUDGET;
-        if local_bytes > PHASE_FRAME_BUDGET || (direct_only
-            && !numeric_compact::direct_bank_plan(plan, proof, controls))
-        {
+        if local_bytes > PHASE_FRAME_BUDGET {
+            record("resource", "phase-local stack capacity", total, local_bytes);
             return None;
         }
+        if direct_only && !numeric_compact::direct_bank_plan(plan, proof, controls) {
+            record("unproved", "direct writes required beyond scratch capacity", total, local_bytes);
+            return None;
+        }
+        record("admitted", if direct_only { "exclusive staged carriers without a spare" }
+            else { "staged carriers and bounded scratch" }, total, local_bytes);
         let projection = (!direct_only && !proof.staged_map_requirements())
             .then(|| ReductionGroup::derive(plan, proof))
             .flatten();

@@ -1420,12 +1420,6 @@ pub(super) fn define<M: Module>(
         if let Some(rows) = diagnostics.as_deref_mut() {
             rows.insert(header, decisions::region(prepared, region, layout));
         }
-        let diagnostic_enabled = diagnostics.is_some();
-        let mut reject = |reason: &str| {
-            if let Some(rows) = diagnostics.as_deref_mut() {
-                rows.get_mut(&header).unwrap()["rejection"] = reason.into();
-            }
-        };
         let Some(proof) = region.numeric.as_ref() else { continue };
         let reflected = if proof.actions.iter().any(|(_,op)| matches!(op, Operation::Map { .. })) {
             PrivatePhase::reflected_map(prepared, region, proof)
@@ -1433,7 +1427,22 @@ pub(super) fn define<M: Module>(
         let shadow = shadow_phase::ShadowPhase::derive(
             prepared.plan(), proof, region.tail.exit() as usize,
             &CompilationControls::with_inputs(OptimizationOptions::default(), compiler_inputs),
+            |class, obligation, total, local| {
+                if let Some(rows) = diagnostics.as_deref_mut() {
+                    rows.get_mut(&header).unwrap()["placement"] = serde_json::json!({
+                        "class":class, "obligation":obligation,
+                        "phase_local_bytes": (total != 0).then_some(local),
+                        "carrier_bytes": (total != 0).then_some(total - local),
+                    });
+                }
+            },
         );
+        let diagnostic_enabled = diagnostics.is_some();
+        let mut reject = |reason: &str| {
+            if let Some(rows) = diagnostics.as_deref_mut() {
+                rows.get_mut(&header).unwrap()["rejection"] = reason.into();
+            }
+        };
         let mut tagged = if proof.tagged.is_some() {
             match TaggedEntry::derive(layout, code, region, proof, reflected.as_ref(), shadow.is_some()) {
                 Ok(entry) => Some(entry),

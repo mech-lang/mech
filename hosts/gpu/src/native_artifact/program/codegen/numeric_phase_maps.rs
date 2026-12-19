@@ -357,7 +357,7 @@ pub(super) fn emit_private_bank(
 use super::numeric_map_dots::cells::{RegisterBank, StencilPair};
 use crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows;
 
-pub(super) fn fixed_grid(plan: &Plan, replacement: &Replacement) -> Option<(usize, FixedCellWindows)> {
+pub(in crate::native_artifact::program) fn fixed_grid(plan: &Plan, replacement: &Replacement) -> Option<(usize, FixedCellWindows)> {
     let source = &replacement.source;
     let width = if source.region.rectangle.is_some() { source.extents[1] } else { source.elements };
     if literal_start(plan, source) != Some(1) || source.count != width {

@@ -71,6 +71,34 @@ pub(super) fn region(prepared: &PreparedNativeProgram, region: &Region, layout: 
     if proof.tagged.as_ref().is_some_and(|tagged| tagged.prefix.is_none()) {
         row["tagged_prefix_refusal"] = json!(prefix_refusal(prepared, tail));
     }
+    // Replay only pure proof discovery. Actual selected placements below
+    // come from the emitted phase, including any competing lowering.
+    use crate::native_artifact::program::{
+        prepare::numeric_maps::dots::RowPrefix, codegen::numeric_phase_maps::fixed_grid,
+    };
+    let plan = prepared.plan();
+    row["map_proofs"] = json!(proof.actions.iter().filter_map(|(site,op)| {
+        let Operation::Map { replacement: map } = op else { return None };
+        let mut item = json!({"site":site, "bank":map.target, "extents":map.source.extents,
+            "cells":map.source.elements, "source_nodes":map.source.region.body.len()});
+        if let Some(prefix) = RowPrefix::derive(plan, proof, map) {
+            item["prefix"] = json!({"class":"proved","pivot":prefix.pivot,
+                "trace_bound":4,"passed":["same pivot and row", "ordered strict prefix",
+                "disjoint earlier reads", "unchanged complement", "positive-zero identity", "uniform pointwise DAG"]});
+        } else if !map.source.region.nested.is_empty() {
+            item["prefix"] = json!({"class":"unproved","obligation":"masked domain, disjoint strict prefix reads and identical epilogues"});
+        } else if let Some((target,grid)) = fixed_grid(plan,map) {
+            item["window"] = json!({"class":"proved","target":target,"guarded_extents":grid.bindings,
+                "passed":["uniform reached selector", "same-cell destination reads", "unchanged complement"],
+                "regions":grid.windows.iter().map(|w| json!({
+                    "origin":w.start, "extent":w.count, "pitch":w.pitch, "repetitions":w.repetitions,
+                    "reads":w.path.reads.len(), "expression_nodes":w.path.values.len(),
+                })).collect::<Vec<_>>()});
+        } else {
+            item["window"] = json!({"class":"unproved","obligation":"uniform selector and same-cell private writes"});
+        }
+        Some(item)
+    }).collect::<Vec<_>>());
     row["checked_children"] = json!(proof.phase.as_ref().map(|p| p.checked_children));
     row["cold_exits"] = json!(proof.exits);
     row["proof_sites"] = json!(proof.sites);
@@ -111,7 +139,7 @@ pub(in crate::native_artifact::program::compact) fn explain_lowering(rows: &mut 
             .try_fold(0u64, |total, bank| total.checked_add(bank["elements"].as_u64()?.checked_mul(8)?));
         let budget = u64::from(super::shadow_phase::PHASE_FRAME_BUDGET);
         let class = if phase.is_some() { "selected" }
-            else if bytes.is_some_and(|b| b > budget) { "resource" }
+            else if let Some(class) = row["placement"]["class"].as_str().filter(|s| *s != "admitted") { class }
             else { "unproved" };
         row["decision"] = json!({
             "candidate":"numeric phase",
