@@ -6,6 +6,69 @@ use mech_syntax::document::{
     parse_canonical_document,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
+
+#[test]
+fn exact_scaling_uses_one_add_only_for_a_proved_doubling() {
+    use cranelift_codegen::ir::{Opcode, ValueDef};
+    use cranelift_module::{Linkage, Module, default_libcall_names};
+    let mut module = cranelift_jit::JITModule::new(
+        cranelift_jit::JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap(),
+    );
+    let mut context = module.make_context();
+    context.func.signature = module.make_signature();
+    context.func.signature.params = vec![AbiParam::new(types::I64); 2];
+    let mut fc = FunctionBuilderContext::new();
+    let mut b = FunctionBuilder::new(&mut context.func, &mut fc);
+    let entry = b.create_block();
+    b.append_block_params_for_function_params(entry);
+    b.switch_to_block(entry);
+    let [input, output] = <[Value; 2]>::try_from(b.block_params(entry)).unwrap();
+    for (lane, ty) in [types::F64X2, types::F64].into_iter().enumerate() {
+        let offset = 16 * lane as i32;
+        let x = b.ins().load(ty, MemFlags::new(), input, offset);
+        for coefficient in [2.0f64, 2.0f64.next_up(), -2.0f64] {
+            let scalar = b.ins().f64const(coefficient);
+            let k = if ty.is_vector() { b.ins().splat(ty, scalar) } else { scalar };
+            for (left, right) in [(k, x), (x, k)] {
+                let product = f64_arithmetic(&mut b, NativeScalarOp::F64Mul, left, right);
+                let ValueDef::Result(inst, _) = b.func.dfg.value_def(product) else { panic!() };
+                let expected = if coefficient == 2.0 { Opcode::Fadd } else { Opcode::Fmul };
+                assert_eq!(b.func.dfg.insts[inst].opcode(), expected);
+                if expected == Opcode::Fadd {
+                    b.ins().store(MemFlags::new(), product, output, offset);
+                }
+            }
+        }
+        // Keep the original operation as an independent native control.
+        let k = b.ins().f64const(2.0);
+        let k = if ty.is_vector() { b.ins().splat(ty, k) } else { k };
+        let reference = b.ins().fmul(k, x);
+        b.ins().store(MemFlags::new(), reference, output, offset + 24);
+    }
+    b.ins().return_(&[]);
+    b.seal_all_blocks();
+    b.finalize();
+    let id = module.declare_function("scale_check", Linkage::Local, &context.func.signature).unwrap();
+    module.define_function(id, &mut context).unwrap();
+    module.finalize_definitions().unwrap();
+    // SAFETY: the retained module implements this two-pointer signature.
+    let scale = unsafe {
+        core::mem::transmute::<*const u8, unsafe extern "C" fn(*const u64, *mut u64)>(
+            module.get_finalized_function(id))
+    };
+    for value in [
+        0, 1, (-0.0f64).to_bits(), f64::MIN_POSITIVE.to_bits() - 1, f64::MAX.to_bits(),
+        (f64::MAX / 2.0).to_bits(), f64::INFINITY.to_bits(), 0x7ff0_0000_0000_0001,
+        0x7ff8_0012_1234_5678, 0x3ff0_0000_0000_0001,
+    ] {
+        let words = [value, value ^ (1 << 63), value];
+        let mut out = [0u64; 6];
+        // SAFETY: reads and both disjoint result spans fit the arrays.
+        unsafe { scale(words.as_ptr(), out.as_mut_ptr()) };
+        assert_eq!(&out[..3], &out[3..]);
+    }
+}
+
 fn bool_jit() -> JitArtifact {
     let parsed = parse_canonical_document(
         TextSnapshot::new(DocumentId(0x434e554e), Revision(1), "!flag<bool>\n").unwrap(),
