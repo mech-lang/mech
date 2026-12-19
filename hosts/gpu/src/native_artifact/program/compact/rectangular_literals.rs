@@ -51,8 +51,9 @@ impl LiteralPatches {
                 bits: *bits,
             });
         }
-        // Bound the straight-line stores. A dense fill has its own emitter.
-        if cells == 0 || cells >= total || cells > 64 {
+        // The proof bounds the number of patches, independently of volume.
+        // Dense fills use their own emitter.
+        if cells == 0 || cells >= total {
             return None;
         }
         Some(Self {
@@ -69,12 +70,36 @@ impl LiteralPatches {
     /// The caller checked the exact grid and allocated a complete copy of base.
     pub(super) fn emit(&self, b: &mut FunctionBuilder<'_>, output: Value) -> u64 {
         for patch in &self.patches {
+            let [col, row] = patch.start.map(|one_based| one_based - 1);
+            let [width, height] = patch.count;
+            let last = ((row + height - 1) * self.columns + col + width - 1) * 8;
+            // Keep the existing direct-store budget. Larger patches share
+            // the bounded uniform-fill loop, including its exact tail.
+            if self.cells > 64 || last > i32::MAX as u64 {
+                let offset = (row * self.columns + col) * 8;
+                let start = b.ins().iadd_imm(output, offset as i64);
+                if height == 1 || width == self.columns {
+                    UniformRectangle::emit_run(b, start, width * height, patch.bits);
+                } else {
+                    let body = b.create_block();
+                    let done = b.create_block();
+                    let current = b.append_block_param(body, types::I64);
+                    let remaining = b.append_block_param(body, types::I64);
+                    let rows = b.ins().iconst(types::I64, height as i64);
+                    b.ins().jump(body, &[start.into(), rows.into()]);
+                    b.switch_to_block(body);
+                    UniformRectangle::emit_run(b, current, width, patch.bits);
+                    let left = b.ins().iadd_imm(remaining, -1);
+                    let next = b.ins().iadd_imm(current, (self.columns * 8) as i64);
+                    b.ins().brif(left, body, &[next.into(), left.into()], done, &[]);
+                    b.switch_to_block(done);
+                }
+                continue;
+            }
             let word = b.ins().iconst(types::I64, patch.bits as i64);
-            let width = patch.count[0];
             let pairs = width / 2;
             let packed = (pairs != 0).then(|| b.ins().splat(types::I64X2, word));
-            let [col, row] = patch.start.map(|one_based| one_based - 1);
-            for y in row..row + patch.count[1] {
+            for y in row..row + height {
                 let offset = ((y * self.columns + col) * 8) as i32;
                 if let Some(packed) = packed {
                     for pair in 0..pairs {
@@ -144,15 +169,20 @@ impl UniformRectangle {
     }
 
     fn emit(&self, b: &mut FunctionBuilder<'_>, output: Value) -> u64 {
+        Self::emit_run(b, output, self.cells, self.bits);
+        self.cells
+    }
+
+    fn emit_run(b: &mut FunctionBuilder<'_>, output: Value, cells: u64, bits: u64) {
         // Eight stores cover a 128-byte block and share one backedge. The
         // exact fixed remainder uses direct stores after the block loop.
         const LANES_PER_BLOCK: u64 = 16;
-        let word = b.ins().iconst(types::I64, self.bits as i64);
-        let packed = (self.cells >= 2).then(|| b.ins().splat(types::I64X2, word));
+        let word = b.ins().iconst(types::I64, bits as i64);
+        let packed = (cells >= 2).then(|| b.ins().splat(types::I64X2, word));
         let mut tail = output;
-        let mut remaining = self.cells;
-        if self.cells >= 2 * LANES_PER_BLOCK {
-            let count = self.cells / LANES_PER_BLOCK * LANES_PER_BLOCK;
+        let mut remaining = cells;
+        if cells >= 2 * LANES_PER_BLOCK {
+            let count = cells / LANES_PER_BLOCK * LANES_PER_BLOCK;
             let end = b.ins().iadd_imm(output, (count * 8) as i64);
             let body = b.create_block();
             let done = b.create_block();
@@ -181,7 +211,6 @@ impl UniformRectangle {
             b.ins()
                 .store(MemFlags::new(), word, tail, ((remaining - 1) * 8) as i32);
         }
-        self.cells
     }
 }
 
