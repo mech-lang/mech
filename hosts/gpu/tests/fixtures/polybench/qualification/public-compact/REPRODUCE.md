@@ -127,3 +127,57 @@ The archive contains both control and application hashes, observations in
 seconds, the worker selected at each launch position, validation receipts,
 profile summaries and reduction loop bodies. No third-party C source or
 local binary is included.
+
+## Host diagnostics and separate public comparison
+
+The frozen public application used a reserved buffer followed by an
+explicit fill and read. Both the reference C harness and the compact
+worker used a zeroed allocation followed by a read. The difference is
+outside the timer but changes cache state. Use the original CLI build
+for the diagnostic. Four modes in **one linked application per program**
+vary exact input reservation and zeroed allocation independently.
+Each mode reads the same number of doubles. The low bits of the size
+argument encode the two diagnostic switches before truncation to whole
+F64 elements. The original public driver has no such switches.
+
+The revised host is [b4e7c477c6](https://github.com/mech-lang/mech/commit/b4e7c477c61626959ca406f41be5acc60135bb4a).
+It retains the original input allocation policy and uses a zeroed cache
+buffer. Neither inputs nor numerical objects are changed. The comparison
+uses 24 fresh blocks with seed 831073 and 5,000 shared bootstrap draws
+with seed 531005. Each block covers all 30 cases and both boundaries.
+The strict C worker, production qualification worker, initial CLI and
+revised CLI each occupy every launch position once per block.
+There are 96 samples per executable and boundary. The joint band applies
+to the revised CLI. This follow-up cannot replace the first evaluation.
+
+```sh
+python3 -B "$tools/host-diagnostic.py" prepare --public "$out/ordinary" \
+  --reference "$out/frozen" --out "$out/host-trial"
+python3 -B "$tools/host-diagnostic.py" measure --out "$out/host-trial"
+python3 -B "$tools/host-diagnostic.py" verify --out "$out/host-trial" --archive "$out/host-diagnostic.json.gz"
+git worktree add --detach "$out/corrected" b4e7c477c61626959ca406f41be5acc60135bb4a
+(cd "$out/corrected" && CARGO_TARGET_DIR="$out/cli-build" cargo build --release \
+  -p mech --features cranelift_build --bin mech -j 3 \
+  --config profile.release.package.mech-gpu.opt-level=0 \
+  --config profile.release.package.mech.opt-level=0)
+cp "$out/cli-build/release/mech" "$out/cli7"
+python3 -B "$tools/public-contract.py" --cli "$out/cli7"
+python3 -B "$tools/public.py" --cli "$out/cli7" --out "$out/revised-cli" --reference "$out/frozen"
+python3 -B "$tools/cli-comparison.py" measure --out "$out/public-call" \
+  --original "$out/ordinary" --current "$out/revised-cli" --controls "$out/controls" \
+  --workers "$out/frozen" --old-cli "$out/cli6" --new-cli "$out/cli7"
+python3 -B "$tools/cli-comparison.py" verify --out "$out/public-call" \
+  --archive "$out/public-call.json.gz" --table "$out/CLI.md"
+git worktree remove "$out/corrected"
+```
+
+To check both diagnostic archives offline, run the following commands
+with the repository root as working directory.
+
+```sh
+q=hosts/gpu/tests/fixtures/polybench/qualification/public-compact
+tmp=$(mktemp -d)
+python3 -B scripts/numeric-transfer/host-diagnostic.py verify --archive "$q/host-diagnostic.json.gz"
+python3 -B scripts/numeric-transfer/cli-comparison.py verify --archive "$q/public-call.json.gz" --table "$tmp/CLI.md"
+diff "$tmp/CLI.md" "$q/CLI.md"
+```
