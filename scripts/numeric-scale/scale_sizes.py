@@ -32,7 +32,7 @@ def historical(size):
 
 def render(archive):
     data = json.loads(gzip.decompress(archive.read_bytes()))
-    check('scope' in data,'expected the single-pair survey')
+    check('scope' in data or 'screen' in data,'expected the single-pair survey')
     render_coverage(data)
     cases = {size:historical(size) for size in ('mini','small')}
     cases.update({s:c['cases'] for s,c in summary(data).items()})
@@ -54,6 +54,9 @@ def render(archive):
             else:
                 row.extend(['Pending','—'])
         lines.append('| '+' | '.join(row)+' |')
+    if 'screen' in data:
+        lines += ['', 'The remaining survey uses compiled entry only. Existing complete-call '
+                  'pairs are retained. A dash indicates a deferred complete call.']
     lines += ['', 'Each mean weights all measured ratios in its column equally. Counts give the '
               'number below 1× over the number of valid comparisons. The tables are ordered by '
               'the highest measured Mech/C ratio in each row.']
@@ -72,7 +75,7 @@ def render(archive):
                 elif 'error' in rec:
                     row.append('Timed out' if 'timed out' in rec['error'] else 'Failed')
                 else:
-                    row.append('Pending')
+                    row.append('—' if 'screen' in data and lane=='whole' else 'Pending')
             lines.append('| '+' | '.join(row)+' |')
     return '\n'.join(lines)+'\n'
 

@@ -2,13 +2,15 @@
 
 Frozen Mech [`d0c20f72e7`](https://github.com/mech-lang/mech/commit/d0c20f72e79212a74fe60eca3baed7c38b971f12) against Apple clang version 15.0.0 (clang-1500.3.9.4) on Apple M3. Each ratio is one timed public Mech call divided by one timed C call after warm-up. Below 1× means Mech was faster on that pair. Use the results to prioritize profiling. No repeated trials or confidence estimates are included.
 
+The remaining cases use compiled entry only, with no time limit. Prior complete-call samples are retained separately. A dash means the second boundary is deferred until optimization. EXTRALARGE complete-call coverage is partial and should not be compared with its full entry mean.
+
 Each mean weights measured programs equally. Coverage excludes failed or pending calls. Compare sizes on the same programs when coverage differs. See the [measurement plan](PROTOCOL.md) and [reproduction instructions](README.md).
 
 | Size | Entry / C | Below 1× | Complete / C | Below 1× |
 |---|---:|---:|---:|---:|
 | MEDIUM | 0.712× | 19/30 | 0.563× | 23/30 |
 | LARGE | 0.598× | 22/30 | 0.575× | 23/30 |
-| EXTRALARGE | 0.766× | 4/5 | 0.703× | 4/5 |
+| EXTRALARGE | 0.494× | 12/14 | 0.480× | 10/11 |
 
 ## MEDIUM
 
@@ -85,7 +87,16 @@ Each mean weights measured programs equally. Coverage excludes failed or pending
 | Benchmark | Compiled entry / C | Complete call / C |
 |---|---:|---:|
 | jacobi-1d | 3.152× | 2.138× |
+| durbin | 0.690× | 0.817× |
 | gesummv | 0.614× | 0.596× |
 | gemver | 0.570× | 0.544× |
+| trisolv | 0.571× | 0.537× |
 | atax | 0.614× | 0.536× |
 | bicg | 0.390× | 0.463× |
+| ludcmp | 0.435× | 0.417× |
+| mvt | 0.248× | 0.245× |
+| 3mm | 0.238× | 0.213× |
+| 2mm | 0.190× | 0.190× |
+| gemm | 1.709× | — |
+| symm | 0.441× | — |
+| trmm | 0.136× | — |

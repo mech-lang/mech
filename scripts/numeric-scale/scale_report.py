@@ -18,6 +18,8 @@ def snapshot(directory):
     data = dict(plan=read(directory/'plan.json'), events=[json.loads(line) for line in text])
     if (directory/'scope.json').exists():
         data['scope'] = read(directory/'scope.json')
+    if (directory/'screen.json').exists():
+        data['screen'] = read(directory/'screen.json')
     return data
 
 
@@ -39,7 +41,22 @@ def replay(data):
     verified = {}
     pending = None
     queue = iter(schedule(plan))
-    for event in data['events']:
+    screen = data.get('screen')
+    if screen:
+        check(screen['controller']==sha(HERE/'scale_screen.py') and screen['lane']=='entry' and
+              screen['timeout'] is None and 0<=screen['prior_events']<=len(data['events']),
+              'invalid entry survey')
+    for index,event in enumerate(data['events']):
+        if screen and index==screen['prior_events']:
+            from scale_screen import jobs
+            check(pending is None, 'unfinished pair at survey boundary')
+            if screen['deferred']:
+                prior = data['events'][index-1]
+                check(prior['status']=='interrupted' and prior['id'].split('/')[2:4]==screen['deferred'],
+                      'different deferred program')
+            completed = set(samples) | set(failures)
+            queue = iter(job for job in jobs(plan,screen)
+                         if (job[2]['size'],job[2]['name'],job[3]) not in completed)
         if event['status']=='start':
             check(pending is None, 'overlapping observations')
             while True:
@@ -124,9 +141,9 @@ def interval(bounds):
 
 
 def render_coverage(data):
-    scope = data['scope']
-    check(scope == dict(mode='coverage', pairs_per_boundary=1, follow_up_blocks=0,
-                        controller=sha(HERE/'scale_once.py')), 'different coverage controller')
+    if 'scope' in data:
+        check(data['scope']==dict(mode='coverage', pairs_per_boundary=1, follow_up_blocks=0,
+                                  controller=sha(HERE/'scale_once.py')), 'different coverage controller')
     check(all(e['id'].startswith('0/0/') for e in data['events']), 'repeated measurement')
     summary_by_size = summary(data)
     lines = ['# PolyBench scale survey', '',
@@ -140,6 +157,11 @@ def render_coverage(data):
         'See the [measurement plan](PROTOCOL.md) and [reproduction instructions](README.md).', '',
         '| Size | Entry / C | Below 1× | Complete / C | Below 1× |',
         '|---|---:|---:|---:|---:|']
+    if 'screen' in data:
+        lines[3:3] = ['', 'The remaining cases use compiled entry only, with no time limit. '
+                       'Prior complete-call samples are retained separately. A dash means the second '
+                       'boundary is deferred until optimization. EXTRALARGE complete-call coverage '
+                       'is partial and should not be compared with its full entry mean.']
     detail = []
     for size, cohort in summary_by_size.items():
         parts = [size.upper()]
@@ -154,7 +176,7 @@ def render_coverage(data):
         def display(v):
             if 'error' in v:
                 return 'Timed out' if 'timed out' in v['error'] else 'Failed'
-            return f"{v['ratio']:.3f}×" if v else 'Pending'
+            return f"{v['ratio']:.3f}×" if v else ('—' if 'screen' in data else 'Pending')
         for name, row in sorted(cohort['cases'].items(),
                     key=lambda x:-x[1].get('whole',{}).get('ratio',0)):
             detail.append('| '+' | '.join([name]+[display(row.get(l,{})) for l in LANES])+' |')
@@ -166,7 +188,7 @@ def render_coverage(data):
 
 
 def render(data):
-    if 'scope' in data:
+    if 'scope' in data or 'screen' in data:
         return render_coverage(data)
     result = summary(data)
     plan = data['plan']

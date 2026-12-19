@@ -25,16 +25,33 @@ pass is requested for optimization planning. The original plan remains in the
 archive for provenance. Its scope record limits execution to the first pair
 at each boundary. No repetition is used to improve a ratio.
 
-Each size receives exactly one Mech and one C launch per program and boundary.
+Each requested comparison receives one Mech and one C launch.
 Keep the original ordering with seed 687311, smaller live-outs first within
 each size and randomized ties, boundary order and actor order. Keep the same
 binary, warm-up, cache walk, timers, validation and raw journal. The transition
 interrupted only input export for LARGE Seidel 2D before either timed launch.
 All earlier comparisons remain included. The coverage controller verifies that
 the jobs exactly match the first 180 pairs of the original schedule before
-it runs. A launch exceeding 900 seconds is censored. Preserve all failures,
-attempt the other lane and report the resulting coverage without estimating
-an unobserved ratio.
+it runs. The initial 900-second cutoff was withdrawn before it expired on any launch.
+
+## Compiled-entry screen
+
+After 71 programs and sizes had valid pairs at both boundaries, the remaining
+survey was narrowed to compiled entry only. The initial MEDIUM and LARGE
+tables and the 11 complete EXTRALARGE comparisons stand. The latter are a
+partial sample. Further complete-call comparisons are deferred to confirmation
+of optimized builds. The original timeout field in the frozen launch manifest
+is superseded by the uncapped screen record. The existing C and Mech clocks,
+cache preparation, warm-up and full verifier remain unchanged.
+
+The active EXTRALARGE ADI complete call was interrupted during the Mech
+launch. Its C live-out was retained locally, but the launcher had not recorded
+a completed pair or a C duration in the journal. It contributes no timing.
+The missing compiled entry was moved to the end so that all other programs
+can finish first. The screen discards no complete observation. Its driver
+omits completed entries and only runs upcoming entries in their original
+actor order, with no time limit. The archive preserves both scope transitions
+and the interrupted attempts. The report replays the ordered event log.
 
 Report single-pair Mech/C ratios and equal-weight geometric means by size
 and boundary. Counts below 1× describe these observations. They carry no

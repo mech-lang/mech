@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import scale_report as report
 from scale_once import coverage
+from scale_screen import jobs
 from scale_run import HERE, REVISION, SEED, TIMEOUT, BLOCKS, CACHE, DATASETS, LANES, mini, schedule, sha
 
 
@@ -59,6 +60,31 @@ class ScaleTests(unittest.TestCase):
         keys = {(r['size'],r['name'],lane) for b,i,r,lane,_ in jobs if b==i==0}
         self.assertEqual(len(keys),len(DATASETS)*len(mini)*len(LANES))
         self.assertEqual(len(keys),len(jobs))
+
+    def test_entry_screen(self):
+        data = fixture()
+        initial = iter(schedule(data['plan']))
+        append(data,next(initial))
+        append(data,next(initial))
+        first = data['events'][1]['name']
+        interrupted = next(initial)
+        append(data,interrupted)
+        data['events'][-1]['status']='interrupted'
+        postponed = [interrupted[2]['size'],interrupted[2]['name']]
+        data['screen'] = dict(controller=sha(HERE/'scale_screen.py'),lane='entry',
+                              prior_events=len(data['events']),deferred=postponed,timeout=None)
+        for job in jobs(data['plan'],data['screen']):
+            self.assertEqual(job[3],'entry')
+            if job[2]['size']!='medium' or job[2]['name']!=first:
+                append(data,job)
+        samples, errors, _ = report.replay(data)
+        self.assertFalse(errors)
+        self.assertEqual(len(samples),91)
+        self.assertEqual(data['events'][-1]['name'],postponed[1])
+        self.assertTrue(all(len(group)==1 for group in samples.values()))
+        data['screen']['deferred'] = ['medium','unrelated']
+        with self.assertRaises(ValueError):
+            report.replay(data)
 
     def test_counterbalanced(self):
         data = fixture()

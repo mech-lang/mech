@@ -8,7 +8,7 @@ The earlier larger-size sample used qualification workers. Their numerical objec
 
 ## Reading the evidence
 
-The archive stores the input and output digests, clock samples in seconds, validation receipts, actor order, seeds, build details, compiler revision and executable hashes. The public report uses only ratios. Each pair comprises one C and one Mech launch at one timing boundary. Every launch includes an untimed warm-up. The survey uses the first paired observation only, with no additional repetitions. The scope record supersedes the original repetition count. The snapshot can end in the middle of a pair. An unfinished launch contributes no ratio. All survey ratios are descriptive point estimates.
+The archive stores the input and output digests, clock samples in seconds, validation receipts, actor order, seeds, build details, compiler revision and executable hashes. The public report uses only ratios. Each pair comprises one C and one Mech launch at one timing boundary. Every launch includes an untimed warm-up. The survey uses the first paired observation only, with no additional repetitions. The scope record supersedes the original repetition count. The later screen record removes the launch limit and restricts the remaining measurements to compiled entry. Both boundaries were completed for the first 71 cases. The interrupted EXTRALARGE ADI complete call is excluded. The snapshot can end in the middle of a pair. An unfinished launch contributes no ratio. All survey ratios are descriptive point estimates.
 
 The streaming adapter avoids compiling array literals and oracles into the measuring programs. The entry adapter exports exactly the source inputs listed by the program artifact. It checks the declared integer extents against the pinned C header. C streams all result cells as binary doubles after the timed calculation. A separate checker reads ordinary Mech stdout, verifies all shapes and compares every cell to C. Subsequent identical streams must reproduce both hashes. The check covers the full backing matrix even for kernels where the upstream printer shows only a triangle. Complete-call C warm and actual outputs must match exactly.
 
@@ -54,9 +54,11 @@ done
 python3 "$s/stream_preflight.py" "$w/control" "$w/verifier"
 python3 "$s/scale_identity.py" "$w/full" "$w/control" "$w/identity.json"
 python3 "$s/scale_inputs.py" "$SUITE" "$w/full" "$w/INPUTS.md"
-python3 "$s/scale_once.py" --build "$w/full" --out "$w/campaign" --verifier "$w/verifier"
+python3 "$s/scale_screen.py" --build "$w/full" --out "$w/campaign" --verifier "$w/verifier"
 python3 "$s/scale_report.py" --campaign "$w/campaign" --out "$w/report"
 python3 "$s/scale_report.py" --verify "$w/report/observations.json.gz" --out "$w/report"
 ```
+
+The command above runs the current entry-only screen from scratch. For a separate run measuring both boundaries with the original launch limit, use `scale_once.py` instead. The archived campaign changed scope during collection. The replay command verifies its two segments directly, including the point where pending work was deferred. No interrupted call is counted as a timing.
 
 The identity comparison is specific to the original toolchain and link environment. A changed compiler, host or SDK may change hashes. Keep that difference explicit. The runner takes an exclusive lock and appends one start record followed by a success or failure. To resume after an interruption, use the same run command and working directory. The script refuses a different frozen manifest and never overwrites completed pairs. The report command also works while the campaign is in progress.
