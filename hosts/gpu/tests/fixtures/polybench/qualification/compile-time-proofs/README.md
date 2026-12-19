@@ -26,7 +26,7 @@ establish which runtime guards succeeded on every call.
 
 ## What the compiler proves
 
-The two compiler commits are [8fcdeec566](https://github.com/mech-lang/mech/commit/8fcdeec5662700f055f43259da9be53778ab4ec8)
+The initial compiler commits are [8fcdeec566](https://github.com/mech-lang/mech/commit/8fcdeec5662700f055f43259da9be53778ab4ec8)
 and [03d2ee9df1](https://github.com/mech-lang/mech/commit/03d2ee9df13412d4d41a6dfa9d8711295e409513).
 The first fixes unfinished Cranelift block transitions and checks whether SSA
 construction has already sealed a split edge. The second changes admission
@@ -46,7 +46,11 @@ The shared pointwise proof accepts topologically ordered F64 addition,
 subtraction and multiplication. A row schedule may authorize division by
 its original diagonal input. Division by an intermediate is excluded because
 an infinite intermediate could disappear into finite zero. Every computed
-slot must reach the result. The compiler emits scalar or vector instructions
+slot must reach the result. A [follow-up](https://github.com/mech-lang/mech/commit/b4a9f2a1e4427104ad17714bfe9b60320c39a83b)
+places a packed factor on the right of a multiply in a private update.
+Finite multiplication preserves signed zero in either operand order. The
+closed slice propagates exceptional results to source-order replay. Term
+order, subtraction and division are unchanged. The compiler emits instructions
 before execution. The graph is never interpreted inside the measured call.
 
 ## Experiment
@@ -106,6 +110,23 @@ Report both point counts and counts whose upper endpoint is strictly below
 They cannot remove systematic effects of code placement or CPU assignment.
 This shorter diagnostic has different precision from the archived campaign.
 
+### Follow-up for the packed operand correction
+
+The first run compared `03d2ee9df1` with the published and disabled
+configurations. Its results are retained in `initial-evidence.json.gz`.
+The pointwise lowering increased the number of stack references in one
+projection function from 15 to 137. The correction restores the packed
+multiply operand and the 15 stack references. Only one program's workers
+changed. The full executable hashes differ from the published ones.
+
+Run one fresh comparison after the correction, using the same protocol
+and both boundaries. Include the previous driver as a fourth Mech arm
+where it produced different executable bytes. This gives five positions
+and 60 observations per distinct worker for that program. The other 29
+programs use the same 48- or 72-observation design. Keep both complete
+experiments separate. Use the second comparison for the corrected
+compiler even if a point estimate or confidence count gets worse.
+
 ## Reproduction
 
 Run from the repository root using the branch containing this audit. Set
@@ -121,7 +142,9 @@ set -eu
 out=$(mktemp -d)
 current=$PWD
 frozen=$out/published
+previous=$out/previous-source
 git worktree add --detach "$frozen" 38373ecb6ea23a8856168c5e5904cca962b362b3
+git worktree add --detach "$previous" 03d2ee9df13412d4d41a6dfa9d8711295e409513
 build_driver() {
   (cd "$1" && CARGO_TARGET_DIR="$out/build-$2" cargo build --release \
     -p mech-gpu --features canonical-native-program,jit --example polybench_qualification)
@@ -130,10 +153,13 @@ build_driver() {
 build_driver "$frozen" frozen
 python3 -B scripts/polybench-proof-ablation.py "$frozen" "$out/ablation-driver" "$out/build-frozen"
 build_driver "$current" final
+build_driver "$previous" previous
 python3 -B scripts/qualify-polybench-proofs.py --repo "$frozen" \
   --driver "$out/frozen-driver" --diagnostic "$out/ablation-driver" --out "$out/ablation"
 python3 -B scripts/qualify-polybench-proofs.py --repo "$current" \
   --driver "$out/final-driver" --out "$out/final"
+python3 -B scripts/qualify-polybench-proofs.py --repo "$previous" \
+  --driver "$out/previous-driver" --out "$out/previous"
 python3 -B scripts/test-polybench-proof-transfer.py --repo "$frozen" \
   --driver "$out/frozen-driver" --reference "$out/ablation" --baseline \
   --out "$out/published-final-variants"
@@ -147,8 +173,9 @@ python3 -B "$frozen/scripts/prepare-polybench-c.py" --suite "$SUITE" --output "$
 python3 -B scripts/prepare-polybench-complete-suite.py --repo "$frozen" --suite "$SUITE" \
   --raw-build "$out/c-raw" --strict-dir "$out/c-raw" --out "$out/controls"
 python3 -B scripts/benchmark-polybench-proofs.py --frozen "$out/ablation" \
-  --candidate "$out/final" --controls "$out/controls" --out "$out/timing"
+  --candidate "$out/final" --previous "$out/previous" --controls "$out/controls" --out "$out/timing"
 git worktree remove "$frozen"
+git worktree remove "$previous"
 ```
 
 The published driver has no expectation about admission on the new variants.

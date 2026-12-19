@@ -16,15 +16,17 @@ SEED = 38373
 LANES = ("entry", "whole")
 
 
-def actors(frozen, candidate, controls, name, lane):
+def actors(frozen, candidate, controls, name, lane, previous=None):
     case = controls[name]
     pin = case["strict_kernel" if lane == "entry" else "control"]
     commands = {"C": ([Path(pin["path"]), "1" if lane == "entry" else "whole"],
                       pin["sha256"], case["calls"]["actual"])}
     refs = {}
     expected_bits = None
-    for root, study, labels in [(frozen, "published", ("enabled", "all")),
-                                (candidate, "branch", ("enabled",))]:
+    studies = [(frozen, "published", ("enabled", "all")), (candidate, "branch", ("enabled",))]
+    if previous is not None:
+        studies.append((previous, "previous", ("enabled",)))
+    for root, study, labels in studies:
         records = read(root / name / "receipt.json")
         if study == "published":
             gates = h["module"](ROOT / "scripts/polybench-proof-ablation.py").GATES
@@ -53,10 +55,10 @@ def actors(frozen, candidate, controls, name, lane):
                     continue
             result = receipt["calls"][lane]
             check(result["shapes"] == case["calls"]["actual"]["shapes"], (name, arm))
-            if study == "branch":
+            if study != "published":
                 duplicate = next((key for key, (_, sha, _) in commands.items()
                                   if sha == result["worker_sha256"]), None)
-                refs["branch"] = duplicate or "branch"
+                refs[study] = duplicate or study
                 if duplicate:
                     continue
             commands[arm] = ([root / receipt["worker"] / lane] +
@@ -128,7 +130,8 @@ def benchmark(args):
     workers, records = {}, {lane: {} for lane in LANES}
     for lane in LANES:
         for name in cases:
-            commands, refs = actors(args.frozen, args.candidate, controls["cases"], name, lane)
+            commands, refs = actors(args.frozen, args.candidate, controls["cases"], name, lane,
+                                    args.previous)
             workers[lane, name] = commands
             records[lane][name] = {"worker_sha256": {k: c[1] for k, c in commands.items()},
                                   "worker_refs": refs, "observations": [], "orders": []}
@@ -146,7 +149,7 @@ def benchmark(args):
             roles = list(commands)
             rng.shuffle(roles)
             rotations = [roles[i:] + roles[:i] for i in range(len(roles))]
-            # Four or six observations per binary per block. Each binary
+            # Four to six observations per binary per block. Each binary
             # occupies each launch position equally often in every block.
             if len(roles) < 4:
                 rotations.extend([r[::-1] for r in rotations])
@@ -165,9 +168,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("frozen", "candidate", "controls", "out"):
         parser.add_argument("--" + arg, type=Path, required=True)
+    parser.add_argument("--previous", type=Path, help="include the previous worker when its hash differs")
     if not __debug__:
         parser.error("validation requires Python assertions")
     args = parser.parse_args()
     for key, path in vars(args).items():
-        setattr(args, key, path.resolve())
+        if path is not None:
+            setattr(args, key, path.resolve())
     benchmark(args)
