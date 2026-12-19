@@ -1,4 +1,5 @@
 //! Materialize a source-proved row selection from private right products.
+use crate::native_artifact::program::codegen::numeric_schedule;
 use super::super::{
     collections::MAX_RANGE_LENGTH,
     projection_transition::{region_boundary, stable_inputs},
@@ -96,6 +97,7 @@ pub(in crate::native_artifact::program::compact) struct SelectedGram<'a> {
     selection: Selection,
     pub exit: usize,
     geometry: Vec<Operation>,
+    costs: [numeric_schedule::Estimate;2],
     roots: Vec<usize>,
     products: Vec<[usize; 2]>,
     operations: Vec<(Op, [Source; 2])>,
@@ -267,11 +269,15 @@ impl<'a> SelectedGram<'a> {
         if !matches!(geometry.last()?.kernel, Kernel::Elementwise(_)) {
             return None;
         }
+        let shape = plan.inputs().iter().find(|input| input.value() == source.external[roots[0]])
+            .and_then(|input| prepared.compiler_inputs().matrix_shape(input.name()));
+        let costs = numeric_schedule::selected(shape, selection.includes_diagonal, products.len(), roots.len(), operations.len());
         Some(Self {
             source,
             exit: selection.exit,
             selection,
             geometry,
+            costs,
             roots,
             products,
             operations,
@@ -288,7 +294,8 @@ impl<'a> SelectedGram<'a> {
         let mut summary = serde_json::json!({
             "entry":self.entry(), "exit":self.exit, "pointwise":self.operations.len(),
             "includes_diagonal":self.selection.includes_diagonal,
-            "output_group": if cfg!(target_arch = "aarch64") { 4 } else { 2 },
+            "output_group": numeric_schedule::group_width(&self.costs),
+            "schedule_costs":self.costs,
         });
         if self.products.len() > 1 {
             summary["products"] = self.products.len().into();
@@ -366,6 +373,7 @@ impl<'a> SelectedGram<'a> {
                 output,
                 [rows, terms],
                 self.selection.includes_diagonal,
+                numeric_schedule::group_width(&self.costs) == 4,
                 &epilogue,
                 done,
             );

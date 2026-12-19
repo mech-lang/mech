@@ -2161,6 +2161,10 @@ pub(super) fn define<M: Module>(
                         "row_store_heights":group.stores.iter().map(|s| s.height).collect::<Vec<_>>(),
                         "mutation":group.mutation.as_ref().map(|m| m.site),
                         "columns":group.reduction.columns,
+                        "rows":group.reduction.rows,
+                        "streaming_options":crate::native_artifact::program::codegen::numeric_schedule::streaming(
+                            group.reduction.rows,group.reduction.columns,group.stores.len(),group.mutation.is_some(),
+                        ),
                     })),
                 });
             }

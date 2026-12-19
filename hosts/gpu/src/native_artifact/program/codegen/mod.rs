@@ -172,3 +172,6 @@ mod numeric_reduction_producers;
 
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod numeric_cell_prefix;
+
+#[cfg(feature = "canonical-native-program")]
+pub(super) mod numeric_schedule;

@@ -363,6 +363,7 @@ pub(in crate::native_artifact::program) fn emit_selected_rows(
     output: Value,
     [rows, terms]: [Value; 2],
     includes_diagonal: bool,
+    wide: bool,
     epilogue: &CompactProductCell<'_>,
     done: Block,
 ) {
@@ -389,7 +390,6 @@ pub(in crate::native_artifact::program) fn emit_selected_rows(
     // Two SIMD accumulators expose independent add chains and share
     // the left loads. Stay within the AArch64 vector register file and
     // use the original pair/scalar loop for every remainder.
-    let wide = cfg!(target_arch = "aarch64");
     let pairs = b.create_block();
     let tail = b.create_block();
     let last = b.create_block();

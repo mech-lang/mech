@@ -268,6 +268,7 @@ impl AdmittedProjection<'_> {
         column: Value,
         destinations: &[Value],
         pair: bool,
+        packs: usize,
         check_tile: bool,
         rollback: Block,
         loops: &mut Vec<LoopBound>,
@@ -285,22 +286,26 @@ impl AdmittedProjection<'_> {
             step: b.ins().iconst(types::I64, 8),
             vector: false,
         };
-        let (lhs, rhs) = if self.q_is_left_operand {
-            (normalized, matrix)
-        } else {
-            (matrix, normalized)
-        };
         let terms = b.ins().iconst(types::I64, self.rows as i64);
-        let (sum, dot_loops) =
-            numeric_dot_core::emit_recorded(b, &[lhs], rhs, terms, pair, self.rows);
+        let (sums, dot_loops) = if packs == 1 {
+            let (lhs, rhs) = if self.q_is_left_operand { (normalized, matrix) } else { (matrix, normalized) };
+            numeric_dot_core::emit_recorded(b, &[lhs], rhs, terms, pair, self.rows)
+        } else {
+            debug_assert!(pair && packs <= 4);
+            let streams = (0..packs).map(|i| Stream {
+                pointer: b.ins().iadd_imm(a_column, i as i64 * 16), ..matrix
+            }).collect::<Vec<_>>();
+            numeric_dot_core::emit_columns_recorded(
+                b, &streams, normalized, terms, self.rows, self.q_is_left_operand,
+            )
+        };
         loops.extend(dot_loops);
-        let coefficient = sum[0];
-        if check_tile {
-            finite(b, coefficient, pair, rollback);
-        }
-        for &base in destinations {
-            let out = Self::advance(b, base, column);
-            b.ins().store(MemFlags::new(), coefficient, out, 0);
+        for (i,&coefficient) in sums.iter().enumerate() {
+            if check_tile { finite(b, coefficient, pair, rollback); }
+            for &base in destinations {
+                let out = Self::advance(b, base, column);
+                b.ins().store(MemFlags::new(), coefficient, out, i as i32 * 16);
+            }
         }
         let Some(update) = self.update else { return };
 
@@ -321,19 +326,20 @@ impl AdmittedProjection<'_> {
             .icmp_imm(IntCC::UnsignedLessThan, row, self.rows as i64);
         b.ins().brif(more, body, &[], done, &[]);
         b.switch_to_block(body);
-        let old = b.ins().load(ty, MemFlags::new(), cell, 0);
         let factor = b.ins().load(types::F64, MemFlags::new(), unit, 0);
         let factor = if pair {
             b.ins().splat(ty, factor)
         } else {
             factor
         };
-        let updated = update.lower([old, factor, coefficient], |op, x, y| f64_arithmetic(b, op, x, y));
-        if check_tile {
-            finite(b, updated, pair, rollback);
-        }
         let target = displacement.map(|d| b.ins().iadd(cell, d)).unwrap_or(cell);
-        b.ins().store(MemFlags::new(), updated, target, 0);
+        for (i, &coefficient) in sums.iter().enumerate() {
+            let offset = i as i32 * 16;
+            let old = b.ins().load(ty, MemFlags::new(), cell, offset);
+            let updated = update.lower([old, factor, coefficient], |op, x, y| f64_arithmetic(b, op, x, y));
+            if check_tile { finite(b, updated, pair, rollback); }
+            b.ins().store(MemFlags::new(), updated, target, offset);
+        }
         let next = b.ins().iadd_imm(row, 1);
         let next_cell = b.ins().iadd_imm(cell, width);
         let next_unit = b.ins().iadd_imm(unit, 8);
@@ -489,6 +495,28 @@ impl AdmittedProjection<'_> {
                 latches: BTreeSet::from([latch]),
                 maximum: self.columns / 4,
             });
+        } else if factors.is_none() && journal.is_none()
+            && let Some(tile) = super::numeric_schedule::streaming(
+                self.rows, self.columns, destinations.len(), self.update.is_some(),
+            ).into_iter().min_by_key(|est| est.score)
+            && tile.outputs > 2 && tile.outputs <= self.columns
+        {
+            // Independent columns, with each factor loaded once per tile.
+            // The original pair/scalar lowering owns every remainder.
+            let wide_body = b.create_block();
+            let column = b.append_block_param(wide_body, types::I64);
+            let last = (self.columns - tile.outputs) as i64;
+            let fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, start, last);
+            b.ins().brif(fits, wide_body, &[start.into()], head, &[start.into()]);
+            b.switch_to_block(wide_body);
+            self.group(b, column, &destinations, true, (tile.outputs / 2) as usize, check_tile, rollback, &mut loops);
+            let next = b.ins().iadd_imm(column, tile.outputs as i64);
+            let latch = b.current_block().unwrap();
+            let fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, next, last);
+            b.ins().brif(fits, wide_body, &[next.into()], head, &[next.into()]);
+            loops.push(LoopBound {
+                header: wide_body, latches: BTreeSet::from([latch]), maximum: self.columns / tile.outputs,
+            });
         } else {
             b.ins().jump(head, &[start.into()]);
         }
@@ -503,7 +531,7 @@ impl AdmittedProjection<'_> {
         if let Some(factors) = factors {
             self.fixed_group::<1>(b, column, &destinations, true, factors, journal, check_tile, rollback);
         } else {
-            self.group(b, column, &destinations, true, check_tile, rollback, &mut loops);
+            self.group(b, column, &destinations, true, 1, check_tile, rollback, &mut loops);
         }
         let next = b.ins().iadd_imm(column, 2);
         let latch = b.current_block().unwrap();
@@ -519,7 +547,7 @@ impl AdmittedProjection<'_> {
             if let Some(factors) = factors {
                 self.fixed_group::<1>(b, column, &destinations, false, factors, journal, check_tile, rollback);
             } else {
-                self.group(b, column, &destinations, false, check_tile, rollback, &mut loops);
+                self.group(b, column, &destinations, false, 1, check_tile, rollback, &mut loops);
             }
             b.ins().jump(done, &[]);
         }

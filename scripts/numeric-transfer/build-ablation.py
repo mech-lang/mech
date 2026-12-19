@@ -34,17 +34,13 @@ def prepare(directory):
         condition = ('\n        if std::env::var("ABLATE_PROOF").as_deref() == Ok("'
                      + name + '") { return ' + empty + '; }')
         path.write_text(source[:site] + condition + source[site:])
-    for file, marker in (
-        ("codegen/numeric_product_gram.rs", 'let wide = cfg!(target_arch = "aarch64")'),
-        ("compact/selected_gram.rs", 'if cfg!(target_arch = "aarch64") { 4 }'),
-    ):
-        path = tree / "native_artifact/program" / file
-        source = path.read_text()
-        if source.count(marker) != 1:
-            raise ValueError(marker)
-        expr = 'cfg!(target_arch = "aarch64")'
-        path.write_text(source.replace(marker,marker.replace(expr,
-            expr + ' && std::env::var("ABLATE_PROOF").as_deref() != Ok("wide")')))
+    path = tree / "native_artifact/program/codegen/numeric_schedule.rs"
+    marker = "if ARM && costs[1].score < costs[0].score"
+    source = path.read_text()
+    if source.count(marker) != 1:
+        raise ValueError(marker)
+    path.write_text(source.replace(marker,marker +
+        ' && std::env::var("ABLATE_PROOF").as_deref() != Ok("wide")'))
     return tree
 
 

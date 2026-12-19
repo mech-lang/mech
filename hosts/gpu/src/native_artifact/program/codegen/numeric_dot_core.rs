@@ -42,6 +42,7 @@ impl Stream {
 /// Comprehension reductions may instead supply unrelated signed streams.
 enum LeftStreams<'a> {
     Independent(&'a [Stream]),
+    SharedFirst(&'a [Stream]),
     Rows {
         first: Stream,
         pitch: Value,
@@ -51,7 +52,7 @@ enum LeftStreams<'a> {
 impl LeftStreams<'_> {
     fn count(&self) -> usize {
         match self {
-            Self::Independent(streams) => streams.len(),
+            Self::Independent(streams) | Self::SharedFirst(streams) => streams.len(),
             Self::Rows { count, .. } => *count,
         }
     }
@@ -63,7 +64,7 @@ impl LeftStreams<'_> {
         mut term: impl FnMut(&mut FunctionBuilder<'_>, usize, Value),
     ) {
         match self {
-            Self::Independent(streams) => {
+            Self::Independent(streams) | Self::SharedFirst(streams) => {
                 for (index, &stream) in streams.iter().enumerate() {
                     let value = stream.load(b, at, vector);
                     term(b, index, value);
@@ -122,6 +123,16 @@ pub(super) fn emit_rows(
     };
     emit_inner(b, left, right, count, vector, None).0
 }
+/// Broadcast one invariant factor across independent ordered streams.
+/// Keep the original operand order even when the shared stream is first.
+pub(super) fn emit_columns_recorded(
+    b: &mut FunctionBuilder<'_>, columns: &[Stream], shared: Stream, count: Value,
+    maximum: u64, shared_first: bool,
+) -> (Vec<Value>, Vec<super::numeric_transaction::LoopBound>) {
+    let streams = if shared_first { LeftStreams::SharedFirst(columns) }
+        else { LeftStreams::Independent(columns) };
+    emit_inner(b, streams, shared, count, true, Some(maximum))
+}
 pub(super) fn emit_recorded(
     b: &mut FunctionBuilder<'_>,
     left: &[Stream],
@@ -178,7 +189,9 @@ fn emit_inner(
     b.ins().brif(more, body, &[], done, &[]);
     b.switch_to_block(body);
     let rhs = right.load(b, at, vector);
+    let reverse = matches!(left, LeftStreams::SharedFirst(_));
     left.load_each(b, at, vector, |b, index, lhs| {
+        let (lhs, rhs) = if reverse { (rhs, lhs) } else { (lhs, rhs) };
         let sum = sums[index];
         let term = f64_arithmetic(b, NativeScalarOp::F64Mul, lhs, rhs);
         let prior = b.use_var(sum);
