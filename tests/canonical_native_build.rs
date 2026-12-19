@@ -3031,6 +3031,79 @@ size := joined_length
 }
 
 #[test]
+#[ignore = "explicit public CLI thin build and native execution"]
+fn public_thin_host_projects_ascii_byte_rows() {
+    use std::process::Command;
+
+    let directory = case_directory("thin-ascii-bytes-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let source = root.join("alphabet.mec");
+    fs::write(
+        &source,
+        r#"+> @input := cli/stdin
++> @output := cli/stdout
+
+lookup := {"a": 65, "B": 255, "0": 0, "\r\n": 44, "\r": 13, "\n": 10}
+codes := [lookup{ch} | ch <- @input/text + "0"]
+
+n := codes_length
+total(i<u64>, sum<u64>) => value<u64> :=
+  next := sum + codes[i]
+  value := (i == n)? | true => next | * => total(i + 1, next).
+
+@output/line <- (total(1, 0))<string>
+"#,
+    )
+    .unwrap();
+    let program = root.join("alphabet");
+    success(
+        &bounded(
+            &mut thin_text_build(root, &config, &source, &program),
+            root,
+            "build",
+            300,
+        ),
+        "build ASCII byte projection",
+    );
+    let object = fs::read(project(&program).join("program.o")).unwrap();
+    let symbol = b"mech_thin_flow_map_ascii_bytes";
+    assert!(object.windows(symbol.len()).any(|s| s == symbol));
+
+    // Include both halves of the ASCII table, zero, a literal 255, lone
+    // CR/LF, a split CRLF, the final short vector and unsuccessful reads.
+    for n in [0, 14, 15, 16, 126, 127, 128, 143, 144, 4095] {
+        for (label, suffix, extra) in [
+            ("full", "0aa0", Some(130)),
+            ("escape", "B0a", Some(320)),
+            ("joined", "\r\n0\r0\n", Some(67)),
+            ("missing", "x", None),
+            ("nonascii", "é", None),
+        ] {
+            let path = root.join("input");
+            fs::write(&path, "a".repeat(n) + suffix).unwrap();
+            let result = bounded(
+                Command::new(&program)
+                    .env_clear()
+                    .current_dir(root)
+                    .stdin(fs::File::open(path).unwrap()),
+                root,
+                &format!("run-{n}-{label}"),
+                30,
+            );
+            if let Some(extra) = extra {
+                success(&result, "project ASCII bytes");
+                assert_eq!(result.stdout, format!("{}\n", 65 * n + extra).as_bytes());
+                assert!(result.stderr.is_empty());
+            } else {
+                assert!(!result.status.success());
+                assert!(result.stdout.is_empty());
+            }
+        }
+    }
+}
+
+#[test]
 #[ignore = "explicit public CLI thin builds with joined ASCII maps and checked stdin"]
 fn public_thin_host_fuses_private_joined_ascii_text() {
     use std::process::Command;

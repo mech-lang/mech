@@ -1923,6 +1923,38 @@ unsafe extern "C" fn mech_thin_flow_map_ascii_words(
     })
 }
 
+// Translate a one-byte ASCII prefix in vector registers. 255 escapes to the
+// original checked projection, so it remains a legal output. Leave the entire
+// first exceptional vector to that path, including any CRLF across a boundary.
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+fn map_byte_prefix(bytes: &[u8], table: &AsciiWords, slots: &mut [mem::MaybeUninit<u8>]) -> usize {
+    let mut ascii = [u8::MAX; 128];
+    if bytes.len() < ascii.len() { return 0; }
+    for (key, value) in ascii.iter_mut().enumerate() {
+        if let [1, word] = table[key] {
+            *value = u8::try_from(word).unwrap_or(u8::MAX);
+        }
+    }
+    ascii[b'\r' as usize] = u8::MAX;
+    use core::arch::aarch64::*;
+    let mut written = 0;
+    // SAFETY: NEON is enabled. The two 64-byte tables cover exactly the local
+    // array. Each unaligned 16-byte load/store stays in its own complete chunk.
+    unsafe {
+        let lo = vld1q_u8_x4(ascii.as_ptr());
+        let hi = vld1q_u8_x4(ascii.as_ptr().add(64));
+        for (src, dst) in bytes.chunks_exact(16).zip(slots.chunks_exact_mut(16)) {
+            let key = vld1q_u8(src.as_ptr());
+            let low = vqtbx4q_u8(vdupq_n_u8(u8::MAX), lo, key);
+            let values = vqtbx4q_u8(low, hi, vsubq_u8(key, vdupq_n_u8(64)));
+            if vmaxvq_u8(values) == u8::MAX { break; }
+            vst1q_u8(dst.as_mut_ptr().cast(), values);
+            written += 16;
+        }
+    }
+    written
+}
+
 /// Publish a byte backing store used exclusively by checked scalar reads.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn mech_thin_flow_map_ascii_bytes(
@@ -1942,10 +1974,14 @@ unsafe extern "C" fn mech_thin_flow_map_ascii_bytes(
         let input = span(ctx, owner, start, length).ok_or("invalid thin text span")?.as_bytes();
         let mut storage = Vec::new();
         storage.try_reserve_exact(input.len()).map_err(|_| "thin collection is too large")?;
-        let mut count = 0;
         let slots = storage.spare_capacity_mut();
         // SAFETY: the compiler supplies one aligned, statically allocated table.
-        map_ascii(input, unsafe { &*table }, |value| {
+        let table = unsafe { &*table };
+        #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+        let mut count = map_byte_prefix(input, table, slots);
+        #[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
+        let mut count = 0;
+        map_ascii(&input[count..], table, |value| {
             slots[count].write(u8::try_from(value).map_err(|_| "thin byte projection value exceeds u8")?);
             count += 1;
             Ok(())
