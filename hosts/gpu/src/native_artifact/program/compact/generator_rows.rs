@@ -406,13 +406,15 @@ impl Generators {
         b.switch_to_block(miss);
         b.ins().jump(decline, &[]);
         if let Some(output) = &result_owner {
+            // Allocation registers a private owner with zero value references.
+            // Only collections.replace below retains a completed value.
             b.switch_to_block(decline);
             if let Some((owner, refused)) = scratch_owner {
-                arrays.release(b, owner, error);
+                arrays.free_private(b, owner, error);
                 b.ins().jump(refused, &[zero.into()]);
                 b.switch_to_block(refused);
             }
-            arrays.release(b, output[5], error);
+            arrays.free_private(b, output[5], error);
             b.ins().jump(ordinary, &[]);
         }
         b.switch_to_block(complete);
@@ -421,7 +423,7 @@ impl Generators {
         let denied = denied.unwrap_or_else(|| denial(b));
         let mut output = if let Some(output) = result_owner {
             if let Some((owner, _)) = scratch_owner {
-                arrays.release(b, owner, error);
+                arrays.free_private(b, owner, error);
             }
             output
         } else {
