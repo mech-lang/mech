@@ -1,6 +1,7 @@
 //! Compose the maintained checked scalar map emitter inside one phase loan.
 //! Only a fixed stack frame is local; all pointers belong to admitted phase
 //! roots. Failure discards the fold and resumes before the original range.
+pub(in crate::native_artifact::program) use super::numeric_map_dots::cells::SelectedRow;
 use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::prepare::{
     numeric_maps::Matrix as SourceMatrix,
@@ -726,7 +727,7 @@ pub(in crate::native_artifact) fn emit_compact_map(
     });
     let computed = if let (Some(mask), Some(output)) = (mask, output.as_ref())
         && !output.deferred && output.current_rectangle.is_none()
-        && let Some(row) = super::numeric_map_dots::cells::SelectedRow::derive(plan, region, mask)
+        && let Some(row) = SelectedRow::derive(plan, region, mask)
     {
         let ordinary = b.create_block();
         let computed = b.create_block();
@@ -739,7 +740,7 @@ pub(in crate::native_artifact) fn emit_compact_map(
         let published = direct.map(|_| b.append_block_param(computed, types::I8));
         row.emit(
             b, plan, captures, matrices, [first, count], [data, output.bytes],
-            direct.map(|(reuse, _)| (mask.base(), reuse)), ordinary,
+            direct.map(|(reuse, _)| (mask.base(), reuse)), None, ordinary,
         )?;
         if let Some((reuse, _)) = direct {
             b.ins().jump(computed, &[reuse.into()]);

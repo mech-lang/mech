@@ -100,9 +100,10 @@ struct Span {
     start: u64,
     count: u64,
     reads: Vec<Read>,
+    counted: bool,
 }
 
-pub(in crate::native_artifact::program::codegen) struct Recipe {
+pub(in crate::native_artifact::program) struct Recipe {
     paths: Vec<CellPath>,
     spans: Vec<Span>,
     geometry: Vec<[u64; 3]>,
@@ -125,7 +126,7 @@ fn compares(op: NativeScalarOp, left: u64, right: u64) -> Option<bool> {
 }
 
 impl Recipe {
-    pub(in crate::native_artifact::program::codegen) fn derive(
+    pub(in crate::native_artifact::program) fn derive(
         plan: &Plan,
         region: &Region,
         mask: &Mask,
@@ -134,7 +135,7 @@ impl Recipe {
             || mask.axis() != Axis::Row
             || mask.comparison() != Comparison::Eq
             || region.transpose.is_some()
-            || mask.columns() > fixed_rows::NODE_BUDGET
+            || mask.columns() > i32::MAX as u64 / 8
         {
             return None;
         }
@@ -169,8 +170,24 @@ impl Recipe {
                     .then_some(shape)
             })
             .collect::<Option<Vec<_>>>()?;
+        // A comparison with a fixed column can only change truth at the
+        // bound or its successor. Partition by predicates, not by grid size.
+        let end = mask.columns() + 1;
+        let mut cuts = vec![1, end];
+        for predicate in recipe.paths.iter().flat_map(|path| &path.predicates) {
+            if predicate.axis == 0 {
+                let bound = *constants.get(&predicate.bound)?;
+                if (1..end).contains(&bound) {
+                    cuts.extend([bound, bound + 1]);
+                }
+            }
+        }
+        cuts.sort_unstable();
+        cuts.dedup();
         let mut spans: Vec<Span> = Vec::new();
-        for column in 1..=mask.columns() {
+        for pair in cuts.windows(2) {
+            let column = pair[0];
+            let count = pair[1] - column;
             let mut selected = None;
             for (at, path) in recipe.paths.iter().enumerate() {
                 let mut active = true;
@@ -189,23 +206,25 @@ impl Recipe {
             if let Some(previous) = spans.last_mut()
                 && previous.path == path
             {
-                previous.count += 1;
+                previous.count += count;
             } else {
                 spans.push(Span {
                     path,
                     start: column,
-                    count: 1,
+                    count,
                     reads: Vec::new(),
+                    counted: false,
                 });
             }
         }
-        let mut cost = 0;
+        let mut budget = fixed_rows::NODE_BUDGET;
         for span in &mut spans {
             let path = &recipe.paths[span.path];
-            cost += span.count.div_ceil(2) * (path.values.len() as u64 + 4);
-            if cost > fixed_rows::NODE_BUDGET {
-                return None;
-            }
+            let unit = path.values.len() as u64 + 4;
+            let expansion = span.count.div_ceil(2).checked_mul(unit)?;
+            span.counted = expansion > budget && span.count >= 2;
+            let cost = if span.counted { (1 + span.count % 2) * unit } else { expansion };
+            budget = budget.checked_sub(cost)?;
             span.reads = path
                 .reads
                 .iter()
@@ -260,7 +279,7 @@ impl Recipe {
         })
     }
 
-    pub(in crate::native_artifact::program::codegen) fn emit(
+    pub(in crate::native_artifact::program) fn emit(
         &self,
         b: &mut FunctionBuilder<'_>,
         plan: &Plan,
@@ -269,8 +288,9 @@ impl Recipe {
         [first, count]: [Value; 2],
         [output, bytes]: [Value; 2],
         in_place: Option<(usize, Value)>,
+        row_scratch: Option<Value>,
         decline: Block,
-    ) -> Result<(), NativeCompileError> {
+    ) -> Result<Value, NativeCompileError> {
         let row = captures[&self.selector];
         let ordinal = b.ins().iadd_imm(row, -1);
         // The one unsigned range covers every proved shifted row. Wrapping
@@ -288,8 +308,8 @@ impl Recipe {
         let admitted = b.ins().band(geometry, span_valid);
         require(b, admitted, decline);
 
-        // A proved replay can use its own exact bank. Other inputs must
-        // be disjoint from the destination even if they have borrowed views.
+        // A proved replay or a separately staged row can use its own exact
+        // bank. Other inputs must still be disjoint from that destination.
         for (matrix, (&[pointer, cells, rows, columns], expected))
             in views.iter().zip(&self.geometry).enumerate()
         {
@@ -365,12 +385,43 @@ impl Recipe {
         let output_pitch = self.columns * 8;
         let displacement = row_offsets.get(&output_pitch).copied()
             .unwrap_or_else(|| b.ins().imul_imm(ordinal, output_pitch as i64));
-        let target = b.ins().iadd(output, displacement);
+        let destination = b.ins().iadd(output, displacement);
+        let target = row_scratch.unwrap_or(destination);
         let masks = ResultMasks::new(b);
         let mut loaded = BTreeMap::new();
         for (span, inputs) in self.spans.iter().zip(bases) {
             let path = &self.paths[span.path];
-            for at in (0..span.count).step_by(2) {
+            let mut start = 0;
+            if span.counted {
+                // Only the current pair is live. Every read is either a
+                // splat or a contiguous affine stream proved over this span.
+                let pairs = span.count / 2;
+                let body = b.create_block();
+                let done = b.create_block();
+                let offset = b.append_block_param(body, types::I64);
+                b.ins().jump(body, &[zero.into()]);
+                b.switch_to_block(body);
+                let value = evaluate(b, context.captures, path, true, |b, index| {
+                    let [first, step] = span.reads[index].column;
+                    let base = inputs[index];
+                    if step == 0 {
+                        let lane = b.ins().load(types::F64, MemFlags::new(), base, first);
+                        b.ins().splat(types::F64X2, lane)
+                    } else {
+                        let address = b.ins().iadd(base, offset);
+                        b.ins().load(types::F64X2, MemFlags::new(), address, first)
+                    }
+                })?;
+                masks.push(b, value, true);
+                let address = b.ins().iadd(target, offset);
+                b.ins().store(MemFlags::new(), value, address, ((span.start - 1) * 8) as i32);
+                let next = b.ins().iadd_imm(offset, 16);
+                let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, (pairs * 16) as i64);
+                b.ins().brif(more, body, &[next.into()], done, &[]);
+                b.switch_to_block(done);
+                start = pairs * 2;
+            }
+            for at in (start..span.count).step_by(2) {
                 let vector = at + 1 < span.count;
                 let value = evaluate(b, context.captures, path, vector, |b, index| {
                     let [first, step] = span.reads[index].column;
@@ -402,6 +453,6 @@ impl Recipe {
         b.switch_to_block(arithmetic);
         b.ins().jump(decline, &[]);
         b.switch_to_block(done);
-        Ok(())
+        Ok(destination)
     }
 }

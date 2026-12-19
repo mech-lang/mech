@@ -25,7 +25,7 @@ use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::{
     codegen::{
         copy_diagonal_rows,
-        numeric_phase_reductions::{CompactMapInput, CompactMapOutput, emit_compact_map},
+        numeric_phase_reductions::{CompactMapInput, CompactMapOutput, SelectedRow, emit_compact_map},
         numeric_transpose,
     },
     prepare::{
@@ -84,6 +84,9 @@ pub(super) fn one_based_end(
 struct MaskedReuse {
     source: usize,
     bytes: u32,
+    // Whole-map scratch can serve the general checked DAG. Row scratch
+    // belongs exclusively to a proved single-row kernel.
+    staged_row: Option<std::sync::Arc<SelectedRow>>,
 }
 
 impl MaskedReuse {
@@ -104,8 +107,16 @@ impl MaskedReuse {
         {
             return None;
         }
-        let bytes = u32::try_from(mask.rows().checked_mul(mask.columns())?.checked_mul(8)?).ok()?;
-        (bytes <= MAX_MASKED_MAP_SCRATCH_BYTES).then_some(Self { source, bytes })
+        let bytes = u32::try_from(mask.columns().checked_mul(8)?).ok()?;
+        if bytes > MAX_MASKED_MAP_SCRATCH_BYTES {
+            return None;
+        }
+        let full = mask.rows().checked_mul(u64::from(bytes))?;
+        if full <= u64::from(MAX_MASKED_MAP_SCRATCH_BYTES) {
+            return Some(Self { source, bytes: full as u32, staged_row: None });
+        }
+        let row = SelectedRow::derive(plan, region, mask)?;
+        Some(Self { source, bytes, staged_row: Some(std::sync::Arc::new(row)) })
     }
 }
 
@@ -1255,10 +1266,6 @@ impl Collections {
             let capacity = words.read(b, reuse.source + 2);
             let inspect = b.create_block();
             let fresh = b.create_block();
-            let compute = b.create_block();
-            b.append_block_param(compute, types::I64); // backing for evaluation
-            b.append_block_param(compute, types::I64); // owner of the final view
-            b.append_block_param(compute, types::I8); // whether backing is scratch
             let present = b.ins().icmp_imm(IntCC::NotEqual, owner, 0);
             let same_capacity = b.ins().icmp(IntCC::Equal, cells, capacity);
             let candidate = b.ins().band(present, same_capacity);
@@ -1268,15 +1275,50 @@ impl Collections {
             let unique = b.ins().icmp_imm(IntCC::Equal, references, 1);
             let scratch = b.ins().stack_addr(types::I64, scratch, 0);
             let yes = b.ins().iconst(types::I8, 1);
-            b.ins().brif(
-                unique,
-                compute,
-                &[scratch.into(), owner.into(), yes.into()],
-                fresh,
-                &[],
-            );
-            b.switch_to_block(fresh);
-            Some((compute, input))
+            if let Some(row) = &reuse.staged_row {
+                let mask = rectangle.mask.as_ref().expect("proved selected row");
+                let evaluate = b.create_block();
+                let mut eligible = unique;
+                if mask.edge().is_some() {
+                    // Containing masks already made this check on entry.
+                    let bounded = self.read_source_order(module, b, arrays)?;
+                    let automatic = b.ins().icmp_imm(IntCC::Equal, bounded, 0);
+                    eligible = b.ins().band(eligible, automatic);
+                }
+                b.ins().brif(eligible, evaluate, &[], fresh, &[]);
+                b.switch_to_block(evaluate);
+                // All reads see the old bank, even for same-row neighbours.
+                // A failed guard or nonfinite result leaves that bank intact
+                // and retries the original fresh allocation and checked map.
+                let target = row.emit(
+                    b, plan, &captures, &views, [first, columns], [input, bytes],
+                    Some((mask.base(), yes)), Some(scratch), fresh,
+                )?;
+                let length = b.ins().iconst(types::I64, i64::from(reuse.bytes));
+                arrays.copy(b, target, scratch, length);
+                arrays.work(b, arrays::work_events::CELLS, |_| columns);
+                self.replace(b, arrays, id, &[input, cells, capacity, rows, columns, owner], error);
+                let one = b.ins().iconst(types::I64, 1);
+                b.def_var(rectangle.row_major, one);
+                b.def_var(cursor.index, columns);
+                b.ins().jump(exit, &[]);
+                b.switch_to_block(fresh);
+                None
+            } else {
+                let compute = b.create_block();
+                b.append_block_param(compute, types::I64); // backing for evaluation
+                b.append_block_param(compute, types::I64); // owner of the final view
+                b.append_block_param(compute, types::I8); // whether backing is scratch
+                b.ins().brif(
+                    unique,
+                    compute,
+                    &[scratch.into(), owner.into(), yes.into()],
+                    fresh,
+                    &[],
+                );
+                b.switch_to_block(fresh);
+                Some((compute, input))
+            }
         } else {
             None
         };
