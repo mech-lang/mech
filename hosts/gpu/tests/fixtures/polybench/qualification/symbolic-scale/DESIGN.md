@@ -33,7 +33,15 @@ The unequal 23 × 19 × 24 case and the literal radius-two 19 × 24 × 21 case e
 
 The cost model ranks legal choices. It has no authority to relax arithmetic or admit a load. It estimates vector and address live ranges, excess-register traffic, active and issued lanes, dependency depth, loop control, loads, stores, first fetch and locality on an architecture family. The scores approximate relative cost. Actual instruction throughput and cache behavior depend on the processor. Unknown layouts use a representative tile for cost only.
 
-For streamed column reductions the candidates cover two, four or eight independent columns. An output tile shares the factor load across packs. The [interference comparison](DEVELOPMENT.md) moved the 27 × 39 phase from 712 to 1,100 code bytes at the same 432 B frame. Static packed multiplies rose from 7 to 15 as the emitted body widened. The 9 × 31 object and packet were identical, so it shared every timing. The larger case provides a measured benefit despite code growth.
+For streamed column reductions the candidates cover two, four or eight independent columns. An output tile shares the factor load across packs. The [interference comparison](DEVELOPMENT.md) moved the 27 × 39 phase from 712 to 1,100 code bytes at the same 432 B frame. Static packed multiplies rose from 7 to 15 as the emitted body widened. The 9 × 31 object and packet were identical, so it shared every timing. The larger case provides a measured benefit despite code growth. Its entry moved from 2.524× to 1.844× (+36.9%) and complete call from 1.622× to 1.157× (+40.2%). It still has an entry deficit against Clang.
+
+The [estimates and measured object identities](reduction-costs.json) show why the 27-row group chose eight columns. The estimates count full-width rows. The actual active suffix can be shorter. The fixed-factor route handles nine rows before the streaming alternatives are ranked.
+
+| Independent columns | Groups per row | Live vectors | Vector transfers | Cost score |
+|---:|---:|---:|---:|---:|
+| 2 | 20 | 7 | 2,700 | 2,998 |
+| 4 | 11 | 11 | 2,214 | 2,325 |
+| 8 | 8 | 19 | 2,052 | 2,107 |
 
 The selected-product estimates and dynamic inner-loop counts below are specific to the measured objects. The work counts come from assembly and reached bounds. They exclude allocation, outer control and publication. The wider object hashes match the frozen compiler. The narrow controls match the prior separate ablations.
 
