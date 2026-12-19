@@ -13,6 +13,7 @@ link = h["module"](h["ROOT"]/"scripts/qualify-polybench-compact-call.py").compac
 loop = """
 fn main() {
     let mut bindings = Bindings::new();
+    println!("ready");
     loop {
         bindings.restore();
         let input = prepared_packet(&bindings);
@@ -50,8 +51,9 @@ def profile(args):
         command = ["rustc","--edition=2024","-C","opt-level=3","-C","panic=abort",
                    "-C","link-arg=entry.o","main.rs","-o","hot"]
         run(link(command,folder/"entry.o"),folder)
-        child = subprocess.Popen([folder/"hot"],cwd=folder)
+        child = subprocess.Popen([folder/"hot"],cwd=folder,stdout=subprocess.PIPE,text=True)
         try:
+            check(child.stdout.readline().strip()=="ready",name+" failed at startup")
             subprocess.run(["sample",str(child.pid),"2","1","-file","sample.txt"],
                            cwd=folder,check=True,timeout=40,capture_output=True)
             check(child.poll() is None,name)

@@ -1,0 +1,269 @@
+{
+  "gen-d3": {
+    "edges-13": {
+      "admit": true,
+      "emitted": {
+        "object": "70a41d9bad503396ba9b5bdce98b52c4d85de462309d2cee593366b7c1aa8eab",
+        "selected": false
+      },
+      "failure": "selection differs",
+      "marker": "first_visit_rectangles",
+      "source": "f9f9976784e615ed984114a7441940b21128fc1c290f7810c0788ae56ab6593e"
+    },
+    "edges-17": {
+      "admit": true,
+      "emitted": {
+        "object": "8727a588de01bfcc72c7e14591f98b5b3e434acf7134024579d80ec8fc43d79d",
+        "selected": false
+      },
+      "failure": "selection differs",
+      "marker": "first_visit_rectangles",
+      "source": "4a8b422276987db21c36cf0a4c3036bacff694f26db7a156b52e6040928270aa"
+    },
+    "rewrite-lu": {
+      "admit": true,
+      "emitted": {
+        "object": "f4e6f63c8b4519472fe3b5208ed171e9bc476470272d6e9a199c387541bd2a78",
+        "selected": false
+      },
+      "failure": "selection differs",
+      "marker": "ordered-prefix-row",
+      "source": "3e8428e92f31d3eddf8c1291c23661ccbd397a9b33c1cd818a19dfc29be41a5d"
+    },
+    "rewrite-ludcmp": {
+      "admit": true,
+      "emitted": {
+        "object": "f35b4b6a1b2507586b97231832f9a7ef9af98e0a6dbf420ca55cd0e044c12c26",
+        "selected": false
+      },
+      "failure": "selection differs",
+      "marker": "ordered-prefix-row",
+      "source": "f80b5c100b35b0de2c025891d55d688ce74e242d33f33dcb990610e2b2b3d296"
+    },
+    "rewrite-seidel-2d": {
+      "admit": true,
+      "emitted": {
+        "object": "acc269f284496df74ea418177db402a8da7b4bba23ec49ce1db72692d1d09ec6",
+        "selected": false
+      },
+      "failure": "selection differs",
+      "marker": "row_runs",
+      "source": "acab1c8ed49775fe430fbe13d4a9271860c816ec32994dc40dbbecdc3d78df52"
+    }
+  },
+  "gen-d6": {
+    "cross-13": {
+      "admit": true,
+      "emitted": {
+        "object": "e657eee0f2e16cb7d691f84deb71e8d93af609ddd3b65da9c7af9afd947cfc6f",
+        "selected": false
+      },
+      "failure": "selection differs",
+      "marker": "selected_gram_epilogues",
+      "source": "25d14e1a32fa8846a963b244c49fc488ea026e0e05d02fe39c1ee2c38089048c"
+    },
+    "cross-17": {
+      "admit": true,
+      "emitted": {
+        "object": "e657eee0f2e16cb7d691f84deb71e8d93af609ddd3b65da9c7af9afd947cfc6f",
+        "selected": false
+      },
+      "failure": "selection differs",
+      "marker": "selected_gram_epilogues",
+      "source": "25d14e1a32fa8846a963b244c49fc488ea026e0e05d02fe39c1ee2c38089048c"
+    }
+  },
+  "gen-d7": {
+    "cross-13": {
+      "admit": true,
+      "emitted": {
+        "object": "a665603c96a70ada299af50cf9189955f22f4e431d63a17015af3014d358d131",
+        "selected": true
+      },
+      "failure": null,
+      "marker": "selected_gram_epilogues",
+      "source": "25d14e1a32fa8846a963b244c49fc488ea026e0e05d02fe39c1ee2c38089048c"
+    },
+    "cross-13-negative": {
+      "admit": false,
+      "emitted": {
+        "object": "16640fa3aa7471d1aea589bb97babc257b9bde0d368bcfd5be56e5c0193377dc",
+        "selected": false
+      },
+      "failure": null,
+      "marker": "selected_gram_epilogues",
+      "source": "803418900cebb752ae24f486ca5526164d1d76345e810587cba32764e626a8ce"
+    },
+    "cross-17": {
+      "admit": true,
+      "emitted": {
+        "object": "a665603c96a70ada299af50cf9189955f22f4e431d63a17015af3014d358d131",
+        "selected": true
+      },
+      "failure": null,
+      "marker": "selected_gram_epilogues",
+      "source": "25d14e1a32fa8846a963b244c49fc488ea026e0e05d02fe39c1ee2c38089048c"
+    },
+    "skew-13": {
+      "admit": true,
+      "emitted": {
+        "object": "b3e76f1daa6ada70653a4b6c05719bfeadbb6ecda99a1bcc97d7f41ca480e533",
+        "selected": true
+      },
+      "failure": null,
+      "marker": "selected_gram_epilogues",
+      "source": "c0f292170d36b971f50b0b6ea5b6ac28dcd08081cd9b128c9392759da92b2f2e"
+    },
+    "skew-13-negative": {
+      "admit": false,
+      "emitted": {
+        "object": "976cda793cee03dbc15eea8e309afdc49c5e84624120d8e8d0e0f3d62d6bb7c9",
+        "selected": false
+      },
+      "failure": null,
+      "marker": "selected_gram_epilogues",
+      "source": "fdd249b055d6cd22cda9b1e01a7a0a33b374878c719288fb20b97aca6c671c94"
+    },
+    "skew-17": {
+      "admit": true,
+      "emitted": {
+        "object": "b3e76f1daa6ada70653a4b6c05719bfeadbb6ecda99a1bcc97d7f41ca480e533",
+        "selected": true
+      },
+      "failure": null,
+      "marker": "selected_gram_epilogues",
+      "source": "c0f292170d36b971f50b0b6ea5b6ac28dcd08081cd9b128c9392759da92b2f2e"
+    }
+  },
+  "gen-edges": {
+    "edges-13": {
+      "admit": true,
+      "emitted": {
+        "object": "8ff6bb86f5ba0122a7cbe53a19881c39a88876624f5dbc00519eb72823693251",
+        "selected": true
+      },
+      "failure": null,
+      "marker": "first_visit_rectangles",
+      "source": "befab053ea5acb1905a57ad382eed04ca81afb2f211fe146761aab412618eb0d"
+    },
+    "edges-13-negative": {
+      "admit": false,
+      "emitted": {
+        "object": "e2b11c464240a43eb238b1546fa40a9e07a951c565e3f5faaff3c1aeb89172d8",
+        "selected": false
+      },
+      "failure": null,
+      "marker": "first_visit_rectangles",
+      "source": "90683baac2b7c8fc380a8c1bb1e97e8a173fd3bb942f606d01fa43864b421a85"
+    },
+    "edges-17": {
+      "admit": true,
+      "emitted": {
+        "object": "acf0790cb7b4c9e0a9b9f9cf9d378ede78a91c8f7bcc5cff76db992b7f7b0053",
+        "selected": true
+      },
+      "failure": null,
+      "marker": "first_visit_rectangles",
+      "source": "213b7819e56d3b0d9f5c624c996a9df59dc28d9a7ed6134f7d32391ba21cb9cb"
+    }
+  },
+  "other": [
+    "CLI tests initially failed to compile with missing compact field in a test helper.",
+    "A default-feature runtime test build was stopped after the source feature was found missing.",
+    "The exploratory filter eligibility checks used literal endpoints at widths 18, 34, 50, 66, 70, 72, 192, 194. None selected the paired path. With a runtime endpoint, 18 and 34 selected it. 50 and 66 did not.",
+    "No wall-clock samples from preflight enter a performance comparison."
+  ],
+  "pub3": {
+    "gemm": {
+      "config": "b1b5982ad6a8462d15dbfd53ea712c3cab8e2afbccc9c7edd8d16a385e4332df",
+      "executable": "e58856709af4ef7cd445d711a82b96d527efeabd0c5a722c34a679f87e6a5705",
+      "failure": "Error: \"unknown input\"\n",
+      "identical": true,
+      "input": "5e009c4bd671c9eb8b90eb502e22b961b685dfb111123030f942a43fb63a6afd",
+      "object": "727d9257bdaf997013cc810a9986df247ce4fd68af65246e2c4b3e026e743899"
+    },
+    "syrk": {
+      "config": "25167063ef8e75816d225ce0f1afa4bf0b82ec23065bfb8316373559c8d52666",
+      "executable": "bf2d05cb749b7c0c970f1db6293db6ba6d27314cc47fa6782ccb6510a3db76d1",
+      "failure": "Error: \"unknown input\"\n",
+      "identical": false,
+      "input": "274e39ba943c75aed60cb16951855b1b87750fb7c9e1d12e1a1de58b87b36ab6",
+      "object": "b70a424ebdd78a8db1ed1c11abfe302bed61a5e712d9f76bb8c4d57df5900ac5"
+    }
+  },
+  "pub4": {
+    "syrk": {
+      "config": "25167063ef8e75816d225ce0f1afa4bf0b82ec23065bfb8316373559c8d52666",
+      "entry": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+      "executable": "bf2d05cb749b7c0c970f1db6293db6ba6d27314cc47fa6782ccb6510a3db76d1",
+      "identical": false,
+      "input": "83a58ef0c3b7e5ad6445ea80b7affbc7e1b73a37130950752b23f9b3a2fb0bb2",
+      "object": "b70a424ebdd78a8db1ed1c11abfe302bed61a5e712d9f76bb8c4d57df5900ac5",
+      "reject_shape": true,
+      "whole": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757"
+    }
+  },
+  "public": {
+    "mvt": {
+      "failure": "|\n 9 | compact_runtime::BorrowedF64Input::from_bits(&arrays[i], r.try_into().unwrap(), c) }) }\n   |                                                           ++++++++++++++++++++\nhelp: you can convert a `usize` to a `u64` and panic if the converted value doesn't fit\n   |\n 9 | compact_runtime::BorrowedF64Input::from_bits(&arrays[i], r, c.try_into().unwrap()) }) }\n   |                                                              ++++++++++++++++++++\n\nerror: aborting due to 1 previous error\n\nFor more information about this error, try `rustc --explain E0308`.\nError: MechError { kind name: \"GenericError\", kind message: \"Error: could not link compact numeric executable\", message: None, program_range: None, annotations: [], tokens: [], compiler_location: Some(CompilerSourceRange { file: \"src/cli/commands/build.rs\", line: 578 }), source: None }\n "
+    },
+    "syr2k": {
+      "config": "be850064080a5c8445f12d409d67e840c2cb3b19b98c5d43a1b2be9430ecf411",
+      "entry": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+      "executable": "6bec3512a1e75622e14dfa39122c634fec5263815ffb7528a877243404d38c09",
+      "identical": false,
+      "input": "6b9eeb3fa1a209f6fcb9e37da599e279a1f4b8879c08aec3a7b5dba763e575b6",
+      "object": "3381c3e6cd8f8a4bb63c8f34b677253caecf5c7c8f79881d1b80b3a7e20371ae",
+      "reject_shape": true,
+      "whole": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649"
+    }
+  },
+  "small-c": [
+    "2mm FAIL 'source'",
+    "3mm FAIL 'source'",
+    "adi FAIL 'source'",
+    "atax FAIL 'source'",
+    "bicg FAIL 'source'",
+    "cholesky FAIL 'source'",
+    "correlation FAIL 'source'",
+    "covariance FAIL 'source'",
+    "deriche FAIL 'source'",
+    "doitgen FAIL 'source'",
+    "durbin FAIL 'source'",
+    "fdtd-2d FAIL 'source'",
+    "floyd-warshall FAIL 'source'",
+    "gemm FAIL 'source'",
+    "gemver FAIL 'source'",
+    "gesummv FAIL 'source'",
+    "gramschmidt FAIL 'source'",
+    "heat-3d FAIL 'source'",
+    "jacobi-1d FAIL 'source'",
+    "jacobi-2d FAIL 'source'",
+    "lu FAIL 'source'",
+    "ludcmp FAIL 'source'",
+    "mvt FAIL 'source'",
+    "nussinov FAIL 'source'",
+    "seidel-2d FAIL 'source'",
+    "symm FAIL 'source'",
+    "syr2k FAIL 'source'",
+    "syrk FAIL 'source'",
+    "trisolv FAIL 'source'",
+    "trmm FAIL 'source'"
+  ],
+  "startup-profile": {
+    "syr2k": {
+      "host": "cfecbff0ce6e8d9b71203f311e4910ab184fcdec12c9c04ee3239fad9b062ee3",
+      "object": "972e23a4a83b959382faf5d5c31b257426c414520a6fd93c4c59fc74437fe007",
+      "top": {
+        "_dyld_start": 209
+      }
+    },
+    "syrk": {
+      "host": "d8aa6deaaf1e2a7d2f1680e09f0e099ff5520ac62a405a4a8df4049d0c00d1a5",
+      "object": "b70a424ebdd78a8db1ed1c11abfe302bed61a5e712d9f76bb8c4d57df5900ac5",
+      "top": {
+        "_dyld_start": 176
+      }
+    }
+  }
+}
