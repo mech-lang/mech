@@ -85,6 +85,7 @@ python3 "$s/qualify.py" --driver "$work/qualified" --out "$work/rev-large" --dat
 curl -fsSL https://netlib.org/benchmark/livermore -o "$work/livermore"
 python3 "$s/external.py" --cli "$work/cli-frozen" --reference "$work/livermore" --out "$work/external-public"
 python3 "$s/applications.py" build --base "$old/frozen-driver" --driver "$work/qualified" --external "$work/livermore" --out "$work/livermore-apps"
+python3 "$s/placement.py" --work "$work" --previous "$old"
 bash "$s/campaign.sh" "$work" "$old" "$work/controls"
 ```
 
@@ -106,3 +107,25 @@ python3 "$s/destination.py" prepare --public "$work/public-mini" --reference "$w
 python3 "$s/destination.py" measure --out "$work/destination" --archive "$work/destination.json.gz"
 python3 "$s/destination.py" verify --archive "$e/destination.json.gz"
 ```
+
+## Regenerate the proof and storage receipts
+
+The receipts expect a baseline explanation run, the frozen builds above, the transfer and contract logs, and the following filtered Cargo checks. Redirect the outputs of `public-contract.py`, `geometry.py`, `generality.py`, `test-column-reduction-groups.py` and `test-polybench-proof-transfer.py` to `$work/{contract,geometry,generality,groups,previous-six}.log` respectively when running those commands. The frozen numerical sources can also be built at the evaluation checkout. The only subsequent changes are qualification, documentation and evidence.
+
+```bash
+git worktree add --detach "$work/decisions" 09764bf44e
+build_driver "$work/decisions" "$work/decision-driver"
+python3 "$s/inventory.py" --driver "$work/decision-driver" --small "$old/small2" --out "$work/before-inventory"
+python3 "$t/work.py" --before "$old/base" --after "$old/frozen" --out "$work/arms.json"
+tests=(cargo test --release -p mech-gpu --features canonical-native-program,jit --config profile.release.package.mech-gpu.opt-level=0 -j 3)
+"${tests[@]}" --lib -- native_artifact::program::codegen:: native_artifact::program::compact:: \
+  native_artifact::program::prepare:: transactional_projection_consumers_ --test-threads 2 >"$work/native-tests.log" 2>&1
+"${tests[@]}" --test canonical_artifact_polybench -- --test-threads 2 >"$work/polybench-tests.log" 2>&1
+cargo test --release -p mech -p mech-runtime --features mech/cranelift_build,mech-runtime/source --lib \
+  --config profile.release.package.mech-gpu.opt-level=0 --config profile.release.package.mech.opt-level=0 -j 3 \
+  -- matrix_shapes_are_checked_rectangles cli::commands::build:: --test-threads 2 >"$work/cli-tests.log" 2>&1
+mkdir -p "$work/receipts"
+python3 "$s/evidence.py" --work "$work" --previous "$old" --out "$work/receipts"
+```
+
+Driver measurements in a fresh run will differ. The MINI and SMALL object digests from the diagnostic revision should match the starting revision. For every revised application the script checks that the ordinary object, decision-enabled object and decoded object match. It also compares the numerical object used by the CLI with the one used by the qualification harness. Check `tests`, `geometry`, `qualification`, `external_public` and `placement` in the compressed JSON. The last field records the complete Mach-O text hash and low twelve bits of each visible compact symbol. These are within-page offsets, independent of the process slide.

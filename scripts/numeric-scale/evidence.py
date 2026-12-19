@@ -41,6 +41,12 @@ def summarize(a):
     work,out=a.work,a.out
     original=read(work/'before-inventory/inventory.json')
     data=dict(eligibility={},qualification={},public={},controls={},drivers={})
+    data['placement']=read(work/'placement.json')
+    data['controls']['mini']={n:read(a.previous/'frozen'/n/'receipt.json')['enabled']['original']['calls'] for n in mini}
+    data['manifest']={'flags':read(root/'hosts/gpu/tests/fixtures/polybench/cases.json')['c_flags'],
+                      'suite_version':'4.2.1-beta','flags_size_substitution':'-D{SIZE}_DATASET'}
+    for n,r in data['controls']['mini'].items():
+        check(r['entry']['liveout_sha256']==r['whole']['liveout_sha256'],n)
     data['inner_loops']=read(work/'arms.json')
     data['external_public']=read(work/'external-public/public.json')
     apps=read(work/'livermore-apps/plan.json')
@@ -99,6 +105,26 @@ def tables(data,out):
             if entry is None: cols.extend(['see receipts','failure']); continue
             cols.extend([desc(entry['before']), 'same bytes' if entry['identical'] else desc(entry['after'])])
         rows.append('| '+' | '.join([n,*cols])+' |')
+    rows+=['','## Runtime work in changed numerical objects','',
+        'Worker payload counters come from the separate validation call. Requested bytes sum all requests during one execution. Peak bytes count live payload. The copy counter covers runtime helpers only. Neither stack traffic nor stores generated inside a native loop are counted as runtime copies.','',
+        '| Dataset | Program | Requests | Requested bytes | Peak bytes | Copied bytes | Phase code B | Phase frame B |',
+        '|---|---|---:|---:|---:|---:|---:|---:|']
+    for size in ('mini','small','medium','large'):
+        for n,r in sorted(data['qualification'][size].items()):
+            if 'failure' in r: continue
+            prior=data['controls'][size][n]
+            if size=='mini':
+                if data['eligibility'][n][size]['identical']: continue
+            else:
+                if prior.get('original')==r['object'] or 'workers' not in prior: continue
+                prior=prior['workers']
+            before=prior['entry']['storage']
+            after=r['calls']['entry']['storage']
+            parts=[f"{before[k]:,} → {after[k]:,}" for k in
+                ('requests','requested_bytes','peak_payload_bytes','copied_bytes_runtime_counter')]
+            phases=r['lowering']['phases']
+            parts.extend([str(sum(i[0] for i in phases)),str(max((i[1] for i in phases),default=0))])
+            rows.append('| '+' | '.join([size.upper(),n,*parts])+' |')
     rows+=['','## Independent geometry cases','',
         'Compilation is one end-to-end driver invocation under macOS time -l, including front end, input parsing, checks and writing diagnostics. It is a single sample during qualification. RSS is process peak. '
         'Entry and numerical phase sizes are reported separately. The frame is the largest reported phase frame. Allocation counters are runtime payload counters from the untimed check.','',
