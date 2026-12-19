@@ -83,9 +83,54 @@ fn bind_words(arrays: &[Vec<u64>]) -> [u64; INPUT_WORDS] {
     input
 }
 
-fn invoke(arrays: &[Vec<u64>], timing: Option<&str>, show: bool) -> Result<(), String> {
+// This path has no heap or retained owners. The call creates its own
+// exclusive result storage. Refusal discards unpublished bytes and
+// re-enters the ordinary checked packet on the original input loans.
+#[cfg(compact_direct_result)]
+#[inline(never)]
+fn direct(arrays: &[Vec<u64>], start: Option<Instant>, show: bool) -> bool {
+    let input = bind(arrays);
+    let mut data = std::mem::MaybeUninit::<[u64; RESULT_CELLS]>::uninit();
+    // SAFETY: the emitted shape certificate covers the complete array.
+    // The private result cannot alias the input packet or any input loan.
+    let status = unsafe {
+        mech_compact_f64_group_into_v1(
+            black_box(input.as_ptr()),
+            black_box(data.as_mut_ptr().cast()),
+            RESULT_CELLS as u64,
+        )
+    };
+    if status.status != 0 {
+        return false;
+    }
+    let elapsed = start.map(|s| s.elapsed());
+    // SAFETY: success implies every cell was initialized by the entry.
+    let mut cells = unsafe { data.assume_init_ref() }.as_slice();
+    if show {
+        for &(r, c) in RESULT_SHAPES {
+            let (matrix, rest) = cells.split_at(r * c);
+            print!("{r} {c}");
+            for &cell in matrix {
+                print!(" {}", f64::from_bits(cell));
+            }
+            println!();
+            cells = rest;
+        }
+    }
+    if let Some(duration) = elapsed {
+        eprintln!("whole {:.17e}", duration.as_secs_f64());
+    }
+    true
+}
+
+fn invoke(arrays: &[Vec<u64>], mode: Option<&str>, show: bool) -> Result<(), String> {
+    let timing = mode.filter(|_| show);
     let whole = timing == Some("whole");
     let start = whole.then(Instant::now);
+    #[cfg(compact_direct_result)]
+    if mode != Some("entry") && direct(arrays, start, show) {
+        return Ok(());
+    }
     let input = bind(arrays);
     let mut storage = OwnerStorage::default();
     let mut heap = Heap::with_owner_storage(&mut storage);
@@ -194,7 +239,7 @@ fn main() -> Result<(), String> {
     let text = std::fs::read_to_string(&args[0]).map_err(|e| e.to_string())?;
     let arrays = read_inputs(&text)?;
     if mode.is_some() {
-        invoke(&arrays, None, false)?;
+        invoke(&arrays, mode, false)?;
         if let Some(bytes) = args.get(2) {
             let n = bytes.parse::<usize>().map_err(|_| usage)? / 8;
             walk_cache(n)?;

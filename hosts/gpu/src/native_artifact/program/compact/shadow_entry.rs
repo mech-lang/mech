@@ -194,6 +194,17 @@ impl<'a> ShadowEntry<'a> {
             report["direct_results"] = self.define_entry(
                 module, caller_output::SYMBOL, &direct, replay, Some(result),
             )?;
+            // The caller packs exactly the terminal's published field
+            // order, including any permutation of the private bank order.
+            let shadow = self.phase.private.as_ref().and_then(|v| v.shadow.as_ref())
+                .ok_or_else(|| backend("direct terminal lost its shadow"))?;
+            let shapes = self.terminal.banks().iter().map(|&base| {
+                shadow.banks.iter().find(|bank| bank.local_offset.is_none()
+                    && self.phase.arrays[bank.array].0 == base).map(|b| b.shape)
+                    .ok_or_else(|| backend("missing direct terminal bank"))
+            }).collect::<Result<Vec<_>,_>>()?;
+            report["direct_results"]["shapes"] = serde_json::json!(shapes);
+            report["direct_results"]["cells"] = result.0.into();
         }
         Ok(report)
     }

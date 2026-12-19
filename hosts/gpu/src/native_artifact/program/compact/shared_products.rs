@@ -511,9 +511,12 @@ impl Plan {
         module.define_function(entry, &mut context).map_err(backend)?;
         let compiled = context.compiled_code()
             .ok_or_else(|| backend("shared product destination entry lacks native code"))?;
+        let first = usize::from(self.fields[0].packet_offset > self.fields[1].packet_offset);
+        let lengths = if first == self.forward { shape } else { [shape[1], shape[0]] };
         Ok(json!({
             "symbol": symbol,
             "cells": shape[0] + shape[1],
+            "shapes": lengths.map(|n| [n, 1]),
             "input_layout": "borrowed_f64_inputs",
             "code_bytes": compiled.code_info().total_size,
             "stack_bytes": compiled_stack_bytes(&compiled.buffer)?,

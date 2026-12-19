@@ -287,6 +287,8 @@ impl<'a> ConnectedUpdate<'a> {
             report["direct_results"] = self.define_entry(
                 module, inputs, functions, caller_output::SYMBOL, &signature, true,
             )?;
+            report["direct_results"]["shapes"] = serde_json::json!([[self.result_cells, 1]]);
+            report["direct_results"]["cells"] = self.result_cells.into();
         }
         Ok(report)
     }

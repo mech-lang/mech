@@ -161,6 +161,49 @@ fn generate_host(
          std::array::from_fn(|i| { let (_, _, _, r, c) = INPUTS[i];\n\
          compact_runtime::BorrowedF64Input::from_bits(&arrays[i], r as u64, c as u64) }) }\n"
     });
+    // This entry writes a fresh private result in packet order. Require
+    // its exact layout and the same binding ABI as the ordinary call.
+    // Larger results retain their runtime-managed storage and accounting.
+    let direct = [
+        &metadata["borrowed_f64_inputs"]["direct_results"],
+        &metadata["shadow_entry"]["ordinary_entry"]["direct_results"],
+        &metadata["connected_product_terminal"]["ordinary_entry"]["direct_results"],
+    ]
+    .into_iter()
+    .find(|r| r["symbol"] == "mech_compact_f64_group_into_v1");
+    if let Some(direct) = direct
+        && (direct["input_layout"] == "borrowed_f64_inputs") == (word != "u64")
+        && let Some(cells) = direct["cells"].as_u64().filter(|&n| n > 0)
+        && let Some(stack) = direct["stack_bytes"].as_u64()
+        && let Some(total) = cells.checked_mul(8).and_then(|b| b.checked_add(stack))
+        && total <= limits.max_stack_bytes / 2
+        && let Some(shapes) = direct["shapes"].as_array()
+        && shapes.len() == leaves.len()
+        && offset == 6 * leaves.len() as u64
+    {
+        let mut parts = Vec::new();
+        let mut count = 0u64;
+        for shape in shapes {
+            let dimensions = shape[0].as_u64().zip(shape[1].as_u64());
+            let Some((rows, columns)) = dimensions else {
+                return build_error("missing result shape");
+            };
+            count = rows
+                .checked_mul(columns)
+                .and_then(|n| count.checked_add(n))
+                .ok_or_else(|| native_error("direct result extent overflow"))?;
+            parts.push(format!("({rows},{columns})"));
+        }
+        if count != cells {
+            return build_error("inconsistent direct result layout");
+        }
+        layout.push_str(&format!(
+            "const RESULT_CELLS: usize = {cells};\nconst RESULT_SHAPES: &[(usize,usize)] = &[{}];\n\
+             unsafe extern \"C\" {{ fn mech_compact_f64_group_into_v1(input: *const {word}, data: *mut u64, count: u64) -> NativeStatus; }}\n",
+            parts.join(",")
+        ));
+        fs::write(directory.join("direct-result"), b"")?;
+    }
     fs::write(directory.join("layout.rs"), layout)?;
     fs::write(directory.join("entry.o"), object)?;
     fs::write(
@@ -240,6 +283,9 @@ pub(super) fn build(
         }
     }
     let mut rustc = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()));
+    if directory.join("direct-result").is_file() {
+        rustc.args(["--cfg", "compact_direct_result"]);
+    }
     rustc.current_dir(directory).args([
         "--edition=2024",
         "--crate-name",
