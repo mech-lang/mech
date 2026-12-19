@@ -50,6 +50,54 @@ impl RowInput {
             Self::Scalars(values) => values,
         }
     }
+
+    // The enclosing window admits four adjacent columns on both rows.
+    // Reuse one load pair for column-only streams and one splat per row
+    // for row-only streams. Index the returned packs by row, then by half.
+    fn read_four(&self, b: &mut FunctionBuilder<'_>, byte: Value) -> [[Value; 2]; 2] {
+        let load = |b: &mut FunctionBuilder<'_>, ptr| {
+            let base = b.ins().iadd(ptr, byte);
+            let (lo, hi) = b
+                .ins()
+                .load_f64x2_pair(types::F64X2, MemFlags::new(), base, 0);
+            [lo, hi]
+        };
+        match *self {
+            Self::Columns(ptr) => [load(b, ptr); 2],
+            Self::Matrix(rows) => rows.map(|ptr| load(b, ptr)),
+            Self::Scalars(rows) => rows.map(|v| [b.ins().splat(types::F64X2, v); 2]),
+        }
+    }
+}
+
+fn four_columns(
+    b: &mut FunctionBuilder<'_>,
+    context: &Context<'_>,
+    path: &CellPath,
+    masks: ResultMasks,
+    inputs: &[RowInput],
+    output: [Value; 2],
+    column: Value,
+) -> Result<(), NativeCompileError> {
+    let byte = b.ins().ishl_imm(column, 3);
+    // Preserve the same-cell loan by loading the whole tile before writing.
+    let reads = inputs
+        .iter()
+        .map(|input| input.read_four(b, byte))
+        .collect::<Vec<_>>();
+    for (row, base) in output.into_iter().enumerate() {
+        let mut half = |n: usize| {
+            let value = evaluate(b, context.captures, path, true, |_, at| reads[at][row][n])?;
+            masks.push(b, value, true);
+            Ok::<_, NativeCompileError>(value)
+        };
+        let lo = half(0)?;
+        let hi = half(1)?;
+        let address = b.ins().iadd(base, byte);
+        b.ins()
+            .store_f64x2_pair(MemFlags::new(), lo, hi, address, 0);
+    }
+    Ok(())
 }
 
 fn cells(
@@ -96,14 +144,25 @@ pub(super) fn emit(
     let zero = b.ins().iconst(types::I64, 0);
     let even_rows = b.ins().band_imm(counts[1], -2);
     let paired_rows = b.ins().select(packed, even_rows, zero);
+    // Each varying matrix input needs four SIMD registers. Leave at least
+    // half the AArch64 vector bank for the cell expression and its masks.
+    let wide = cfg!(all(target_arch = "aarch64", target_endian = "little"))
+        && prepared.len() <= 4
+        && maximum.is_none_or(|[width, _]| width >= 4);
+    let step = if wide { 4 } else { 2 };
     let paired_columns = b.ins().band_imm(counts[0], -2);
+    let full_columns = if wide {
+        b.ins().band_imm(counts[0], -4)
+    } else {
+        paired_columns
+    };
     let pitch = b.ins().ishl_imm(source_columns, 3);
     let row = b.declare_var(types::I64);
     let column = b.declare_var(types::I64);
     let rows = b.create_block();
     let row_body = b.create_block();
     let columns = b.create_block();
-    let pair = b.create_block();
+    let tile = b.create_block();
     let tail = b.create_block();
     let single = b.create_block();
     let row_done = b.create_block();
@@ -127,14 +186,37 @@ pub(super) fn emit(
     b.ins().jump(columns, &[]);
     b.switch_to_block(columns);
     let x = b.use_var(column);
-    let more = b.ins().icmp(IntCC::UnsignedLessThan, x, paired_columns);
-    b.ins().brif(more, pair, &[], tail, &[]);
-    b.switch_to_block(pair);
-    cells(b, context, path, masks, &inputs, outputs, x, true)?;
-    let next = b.ins().iadd_imm(x, 2);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, x, full_columns);
+    b.ins().brif(more, tile, &[], tail, &[]);
+    b.switch_to_block(tile);
+    if wide {
+        four_columns(b, context, path, masks, &inputs, outputs, x)?;
+    } else {
+        cells(b, context, path, masks, &inputs, outputs, x, true)?;
+    }
+    let next = b.ins().iadd_imm(x, step);
     b.def_var(column, next);
     b.ins().jump(columns, &[]);
     b.switch_to_block(tail);
+    if wide {
+        let pair = b.create_block();
+        let scalar_tail = b.create_block();
+        let two = b.ins().icmp(IntCC::NotEqual, full_columns, paired_columns);
+        b.ins().brif(two, pair, &[], scalar_tail, &[]);
+        b.switch_to_block(pair);
+        cells(
+            b,
+            context,
+            path,
+            masks,
+            &inputs,
+            outputs,
+            full_columns,
+            true,
+        )?;
+        b.ins().jump(scalar_tail, &[]);
+        b.switch_to_block(scalar_tail);
+    }
     let odd = b.ins().icmp(IntCC::NotEqual, paired_columns, counts[0]);
     b.ins().brif(odd, single, &[], row_done, &[]);
     b.switch_to_block(single);
@@ -155,7 +237,10 @@ pub(super) fn emit(
     b.ins().jump(rows, &[]);
     b.switch_to_block(done);
     if let Some([width, height]) = maximum {
-        for (header, latch, maximum) in [(rows, row_done, height / 2), (columns, pair, width / 2)] {
+        for (header, latch, maximum) in [
+            (rows, row_done, height / 2),
+            (columns, tile, width / step as u64),
+        ] {
             loop_bounds.push(LoopBound {
                 header,
                 latches: std::collections::BTreeSet::from([latch]),

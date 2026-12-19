@@ -1437,6 +1437,36 @@ impl Inst {
                     }
                 }
             }
+            &Inst::StoreWidenedI32x4Pair {
+                lo,
+                hi,
+                rn,
+                next,
+                lo_sign,
+                hi_sign,
+                flags,
+            } => {
+                debug_assert_eq!(next.to_reg(), rn);
+                let encode_base = machreg_to_gpr(rn) << 5;
+                for (source, sign, store) in
+                    [(lo, lo_sign, 0x4c9f_8800), (hi, hi_sign, 0x4c00_8800)]
+                {
+                    let source_enc = machreg_to_vec(source);
+                    debug_assert_eq!(machreg_to_vec(sign.to_reg()), (source_enc + 1) % 32);
+                    Inst::VecShiftImm {
+                        op: VecShiftImmOp::Sshr,
+                        rd: sign,
+                        rn: source,
+                        size: VectorSize::Size32x4,
+                        imm: 31,
+                    }
+                    .emit(sink, emit_info, state);
+                    if let Some(trap_code) = flags.trap_code() {
+                        sink.add_trap(trap_code);
+                    }
+                    sink.put4(store | encode_base | source_enc);
+                }
+            }
             &Inst::Mov { size, rd, rm } => {
                 assert!(rd.to_reg().class() == rm.class());
                 assert!(rm.class() == RegClass::Int);
@@ -2739,6 +2769,7 @@ impl Inst {
             } => {
                 debug_assert_eq!(rd.to_reg(), ri);
                 let (u, size, bit14) = match alu_op {
+                    VecRRRLongModOp::Smlal16 => (0b0, 0b01, 0b0),
                     VecRRRLongModOp::Umlal8 => (0b1, 0b00, 0b0),
                     VecRRRLongModOp::Umlal16 => (0b1, 0b01, 0b0),
                     VecRRRLongModOp::Umlal32 => (0b1, 0b10, 0b0),
@@ -2880,9 +2911,13 @@ impl Inst {
                 size,
             } => {
                 debug_assert_eq!(rd.to_reg(), ri);
-                let (q, _enc_size) = size.enc_size();
+                let (q, enc_size) = size.enc_size();
 
                 let (top11, bit15_10) = match alu_op {
+                    VecALUModOp::Mla => {
+                        debug_assert!(enc_size < 3);
+                        (0b000_01110_00_1 | (enc_size << 1), 0b100101)
+                    }
                     VecALUModOp::Bsl => (0b001_01110_01_1, 0b000111),
                     VecALUModOp::Fmla => {
                         (0b000_01110_00_1 | (size.enc_float_size() << 1), 0b110011)

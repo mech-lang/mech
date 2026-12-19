@@ -14,7 +14,8 @@ use crate::native_artifact::{
     compiler::{backend, guard},
     program::{
         codegen::{
-            numeric_broadcast_rows, numeric_pointwise, numeric_product, numeric_sum, numeric_transpose,
+            numeric_binary, numeric_broadcast_rows, numeric_pointwise, numeric_product, numeric_sum,
+            numeric_transpose,
         },
         prepare::{PreparedNativeProgram, numeric_product_epilogues::{Candidate, Source as ProductSource, Step as ProductStep}},
     },
@@ -23,9 +24,16 @@ use cranelift_codegen::ir::{Block, FuncRef, InstBuilder, MemFlags, Value, condco
 use cranelift_frontend::FunctionBuilder;
 use mech_core::{DimensionExpr, SchemaBody};
 use mech_engine::native_artifact::{
-    NativeMatchValue as Source, NativeProgramLibraryTemplate, NativeScalarOp,
+    NativeIterationAction as Action, NativeMatchValue as Source, NativeProgramFacts,
+    NativeProgramLibraryTemplate, NativeProgramProducerRole as Producer, NativeScalarOp,
 };
 use std::collections::BTreeMap;
+
+#[path = "scalar_division.rs"]
+pub(super) mod scalar_division;
+
+#[path = "column_product.rs"]
+pub(super) mod column_product;
 
 #[path = "inverse_transposes.rs"]
 pub(super) mod inverse;
@@ -525,6 +533,56 @@ impl MatrixReuse {
     }
 }
 
+/// A collection's builder and its finished value share a logical home. The
+/// finish must be the only completed producer and dominate the first use.
+fn local_backing_site(facts: &NativeProgramFacts<'_>, value: Source) -> Option<u32> {
+    let plan = facts.plan();
+    match facts.definition_sites(value.get()).ok()? {
+        [definition] if definition.role() == Producer::Library => {
+            let site = definition.site()?;
+            let Action::LibraryCall {
+                template, output, ..
+            } = plan.blocks()[site as usize].action()
+            else {
+                return None;
+            };
+            (*output == value
+                && (template.f64_matrix_product()
+                    || template.f64_matrix_unary_op().is_some()
+                    || template.f64_matrix_sum_axis().is_some()
+                    || template.f64_matrix_binary_op().is_some()))
+            .then_some(site)
+        }
+        [a, b] => {
+            let (builder, finish) = if a.role() == Producer::CollectionBuilder {
+                (a, b)
+            } else {
+                (b, a)
+            };
+            if builder.role() != Producer::CollectionBuilder
+                || finish.role() != Producer::MaterializedCollection
+            {
+                return None;
+            }
+            let start = builder.site()?;
+            let site = finish.site()?;
+            let Action::CollectionBegin { collection } = plan.blocks()[start as usize].action()
+            else {
+                return None;
+            };
+            let Action::CollectionFinish {
+                collection: completed,
+            } = plan.blocks()[site as usize].action()
+            else {
+                return None;
+            };
+            (collection == completed && plan.collections()[*collection as usize].output() == value)
+                .then_some(site)
+        }
+        _ => None,
+    }
+}
+
 /// Select a final payload use whose held reference can move to the result.
 /// Execution checks that the selected backing is exclusive before writing it.
 pub(super) fn matrix_reuses(
@@ -575,19 +633,24 @@ pub(super) fn matrix_reuses(
                     [left, right],
                 ) if left != right => operands.iter().enumerate().find_map(|(operand, source)| {
                     let proof = last_use(operand, *source)?;
-                    let [definition] = facts.definition_sites(source.get()).ok()? else {
-                        return None;
-                    };
-                    let producer = definition.site()?;
-                    // A transpose can be a borrowed view. Keep the pointwise
-                    // rule restricted to independently produced backing.
+                    let producer = local_backing_site(&facts, *source)?;
                     if flow.skip_action[producer as usize]
                         || !facts.strictly_dominates(producer, site as u32).ok()?
-                        || !matches!(&actions[producer as usize],
-                            Recipe::Numeric { operation, output, .. }
-                                if output == source && operation.kernel != Kernel::Transpose)
                     {
                         return None;
+                    }
+                    // Finishing a materialized collection publishes a canonical
+                    // matrix. A transpose may only be a borrowed view. Reuse
+                    // still requires the current shape, disjointness, exclusive
+                    // ownership and automatic allocation mode at execution.
+                    match &actions[producer as usize] {
+                        Recipe::Numeric { operation, output, .. }
+                            if output == source && operation.kernel != Kernel::Transpose => {}
+                        Recipe::None if matches!(
+                            prepared.plan().blocks()[producer as usize].action(),
+                            Action::CollectionFinish { .. }
+                        ) => {}
+                        _ => return None,
                     }
                     Some(proof)
                 }),
@@ -617,6 +680,8 @@ pub(super) fn emit(
     right_loan: Option<Value>,
     paired: Option<Value>,
     reuse: Option<(FuncRef, usize)>,
+    scalar_division: Option<FuncRef>,
+    column_product: Option<FuncRef>,
     error: Block,
 ) -> Result<(), NativeCompileError> {
     let (computation, rows, columns) = match (operation.kernel, operands) {
@@ -752,6 +817,11 @@ pub(super) fn emit(
                     b, left.data, right.data, result[0], [rows, columns, left.columns],
                     right_loan.expect("paired right-transpose admission"), done,
                 );
+            } else if let Some(function) = column_product.filter(|_| view.is_none()) {
+                // The declared output is one column of full quartets. The
+                // source owners and the private result stay live in this entry.
+                b.ins().call(function, &[left.data, right.data, result[0], rows, left.columns]);
+                b.ins().jump(done, &[]);
             } else {
                 numeric_product::emit(
                     b, left.data, right.data, result[0], count, columns, left.columns,
@@ -788,6 +858,26 @@ pub(super) fn emit(
         Computation::Sum(axis, input) => {
             let inner = if axis == 0 { input.rows } else { input.columns };
             numeric_sum::emit(b, input.data, result[0], count, inner, axis, done);
+        }
+        // With one scalar, broadcast_axis leaves the matrix shape unchanged.
+        // Pairs may cross a row boundary, including on an exclusive in-place
+        // result. Both lanes read their cells before either is overwritten.
+        Computation::Binary(op, Operand::Matrix(matrix), Operand::Scalar(bits)) => {
+            if let (NativeScalarOp::F64Div, Some(function)) = (op, scalar_division) {
+                b.ins().call(function, &[matrix.data, bits, result[0], count]);
+                b.ins().jump(done, &[]);
+            } else {
+                let zero = b.ins().iconst(types::I64, 0);
+                numeric_binary::flat(
+                    b, op, matrix.data, zero, zero, bits, result[0], count, false, true, None, done,
+                );
+            }
+        }
+        Computation::Binary(op, Operand::Scalar(bits), Operand::Matrix(matrix)) => {
+            let zero = b.ins().iconst(types::I64, 0);
+            numeric_binary::flat(
+                b, op, zero, matrix.data, bits, zero, result[0], count, true, false, None, done,
+            );
         }
         Computation::Binary(op, left, right) => {
             let [left_ptr, left_scalar, left_mode] = left.broadcast(b, rows, columns);

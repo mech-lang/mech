@@ -2,11 +2,11 @@
 //! A slot's capacity is the greatest checked byte count assigned to it.
 //! Callers may share all input spans. Every physical write goes to a distinct
 //! private scratch slot or the final, exclusively reserved result.
+use super::super::layout::fixed_input_shape;
 use super::{Axis, Kernel, Layout, LayoutKind, Operation, ProductView, Recipe};
 use crate::native_artifact::program::prepare::numeric_product_epilogues::{
     MAX_INPUTS, MAX_NODES, Source,
 };
-use mech_core::{DimensionExpr, SchemaBody};
 use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeIterationTerminator as Term,
     NativeMatchAction as Scalar, NativeMatchTerminator as Branch, NativeProgramArtifactPlan,
@@ -165,31 +165,6 @@ struct SourceStep {
 struct Graph {
     inputs: Vec<Port>,
     steps: Vec<SourceStep>,
-}
-
-fn fixed_input_shape(plan: &NativeProgramArtifactPlan, id: u32) -> Option<[u64; 2]> {
-    let schema = plan.values().get(id as usize)?.definition();
-    let SchemaBody::Matrix { dimensions, .. } = schema.body() else {
-        return None;
-    };
-    let [rows, columns] = dimensions.as_ref() else {
-        return None;
-    };
-    let exact = |axis: &DimensionExpr| match axis {
-        DimensionExpr::Constant(value) => Some(*value),
-        DimensionExpr::Parameter(id) => {
-            let parameter = schema.dimension_parameters().get(id.get() as usize)?;
-            let DimensionExpr::Constant(lo) = parameter.lower_bound() else {
-                return None;
-            };
-            let Some(DimensionExpr::Constant(hi)) = parameter.upper_bound() else {
-                return None;
-            };
-            (lo == hi).then_some(*lo)
-        }
-        _ => None,
-    };
-    Some([exact(rows)?, exact(columns)?])
 }
 
 impl Graph {

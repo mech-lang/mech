@@ -27,8 +27,14 @@ impl Owner {
     // A nonempty validated Layout reserves this high bit. Keeping the backing
     // flag there preserves the original six-word owner descriptor.
     const MAPPED: usize = 1usize << (usize::BITS - 1);
+    // This non-power-of-two tag describes an ordinary eight-aligned allocation
+    // that may enter the invocation's bounded cache when its owner retires.
+    const LOOP_F64: usize = 9;
 
     fn alignment(&self) -> usize {
+        if self.alignment_and_mapping == Self::LOOP_F64 {
+            return std::mem::align_of::<u64>();
+        }
         self.alignment_and_mapping & !Self::MAPPED
     }
 
@@ -72,7 +78,7 @@ mod owner_registry;
 mod owner_storage;
 mod small_scratch;
 #[cfg(feature = "canonical-native-program")]
-pub(crate) use small_scratch::reusable_payload_size;
+pub(crate) use small_scratch::{loop_payload_exceeds_scratch, reusable_payload_size};
 mod workspace;
 mod workspace_plan;
 use owner_registry::{OwnerRegistry, SecondaryOwners};
@@ -291,6 +297,21 @@ impl<'storage> Heap<'storage> {
             None
         };
         let mapped = mapping.is_some();
+        let loop_backing = PREFER_REUSE
+            && small.is_none()
+            && !zeroed
+            && stride == 8
+            && alignment == std::mem::align_of::<u64>()
+            && self.owner_storage().is_some()
+            && small_scratch::SmallScratch::permits_loop_payload(bytes);
+        let (recycled, recycled_owner) = if loop_backing {
+            self.registry
+                .as_mut()
+                .and_then(|registry| registry.scratch.take_loop_payload(bytes))
+                .map_or((None, None), |(base, owner)| (Some(base), owner))
+        } else {
+            (None, None)
+        };
         let data = if let Some(header) = small {
             // SAFETY: the acquired span includes this complete payload and
             // is exclusively reserved for the current logical allocation.
@@ -304,6 +325,8 @@ impl<'storage> Heap<'storage> {
                 unsafe { payload.write_bytes(0, bytes) };
             }
             payload
+        } else if let Some(backing) = recycled {
+            backing.as_ptr()
         } else if let Some(mapping) = mapping {
             mapping.as_ptr()
         } else {
@@ -339,9 +362,21 @@ impl<'storage> Heap<'storage> {
             stride,
             alignment_and_mapping: if mapped {
                 alignment | Owner::MAPPED
+            } else if loop_backing {
+                Owner::LOOP_F64
             } else {
                 alignment
             },
+        };
+        let boxed = |owner| {
+            if let Some(mut recycled_owner) = recycled_owner {
+                // Initialize a fresh record before registration. No live
+                // view or registry slot refers to the retired descriptor.
+                *recycled_owner = owner;
+                Box::into_raw(recycled_owner)
+            } else {
+                Box::into_raw(Box::new(owner))
+            }
         };
         let owner = if let Some(header) = small {
             // SAFETY: the scratch span remains exclusive up to retirement.
@@ -361,7 +396,7 @@ impl<'storage> Heap<'storage> {
             // exactly the unoccupied slot that register consumes next.
             match unsafe { OwnerStorage::store(storage.as_ptr().cast(), owner, vacant) } {
                 Ok(record) => record,
-                Err(record) => Box::into_raw(Box::new(record)),
+                Err(record) => boxed(record),
             }
         } else if self.first_owner.is_null()
             && let Some(storage) = self.owner_storage()
@@ -371,7 +406,7 @@ impl<'storage> Heap<'storage> {
             unsafe { storage.as_ptr().write(owner) };
             storage.as_ptr()
         } else {
-            Box::into_raw(Box::new(owner))
+            boxed(owner)
         };
         // SAFETY: this fresh owner is transferred to the scope of this heap.
         unsafe { self.register(owner) };
@@ -662,6 +697,28 @@ pub unsafe extern "C" fn mech_compact_allocate_backing(
         )
         .into()
 }
+/// Allocate an empty registered view and prefer reusable payloads on this heap.
+/// # Safety
+/// A nonnull context must point to the current exclusive heap.
+#[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mech_compact_allocate_reusable_backing(
+    context: *mut Heap,
+    capacity: u64,
+    stride: u64,
+    alignment: u64,
+    zeroed: u64,
+) -> BackingResult {
+    if context.is_null() {
+        return Err(INVALID).into();
+    }
+    unsafe { &mut *context }
+        .allocate_numeric_scratch::<true>(
+            capacity as usize, stride as usize, alignment as usize, zeroed != 0,
+        )
+        .into()
+}
+
 /// Test a current compact F64 bank without changing any owner or reserving
 /// storage. The compiler additionally proves last use and checks for raw
 /// borrowed spans that carry no counted owner.
@@ -921,6 +978,39 @@ pub unsafe extern "C" fn mech_compact_release_four(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loop_backing_reuses_a_retired_exact_payload_and_keeps_live_owners_disjoint() {
+        for borrowed_slots in [0, owner_storage::RECORDS] {
+            let mut storage = OwnerStorage::default();
+            let mut heap = Heap::with_owner_storage(&mut storage);
+            // Exhaust the borrowed descriptor slots in the second pass so
+            // the retired recurrence bank has a separately boxed record.
+            for _ in 0..borrowed_slots {
+                heap.allocate(1, 8, 8, true).unwrap();
+            }
+            let large = heap.allocate_numeric_scratch::<true>(4096, 8, 8, false).unwrap();
+            let held = heap.allocate_numeric_scratch::<true>(4096, 8, 8, false).unwrap();
+            assert_ne!(large[0], held[0]);
+            unsafe { (held[0] as *mut u64).write(42) };
+            unsafe { heap.release(large[5] as *mut Owner) }.unwrap();
+            let different = heap.allocate_numeric_scratch::<true>(4097, 8, 8, false).unwrap();
+            assert_ne!(large[0], different[0]);
+            let reused = heap.allocate_numeric_scratch::<true>(4096, 8, 8, false).unwrap();
+            assert_eq!(reused[0], large[0]);
+            if borrowed_slots != 0 {
+                assert_eq!(reused[5], large[5]);
+            }
+            assert_eq!(unsafe { (held[0] as *const u64).read() }, 42);
+            assert_eq!(heap.counters.payload_requests, 4 + borrowed_slots as u64);
+            assert_eq!(
+                heap.counters.requested_payload_bytes,
+                (4 * 4096 + 1 + borrowed_slots as u64) * 8,
+            );
+            heap.discard_private();
+            assert_eq!(heap.counters.live_payload_bytes, 0);
+        }
+    }
     #[test]
     fn workspace_plan_tracks_cumulative_geometry_alignment_and_overflow() {
         let mut plan = WorkspaceRequirements::default();
@@ -1831,10 +1921,49 @@ mod parallel_tests {
 #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
 mod f64_output_pair;
 
+#[cfg(all(
+    test,
+    feature = "canonical-native-runtime",
+    target_arch = "aarch64",
+    target_os = "macos"
+))]
+pub(in crate::native_artifact) use f64_output_pair::mech_compact_allocate_owned_row_product_output;
+
 #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs"))]
 mod f64_output_group;
 
 impl Heap<'_> {
+    unsafe fn release_loop_payload(
+        &mut self,
+        owner: *mut Owner,
+        bytes: usize,
+    ) -> Result<(), u64> {
+        // SAFETY: the owner is live, registered here, and has zero references.
+        let record = unsafe { &*owner };
+        let slot = record.slot;
+        let base = NonNull::new(record.data).ok_or(INVALID)?;
+        let layout = Layout::from_size_align(bytes, std::mem::align_of::<u64>())
+            .map_err(|_| INVALID)?;
+        self.remove_slot(slot);
+        let boxed_owner = if self.owner_storage().is_some_and(|storage| {
+            // SAFETY: this was the registered, zero-reference owner for
+            // the slot that just became vacant.
+            unsafe { OwnerStorage::retire(storage.as_ptr().cast(), owner) }
+        }) {
+            None
+        } else {
+            // SAFETY: a standalone loop payload has a separate boxed
+            // owner unless the descriptor was borrowed from OwnerStorage.
+            Some(unsafe { Box::from_raw(owner) })
+        };
+        if !self.registry().scratch.save_loop_payload(base, bytes, boxed_owner) {
+            // SAFETY: cache admission failed and did not take this allocation.
+            unsafe { dealloc(base.as_ptr(), layout) };
+        }
+        self.counters.live_payload_bytes -= bytes as u64;
+        Ok(())
+    }
+
     #[inline(always)]
     unsafe fn release_layout(
         &mut self,
@@ -1842,9 +1971,14 @@ impl Heap<'_> {
         bytes: usize,
     ) -> Result<Option<Layout>, u64> {
         // SAFETY: release has validated the current zero-reference owner.
-        let alignment = unsafe { (*owner).alignment() };
+        let alignment = unsafe { (*owner).alignment_and_mapping } & !Owner::MAPPED;
         match Layout::from_size_align(bytes, alignment) {
             Ok(layout) => Ok(Some(layout)),
+            Err(_) if alignment == Owner::LOOP_F64 => {
+                // SAFETY: the regular release checked the registered owner.
+                unsafe { self.release_loop_payload(owner, bytes)? };
+                Ok(None)
+            }
             Err(_) => {
                 #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs"))]
                 if let Some(lane) = f64_output_group::lane(alignment) {

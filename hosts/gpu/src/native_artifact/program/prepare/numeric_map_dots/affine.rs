@@ -124,14 +124,14 @@ impl<'a> Builder<'a> {
             .contains(&value)
             .then(|| Index::leaf(Expr::Capture(value), None))
     }
-    pub(super) fn read(&mut self, value: u32, depth: usize) -> Option<Operand> {
+    pub(super) fn selectors(&mut self, value: u32, depth: usize) -> Option<(usize, &'a [u32], usize)> {
         if depth > 32 || !self.kind(value, NativeScalarKind::F64) {
             return None;
         }
         let &(site, action) = self.definitions.get(&value)?;
         self.used.insert(site);
         if let Action::Scalar(Scalar::Copy { source, .. }) = action {
-            return self.read(source.get(), depth + 1);
+            return self.selectors(source.get(), depth + 1);
         }
         let read = self
             .region
@@ -174,15 +174,33 @@ impl<'a> Builder<'a> {
         {
             return None;
         }
-        let indices = read
-            .indices
+        Some((read.matrix, &read.indices, depth))
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    fn binary_operands(&mut self, mut value: u32, expected: NativeScalarOp) -> Option<[u32; 2]> {
+        for _ in 0..=32 {
+            let &(site, action) = self.definitions.get(&value)?;
+            self.used.insert(site);
+            match action {
+                Action::Scalar(Scalar::Copy { source, .. }) => value = source.get(),
+                Action::Scalar(Scalar::Primitive { op, operands, .. }) if *op == expected => {
+                    let [left, right] = operands.as_ref() else { return None; };
+                    return Some([left.get(), right.get()]);
+                }
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    pub(super) fn read(&mut self, value: u32, depth: usize) -> Option<Operand> {
+        let (matrix, indices, depth) = self.selectors(value, depth)?;
+        let indices = indices
             .iter()
             .map(|&v| self.index(v, depth + 1))
             .collect::<Option<Vec<_>>>()?;
-        Some(Operand {
-            matrix: read.matrix,
-            indices,
-        })
+        Some(Operand { matrix, indices })
     }
     pub fn product(&mut self, value: u32, depth: usize) -> Option<[Operand; 2]> {
         if depth > 32 || !self.kind(value, NativeScalarKind::F64) {
@@ -203,4 +221,87 @@ impl<'a> Builder<'a> {
             _ => None,
         }
     }
+}
+
+#[cfg(feature = "canonical-native-program")]
+fn checked_coordinate(index: &Index, coordinate: [u64; 2]) -> Option<u64> {
+    match &index.expr {
+        Expr::Coordinate(axis) => coordinate.get(*axis as usize).copied(),
+        Expr::Constant(value) => Some(*value),
+        Expr::Capture(_) => None,
+        Expr::Binary { op, left, right } => {
+            let left = checked_coordinate(left, coordinate)?;
+            let right = checked_coordinate(right, coordinate)?;
+            match op {
+                NativeScalarOp::U64Add => left.checked_add(right),
+                NativeScalarOp::U64Sub => left.checked_sub(right),
+                NativeScalarOp::U64Mul => left.checked_mul(right),
+                _ => None,
+            }
+        }
+    }
+}
+
+/// A one-based rectangular copy whose quotient and remainder recover the
+/// source coordinates of each consecutive row-major destination cell. The
+/// caller admits the complete current source span and the exact grid.
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact::program) fn row_major_reindex(
+    plan: &Plan,
+    region: &Region,
+    input_columns: u64,
+    [rows, columns]: [u64; 2],
+) -> Option<()> {
+    let rectangle = region.rectangle.as_ref()?;
+    if !region.range
+        || region.transpose.is_some()
+        || region.reduction.is_some()
+        || !region.nested.is_empty()
+        || region.reads.len() != 1
+        || region.matrices.len() != 1
+        || rows == 0 || columns == 0 || input_columns == 0
+    {
+        return None;
+    }
+    let [1, _, inner_rows] = rectangle.fixed()? else { return None; };
+    if inner_rows != rows {
+        return None;
+    }
+    let latch = plan.iterations().get(rectangle.inner_iteration as usize)?.as_ref().latch();
+    for (i, &site) in region.body.iter().enumerate() {
+        let next = region.body.get(i + 1).copied().unwrap_or(latch);
+        if plan.blocks().get(site as usize)?.terminator() != Terminator::Scalar(Term::Jump(next)) {
+            return None;
+        }
+    }
+    let mut builder = Builder::new(plan, region, Some(rectangle.inner_element))?;
+    let (0, [row, column], _) = builder.selectors(region.result, 0)? else { return None; };
+    for (index, split) in [(*row, NativeScalarOp::U64Div), (*column, NativeScalarOp::U64Rem)] {
+        let [left, right] = builder.binary_operands(index, NativeScalarOp::U64Add)?;
+        let zero_based = if constant(plan, right) == Some(1) {
+            left
+        } else if constant(plan, left) == Some(1) {
+            right
+        } else {
+            return None;
+        };
+        let [linear, pitch] = builder.binary_operands(zero_based, split)?;
+        if constant(plan, pitch) != Some(input_columns) {
+            return None;
+        }
+        let linear = builder.index(linear, 0)?;
+        // Every intermediate is affine. Checked evaluation at all corners
+        // establishes representability throughout the grid and equality to
+        // the destination offset, including when either axis is a singleton.
+        for row in [1, rows] {
+            for column in [1, columns] {
+                let offset = (row - 1).checked_mul(columns)?.checked_add(column - 1)?;
+                if checked_coordinate(&linear, [column, row]) != Some(offset) {
+                    return None;
+                }
+            }
+        }
+    }
+    // Unused checked computations still belong to the source execution.
+    region.steps.iter().all(|site| builder.used.contains(site)).then_some(())
 }

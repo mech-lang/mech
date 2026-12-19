@@ -4,6 +4,97 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{Linkage, Module, default_libcall_names};
 
 #[test]
+fn checked_products_use_the_union_of_incoming_coordinate_bounds() {
+    let mut module = cranelift_jit::JITModule::new(
+        cranelift_jit::JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names())
+            .unwrap(),
+    );
+    let mut entries = Vec::new();
+    for bounded_seed in [true, false] {
+        let mut context = module.make_context();
+        context.func.signature.params = vec![AbiParam::new(types::I64); 2];
+        context.func.signature.returns = vec![AbiParam::new(types::I64)];
+        let mut builder = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut builder);
+        let entry = b.create_block();
+        let check = b.create_block();
+        let admitted = b.create_block();
+        let join = b.create_block();
+        let success = b.create_block();
+        let outside = b.create_block();
+        let overflow = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        let coordinate = b.append_block_param(join, types::I64);
+        b.switch_to_block(entry);
+        let input = b.block_params(entry)[0];
+        let choose_check = b.block_params(entry)[1];
+        let seed = if bounded_seed {
+            b.ins().iconst(types::I64, 2)
+        } else {
+            input
+        };
+        b.ins().brif(choose_check, check, &[], join, &[seed.into()]);
+        b.switch_to_block(check);
+        let in_range = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, input, 258);
+        b.ins().brif(in_range, admitted, &[], outside, &[]);
+        b.switch_to_block(admitted);
+        let next = b.ins().iadd_imm(input, 1);
+        b.ins().jump(join, &[next.into()]);
+        b.switch_to_block(join);
+        let pitch = b.ins().iconst(types::I64, 1 << 55);
+        let high = b.ins().umulhi(coordinate, pitch);
+        let fits = b.ins().icmp_imm(IntCC::Equal, high, 0);
+        b.ins().brif(fits, success, &[], overflow, &[]);
+        b.switch_to_block(success);
+        let offset = b.ins().imul(coordinate, pitch);
+        b.ins().return_(&[offset]);
+        for (block, sentinel) in [(outside, -1), (overflow, -2)] {
+            b.switch_to_block(block);
+            let value = b.ins().iconst(types::I64, sentinel);
+            b.ins().return_(&[value]);
+        }
+        b.seal_all_blocks();
+        b.finalize();
+        assert_eq!(
+            optimize_with_ranges(&mut context, &[], true, true),
+            usize::from(bounded_seed)
+        );
+        context.verify(module.isa()).unwrap();
+        let id = module
+            .declare_function(
+                &format!("coordinate_join_{bounded_seed}"),
+                Linkage::Local,
+                &context.func.signature,
+            )
+            .unwrap();
+        module.define_function(id, &mut context).unwrap();
+        entries.push((bounded_seed, id));
+    }
+    module.finalize_definitions().unwrap();
+    for (bounded_seed, id) in entries {
+        // SAFETY: the test function takes two I64 words and returns one.
+        let run: unsafe extern "C" fn(u64, u64) -> u64 =
+            unsafe { core::mem::transmute(module.get_finalized_function(id)) };
+        for input in [0, 1, 258, 259, 511, 512, u64::MAX] {
+            let guarded = if input <= 258 {
+                (input + 1) << 55
+            } else {
+                u64::MAX
+            };
+            let bypass = if bounded_seed {
+                2 << 55
+            } else if input < 512 {
+                input << 55
+            } else {
+                u64::MAX - 1
+            };
+            assert_eq!(unsafe { run(input, 1) }, guarded);
+            assert_eq!(unsafe { run(input, 0) }, bypass);
+        }
+    }
+}
+
+#[test]
 fn extrema_only_refine_unsigned_selected_operands() {
     let mut module = cranelift_jit::JITModule::new(
         cranelift_jit::JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names())
@@ -480,6 +571,140 @@ fn canonicalized_negative_immediate_keeps_only_dominating_unsigned_product_proof
                                 0xfeed
                             }
                         ]
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn compound_edges_must_imply_every_reused_coordinate_bound() {
+    let mut module = cranelift_jit::JITModule::new(
+        cranelift_jit::JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names())
+            .unwrap(),
+    );
+    let mut entries = Vec::new();
+    for (mode, and, truth, bypass) in [
+        (0, true, true, false),
+        (1, false, false, false),
+        (2, true, false, false),
+        (3, false, true, false),
+        (4, true, true, true),
+    ] {
+        let mut context = module.make_context();
+        context.func.signature.params = vec![AbiParam::new(types::I64); 3];
+        context.func.signature.returns = vec![AbiParam::new(types::I64)];
+        let mut builder = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut builder);
+        let entry = b.create_block();
+        let validate = b.create_block();
+        let reached = b.create_block();
+        let product = b.create_block();
+        let addition = b.create_block();
+        let result = b.create_block();
+        let rejected = b.create_block();
+        let zero = b.create_block();
+        let overflow = b.create_block();
+        let carry = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        b.switch_to_block(entry);
+        let x = b.block_params(entry)[0];
+        let y = b.block_params(entry)[1];
+        let direct = b.block_params(entry)[2];
+        if bypass {
+            b.ins().brif(direct, reached, &[], validate, &[]);
+        } else {
+            b.ins().jump(validate, &[]);
+        }
+        b.switch_to_block(validate);
+        let ordinal = b.ins().iadd_imm(x, -1);
+        let test = if and {
+            IntCC::UnsignedLessThan
+        } else {
+            IntCC::UnsignedGreaterThanOrEqual
+        };
+        let left = b.ins().icmp_imm(test, ordinal, 4);
+        let right = b.ins().icmp_imm(test, y, 5);
+        let left = b.ins().uextend(types::I64, left);
+        let right = b.ins().uextend(types::I64, right);
+        let condition = if and {
+            b.ins().band(left, right)
+        } else {
+            b.ins().bor(left, right)
+        };
+        let (yes, no) = if truth {
+            (reached, rejected)
+        } else {
+            (rejected, reached)
+        };
+        b.ins().brif(condition, yes, &[], no, &[]);
+
+        b.switch_to_block(reached);
+        let positive = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, x, 0);
+        b.ins().brif(positive, product, &[], zero, &[]);
+        b.switch_to_block(product);
+        let one = b.ins().iconst(types::I64, 1);
+        let base = b.ins().isub(x, one);
+        let scale = b.ins().iconst(types::I64, 1 << 62);
+        let high = b.ins().umulhi(base, scale);
+        let fits = b.ins().icmp_imm(IntCC::Equal, high, 0);
+        b.ins().brif(fits, addition, &[], overflow, &[]);
+        b.switch_to_block(addition);
+        let delta = b.ins().imul(base, scale);
+        let offset = b.ins().iadd(delta, y);
+        let safe = b
+            .ins()
+            .icmp(IntCC::UnsignedGreaterThanOrEqual, offset, delta);
+        b.ins().brif(safe, result, &[], carry, &[]);
+        b.switch_to_block(result);
+        b.ins().return_(&[offset]);
+        for (block, reason) in [(rejected, -1), (zero, -2), (overflow, -3), (carry, -4)] {
+            b.switch_to_block(block);
+            let status = b.ins().iconst(types::I64, reason);
+            b.ins().return_(&[status]);
+        }
+        b.seal_all_blocks();
+        b.finalize();
+        assert_eq!(
+            optimize_with_ranges(&mut context, &[], true, true),
+            if and == truth && !bypass { 3 } else { 0 },
+            "case {mode}"
+        );
+        context.verify(module.isa()).unwrap();
+        let id = module
+            .declare_function(
+                &format!("compound_guard_{mode}"),
+                Linkage::Local,
+                &context.func.signature,
+            )
+            .unwrap();
+        module.define_function(id, &mut context).unwrap();
+        entries.push((id, and, truth, bypass));
+    }
+    module.finalize_definitions().unwrap();
+    for (id, and, truth, bypass) in entries {
+        // SAFETY: these functions accept three I64 values and return one.
+        let run: unsafe extern "C" fn(u64, u64, u64) -> u64 =
+            unsafe { core::mem::transmute(module.get_finalized_function(id)) };
+        for x in [0u64, 1, 2, 3, 4, 5, 1 << 62, u64::MAX] {
+            for y in [0, 1, 4, 5, 1 << 62, u64::MAX] {
+                for direct in [0, 1] {
+                    let inside = x.wrapping_sub(1) < 4 && y < 5;
+                    let enters = (bypass && direct != 0) || (inside == (and == truth));
+                    let expected = if !enters {
+                        u64::MAX
+                    } else if x == 0 {
+                        u64::MAX - 1
+                    } else if let Some(delta) = (x - 1).checked_mul(1 << 62) {
+                        delta.checked_add(y).unwrap_or(u64::MAX - 3)
+                    } else {
+                        u64::MAX - 2
+                    };
+                    assert_eq!(
+                        unsafe { run(x, y, direct) },
+                        expected,
+                        "{x} {y} {direct} {and} {truth} {bypass}"
                     );
                 }
             }

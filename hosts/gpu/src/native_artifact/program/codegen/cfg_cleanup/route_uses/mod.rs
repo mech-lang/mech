@@ -3,6 +3,7 @@
 mod reach;
 
 use cranelift_codegen::dominator_tree::DominatorTree;
+use cranelift_codegen::flowgraph::ControlFlowGraph;
 use cranelift_codegen::ir::{Block, Function, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -73,6 +74,27 @@ pub(super) struct LiveOuts<'a> {
 }
 
 impl LiveOuts<'_> {
+    // Adding a transport phi introduces a new use on each original incoming
+    // edge. A return to a predecessor outside the target's dominance region
+    // must reach the original definition before it can supply that argument.
+    pub fn available_on_incoming(
+        &mut self,
+        cfg: &ControlFlowGraph,
+        dom: &DominatorTree,
+        owner: Block,
+    ) -> bool {
+        cfg.pred_iter(self.target)
+            .filter(|pred| pred.block != owner && !dom.block_dominates(self.target, pred.block))
+            .all(|pred| {
+                let reachable = self.reach.entry(owner).or_insert_with(|| {
+                    self.uses
+                        .reach
+                        .reachable(self.target.as_u32() as usize, owner.as_u32() as usize)
+                });
+                !reachable[pred.block.as_u32() as usize]
+            })
+    }
+
     pub fn required(&mut self, dom: &DominatorTree, value: Value, owner: Block) -> Option<bool> {
         if owner == self.target {
             return Some(false);

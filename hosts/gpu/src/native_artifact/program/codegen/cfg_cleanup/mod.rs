@@ -16,6 +16,7 @@ mod dead_values;
 pub(in crate::native_artifact) mod defaulted_loads;
 pub(in crate::native_artifact) mod defaulted_read_setup;
 pub(in crate::native_artifact) mod empty_jumps;
+mod fixed_trip_loops;
 pub(in crate::native_artifact) mod future_store;
 pub(in crate::native_artifact) mod grouped_histogram;
 pub(in crate::native_artifact) mod identity_routes;
@@ -355,6 +356,22 @@ pub(in crate::native_artifact) fn optimize_final_ordered(
     isa: &dyn TargetIsa,
 ) -> Result<CfgCleanup, NativeCompileError> {
     optimize_ordered(controls, context, isa, true)
+}
+
+pub(in crate::native_artifact::program) fn specialize_fixed_trip_loops(
+    controls: &CompilationControls,
+    context: &mut Context,
+    isa: &dyn TargetIsa,
+) -> Result<usize, NativeCompileError> {
+    if !controls.enabled(OptimizationPass::CfgCleanup) {
+        return Ok(0);
+    }
+    let changed = fixed_trip_loops::specialize(context);
+    if changed != 0 {
+        optimize_ordered(controls, context, isa, true)?;
+        context.verify(isa).map_err(backend)?;
+    }
+    Ok(changed)
 }
 
 // Late compact packet rewrites can expose routes and addresses even after

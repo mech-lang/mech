@@ -6,6 +6,10 @@
 //! permits result-boundary validation while retaining every source operation.
 use super::*;
 
+#[path = "grouped_cells.rs"]
+mod grouped;
+pub(in crate::native_artifact) use grouped::Grouping;
+
 #[path = "row_prefix.rs"]
 mod row_prefix;
 pub(in crate::native_artifact) use row_prefix::RowPrefix;
@@ -324,13 +328,14 @@ impl Path {
         }
     }
 }
-struct Expression<'a> {
+struct Expression<'a, 'g> {
     source: affine::Builder<'a>,
+    groups: Option<&'g mut grouped::Groups>,
     nodes: BTreeMap<u32, usize>,
     values: Vec<CellValue>,
     reads: Vec<Operand>,
 }
-impl Expression<'_> {
+impl Expression<'_, '_> {
     fn value(&mut self, value: u32, depth: usize) -> Option<usize> {
         if depth > 32
             || self.source.plan.values().get(value as usize)?.scalar_kind()
@@ -364,7 +369,11 @@ impl Expression<'_> {
                     return Some(at);
                 }
                 Action::LibraryCall { .. } => {
-                    let operand = self.source.read(value, depth + 1)?;
+                    let operand = if let Some(groups) = &mut self.groups {
+                        groups.read(&mut self.source, value, depth + 1)?
+                    } else {
+                        self.source.read(value, depth + 1)?
+                    };
                     let at = self.reads.len();
                     self.reads.push(operand);
                     CellValue::Read(at)
@@ -395,9 +404,19 @@ impl Expression<'_> {
     }
 }
 fn expression(plan: &Plan, region: &Region, path: &Path) -> Option<ClosedPath> {
+    expression_with_groups(plan, region, path, None)
+}
+
+fn expression_with_groups(
+    plan: &Plan,
+    region: &Region,
+    path: &Path,
+    groups: Option<&mut grouped::Groups>,
+) -> Option<ClosedPath> {
     let mut selected = region.clone();
     selected.body = path.sites.clone();
     let mut e = Expression {
+        groups,
         source: affine::Builder::new(
             plan,
             &selected,

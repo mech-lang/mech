@@ -16,7 +16,8 @@ use super::{
     arrays::{self, Arrays},
     constants::Initial,
     flow::Flow,
-    layout::{ARRAY_OWNER, Layout, LayoutKind, Type},
+    checked_maps,
+    layout::{ARRAY_OWNER, Layout, LayoutKind, Type, fixed_input_shape},
     owner_flow::OwnerFlow,
     packed,
     word_collections::Kernel,
@@ -25,12 +26,14 @@ use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::{
     codegen::{
         copy_diagonal_rows,
-        numeric_phase_reductions::{CompactMapInput, CompactMapOutput, emit_compact_map},
+        numeric_phase_reductions::{
+            CompactMapInput, CompactMapOutput, CompactMapWork, MapSquares, emit_compact_map,
+        },
         numeric_transpose,
     },
     prepare::{
         PreparedNativeProgram,
-        numeric_maps::{MatrixRead, RectangleBounds, Region, dots::RowSelection},
+        numeric_maps::{MatrixRead, RectangleBounds, Region, dots::{RowSelection, row_major_reindex}},
         numeric_phase::masks::Mask,
     },
 };
@@ -232,14 +235,73 @@ enum RectangleRows {
     Current { operands: [u32; 2], inclusive: bool },
 }
 
+#[derive(Clone, Copy)]
+struct BorrowedReshape {
+    source: usize,
+    input_shape: [u64; 2],
+    output_columns: u64,
+}
+
+impl BorrowedReshape {
+    fn derive(plan: &Plan, layout: &Layout, region: &Region, rows: u64) -> Option<Self> {
+        let [matrix] = region.matrices.as_slice() else { return None; };
+        let Loop::Collection(generator) = &plan.iterations()[region.iteration as usize] else {
+            return None;
+        };
+        let end = one_based_end(plan, generator)?;
+        let columns = plan.constants().iter().find_map(|constant| {
+            match constant.constant().data() {
+                mech_core::ValueData::U64(value) if constant.value().get() == end => Some(*value),
+                _ => None,
+            }
+        })?;
+        let input_shape = fixed_input_shape(plan, matrix.value)?;
+        let cells = rows.checked_mul(columns)?;
+        if cells == 0 || cells > isize::MAX as u64 / 8
+            || input_shape[0].checked_mul(input_shape[1])? != cells
+        {
+            return None;
+        }
+        let collection = plan.collections().get(region.collection as usize)?;
+        let output = collection.output();
+        let facts = plan.facts();
+        let [Read::Action(consumer)] = facts.read_roles(output).ok()? else { return None; };
+        let finish = collection.finish();
+        let exit = &plan.blocks()[region.exit as usize];
+        if region.exit != finish
+            && (!matches!(exit.action(), Action::Scalar(mech_engine::native_artifact::NativeMatchAction::None))
+                || exit.terminator() != Terminator::Scalar(Branch::Jump(finish)))
+        {
+            return None;
+        }
+        if plan.blocks()[finish as usize].terminator() != Terminator::Scalar(Branch::Jump(*consumer))
+            || !matches!(
+                plan.blocks()[*consumer as usize].action(),
+                Action::LibraryCall { template, .. } if template.f64_matrix_product()
+            )
+        {
+            return None;
+        }
+        row_major_reindex(plan, region, input_shape[1], [rows, columns])?;
+        Some(Self {
+            source: layout.slot(matrix.value),
+            input_shape,
+            output_columns: columns,
+        })
+    }
+}
+
 #[derive(Clone)]
 struct RectangularMap {
     rows: RectangleRows,
     row_major: Variable,
+    squares: Option<MapSquares>,
+    square_packet: Option<StackSlot>,
     mask: Option<Mask>,
     reuse: Option<MaskedReuse>,
     row_reuse: Option<RowReuse>,
     literals: Option<RectangularLiteral>,
+    reshape: Option<BorrowedReshape>,
 }
 pub(super) struct FirstRectangle {
     pub initialize: usize,
@@ -298,6 +360,16 @@ fn needs_transpose(b: &mut FunctionBuilder<'_>, rows: Value, columns: Value) -> 
     let rows = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, rows, 1);
     let columns = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, columns, 1);
     b.ins().band(rows, columns)
+}
+
+fn complete_f64_span(b: &mut FunctionBuilder<'_>, input: Value, bytes: Value) -> Value {
+    let present = b.ins().icmp_imm(IntCC::NotEqual, input, 0);
+    let low = b.ins().band_imm(input, 7);
+    let aligned = b.ins().icmp_imm(IntCC::Equal, low, 0);
+    let (_, overflow) = b.ins().uadd_overflow(input, bytes);
+    let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+    let span = b.ins().band(present, aligned);
+    b.ins().band(span, fits)
 }
 
 fn checked_map_inputs(
@@ -476,13 +548,24 @@ impl Collections {
                 } else {
                     None
                 };
+                let reshape = match rows {
+                    RectangleRows::Fixed(rows) if owners.is_some()
+                        && mask.is_none() && row_reuse.is_none() && literals.is_none() =>
+                    {
+                        BorrowedReshape::derive(plan, layout, region, rows)
+                    }
+                    _ => None,
+                };
                 rectangles[region.collection as usize] = Some(RectangularMap {
                     rows,
                     row_major: variable(b, zero),
+                    squares: None,
+                    square_packet: None,
                     mask,
                     reuse,
                     row_reuse,
                     literals,
+                    reshape,
                 });
             }
         }
@@ -504,7 +587,12 @@ impl Collections {
                     && owns_iteration(region.iteration as usize)
                     && owns_collection(region.collection as usize)
                     && !owns_specialized_map(region.header as usize)
-                    && plan.values()[region.result as usize].scalar_kind() == Some(NativeScalarKind::F64)
+                    // The leaf writes the full-width scalar word into private
+                    // storage and replays checked failures through the source.
+                    && matches!(
+                        plan.values()[region.result as usize].scalar_kind(),
+                        Some(NativeScalarKind::F64 | NativeScalarKind::I64 | NativeScalarKind::U64)
+                    )
                     && !prepared.metadata().word_collections.iter().any(|proof| proof.iteration == region.iteration)
                     && !uniform_f64.iter().any(|proof| proof.iteration() == region.iteration)
             });
@@ -570,6 +658,18 @@ impl Collections {
         let source_order = module.declare_func_in_func(source_order, b.func);
         let call = b.ins().call(source_order, &[arrays.heap]);
         Ok(b.inst_results(call)[0])
+    }
+
+    pub(super) fn borrowed_reshape_summary(&self) -> Vec<serde_json::Value> {
+        self.rectangles.iter().enumerate().filter_map(|(collection, rectangle)| {
+            let rectangle = rectangle.as_ref()?;
+            let reshape = rectangle.reshape?;
+            let RectangleRows::Fixed(rows) = rectangle.rows else { return None; };
+            Some(serde_json::json!({
+                "collection": collection, "input_shape": reshape.input_shape,
+                "output_shape": [rows, reshape.output_columns],
+            }))
+        }).collect()
     }
 
     pub(super) fn row_generator_summary(&self, prepared: &PreparedNativeProgram) -> Vec<serde_json::Value> {
@@ -687,6 +787,11 @@ impl Collections {
                 }
                 if let Some(rectangle) = &self.rectangles[*collection as usize] {
                     b.def_var(rectangle.row_major, zero);
+                    // The checked fallback can produce a different result on
+                    // every invocation. Never carry a prior invocation's sum.
+                    if let Some(squares) = rectangle.squares {
+                        squares.reset(b);
+                    }
                 }
                 if let Some(canonical) = self.generators.canonical(*collection) {
                     b.def_var(canonical, zero);
@@ -851,8 +956,15 @@ impl Collections {
                 }
                 let view = self.view(b, *collection);
                 let values = arrays::read(words, b, layout, *value);
-                let dense_scalar = self.dense_scalar_cursors[*collection as usize].filter(|_| {
-                    matches!(element.kind, LayoutKind::Scalar { bytes: 8, float: true, .. })
+                let dense_scalar = self.dense_scalar_cursors[*collection as usize].filter(|iteration| {
+                    match element.kind {
+                        // Retain the compact replay code when a complete map
+                        // already places the integer result on the usual path.
+                        LayoutKind::Scalar { bytes: 8, float, .. } => {
+                            float || !self.linear_maps.contains(iteration)
+                        }
+                        _ => false,
+                    }
                 });
                 let Some(iteration) = dense_scalar else {
                     let next = arrays.append_collection(b, &view, &values, element, None, error)?;
@@ -881,8 +993,14 @@ impl Collections {
                 b.ins().jump(done, &[]);
 
                 b.switch_to_block(grow);
-                let count = b.use_var(self.cursor(iteration)?.count);
-                let next = arrays.append_collection(b, &view, &values, element, Some(count), error)?;
+                // Keep integer growth on its original allocation schedule.
+                // The private in-capacity store needs no capacity hint.
+                let count = if matches!(element.kind, LayoutKind::Scalar { float: true, .. }) {
+                    Some(b.use_var(self.cursor(iteration)?.count))
+                } else {
+                    None
+                };
+                let next = arrays.append_collection(b, &view, &values, element, count, error)?;
                 self.replace(b, arrays, *collection, &next, error);
                 b.ins().jump(done, &[]);
                 b.switch_to_block(done);
@@ -1005,6 +1123,7 @@ impl Collections {
         plan: &Plan,
         region: &Region,
         cursor: &Cursor,
+        affine_fill: Option<&super::integer_windows::Fill>,
         exit: Block,
         error: Block,
     ) -> Result<(), NativeCompileError> {
@@ -1035,6 +1154,16 @@ impl Collections {
         let allocate = b.create_block();
         b.ins().brif(ordered, ordinary, &[], allocate, &[]);
         b.switch_to_block(allocate);
+        let fill = affine_fill.filter(|fill| region.range && fill.collection == region.collection);
+        if let Some(fill) = fill {
+            let first = b.use_var(cursor.start);
+            let start_ok = b.ins().icmp_imm(IntCC::Equal, first, fill.first as i64);
+            let length_ok = b.ins().icmp_imm(IntCC::Equal, count, fill.count as i64);
+            let matches = b.ins().band(start_ok, length_ok);
+            let valid = b.create_block();
+            b.ins().brif(matches, valid, &[], ordinary, &[]);
+            b.switch_to_block(valid);
+        }
         let input = if region.range {
             CompactMapInput::Range { first: b.use_var(cursor.start), count }
         } else {
@@ -1051,14 +1180,142 @@ impl Collections {
         let (views, captures) = checked_map_inputs(b, words, layout, region, ordinary);
         let element = layout.ty(region.output).element()?;
         let mut result = arrays.allocate(b, count, element, false, declined)?;
-        linear_map_body::call(
-            module, b, plan, region, self.linear_packet.expect("proved scalar map packet"),
-            input, &views, &captures, result[0], failed,
-        )?;
+        // Only replace the numerical body. Both paths must share the
+        // original single allocation attempt, replay and publication.
+        if let Some(fill) = fill {
+            eprintln!("compact affine integer fill at header {}", region.header);
+            let id = fill.define(module)?;
+            let function = module.declare_func_in_func(id, b.func);
+            let call = b.ins().call(function, &[result[0]]);
+            let status = b.inst_results(call)[0];
+            let complete = b.create_block();
+            b.ins().brif(status, failed, &[], complete, &[]);
+            b.switch_to_block(complete);
+        } else {
+            linear_map_body::call(
+                module, b, plan, region, self.linear_packet.expect("proved scalar map packet"),
+                input, &views, &captures, result[0], None, failed,
+            )?;
+        }
         arrays.work(b, arrays::work_events::CELLS, |_| count);
         result[1] = count;
         result[4] = count;
         self.replace(b, arrays, region.collection, &result, error);
+        b.def_var(cursor.index, count);
+        b.ins().jump(exit, &[]);
+
+        b.switch_to_block(failed);
+        arrays.free_private(b, result[5], error);
+        b.ins().jump(ordinary, &[]);
+        b.switch_to_block(declined);
+        b.ins().jump(ordinary, &[]);
+        b.switch_to_block(ordinary);
+        Ok(())
+    }
+
+    pub(super) fn checked_map<M: Module>(
+        &self,
+        module: &mut M,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        layout: &Layout,
+        arrays: &Arrays,
+        plan: &Plan,
+        map: &checked_maps::Map,
+        iteration: u32,
+        exit: Block,
+        error: Block,
+    ) -> Result<(), NativeCompileError> {
+        let cursor = self.cursor(iteration)?;
+        let ordinary = b.create_block();
+        let candidate = b.create_block();
+        let declined = b.create_block();
+        let failed = b.create_block();
+        b.append_block_param(declined, types::I64);
+        b.set_cold_block(declined);
+        b.set_cold_block(failed);
+        let index = b.use_var(cursor.index);
+        let first = b.use_var(cursor.start);
+        let count = b.use_var(cursor.count);
+        let view = self.view(b, map.collection);
+        let mut fresh = b.ins().icmp_imm(IntCC::Equal, index, 0);
+        for word in [view[1], view[2], view[5]] {
+            let empty = b.ins().icmp_imm(IntCC::Equal, word, 0);
+            fresh = b.ins().band(fresh, empty);
+        }
+        for (word, expected) in [(first, map.first), (count, map.count)] {
+            let same = b.ins().icmp_imm(IntCC::Equal, word, expected as i64);
+            fresh = b.ins().band(fresh, same);
+        }
+        b.ins().brif(fresh, candidate, &[], ordinary, &[]);
+        b.switch_to_block(candidate);
+        let ordered = self.read_source_order(module, b, arrays)?;
+        let automatic = b.create_block();
+        b.ins().brif(ordered, ordinary, &[], automatic, &[]);
+        b.switch_to_block(automatic);
+        let mut inputs = Vec::with_capacity(map.inputs.len());
+        for &(value, end) in &map.inputs {
+            let slot = layout.slot(value.get());
+            let [pointer, length, capacity] = [0, 1, 2].map(|lane| words.read(b, slot + lane));
+            let coherent = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, length, capacity);
+            let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, length, end as i64);
+            let present = b.ins().icmp_imm(IntCC::NotEqual, pointer, 0);
+            let last = u64::MAX - end * 8;
+            let span_fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, pointer, last as i64);
+            let shape = b.ins().band(coherent, enough);
+            let storage = b.ins().band(present, span_fits);
+            let valid = b.ins().band(shape, storage);
+            let valid = if map.requires_vector() {
+                let rows = words.read(b, slot + 3);
+                let columns = words.read(b, slot + 4);
+                let row = b.ins().icmp_imm(IntCC::Equal, rows, 1);
+                let column = b.ins().icmp_imm(IntCC::Equal, columns, 1);
+                let vector = b.ins().bor(row, column);
+                b.ins().band(valid, vector)
+            } else {
+                valid
+            };
+            let ready = b.create_block();
+            b.ins().brif(valid, ready, &[], ordinary, &[]);
+            b.switch_to_block(ready);
+            inputs.push(pointer);
+        }
+        let element = layout.ty(plan.collections()[map.collection as usize].output().get()).element()?;
+        let mut result = arrays.allocate(b, count, element, false, declined)?;
+        let scratch = if let Some(bytes) = map.heap_scratch_bytes() {
+            let words = b.ins().iconst(types::I64, (bytes / 8) as i64);
+            let unavailable = b.create_block();
+            b.append_block_param(unavailable, types::I64);
+            b.set_cold_block(unavailable);
+            let scratch = arrays.allocate_aligned(b, words, element, 16, false, unavailable)?;
+            let ready = b.create_block();
+            b.ins().jump(ready, &[]);
+            b.switch_to_block(unavailable);
+            b.ins().jump(failed, &[]);
+            b.switch_to_block(ready);
+            Some(scratch)
+        } else {
+            None
+        };
+        let leaf = map.define(module)?;
+        let leaf = module.declare_func_in_func(leaf, b.func);
+        let mut arguments = vec![result[0]];
+        arguments.extend(inputs);
+        if let Some(scratch) = &scratch {
+            arguments.push(scratch[0]);
+        }
+        let call = b.ins().call(leaf, &arguments);
+        let status = b.inst_results(call)[0];
+        if let Some(scratch) = scratch {
+            arrays.free_private(b, scratch[5], error);
+        }
+        let complete = b.create_block();
+        b.ins().brif(status, failed, &[], complete, &[]);
+        b.switch_to_block(complete);
+        arrays.work(b, arrays::work_events::CELLS, |_| count);
+        result[1] = count;
+        result[4] = count;
+        self.replace(b, arrays, map.collection, &result, error);
         b.def_var(cursor.index, count);
         b.ins().jump(exit, &[]);
 
@@ -1203,6 +1460,39 @@ impl Collections {
         let (views, captures) = checked_map_inputs(b, words, layout, region, ordinary);
         let cells = guarded_cells.unwrap_or_else(|| b.ins().imul(rows, columns));
         let bytes = b.ins().imul_imm(cells, 8);
+        if let Some(reshape) = rectangle.reshape.filter(|_| !arrays.observes_source_work()) {
+            let [input, length, input_rows, input_columns] = views[0];
+            let mut valid = b.ins().icmp_imm(IntCC::Equal, first, 1);
+            let same_length = b.ins().icmp(IntCC::Equal, length, cells);
+            valid = b.ins().band(valid, same_length);
+            for (actual, expected) in [
+                (columns, reshape.output_columns),
+                (input_rows, reshape.input_shape[0]),
+                (input_columns, reshape.input_shape[1]),
+            ] {
+                let same = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
+                valid = b.ins().band(valid, same);
+            }
+            let span = complete_f64_span(b, input, bytes);
+            let mode = self.read_source_order(module, b, arrays)?;
+            let automatic = b.ins().icmp_imm(IntCC::Equal, mode, 0);
+            let valid = b.ins().band(valid, span);
+            let valid = b.ins().band(valid, automatic);
+            let borrowed = b.create_block();
+            let copy = b.create_block();
+            b.ins().brif(valid, borrowed, &[], copy, &[]);
+            b.switch_to_block(borrowed);
+            let owner = words.read(b, reshape.source + ARRAY_OWNER);
+            let capacity = words.read(b, reshape.source + 2);
+            // The only consumer reads the complete result before the source
+            // can change. Retain its backing through that read.
+            self.replace(b, arrays, id, &[input, cells, capacity, rows, columns, owner], error);
+            let one = b.ins().iconst(types::I64, 1);
+            b.def_var(rectangle.row_major, one);
+            b.def_var(cursor.index, columns);
+            b.ins().jump(exit, &[]);
+            b.switch_to_block(copy);
+        }
         if let Some(reuse) = rectangle.row_reuse {
             let fresh = b.create_block();
             let inner_start = match current_rectangle {
@@ -1232,13 +1522,7 @@ impl Collections {
                 let same = b.ins().icmp(IntCC::Equal, actual, expected);
                 valid = b.ins().band(valid, same);
             }
-            let present = b.ins().icmp_imm(IntCC::NotEqual, input, 0);
-            let low = b.ins().band_imm(input, 7);
-            let aligned = b.ins().icmp_imm(IntCC::Equal, low, 0);
-            let (_, overflow) = b.ins().uadd_overflow(input, bytes);
-            let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
-            let span = b.ins().band(present, aligned);
-            let span = b.ins().band(span, fits);
+            let span = complete_f64_span(b, input, bytes);
             (input, b.ins().band(valid, span))
         };
         let identity = rectangle.mask.as_ref().map(|mask| {
@@ -1330,23 +1614,35 @@ impl Collections {
             b.switch_to_block(fallback);
             (done, evaluated)
         });
-        let work = emit_compact_map(
-            b,
-            region,
-            plan,
-            CompactMapInput::Range { first, count: columns },
-            &views,
-            &captures,
-            Some(CompactMapOutput {
-                data,
-                bytes,
-                write_back,
-                deferred: false,
-                current_rectangle,
-            }),
-            rectangle.mask.as_ref(),
-            failed,
-        )?;
+        let input = CompactMapInput::Range { first, count: columns };
+        let work = if let Some((slot, squares)) = rectangle.square_packet.zip(rectangle.squares)
+            && module.isa().name() == "aarch64"
+        {
+            linear_map_body::call(
+                module, b, plan, region, slot, input, &views, &captures, data,
+                Some((bytes, squares)), failed,
+            )?;
+            CompactMapWork { fold: None, selected: None, copied_back: None }
+        } else {
+            emit_compact_map(
+                b,
+                region,
+                plan,
+                input,
+                &views,
+                &captures,
+                Some(CompactMapOutput {
+                    data,
+                    bytes,
+                    write_back,
+                    deferred: false,
+                    current_rectangle,
+                    squares: rectangle.squares,
+                }),
+                rectangle.mask.as_ref(),
+                failed,
+            )?
+        };
         let evaluated = work.selected.unwrap_or(cells);
         let evaluated = if let Some((done, patched_or_current)) = literal_done {
             b.ins().jump(done, &[evaluated.into()]);
@@ -1467,6 +1763,93 @@ impl Collections {
         self.diagonal_overwrites.values().find_map(|overwrite| overwrite.gram_fill(producer))
     }
 
+    /// Pair a complete, immutable matrix value with its ordered consumer.
+    /// The collection's sole finish must dominate the fold. Only the normal
+    /// dense traversal publishes a sum. There is no pointer-based cache.
+    pub(super) fn bind_squares(
+        &mut self,
+        b: &mut FunctionBuilder<'_>,
+        prepared: &PreparedNativeProgram,
+        folds: &BTreeMap<usize, super::ordered_square_folds::Fold>,
+    ) -> BTreeMap<usize, MapSquares> {
+        use crate::native_artifact::program::prepare::numeric_maps::{
+            dots::{CellProgram, Grouping},
+            immutable_before,
+        };
+        let mut bound = BTreeMap::new();
+        if folds.is_empty() {
+            return bound;
+        }
+        let plan = prepared.plan();
+        let facts = plan.facts();
+        for region in &prepared.metadata().numeric_maps.regions {
+            let Some(rect) = &mut self.rectangles[region.collection as usize] else { continue };
+            let RectangleRows::Fixed(rows) = rect.rows else { continue };
+            if rect.mask.is_some() || rect.row_reuse.is_some() || rect.literals.is_some()
+                || rect.reshape.is_some() || region.transpose.is_some() || region.rectangle.is_none()
+            {
+                continue;
+            }
+            let Loop::Collection(generator) = &plan.iterations()[region.iteration as usize] else {
+                continue;
+            };
+            let Some(end) = one_based_end(plan, generator) else { continue };
+            let Some(columns) = plan.constants().iter().find_map(|c| {
+                if c.value().get() == end && let mech_core::ValueData::U64(n) = c.constant().data() {
+                    Some(*n)
+                } else {
+                    None
+                }
+            }) else { continue };
+            let output = plan.collections()[region.collection as usize].output();
+            for (&header, fold) in folds {
+                // Use the existing builder/finish and lexical ancestry proof.
+                // Repeated visits reset the private sum at CollectionBegin.
+                if !fold.covers_matrix(output.get(), rows, columns)
+                    || immutable_before(
+                        &facts, output, header as u32, plan.blocks()[header].iteration(),
+                    ) != Ok(true)
+                {
+                    continue;
+                }
+                let traversal = CellProgram::derive(plan, region)
+                    .map(|recipe| (recipe, rows, columns))
+                    .or_else(|| {
+                        // Regrouping changes the loop bounds but visits
+                        // exactly the same contiguous row-major ordinals.
+                        let (recipe, grid) = Grouping::derive(plan, region)?;
+                        let cells = rows.checked_mul(columns)?;
+                        (columns == grid.columns && cells % grid.width == 0)
+                            .then_some((recipe, cells / grid.width, grid.width))
+                    });
+                let Some((recipe, map_rows, map_columns)) = traversal else { continue };
+                if !matches!(recipe.paths.as_slice(), [path] if path.predicates.is_empty()) {
+                    continue;
+                }
+                let state = *rect.squares.get_or_insert_with(|| MapSquares::declare(b));
+                // Estimate a store and reload per binding word, plus a
+                // fixed call and frame allowance. Count only full four-cell
+                // groups in the proved traversal. Small or narrow maps keep
+                // their existing inline allocation scope.
+                let bindings = linear_map_body::binding_words(region);
+                let call_overhead = 64 + 2 * bindings as u64;
+                let packed_groups = map_rows.saturating_mul(map_columns / 4);
+                if cfg!(all(target_arch = "aarch64", target_endian = "little"))
+                    && packed_groups >= 2 * call_overhead
+                {
+                    rect.square_packet.get_or_insert_with(|| {
+                        let bytes = bindings * 8;
+                        b.create_sized_stack_slot(StackSlotData::new(
+                            StackSlotKind::ExplicitSlot, bytes as u32, 3,
+                        ))
+                    });
+                }
+                bound.insert(header, state);
+            }
+        }
+        bound
+    }
+
     /// The ordinary loop keeps its latch and replay path. Attempt the full
     /// masked map on the unique fresh edge so its builder state does not
     /// join with partially populated builders from the ordinary loop.
@@ -1548,6 +1931,7 @@ impl Collections {
         prepared: &PreparedNativeProgram,
         initial: &BTreeMap<usize, Initial>,
         kernels: &[Kernel],
+        affine_fill: Option<&super::integer_windows::Fill>,
         reuse_pointwise_source: bool,
         first_rectangle_emitted: bool,
         iteration: u32,
@@ -1665,7 +2049,10 @@ impl Collections {
                         )?;
                     }
                 } else if self.linear_maps.contains(&iteration) {
-                    self.linear_map(module, b, words, layout, arrays, plan, region, cursor, exit, error)?;
+                    self.linear_map(
+                        module, b, words, layout, arrays, plan, region, cursor,
+                        affine_fill, exit, error,
+                    )?;
                 }
             }
             let index = b.use_var(cursor.index);

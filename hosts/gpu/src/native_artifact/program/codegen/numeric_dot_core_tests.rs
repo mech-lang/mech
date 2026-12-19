@@ -223,6 +223,81 @@ fn ordered_map_dot_core_ssa_shares_right_load_and_preserves_four_independent_ord
     }
 }
 
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[test]
+fn ordered_four_row_streams_preserve_rounding_and_nan_operand_order() {
+    use super::super::numeric_map_dots::paired_terms;
+
+    let mut f = Function::new();
+    f.signature.params = vec![AbiParam::new(types::I64); 7];
+    let mut context = FunctionBuilderContext::new();
+    {
+        let mut b = FunctionBuilder::new(&mut f, &mut context);
+        let entry = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        b.switch_to_block(entry);
+        let [left, right, output, count, _, _, pitch] =
+            <[Value; 7]>::try_from(b.block_params(entry)).unwrap();
+        let rows = std::array::from_fn(|row| {
+            let offset = b.ins().imul_imm(pitch, row as i64);
+            b.ins().iadd(left, offset)
+        });
+        let sums = paired_terms::emit_four_contiguous_streams(&mut b, rows, right, count);
+        for (row, sum) in sums.into_iter().enumerate() {
+            b.ins().store(MemFlags::new(), sum, output, (row * 8) as i32);
+        }
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+    }
+    let (_candidate, after, assembly) = compile(f);
+    let (_reference, before, _) = compile(function(4, false, false, false));
+    assert!(!assembly.contains("fmadd") && !assembly.contains("fmla"));
+    let patterns = [
+        1e16f64.to_bits(),
+        1.0f64.to_bits(),
+        (-1e16f64).to_bits(),
+        (-0.0f64).to_bits(),
+        0,
+        1,
+        f64::INFINITY.to_bits(),
+        f64::NEG_INFINITY.to_bits(),
+        0x7ff8_0000_0000_0012,
+        0xfff8_0000_0000_0057,
+        0x7ff0_0000_0000_0031,
+    ];
+    const PITCH: usize = 23;
+    const GUARD: u64 = 0xbad0_bad0_bad0_bad0;
+    for pattern in [&patterns[..6], &patterns[..]] {
+        for shift in 0..pattern.len() {
+            let lhs: Vec<_> = (0..4 * PITCH + 1)
+                .map(|i| f64::from_bits(pattern[(i + shift) % pattern.len()]))
+                .collect();
+            let rhs: Vec<_> = (0..18)
+                .map(|i| f64::from_bits(pattern[(3 * i + 2 * shift) % pattern.len()]))
+                .collect();
+            for count in 0..=17 {
+                let mut expected = [GUARD; 6];
+                let mut actual = [GUARD; 6];
+                for (call, out) in [(before, &mut expected), (after, &mut actual)] {
+                    // SAFETY: all four row spans and the shared span are
+                    // initialized. The output includes leading and trailing guards.
+                    unsafe {
+                        let (left, right) = if count == 0 {
+                            (std::ptr::null(), std::ptr::null())
+                        } else {
+                            (lhs.as_ptr().add(1), rhs.as_ptr().add(1))
+                        };
+                        call(left, right, out.as_mut_ptr().add(1), count, 8, 8, (PITCH * 8) as u64);
+                    }
+                }
+                assert_eq!(actual, expected, "{count} terms, shift {shift}");
+                assert_eq!((actual[0], actual[5]), (GUARD, GUARD));
+            }
+        }
+    }
+}
+
 #[test]
 fn symmetric_dot_carries_addresses_without_changing_bits() {
     let pattern = [

@@ -27,6 +27,7 @@ pub(in crate::native_artifact::program::compact) struct ColumnEpilogue<'a> {
     pub(super) product: usize,
     pub(super) operations: Vec<(NativeScalarOp, [Source; 2])>,
     pub(super) peers: BTreeSet<usize>,
+    bias: Option<usize>,
     retire: Vec<usize>,
 }
 
@@ -37,6 +38,7 @@ impl<'a> ColumnEpilogue<'a> {
         layout: &Layout,
         owners: &OwnerFlow,
         views: &BTreeMap<usize, ProductView>,
+        packed_bias: &impl Fn(usize, usize) -> bool,
         available: &impl Fn(usize) -> bool,
         can_resume: &impl Fn(usize) -> bool,
     ) -> Vec<Self> {
@@ -58,7 +60,7 @@ impl<'a> ColumnEpilogue<'a> {
             {
                 continue;
             }
-            if let Some(epilogue) = Self::derive(source, actions, layout, owners, views) {
+            if let Some(epilogue) = Self::derive(source, actions, layout, owners, views, packed_bias) {
                 claimed.extend(source.steps.iter().map(|step| step.site() as usize));
                 selected.push(epilogue);
             }
@@ -101,11 +103,28 @@ impl<'a> ColumnEpilogue<'a> {
         layout: &Layout,
         owners: &OwnerFlow,
         views: &BTreeMap<usize, ProductView>,
+        packed_bias: &impl Fn(usize, usize) -> bool,
     ) -> Option<Self> {
         let product = source.product_index()?;
-        // Combine several pointwise passes. Leave independent products and
-        // separately placed symmetric and general matrix kernels available.
-        if product > 1 || source.nodes.len() < product + 3 {
+        // A single add can share the packed leaf's final stores when its
+        // normal last-use path would reuse the fresh product allocation.
+        let bias = match (source.nodes.as_slice(), source.steps.as_slice()) {
+            ([dot, add], [Step::Operator { node: 0, .. }, Step::Operator { node: 1, .. }])
+                if product == 0 && add.kind == Kind::Elementwise(NativeScalarOp::F64Add)
+                    && packed_bias(dot.site as usize, add.site as usize) =>
+            {
+                match add.inputs {
+                    [Source::Node(0), Source::External(peer)]
+                        if matches!(layout.ty(source.external[peer].get()).kind, LayoutKind::Array { .. }) =>
+                    {
+                        Some(peer)
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        if product > 1 || (bias.is_none() && source.nodes.len() < product + 3) {
             return None;
         }
         let site = source.nodes[product].site as usize;
@@ -185,6 +204,7 @@ impl<'a> ColumnEpilogue<'a> {
             product,
             operations,
             peers,
+            bias,
             retire: owners.retire_bypass(entry, exit, &[owner]),
         })
     }
@@ -195,6 +215,10 @@ impl<'a> ColumnEpilogue<'a> {
 
     pub(in crate::native_artifact::program::compact) fn exit(&self) -> usize {
         self.source.resume as usize
+    }
+
+    pub(in crate::native_artifact::program::compact) fn uses_packed_bias(&self) -> bool {
+        self.bias.is_some()
     }
 
     pub(in crate::native_artifact::program::compact) fn summary(&self) -> serde_json::Value {
@@ -212,6 +236,7 @@ impl<'a> ColumnEpilogue<'a> {
         arrays: &Arrays,
         requires_source: FuncRef,
         unbounded: Option<Value>,
+        biased_product: Option<FuncRef>,
         after: Block,
         error: Block,
     ) -> Result<(), NativeCompileError> {
@@ -273,33 +298,42 @@ impl<'a> ColumnEpilogue<'a> {
         for operation in &self.geometry[self.product..] {
             operation.check_shape(b, [rows, one], rejected);
         }
-        let leaves: Vec<_> = operands
-            .iter()
-            .map(|operand| match operand {
-                Operand::Matrix(view) => (view.data, false),
-                Operand::Scalar(bits) => (*bits, true),
-            })
-            .collect();
-        let epilogue = CompactProductCell {
-            ops: &self.operations,
-            inputs: &leaves,
-            transposed_left: transposed,
-        };
-        arrays.source(self.source.end as usize);
         let element = layout.ty(self.source.output.get()).element()?;
-        let mut result = arrays.allocate(b, rows, element, false, rejected)?;
-        let done = b.create_block();
-        numeric_product::emit_column_epilogue(
-            b,
-            left.data,
-            right.data,
-            result[0],
-            [rows, inner],
-            &epilogue,
-            None,
-            done,
-        );
-        b.switch_to_block(done);
+        let mut result = if let Some(bias) = self.bias {
+            let Operand::Matrix(bias) = &operands[bias] else {
+                return Err(backend("packed column bias requires an exact matrix view"));
+            };
+            // The two closed steps own one fresh result. Any allocation
+            // refusal reports the original product site without a retry.
+            arrays.source(self.entry());
+            let result = arrays.allocate(b, rows, element, false, error)?;
+            b.ins().call(
+                biased_product.expect("column bias leaf is declared"),
+                &[left.data, right.data, result[0], rows, inner, bias.data],
+            );
+            result
+        } else {
+            let leaves: Vec<_> = operands
+                .iter()
+                .map(|operand| match operand {
+                    Operand::Matrix(view) => (view.data, false),
+                    Operand::Scalar(bits) => (*bits, true),
+                })
+                .collect();
+            let epilogue = CompactProductCell {
+                ops: &self.operations,
+                inputs: &leaves,
+                transposed_left: transposed,
+            };
+            arrays.source(self.source.end as usize);
+            let result = arrays.allocate(b, rows, element, false, rejected)?;
+            let done = b.create_block();
+            numeric_product::emit_column_epilogue(
+                b, left.data, right.data, result[0], [rows, inner], &epilogue, None, done,
+            );
+            b.switch_to_block(done);
+            result
+        };
         arrays.work(b, arrays::work_events::CELLS, |_| rows);
         result[1] = rows;
         [result[3], result[4]] = [rows, one];
