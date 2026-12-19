@@ -7,7 +7,7 @@ from statistics import geometric_mean, median
 
 from scale_build import check, h, root, mini
 from scale_report import render_coverage, summary
-from scale_run import DATASETS, LANES
+from scale_run import LANES
 
 
 def historical(size):
@@ -60,6 +60,16 @@ def render(archive):
     lines += ['', 'Each mean weights all measured ratios in its column equally. Counts give the '
               'number below 1× over the number of valid comparisons. The tables are ordered by '
               'the highest measured Mech/C ratio in each row.']
+    common = [name for name in mini if all('ratio' in rows.get(name,{}).get('entry',{})
+                                           for rows in cases.values())]
+    if 0 < len(common) < len(mini):
+        omitted = ', '.join(n for n in mini if n not in common)
+        values = [geometric_mean(cases[s][n]['entry']['ratio'] for n in common) for s in cases]
+        lines += ['',f'### Same {len(common)} programs across all five sizes', '',
+                  f'The following compiled-entry means omit {omitted} from every size because '
+                  'those programs do not yet have entry results at all five sizes.', '',
+                  '| MINI | SMALL | MEDIUM | LARGE | EXTRALARGE |', '|---:|---:|---:|---:|---:|',
+                  '| '+' | '.join(f'{v:.3f}×' for v in values)+' |']
     for lane, title in zip(LANES,('Compiled entry','Complete call')):
         lines += ['',f'## {title}', '', '| Benchmark | MINI | SMALL | MEDIUM | LARGE | EXTRALARGE |',
                   '|---|---:|---:|---:|---:|---:|']

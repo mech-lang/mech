@@ -178,7 +178,7 @@ def render_coverage(data):
                 return 'Timed out' if 'timed out' in v['error'] else 'Failed'
             return f"{v['ratio']:.3f}×" if v else ('—' if 'screen' in data else 'Pending')
         for name, row in sorted(cohort['cases'].items(),
-                    key=lambda x:-x[1].get('whole',{}).get('ratio',0)):
+                    key=lambda x:-x[1].get('entry',{}).get('ratio',0)):
             detail.append('| '+' | '.join([name]+[display(row.get(l,{})) for l in LANES])+' |')
         for name, row in cohort['cases'].items():
             for l, value in row.items():

@@ -10,11 +10,19 @@ A ratio below 1× means Mech ran faster for that program and size. The [MINI and
 | SMALL | 0.710× | 23/30 | 0.714× | 23/30 |
 | MEDIUM | 0.712× | 19/30 | 0.563× | 23/30 |
 | LARGE | 0.598× | 22/30 | 0.575× | 23/30 |
-| EXTRALARGE | 0.494× | 12/14 | 0.480× | 10/11 |
+| EXTRALARGE | 0.489× | 22/29 | 0.480× | 10/11 |
 
 The remaining survey uses compiled entry only. Existing complete-call pairs are retained. A dash indicates a deferred complete call.
 
 Each mean weights all measured ratios in its column equally. Counts give the number below 1× over the number of valid comparisons. The tables are ordered by the highest measured Mech/C ratio in each row.
+
+### Same 29 programs across all five sizes
+
+The following compiled-entry means omit adi from every size because those programs do not yet have entry results at all five sizes.
+
+| MINI | SMALL | MEDIUM | LARGE | EXTRALARGE |
+|---:|---:|---:|---:|---:|
+| 0.856× | 0.669× | 0.656× | 0.513× | 0.489× |
 
 ## Compiled entry
 
@@ -22,34 +30,34 @@ Each mean weights all measured ratios in its column equally. Counts give the num
 |---|---:|---:|---:|---:|---:|
 | adi | 0.915× | 3.976× | 7.832× | 50.414× | Pending |
 | jacobi-1d | 0.700× | 2.150× | 3.905× | 1.859× | 3.152× |
-| deriche | 0.920× | 2.909× | 2.354× | 2.075× | Pending |
-| gramschmidt | 0.976× | 1.971× | 1.224× | 1.104× | Pending |
+| deriche | 0.920× | 2.909× | 2.354× | 2.075× | 2.149× |
+| gramschmidt | 0.976× | 1.971× | 1.224× | 1.104× | 0.321× |
 | 2mm | 1.807× | 0.351× | 0.197× | 0.160× | 0.190× |
 | gemm | 0.931× | 1.089× | 0.689× | 0.847× | 1.709× |
 | 3mm | 1.484× | 0.306× | 0.202× | 0.156× | 0.238× |
-| jacobi-2d | 0.855× | 0.908× | 1.404× | 1.394× | Pending |
+| jacobi-2d | 0.855× | 0.908× | 1.404× | 1.394× | 1.048× |
 | durbin | 0.965× | 0.919× | 1.383× | 0.655× | 0.690× |
 | gemver | 0.988× | 1.338× | 1.182× | 0.744× | 0.570× |
 | bicg | 0.632× | 0.711× | 1.029× | 1.298× | 0.390× |
-| heat-3d | 0.748× | 1.063× | 1.227× | 1.239× | Pending |
-| floyd-warshall | 0.956× | 0.761× | 0.811× | 1.225× | Pending |
-| fdtd-2d | 0.988× | 0.942× | 1.148× | 0.960× | Pending |
+| heat-3d | 0.748× | 1.063× | 1.227× | 1.239× | 1.206× |
+| floyd-warshall | 0.956× | 0.761× | 0.811× | 1.225× | 1.121× |
+| fdtd-2d | 0.988× | 0.942× | 1.148× | 0.960× | 1.100× |
 | gesummv | 0.500× | 0.511× | 1.074× | 0.536× | 0.614× |
-| nussinov | 0.856× | 0.751× | 0.886× | 0.984× | Pending |
-| seidel-2d | 0.927× | 0.788× | 0.733× | 0.744× | Pending |
+| nussinov | 0.856× | 0.751× | 0.886× | 0.984× | 0.922× |
+| seidel-2d | 0.927× | 0.788× | 0.733× | 0.744× | 0.729× |
 | trisolv | 0.919× | 0.898× | 0.835× | 0.737× | 0.571× |
 | ludcmp | 0.895× | 0.484× | 0.332× | 0.320× | 0.435× |
-| correlation | 0.883× | 0.304× | 0.291× | 0.154× | Pending |
+| correlation | 0.883× | 0.304× | 0.291× | 0.154× | 0.217× |
 | symm | 0.864× | 0.349× | 0.284× | 0.286× | 0.441× |
-| doitgen | 0.674× | 0.860× | 0.308× | 0.152× | Pending |
-| cholesky | 0.843× | 0.296× | 0.329× | 0.288× | Pending |
+| doitgen | 0.674× | 0.860× | 0.308× | 0.152× | 0.142× |
+| cholesky | 0.843× | 0.296× | 0.329× | 0.288× | 0.298× |
 | atax | 0.842× | 0.547× | 0.674× | 0.616× | 0.614× |
 | mvt | 0.834× | 0.794× | 0.443× | 0.244× | 0.248× |
 | trmm | 0.823× | 0.338× | 0.243× | 0.153× | 0.136× |
-| covariance | 0.801× | 0.292× | 0.251× | 0.167× | Pending |
-| syrk | 0.635× | 0.435× | 0.762× | 0.435× | Pending |
-| syr2k | 0.712× | 0.522× | 0.664× | 0.383× | Pending |
-| lu | 0.650× | 0.286× | 0.393× | 0.299× | Pending |
+| covariance | 0.801× | 0.292× | 0.251× | 0.167× | 0.222× |
+| syrk | 0.635× | 0.435× | 0.762× | 0.435× | 0.263× |
+| syr2k | 0.712× | 0.522× | 0.664× | 0.383× | 0.133× |
+| lu | 0.650× | 0.286× | 0.393× | 0.299× | 0.364× |
 
 ## Complete call
 
