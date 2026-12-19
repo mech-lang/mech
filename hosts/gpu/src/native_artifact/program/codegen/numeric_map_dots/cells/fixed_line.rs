@@ -337,7 +337,7 @@ impl<'a> Window<'a> {
     /// each distinct row. Equal row origins may share overlapping loads.
     pub(super) fn stream_row(
         b: &mut FunctionBuilder<'_>,
-        captures: &BTreeMap<u32, Value>,
+        context: &Context<'_>,
         masks: Option<ResultMasks>,
         path: &'a CellPath,
         origins: &[Value],
@@ -351,7 +351,7 @@ impl<'a> Window<'a> {
             Read { matrix: *slots.entry(base).or_insert(i), first, step }
         }).collect();
         let row = Self { start: 1, count, path, reads, group: Some(group) };
-        row.stream(b, captures, masks, |i| origins[i], destination, group)
+        row.stream(b, context, masks, |i| origins[i], destination, group)
     }
 
     /// The destination is disjoint from all reads. Load each reached pair
@@ -360,7 +360,7 @@ impl<'a> Window<'a> {
     fn stream(
         &self,
         b: &mut FunctionBuilder<'_>,
-        captures: &BTreeMap<u32, Value>,
+        context: &Context<'_>,
         masks: Option<ResultMasks>,
         origin: impl Fn(usize) -> Value,
         destination: Value,
@@ -408,7 +408,7 @@ impl<'a> Window<'a> {
                 for pair in 0..pairs as usize {
                     let v = evaluate_node(
                         b,
-                        captures,
+                        context.captures,
                         node,
                         true,
                         |i| values[i][pair],
@@ -457,7 +457,7 @@ impl<'a> Window<'a> {
             tile(b, at, pairs - full)?;
         }
         if self.count % 2 != 0 {
-            let value = evaluate(b, captures, self.path, false, |b, index| {
+            let value = evaluate(b, context.captures, self.path, false, |b, index| {
                 let read = &self.reads[index];
                 let offset = read.first + (self.count - 1) as i32 * read.step;
                 b.ins()
@@ -489,7 +489,7 @@ impl<'a> Window<'a> {
     ) -> Result<(), NativeCompileError> {
         if let Some(group) = self.group {
             debug_assert!(registers.is_none());
-            return self.stream(b, context.captures, masks, |i| views[i].words().0, destination, group);
+            return self.stream(b, context, masks, |i| views[i].words().0, destination, group);
         }
         let mut loaded = BTreeMap::new();
         // Within a disjoint fixed window, two already-required loads in the output packing can supply a shifted

@@ -234,9 +234,7 @@ impl<'a> Window<'a> {
         target: usize,
     ) -> Result<(), NativeCompileError> {
         if self.stream_pairs.is_some() {
-            return self.stream(
-                b, context.captures, masks, |i| views[i].words().0, columns, destination, target, None,
-            );
+            return self.stream(b, context, masks, views, columns, destination, target);
         }
         let rows = b.create_block();
         let finished = b.create_block();
@@ -440,13 +438,12 @@ impl<'a> Window<'a> {
     fn stream(
         &self,
         b: &mut FunctionBuilder<'_>,
-        captures: &BTreeMap<u32, Value>,
+        context: &Context<'_>,
         masks: Option<ResultMasks>,
-        source: impl Fn(usize) -> Value,
+        views: &[AdmittedView],
         columns: u64,
         destination: Value,
         target: usize,
-        band: Option<Value>,
     ) -> Result<(), NativeCompileError> {
         let [width, height] = self.count;
         let packed = self.packed_pairs.filter(|_| self.reads.iter().all(|r| r.matrix != target));
@@ -459,28 +456,20 @@ impl<'a> Window<'a> {
             .reads
             .iter()
             .map(|read| {
-                let source = source(read.matrix);
+                let source = views[read.matrix].words().0;
                 let column = if packed.is_some() { 0 } else { i64::from(read.column[0]) };
                 b.ins().iadd_imm(source, read.row[0] + column)
             })
             .collect::<Vec<_>>();
-        let planes = band.is_none().then(|| b.create_block());
+        let planes = b.create_block();
         let rows = b.create_block();
-        let done = planes.map(|_| b.create_block());
+        let done = b.create_block();
         let next_plane = b.create_block();
-        let base = planes.map(|p| b.append_block_param(p, types::I64));
+        let base = b.append_block_param(planes, types::I64);
         let line = b.append_block_param(rows, types::I64);
         let zero = b.ins().iconst(types::I64, 0);
-        let (base, height) = match (planes, base, band) {
-            (Some(planes), Some(base), None) => {
-                b.ins().jump(planes, &[zero.into()]);
-                b.switch_to_block(planes);
-                (base, height)
-            }
-            (_, _, Some(index)) if repeats > 1 => (b.ins().imul_imm(index, pitch as i64), height),
-            (_, _, Some(index)) => (index, 1),
-            _ => unreachable!("missing row origin"),
-        };
+        b.ins().jump(planes, &[zero.into()]);
+        b.switch_to_block(planes);
         let end = b.ins().iadd_imm(base, height as i64);
         b.ins().jump(rows, &[base.into()]);
         b.switch_to_block(rows);
@@ -510,7 +499,7 @@ impl<'a> Window<'a> {
             })
             .collect::<Vec<_>>();
         let out = if prefix {
-            let value = evaluate(b, captures, self.path, false, |b, i| {
+            let value = evaluate(b, context.captures, self.path, false, |b, i| {
                 let offset = self.reads[i].column[0];
                 b.ins().load(types::F64, MemFlags::new(), origin[i], offset)
             })?;
@@ -524,17 +513,16 @@ impl<'a> Window<'a> {
                 [start + i32::from(prefix) * step, step]
             });
             fixed_line::Window::stream_row(
-                b, captures, masks, self.path, &origin, columns,
+                b, context, masks, self.path, &origin, columns,
                 out, width - u64::from(prefix), group,
             )?;
         } else {
-            self.stream_columns(b, captures, masks, &origin, out, zero, target)?;
+            self.stream_columns(b, context, masks, &origin, out, zero, target)?;
         }
         let next = b.ins().iadd_imm(line, 1);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
         b.ins().brif(more, rows, &[next.into()], next_plane, &[]);
         b.switch_to_block(next_plane);
-        let (Some(planes), Some(done)) = (planes, done) else { return Ok(()) };
         let next = b.ins().iadd_imm(base, pitch as i64);
         let more = b
             .ins()
@@ -547,7 +535,7 @@ impl<'a> Window<'a> {
     fn stream_columns(
         &self,
         b: &mut FunctionBuilder<'_>,
-        captures: &BTreeMap<u32, Value>,
+        context: &Context<'_>,
         masks: Option<ResultMasks>,
         origin: &[Value],
         out: Value,
@@ -564,7 +552,7 @@ impl<'a> Window<'a> {
             for pair in 0..count {
                 let displacement = pair as i64 * 16;
                 let at = b.ins().iadd_imm(base, displacement);
-                let result = evaluate(b, captures, self.path, vector, |b, index| {
+                let result = evaluate(b, context.captures, self.path, vector, |b, index| {
                     let read = &self.reads[index];
                     let contiguous = read.column[1] == 8;
                     let offset = i64::from(read.column[0]) + if contiguous { displacement } else { 0 };
@@ -624,119 +612,6 @@ impl<'a> Window<'a> {
             let last = b.ins().iconst(types::I64, (pairs * 16) as i64);
             emit(b, last, 1, false)?;
         }
-        Ok(())
-    }
-}
-
-// Cross-map reuse on two private, alternating write domains. For each
-// physical row x, the consumer must wait for the last producer that both
-//   (a) defines a value it reads, or
-//   (b) still needs the old value it will overwrite.
-// Omitted cells retain the old boundary. A positive lookahead into a
-// periodic gap is harmless and rounding it up to a full band is conservative.
-use crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows;
-
-pub(in crate::native_artifact::program::codegen) struct BandSchedule {
-    grids: [FixedCellWindows; 2],
-    geometries: [Vec<[u64; 3]>; 2],
-    bands: u64,
-    delay: u64,
-}
-
-impl BandSchedule {
-    pub(in crate::native_artifact::program::codegen) fn derive(
-        grids: [FixedCellWindows; 2],
-        geometries: [Vec<[u64; 3]>; 2],
-    ) -> Option<Self> {
-        let rows = |i: usize| {
-            let mut windows = rectangular_windows(&grids[i], &geometries[i])?;
-            (windows.len() == 1).then(|| windows.pop().unwrap())
-        };
-        let first = rows(0)?;
-        let second = rows(1)?;
-        if grids[0].columns != grids[1].columns || first.start != second.start
-            || first.count != second.count || first.repeat != second.repeat
-        {
-            return None;
-        }
-        let stride = grids[0].columns.checked_mul(8)?;
-        let initial = (first.start[1] - 1).checked_mul(stride)?;
-        let [pitch, repeats] = first.repeat;
-        let (band_pitch, bands) = if repeats > 1 {
-            if pitch < first.count[1] { return None; }
-            (pitch, repeats)
-        } else {
-            (1, first.count[1])
-        };
-        let mut lag = 0;
-        for (index, row) in [first, second].iter().enumerate() {
-            // Preserve the register schedule for short, expanded windows.
-            // Arithmetic captures would require retaining their old SSA
-            // values until the delayed consumer reaches the second site.
-            row.stream_pairs?;
-            if row.path.values.iter().any(|v| matches!(v, CellValue::Capture(_))) {
-                return None;
-            }
-            for read in &row.reads {
-                if u64::try_from(read.row[1]).ok()? != stride {
-                    return None;
-                }
-                let base = u64::try_from(read.row[0]).ok()?;
-                let distance = if index == 0 {
-                    initial.saturating_sub(base)
-                } else {
-                    base.saturating_sub(initial)
-                };
-                lag = lag.max(distance);
-            }
-        }
-        let delay = lag.div_ceil(band_pitch.checked_mul(stride)?);
-        // Avoid a longer fill/drain than the overlapped part of the loop.
-        if delay >= bands.checked_sub(delay)? { return None; }
-        i64::try_from(bands.checked_add(delay)?).ok()?;
-        Some(Self { grids, geometries, bands, delay })
-    }
-
-    pub(in crate::native_artifact::program::codegen) fn selectors(&self, stage: usize) -> &[(u32, u64)] {
-        &self.grids[stage].bindings
-    }
-
-    pub(in crate::native_artifact::program::codegen) fn emit(
-        &self,
-        b: &mut FunctionBuilder<'_>,
-        input: Value,
-        temporary: Value,
-        result: Value,
-    ) -> Result<(), NativeCompileError> {
-        let header = b.create_block();
-        let index = b.append_block_param(header, types::I64);
-        let zero = b.ins().iconst(types::I64, 0);
-        b.ins().jump(header, &[zero.into()]);
-        b.switch_to_block(header);
-        for (stage, (source, target)) in [(input, temporary), (temporary, result)].into_iter().enumerate() {
-            let grid = &self.grids[stage];
-            let mut rows = rectangular_windows(grid, &self.geometries[stage]).expect("proved bands");
-            let row = rows.pop().expect("one proved window");
-            let band = if stage == 0 { index } else { b.ins().iadd_imm(index, -(self.delay as i64)) };
-            // In the prologue subtraction wraps unsigned, declining the
-            // consumer. Only the true edge forms a memory address.
-            let entered = b.create_block();
-            let next = b.create_block();
-            let active = b.ins().icmp_imm(IntCC::UnsignedLessThan, band, self.bands as i64);
-            b.ins().brif(active, entered, &[], next, &[]);
-            b.switch_to_block(entered);
-            row.stream(
-                b, &BTreeMap::new(), None, |_| source, grid.columns,
-                target, usize::MAX, Some(band),
-            )?;
-            b.ins().jump(next, &[]);
-            b.switch_to_block(next);
-        }
-        let next = b.ins().iadd_imm(index, 1);
-        let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, (self.bands + self.delay) as i64);
-        let done = b.create_block();
-        b.ins().brif(more, header, &[next.into()], done, &[]);
-        b.switch_to_block(done);
         Ok(())
     }
 }
