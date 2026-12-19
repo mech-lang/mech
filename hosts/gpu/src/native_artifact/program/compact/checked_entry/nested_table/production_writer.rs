@@ -9,7 +9,7 @@ use super::super::{
     production_entry::{ProductionEntry, RowFact, RowVersion, Source, verify_buffer_recipe},
     production_reads::SourceRead,
     production_spans::SourceSpan,
-    provenance::LoopSites,
+    provenance::{LoopSites, SourceAppend},
     resources::production::Loop,
 };
 use super::{
@@ -450,10 +450,20 @@ impl Certificate {
                 .then_some(effect.site)
         }));
         if let Self::Full(_) = self {
-            sites.scalar_appends.extend(self.actions().iter().filter_map(|(&site, action)| {
-                matches!(action, ActionProof::AppendElement { row, .. } if matches!(row.kind.element_bytes(), Some(1 | 2 | 4 | 8)))
-                    .then_some(site)
-            }));
+            for (&site, action) in self.actions() {
+                let ActionProof::AppendElement { row, result, element, .. } = action else { continue };
+                let Some(width @ (1 | 2 | 4 | 8)) = row.kind.element_bytes() else { continue };
+                if row.kind != result.kind {
+                    return Err(invalid("prepared append changed its row type"));
+                }
+                sites.bind_element_append(actions, site, SourceAppend {
+                    scope: self.physical_scope(plan.blocks()[site as usize].iteration()),
+                    row: row.row.value,
+                    element: element.value,
+                    output: result.row.value,
+                    width: u8::try_from(width).map_err(|_| invalid("append width overflows"))?,
+                })?;
+            }
         }
         sites.direct_writables.extend(self.direct_writables().map(|(site, ..)| site));
         sites.retirements.extend(self.spans().map(|span| span.site));
@@ -504,6 +514,35 @@ mod tests {
     use super::*;
     use mech_engine::native_artifact::NativeMatchValue;
     use serde::de::value::{Error, U32Deserializer};
+
+    #[test]
+    fn scalar_append_requires_the_certified_operands_and_result_once() {
+        let [row, element, output, other] = [0, 1, 2, 3].map(|ordinal| {
+            // SAFETY: the values are local identities in a synthetic recipe.
+            unsafe { NativeMatchValue::from_build_owned_image_reader(U32Deserializer::<Error>::new(ordinal)) }
+                .unwrap()
+        });
+        let mut sites = LoopSites::production(BTreeMap::from([(1, (0, 2, None))]), 3, Default::default()).unwrap();
+        let expected = SourceAppend { scope: Some(1), row, element, output, width: 8 };
+        let recipe = |operation, row, element, output| Recipe::Buffer {
+            operation, operands: Box::new([row, element]), output,
+        };
+        let append = Primitive::SequenceAppend;
+        for wrong in [
+            recipe(Primitive::SequenceReserve, row, element, output),
+            recipe(append, other, element, output),
+            recipe(append, row, other, output),
+            recipe(append, row, element, other),
+        ] {
+            assert!(sites.bind_element_append(&[wrong], 0, expected).is_err());
+        }
+        let actions = [recipe(append, row, element, output)];
+        assert!(sites.bind_element_append(&actions, 0, SourceAppend { width: 0, ..expected }).is_err());
+        assert!(!sites.scalar_append(0));
+        sites.bind_element_append(&actions, 0, expected).unwrap();
+        assert!(sites.scalar_append(0));
+        assert!(sites.bind_element_append(&actions, 0, expected).is_err());
+    }
 
     #[test]
     fn observed_allocation_requires_the_original_request_and_result() {

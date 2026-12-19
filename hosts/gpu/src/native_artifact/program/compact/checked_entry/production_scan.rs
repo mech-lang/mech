@@ -101,6 +101,9 @@ impl ScanCertificate {
                 sites.retirements.insert(site);
             }
         }
+        for (site, source) in self.inventory.element_appends() {
+            sites.bind_element_append(actions, site, source)?;
+        }
         for (replacement, word) in self.inventory.indexed_replacements(plan) {
             replacement.verify_replacement(actions, word)?;
             if super::production_marks::indexed_read(replacement.site).is_none()
