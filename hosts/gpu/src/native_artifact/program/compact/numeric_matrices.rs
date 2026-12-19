@@ -159,6 +159,10 @@ pub(super) fn product_views(
             prepared.plan(), operators,
         ),
     );
+    // These discoverers can describe overlapping ranges. Give the longest
+    // proved computation first refusal before a suffix claims its sites.
+    // A rejected range leaves every shorter candidate available.
+    right_grams.sort_by_key(|proof| (std::cmp::Reverse(proof.steps.len()), proof.entry));
     (views, decisions, right_grams)
 }
 

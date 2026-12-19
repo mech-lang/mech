@@ -159,7 +159,7 @@ fn generate_host(
     } else {
         "fn bind(arrays: &[Vec<u64>]) -> [compact_runtime::BorrowedF64Input<'_>; INPUTS.len()] {\n\
          std::array::from_fn(|i| { let (_, _, _, r, c) = INPUTS[i];\n\
-         compact_runtime::BorrowedF64Input::from_bits(&arrays[i], r, c) }) }\n"
+         compact_runtime::BorrowedF64Input::from_bits(&arrays[i], r as u64, c as u64) }) }\n"
     });
     fs::write(directory.join("layout.rs"), layout)?;
     fs::write(directory.join("entry.o"), object)?;
