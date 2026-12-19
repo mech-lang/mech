@@ -4098,6 +4098,11 @@ largest := 18446744073709551615u64
         ("ascii", b"abc\0def".to_vec()),
         ("utf8", "δ🧑‍🚀\r\n".repeat(1_200).into_bytes()),
         ("invalid-utf8", vec![b'a', 0xff]),
+        ("invalid-utf8-after-growth", {
+            let mut bytes = vec![b'a'; 65_536];
+            bytes.push(0xff);
+            bytes
+        }),
     ] {
         fs::write(&input, &payload).unwrap();
         let run = bounded(
@@ -4109,7 +4114,7 @@ largest := 18446744073709551615u64
             case,
             30,
         );
-        if case == "invalid-utf8" {
+        if case.starts_with("invalid-utf8") {
             assert_eq!(run.status.code(), Some(1));
             assert!(run.stdout.is_empty());
             assert!(
@@ -4127,6 +4132,20 @@ largest := 18446744073709551615u64
             assert!(run.stderr.is_empty());
         }
     }
+
+    // The one-shot entry must own its diagnostic after returning an error.
+    let failed = bounded(
+        Command::new(&executable)
+            .env_clear()
+            .current_dir(root)
+            .stdin(fs::File::create(&input).unwrap()),
+        root,
+        "write-only-stdin",
+        30,
+    );
+    assert_eq!(failed.status.code(), Some(1));
+    assert!(failed.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("Bad file descriptor"));
     complete(root);
 }
 
