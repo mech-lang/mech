@@ -27,8 +27,15 @@ def reached(profile):
             continue
         fp = sum(v for k, v in counts.items() if k.startswith('f') and k.endswith('.2d'))
         if fp:
+            # Paired transfers count as one instruction but two vector
+            # registers. Exclude scalar and address-register accesses.
+            transfers = Counter(row[0] for at in offsets
+                                if len(row := code[at].split()) > 1 and row[1].startswith('q'))
             yield dict(start=start, end=end, samples=hits, fp=fp, fused=counts['fmla.2d'],
-                       loads=counts['ldr'], stores=counts['str'], total=sum(counts.values()))
+                       loads=transfers['ldr'] + transfers['ldur'] + 2*transfers['ldp'],
+                       stores=transfers['str'] + transfers['stur'] + 2*transfers['stp'],
+                       paired_loads=transfers['ldp'], paired_stores=transfers['stp'],
+                       extracts=counts['ext.16b'], total=sum(counts.values()))
 
 
 def report(data):
@@ -38,7 +45,8 @@ def report(data):
         for actor in ('before', 'after'):
             for record in plan['builds'][actor]['cases']:
                 for sample in group['events']:
-                    if sample['status'] != 'ok' or sample['size'] != record['size']:
+                    if (sample['status'] != 'ok' or sample['size'] != record['size']
+                            or record['name'] != plan['name']):
                         continue
                     records.add((record['app'], sample['input'], sample['outputs'][actor]))
     found = 0

@@ -355,6 +355,35 @@ impl<'a> Window<'a> {
         row.stream(b, context, masks, |i| origins[i], destination, group, exact)
     }
 
+    /// A stream starting half a pair from its row origin can be rebuilt
+    /// from two aligned streams that the expression already reads. Match
+    /// the same immutable row, stride and adjacent cell offsets. Each
+    /// neighbor has its own span proof, including in the partial tile.
+    /// Only replace the shifted streams so joins cannot depend on joins.
+    fn shifted_streams(&self) -> BTreeMap<usize, [usize; 2]> {
+        let mut joins = BTreeMap::new();
+        if !cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+            return joins;
+        }
+        let aligned = self.reads.iter().enumerate().filter_map(|(i, read)| {
+            (read.step == 8 && read.first % 16 == 0)
+                .then_some(((read.matrix, i64::from(read.first)), i))
+        }).collect::<BTreeMap<_, _>>();
+        for (i, read) in self.reads.iter().enumerate() {
+            if read.step != 8 || read.first % 16 != 8 {
+                continue;
+            }
+            let offset = i64::from(read.first);
+            if let (Some(&left), Some(&right)) = (
+                aligned.get(&(read.matrix, offset - 8)),
+                aligned.get(&(read.matrix, offset + 8)),
+            ) {
+                joins.insert(i, [left, right]);
+            }
+        }
+        joins
+    }
+
     /// The destination is disjoint from all reads. Load each reached pair
     /// once, including shared neighbors, and schedule equal DAG levels
     /// together. No pair load may straddle the proved span.
@@ -370,13 +399,18 @@ impl<'a> Window<'a> {
     ) -> Result<(), NativeCompileError> {
         let flags = MemFlags::new();
         let dest = b.ins().iadd_imm(destination, ((self.start - 1) * 8) as i64);
+        let joins = self.shifted_streams();
         let tile = |b: &mut FunctionBuilder<'_>,
                     at: Value,
                     pairs: u64|
          -> Result<(), NativeCompileError> {
             let mut loads = BTreeMap::new();
             let mut reads = Vec::new();
-            for read in &self.reads {
+            for (i, read) in self.reads.iter().enumerate() {
+                if joins.contains_key(&i) {
+                    reads.push(Vec::new());
+                    continue;
+                }
                 let source = origin(read.matrix);
                 let start = b.ins().iadd_imm(source, i64::from(read.first));
                 if read.step == 0 {
@@ -403,6 +437,11 @@ impl<'a> Window<'a> {
                     values.push(value);
                 }
                 reads.push(values);
+            }
+            for (&i, &[left, right]) in &joins {
+                reads[i] = reads[left].iter().zip(&reads[right])
+                    .map(|(&a, &c)| join_neighbors(b, a, c))
+                    .collect();
             }
             let mut values = Vec::<Vec<Value>>::new();
             let mut pending = vec![BTreeMap::new(); pairs as usize];

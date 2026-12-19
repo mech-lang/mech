@@ -39,6 +39,17 @@ def test(args, folder, n, periodic, kind, planes=4):
         source = source.replace('0.25 * a[r,c - 1u64]', '0.25 * old[r,c]')
     if kind == 'adjacent':
         source = source.replace(') | r <-', ' + 0.375 * old[r,c]) | r <-')
+    if kind in ('curvature', 'skew', 'cross-row'):
+        first, rest = source.split('| false => ', 1)
+        _, last = rest.split(') | r <-', 1)
+        step = 'h' if periodic else '1u64'
+        expression = {
+            'curvature': '(a[r,c + 1u64] - a[r,c]) - (a[r,c] - a[r,c - 1u64])',
+            'skew': (f'a[r,c] - 0.3 * (a[r,c + 1u64] - a[r,c - 1u64])'
+                     f' + 0.1 * a[r + {step},c]'),
+            'cross-row': f'a[r,c] - (a[r + {step},c + 1u64] - a[r,c - 1u64])',
+        }[kind]
+        source = first + '| false => ' + expression + ') | r <-' + last
     if kind in ('accumulate', 'mix'):
         first, rest = source.split('| false => ', 1)
         _, last = rest.split(') | r <-', 1)
@@ -170,6 +181,12 @@ def test(args, folder, n, periodic, kind, planes=4):
                                 y[at] -= 0.0625*(x[at+jump*cols-1]+x[at-jump*cols+1])
                             if kind == 'adjacent':
                                 y[at] += 0.375*previous[at]
+                            if kind == 'curvature':
+                                y[at] = (x[at+1]-x[at]) - (x[at]-x[at-1])
+                            if kind == 'skew':
+                                y[at] = x[at] - 0.3*(x[at+1]-x[at-1]) + 0.1*x[at+jump*cols]
+                            if kind == 'cross-row':
+                                y[at] = x[at] - (x[at+jump*cols+1]-x[at-1])
                             if kind == 'accumulate':
                                 y[at] = previous[at] + (x[at] + x[at-1])
                             if kind == 'mix':
@@ -230,6 +247,7 @@ if __name__ == '__main__':
     mode.add_argument('--common-scale', action='store_true')
     mode.add_argument('--renewal', action='store_true')
     mode.add_argument('--expiry', action='store_true')
+    mode.add_argument('--shifted-streams', action='store_true')
     args = p.parse_args()
     cases = [(n, plane, 'centered') for n in (39, 42, 47, 56) for plane in (False, True)]
     cases += [(43, True, kind) for kind in ('dependent', 'shifted', 'overflow')]
@@ -265,6 +283,9 @@ if __name__ == '__main__':
     if args.expiry:
         cases = [(n, True, kind, planes) for n, planes in ((29,5), (36,6))
                  for kind in ('attenuate', 'amplify')]
+    if args.shifted_streams:
+        cases = [(n, plane, kind) for n, plane in ((64, False), (69, True), (78, False))
+                 for kind in ('curvature', 'skew', 'cross-row', 'centered', 'dependent')]
     if args.bands:
         cases = [(n, False, kind) for n in (76, 91) for kind in ('centered', 'long', 'overlap')]
         cases += [(n, True, 'centered', planes) for n, planes in ((23, 7), (28, 9), (43, 5))]
@@ -336,4 +357,12 @@ if __name__ == '__main__':
             check(any(r['kind']==kind and 'fixed-windows' in r['placements']
                       and r['apps'][0]!=r['apps'][1] for r in results),
                   ('no changed fixed window reached', kind))
+    if args.shifted_streams:
+        for result in results:
+            if result['kind'] not in ('curvature', 'skew'):
+                check(result['apps'][0] == result['apps'][1],
+                      ('unproved neighboring streams', result['kind'], result['dims']))
+        for kind in ('curvature', 'skew'):
+            check(any(r['kind']==kind and r['apps'][0]!=r['apps'][1] for r in results),
+                  ('no shifted stream execution', kind))
     h['write'](args.out, results)
