@@ -1,6 +1,6 @@
 # Public PolyBench evaluation beyond SMALL
 
-[All input types and sizes](INPUTS.md) · [Latest archived ratios](RESULTS.md) · [Frozen plan](PROTOCOL.md) · [Raw observations](observations.json.gz) · [Code identity checks](identity.json) · [Earlier MINI and SMALL results](../symbolic-scale/PUBLIC.md)
+[Ratios across all five sizes](RATIOS.md) · [All input types and sizes](INPUTS.md) · [Latest archived ratios](RESULTS.md) · [Frozen plan](PROTOCOL.md) · [Raw observations](observations.json.gz) · [Code identity checks](identity.json) · [Earlier MINI and SMALL results](../symbolic-scale/PUBLIC.md)
 
 The measurement covers the 30 unmodified algorithms at the three remaining upstream sizes. Each source uses the same mechanical shape instantiation as SMALL. The numerical compiler and ordinary compact host are frozen. The benchmark runs the executable produced by `mech build --backend compact` with no changes to its object, wrapper or allocation strategy. The C entry uses the original kernel with prepared arrays. The C complete call allocates private and returned arrays inside its timer and charges their release. Mutable C arguments remain caller owned. Input creation, text I/O, cache preparation and correctness checks are outside both clocks. The Mech entry includes allocations made by the entry. The Mech complete call adds binding, destination or heap setup and cleanup.
 
@@ -21,6 +21,8 @@ s=scripts/numeric-scale
 d=hosts/gpu/tests/fixtures/polybench/qualification/full-scale
 python3 "$s/test_scale_report.py"
 python3 "$s/scale_report.py" --verify "$d/observations.json.gz" --out "$d"
+python3 "$s/scale_sizes.py" "$d/observations.json.gz" /tmp/mech-scale-ratios.md
+diff -u "$d/RATIOS.md" /tmp/mech-scale-ratios.md
 ```
 
 ## Reproduce the native campaign

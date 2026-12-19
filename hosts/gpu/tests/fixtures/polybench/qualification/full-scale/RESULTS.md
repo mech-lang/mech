@@ -7,8 +7,8 @@ Each mean weights measured programs equally. Coverage excludes failed or pending
 | Size | Entry / C | Below 1× | Complete / C | Below 1× |
 |---|---:|---:|---:|---:|
 | MEDIUM | 0.712× | 19/30 | 0.563× | 23/30 |
-| LARGE | 0.557× | 22/28 | 0.534× | 23/28 |
-| EXTRALARGE | Pending | — | Pending | — |
+| LARGE | 0.598× | 22/30 | 0.575× | 23/30 |
+| EXTRALARGE | 0.766× | 4/5 | 0.703× | 4/5 |
 
 ## MEDIUM
 
@@ -50,9 +50,11 @@ Each mean weights measured programs equally. Coverage excludes failed or pending
 | Benchmark | Compiled entry / C | Complete call / C |
 |---|---:|---:|
 | adi | 50.414× | 50.222× |
+| deriche | 2.075× | 2.115× |
 | jacobi-1d | 1.859× | 2.030× |
 | jacobi-2d | 1.394× | 1.389× |
 | heat-3d | 1.239× | 1.230× |
+| floyd-warshall | 1.225× | 1.213× |
 | gramschmidt | 1.104× | 1.101× |
 | nussinov | 0.984× | 0.972× |
 | fdtd-2d | 0.960× | 0.954× |
@@ -77,3 +79,13 @@ Each mean weights measured programs equally. Coverage excludes failed or pending
 | covariance | 0.167× | 0.154× |
 | correlation | 0.154× | 0.153× |
 | trmm | 0.153× | 0.129× |
+
+## EXTRALARGE
+
+| Benchmark | Compiled entry / C | Complete call / C |
+|---|---:|---:|
+| jacobi-1d | 3.152× | 2.138× |
+| gesummv | 0.614× | 0.596× |
+| gemver | 0.570× | 0.544× |
+| atax | 0.614× | 0.536× |
+| bicg | 0.390× | 0.463× |
