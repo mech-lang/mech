@@ -265,7 +265,6 @@ fn fuse_mapped_adjacent(steps: &mut [Step], users: &[Vec<usize>], projection: us
     steps[projection] = Step::MappedAdjacent {
         text: *text,
         map: map.clone(),
-        joined: joined.clone(),
         table,
         comparison,
     };

@@ -1,7 +1,7 @@
 use super::range::{ADJACENT_POSITION_LIMIT, adjacent_condition};
 use super::{Body, Result};
 use crate::native_artifact::program::thin::{
-    AdjacentByteLookup, AdjacentByteTable, Arg, Helper, JoinedLines,
+    AdjacentByteLookup, AdjacentByteTable, Arg, Helper,
 };
 use cranelift_codegen::ir::{
     Block, ConstantData, InstBuilder, MemFlags, StackSlotData, StackSlotKind, Value,
@@ -19,7 +19,6 @@ impl Body<'_, '_> {
         &mut self,
         text: Arg,
         map: &[(Box<str>, u64)],
-        joined: &JoinedLines,
         table: &AdjacentByteTable,
         comparison: WordComparison,
     ) -> Result<Value> {
@@ -42,31 +41,25 @@ impl Body<'_, '_> {
             .ins()
             .jump(done, &[extent.into(), count.into(), last.into()]);
 
-        // Internal line breaks, non-ASCII and missing keys retain the original
-        // projection and count. In particular a malformed byte cannot be
-        // silently ignored even when the result only uses count and last.
+        // The checked map has a single mapped prefix and excludes CR and
+        // LF as keys. Carry its previous value across line endings, just
+        // as in the borrowed entry, without allocating an intermediate row.
         self.b.switch_to_block(slow);
-        let [length, count, last] = self.checked_adjacent_projection(text, map, joined, comparison)?;
+        let missing = self.b.create_block();
+        self.b.set_cold_block(missing);
+        let [length, count, last] =
+            self.scan_joined_adjacent([bytes, len], map, table, comparison, missing)?;
         self.b
             .ins()
             .jump(done, &[length.into(), count.into(), last.into()]);
 
+        self.b.switch_to_block(missing);
+        self.raw(Helper::MissingMapKey, &[handle])?;
+        self.b.ins().jump(self.failure, &[]);
+
         self.b.switch_to_block(done);
         let results = self.b.block_params(done).to_vec();
         self.array(&results).map(|(address, _)| address)
-    }
-
-    fn checked_adjacent_projection(
-        &mut self,
-        text: Arg,
-        map: &[(Box<str>, u64)],
-        joined: &JoinedLines,
-        comparison: WordComparison,
-    ) -> Result<[Value; 3]> {
-        let row = self.map_graphemes(text, map, Some(joined))?;
-        let length = self.raw(Helper::Length, &[row])?;
-        let (count, last) = self.adjacent_words(row, length, comparison)?;
-        Ok([length, count, last])
     }
 
     pub(super) fn scan_mapped_adjacent(
@@ -210,6 +203,14 @@ impl Body<'_, '_> {
 
         b.switch_to_block(done);
         let last = b.ins().uextend(types::I64, previous);
+        // Validate the entire projection before checking its index bound.
+        // A missing key takes precedence over an oversized result.
+        let outside = b.ins().icmp_imm(
+            IntCC::UnsignedGreaterThan,
+            extent,
+            ADJACENT_POSITION_LIMIT as i64,
+        );
+        self.reject(outside, self.failure);
         Ok([extent, count, last])
     }
 }

@@ -3577,6 +3577,83 @@ distance := 5 * crossings + waypoints[-1]
 }
 
 #[test]
+#[ignore = "multiple outputs from checked reductions over mapped lines"]
+fn public_thin_host_streams_joined_adjacent_results() {
+    use std::process::Command;
+
+    let directory = case_directory("thin-joined-comparisons-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    for (name, levels) in [("window", [4u8, 7, 1]), ("wide", [235u8, 123, 255])] {
+        let [x, y, z] = levels;
+        let source = root.join(format!("{name}.mec"));
+        fs::write(
+            &source,
+            format!(
+                r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+levels := {{"X": {x}, "Y": {y}, "Z": {z}}}
+signal := "X" + join(lines(@input/text), "")
+samples := [levels{{k}} | k <- signal]
+n := samples_length
+rises := [i | i <- 1..=n, i > 1, samples[i] > samples[i - 1]]_length
+last := samples[-1]
+@output/line <- rises<string>
+@output/line <- last<string>
+"#
+            ),
+        )
+        .unwrap();
+        let output = root.join(name);
+        success(
+            &bounded(&mut thin_text_build(root, &config, &source, &output), root, name, 300),
+            "build joined comparisons",
+        );
+        let object = fs::read(project(&output).join("program.o")).unwrap();
+        let imports = |s: &[u8]| object.windows(s.len()).any(|w| w == s);
+        assert!(imports(b"mech_thin_missing_map_key"));
+        assert!(!imports(b"mech_thin_map_ascii_lines"));
+        for (case, input, error) in [
+            ("empty", b"\r\n\n".to_vec(), None),
+            ("interior", b"X\r\n\nY\nZY\nX".to_vec(), None),
+            ("large", b"ZY\r\nX\n".repeat(4097), None),
+            ("carriage", b"X\nY\r".to_vec(), Some("key")),
+            ("unknown", "Y\n猫".as_bytes().to_vec(), Some("key")),
+            ("bad-encoding", b"?\nZ\xff".to_vec(), Some("UTF-8")),
+        ] {
+            let stdin = root.join("stdin");
+            fs::write(&stdin, &input).unwrap();
+            let run = bounded(
+                Command::new(&output)
+                    .current_dir(root)
+                    .env_clear()
+                    .stdin(fs::File::open(&stdin).unwrap()),
+                root,
+                &format!("{name}-{case}"),
+                30,
+            );
+            if let Some(reason) = error {
+                assert!(!run.status.success() && run.stdout.is_empty());
+                assert!(String::from_utf8_lossy(&run.stderr).contains(reason));
+            } else {
+                success(&run, case);
+                let mut last = x;
+                let mut rises = 0;
+                for key in std::str::from_utf8(&input).unwrap().lines().flat_map(str::bytes) {
+                    let current = levels[usize::from(key - b'X')];
+                    rises += u64::from(current > last);
+                    last = current;
+                }
+                assert_eq!(run.stdout, format!("{rises}\n{last}\n").as_bytes());
+            }
+        }
+    }
+    complete(root);
+}
+
+#[test]
 #[ignore = "explicit public CLI thin build with packed and general joined text"]
 fn public_thin_host_uses_joined_text_metrics_across_vector_boundaries() {
     use std::process::Command;

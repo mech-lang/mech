@@ -131,6 +131,7 @@ impl Body<'_, '_> {
             | Helper::JoinedTextMetrics
             | Helper::LineLength
             | Helper::TextBytes
+            | Helper::MissingMapKey
             | Helper::Data
             | Helper::DataMut
             | Helper::Truncate => {}
@@ -489,8 +490,8 @@ impl Body<'_, '_> {
             Step::MapGraphemes { text, map, joined } => {
                 self.map_graphemes(*text, map, joined.as_ref())
             }
-            Step::MappedAdjacent { text, map, joined, table, comparison } => {
-                self.mapped_adjacent(*text, map, joined, table, *comparison)
+            Step::MappedAdjacent { text, map, table, comparison } => {
+                self.mapped_adjacent(*text, map, table, *comparison)
             }
             Step::FilterRange(range) => self.word_range(range),
             Step::JoinedFirstPosition { text, probes } => {

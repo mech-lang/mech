@@ -4,7 +4,7 @@ use super::{Arg, Body, Helper, Result, Step};
 use crate::native_artifact::compiler::{backend, compiled_stack_bytes};
 use crate::native_artifact::program::thin::{AdjacentByteTable, ThinByteEntry};
 use cranelift_codegen::{
-    ir::{AbiParam, InstBuilder, StackSlotData, StackSlotKind, condcodes::IntCC, types},
+    ir::{AbiParam, InstBuilder, StackSlotData, StackSlotKind, types},
     isa::CallConv,
 };
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
@@ -267,20 +267,13 @@ impl<'a> WordProgram<'a> {
                 comparison,
             } => {
                 let [extent, count, last] = if let Some(missing_key) = missing_key {
-                    let fields = body.scan_joined_adjacent(
+                    body.scan_joined_adjacent(
                         [bytes, length],
                         map,
                         table,
                         comparison,
                         missing_key,
-                    )?;
-                    let outside = body.b.ins().icmp_imm(
-                        IntCC::UnsignedGreaterThan,
-                        fields[0],
-                        ADJACENT_POSITION_LIMIT as i64,
-                    );
-                    body.reject(outside, failure);
-                    fields
+                    )?
                 } else {
                     body.scan_mapped_adjacent(bytes, length, table, comparison, failure)?
                 };

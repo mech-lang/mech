@@ -987,6 +987,14 @@ unsafe extern "C" fn mech_thin_map_ascii(
     ctx.insert(Value::Words(super::storage::adopt(words)))
 }
 
+// A rejected byte may belong to a malformed input. Preserve the earlier
+// decoding error, including when it occurs after the first missing key.
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_missing_map_key(ctx: &mut Context, source: Handle) -> Handle {
+    let reason = ctx.decoded_input(source).err().unwrap_or("map lookup did not find a key");
+    ctx.fail(reason)
+}
+
 #[unsafe(no_mangle)]
 unsafe extern "C" fn mech_thin_map_ascii_lines(
     ctx: &mut Context,

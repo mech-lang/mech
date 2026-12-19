@@ -192,6 +192,7 @@ enum Helper {
     MapGraphemes,
     MapAscii,
     MapAsciiLines,
+    MissingMapKey,
     GraphemeMembership,
     JoinedGraphemeMembership,
     JoinedAsciiBits,
@@ -232,6 +233,7 @@ impl Helper {
             MapGraphemes => ("mech_thin_map_graphemes", 5),
             MapAscii => ("mech_thin_map_ascii", 4),
             MapAsciiLines => ("mech_thin_map_ascii_lines", 7),
+            MissingMapKey => ("mech_thin_missing_map_key", 1),
             GraphemeMembership => ("mech_thin_grapheme_membership", 2),
             JoinedGraphemeMembership => ("mech_thin_joined_grapheme_membership", 2),
             JoinedAsciiBits => ("mech_thin_joined_ascii_bits", 3),
@@ -272,7 +274,6 @@ enum Step {
     MappedAdjacent {
         text: Arg,
         map: std::sync::Arc<[(Box<str>, u64)]>,
-        joined: JoinedLines,
         table: AdjacentByteTable,
         comparison: mech_engine::resident::collection_reductions::WordComparison,
     },
