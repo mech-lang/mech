@@ -39,6 +39,7 @@ struct Check<'a, 'p> {
 
 #[derive(Serialize)]
 pub(in super::super) struct Proof {
+    pub(in super::super) minimum: u64,
     pub(in super::super) maximum: u64,
     pub(in super::super) port: usize,
     pub(in super::super) length: Value,
@@ -235,20 +236,21 @@ impl<'a, 'p> Check<'a, 'p> {
         let &[_, _, rank] = shape.pack(seek.returned(), seek.finish()).ok_or(bad)? else {
             return Err(bad);
         };
-        let (more, position) = branches(shape, id)
+        let (more, position, threshold) = branches(shape, id)
             .find_map(|(site, test)| {
-                let [span, three] = binary(shape, test, Op::U64Ge, site)?;
+                let [span, threshold] = binary(shape, test, Op::U64Ge, site)?;
+                let threshold = shape.u64(threshold)?;
                 let [n, pos] = binary(shape, span, Op::U64Sub, site)?;
                 (n == limit
-                    && shape.u64(three) == Some(3)
+                    && threshold > 0
                     && project(shape, pos) == Some((seek.result(), 2))
                     && shape.definition_precedes(seek.exit(), shape.site(pos)?)
                     && shape.true_edge_precedes(site, latch))
-                .then_some((test, pos))
+                .then_some((test, pos, threshold))
             })
             .ok_or(bad)?;
         self.edge(id, more, false, body.finish()).ok_or(bad)?;
-        let mut probes = self.seek(seek_id, seek, rank)?;
+        let mut probes = self.seek(seek_id, seek, rank, threshold)?;
         let bad = (
             append,
             "short token must use the positive selected candidate at its scored position",
@@ -321,13 +323,19 @@ impl<'a, 'p> Check<'a, 'p> {
         let bytes = dag.row_length(port, CompactPortKind::U8).ok_or(bad)?;
         let max = dag.constant(cap);
         let bound = dag.binary(WorkOp::Minimum, max, bytes).ok_or(bad)?;
+        // The candidate must be nonzero, and its selected byte count
+        // covers both the equal low field and the clipped width.
+        let minimum = probes.iter().map(|p| p.minimum).min().ok_or(bad)?;
+        if minimum == 0 || minimum > threshold {
+            return Err(bad);
+        }
         let full = dag
-            .with_constant(WorkOp::FloorDivide, bound, 3)
+            .with_constant(WorkOp::FloorDivide, bound, minimum)
             .ok_or(bad)?;
         let one = dag.constant(1);
         let calls = dag.binary(WorkOp::Add, bound, one).ok_or(bad)?;
         let mut actions = BTreeMap::new();
-        // Every accepted score covers at least three bytes at or after
+        // Every accepted score covers at least the proven minimum at or after
         // the last cursor. Seeking only skips bytes before that position.
         bounded_append(dag, append, full, [old, updated, word], &mut actions)?;
         let mut reads = Reads {
@@ -353,6 +361,7 @@ impl<'a, 'p> Check<'a, 'p> {
             domain: VisitDomain::WholeCall,
         };
         Ok(Proof {
+            minimum,
             maximum: probes.iter().map(|p| p.maximum).max().ok_or(bad)?,
             port,
             length,
