@@ -13,6 +13,7 @@ mod stencil_pair;
 pub(in crate::native_artifact::program::codegen) use stencil_pair::{SplitLiteral, StencilPair, prove_alternating};
 pub(in crate::native_artifact::program) use selected_row::Recipe as SelectedRow;
 use crate::native_artifact::compiler::f64_arithmetic;
+use super::super::numeric_phase_magnitude::ExactScales;
 use crate::native_artifact::program::codegen::numeric_map::selection::Selection;
 use crate::native_artifact::program::prepare::numeric_maps::dots::{
     CellPath, CellProgram, CellValue,
@@ -189,10 +190,26 @@ fn evaluate(
     captures: &std::collections::BTreeMap<u32, Value>,
     path: &CellPath,
     vector: bool,
+    read: impl FnMut(&mut FunctionBuilder<'_>, usize) -> Value,
+) -> Result<Value, NativeCompileError> {
+    evaluate_scales(b, captures, path, vector, None, read)
+}
+
+fn evaluate_scales(
+    b: &mut FunctionBuilder<'_>,
+    captures: &std::collections::BTreeMap<u32, Value>,
+    path: &CellPath,
+    vector: bool,
+    exact: Option<&ExactScales>,
     mut read: impl FnMut(&mut FunctionBuilder<'_>, usize) -> Value,
 ) -> Result<Value, NativeCompileError> {
-    let mut values = Vec::new();
+    let mut values = Vec::<Value>::with_capacity(path.values.len());
     for node in &path.values {
+        if let Some([x, y, z]) = exact.and_then(|proof| proof.operands(&path.values, node)) {
+            // The product is representable. Only the source sum rounds.
+            values.push(b.ins().fma(values[x], values[y], values[z]));
+            continue;
+        }
         // Keep each source cell's arithmetic order through publication.
         values.push(evaluate_node(b, captures, node, vector, |at| values[at], &mut read)?);
     }
@@ -567,6 +584,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
     grid: &crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows,
     destination: Value,
     bounded: Option<Value>,
+    exact: Option<&ExactScales>,
     registers: Option<(&RegisterBank, usize)>,
     miss: Block,
 ) -> Result<(), NativeCompileError> {
@@ -586,6 +604,9 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
     let row_start = b.ins().iconst(types::I64, i64::from(rectangular));
     let masks = ResultMasks::new(b);
     let geometries = views.iter().map(|view| view.geometry).collect::<Vec<_>>();
+    // Each reached writer consumes one unit of the shared precision
+    // budget, including writers without a profitable contraction.
+    let bounded = exact.map(|proof| proof.visit(b)).or(bounded);
     let bounded_rows = bounded.filter(|_| rectangular)
         .and_then(|admitted| Some((admitted, rectangular_windows(grid, &geometries)?)));
     if let Some((admitted, rows)) = bounded_rows {
@@ -596,12 +617,12 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
         b.ins().brif(admitted, fast, &[], checked, &[]);
         b.switch_to_block(fast);
         for row in &rows {
-            row.emit(b, &context, None, views, grid.columns, destination, target)?;
+            row.emit(b, &context, None, views, grid.columns, destination, target, exact)?;
         }
         b.ins().jump(join, &[]);
         b.switch_to_block(checked);
         for row in &rows {
-            row.emit(b, &context, Some(masks), views, grid.columns, destination, target)?;
+            row.emit(b, &context, Some(masks), views, grid.columns, destination, target, None)?;
         }
         masks.validate(b, miss);
         b.ins().jump(join, &[]);
@@ -671,14 +692,14 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
                     b.set_cold_block(checked);
                     b.ins().brif(admitted, fast, &[], checked, &[]);
                     b.switch_to_block(fast);
-                    rows.emit(b, &context, None, views, grid.columns, destination, target)?;
+                    rows.emit(b, &context, None, views, grid.columns, destination, target, exact)?;
                     b.ins().jump(join, &[]);
                     b.switch_to_block(checked);
                     Some(join)
                 } else {
                     None
                 };
-                rows.emit(b, &context, Some(masks), views, grid.columns, destination, target)?;
+                rows.emit(b, &context, Some(masks), views, grid.columns, destination, target, None)?;
                 if let Some(join) = join {
                     b.ins().jump(join, &[]);
                     b.switch_to_block(join);

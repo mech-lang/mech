@@ -8,6 +8,10 @@ use cranelift_frontend::{FunctionBuilder, Variable};
 use mech_engine::native_artifact::{NativeProgramArtifactPlan as Plan, NativeScalarOp};
 use std::collections::BTreeSet;
 
+#[path = "numeric_exact_scales.rs"]
+mod exact;
+pub(super) use exact::ExactScales;
+
 const ENTRY_EXPONENT: u32 = 512;
 const FINITE_EXPONENT: u32 = 1023;
 const LIMIT_BITS: u64 = ((FINITE_EXPONENT + ENTRY_EXPONENT) as u64) << 52;

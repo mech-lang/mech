@@ -997,6 +997,7 @@ pub(super) fn emit_fixed_windows(
     plan: &Plan,
     banks: &BankViews,
     bounded: Option<Value>,
+    exact: Option<&super::numeric_phase_magnitude::ExactScales>,
     registers: Option<&RegisterBank>,
     stencil_source: Option<(usize, Value)>,
     direct_only: bool,
@@ -1077,7 +1078,7 @@ pub(super) fn emit_fixed_windows(
         Some((bank, index))
     });
     super::numeric_map_dots::cells::emit_fixed_windows(
-        b, plan, &source.region, &captures, &admitted, target, &grid, destination, bounded, register_view, miss,
+        b, plan, &source.region, &captures, &admitted, target, &grid, destination, bounded, exact, register_view, miss,
     )?;
     b.ins().jump(done, &[]);
     let result = if let Some(ordinary) = ordinary {

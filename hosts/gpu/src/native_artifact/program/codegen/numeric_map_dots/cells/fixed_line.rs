@@ -345,13 +345,14 @@ impl<'a> Window<'a> {
         destination: Value,
         count: u64,
         group: u64,
+        exact: Option<&ExactScales>,
     ) -> Result<(), NativeCompileError> {
         let mut slots = BTreeMap::new();
         let reads = origins.iter().zip(columns).enumerate().map(|(i, (&base, [first, step]))| {
             Read { matrix: *slots.entry(base).or_insert(i), first, step }
         }).collect();
         let row = Self { start: 1, count, path, reads, group: Some(group) };
-        row.stream(b, context, masks, |i| origins[i], destination, group)
+        row.stream(b, context, masks, |i| origins[i], destination, group, exact)
     }
 
     /// The destination is disjoint from all reads. Load each reached pair
@@ -365,6 +366,7 @@ impl<'a> Window<'a> {
         origin: impl Fn(usize) -> Value,
         destination: Value,
         group: u64,
+        exact: Option<&ExactScales>,
     ) -> Result<(), NativeCompileError> {
         let flags = MemFlags::new();
         let dest = b.ins().iadd_imm(destination, ((self.start - 1) * 8) as i64);
@@ -406,14 +408,14 @@ impl<'a> Window<'a> {
             for node in &self.path.values {
                 let mut level = Vec::new();
                 for pair in 0..pairs as usize {
-                    let v = evaluate_node(
-                        b,
-                        context.captures,
-                        node,
-                        true,
-                        |i| values[i][pair],
-                        |_, i| reads[i][pair],
-                    )?;
+                    let v = if let Some([x, y, z]) = exact.and_then(|p| p.operands(&self.path.values, node)) {
+                        b.ins().fma(values[x][pair], values[y][pair], values[z][pair])
+                    } else {
+                        evaluate_node(
+                            b, context.captures, node, true,
+                            |i| values[i][pair], |_, i| reads[i][pair],
+                        )?
+                    };
                     if pairs > 1 && matches!(node, CellValue::Unary(..) | CellValue::Binary(..)) {
                         b.func.preserve_value_placement(v);
                     }
@@ -457,7 +459,7 @@ impl<'a> Window<'a> {
             tile(b, at, pairs - full)?;
         }
         if self.count % 2 != 0 {
-            let value = evaluate(b, context.captures, self.path, false, |b, index| {
+            let value = evaluate_scales(b, context.captures, self.path, false, exact, |b, index| {
                 let read = &self.reads[index];
                 let offset = read.first + (self.count - 1) as i32 * read.step;
                 b.ins()
@@ -489,7 +491,7 @@ impl<'a> Window<'a> {
     ) -> Result<(), NativeCompileError> {
         if let Some(group) = self.group {
             debug_assert!(registers.is_none());
-            return self.stream(b, context, masks, |i| views[i].words().0, destination, group);
+            return self.stream(b, context, masks, |i| views[i].words().0, destination, group, None);
         }
         let mut loaded = BTreeMap::new();
         // Within a disjoint fixed window, two already-required loads in the output packing can supply a shifted

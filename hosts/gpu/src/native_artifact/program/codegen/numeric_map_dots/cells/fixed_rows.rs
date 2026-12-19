@@ -235,9 +235,10 @@ impl<'a> Window<'a> {
         columns: u64,
         destination: Value,
         target: usize,
+        exact: Option<&ExactScales>,
     ) -> Result<(), NativeCompileError> {
         if self.stream_pairs.is_some() {
-            return self.stream(b, context, masks, views, columns, destination, target);
+            return self.stream(b, context, masks, views, columns, destination, target, exact);
         }
         let rows = b.create_block();
         let finished = b.create_block();
@@ -353,7 +354,7 @@ impl<'a> Window<'a> {
                 // Balance the longer pack lifetimes against the load and store
                 // savings from grouping at least two independent input streams.
                 let together = paired && vector && (at - prefix) % 4 == 0 && at + 3 < width;
-                let value = evaluate(b, context.captures, self.path, vector, |b, index| {
+                let value = evaluate_scales(b, context.captures, self.path, vector, exact, |b, index| {
                     let read = &self.reads[index];
                     let [first, step] = read.column;
                     let offset = first + step * at as i32;
@@ -447,6 +448,7 @@ impl<'a> Window<'a> {
         columns: u64,
         destination: Value,
         target: usize,
+        exact: Option<&ExactScales>,
     ) -> Result<(), NativeCompileError> {
         let [width, height] = self.count;
         let packed = self.packed_pairs.filter(|_| self.reads.iter().all(|r| r.matrix != target));
@@ -502,7 +504,7 @@ impl<'a> Window<'a> {
             })
             .collect::<Vec<_>>();
         let out = if prefix {
-            let value = evaluate(b, context.captures, self.path, false, |b, i| {
+            let value = evaluate_scales(b, context.captures, self.path, false, exact, |b, i| {
                 let offset = self.reads[i].column[0];
                 b.ins().load(types::F64, MemFlags::new(), origin[i], offset)
             })?;
@@ -517,10 +519,10 @@ impl<'a> Window<'a> {
             });
             fixed_line::Window::stream_row(
                 b, context, masks, self.path, &origin, columns,
-                out, width - u64::from(prefix), group,
+                out, width - u64::from(prefix), group, exact,
             )?;
         } else {
-            self.stream_columns(b, context, masks, &origin, out, zero, target)?;
+            self.stream_columns(b, context, masks, &origin, out, zero, target, exact)?;
         }
         let next = b.ins().iadd_imm(line, 1);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
@@ -569,6 +571,7 @@ impl<'a> Window<'a> {
         out: Value,
         zero: Value,
         target: usize,
+        exact: Option<&ExactScales>,
     ) -> Result<(), NativeCompileError> {
         let width = self.count[0];
         let emit = |b: &mut FunctionBuilder<'_>,
@@ -598,7 +601,7 @@ impl<'a> Window<'a> {
             for pair in 0..count {
                 let displacement = pair as i64 * 16;
                 let at = b.ins().iadd_imm(base, displacement);
-                let result = evaluate(b, context.captures, self.path, vector, |b, index| {
+                let result = evaluate_scales(b, context.captures, self.path, vector, exact, |b, index| {
                     let read = &self.reads[index];
                     let contiguous = read.column[1] == 8;
                     let offset = i64::from(read.column[0]) + if contiguous { displacement } else { 0 };

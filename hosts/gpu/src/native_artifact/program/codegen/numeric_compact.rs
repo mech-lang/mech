@@ -401,6 +401,16 @@ pub(in crate::native_artifact) fn emit(
     };
     let validate_stencil_at_exit = initialized_scan.is_some()
         || stencil_seeds.is_some_and(|seed| seed.validate_at_exit);
+    // Only the initialized, direct-only maps have all banks available
+    // for a renewed precision proof. Borrowed interiors can be unwritten.
+    let exact_scales = initialized_scan.and_then(|_| {
+        let phase = magnitude_phase?;
+        super::numeric_phase_magnitude::ExactScales::start(
+            b, &program.metadata().plan, proof, |b| phase.banks.iter().map(|bank| {
+                (words.read(b, shadow + proof.view(bank.array)), bank.elements)
+            }).collect(),
+        )
+    });
     let rectangular_plan = magnitude_phase
         .filter(|_| vector_stencil.is_none() && !validate_stencil_at_exit
             && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none())
@@ -1203,7 +1213,8 @@ pub(in crate::native_artifact) fn emit(
                     {
                         super::numeric_phase_maps::emit_fixed_windows(
                             b, &words, shadow, proof, replacement, &program.metadata().plan, banks,
-                            magnitude, register_bank, stencil_source, phase.direct_only, target(replacement.source.after), bailout,
+                            magnitude, exact_scales.as_ref(), register_bank, stencil_source,
+                            phase.direct_only, target(replacement.source.after), bailout,
                         )?
                     } else {
                         None
@@ -1211,7 +1222,7 @@ pub(in crate::native_artifact) fn emit(
                     if stencil_source.is_some() && fixed.is_none() {
                         return Err(backend("first-write stencil lost its fixed windows"));
                     }
-                    if persistent_group.is_some() && !matches!(
+                    if (persistent_group.is_some() || exact_scales.is_some()) && !matches!(
                         fixed, Some(super::numeric_phase_maps::FixedWindowEmission::Exact)
                     ) {
                         return Err(backend("deferred group lost its fixed write partition"));

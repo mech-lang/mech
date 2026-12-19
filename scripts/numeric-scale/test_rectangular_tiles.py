@@ -57,6 +57,16 @@ def test(args, folder, n, periodic, kind, planes=4):
         source = source.replace('0.5 * a[r,c]', '0.5 * a[r,c + 1u64]')
     if kind == 'overflow':
         source = source.replace('0.5 * a[r,c]', '4.0 * a[r,c]')
+    if kind in ('decay', 'fraction', 'nonlinear', 'drift'):
+        first, rest = source.split('| false => ', 1)
+        _, last = rest.split(') | r <-', 1)
+        expression = {
+            'decay': 'a[r,c] + a[r,c - 1u64] * 0.5',
+            'fraction': 'a[r,c] + a[r,c - 1u64] * 0.3',
+            'nonlinear': 'a[r,c] * a[r,c - 1u64] + 0.25 * a[r,c + 1u64]',
+            'drift': 'a[r,c - 1u64] * 0.0625 + a[r,c] * 0.25',
+        }[kind]
+        source = first + '| false => ' + expression + ') | r <-' + last
     folder.mkdir()
     apps = [compile_app(cli, folder/tag, source, dims)
             for tag, cli in [('old', args.before), ('new', args.after)]]
@@ -64,8 +74,17 @@ def test(args, folder, n, periodic, kind, planes=4):
     placements = [r['placement'] for p in meta['numeric_phases'] for r in p['direct_private_maps']]
     info = dict(n=n, periodic=periodic, kind=kind, dims=dims, apps=list(map(sha, apps)),
                 placements=placements, source=sha(folder/'new/advance.mec'), checks=[])
+    if args.scales:
+        def count_fused(app):
+            asm = subprocess.check_output(['otool','-tv',app.parent/'app.project/entry.o'], text=True)
+            return sum(op in ('fmadd', 'fmla.2d') for line in asm.splitlines()
+                       for op in line.split()[1:2])
+        info['fused'] = list(map(count_fused, apps))
     path = folder/'inputs'
-    for mode in ('regular', 'empty', 'signed', 'bad-shape', 'alternate-stride' if periodic else 'short'):
+    modes = ['regular', 'empty', 'signed', 'bad-shape', 'alternate-stride' if periodic else 'short']
+    if args.scales and kind in ('decay', 'drift', 'centered'):
+        modes.extend(['tiny', 'lower', 'upper', 'renew'])
+    for mode in modes:
         params = {k: v['u64'] for k, v in inputs.items() if 'u64' in v}
         if mode == 'empty':
             params['cycles'] = 0
@@ -73,11 +92,19 @@ def test(args, folder, n, periodic, kind, planes=4):
             params['cycles'] = 1
         if mode == 'alternate-stride':
             params['stride'] -= 1
+        if mode == 'renew':
+            params['cycles'] = 177
         arrays = {k: v['values'].copy() for k,v in inputs.items() if 'values' in v}
         rows, cols = dims
         if mode == 'signed':
             for values in arrays.values():
                 values[:] = [-0.0 if i % 3 else 0.0 for i in range(len(values))]
+        if mode in ('tiny', 'lower', 'upper'):
+            # At the smallest subnormal, round(x/2)+x is x but a fused
+            # multiplication and addition gives twice x.
+            exponent = dict(tiny=-1074, lower=-512, upper=512)[mode]
+            for values in arrays.values():
+                values[:] = [2.0**exponent] * len(values)
         if kind == 'overflow' and mode == 'regular':
             arrays['signal'][(n+2 if periodic else 2)*cols+1] = 2.0**1023
         def encode(key):
@@ -120,6 +147,12 @@ def test(args, folder, n, periodic, kind, planes=4):
                                 y[at] = previous[at] + (x[at] + x[at-1])
                             if kind == 'mix':
                                 y[at] = previous[at] + x[at+1] - x[at+jump*cols] + x[at] - x[at-jump*cols]
+                            if kind in ('decay', 'fraction'):
+                                y[at] = x[at] + x[at-1]*(0.5 if kind=='decay' else 0.3)
+                            if kind == 'nonlinear':
+                                y[at] = x[at]*x[at-1] + 0.25*x[at+1]
+                            if kind == 'drift':
+                                y[at] = x[at-1]*0.0625 + x[at]*0.25
             words = old.stdout.split()
             check(list(map(int,words[:2])) == dims and len(words) == len(a)+2 and
                   all(struct.pack('d',float(w)) == struct.pack('d',v) for w,v in zip(words[2:], a)),
@@ -143,6 +176,7 @@ if __name__ == '__main__':
     mode.add_argument('--sequential', action='store_true')
     mode.add_argument('--joined', action='store_true')
     mode.add_argument('--balance', action='store_true')
+    mode.add_argument('--scales', action='store_true')
     args = p.parse_args()
     cases = [(n, plane, 'centered') for n in (39, 42, 47, 56) for plane in (False, True)]
     cases += [(43, True, kind) for kind in ('dependent', 'shifted', 'overflow')]
@@ -165,6 +199,10 @@ if __name__ == '__main__':
     if args.balance:
         cases = [(n, plane, kind) for n in (65, 74) for plane in (False, True)
                  for kind in ('accumulate', 'mix', 'adjacent', 'overlap', 'local', 'dependent')]
+    if args.scales:
+        cases = [(n, True, kind, planes) for n, planes in ((13, 5), (32, 6), (43, 7))
+                 for kind in ('decay', 'drift', 'centered', 'fraction', 'nonlinear', 'dependent')]
+        cases += [(17, True, 'overflow'), (33, True, 'overflow', 5), (23, False, 'decay')]
     if args.bands:
         cases = [(n, False, kind) for n in (76, 91) for kind in ('centered', 'long', 'overlap')]
         cases += [(n, True, 'centered', planes) for n, planes in ((23, 7), (28, 9), (43, 5))]
@@ -205,4 +243,13 @@ if __name__ == '__main__':
             changed = r['apps'][0] != r['apps'][1]
             check(changed == (r['kind'] in ('accumulate', 'mix')),
                   ('SIMD and memory instruction balance', r['dims'], r['kind'], changed))
+    if args.scales:
+        for r in results:
+            changed = r['apps'][0] != r['apps'][1]
+            expected = (r['periodic'] and 'fixed-windows' in r['placements']
+                        and r['kind'] in ('decay', 'drift', 'centered', 'overflow'))
+            check(changed == expected, ('exact scaling eligibility',r['dims'],r['kind'],changed))
+            check(r['fused'][0] == 0 and (r['fused'][1] > 0) == expected,
+                  ('reached fused expressions',r['dims'],r['kind'],r['fused']))
+        check(any(r['fused'][1] for r in results), 'no exact multiplication reached')
     h['write'](args.out, results)
