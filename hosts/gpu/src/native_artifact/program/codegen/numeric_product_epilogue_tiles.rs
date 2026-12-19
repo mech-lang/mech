@@ -2,11 +2,9 @@
 //! A small tile reuses left and right inputs across independent sums in SSA.
 use super::super::numeric_dot_core::{self, Stream};
 use super::chains::{indices, pairs_and_tail};
-use super::{Epilogue, address};
+use super::{ProductCell, address};
 use cranelift_codegen::ir::{InstBuilder, MemFlags, Value, types};
 use cranelift_frontend::FunctionBuilder;
-
-const TILE_COLUMNS: i64 = 4;
 
 struct Product<'a> {
     left: Value,
@@ -14,7 +12,9 @@ struct Product<'a> {
     output: Value,
     columns: Value,
     inner: Value,
-    epilogue: &'a Epilogue<'a>,
+    epilogue: &'a dyn ProductCell,
+    packs: usize,
+    combine_loads: bool,
 }
 
 struct Rows<'a> {
@@ -47,7 +47,7 @@ impl Rows<'_> {
             right,
             packs,
             p.inner,
-            false,
+            p.combine_loads,
         );
         for (pack, sums) in sums.chunks_exact(self.height).enumerate() {
             let cell = b.ins().iadd_imm(column, 2 * pack as i64);
@@ -74,12 +74,14 @@ impl Product<'_> {
             left: address(b, self.left, left_start),
             height,
         };
-        let tiles = b.ins().ushr_imm(self.columns, 2);
+        let width = self.packs * 2;
+        debug_assert!(width.is_power_of_two());
+        let tiles = b.ins().ushr_imm(self.columns, width.trailing_zeros() as i64);
         indices(b, tiles, |b, t| {
-            let column = b.ins().imul_imm(t, TILE_COLUMNS);
-            rows.tile(b, column, true, 2);
+            let column = b.ins().imul_imm(t, width as i64);
+            rows.tile(b, column, true, self.packs);
         });
-        let full = b.ins().imul_imm(tiles, TILE_COLUMNS);
+        let full = b.ins().imul_imm(tiles, width as i64);
         let rest = b.ins().isub(self.columns, full);
         pairs_and_tail(b, rest, |b, offset, vector| {
             let column = b.ins().iadd(full, offset);
@@ -96,7 +98,9 @@ pub(super) fn emit(
     count: Value,
     columns: Value,
     inner: Value,
-    epilogue: &Epilogue<'_>,
+    epilogue: &dyn ProductCell,
+    packs: usize,
+    combine_loads: bool,
 ) {
     // The wide-path test proves nonzero columns before entry.
     let rows = b.ins().udiv(count, columns);
@@ -107,6 +111,8 @@ pub(super) fn emit(
         columns,
         inner,
         epilogue,
+        packs,
+        combine_loads,
     };
     let quartets = b.ins().ushr_imm(rows, 2);
     indices(b, quartets, |b, quartet| {

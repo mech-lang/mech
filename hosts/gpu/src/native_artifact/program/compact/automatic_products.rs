@@ -13,7 +13,9 @@ use crate::native_artifact::{
     program::{
         codegen::{
             numeric_minimal::UNSUPPORTED, numeric_product,
-            numeric_product_epilogues::{CompactProductCell, emit_compact_product_column},
+            numeric_product_epilogues::{
+                CompactProductCell, emit_compact_product_column, emit_compact_panel, PANEL_COLUMNS,
+            },
         },
         compact::{
             arrays::{self, Arrays},
@@ -508,6 +510,7 @@ fn body<M: Module>(
     row_tiling: Option<row_tiles::Schedule<'_>>,
     packed_edge: Option<(usize, usize, usize)>,
     dense: Option<DenseProduct>,
+    panels: &[usize],
 ) -> Result<(FuncId, Json), NativeCompileError> {
     let signature = signature(module, 2 + usize::from(row_tiling.is_some() || packed_edge.is_some()), 0);
     let symbol = if stream_column {
@@ -643,6 +646,11 @@ fn body<M: Module>(
                         inputs: &leaves,
                         transposed_left: step.transposed_left,
                     };
+                    if panels.contains(&i) {
+                        emit_compact_panel(
+                            &mut b, left, right, destination, count, columns, inner, &cell, done,
+                        );
+                    }
                     numeric_product::emit_epilogue(
                         &mut b,
                         left,
@@ -1082,7 +1090,31 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     } else {
         None
     };
-    let (math, math_info) = body(module, plan, bytes, false, row_tiling, None, dense)?;
+    // Share the ordered product emitter with other native entries. Emit a
+    // wider schedule only if a full panel is reachable. The ordinary path
+    // remains available when the admitted runtime width is smaller.
+    let mut panels = Vec::new();
+    if module.isa().name() == "aarch64" && cfg!(target_endian = "little")
+        && row_tiling.is_none() && plan.combined_vector.is_none()
+    {
+        let hints = |value| {
+            let port = plan.inputs.iter().find(|p| p.value == value && p.matrix)?;
+            let id = source.inputs().iter().find(|p| p.value().get() == value)?;
+            port.fixed_shape.or_else(|| compiler_inputs.matrix_shape(id.name()))
+        };
+        for &i in plan.epilogues.keys() {
+            let step = &plan.steps[i];
+            if !step.transposed_left
+                && let [Some([rows, inner]), Some([shared, columns])] = step.operands.map(hints)
+                && inner > 0 && inner == shared
+                && rows >= numeric_product::PRODUCT_TILE_ROWS as u64
+                && columns >= PANEL_COLUMNS as u64
+            {
+                panels.push(i);
+            }
+        }
+    }
+    let (math, math_info) = body(module, plan, bytes, false, row_tiling, None, dense, &panels)?;
     let packed_edge = if module.isa().name() == "aarch64"
         && cfg!(target_endian = "little")
         && let Some((producer, consumer)) = packed_left_edge(plan)
@@ -1093,11 +1125,11 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         None
     };
     let packed = packed_edge
-        .map(|edge| body(module, plan, bytes, false, None, Some(edge), None))
+        .map(|edge| body(module, plan, bytes, false, None, Some(edge), None, &[]))
         .transpose()?;
     let packed_dispatch = packed.as_ref().map(|(id, _)| *id).zip(packed_edge);
     let streamed = plan.streams_column_product()
-        .then(|| body(module, plan, 0, true, None, None, None))
+        .then(|| body(module, plan, 0, true, None, None, None, &[]))
         .transpose()?;
     let streamed_body = streamed.as_ref().map(|(id, _)| *id);
     let owned_dense_output = dense.is_some_and(|shape| {
@@ -1188,6 +1220,11 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
             info["specialized_matrix_shapes"] = exact.summary();
         }
         info["borrowed_f64_packet"] = borrowed;
+    }
+    if !panels.is_empty() {
+        info["ordered_epilogue_panels"] = json!({
+            "steps":panels, "rows":numeric_product::PRODUCT_TILE_ROWS, "columns":PANEL_COLUMNS,
+        });
     }
     if let Some((_, arithmetic)) = packed {
         info["packed_intermediate"] = json!({

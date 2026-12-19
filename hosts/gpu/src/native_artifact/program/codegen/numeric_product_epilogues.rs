@@ -33,6 +33,32 @@ mod chains;
 pub(in crate::native_artifact::program) use chains::emit_compact_column as emit_compact_product_column;
 #[path = "numeric_product_epilogue_tiles.rs"]
 mod epilogue_tiles;
+
+// Four rows of four F64x2 accumulators use half of AArch64's SIMD registers.
+// Two adjacent RHS loads share four LHS broadcasts per reduction step.
+pub(in crate::native_artifact::program) const PANEL_COLUMNS: usize = 2 * 4;
+
+pub(in crate::native_artifact::program) fn emit_compact_panel(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    output: Value,
+    count: Value,
+    columns: Value,
+    inner: Value,
+    cell: &CompactProductCell<'_>,
+    done: Block,
+) {
+    debug_assert!(!cell.transposed_left);
+    let wide = b.create_block();
+    let narrow = b.create_block();
+    let fits = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, columns, PANEL_COLUMNS as i64);
+    b.ins().brif(fits, wide, &[], narrow, &[]);
+    b.switch_to_block(wide);
+    epilogue_tiles::emit(b, left, right, output, count, columns, inner, cell, PANEL_COLUMNS / 2, true);
+    b.ins().jump(done, &[]);
+    b.switch_to_block(narrow);
+}
 #[path = "numeric_shared_matvec.rs"]
 pub(in crate::native_artifact::program) mod shared_matvec;
 #[path = "numeric_product_tiles.rs"]
@@ -541,7 +567,7 @@ pub(super) fn emit_at(
                 let four_pairs = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, columns, 8);
                 b.ins().brif(four_pairs, wide, &[], narrow, &[]);
                 b.switch_to_block(wide);
-                epilogue_tiles::emit(b, left, right, output, count, columns, inner, &epilogue);
+                epilogue_tiles::emit(b, left, right, output, count, columns, inner, &epilogue, 2, false);
                 b.ins().jump(complete, &[]);
                 b.switch_to_block(narrow);
             }
