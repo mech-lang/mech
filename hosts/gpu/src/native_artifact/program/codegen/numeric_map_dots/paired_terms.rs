@@ -148,10 +148,22 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_groups(
     right: Value,
     count: Value,
 ) -> Value {
+    let zero = b.ins().f64const(0.0);
+    emit_groups(b, [(left, Direction::Forward), (right, Direction::Forward)], count, zero)
+}
+
+/// Each group occupies eight consecutive cells of either admitted span.
+/// Load reversed pairs from their lower address and exchange the two lanes.
+/// Only stream addresses move backwards. Sums advance in source order.
+fn emit_groups(
+    b: &mut FunctionBuilder<'_>,
+    [(left, a), (right, c)]: [(Value, Direction); 2],
+    count: Value,
+    seed: Value,
+) -> Value {
     const TERMS: i64 = 8;
     let groups = b.ins().ushr_imm(count, 3);
     let remaining = b.ins().band_imm(count, TERMS - 1);
-    let zero = b.ins().f64const(0.0);
     let body = b.create_block();
     let tail = b.create_block();
     for ty in [types::I64, types::I64, types::I64, types::F64] {
@@ -163,19 +175,26 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_groups(
     b.ins().brif(
         groups,
         body,
-        &[left, right, groups, zero].map(Into::into),
+        &[left, right, groups, seed].map(Into::into),
         tail,
-        &[left, right, zero].map(Into::into),
+        &[left, right, seed].map(Into::into),
     );
     b.switch_to_block(body);
     let [left, right, groups, mut sum] = <[Value; 4]>::try_from(b.block_params(body)).unwrap();
     for offset in (0..TERMS as i32 * 8).step_by(16) {
-        let a = b.ins().load(types::F64X2, MemFlags::new(), left, offset);
-        let c = b.ins().load(types::F64X2, MemFlags::new(), right, offset);
-        sum = add_pair(b, sum, a, c);
+        let read = |b: &mut FunctionBuilder<'_>, pointer, direction| match direction {
+            Direction::Forward => b.ins().load(types::F64X2, MemFlags::new(), pointer, offset),
+            Direction::Reverse => {
+                let terms = b.ins().load(types::F64X2, MemFlags::new(), pointer, -8 - offset);
+                reverse_pair(b, terms)
+            }
+        };
+        let lhs = read(b, left, a);
+        let rhs = read(b, right, c);
+        sum = add_pair(b, sum, lhs, rhs);
     }
-    let left = b.ins().iadd_imm(left, TERMS * 8);
-    let right = b.ins().iadd_imm(right, TERMS * 8);
+    let left = b.ins().iadd_imm(left, TERMS * a.step());
+    let right = b.ins().iadd_imm(right, TERMS * c.step());
     let groups = b.ins().iadd_imm(groups, -1);
     b.ins().brif(
         groups,
@@ -188,7 +207,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_groups(
     let [left, right, sum] = <[Value; 3]>::try_from(b.block_params(tail)).unwrap();
     emit_loop(
         b,
-        [(left, Direction::Forward), (right, Direction::Forward)],
+        [(left, a), (right, c)],
         remaining,
         true,
         Some(sum),
@@ -481,7 +500,8 @@ pub(super) fn emit_ordered(
     streams: [(Value, Direction); 2],
     count: Value,
 ) -> Value {
-    emit_loop(b, streams, count, true, None).0
+    let zero = b.ins().f64const(0.0);
+    emit_ordered_from(b, streams, count, zero)
 }
 
 pub(super) fn emit_ordered_from(
@@ -490,7 +510,11 @@ pub(super) fn emit_ordered_from(
     count: Value,
     sum: Value,
 ) -> Value {
-    emit_loop(b, streams, count, true, Some(sum)).0
+    if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+        emit_groups(b, streams, count, sum)
+    } else {
+        emit_loop(b, streams, count, true, Some(sum)).0
+    }
 }
 
 fn emit_loop(
@@ -558,4 +582,63 @@ fn emit_loop(
     b.ins().jump(done, &[sum.into()]);
     b.switch_to_block(done);
     (b.block_params(done)[0], body)
+}
+
+#[cfg(all(test, target_arch = "aarch64", target_endian = "little"))]
+#[test]
+fn ordered_groups_preserve_all_strides_seeds_and_partial_tails() {
+    use cranelift_codegen::ir::AbiParam;
+    use cranelift_frontend::FunctionBuilderContext;
+    use cranelift_module::{Linkage, Module, default_libcall_names};
+    let mut module = cranelift_jit::JITModule::new(
+        cranelift_jit::JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap(),
+    );
+    for (index, (a, c)) in [
+        (Direction::Forward, Direction::Forward), (Direction::Forward, Direction::Reverse),
+        (Direction::Reverse, Direction::Forward), (Direction::Reverse, Direction::Reverse),
+    ].into_iter().enumerate() {
+        let mut context = module.make_context();
+        context.func.signature = module.make_signature();
+        context.func.signature.params = vec![AbiParam::new(types::I64); 4];
+        context.func.signature.returns = vec![AbiParam::new(types::I64)];
+        let mut fc = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut fc);
+        let entry = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        b.switch_to_block(entry);
+        let [left, right, count, bits] = <[Value; 4]>::try_from(b.block_params(entry)).unwrap();
+        let seed = b.ins().bitcast(types::F64, MemFlags::new(), bits);
+        let sum = emit_ordered_from(&mut b, [(left, a), (right, c)], count, seed);
+        let result = b.ins().bitcast(types::I64, MemFlags::new(), sum);
+        b.ins().return_(&[result]);
+        b.seal_all_blocks();
+        b.finalize();
+        let id = module.declare_function(
+            &format!("ordered_stream_{index}"), Linkage::Local, &context.func.signature,
+        ).unwrap();
+        module.define_function(id, &mut context).unwrap();
+        module.finalize_definitions().unwrap();
+        // SAFETY: the retained module takes two pointers, a count and seed bits.
+        let dot = unsafe {
+            core::mem::transmute::<*const u8, unsafe extern "C" fn(*const f64, *const f64, u64, u64) -> u64>(
+                module.get_finalized_function(id))
+        };
+        for n in 0..=67usize {
+            let x: Vec<_> = (0..n).map(|i| match i % 7 {
+                0 => 1e16, 1 => -1e16, 2 => -0.0, _ => i as f64 / 11.0,
+            }).collect();
+            let y: Vec<_> = (0..n).map(|i| (i % 11) as f64 / 5.0 - 1.0).collect();
+            let at = |d: Direction, i| match d { Direction::Reverse => n - 1 - i, _ => i };
+            let start = |values: &[f64], d| values.as_ptr().wrapping_add(if n == 0 { 0 } else { at(d, 0) });
+            for seed in [0.0, -0.0, 1.0e16, -3.75, f64::from_bits(1)] {
+                let mut total = seed;
+                for i in 0..n {
+                    total += x[at(a, i)] * y[at(c, i)];
+                }
+                // SAFETY: each admitted directed span covers n initialized cells.
+                let actual = unsafe { dot(start(&x, a), start(&y, c), n as u64, seed.to_bits()) };
+                assert_eq!(actual, total.to_bits(), "directions {index}, length {n}, seed {seed}");
+            }
+        }
+    }
 }
