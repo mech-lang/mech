@@ -750,6 +750,7 @@ fn prefetch_product_inputs(
     plan: &Plan,
     input: Value,
     ready: &Ready,
+    exact: Option<&row_tiles::ExactLayout>,
 ) -> Result<(), NativeCompileError> {
     const PAGE_BYTES: usize = 16 * 1024;
     const LINE_BYTES: usize = 128;
@@ -763,6 +764,18 @@ fn prefetch_product_inputs(
     let zero = b.ins().iconst(types::I64, 0);
     let limit = b.ins().iconst(types::I64, (lines * LINE_BYTES / 8) as i64);
     for (port, &base) in matrices {
+        if let Some(cells) = exact.and_then(|layout| layout.input_cells(port.value)) {
+            // The packet has already proved this count. Immediate PRFM
+            // displacements cover the entire lookahead budget, so emit
+            // one hint per occupied line without a counted address loop.
+            // At most one page of hints across every operand together.
+            let occupied = cells.div_ceil((LINE_BYTES / 8) as u64);
+            for line in 0..occupied.min(lines as u64) {
+                let address = b.ins().iadd_imm(base, line as i64 * LINE_BYTES as i64);
+                b.ins().prefetch_read(address);
+            }
+            continue;
+        }
         let count = load(b, input, port.packet_offset + 1)?;
         let end = b.ins().umin(count, limit);
         let body = b.create_block();
@@ -861,7 +874,7 @@ fn wrapper<M: Module>(
         let origin = plan.steps.last().unwrap().site;
         let error = checked_site(&mut b, &mut errors, origin);
         if prefetch && inline_result {
-            prefetch_product_inputs(&mut b, plan, input, &ready)?;
+            prefetch_product_inputs(&mut b, plan, input, &ready, exact)?;
         }
         if combined {
             let at = plan.inputs.len();

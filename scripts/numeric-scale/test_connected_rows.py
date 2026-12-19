@@ -88,6 +88,7 @@ def trial(args, directory, dims, declared, extra):
 
 if __name__=='__main__':
     p = argparse.ArgumentParser()
+    p.add_argument('--hints', action='store_true')
     for name in ('before','after','out'):
         p.add_argument('--'+name,required=True,type=Path)
     args = p.parse_args()
@@ -96,16 +97,27 @@ if __name__=='__main__':
     cases = [((8,9,12,16),False), ((12,14,16,20),False), ((20,21,20,12),False),
              ((4,17,20,24),False), ((6,9,12,16),False), ((8,9,12,16),True),
              ((12,14,16,14),False), ((8,17,24,16),False)]
+    if args.hints:
+        # Include a partial end line, more than one page of inputs and
+        # chains outside the fixed row schedule.
+        cases += [((14,23,17,20),False), ((30,47,18,22),False),
+                  ((11,12,16,14),True), ((14,21,20,10),False)]
     with tempfile.TemporaryDirectory() as tmp:
         rows = [trial(args, Path(tmp)/f'{i}-{declared}', dims, declared, extra)
                 for i,(dims,extra) in enumerate(cases) for declared in (False,True)]
     for row in rows:
         old,new = row['layouts']
         changed = row['apps'][0]!=row['apps'][1]
+        if args.hints:
+            check(old==new and changed==(new is not None),
+                  ('hint selection',row['dims'],row['declared'],changed))
+            continue
         expected = (tuple(row['dims']),row['extra']) in cases[:4] and old is not None
         check(changed == expected, ('selection',row['dims'],row['declared'],changed))
         if changed:
             check(new['scratch_bytes']==2*old['scratch_bytes']<=8*row['dims'][0]*row['dims'][2],
                   'invalid private extent')
     check(any(r['apps'][0]!=r['apps'][1] for r in rows), 'unreached row groups')
+    if args.hints:
+        check(any(r['apps'][0]==r['apps'][1] for r in rows), 'missing control')
     h['write'](args.out,rows)
