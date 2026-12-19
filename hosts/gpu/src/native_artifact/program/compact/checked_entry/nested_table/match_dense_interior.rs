@@ -31,6 +31,7 @@ const PREFIX: &str =
 
 #[derive(Serialize)]
 pub(in super::super) struct Certificate {
+    pub(in super::super) minimum: u64,
     pub(in super::super) maximum: u64,
     activation: Site,
     incoming: RowFact,
@@ -398,6 +399,7 @@ fn prove<'p>(
         Entry::Joined(results) => (rows.row(history, init), Some(results)),
     };
     Ok(Certificate {
+        minimum: window.minimum().ok_or(bad)?,
         maximum,
         activation: init,
         incoming,

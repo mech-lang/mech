@@ -20,6 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Serialize)]
 pub(in super::super) struct Report {
     pub(in super::super) scopes: Vec<WriterScope>,
+    pub(super) minimum: u64,
     pub(super) writers: BTreeMap<u32, Result<Writer, Missing>>,
     pub(in super::super) histogram: Option<[WriterScope; 2]>,
     pub(in super::super) result: Result<Joined, Missing>,
@@ -72,7 +73,8 @@ pub(in super::super) fn derive(
         return None;
     }
     let bytes = dag.row_length(port, CompactPortKind::U8)?;
-    let token_limit = dag.with_constant(WorkOp::FloorDivide, bytes, 4)?;
+    let minimum = certificate.minimum;
+    let token_limit = dag.with_constant(WorkOp::FloorDivide, bytes, minimum)?;
     consume(
         shape,
         dag,
@@ -83,6 +85,7 @@ pub(in super::super) fn derive(
         port,
         full_span,
         token_limit,
+        minimum,
         certificate.maximum,
         None,
     )
@@ -115,6 +118,7 @@ pub(in super::super) fn short_stream(
         proof.port,
         true,
         proof.tokens,
+        proof.minimum,
         proof.maximum,
         Some(alphabet),
     )
@@ -130,6 +134,7 @@ fn consume(
     port: usize,
     full_span: bool,
     token_limit: super::Expr,
+    minimum: u64,
     maximum: u64,
     direct: Option<&Alphabets>,
 ) -> Option<Report> {
@@ -151,7 +156,16 @@ fn consume(
         .values()
         .filter(|span| full_span && span.input_port == port)
     {
-        result = join(shape, dag, planning, span, &writers, token_limit, direct);
+        result = join(
+            shape,
+            dag,
+            planning,
+            span,
+            &writers,
+            token_limit,
+            minimum,
+            direct,
+        );
         if result.is_ok() {
             break;
         }
@@ -182,6 +196,7 @@ fn consume(
         ));
     }
     Some(Report {
+        minimum,
         scopes,
         writers,
         histogram,
@@ -230,6 +245,7 @@ fn join(
     stored: &FullSpan,
     writers: &BTreeMap<u32, Result<Writer, Missing>>,
     token_limit: super::Expr,
+    minimum: u64,
     direct: Option<&Alphabets>,
 ) -> Result<Joined, Missing> {
     let at = stored.result.frame.at;
@@ -244,27 +260,6 @@ fn join(
         .row_length(stored.prefix_port, CompactPortKind::U8)
         .ok_or(missing)?;
     let one = dag.constant(1);
-    // With L literals and T matches the growth is at most 2L + 14T
-    // + 597. The short parser consumes at least three bytes per match,
-    // so 2N + 8T <= 5N. Four-byte matches keep the tighter 4N bound.
-    let rate = if direct.is_some() { 5 } else { 4 };
-    let growth = affine(dag, n, rate, one, 597).ok_or(missing)?;
-    let compressed = dag.binary(WorkOp::Add, p, growth).ok_or(missing)?;
-    let initialized = bounded(
-        dag.binary(WorkOp::Maximum, compressed, stored.extent.upper)
-            .ok_or(missing)?,
-    );
-    let resolve = Resolver::new(shape);
-    let LiteralPublication::SharedFlush {
-        other_streams,
-        final_append,
-        ..
-    } = literal_publication(shape, &resolve, dag, stored.result, initialized)
-        .map_err(|at| (at, "the stored frame must reach the current optional flush"))?
-    else {
-        return Err(missing);
-    };
-    joined(shape, &resolve, other_streams, writers, None).ok_or(missing)?;
     let mut headers = Vec::new();
     for (&id, writer) in writers {
         let writer = writer.as_ref().map_err(|&err| err)?;
@@ -284,6 +279,24 @@ fn join(
             ))?,
         );
     }
+    let (rate, overhead) = output::growth(&headers, minimum).ok_or(missing)?;
+    let growth = affine(dag, n, rate, one, overhead).ok_or(missing)?;
+    let compressed = dag.binary(WorkOp::Add, p, growth).ok_or(missing)?;
+    let initialized = bounded(
+        dag.binary(WorkOp::Maximum, compressed, stored.extent.upper)
+            .ok_or(missing)?,
+    );
+    let resolve = Resolver::new(shape);
+    let LiteralPublication::SharedFlush {
+        other_streams,
+        final_append,
+        ..
+    } = literal_publication(shape, &resolve, dag, stored.result, initialized)
+        .map_err(|at| (at, "the stored frame must reach the current optional flush"))?
+    else {
+        return Err(missing);
+    };
+    joined(shape, &resolve, other_streams, writers, None).ok_or(missing)?;
     let mut effects = matched::emit(
         shape,
         dag,
