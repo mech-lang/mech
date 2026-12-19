@@ -194,7 +194,8 @@ fn emit_body(
     let before = b.ins().iadd_imm(cutoff, -1);
     let pairs = b.ins().ushr_imm(before, 1);
     let mut bounds = Vec::new();
-    let (initial, prefix_sum) = if cfg!(target_arch = "aarch64") && elements >= 5 {
+    let vector_prefix = cfg!(target_arch = "aarch64") && elements >= 5;
+    let (initial, prefix_sum) = if vector_prefix {
         let (done, packed, sum) =
             emit_vector_prefix(b, base, cutoff, pairs, recipe, captures, dot, &mut stores)?;
         bounds.push(LoopBound {
@@ -206,17 +207,27 @@ fn emit_body(
     } else {
         (b.ins().iconst(types::I64, 0), None)
     };
-    let index = b.declare_var(types::I64);
-    b.def_var(index, initial);
-    let head = b.create_block();
+    // Each SIMD iteration consumes two disjoint pairs. Its residue is
+    // exactly the low bit of the source pair count. A scalar domain whose
+    // full bound is at most one pair also needs no loop or backedge.
+    let one_pair = vector_prefix || (elements - 1) / 2 <= 1;
+    let remainder_loop = (!one_pair).then(|| {
+        let index = b.declare_var(types::I64);
+        b.def_var(index, initial);
+        (index, b.create_block())
+    });
     let body = b.create_block();
     let center_check = b.create_block();
     let center = b.create_block();
     let endpoint = b.create_block();
-    b.ins().jump(head, &[]);
-    b.switch_to_block(head);
-    let at = b.use_var(index);
-    let more = b.ins().icmp(IntCC::UnsignedLessThan, at, pairs);
+    let (at, more) = if let Some((index, head)) = remainder_loop {
+        b.ins().jump(head, &[]);
+        b.switch_to_block(head);
+        let at = b.use_var(index);
+        (at, b.ins().icmp(IntCC::UnsignedLessThan, at, pairs))
+    } else {
+        (initial, b.ins().band_imm(pairs, 1))
+    };
     b.ins().brif(more, body, &[], center_check, &[]);
     b.switch_to_block(body);
     let left = b.ins().iadd_imm(at, 1);
@@ -246,9 +257,18 @@ fn emit_body(
     b.ins()
         .store(MemFlags::new(), right_result, right_pointer, 0);
     stores(b, 2);
-    let next = b.ins().iadd_imm(at, 1);
-    b.def_var(index, next);
-    b.ins().jump(head, &[]);
+    if let Some((index, head)) = remainder_loop {
+        let next = b.ins().iadd_imm(at, 1);
+        b.def_var(index, next);
+        b.ins().jump(head, &[]);
+        bounds.push(LoopBound {
+            header: head,
+            latches: [body].into_iter().collect(),
+            maximum: (elements - 1) / 2,
+        });
+    } else {
+        b.ins().jump(center_check, &[]);
+    }
     b.switch_to_block(center_check);
     let odd = b.ins().band_imm(cutoff, 1);
     let even = b.ins().icmp_imm(IntCC::Equal, odd, 0);
@@ -271,10 +291,5 @@ fn emit_body(
         let sum = prefix_sum.unwrap_or_else(|| b.ins().f64const(0.0));
         dot.carry.record(b, cutoff, initial, sum);
     }
-    bounds.push(LoopBound {
-        header: head,
-        latches: [body].into_iter().collect(),
-        maximum: (elements - 1) / 2,
-    });
     Ok(bounds)
 }
