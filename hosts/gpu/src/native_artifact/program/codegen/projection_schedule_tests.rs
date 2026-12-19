@@ -22,11 +22,12 @@ fn packed_factors_feed_the_lane_operand_in_both_source_orders() {
         let [q, a, r, pivot] = <[Value; 4]>::try_from(b.block_params(entry)).unwrap();
         let norm = b.ins().f64const(1.0);
         let region = AdmittedProjection {
-            update: &update, q, a, a_output: None, r, pivot, norm,
+            update: Some(&update), q, a, a_output: None, pivot,
+            stores: vec![RowDestination { base: r, row: pivot, diagonal: Some(norm) }],
             rows: 4, columns: 8, q_is_left_operand: true,
         };
         let factors = FixedFactors::load(&mut b, q, region.rows, true);
-        region.fixed_group::<1>(&mut b, pivot, r, true, &factors, None, false, entry);
+        region.fixed_group::<1>(&mut b, pivot, &[r], true, &factors, None, false, entry);
         b.ins().return_(&[]);
         b.seal_all_blocks();
         b.finalize();
@@ -73,13 +74,12 @@ fn compile_mode(rows: usize, columns: usize, separate: bool, journal: bool) -> (
         use mech_engine::native_artifact::NativeScalarOp::F64Sub;
         let update = Pointwise::prove(vec![(F64Mul, [1, 2]), (F64Sub, [0, 3])], 4, None).unwrap();
         let region = AdmittedProjection {
-            update: &update,
+            update: Some(&update),
             q,
             a,
             a_output: separate.then_some(output),
-            r,
+            stores: vec![RowDestination { base: r, row: pivot, diagonal: Some(norm) }],
             pivot,
-            norm,
             rows: rows as u64,
             columns: columns as u64,
             q_is_left_operand: true,

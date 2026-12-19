@@ -490,9 +490,9 @@ impl BorrowedVectorStencil {
                 return None;
             }
             let (_, grid) = fixed_grid(plan, replacement)?;
-            if let Some(binding) = grid.binding {
+            for &(binding, extent) in &grid.bindings {
                 immutable_source_id(plan, tail, binding).ok()?;
-                if selectors.insert(binding, grid.columns).is_some_and(|old| old != grid.columns) {
+                if selectors.insert(binding, extent).is_some_and(|old| old != extent) {
                     return None;
                 }
             }
@@ -773,9 +773,9 @@ pub(super) fn vector_windows(
             return Ok(None);
         }
         let Some((target, grid)) = fixed_grid(plan, replacement) else { return Ok(None) };
-        if let Some(binding) = grid.binding {
+        for &(binding, extent) in &grid.bindings {
             if immutable_source_id(plan, tail, binding).is_err()
-                || required.insert(binding, grid.columns).is_some_and(|before| before != grid.columns)
+                || required.insert(binding, extent).is_some_and(|before| before != extent)
             {
                 return Ok(None);
             }
@@ -892,8 +892,12 @@ pub(super) fn emit_fixed_windows(
         }
     }
     let captures = staged_captures(b, words, source);
-    let ordinary = grid.binding.and_then(|binding| {
-        let exact = b.ins().icmp_imm(IntCC::Equal, captures[&binding], grid.columns as i64);
+    let ordinary = grid.bindings.split_first().and_then(|(&(binding, extent), rest)| {
+        let mut exact = b.ins().icmp_imm(IntCC::Equal, captures[&binding], extent as i64);
+        for &(id, n) in rest {
+            let matches = b.ins().icmp_imm(IntCC::Equal, captures[&id], n as i64);
+            exact = b.ins().band(exact, matches);
+        }
         if stencil_source.is_some() {
             // The unrestricted map could read a cell whose first writer
             // has not run. A shape miss restarts from the intact source.
@@ -1806,66 +1810,110 @@ fn publish_complete(
     Ok(())
 }
 
-/// These three original summary sites have already been debited by the
-/// enclosing transaction. The unpublished projection is consumed here.
+/// Each source summary retains its own debit. Only the last use lowers
+/// the reduction, after all input and destination guards have succeeded.
 pub(super) fn emit_projection_consumers(
     b: &mut FunctionBuilder<'_>,
     words: &Words,
     shadow: usize,
     proof: &Proof,
-    group: &crate::native_artifact::program::prepare::numeric_phase::projection_consumers::ProjectionConsumers,
+    group: &crate::native_artifact::program::prepare::numeric_phase::projection_consumers::ReductionGroup,
     dirty: Option<&BTreeMap<usize, cranelift_frontend::Variable>>,
     defer_residual: bool,
     miss: Block,
 ) -> Result<MapEmission, NativeCompileError> {
-    use crate::native_artifact::program::prepare::readonly_numeric::Operation;
-    use cranelift_codegen::ir::{Value, types::I64};
+    use crate::native_artifact::program::prepare::{
+        numeric_phase::projection_consumers::Columns,
+        readonly_numeric::{ArrayStorage, Operation},
+    };
+    use super::projection_schedule::{AdmittedProjection, RowDestination};
+    use cranelift_codegen::ir::types::I64;
 
-    let inputs = |at| match proof.action(at) {
+    let reduction = &group.reduction;
+    let source = |at| match proof.action(at) {
         Some(Operation::Map { replacement }) => Ok(replacement.as_ref()),
-        _ => Err(backend("projection consumer lost its source matrix summary")),
+        _ => Err(backend("reduction lost its source map")),
     };
-    let upper = inputs(group.row_store)?;
-    let update = inputs(group.column_update)?;
-    let a = checked_transaction_inputs(b, words, shadow, proof, update, miss)?;
-    let r = checked_transaction_inputs(b, words, shadow, proof, upper, miss)?;
-    let pivot = words.read(b, group.pivot as usize);
-    let nz = b.ins().icmp_imm(IntCC::NotEqual, pivot, 0);
-    let in_range = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, pivot, group.columns as i64);
-    let valid = b.ins().band(nz, in_range);
-    require(b, valid, miss);
-    let q_bank = proof.map_bank(group.normalized)
-        .ok_or_else(|| backend("projection lost the normalized column bank"))?;
-    let q_base = shadow + proof.view(group.normalized);
-    let q = words.read(b, q_base);
-    let owner = words.read(b, shadow + q_bank);
-    let same = b.ins().icmp(IntCC::Equal, q, owner);
-    require(b, same, miss);
-    for (lane, n) in [(1, group.rows), (2, group.rows), (3, 1)] {
-        let word = words.read(b, q_base + lane);
-        let good = b.ins().icmp_imm(IntCC::Equal, word, n as i64);
-        require(b, good, miss);
+    let checked_index = |b: &mut FunctionBuilder<'_>, word, height: u64| {
+        let index = words.read(b, word as usize);
+        let offset = b.ins().iadd_imm(index, -1);
+        let fits = b.ins().icmp_imm(IntCC::UnsignedLessThan, offset, height as i64);
+        require(b, fits, miss);
+        index
+    };
+    let pivot = match reduction.domain {
+        Columns::All => b.ins().iconst(I64, 0),
+        Columns::After(word) => checked_index(b, word, reduction.columns),
+    };
+    // Views inside a phase use [base, elements, rows, columns]. Immutable
+    // captures need no speculative bank. A phase-local producer must have
+    // actually established its current view before the first read.
+    let readable = |b: &mut FunctionBuilder<'_>, root, rows: u64, columns: u64| {
+        let view = shadow + proof.view(root);
+        let base = words.read(b, view);
+        for (lane, n) in [(1, rows * columns), (2, rows), (3, columns)] {
+            let actual = words.read(b, view + lane);
+            let good = b.ins().icmp_imm(IntCC::Equal, actual, n as i64);
+            require(b, good, miss);
+        }
+        if matches!(proof.arrays[root].storage, ArrayStorage::PhaseLocal { .. }) {
+            let bank = words.read(b, shadow + proof.map_bank(root).expect("proved local bank"));
+            let same = b.ins().icmp(IntCC::Equal, base, bank);
+            require(b, same, miss);
+        }
+        let bytes = rows * columns * 8;
+        let valid = super::numeric_view_admission::span_fits(b, base, bytes);
+        require(b, valid, miss);
+        [base, b.ins().iadd_imm(base, bytes as i64)]
+    };
+    let factor = readable(b, reduction.factor, reduction.rows, 1);
+    let mut immutable = vec![factor];
+    let mut outputs = Vec::new();
+    let data = if let Some(update) = &group.mutation {
+        let a = checked_transaction_inputs(b, words, shadow, proof, source(update.site)?, miss)?;
+        let base = a.destination;
+        outputs.push((reduction.data, a));
+        base
+    } else {
+        let view = readable(b, reduction.data, reduction.rows, reduction.columns);
+        immutable.push(view);
+        view[0]
+    };
+    let mut stores = Vec::new();
+    for store in &group.stores {
+        let picked = checked_transaction_inputs(b, words, shadow, proof, source(store.site)?, miss)?;
+        let row = checked_index(b, store.row, store.height);
+        let diagonal = store.diagonal.map(|word| {
+            let bits = words.read(b, word as usize);
+            b.ins().bitcast(types::F64, MemFlags::new(), bits)
+        });
+        stores.push(RowDestination { base: picked.destination, row, diagonal });
+        outputs.push((store.target, picked));
     }
-    let bytes = u32::try_from(group.rows.checked_mul(8).ok_or_else(|| backend("projection column span overflow"))?)
-        .map_err(|_| backend("projection column span exceeds the finite map envelope"))?;
-    span(b, q, bytes, miss);
-    let q_end = b.ins().iadd_imm(q, i64::from(bytes));
-    let disjoint = |b: &mut FunctionBuilder<'_>, [first, first_end]: [Value; 2], [second, second_end]: [Value; 2]| {
-        let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, first_end, second);
-        let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, second_end, first);
-        let separate = b.ins().bor(before, after);
-        require(b, separate, miss);
+    // A destination must not overwrite another destination's inherited
+    // cells, even when that other bank has not yet been initialized.
+    let disjoint = |b: &mut FunctionBuilder<'_>, [lo, hi]: [Value; 2], [start, end]: [Value; 2]| {
+        let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, hi, start);
+        let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, lo);
+        let valid = b.ins().bor(before, after);
+        require(b, valid, miss);
     };
-    disjoint(b, [a.destination, a.destination_end], [r.destination, r.destination_end]);
-    disjoint(b, [q, q_end], [a.destination, a.destination_end]);
-    disjoint(b, [q, q_end], [r.destination, r.destination_end]);
+    for (i, (_, dest)) in outputs.iter().enumerate() {
+        let span = [dest.destination, dest.destination_end];
+        for &input in &immutable { disjoint(b, span, input); }
+        for (j, (_, other)) in outputs.iter().enumerate() {
+            if i < j { disjoint(b, span, [other.destination, other.destination_end]); }
+            if i != j {
+                let end = b.ins().iadd_imm(other.old, i64::from(other.bytes));
+                disjoint(b, span, [other.old, end]);
+            }
+        }
+    }
     let mut loops = Vec::new();
     let one = b.ins().iconst(I64, 1);
-    for (root, picked) in [(group.data, &a), (group.upper, &r)] {
-        if let Some(dirty) = dirty { b.def_var(dirty[&root], one); }
-        if defer_residual && root == group.data {
-            // The deferred validation is for this exact staged bank. An
-            // alternate current backing could discard an exceptional cell.
+    for (root, picked) in &outputs {
+        if let Some(dirty) = dirty { b.def_var(dirty[root], one); }
+        if defer_residual && *root == reduction.data {
             require(b, picked.initialized, miss);
             continue;
         }
@@ -1877,29 +1925,24 @@ pub(super) fn emit_projection_consumers(
         b.ins().jump(initialized, &[]);
         b.switch_to_block(initialized);
     }
-    let norm = words.read(b, group.norm as usize);
-    let norm = b.ins().bitcast(types::F64, MemFlags::new(), norm);
-    let schedule = admitted_projection(
-        group,
-        q,
-        a.destination,
-        None,
-        r.destination,
-        pivot,
-        norm,
-    );
+    let schedule = AdmittedProjection {
+        q: factor[0], a: data, a_output: None, stores, pivot,
+        rows: reduction.rows, columns: reduction.columns,
+        q_is_left_operand: reduction.factor_first,
+        update: group.mutation.as_ref().map(|m| &m.expression),
+    };
     loops.extend(if defer_residual {
         schedule.emit_deferred_residual(b, miss, None)
     } else {
         schedule.emit(b, miss)
     });
-    for (root, pointer) in [(group.data, a.destination), (group.upper, r.destination)] {
-        words.write(b, shadow + proof.view(root), pointer);
+    for (root, picked) in outputs {
+        words.write(b, shadow + proof.view(root), picked.destination);
         words.write(b, shadow + proof.private_flag(root), one);
     }
     Ok(MapEmission {
         mask: None,
-        source_selector: update.source.region.header,
+        source_selector: source(group.last)?.source.region.header,
         guarded_initialization_bytes: None,
         compound: None,
         loop_bounds: loops,
@@ -1922,13 +1965,12 @@ fn admitted_projection(
         q,
         a,
         a_output,
-        r,
+        stores: vec![super::projection_schedule::RowDestination { base: r, row: pivot, diagonal: Some(norm) }],
         pivot,
-        norm,
         rows: group.rows,
         columns: group.columns,
         q_is_left_operand: group.normalized_is_left_operand,
-        update: &group.update,
+        update: Some(&group.update),
     }
 }
 

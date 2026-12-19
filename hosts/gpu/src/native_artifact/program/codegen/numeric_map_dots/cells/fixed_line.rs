@@ -223,14 +223,12 @@ pub(super) struct Window<'a> {
 pub(super) fn index_value(
     index: &Index,
     coords: [u64; 2],
-    binding: Option<(u32, u64)>,
+    binding: &[(u32, u64)],
 ) -> Option<u64> {
     match &index.expr {
         Expr::Coordinate(axis) => coords.get(*axis as usize).copied(),
         Expr::Constant(value) => Some(*value),
-        Expr::Capture(id) => binding
-            .filter(|(bound, _)| id == bound)
-            .map(|(_, value)| value),
+        Expr::Capture(id) => binding.iter().find(|(bound, _)| id == bound).map(|&(_, n)| n),
         Expr::Binary { op, left, right } => {
             let left = index_value(left, coords, binding)?;
             let right = index_value(right, coords, binding)?;
@@ -250,7 +248,7 @@ impl Read {
         [start, count]: [u64; 2],
         views: &[AdmittedView],
         target: usize,
-        binding: Option<(u32, u64)>,
+        binding: &[(u32, u64)],
     ) -> Option<Self> {
         // Every cached load must come from a disjoint loan.
         if operand.matrix == target {
@@ -304,7 +302,7 @@ impl<'a> Window<'a> {
         target: usize,
     ) -> Option<Vec<Self>> {
         let mut cost = 0;
-        let binding = grid.binding.map(|id| (id, grid.columns));
+        let binding = grid.bindings.as_slice();
         grid.windows
             .iter()
             .map(|tile| {

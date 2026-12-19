@@ -2,7 +2,7 @@
 //! state remains live throughout the call and is unchanged on every miss.
 use super::*;
 use crate::native_artifact::program::prepare::{
-    numeric_phase::projection_consumers::ProjectionConsumers, numeric_plan::ExitKind,
+    numeric_phase::projection_consumers::ReductionGroup, numeric_plan::ExitKind,
     readonly_numeric::ResultRecipe,
 };
 use cranelift_codegen::ir::{StackSlotData, StackSlotKind};
@@ -38,7 +38,7 @@ pub(in crate::native_artifact) struct ShadowPhase {
     pub direct_result: Option<usize>,
     pub banks: Vec<Bank>,
     pub local_bytes: u32,
-    pub projection: Option<ProjectionConsumers>,
+    pub projection: Option<ReductionGroup>,
     pub deferred_projection: Option<Bank>,
     collections: BTreeSet<u32>,
 }
@@ -224,18 +224,14 @@ impl ShadowPhase {
             return None;
         }
         let projection = (!proof.staged_map_requirements())
-            .then(|| ProjectionConsumers::derive(plan, proof))
+            .then(|| ReductionGroup::derive(plan, proof))
             .flatten();
-        // A projection update writes old - scaled to the same cell, or
-        // preserves the old value. A NaN or infinity in that cell cannot
-        // become finite on a later update. This phase has one map writer per
-        // bank, keeps its staged banks disjoint, and publishes every carried
-        // bank only at the single terminal. Local banks do not qualify.
+        // Defer finite checks only when a failing value necessarily
+        // propagates to the terminal scan. Direct exits have no such scan.
         let deferred_projection = projection.as_ref().and_then(|group| {
-            banks
-                .iter()
-                .find(|bank| bank.array == group.data && bank.local_offset.is_none())
-                .copied()
+            let pair = group.paired(proof)?;
+            if direct_result.is_some() { return None; }
+            banks.iter().find(|b| b.array == pair.data && b.local_offset.is_none()).copied()
         });
         Some(Self {
             terminal,

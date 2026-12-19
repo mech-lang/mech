@@ -15,7 +15,7 @@ use crate::native_artifact::{
         compact::PrivatePhase,
         prepare::{
             numeric_maps::dots::{Dot, Expr},
-            numeric_phase::Fold,
+            numeric_phase::{Fold, pointwise::Pointwise},
             readonly_numeric::{Operation, Proof},
         },
     },
@@ -25,7 +25,7 @@ use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::{
     NativeBufferFrames, NativeIterationAction as Action, NativeIterationTerminator as Term,
     NativeMatchAction as Scalar, NativeMatchTerminator as Branch, NativeMatchValue as Source,
-    NativeProgramFacts as Facts, NativeScalarOp::{self as Op, F64Add, F64Div, F64Mul, F64Sub},
+    NativeProgramFacts as Facts, NativeScalarOp::{F64Add, F64Mul},
     NativeProgramArtifactPlan as Plan, NativeTailLoop,
 };
 
@@ -44,6 +44,7 @@ pub(super) struct Run {
     maximum: u64,
     shared_is_left: bool,
     direction: CoefficientDirection,
+    epilogue: Pointwise<3>,
 }
 
 #[derive(Clone, Copy)]
@@ -149,33 +150,45 @@ impl Suffix<'_, '_> {
         }
     }
 
-    fn read(&mut self, bank: usize, y: u32, x: u32) -> Option<Source> {
-        let at = self.advance()?;
-        let Operation::CellRead { array, row, column, output } = self.proof.action(at)? else {
-            return None;
-        };
-        let Action::LibraryCall { output: actual, .. } = self.facts.plan().blocks()[at].action() else {
-            return None;
-        };
-        if (*array, *row, *column, *output) != (bank, y, x, actual.get()) {
-            return None;
+    /// Follow a closed slice to the row writer. Loads are identified by bank
+    /// and coordinates. Their order and the operations using them are free.
+    fn row_expression(
+        &mut self, array: usize, row: u32, column: u32, sum: Source,
+    ) -> Option<(usize, Pointwise<3>)> {
+        let mut slots = std::collections::BTreeMap::from([(sum.get(), 1usize)]);
+        let mut loaded = [false; 2];
+        let mut steps = Vec::new();
+        loop {
+            let at = self.advance()?;
+            if let Some(Operation::CellWrite { incoming, .. }) = self.proof.action(at) {
+                let result = *slots.get(incoming)?;
+                return Some((at, Pointwise::prove(steps, result, Some(2))?));
+            }
+            let (word, slot) = match self.facts.plan().blocks()[at].action() {
+                Action::LibraryCall { output, .. } => {
+                    let Operation::CellRead { array: bank, row: y, column: x, output: id } =
+                        self.proof.action(at)? else { return None };
+                    if (*bank, *x, *id) != (array, column, output.get()) {
+                        return None;
+                    }
+                    let index = if *y == row { 0 } else if *y == column { 1 } else { return None };
+                    if std::mem::replace(&mut loaded[index], true) {
+                        return None;
+                    }
+                    (*output, index * 2)
+                }
+                Action::Scalar(Scalar::Primitive { op, operands, output }) => {
+                    let [left, right] = operands.as_ref() else { return None };
+                    steps.push((*op, [*slots.get(&left.get())?, *slots.get(&right.get())?]));
+                    (*output, 2 + steps.len())
+                }
+                _ => return None,
+            };
+            if slots.insert(word.get(), slot).is_some() {
+                return None;
+            }
+            self.definitions.push(word);
         }
-        self.definitions.push(*actual);
-        Some(*actual)
-    }
-
-    fn binary(&mut self, op: Op, left: Source, right: Source) -> Option<Source> {
-        let at = self.advance()?;
-        let Action::Scalar(Scalar::Primitive { op: actual, operands, output }) =
-            self.facts.plan().blocks()[at].action()
-        else {
-            return None;
-        };
-        if *actual != op || operands.as_ref() != [left, right] {
-            return None;
-        }
-        self.definitions.push(*output);
-        Some(*output)
     }
 }
 
@@ -214,7 +227,7 @@ impl Run {
             let column = source.last;
             let fold_result = source.region.reduction.as_ref()?.scalar;
             let mut suffix = Suffix {
-                facts, proof, at: source.after, remaining: 24, definitions: Vec::new(),
+                facts, proof, at: source.after, remaining: proof.sites.len(), definitions: Vec::new(),
             };
             let copy = suffix.advance()?;
             let Action::Scalar(Scalar::Copy { source, output }) = plan.blocks()[copy].action() else {
@@ -224,21 +237,17 @@ impl Run {
                 return None;
             }
             suffix.definitions.extend([*source, *output]);
-            let old = suffix.read(array, stationary, column)?;
-            let difference = suffix.binary(F64Sub, old, *output)?;
-            let diagonal = suffix.read(array, column, column)?;
-            let value = suffix.binary(F64Div, difference, diagonal)?;
-            let write = suffix.advance()?;
+            let (write, epilogue) = suffix.row_expression(array, stationary, column, *output)?;
             let Operation::CellWrite { array: bank, row, column: x, incoming } = proof.action(write)? else {
                 return None;
             };
-            if (*bank, *row, *x, *incoming) != (array, stationary, column, value.get()) {
+            if (*bank, *row, *x) != (array, stationary, column) {
                 return None;
             }
             // Only the new coordinate and the second result may enter the
             // original writer. Every expression word is dead across it.
             if suffix.definitions.iter().copied().any(|word| {
-                word != value && facts.old_value_has_future_reads(word, write as u32).unwrap_or(true)
+                word.get() != *incoming && facts.old_value_has_future_reads(word, write as u32).unwrap_or(true)
             }) {
                 return None;
             }
@@ -249,7 +258,7 @@ impl Run {
             Some(Self {
                 site: *site, write, after_write: suffix.at, array, stationary, column,
                 incoming: *incoming,
-                shape, maximum: fold.source.maximum, shared_is_left, direction,
+                shape, maximum: fold.source.maximum, shared_is_left, direction, epilogue,
             })
         })
     }
@@ -376,8 +385,7 @@ impl Run {
         let diag = b.ins().iadd(moving, coefficient_offset);
         let first_old = load(b, cell, 0);
         let first_diag = load(b, diag, 0);
-        let diff = f64_arithmetic(b, F64Sub, first_old, total);
-        let first = f64_arithmetic(b, F64Div, diff, first_diag);
+        let first = self.epilogue.lower([first_old, total, first_diag], |op, a, c| f64_arithmetic(b, op, a, c));
         finite(b, first, false, ordinary);
         let tail_row = b.ins().iadd(adjacent, coefficient_offset);
         let tail_value = load(b, tail_row, 0);
@@ -387,8 +395,7 @@ impl Run {
         finite(b, total, false, ordinary);
         let second_old = load(b, cell, 8);
         let second_diag = load(b, tail_row, term_step as i32);
-        let diff = f64_arithmetic(b, F64Sub, second_old, total);
-        let second = f64_arithmetic(b, F64Div, diff, second_diag);
+        let second = self.epilogue.lower([second_old, total, second_diag], |op, a, c| f64_arithmetic(b, op, a, c));
         finite(b, second, false, ordinary);
 
         b.ins().store(MemFlags::new(), first, cell, 0);
@@ -458,8 +465,7 @@ impl Run {
             let old = b.ins().load(types::F64, flags, targets, at);
             let diagonal_offset = output_offset + index as i32 * term_step as i32;
             let diagonal = b.ins().load(types::F64, flags, coefficients, diagonal_offset);
-            let difference = f64_arithmetic(b, F64Sub, old, sum);
-            let value = f64_arithmetic(b, F64Div, difference, diagonal);
+            let value = self.epilogue.lower([old, sum, diagonal], |op, a, c| f64_arithmetic(b, op, a, c));
             results[index] = value;
         }
         // A nonfinite prefix cannot become finite through subtraction and

@@ -2152,6 +2152,14 @@ pub(super) fn define<M: Module>(
                     "entry_bank_bytes":shadow.banks.iter().filter(|bank| bank.local_offset.is_none())
                         .map(|bank|bank.elements*8).collect::<Vec<_>>(),
                     "register_projection":shadow.projection.is_some(),
+                    "column_reduction":shadow.projection.as_ref().map(|group| serde_json::json!({
+                        "producer":group.reduction.producer,
+                        "last_use":group.last,
+                        "sites":group.sites,
+                        "row_store_heights":group.stores.iter().map(|s| s.height).collect::<Vec<_>>(),
+                        "mutation":group.mutation.as_ref().map(|m| m.site),
+                        "columns":group.reduction.columns,
+                    })),
                 });
             }
             summary["private_fixed_nested"] = serde_json::json!({

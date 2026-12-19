@@ -4,7 +4,7 @@
 //! exceptional intermediates that a final finiteness check could miss.
 use mech_engine::native_artifact::NativeScalarOp as Op;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::native_artifact) struct Pointwise<const N: usize> {
     steps: Vec<(Op, [usize; 2])>,
 }
@@ -84,5 +84,11 @@ mod tests {
         assert!(prove(vec![(F64Div, [0, 1])], 2, None).is_none());
         assert!(prove(vec![(F64Div, [0, 1])], 2, Some(1)).is_some());
         assert!(prove(vec![(U64Add, [0, 1])], 2, None).is_none());
+    }
+}
+
+impl Pointwise<2> {
+    pub(in crate::native_artifact) fn is_ordered_product(&self) -> bool {
+        self.steps.as_slice() == [(Op::F64Mul, [0, 1])]
     }
 }

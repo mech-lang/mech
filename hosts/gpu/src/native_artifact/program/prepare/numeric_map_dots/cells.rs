@@ -660,9 +660,9 @@ pub(in crate::native_artifact) struct FixedCellWindow {
 }
 
 /// Fixed cells whose selectors are determined by their coordinates and
-/// literals, optionally with one checked current integer binding.
+/// literals and independently checked runtime extents.
 pub(in crate::native_artifact) struct FixedCellWindows {
-    pub binding: Option<u32>,
+    pub bindings: Vec<(u32, u64)>,
     pub columns: u64,
     pub windows: Vec<FixedCellWindow>,
 }
@@ -678,27 +678,31 @@ impl FixedCellWindows {
         {
             return None;
         }
-        let (rows, columns, binding, iteration) = if let Some(rectangle) = &region.rectangle {
+        let (rows, columns, bindings, iteration) = if let Some(rectangle) = &region.rectangle {
             let [1, _, inner_rows] = rectangle.fixed()? else { return None; };
             let [rows, columns] = extents;
             if region.transpose.is_some() || inner_rows != rows {
                 return None;
             }
-            let binding = periodic_binding(plan, region).or_else(|| {
-                let row = boundary_binding(plan, region, rectangle.inner_element)?;
-                let column = boundary_binding(plan, region, region.element)?;
-                (row == column && rows == columns).then_some(row)
-            });
-            (rows, columns, binding, rectangle.inner_iteration)
+            let mut bindings = BTreeMap::new();
+            for (axis, extent) in [(rectangle.inner_element, rows), (region.element, columns)] {
+                if let Some(id) = boundary_binding(plan, region, axis) {
+                    if bindings.insert(id, extent).is_some_and(|old| old != extent) {
+                        return None;
+                    }
+                }
+            }
+            periodic_extents(plan, region, rectangle.inner_element, rows, &mut bindings)?;
+            (rows, columns, bindings.into_iter().collect::<Vec<_>>(), rectangle.inner_iteration)
         } else {
             // A vector transpose keeps its complete physical element order.
             let columns = match (extents, region.transpose.is_some()) {
                 ([1, count], false) | ([count, 1], true) => count,
                 _ => return None,
             };
-            (1, columns, Some(boundary_binding(plan, region, region.element)?), region.iteration)
+            (1, columns, vec![(boundary_binding(plan, region, region.element)?, columns)], region.iteration)
         };
-        if binding.is_none() && !region.body.iter().any(|&site| {
+        if bindings.is_empty() && !region.body.iter().any(|&site| {
             matches!(
                 plan.blocks()[site as usize].terminator(),
                 Terminator::Scalar(Term::Branch { .. } | Term::LiteralBranch { .. })
@@ -707,7 +711,7 @@ impl FixedCellWindows {
             return None;
         }
         let latch = plan.iterations().get(iteration as usize)?.as_ref().latch();
-        let mut tags = binding.into_iter().map(|value| (value, Tag::Known(columns)))
+        let mut tags = bindings.iter().map(|&(value, extent)| (value, Tag::Known(extent)))
             .collect::<BTreeMap<_, _>>();
         for c in plan.constants() {
             let tag = match c.constant().data() {
@@ -768,23 +772,51 @@ impl FixedCellWindows {
                 merged.push(window);
             }
         }
-        if binding.is_none() && matches!(merged.as_slice(), [window] if window.count == [columns, rows]) {
+        if bindings.is_empty() && matches!(merged.as_slice(), [window] if window.count == [columns, rows]) {
             return None;
         }
-        (merged.len() <= 16).then_some(Self { binding, columns, windows: merged })
+        (merged.len() <= 16).then_some(Self { bindings, columns, windows: merged })
     }
 }
 
-fn periodic_binding(plan: &Plan, region: &Region) -> Option<u32> {
-    let mut moduli = region.body.iter().filter_map(|&site| {
+/// A flattened axis has whole periods. The period can be a literal,
+/// an independently guarded axis extent or a captured stride in the
+/// last-plane offset (planes - 1) * stride. Never assume a square grid.
+/// The multiplication only suggests a candidate. Its value must divide
+/// the physical span and the actual capture is guarded before any store.
+/// Every reached index is subsequently checked against its own view.
+fn periodic_extents(
+    plan: &Plan, region: &Region, coordinate: u32, rows: u64, bindings: &mut BTreeMap<u32, u64>,
+) -> Option<()> {
+    for &site in &region.body {
         let Action::Scalar(Scalar::Primitive { op: NativeScalarOp::U64Rem, operands, .. }) =
-            plan.blocks().get(site as usize)?.action()
-        else { return None; };
-        let [_, modulus] = operands.as_ref() else { return None; };
-        region.captures.contains(&modulus.get()).then_some(modulus.get())
-    });
-    let binding = moduli.next()?;
-    moduli.all(|other| other == binding).then_some(binding)
+            plan.blocks().get(site as usize)?.action() else { continue };
+        let [axis, modulus] = operands.as_ref() else { return None };
+        if axis.get() != coordinate { continue; }
+        let id = modulus.get();
+        let extent = if let Some(n) = constant(plan, id).or_else(|| bindings.get(&id).copied()) {
+            n
+        } else {
+            if !region.captures.contains(&id) { return None; }
+            let mut pitches = BTreeSet::new();
+            for &at in &region.body {
+                let Action::Scalar(Scalar::Primitive { op: NativeScalarOp::U64Mul, operands, .. }) =
+                    plan.blocks().get(at as usize)?.action() else { continue };
+                let [left, right] = operands.as_ref() else { return None };
+                let other = if left.get() == id { right } else if right.get() == id { left }
+                    else { continue };
+                let Some(last) = constant(plan, other.get()) else { continue };
+                let planes = last.checked_add(1)?;
+                if planes > 1 && rows % planes == 0 { pitches.insert(rows / planes); }
+            }
+            if pitches.len() != 1 { return None; }
+            let pitch = pitches.pop_first()?;
+            bindings.insert(id, pitch);
+            pitch
+        };
+        if extent == 0 || rows % extent != 0 { return None; }
+    }
+    Some(())
 }
 
 /// Compare one coordinate against its first cell and one captured end.

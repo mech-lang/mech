@@ -252,13 +252,25 @@ fn row_stop(
                     return None;
                 };
                 let (a, b) = (a.get(), b.get());
+                // Normalize presentation only. A stable bound on the left
+                // still establishes the same strict or inclusive endpoint.
+                let (changing, bound, cmp) = if stable(a) && !stable(b) {
+                    let reversed = match *op {
+                        Op::U64Le => Op::U64Ge,
+                        Op::U64Lt => Op::U64Gt,
+                        Op::U64Ge => Op::U64Le,
+                        Op::U64Gt => Op::U64Lt,
+                        other => other,
+                    };
+                    (b, a, reversed)
+                } else { (a, b, *op) };
                 if stable(a) && stable(b) {
                     predicates.insert(output.get(), (None, None));
-                } else if let Some(axis) = axis(field(facts, carrier, a)?)
-                    && stable(b)
-                    && (*op == before_limit || *op == after_limit)
+                } else if let Some(axis) = field(facts, carrier, changing).and_then(axis)
+                    && stable(bound)
+                    && (cmp == before_limit || cmp == after_limit)
                 {
-                    predicates.insert(output.get(), (None, Some((axis, *op, b))));
+                    predicates.insert(output.get(), (None, Some((axis, cmp, bound))));
                 } else {
                     // The folded row arm repeats only above its source
                     // lower-edge test (for example an empty prefix at one).

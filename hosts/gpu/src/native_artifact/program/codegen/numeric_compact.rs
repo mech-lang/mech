@@ -563,6 +563,8 @@ pub(in crate::native_artifact) fn emit(
         &read_packs,
         false && controls.enabled(OptimizationPass::ChildFunding),
     );
+    let paired_projection = shadow_phase.and_then(|phase| phase.projection.as_ref())
+        .and_then(|group| group.paired(proof));
     let projection_column = shadow_phase
         .filter(|_| {
             versions.is_empty()
@@ -571,13 +573,13 @@ pub(in crate::native_artifact) fn emit(
                 && controls.enabled(OptimizationPass::AffineMapCells)
                 && controls.enabled(OptimizationPass::MaskedMatrixMaps)
         })
-        .and_then(|phase| phase.projection.as_ref())
+        .and(paired_projection.as_ref())
         .and_then(|group| super::numeric_phase_maps::projection_column::ProjectionColumn::derive(
             &program.metadata().plan, proof, group, region.tail.header() as usize,
         ));
     let complete_columns = (|| {
         let (column, phase) = projection_column.as_ref().zip(shadow_phase)?;
-        let group = phase.projection.as_ref()?;
+        let group = paired_projection.as_ref()?;
         let banks = private_bank_views.as_ref()?;
         let plan = &program.metadata().plan;
         // The selected phase reads A through its current view. Its only fold
@@ -622,7 +624,7 @@ pub(in crate::native_artifact) fn emit(
     }
     let column_inputs = complete_columns
         .and_then(|coverage| coverage.normalization_fold)
-        .zip(shadow_phase.and_then(|phase| phase.projection.as_ref()))
+        .zip(paired_projection.as_ref())
         .map(|(fold, projection)| {
             let inputs = (0..projection.rows)
                 .map(|_| b.declare_var(types::F64))
@@ -1092,7 +1094,7 @@ pub(in crate::native_artifact) fn emit(
                     } else {
                         rectangular_finite.map(|budget| budget.visit(b)).or(bounded_fixed_maps)
                     };
-                    if let Some(row) = row_prefixes.get(&site).copied() {
+                    if let Some(row) = row_prefixes.get(&site) {
                         let base = words.read(b, shadow + proof.view(row.array));
                         let pivot = words.read(b, row.pivot as usize);
                         super::numeric_phase_row_prefix::emit(b, row, base, pivot, bailout);
@@ -1137,7 +1139,7 @@ pub(in crate::native_artifact) fn emit(
                         site == column.divide || site == column.copy
                     });
                     let projection = phase.projection.as_ref().filter(|group| {
-                        [group.producer, group.row_store, group.column_update].contains(&site)
+                        group.sites.contains(&site)
                             || forwarded_column.is_some()
                     });
                     let stencil_source = stencil_seeds.zip(stencil_inputs).map(|(seed, (_, _, current, owned))| {
@@ -1176,8 +1178,9 @@ pub(in crate::native_artifact) fn emit(
                         }
                     }
                     if let Some(group) = projection {
-                        if site == group.column_update {
+                        if site == group.last {
                             if let Some((_, updated)) = deferred_projection {
+                                let group = paired_projection.as_ref().expect("deferred pair proof");
                                 let pivot = words.read(b, group.pivot as usize);
                                 let active = b.ins().icmp_imm(
                                     IntCC::UnsignedLessThan,
@@ -1255,9 +1258,9 @@ pub(in crate::native_artifact) fn emit(
                         )?;
                     }
                     b.ins().jump(target(replacement.source.after), &[]);
-                    let group_sites = projection.filter(|group| group.column_update == site)
+                    let group_sites = projection.filter(|group| group.last == site)
                         .map(|group| {
-                            let mut sites = vec![group.producer, group.row_store, group.column_update];
+                            let mut sites = group.sites.clone();
                             if let Some(column) = &projection_column {
                                 sites.extend([column.divide, column.copy]);
                             }

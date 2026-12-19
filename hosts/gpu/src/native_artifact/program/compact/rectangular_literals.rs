@@ -32,7 +32,7 @@ impl LiteralPatches {
         // A computed value, extra read, or current integer binding is not
         // a literal fill. Leave it in the checked map emitter.
         let grid = FixedCellWindows::derive(plan, region, [rows, columns], 0)?;
-        if grid.binding.is_some() {
+        if !grid.bindings.is_empty() {
             return None;
         }
         let mut cells = 0;

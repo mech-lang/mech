@@ -1,4 +1,4 @@
-//! Column groups keep each projection live through both private consumers.
+//! Keep each ordered column reduction live through its private consumers.
 use super::numeric_dot_core::{self, Stream};
 use super::numeric_product_epilogues::{finite, nonfinite_mask, require_finite_mask};
 use super::numeric_transaction::LoopBound;
@@ -9,18 +9,26 @@ use cranelift_frontend::{FunctionBuilder, Variable};
 use mech_engine::native_artifact::NativeScalarOp::{F64Add, F64Mul};
 use std::collections::BTreeSet;
 
+/// The enclosing adapter validates the one-based row and the optional
+/// scalar store at the column immediately preceding the active interval.
+pub(super) struct RowDestination {
+    pub base: Value,
+    pub row: Value,
+    pub diagonal: Option<Value>,
+}
+
 /// All pointers have passed the phase's current-owner, fixed extent and
-/// disjointness checks. A and R already contain their inherited cells.
+/// disjointness checks. Destinations retain all cells outside their masks.
 /// The caller owns transactional rollback and all source charges.
 pub(super) struct AdmittedProjection<'a> {
-    pub update: &'a Pointwise<3>,
+    pub update: Option<&'a Pointwise<3>>,
     pub q: Value,
     pub a: Value,
     /// Separate private destination when the compact caller defers publication.
     pub a_output: Option<Value>,
-    pub r: Value,
+    pub stores: Vec<RowDestination>,
+    /// Zero-based start of the reduced columns. Zero selects the full width.
     pub pivot: Value,
-    pub norm: Value,
     pub rows: u64,
     pub columns: u64,
     pub q_is_left_operand: bool,
@@ -134,7 +142,7 @@ impl AdmittedProjection<'_> {
         &self,
         b: &mut FunctionBuilder<'_>,
         column: Value,
-        r_row: Value,
+        destinations: &[Value],
         vector: bool,
         factors: &FixedFactors,
         journal: Option<Journal>,
@@ -160,7 +168,7 @@ impl AdmittedProjection<'_> {
             b.func.preserve_value_placement(write_column);
         }
         let old_bits = journal.map(|j| Self::advance(b, j.bits, column));
-        let upper = Self::advance(b, r_row, column);
+        let outputs: Vec<_> = destinations.iter().map(|&base| Self::advance(b, base, column)).collect();
         let kind = if vector { types::F64X2 } else { types::F64 };
         let zero = b.ins().f64const(0.0);
         let zero = if vector { b.ins().splat(kind, zero) } else { zero };
@@ -197,9 +205,12 @@ impl AdmittedProjection<'_> {
             if check_tile {
                 finite(b, sum, vector, rollback);
             }
-            b.ins().store(MemFlags::new(), sum, upper, displacement);
+            for &base in &outputs {
+                b.ins().store(MemFlags::new(), sum, base, displacement);
+            }
         }
 
+        let Some(update) = self.update else { return };
         // This tile writes only disjoint, unpublished transaction storage.
         // Preserve each update and remember every exceptional result until
         // the tile completes, before the transaction can expose any pointer.
@@ -220,7 +231,7 @@ impl AdmittedProjection<'_> {
                     // Log the exact old word, before the store.
                     b.ins().store(MemFlags::new(), old, log, offset);
                 }
-                let updated = self.update.lower([old, q, sum], |op, x, y| {
+                let updated = update.lower([old, q, sum], |op, x, y| {
                     // A packed lane can feed the right operand of a native
                     // multiply directly. Exchange just that pair, never a
                     // subtraction or the order of the expression's terms.
@@ -255,7 +266,7 @@ impl AdmittedProjection<'_> {
         &self,
         b: &mut FunctionBuilder<'_>,
         column: Value,
-        r_row: Value,
+        destinations: &[Value],
         pair: bool,
         check_tile: bool,
         rollback: Block,
@@ -287,8 +298,11 @@ impl AdmittedProjection<'_> {
         if check_tile {
             finite(b, coefficient, pair, rollback);
         }
-        let upper = Self::advance(b, r_row, column);
-        b.ins().store(MemFlags::new(), coefficient, upper, 0);
+        for &base in destinations {
+            let out = Self::advance(b, base, column);
+            b.ins().store(MemFlags::new(), coefficient, out, 0);
+        }
+        let Some(update) = self.update else { return };
 
         let displacement = self.a_output.map(|dst| b.ins().isub(dst, self.a));
         let first = b.ins().iconst(types::I64, 0);
@@ -314,7 +328,7 @@ impl AdmittedProjection<'_> {
         } else {
             factor
         };
-        let updated = self.update.lower([old, factor, coefficient], |op, x, y| f64_arithmetic(b, op, x, y));
+        let updated = update.lower([old, factor, coefficient], |op, x, y| f64_arithmetic(b, op, x, y));
         if check_tile {
             finite(b, updated, pair, rollback);
         }
@@ -382,17 +396,19 @@ impl AdmittedProjection<'_> {
         mut record: impl FnMut(&mut FunctionBuilder<'_>, Value, bool),
     ) -> Vec<LoopBound> {
         let rollback = journal.map_or(fallback, |_| b.create_block());
-        // The one-based pivot was checked against both output axes. The
-        // first changed A column has zero-based index pivot.
-        let diagonal = b.ins().iadd_imm(self.pivot, -1);
-        let r_offset = b.ins().imul_imm(diagonal, self.columns as i64);
-        let r_row = Self::advance(b, self.r, r_offset);
-        let r_diagonal = Self::advance(b, r_row, diagonal);
-        // Match the original cell DAG's final finite admission. An abort
-        // restores the source phase and lets it diagnose the original action.
-        finite(b, self.norm, false, rollback);
-        b.ins().store(MemFlags::new(), self.norm, r_diagonal, 0);
-
+        let mut destinations = Vec::with_capacity(self.stores.len());
+        for store in &self.stores {
+            let row = b.ins().iadd_imm(store.row, -1);
+            let offset = b.ins().imul_imm(row, self.columns as i64);
+            let base = Self::advance(b, store.base, offset);
+            if let Some(value) = store.diagonal {
+                let col = if store.row == self.pivot { row } else { b.ins().iadd_imm(self.pivot, -1) };
+                let cell = Self::advance(b, base, col);
+                finite(b, value, false, rollback);
+                b.ins().store(MemFlags::new(), value, cell, 0);
+            }
+            destinations.push(base);
+        }
         let mut loops = Vec::new();
         let head = b.create_block();
         let body = b.create_block();
@@ -437,7 +453,7 @@ impl AdmittedProjection<'_> {
             let odd = b.ins().band_imm(self.pivot, 1);
             b.ins().brif(odd, scalar, &[], aligned_start, &[self.pivot.into()]);
             b.switch_to_block(scalar);
-            self.fixed_group::<1>(b, self.pivot, r_row, false, factors, None, false, rollback);
+            self.fixed_group::<1>(b, self.pivot, &destinations, false, factors, None, false, rollback);
             let next = b.ins().iadd_imm(self.pivot, 1);
             b.ins().jump(aligned_start, &[next.into()]);
             b.switch_to_block(aligned_start);
@@ -463,7 +479,7 @@ impl AdmittedProjection<'_> {
             b.ins().brif(fits, wide_body, &[start.into()], head, &[start.into()]);
             b.switch_to_block(wide_body);
             let column = b.block_params(wide_body)[0];
-            self.fixed_group::<2>(b, column, r_row, true, factors, None, false, rollback);
+            self.fixed_group::<2>(b, column, &destinations, true, factors, None, false, rollback);
             let next = b.ins().iadd_imm(column, 4);
             let latch = b.current_block().unwrap();
             let fits = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, last_start);
@@ -485,9 +501,9 @@ impl AdmittedProjection<'_> {
         b.ins().brif(pair, body, &[], remainder, &[]);
         b.switch_to_block(body);
         if let Some(factors) = factors {
-            self.fixed_group::<1>(b, column, r_row, true, factors, journal, check_tile, rollback);
+            self.fixed_group::<1>(b, column, &destinations, true, factors, journal, check_tile, rollback);
         } else {
-            self.group(b, column, r_row, true, check_tile, rollback, &mut loops);
+            self.group(b, column, &destinations, true, check_tile, rollback, &mut loops);
         }
         let next = b.ins().iadd_imm(column, 2);
         let latch = b.current_block().unwrap();
@@ -501,9 +517,9 @@ impl AdmittedProjection<'_> {
             b.ins().brif(odd, tail, &[], done, &[]);
             b.switch_to_block(tail);
             if let Some(factors) = factors {
-                self.fixed_group::<1>(b, column, r_row, false, factors, journal, check_tile, rollback);
+                self.fixed_group::<1>(b, column, &destinations, false, factors, journal, check_tile, rollback);
             } else {
-                self.group(b, column, r_row, false, check_tile, rollback, &mut loops);
+                self.group(b, column, &destinations, false, check_tile, rollback, &mut loops);
             }
             b.ins().jump(done, &[]);
         }

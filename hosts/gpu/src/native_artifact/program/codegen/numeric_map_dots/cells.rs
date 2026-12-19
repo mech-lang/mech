@@ -516,7 +516,7 @@ fn rectangular_windows<'a>(
     grid: &'a crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows,
     geometries: &[[u64; 3]],
 ) -> Option<Vec<fixed_rows::Window<'a>>> {
-    let binding = grid.binding.map(|id| (id, grid.columns));
+    let binding = grid.bindings.as_slice();
     let mut budget = fixed_rows::NODE_BUDGET;
     grid.windows.iter().map(|tile| {
         fixed_rows::Window::derive(tile.start, tile.count, &tile.path, geometries, binding, &mut budget)
@@ -527,7 +527,7 @@ pub(in crate::native_artifact::program::codegen) fn rectangular_rows_proved(
     grid: &crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows,
     geometries: &[[u64; 3]],
 ) -> bool {
-    let binding = grid.binding.map(|id| (id, grid.columns));
+    let binding = grid.bindings.as_slice();
     let mut budget = fixed_rows::NODE_BUDGET;
     grid.windows.iter().any(|tile| {
         fixed_rows::Window::derive(tile.start, tile.count, &tile.path, geometries, binding, &mut budget)
@@ -551,8 +551,8 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
 ) -> Result<(), NativeCompileError> {
     let mut captures = captures.clone();
     let columns = b.ins().iconst(types::I64, grid.columns as i64);
-    if let Some(binding) = grid.binding {
-        captures.insert(binding, columns);
+    for &(binding, extent) in &grid.bindings {
+        captures.insert(binding, b.ins().iconst(types::I64, extent as i64));
     }
     let arithmetic = b.create_block();
     b.append_block_param(arithmetic, types::I64);
@@ -637,7 +637,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
         }
     } else {
         let matrices = views.iter().map(|view| view.words()).collect::<Vec<_>>();
-        let binding = grid.binding.map(|id| (id, grid.columns));
+        let binding = grid.bindings.as_slice();
         let mut row_budget = fixed_rows::NODE_BUDGET;
         for tile in &grid.windows {
             if rectangular && let Some(rows) = fixed_rows::Window::derive(

@@ -56,7 +56,7 @@ impl Stencil {
         {
             return None;
         }
-        let binding = grid.binding.map(|value| (value, grid.columns));
+        let binding = grid.bindings.as_slice();
         let taps = window.path.reads.iter().map(|read| {
             let [index] = read.indices.as_slice() else { return None };
             if map.arrays.get(read.matrix) != Some(&input) {

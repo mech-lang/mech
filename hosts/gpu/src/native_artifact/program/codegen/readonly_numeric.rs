@@ -1000,10 +1000,10 @@ pub(in crate::native_artifact) fn emit_entry(
     let projection_group = (transaction_bank_views.is_some()
         && entry_covers_debits
         && controls.enabled(OptimizationPass::PhaseProjectionConsumers))
-        .then(|| crate::native_artifact::program::prepare::numeric_phase::projection_consumers::ProjectionConsumers::derive(
+        .then(|| crate::native_artifact::program::prepare::numeric_phase::projection_consumers::ReductionGroup::derive(
             &program.metadata().plan,
             proof,
-        )).flatten();
+        )).flatten().filter(|g| g.paired(proof).is_some());
     let mut bank_controls = BTreeSet::new();
     let mut scalar_failure_entries = BTreeMap::new();
     let mut first_write_debits = None;
@@ -1876,10 +1876,10 @@ pub(in crate::native_artifact) fn emit_entry(
                     .as_ref()
                     .filter(|(prefix, _)| transactional && prefix.map_site == site);
                 let fused_projection = projection_group.as_ref().filter(|group| {
-                    transactional && [group.producer, group.row_store, group.column_update].contains(&site)
+                    transactional && group.sites.contains(&site)
                 });
                 let mask = if let Some(group) = fused_projection {
-                    if site == group.column_update {
+                    if site == group.last {
                         super::numeric_phase_maps::emit_projection_consumers(
                             b,
                             &words,
@@ -3241,7 +3241,7 @@ pub(in crate::native_artifact) fn emit_entry(
                 if let Some(gate) = gate_inst {
                     b.func.dfg.replace(gate).iconst(types::I8, 1);
                     report.transactional_phase_certified = true;
-                    if let Some(group) = &projection_group {
+                    if let Some(group) = projection_group.as_ref().and_then(|group| group.paired(proof)) {
                         report.fused_projection_consumers =
                             Some((group.producer, group.row_store, group.column_update));
                     }

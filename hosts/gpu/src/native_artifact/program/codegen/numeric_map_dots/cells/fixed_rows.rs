@@ -9,14 +9,14 @@ use std::collections::BTreeSet;
 pub(super) const NODE_BUDGET: u64 = 256;
 const MAX_PAIRED_OFFSET: i32 = 63 * 16;
 
-type Selector = Option<(u32, u64)>;
+type Selector<'a> = &'a [(u32, u64)];
 
 pub(super) fn span(
     index: &Index,
     axis: usize,
     [start, count]: [u64; 2],
     extent: u64,
-    binding: Selector,
+    binding: Selector<'_>,
 ) -> Option<[u64; 2]> {
     if index.dependencies[1 - axis] {
         return None;
@@ -56,7 +56,7 @@ impl Read {
         start: [u64; 2],
         count: [u64; 2],
         geometries: &[[u64; 3]],
-        binding: Selector,
+        binding: Selector<'_>,
     ) -> Option<Self> {
         let [row, column] = operand.indices.as_slice() else {
             return None;
@@ -92,7 +92,7 @@ impl<'a> Window<'a> {
         count: [u64; 2],
         path: &'a CellPath,
         geometries: &[[u64; 3]],
-        binding: Selector,
+        binding: Selector<'_>,
         budget: &mut u64,
     ) -> Option<Self> {
         let [width, height] = count;

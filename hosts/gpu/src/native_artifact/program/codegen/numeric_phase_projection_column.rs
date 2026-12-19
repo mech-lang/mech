@@ -5,7 +5,7 @@ use crate::native_artifact::{
     program::{
         codegen::{
             numeric_phase_reductions::source_geometry,
-            projection_schedule::{AdmittedProjection, FixedFactors},
+            projection_schedule::{AdmittedProjection, FixedFactors, RowDestination},
         },
         prepare::{
             numeric_phase::{
@@ -265,13 +265,12 @@ impl ProjectionColumn {
             q: bank(b, self.normalized),
             a: input,
             a_output: seed_residual.then_some(destination),
-            r: upper,
+            stores: vec![RowDestination { base: upper, row: column, diagonal: Some(norm) }],
             pivot: column,
-            norm,
             rows: self.division.rows,
             columns: self.columns,
             q_is_left_operand: self.normalized_is_left,
-            update: &self.update,
+            update: Some(&self.update),
         };
         schedule.emit_deferred_residual(b, miss, Some(&FixedFactors::packed(factors)));
 

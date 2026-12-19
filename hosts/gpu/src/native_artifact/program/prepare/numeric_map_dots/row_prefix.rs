@@ -1,5 +1,6 @@
 //! Ordered dots for one masked row with disjoint prefix reads.
 use super::*;
+use crate::native_artifact::program::prepare::numeric_phase::pointwise::Pointwise;
 use crate::native_artifact::program::prepare::{
     numeric_phase::{
         masks::{Axis, Comparison, domains::Domain},
@@ -7,14 +8,15 @@ use crate::native_artifact::program::prepare::{
     },
     readonly_numeric::Proof,
 };
-use mech_engine::native_artifact::NativeScalarOp::F64Sub;
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(in crate::native_artifact) struct RowPrefix {
     pub array: usize,
     pub pivot: u32,
     pub rows: u64,
     pub columns: u64,
+    pub term: Pointwise<2>,
+    pub epilogue: Pointwise<2>,
 }
 
 impl RowPrefix {
@@ -70,32 +72,15 @@ impl RowPrefix {
         {
             return None;
         }
-        let dot = Dot::derive(plan, &folded.region, Some(region.element))?;
-        let [left, right] = &dot.operands;
-        let [row_index, left_index] = left.indices.as_slice() else {
-            return None;
-        };
-        let [right_index, column_index] = right.indices.as_slice() else {
-            return None;
-        };
-        if row_index.expr != Expr::Capture(pivot)
-            || left_index.expr != Expr::Coordinate(0)
-            || right_index.expr != Expr::Coordinate(0)
-            || column_index.expr != Expr::Coordinate(1)
-        {
-            return None;
-        }
-        // The selected row and all columns at or beyond the pivot are written.
-        // The left operand reads its earlier columns. The right operand reads
-        // earlier rows. Both therefore keep their original values throughout.
-        for operand in &dot.operands {
-            let matrix = *child.matrices.get(operand.matrix)?;
-            if replacement.arrays.get(matrix) != Some(&bank)
-                || region.matrices.get(matrix)?.width != 8
-            {
-                return None;
-            }
-        }
+        // The term may use either operand first and can share earlier
+        // computations. Its two reads are classified by their disjoint
+        // physical spans, independently of arithmetic or operand order.
+        let term = prefix_term(plan, &folded.region, region.element, pivot, |index| {
+            let matrix = *child.matrices.get(index)?;
+            (replacement.arrays.get(matrix) == Some(&bank)
+                && region.matrices.get(matrix)?.width == 8)
+                .then_some(())
+        })?;
 
         let output = child.output(plan).get();
         let mut with_fold = region.clone();
@@ -117,6 +102,7 @@ impl RowPrefix {
                 Some((entry.value().get(), tag))
             })
             .collect::<BTreeMap<_, _>>();
+        let mut epilogue = None;
         let mut proved_paths = BTreeSet::new();
         for current_row in 1..=limit {
             for current_column in current_row..=columns {
@@ -147,14 +133,27 @@ impl RowPrefix {
                 if replacement.arrays.get(read.matrix) != Some(&bank)
                     || row.expr != Expr::Coordinate(1)
                     || column.expr != Expr::Coordinate(0)
-                    || cell.values
-                        != [
-                            CellValue::Read(0),
-                            reduction,
-                            CellValue::Binary(F64Sub, [0, 1]),
-                        ]
-                    || cell.result != 2
                 {
+                    return None;
+                }
+                // Rebind the live fold (or the exact empty-prefix seed) to
+                // slot one. All paths must agree on the same arithmetic DAG.
+                let mut slots = Vec::new();
+                let mut steps = Vec::new();
+                for value in &cell.values {
+                    let slot = match value {
+                        CellValue::Read(0) => 0,
+                        v if *v == reduction => 1,
+                        CellValue::Binary(op, [left, right]) => {
+                            steps.push((*op, [*slots.get(*left)?, *slots.get(*right)?]));
+                            1 + steps.len()
+                        }
+                        _ => return None,
+                    };
+                    slots.push(slot);
+                }
+                let current = Pointwise::<2>::prove(steps, *slots.get(cell.result)?, None)?;
+                if epilogue.get_or_insert_with(|| current.clone()) != &current {
                     return None;
                 }
             }
@@ -164,6 +163,85 @@ impl RowPrefix {
             pivot,
             rows,
             columns,
+            term,
+            epilogue: epilogue?,
         })
     }
+}
+
+fn prefix_term(
+    plan: &Plan,
+    region: &Region,
+    outer: u32,
+    pivot: u32,
+    check_bank: impl Fn(usize) -> Option<()>,
+) -> Option<Pointwise<2>> {
+    if !region.range
+        || region.reduction.is_none()
+        || !region.nested.is_empty()
+        || region.rectangle.is_some()
+        || region.reads.len() != 2
+    {
+        return None;
+    }
+    let mut builder = affine::Builder::new(plan, region, Some(outer))?;
+    let latch = plan
+        .iterations()
+        .get(region.iteration as usize)?
+        .as_ref()
+        .latch();
+    let mut slots = BTreeMap::new();
+    let mut steps = Vec::new();
+    let mut pushed = false;
+    let mut deferred = Vec::new();
+    for (i, &site) in region.body.iter().enumerate() {
+        let block = plan.blocks().get(site as usize)?;
+        let next = region.body.get(i + 1).copied().unwrap_or(latch);
+        if block.terminator() != Terminator::Scalar(Term::Jump(next)) {
+            return None;
+        }
+        match block.action() {
+            Action::CollectionElement { .. } | Action::Scalar(Scalar::None) => {}
+            Action::CollectionPush { collection, value }
+                if *collection == region.collection && value.get() == region.result && !pushed =>
+            {
+                pushed = true;
+            }
+            Action::LibraryCall { output, .. } => {
+                let read = builder.read(output.get(), 0)?;
+                check_bank(read.matrix)?;
+                let [y, x] = read.indices.as_slice() else {
+                    return None;
+                };
+                let slot = match (&y.expr, &x.expr) {
+                    (Expr::Capture(id), Expr::Coordinate(0)) if *id == pivot => 0,
+                    (Expr::Coordinate(0), Expr::Coordinate(1)) => 1,
+                    _ => return None,
+                };
+                slots.insert(output.get(), slot);
+            }
+            Action::Scalar(Scalar::Copy { source, output })
+                if slots.contains_key(&source.get()) =>
+            {
+                slots.insert(output.get(), slots[&source.get()]);
+            }
+            Action::Scalar(Scalar::Primitive {
+                op,
+                operands,
+                output,
+            }) if operands.len() == 2
+                && slots.contains_key(&operands[0].get())
+                && slots.contains_key(&operands[1].get()) =>
+            {
+                steps.push((*op, [slots[&operands[0].get()], slots[&operands[1].get()]]));
+                slots.insert(output.get(), 1 + steps.len());
+            }
+            Action::Scalar(Scalar::Primitive { .. } | Scalar::Copy { .. }) => deferred.push(site),
+            _ => return None,
+        }
+    }
+    if !pushed || deferred.iter().any(|site| !builder.used.contains(site)) {
+        return None;
+    }
+    Pointwise::prove(steps, *slots.get(&region.result)?, None)
 }

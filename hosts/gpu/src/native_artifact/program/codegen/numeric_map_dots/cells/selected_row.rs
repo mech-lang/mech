@@ -81,7 +81,7 @@ impl Read {
             _ => return None,
         };
         let column = if let Some(index) = index {
-            let [first, step] = fixed_rows::span(index, 0, [start, count], extent, None)?;
+            let [first, step] = fixed_rows::span(index, 0, [start, count], extent, &[])?;
             i32::try_from((first + step * (count - 1)).checked_mul(8)?).ok()?;
             [(first * 8) as i32, (step * 8) as i32]
         } else {
