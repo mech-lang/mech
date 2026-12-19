@@ -129,3 +129,14 @@ python3 "$s/evidence.py" --work "$work" --previous "$old" --out "$work/receipts"
 ```
 
 Driver measurements in a fresh run will differ. The MINI and SMALL object digests from the diagnostic revision should match the starting revision. For every revised application the script checks that the ordinary object, decision-enabled object and decoded object match. It also compares the numerical object used by the CLI with the one used by the qualification harness. Check `tests`, `geometry`, `qualification`, `external_public` and `placement` in the compressed JSON. The last field records the complete Mach-O text hash and low twelve bits of each visible compact symbol. These are within-page offsets, independent of the process slide.
+
+## Follow-up on changed public executables
+
+Use the frozen comparisons to identify every public case with a negative upper endpoint on its paired speedup at either boundary. Add the large positive MINI SYRK shift as a directional control. This is a follow-up diagnostic. The selection uses no validation workload and never replaces a comparison.
+
+```bash
+python3 "$s/launch.py" measure --work "$work" --previous "$old" --out "$work/launch" --archive "$work/launch.json.gz"
+python3 "$s/launch.py" verify --archive "$e/launch.json.gz"
+```
+
+Each of the two executables uses both launch contexts (argument vector, input path, working directory). The files contain identical input bytes. Each block gives all four combinations one turn in each position. The archive contains 12 balanced blocks, hashes of the linked functions up to the following visible text symbol, entry offsets, argument lengths and individual percentile intervals over 5,000 resampled blocks. The first two `binary_on_*` ratios compare new/old binaries in a common context. The `path_on_*` ratios compare the new/old launch context for a fixed executable. The original absolute directory lengths matter for reproducing this diagnostic. Never interpret these ratios as Mech/C.
