@@ -96,3 +96,13 @@ Build drivers with the same function at 09764bf44e (reviewed decisions), e86f8dc
 - For interference run `applications.py build --base "$old/frozen-driver" --driver SCHEDULE_DRIVER --out NEW_DIR`, then `applications.py measure --out NEW_DIR --revision SCHEDULE_FULL_SHA`. The archived early reader error came from requesting a diagnostic field on an older executable. The corrected reader uses absent fields as unknown. Both builds ran before any interference timing.
 - For the same-link intervention run `alignment.py prepare --public "$old/revised-cli" --reference "$old/frozen" --out NEW_DIR` then `alignment.py measure --out NEW_DIR --archive FILE`. The recorded preflight for odd line lengths initially required a specific vector placement. Odd programs correctly selected guarded windows. The final tests require a proved stencil or window and verify every cell at both boundaries.
 - For the selected products run `python3 "$t/work.py" --before "$old/base" --after "$old/frozen" --out "$work/arms.json"`. Check the candidate object digests before attributing these counts. This reconstructs reached arithmetic, packed loads and loop branches from the selected assembly and iteration geometry. The static count does not measure hardware cycles.
+
+## Fixed-link destination diagnostic
+
+The four preliminary CLI cases exercise the emitted direct ABI on MINI. The diagnostic binary varies the destination choice via the two low bits of the cache byte argument. Integer division by eight discards them before the cache walk. Each flag is used for both warm-up and timed calls. The entry arm always goes through the packet and serves as a negative control. All direct whole-call arms fail the diagnostic if they decline. The dedicated aligned and shifted output arms differ by one double. The numerical object is unchanged, the host is a separate link, and these observations stay out of the formal cohorts.
+
+```bash
+python3 "$s/destination.py" prepare --public "$work/public-mini" --reference "$work/rev-mini" --out "$work/destination"
+python3 "$s/destination.py" measure --out "$work/destination" --archive "$work/destination.json.gz"
+python3 "$s/destination.py" verify --archive "$e/destination.json.gz"
+```
