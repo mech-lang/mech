@@ -63,3 +63,27 @@ cargo test -j 4 --release -p mech-gpu --features canonical-native-program,jit \
   --config profile.release.package.mech-gpu.opt-level=0 \
   --test canonical_artifact_polybench --test compact_workspace -- --test-threads=3
 ```
+
+## Regression controls
+
+The 30 MINI integration tests and three compact workspace tests passed. Rebuilding all 150 applications with the final compiler reproduced 146 archived numerical objects and executables byte for byte. Only ADI at SMALL, MEDIUM, LARGE and EXTRALARGE changed. These are the four changed applications timed in this report. The archive compares MINI and SMALL against the earlier public qualification, and the larger sizes against the frozen survey. Historical clocks were not mixed with the new comparisons.
+
+The [identity archive](identities.json.gz) contains the compiler, object and application digests. Both boundary adapters also passed streaming verification for all 30 MINI programs, including rejection of an altered cell, NaN and a truncated result. Their clocks are excluded. Replay the identity comparison from the repository root.
+
+```bash
+python3 "$s/patch_identity.py" --archive "$d/identities.json.gz"
+```
+
+To rebuild the controls with the same tools and variables as above, use the following commands.
+
+```bash
+for size in mini small scale; do
+  sizes=()
+  if test "$size" != scale; then sizes=(--size "$size"); fi
+  python3 "$s/scale_build.py" --suite "$SUITE" --driver "$w/tools/release/examples/polybench_qualification" \
+    --cli "$w/patch-cli" --out "$w/final-$size" "${sizes[@]}"
+done
+python3 "$s/stream_preflight.py" "$w/final-mini" "$w/verifier"
+python3 "$s/patch_identity.py" --archive "$w/identities.json.gz" \
+  "$w/final-mini" "$w/final-small" "$w/final-scale"
+```
