@@ -160,6 +160,27 @@ impl<'a> Window<'a> {
                 && remaining / 2 >= n && peeled_cost <= *budget
                 && reads.iter().filter(|r| shifted(r)).count() * 2 > reads.len()
         });
+        // A wide expression may have too many live values for the level-wise
+        // packed emitter. Adjacent output packs can still share one or more
+        // of the same source addresses. Evaluate them in order, keeping only
+        // overlapping loads live across stores. Charge the partial tile too.
+        let overlaps = reads.iter().any(|a| {
+            a.column[1] == 8 && reads.iter().any(|b| {
+                a.matrix == b.matrix && a.row == b.row && b.column[1] == 8
+                    && a.column[0].checked_add(16) == Some(b.column[0])
+            })
+        });
+        let stream_pairs = if overlaps && packed_pairs.is_none() && stream_pairs.is_some() {
+            let pairs = width / 2;
+            let registers = if cfg!(target_arch = "aarch64") { 32 } else { 16 };
+            (2..=4).filter(|&n| {
+                n <= pairs && (n + pairs % n + width % 2) * unit <= *budget
+                    && reads.len() as u64 + 3 * n <= registers
+            }).min_by_key(|&n| (pairs.div_ceil(n), n + pairs % n)).or(stream_pairs)
+        } else {
+            stream_pairs
+        };
+        let cost = stream_pairs.map_or(cost, |n| (n + (width / 2) % n + width % 2) * unit);
         let normal_cost = packed_pairs.map_or(cost, |n| cost.max((n + (width / 2) % n + width % 2) * unit));
         *budget -= if peel { normal_cost.max(peeled_cost) } else { normal_cost };
         Some(Self {
@@ -496,7 +517,7 @@ impl<'a> Window<'a> {
                 out, width - u64::from(prefix), group,
             )?;
         } else {
-            self.stream_columns(b, context, masks, &origin, out, zero)?;
+            self.stream_columns(b, context, masks, &origin, out, zero, target)?;
         }
         let next = b.ins().iadd_imm(line, 1);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
@@ -519,41 +540,51 @@ impl<'a> Window<'a> {
         origin: &[Value],
         out: Value,
         zero: Value,
+        target: usize,
     ) -> Result<(), NativeCompileError> {
         let width = self.count[0];
         let emit = |b: &mut FunctionBuilder<'_>,
-                    at: Value,
+                    base: Value,
+                    count: u64,
                     vector: bool|
          -> Result<(), NativeCompileError> {
             let mut loaded = BTreeMap::new();
-            let result = evaluate(b, context.captures, self.path, vector, |b, index| {
-                let read = &self.reads[index];
-                let contiguous = read.column[1] == 8;
-                let key = (read.matrix, read.row, read.column);
-                *loaded.entry(key).or_insert_with(|| {
-                    let addr = if contiguous {
-                        b.ins().iadd(origin[index], at)
-                    } else {
-                        origin[index]
-                    };
-                    let kind = if vector && contiguous {
-                        types::F64X2
-                    } else {
-                        types::F64
-                    };
-                    let v = b.ins().load(kind, MemFlags::new(), addr, 0);
-                    if vector && !contiguous {
-                        b.ins().splat(types::F64X2, v)
-                    } else {
-                        v
-                    }
-                })
-            })?;
-            if let Some(masks) = masks {
-                masks.push(b, result, vector);
+            for pair in 0..count {
+                let displacement = pair as i64 * 16;
+                let at = b.ins().iadd_imm(base, displacement);
+                let result = evaluate(b, context.captures, self.path, vector, |b, index| {
+                    let read = &self.reads[index];
+                    let contiguous = read.column[1] == 8;
+                    let offset = i64::from(read.column[0]) + if contiguous { displacement } else { 0 };
+                    // The destination can be an input. Never retain a read of
+                    // it across a store, even when its coordinate is invariant.
+                    let epoch = if read.matrix == target { pair } else { 0 };
+                    let key = (read.matrix, read.row, offset, contiguous, epoch);
+                    *loaded.entry(key).or_insert_with(|| {
+                        let addr = if contiguous {
+                            b.ins().iadd(origin[index], at)
+                        } else {
+                            origin[index]
+                        };
+                        let kind = if vector && contiguous {
+                            types::F64X2
+                        } else {
+                            types::F64
+                        };
+                        let v = b.ins().load(kind, MemFlags::new(), addr, 0);
+                        if vector && !contiguous {
+                            b.ins().splat(types::F64X2, v)
+                        } else {
+                            v
+                        }
+                    })
+                })?;
+                if let Some(masks) = masks {
+                    masks.push(b, result, vector);
+                }
+                let dest = b.ins().iadd(out, at);
+                b.ins().store(MemFlags::new(), result, dest, 0);
             }
-            let dest = b.ins().iadd(out, at);
-            b.ins().store(MemFlags::new(), result, dest, 0);
             Ok(())
         };
         let pairs = width / 2;
@@ -563,21 +594,23 @@ impl<'a> Window<'a> {
             let at = b.append_block_param(cols, types::I64);
             b.ins().jump(cols, &[zero.into()]);
             b.switch_to_block(cols);
-            let group = self.stream_pairs.unwrap() as i64;
-            for index in 0..group {
-                let tile = b.ins().iadd_imm(at, index * 16);
-                emit(b, tile, true)?;
-            }
-            let next = b.ins().iadd_imm(at, group * 16);
+            let group = self.stream_pairs.unwrap();
+            let full = pairs - pairs % group;
+            emit(b, at, group, true)?;
+            let next = b.ins().iadd_imm(at, (group * 16) as i64);
             let more = b
                 .ins()
-                .icmp_imm(IntCC::UnsignedLessThan, next, (pairs * 16) as i64);
+                .icmp_imm(IntCC::UnsignedLessThan, next, (full * 16) as i64);
             b.ins().brif(more, cols, &[next.into()], tail, &[]);
             b.switch_to_block(tail);
+            if full < pairs {
+                let first = b.ins().iconst(types::I64, (full * 16) as i64);
+                emit(b, first, pairs - full, true)?;
+            }
         }
         if width % 2 != 0 {
             let last = b.ins().iconst(types::I64, (pairs * 16) as i64);
-            emit(b, last, false)?;
+            emit(b, last, 1, false)?;
         }
         Ok(())
     }
