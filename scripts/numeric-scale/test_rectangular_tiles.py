@@ -30,6 +30,13 @@ def compile_app(cli, folder, text, dims):
 def test(args, folder, n, periodic, kind):
     deny = kind == 'dependent'
     _, source, inputs, expected, [dims] = lattice(n, deny, periodic)
+    if kind == 'local':
+        source = source.replace('0.25 * a[r,c - 1u64]', '0.25 * old[r,c]')
+    if kind == 'overlap':
+        step = 'h' if periodic else '1u64'
+        extra = (f' + 0.25 * a[r,c + 1u64] - 0.0625 * (a[r + {step},c - 1u64]'
+                 f' + a[r - {step},c + 1u64])')
+        source = source.replace(') | r <-', extra + ') | r <-')
     if kind == 'shifted':
         source = source.replace('0.5 * a[r,c]', '0.5 * a[r,c + 1u64]')
     if kind == 'overflow':
@@ -86,7 +93,11 @@ def test(args, folder, n, periodic, kind):
                             at = i*cols+c
                             y[at] = ((4.0 if kind == 'overflow' else 0.5)*x[at+(kind=='shifted')]
                                      + 0.125*(x[at+jump*cols]-x[at-jump*cols])
-                                     + 0.25*(previous if deny else x)[at-1])
+                                     + 0.25*(previous[at] if kind == 'local'
+                                             else (previous if deny else x)[at-1]))
+                            if kind == 'overlap':
+                                y[at] += 0.25*x[at+1]
+                                y[at] -= 0.0625*(x[at+jump*cols-1]+x[at-jump*cols+1])
             words = old.stdout.split()
             check(list(map(int,words[:2])) == dims and len(words) == len(a)+2 and
                   all(struct.pack('d',float(w)) == struct.pack('d',v) for w,v in zip(words[2:], a)),
@@ -103,9 +114,26 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser()
     for name in ('before', 'after', 'out'):
         p.add_argument('--'+name, type=Path, required=True)
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument('--same-cell', action='store_true')
+    mode.add_argument('--overlap', action='store_true')
     args = p.parse_args()
     cases = [(n, plane, 'centered') for n in (39, 42, 47, 56) for plane in (False, True)]
     cases += [(43, True, kind) for kind in ('dependent', 'shifted', 'overflow')]
+    if args.same_cell:
+        cases = [(n, plane, 'local') for n in (57, 64, 79, 91) for plane in (False, True)]
+        cases.extend((65, plane, 'dependent') for plane in (False, True))
+    if args.overlap:
+        cases = [(n, plane, 'overlap') for n in (51, 60, 71, 94) for plane in (False, True)]
+        cases += [(55, False, 'dependent'), (61, True, 'centered')]
     with tempfile.TemporaryDirectory() as w:
         results = [test(args, Path(w)/str(i), *case) for i, case in enumerate(cases)]
+    if args.same_cell:
+        for r in results:
+            check((r['apps'][0] != r['apps'][1]) == (r['kind'] == 'local'),
+                  ('incorrect same-cell selection', r['dims'], r['kind']))
+    if args.overlap:
+        for r in results:
+            check((r['apps'][0] != r['apps'][1]) == (r['kind'] == 'overlap'),
+                  ('incorrect overlap selection', r['dims'], r['kind']))
     h['write'](args.out, results)
