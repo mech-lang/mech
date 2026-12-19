@@ -247,6 +247,7 @@ impl<'a> WordProgram<'a> {
             value_slots: 0,
             output_lines: 0,
             text_builders: 0,
+            needs_word_pool: false,
             ctx: None,
             failure,
             overflow,

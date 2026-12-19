@@ -37,6 +37,8 @@ pub struct ThinProgramObject {
     pub inline_text_slots: usize,
     /// The host lends a private, writable stdin buffer to the native word entry.
     pub byte_entry: Option<ThinByteEntry>,
+    /// True when any emitted path can request the host's local word allocator.
+    pub needs_word_pool: bool,
     /// The control entry returns its single line after successful completion.
     pub direct_line: bool,
 }
@@ -105,6 +107,7 @@ fn emit_thin_object(
                     output_lines: 1,
                     inline_text_slots: 0,
                     byte_entry: Some(entry),
+                    needs_word_pool: false,
                     direct_line: false,
                 });
             }
@@ -166,6 +169,7 @@ fn emit_thin_object(
                 .unwrap_or(usize::MAX),
         ),
         byte_entry: None,
+        needs_word_pool: emission.needs_word_pool,
         direct_line: emission.direct_line,
     })
 }

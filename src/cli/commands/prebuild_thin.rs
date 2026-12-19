@@ -38,6 +38,7 @@ pub fn build() -> io::Result<()> {
         "byte",
         "retry",
         "small",
+        "stream",
         "frame",
         "stack",
         "heap",
@@ -67,7 +68,7 @@ pub fn build() -> io::Result<()> {
         if name == "frame" {
             flags.push("direct_allocator");
         }
-        if matches!(storage, "small" | "frame") {
+        if matches!(storage, "small" | "stream" | "frame") {
             flags.push("inline_input");
         }
         let (values, lines) = match storage {

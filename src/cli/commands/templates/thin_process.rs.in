@@ -65,11 +65,12 @@ mod platform {
     // can use size-class alignment, so also check the allocation size.
     const MALLOC_ALIGN: usize = 16;
 
-    // Both inline hosts avoid a global arena and writable symbol caches.
-    // Queued output uses an invocation-local frame. Other allocations and
-    // spills still go through the platform allocator.
+    // Inline prebuilt hosts use the platform allocator for spills. Only
+    // callers of word-allocating helpers need an invocation-local frame.
     const STACK_IO: bool = cfg!(all(
-        target_arch = "aarch64", mech_thin_inline_input, any(mech_thin_direct_line, mech_thin_scoped)
+        target_arch = "aarch64",
+        mech_thin_inline_input,
+        any(mech_thin_prebuilt, mech_thin_direct_line, mech_thin_scoped)
     ));
 
     fn malloc_layout(layout: Layout) -> bool {

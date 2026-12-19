@@ -426,6 +426,54 @@ fn thin_text_build(
 
 #[cfg(mech_prebuilt_thin)]
 #[test]
+#[ignore = "explicit public release builds with the packaged host objects"]
+fn public_thin_host_selects_word_storage_by_demand() {
+    let directory = case_directory("word-storage-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let stdin = root.join("input");
+    fs::write(&stdin, b"73\n97\n").unwrap();
+    for (name, source, expected) in [
+        (
+            "stream",
+            "text := @input/text\nn := text_length\n@output/line <- n<string>\n@output/line <- text",
+            "6\n73\n97\n\n",
+        ),
+        (
+            "small",
+            "keys<[u64?]> := text/lines(@input/text)\nvalues := [k | k<u64> <- keys]\n\
+             n := values_length\nx := values[1]\n@output/line <- n<string>\n@output/line <- x<string>",
+            "2\n73\n",
+        ),
+    ] {
+        let program = root.join(format!("{name}.mec"));
+        let out = root.join(name);
+        fs::write(
+            &program,
+            format!("+> text\n+> @input := cli/stdin\n+> @output := cli/stdout\n{source}\n"),
+        )
+        .unwrap();
+        let mut build = thin_text_build(root, &config, &program, &out);
+        success(&bounded(&mut build, root, name, 120), name);
+        let bindings: Value =
+            serde_json::from_slice(&fs::read(project(&out).join("thin-bindings.json")).unwrap())
+                .unwrap();
+        let host = std::path::Path::new(env!("OUT_DIR")).join(format!("thin-{name}.o"));
+        assert_eq!(
+            bindings["codegen"]["prebuilt_host_sha256"],
+            hash(&fs::read(host).unwrap())
+        );
+        let mut run = std::process::Command::new(out);
+        run.stdin(fs::File::open(&stdin).unwrap());
+        let result = bounded(&mut run, root, &format!("run-{name}"), 10);
+        success(&result, name);
+        assert_eq!(result.stdout, expected.as_bytes());
+    }
+    complete(root);
+}
+
+#[cfg(mech_prebuilt_thin)]
+#[test]
 #[ignore = "explicit public release build with only the system linker available"]
 fn public_thin_host_links_without_a_rust_toolchain() {
     use std::process::{Command, Stdio};

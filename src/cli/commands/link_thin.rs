@@ -27,8 +27,11 @@ fn library(program: &ThinProgramObject, inline: bool) -> &'static [u8] {
     if inline {
         return if direct {
             host!("line_small")
-        } else {
+        } else if program.needs_word_pool {
             host!("small")
+        } else {
+            // Same slots and input prefix, without an unused scratch frame.
+            host!("stream")
         };
     }
     if program.value_slots <= sources::STACK_SLOTS {

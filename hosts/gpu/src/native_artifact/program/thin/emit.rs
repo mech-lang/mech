@@ -40,6 +40,7 @@ struct Body<'a, 'f> {
     value_slots: usize,
     output_lines: usize,
     text_builders: usize,
+    needs_word_pool: bool,
     ctx: Option<Value>,
     failure: Block,
     overflow: Block,
@@ -105,15 +106,20 @@ impl Body<'_, '_> {
             | Helper::MapAsciiLines
             | Helper::GraphemeMembership
             | Helper::JoinedGraphemeMembership
-            | Helper::Present
+            | Helper::Text => self.value_slots += 1,
+            // Mark a demand at emission, including calls on cold fallback paths.
+            // A later restoration of the branch's slot count must not clear it.
+            Helper::Present
             | Helper::Unique
             | Helper::Range
             | Helper::SelectorRange
             | Helper::Gather
             | Helper::Table
             | Helper::Sort
-            | Helper::Text
-            | Helper::Zeroed => self.value_slots += 1,
+            | Helper::Zeroed => {
+                self.value_slots += 1;
+                self.needs_word_pool = true;
+            }
             Helper::Stdout | Helper::StdoutWord => self.output_lines += 1,
             Helper::At
             | Helper::Length
@@ -602,6 +608,7 @@ pub(super) struct Emission {
     pub value_slots: usize,
     pub output_lines: usize,
     pub text_builders: usize,
+    pub needs_word_pool: bool,
     pub direct_line: bool,
 }
 
@@ -645,6 +652,8 @@ pub(super) fn define(
         value_slots: 0,
         output_lines: 0,
         text_builders: 0,
+        // Control regions may call helpers outside the linear ABI inventory.
+        needs_word_pool: matches!(&program, Program::Control { .. }),
         ctx: Some(context),
         failure,
         overflow,
@@ -698,6 +707,7 @@ pub(super) fn define(
         value_slots: body.value_slots,
         output_lines: body.output_lines,
         text_builders: body.text_builders,
+        needs_word_pool: body.needs_word_pool,
         direct_line,
     })
 }
