@@ -40,11 +40,6 @@ pub(super) struct ExactLayout {
 }
 
 impl ExactLayout {
-    /// Only valid in the block admitted by prepare's count and axis guards.
-    pub(super) fn input_cells(&self, value: u32) -> Option<u64> {
-        self.input_shapes.get(&value).map(|[rows, cols]| rows * cols)
-    }
-
     pub(super) fn summary(&self) -> Json {
         json!({
             "inputs": self.input_shapes,
