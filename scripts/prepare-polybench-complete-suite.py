@@ -550,6 +550,8 @@ def main():
     manifest = read(fixture / "cases.json")
     strict_pins = read(fixture / "baseline-m3-mini.json")["runs"]
     raw_manifest = read(retained / "manifest.json")
+    # prepare-polybench-c.py wraps the per-case records with toolchain provenance.
+    raw_manifest = raw_manifest.get("cases", raw_manifest)
     old = module("complete_one", repo / "scripts/prepare-polybench-complete-control.py")
     validator = module(
         "qualified_outputs", repo / "scripts/qualify-polybench-compact-call.py"

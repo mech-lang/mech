@@ -1,5 +1,17 @@
 PolyBench/C native MINI regressions
 
+Scope of the published compact result
+
+The archived 30/30 result at 38373ecb6e covers an experimental compact
+native entry on one machine. The driver supplies matrix dimensions at
+compile time. It supplies the values at execution time. All 30 MINI
+programs eventually became tuning targets. The archived measurements
+do not establish performance for the ordinary managed entry, untested
+sizes, or unseen programs. Work observation can change code selection.
+
+See qualification/compile-time-proofs/README.md for the source-derived
+proofs, frozen-compiler ablations, transfer checks and timing protocol.
+
 The thirty Mech programs use the F64 MINI profile and matrix operators,
 broadcasting, comprehensions, pattern matching and finite-state machines. The FSM ports specialize their closed
 payload kinds to the upstream MINI dimensions. All thirty kernels are covered;
