@@ -1,0 +1,191 @@
+"""Verify matched samples, carry forward only identical builds and render the scale matrix."""
+import argparse
+import gzip
+import json
+import math
+from pathlib import Path
+from statistics import geometric_mean, median
+
+from patch_identity import BASE, capture, verify
+from patch_report import analyze
+from scale_match import CACHE, CONTROLS, LANES, check, read, sha
+from scale_report import summary
+from scale_sizes import historical
+
+SIZES = ('mini', 'small', 'medium', 'large', 'extralarge')
+TITLES = ('Compiled entry', 'Complete call')
+SCRIPTS = ('scale_run.py', 'scale_build.py', 'scale_match.py', 'row_compare.py', 'check_stream.rs')
+
+
+def unpack(path):
+    return json.loads(gzip.decompress(path.read_bytes()))
+
+
+def applications(build):
+    rows = {(r['size'], r['name']): (r['object'], r['app']) for r in build['cases']}
+    check(len(rows) == len(build['cases']), 'duplicate build')
+    return rows
+
+
+def baseline():
+    folder = BASE/'literal-runs-scale'
+    original = unpack(folder/'identities.json.gz')
+    verify(original)
+    patches = analyze(unpack(folder/'observations.json.gz'))
+    survey = summary(unpack(BASE/'full-scale/observations.json.gz'))
+    data = {s: historical(s) if s in SIZES[:2] else survey[s]['cases'] for s in SIZES}
+    for size in SIZES:
+        data[size]['adi'] = {k: dict(ratio=patches[size][k]['patches']) for k in LANES}
+    return applications(original), {(s, name): {k: r[k]['ratio'] for k in LANES if 'ratio' in r.get(k, {})}
+                                    for s, cases in data.items() for name, r in cases.items()}
+
+
+def measure(group):
+    p = group['plan']
+    it = iter(group['events'])
+    name = p['name']
+    check(p['lanes'] == list(LANES) and p['cache'] == CACHE and p['repeats'] > 0, 'plan')
+    check(len(set(p['sizes'])) == len(p['sizes']) and all(s in SIZES for s in p['sizes']), 'sizes')
+    check(all(len(v) == 40 for v in p['revisions'].values()), 'source revisions')
+    for size in p['sizes']:
+        builds = p['builds']
+        def row(actor):
+            item, = [r for r in builds[actor]['cases'] if (r['name'], r['size']) == (name, size)]
+            return item
+        old, new = row('before'), row('after')
+        check(all(old[k] == new[k] for k in CONTROLS), ('control', size, name))
+        check({'-O3', '-fno-fast-math', '-ffp-contract=off'} <= set(new['flags']), 'strict C')
+        results = {k: [] for k in LANES}
+        identity = None
+        for i in range(p['repeats']):
+            for lane in LANES if i % 2 == 0 else reversed(LANES):
+                key = f'{size}/{i}/{lane}'
+                order = ['before', 'C', 'after']
+                if (i + LANES.index(lane)) % 2:
+                    order.reverse()
+                check(next(it) == dict(id=key, order=order, status='start'), ('launch', key))
+                e = next(it)
+                check((e['id'], e['iteration'], e['size'], e['lane'], e['order'], e['status']) ==
+                      (key, i, size, lane, order, 'ok'), ('order', key))
+                check(set(e['seconds']) == set(e['outputs']) == set(order) and
+                      all(0 < t < math.inf for t in e['seconds'].values()), ('clocks', key))
+                check(e['outputs']['before'] == e['outputs']['after'] and
+                      e['validation'] == dict(cells=new['cells'], unequal_bits=0, max_error=0),
+                      ('output', key))
+                current = e['input'], e['outputs']
+                check(identity is None or identity == current, ('input or live-out changed', key))
+                identity = current
+                results[lane].append(e['seconds'])
+        def ratios(samples):
+            c = median(s['C'] for s in samples)
+            return [median(s[a] for s in samples)/c for a in ('before', 'after')]
+        yield (size, name), old, new, {k: ratios(v) for k, v in results.items()}
+    check(next(it, None) is None, 'extra observations')
+
+
+def matrix(values):
+    out = ['# Runtime of public compact builds relative to strict Clang C', '',
+           'Each cell uses the latest recorded result for the corresponding object and executable. '
+           'The [component comparisons](RESULTS.md) use fresh controls. Unchanged executables retain '
+           'their earlier measurements. A dash marks an unmeasured complete call. '
+           'The counts use unrounded point estimates. No confidence claim is implied.']
+    for lane, title in zip(LANES, TITLES):
+        flat = [r[lane] for r in values.values() if lane in r]
+        out += ['', '## '+title, '', f'{sum(v < 1 for v in flat)}/{len(flat)} below 1×. '
+                f'Equal-weight geometric mean {geometric_mean(flat):.3f}×.', '',
+                '| Benchmark | MINI | SMALL | MEDIUM | LARGE | EXTRALARGE |',
+                '|---|---:|---:|---:|---:|---:|']
+        cols = [[r[lane] for (s, _), r in values.items() if s == size and lane in r] for size in SIZES]
+        def add(label, items):
+            out.append('| '+label+' | '+' | '.join(items)+' |')
+        add('Below 1×', [f'{sum(v < 1 for v in col)}/{len(col)}' for col in cols])
+        add('Geometric mean', [f'{geometric_mean(col):.3f}×' for col in cols])
+        def row(n):
+            return [values[s, n].get(lane) for s in SIZES]
+        for name in sorted({n for s, n in values}, key=lambda n: (-max(v or 0 for v in row(n)), n)):
+            add(name, ['—' if v is None else f'{v:.3f}×' for v in row(name)])
+    return '\n'.join(out)+'\n'
+
+
+def package(args):
+    stages = []
+    for d in args.groups:
+        stages.append(dict(plan=read(d/'plan.json'),
+                           events=list(map(json.loads, (d/'events.jsonl').read_text().splitlines()))))
+    apps = capture([args.build])
+    apps['revision'] = args.revision
+    return dict(identity=apps, groups=stages, extras={f.name: read(f) for f in args.extra},
+                scripts={key: sha(Path(__file__).with_name(key)) for key in SCRIPTS})
+
+
+def render(data, previous, values):
+    check(set(previous) == set(values) and len(values) == 150, 'baseline')
+    apps = applications(data['identity'])
+    check(set(apps) == set(previous), 'build coverage')
+    check(all(sha(Path(__file__).with_name(k)) == v for k, v in data['scripts'].items()), 'recipe')
+    observations = {}
+    accepted = set()
+    out = ['# Matched scale measurements', '', '[Matrix](MATRIX.md) · [Method](README.md) · '
+           '[Measurements and build identities](observations.json.gz)', '',
+           'Each ratio divides the median for that build by the median for its concurrent strict C '
+           'control. Positive speedup means less Mech time. Each block uses fresh observations on '
+           'both builds, including any regressions. The results are descriptive.', '']
+    known = {key: {pair} for key, pair in previous.items()}
+    for stage in data['groups']:
+        p = stage['plan']
+        def link(rev):
+            return f'[{rev[:10]}](https://github.com/mech-lang/mech/commit/{rev})'
+        out += [f'## {p["name"]} · {link(p["revisions"]["before"])} → {link(p["revisions"]["after"])}',
+                '', f'{p["repeats"]} matched observation(s) per size and boundary.', '',
+                '| Size | Entry before | Entry after | Speedup | Call before | Call after | Speedup |',
+                '|---|---:|---:|---:|---:|---:|---:|']
+        for key, old, new, ratios in measure(stage):
+            pair = (new['object'], new['app'])
+            check((old['object'], old['app']) in known[key], ('unknown comparator', key))
+            known[key].add(pair)
+            after = p['revisions']['after']
+            check((key, after) not in observations, ('repeated candidate', key, after))
+            observations[key, after] = pair
+            if apps[key] == pair and pair != previous[key]:
+                check(key not in accepted, ('ambiguous timings', key))
+                accepted.add(key)
+                values[key] = {k: r[1] for k, r in ratios.items()}
+            cells = [key[0].upper()]
+            for k in LANES:
+                a, b = ratios[k]
+                cells += [f'{a:.3f}×', f'{b:.3f}×', f'{100*(a/b-1):+.1f}%']
+            out.append('| '+' | '.join(cells)+' |')
+        out.append('')
+    changed = {key for key in apps if apps[key] != previous[key]}
+    check(changed == accepted, ('changed application without timings', changed-accepted))
+    out.append(f'The [final build]({link_url(data["identity"]["revision"])}) changed {len(changed)} of '
+               f'150 applications. The other {150-len(changed)} retained identical object and executable hashes.')
+    return apps, '\n'.join(out)+'\n'
+
+
+def link_url(rev):
+    return 'https://github.com/mech-lang/mech/commit/'+rev
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser()
+    p.add_argument('out', type=Path)
+    p.add_argument('--previous', type=Path, action='append', default=[])
+    p.add_argument('--build', type=Path)
+    p.add_argument('--revision')
+    p.add_argument('--groups', type=Path, nargs='+')
+    p.add_argument('--extra', type=Path, action='append', default=[])
+    args = p.parse_args()
+    archive = args.out/'observations.json.gz'
+    if args.build:
+        check(args.revision and len(args.revision) == 40 and args.groups and not archive.exists(),
+              'provide full revision, groups and a new archive')
+        args.out.mkdir(parents=True, exist_ok=True)
+        archive.write_bytes(gzip.compress(json.dumps(package(args), sort_keys=True,
+                                                     allow_nan=False).encode(), mtime=0))
+    apps, values = baseline()
+    for folder in args.previous + [args.out]:
+        apps, report = render(unpack(folder/'observations.json.gz'), apps, values)
+    (args.out/'RESULTS.md').write_text(report)
+    (args.out/'MATRIX.md').write_text(matrix(values))
+    print('\n'.join(line for line in matrix(values).splitlines() if 'Equal-weight' in line))
