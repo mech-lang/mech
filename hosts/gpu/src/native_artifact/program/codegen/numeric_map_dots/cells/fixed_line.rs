@@ -368,15 +368,25 @@ impl<'a> Window<'a> {
     ) -> Result<(), NativeCompileError> {
         let flags = MemFlags::new();
         let dest = b.ins().iadd_imm(destination, ((self.start - 1) * 8) as i64);
+        // Derive shifted addresses once per row. Folding an unaligned
+        // displacement back into each AArch64 paired load needs another
+        // integer addition on every trip through the column loop.
+        let starts = self.reads.iter().map(|read| {
+            let source = origin(read.matrix);
+            if read.first == 0 {
+                return source;
+            }
+            let start = b.ins().iadd_imm(source, i64::from(read.first));
+            b.func.preserve_value_placement(start);
+            start
+        }).collect::<Vec<_>>();
         let tile = |b: &mut FunctionBuilder<'_>,
                     at: Value,
                     pairs: u64|
          -> Result<(), NativeCompileError> {
             let mut loads = BTreeMap::new();
             let mut reads = Vec::new();
-            for read in &self.reads {
-                let source = origin(read.matrix);
-                let start = b.ins().iadd_imm(source, i64::from(read.first));
+            for (read, &start) in self.reads.iter().zip(&starts) {
                 if read.step == 0 {
                     let x = b.ins().load(types::F64, flags, start, 0);
                     reads.push(vec![b.ins().splat(types::F64X2, x); pairs as usize]);
@@ -459,9 +469,8 @@ impl<'a> Window<'a> {
         if self.count % 2 != 0 {
             let value = evaluate(b, context.captures, self.path, false, |b, index| {
                 let read = &self.reads[index];
-                let offset = read.first + (self.count - 1) as i32 * read.step;
-                b.ins()
-                    .load(types::F64, flags, origin(read.matrix), offset)
+                let offset = (self.count - 1) as i32 * read.step;
+                b.ins().load(types::F64, flags, starts[index], offset)
             })?;
             if let Some(masks) = masks {
                 masks.push(b, value, false);

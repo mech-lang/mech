@@ -143,7 +143,9 @@ impl<'a> Window<'a> {
                 let inputs = reads.iter().flat_map(|r| {
                     (0..n).map(move |i| (r.matrix, r.row, r.column[0] + 2 * i as i32 * r.column[1]))
                 }).collect::<BTreeSet<_>>();
-                inputs.len() as u64 + n + 3 <= 32
+                // v8..v15 have callee-save obligations. Avoid making a
+                // tile depend on them when a smaller packed tile fits.
+                inputs.len() as u64 + n + 3 <= 32 - 8
             })).flatten();
         *budget -= packed_pairs.map_or(cost, |n| cost.max((n + (width / 2) % n + width % 2) * unit));
         Some(Self {
