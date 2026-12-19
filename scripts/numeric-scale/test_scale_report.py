@@ -86,6 +86,17 @@ class ScaleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             report.replay(data)
 
+    def test_terminated_pair(self):
+        data = fixture()
+        append(data,next(iter(schedule(data['plan']))))
+        obs = data['events'][-1]
+        obs.update(status='failed',error='exit -15 ',seconds={'C':1.0},outputs={'C':'o'})
+        samples,errors,_ = report.replay(data)
+        self.assertFalse(samples)
+        self.assertEqual(report.failure_label(next(iter(errors.values()))),'Stopped')
+        self.assertEqual(report.failure_label('exit 1'),'Failed')
+        self.assertEqual(report.failure_label('timed out'),'Timed out')
+
     def test_counterbalanced(self):
         data = fixture()
         counts = {}

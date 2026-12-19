@@ -53,6 +53,12 @@ omits completed entries and only runs upcoming entries in their original
 actor order, with no time limit. The archive preserves both scope transitions
 and the interrupted attempts. The report replays the ordered event log.
 
+After all 89 other entries completed, the operator stopped the EXTRALARGE
+ADI entry during Mech execution to investigate scaling. The raw event
+retains the C sample, its output hash and the SIGTERM exit code. Neither
+interrupted ADI boundary contributes to the frozen results. Measurements
+after the compiler change belong to a separate comparison.
+
 Report single-pair Mech/C ratios and equal-weight geometric means by size
 and boundary. Counts below 1× describe these observations. They carry no
 confidence claim. Repeated measurements belong in a later qualification.

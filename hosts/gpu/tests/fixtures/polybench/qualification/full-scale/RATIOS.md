@@ -28,7 +28,7 @@ The following compiled-entry means omit adi from every size because those progra
 
 | Benchmark | MINI | SMALL | MEDIUM | LARGE | EXTRALARGE |
 |---|---:|---:|---:|---:|---:|
-| adi | 0.915× | 3.976× | 7.832× | 50.414× | Pending |
+| adi | 0.915× | 3.976× | 7.832× | 50.414× | Stopped |
 | jacobi-1d | 0.700× | 2.150× | 3.905× | 1.859× | 3.152× |
 | deriche | 0.920× | 2.909× | 2.354× | 2.075× | 2.149× |
 | gramschmidt | 0.976× | 1.971× | 1.224× | 1.104× | 0.321× |

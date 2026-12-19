@@ -6,7 +6,7 @@ from pathlib import Path
 from statistics import geometric_mean, median
 
 from scale_build import check, h, root, mini
-from scale_report import render_coverage, summary
+from scale_report import failure_label, render_coverage, summary
 from scale_run import LANES
 
 
@@ -83,7 +83,7 @@ def render(archive):
                 if 'ratio' in rec:
                     row.append(f"{rec['ratio']:.3f}×")
                 elif 'error' in rec:
-                    row.append('Timed out' if 'timed out' in rec['error'] else 'Failed')
+                    row.append(failure_label(rec['error']))
                 else:
                     row.append('—' if 'screen' in data and lane=='whole' else 'Pending')
             lines.append('| '+' | '.join(row)+' |')

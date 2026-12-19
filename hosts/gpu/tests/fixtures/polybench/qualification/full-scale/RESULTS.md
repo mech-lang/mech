@@ -2,7 +2,7 @@
 
 Frozen Mech [`d0c20f72e7`](https://github.com/mech-lang/mech/commit/d0c20f72e79212a74fe60eca3baed7c38b971f12) against Apple clang version 15.0.0 (clang-1500.3.9.4) on Apple M3. Each ratio is one timed public Mech call divided by one timed C call after warm-up. Below 1× means Mech was faster on that pair. Use the results to prioritize profiling. No repeated trials or confidence estimates are included.
 
-The remaining cases use compiled entry only, with no time limit. Prior complete-call samples are retained separately. A dash means the second boundary is deferred until optimization. EXTRALARGE complete-call coverage is partial and should not be compared with its full entry mean.
+The remaining cases use compiled entry only, with no time limit. Prior complete-call samples are retained separately. A dash means the second boundary is deferred until optimization. EXTRALARGE complete-call coverage is partial and covers fewer programs than the entry mean.
 
 Each mean weights measured programs equally. Coverage excludes failed or pending calls. Compare sizes on the same programs when coverage differs. See the [measurement plan](PROTOCOL.md) and [reproduction instructions](README.md).
 
@@ -115,3 +115,6 @@ Each mean weights measured programs equally. Coverage excludes failed or pending
 | doitgen | 0.142× | — |
 | trmm | 0.136× | — |
 | syr2k | 0.133× | — |
+| adi | Stopped | — |
+
+**adi entry** The process received SIGTERM. The incomplete pair contributes no ratio.

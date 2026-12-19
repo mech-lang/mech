@@ -140,6 +140,12 @@ def interval(bounds):
     return f'[{bounds[0]:.3f}, {bounds[1]:.3f}]' if bounds else 'unavailable'
 
 
+def failure_label(error):
+    if error.strip()=='exit -15':
+        return 'Stopped'
+    return 'Timed out' if 'timed out' in error else 'Failed'
+
+
 def render_coverage(data):
     if 'scope' in data:
         check(data['scope']==dict(mode='coverage', pairs_per_boundary=1, follow_up_blocks=0,
@@ -161,7 +167,7 @@ def render_coverage(data):
         lines[3:3] = ['', 'The remaining cases use compiled entry only, with no time limit. '
                        'Prior complete-call samples are retained separately. A dash means the second '
                        'boundary is deferred until optimization. EXTRALARGE complete-call coverage '
-                       'is partial and should not be compared with its full entry mean.']
+                       'is partial and covers fewer programs than the entry mean.']
     detail = []
     for size, cohort in summary_by_size.items():
         parts = [size.upper()]
@@ -175,7 +181,7 @@ def render_coverage(data):
             '| Benchmark | Compiled entry / C | Complete call / C |','|---|---:|---:|']
         def display(v):
             if 'error' in v:
-                return 'Timed out' if 'timed out' in v['error'] else 'Failed'
+                return failure_label(v['error'])
             return f"{v['ratio']:.3f}×" if v else ('—' if 'screen' in data else 'Pending')
         for name, row in sorted(cohort['cases'].items(),
                     key=lambda x:-x[1].get('entry',{}).get('ratio',0)):
@@ -183,7 +189,10 @@ def render_coverage(data):
         for name, row in cohort['cases'].items():
             for l, value in row.items():
                 if 'error' in value:
-                    detail += ['',f"**{name} {l}** "+' '.join(value['error'].splitlines())]
+                    message = ' '.join(value['error'].splitlines())
+                    if failure_label(message)=='Stopped':
+                        message = 'The process received SIGTERM. The incomplete pair contributes no ratio.'
+                    detail += ['',f"**{name} {l}** "+message]
     return '\n'.join(lines+detail)+'\n'
 
 
