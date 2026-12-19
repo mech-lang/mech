@@ -43,6 +43,7 @@ pub(in crate::native_artifact::program::compact) struct ConnectedUpdate<'a> {
     shape: [u64; 2],
     inputs: BTreeMap<u32, Option<[u64; 2]>>,
     column_offsets: [u32; 2],
+    streamed_columns: Option<u64>,
     scratch_bytes: u32,
     retire: Vec<usize>,
 }
@@ -116,6 +117,24 @@ impl<'a> ConnectedUpdate<'a> {
                         *offset = reserve_f64_span(&mut scratch_bytes, capacity, u32::MAX)?;
                     }
                 }
+                // The transpose finishes one result per physical column. A
+                // forward consumer reduces those same columns in order. Its
+                // last use of the private matrix is therefore local to a
+                // panel iff no later edge can read the matrix again. The
+                // region and escape checks below still cover every stage.
+                let streamed_columns = following.split_first().and_then(|(consumer, later)| {
+                    if !later.is_empty() || consumer.product != 0 || !cfg!(target_arch = "aarch64") {
+                        return None;
+                    }
+                    let width = numeric_product::updated_column::panel_columns(updates.term_count());
+                    if width >= columns {
+                        return None;
+                    }
+                    let mut bytes = 0;
+                    reserve_f64_span(&mut bytes, rows.checked_mul(width)?, STACK_LIMIT)?;
+                    scratch_bytes = bytes;
+                    Some(width)
+                });
 
                 let mut inputs = BTreeMap::new();
                 let mut bind = |source: Source, shape| {
@@ -197,6 +216,7 @@ impl<'a> ConnectedUpdate<'a> {
                     shape: [rows, columns],
                     inputs,
                     column_offsets,
+                    streamed_columns,
                     scratch_bytes,
                     retire: owners.retire_bypass(entry, exit, &[owner]),
                 })
@@ -225,7 +245,9 @@ impl<'a> ConnectedUpdate<'a> {
             "product_stages":1 + self.following.len(), "result_cells":self.result_cells,
             "private_numeric_bytes":self.scratch_bytes,
             "intermediate_heap_allocations":usize::from(self.registered_scratch())});
-        if let Some(height) = numeric_product::updated_column::band_height(
+        if let Some(columns) = self.streamed_columns {
+            report["streamed_panel_columns"] = columns.into();
+        } else if let Some(height) = numeric_product::updated_column::band_height(
             self.shape.map(|n| n as usize), self.updates.term_count(),
         ) {
             report["contraction_band_rows"] = height.into();
@@ -510,7 +532,14 @@ impl<'a> ConnectedUpdate<'a> {
                     }
                 }
             };
-            let mut next_column = destination(&mut b, 0);
+            let streamed = self.streamed_columns.map(|_| self.following[0]);
+            let consumer_leaves = streamed.map(leaves);
+            let consumer = streamed.map(|column| CompactProductCell {
+                ops: &column.operations,
+                inputs: consumer_leaves.as_ref().unwrap(),
+                transposed_left: false,
+            });
+            let mut next_column = if consumer.is_some() { output } else { destination(&mut b, 0) };
             let vector = read(self.leading.source.external[self.leading.roots[1]]);
             let updates = self.updates.lowered_updates(read);
             let operands = [read(self.updates.base()), updated, vector, next_column];
@@ -523,21 +552,21 @@ impl<'a> ConnectedUpdate<'a> {
                     &mut b, shape, &updates, seeded,
                 );
                 numeric_product::updated_column::emit(
-                    &mut b, operands, shape, &updates, true, &first,
+                    &mut b, operands, shape, &updates, true, &first, consumer.as_ref(),
                 );
                 b.ins().jump(ready, &[]);
                 b.switch_to_block(seeded);
                 numeric_product::updated_column::emit(
-                    &mut b, operands, shape, &updates, false, &first,
+                    &mut b, operands, shape, &updates, false, &first, consumer.as_ref(),
                 );
                 b.ins().jump(ready, &[]);
                 b.switch_to_block(ready);
             } else {
                 numeric_product::updated_column::emit(
-                    &mut b, operands, shape, &updates, false, &first,
+                    &mut b, operands, shape, &updates, false, &first, consumer.as_ref(),
                 );
             }
-            for (index, column) in self.following.iter().enumerate() {
+            for (index, column) in self.following.iter().enumerate().skip(usize::from(consumer.is_some())) {
                 let transposed = column.product == 1;
                 let shape = if transposed { [self.shape[1], self.shape[0]] } else { self.shape };
                 let axes = shape.map(|extent| b.ins().iconst(types::I64, extent as i64));

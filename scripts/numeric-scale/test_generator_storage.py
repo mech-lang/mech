@@ -46,26 +46,44 @@ def build(cli, folder, rows, width):
     return app
 
 
-def denied_reservations(app, input_path, expected, capacities):
+def denied_reservations(app, input_path, expected, capacities, *, checked_output=False):
     """Relink the unchanged native object with a single-use allocation fault."""
     project = app.parent/'app.project'
     copy = app.parent/'fault.project'
     shutil.copytree(project, copy)
     runtime = copy/'compact_runtime/mod.rs'
     marker = '        if stride == 0 || alignment == 0 || !alignment.is_power_of_two() {'
-    instrumentation = """
+    observer = """
+fn deny_attempt(capacity: usize, live: u64) -> bool {
         use std::sync::atomic::{AtomicUsize, Ordering};
         static INDEX: AtomicUsize = AtomicUsize::new(0);
         let ordinal = INDEX.fetch_add(1, Ordering::Relaxed);
         let deny: usize = std::env::var("DENY").unwrap().parse().unwrap();
         if ordinal <= deny + 1 {
-            eprintln!("allocation {ordinal} {capacity} {}", self.counters.live_payload_bytes);
+            eprintln!("allocation {ordinal} {capacity} {live}");
         }
-        if ordinal == deny { return Err(ALLOCATION); }
+        ordinal == deny
+}
+"""
+    instrumentation = """
+        if deny_attempt(capacity, self.counters.live_payload_bytes) { return Err(ALLOCATION); }
 """
     text = runtime.read_text()
     check(text.count(marker) == 1, 'unrecognized allocation implementation')
-    runtime.write_text(text.replace(marker, instrumentation+marker))
+    runtime.write_text(text.replace(marker, instrumentation+marker)+observer)
+    if checked_output:
+        # A terminal packet may reserve its result inline, bypassing the
+        # general allocator. Deny that claim before it changes the heap.
+        pair = copy/'compact_runtime/f64_output_pair.rs'
+        symbol = 'pub unsafe extern "C" fn mech_compact_allocate_checked_inline_f64_output('
+        prefix, body = pair.read_text().split(symbol)
+        position = body.index('    if length == 0')
+        refusal = """
+    if super::deny_attempt(length, heap.counters.live_payload_bytes) {
+        return Err(super::ALLOCATION).into();
+    }
+"""
+        pair.write_text(prefix+symbol+body[:position]+refusal+body[position:])
     check(sha(copy/'entry.o') == sha(project/'entry.o'), 'changed generated object')
     h['run'](['rustc', '--edition=2024', '--crate-name', 'mech_compact_app',
               '--cfg', 'feature="canonical-native-runtime"', '-C', 'link-arg=entry.o',

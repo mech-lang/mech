@@ -65,11 +65,17 @@ def run(args, folder, m, n, corrections, stages, escape=False):
     check(bool(plans) != escape, 'escape selection')
     rec = dict(source=sha(folder/'new/experiment.mec'), apps=list(map(sha, apps)),
                previous=before.get('connected_outer_products', []),
-               shape=[m,n], corrections=corrections, stages=stages, plans=plans, checks=[])
+               shape=[m,n], corrections=corrections, stages=stages, escape=escape, plans=plans, checks=[])
     if plans:
         plan, = plans
         check(plan['product_stages'] == stages, 'truncated consumer chain')
         count = m*n+(n if stages>1 else 0)+(m if stages>2 else 0)
+        if 'streamed_panel_columns' in plan:
+            width = plan['streamed_panel_columns']
+            check(stages == 2 and 0 < width < n and width%2 == 0, 'invalid panel consumer')
+            check('contraction_band_rows' not in plan, 'incomplete column stream')
+            count = m*width
+            check(count*8 <= 32768, 'panel exceeds the private stack budget')
         check(plan['private_numeric_bytes'] == count*8, 'span capacity')
         check(plan['intermediate_heap_allocations'] == int(count*8 > 32768), 'placement')
     path = folder/'input'
@@ -104,6 +110,8 @@ def run(args, folder, m, n, corrections, stages, escape=False):
             check(next(words,None) is None,'extra result')
             if plans and plan['intermediate_heap_allocations']:
                 rec['denials'] = denied_reservations(apps[1],path,old.stdout,[len(vector),count])
+            elif plans and 'streamed_panel_columns' in plan:
+                rec['denials'] = denied_reservations(apps[1],path,old.stdout,[len(vector)],checked_output=True)
         rec['checks'].append(dict(mode=mode,status=old.returncode,input=sha(path),
                                   output=hashlib.sha256(old.stdout).hexdigest()))
     return rec
@@ -113,7 +121,9 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser()
     for key in ('before','after','out'):
         p.add_argument('--'+key,type=Path,required=True)
-    p.add_argument('--bands',action='store_true')
+    schedule = p.add_mutually_exclusive_group()
+    schedule.add_argument('--bands',action='store_true')
+    schedule.add_argument('--stream',action='store_true')
     args = p.parse_args()
     cases = [(15,19,3,1), (65,67,3,1), (88,61,1,3), (89,108,2,5),
              (197,179,3,2), (75,113,2,3,True)]
@@ -121,8 +131,31 @@ if __name__ == '__main__':
         # Rectangular, odd/even, multiple bands, and tails smaller than a
         # panel. The same inputs exercise both signs and both product orders.
         cases += [(347,43,4,2), (308,81,1,4), (326,68,2,3), (291,4,3,2)]
+    if args.stream:
+        cases += [(3,25,1,2), (6,34,1,2), (35,37,2,2), (44,48,2,2),
+                  (216,53,3,2), (273,87,4,2), (51,7,1,2), (713,29,1,2),
+                  (64,41,3,2,True), (63,47,3,4)]
     with tempfile.TemporaryDirectory() as tmp:
         results = [run(args,Path(tmp)/str(i),*case) for i,case in enumerate(cases)]
+    if args.stream:
+        coverage = set()
+        for record in results:
+            plan = record['plans'][0] if record['plans'] else {}
+            width = plan.get('streamed_panel_columns')
+            m,n = record['shape']
+            check(bool(width) == (record['apps'][0] != record['apps'][1]), 'selection scope')
+            if width:
+                check(record['previous'][0]['private_numeric_bytes'] > plan['private_numeric_bytes'],
+                      'unchanged scratch')
+                coverage.add('odd' if m%2 else 'even')
+                coverage.add('scalar' if n%2 else 'partial' if n%width else 'exact')
+                if record['previous'][0]['intermediate_heap_allocations']:
+                    coverage.add('removed allocation')
+            elif record['escape'] or record['stages'] > 2:
+                coverage.add('live after panel')
+            elif record['stages'] == 2 and plan.get('intermediate_heap_allocations'):
+                coverage.add('over budget')
+        check(len(coverage) == 8, ('panel coverage', coverage))
     if args.bands:
         selected = set()
         for record in results:

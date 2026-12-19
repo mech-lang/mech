@@ -8,7 +8,7 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeScalarOp::{F64Add, F64Mul};
 
-fn split_product_lanes(b: &mut FunctionBuilder<'_>) -> [Immediate; 2] {
+pub(in crate::native_artifact::program::codegen) fn split_product_lanes(b: &mut FunctionBuilder<'_>) -> [Immediate; 2] {
     [0, 8].map(|part| {
         // Low lanes and high lanes of the two independent row products.
         let bytes: Vec<u8> = (part..part + 8).chain(part + 16..part + 24).collect();

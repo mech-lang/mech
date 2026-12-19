@@ -6,6 +6,9 @@ use cranelift_codegen::ir::{Block, Endianness, InstBuilder, MemFlags, Value, con
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeScalarOp::{F64Add, F64Mul};
 
+#[path = "numeric_product_panel_fold.rs"]
+mod panel_fold;
+
 #[derive(Clone, Copy)]
 struct Band {
     first: Value,
@@ -28,6 +31,10 @@ fn panel_packs(updates: usize) -> usize {
     ((available / streams) & !1).max(1)
 }
 
+pub(in crate::native_artifact::program) fn panel_columns(updates: usize) -> u64 {
+    (2 * panel_packs(updates)) as u64
+}
+
 pub(in crate::native_artifact::program) fn band_height(
     shape: [usize; 2],
     updates: usize,
@@ -45,6 +52,7 @@ struct UpdatedColumn<'a> {
     updates: &'a [Update],
     nonnegative_factors: bool,
     band: Option<Band>,
+    stream: bool,
 }
 
 impl UpdatedColumn<'_> {
@@ -78,7 +86,8 @@ impl UpdatedColumn<'_> {
             })
             .collect();
         let input = address(b, self.input, column);
-        let updated = address(b, self.updated, column);
+        let stored_pitch = if self.stream { packs as i64 * if vector { 16 } else { 8 } } else { self.pitch };
+        let updated = if self.stream { self.updated } else { address(b, self.updated, column) };
         let row = b.create_block();
         let done = b.create_block();
         for _ in 0..3 {
@@ -158,6 +167,7 @@ impl UpdatedColumn<'_> {
             let left: Vec<_> = left.iter().map(|&value| row_factor(b, value, lane)).collect();
             let right = row_factor(b, right, lane);
             let offset = (lane * self.pitch as usize) as i32;
+            let store_start = (lane * stored_pitch as usize) as i32;
             let sums = &next_sums;
             let transform = |b: &mut FunctionBuilder<'_>, mut value, pack| {
                 for (update, (left, factors)) in self.updates.iter().zip(left.iter().zip(&factors)) {
@@ -183,7 +193,7 @@ impl UpdatedColumn<'_> {
                 let first = transform(b, first, group * 2);
                 let second = transform(b, second, group * 2 + 1);
                 b.ins()
-                    .store_f64x2_pair(flags, first, second, updated, offset);
+                    .store_f64x2_pair(flags, first, second, updated, store_start + (group * 32) as i32);
                 completed.push(accumulate(b, first, sums[group * 2]));
                 completed.push(accumulate(b, second, sums[group * 2 + 1]));
             }
@@ -191,7 +201,7 @@ impl UpdatedColumn<'_> {
                 let offset = offset + (pack * 16) as i32;
                 let base = b.ins().load(kind, flags, input, offset);
                 let value = transform(b, base, pack);
-                b.ins().store(flags, value, updated, offset);
+                b.ins().store(flags, value, updated, store_start + (pack * 16) as i32);
                 completed.push(accumulate(b, value, sum));
             }
             next_sums = completed;
@@ -199,7 +209,7 @@ impl UpdatedColumn<'_> {
         let rows_per_iteration = rows_per_iteration as i64;
         let k = b.ins().iadd_imm(k, rows_per_iteration);
         let input = b.ins().iadd_imm(input, self.pitch * rows_per_iteration);
-        let updated = b.ins().iadd_imm(updated, self.pitch * rows_per_iteration);
+        let updated = b.ins().iadd_imm(updated, stored_pitch * rows_per_iteration);
         let more = if let Some(band) = self.band {
             b.ins().icmp(IntCC::UnsignedLessThan, k, band.end)
         } else {
@@ -214,8 +224,17 @@ impl UpdatedColumn<'_> {
         b.ins().brif(more, row, &next, done, &sums);
         b.switch_to_block(done);
 
-        let destination = address(b, self.output, column);
         let sums = b.block_params(done).to_vec();
+        if self.stream {
+            debug_assert!(self.band.is_none());
+            let weights: Vec<_> = sums.into_iter().enumerate().map(|(pack, sum)| {
+                let index = b.ins().iadd_imm(column, (pack * 2) as i64);
+                epilogue.apply_products(b, &[sum], index, vector)
+            }).collect();
+            panel_fold::accumulate(b, self.updated, self.output, self.rows, &weights, vector);
+            return;
+        }
+        let destination = address(b, self.output, column);
         let join = self.band.map(|band| {
             let save = b.create_block();
             let finish = b.create_block();
@@ -250,12 +269,19 @@ pub(in crate::native_artifact::program) fn emit(
     updates: &[Update],
     nonnegative_factors: bool,
     epilogue: &CompactProductCell<'_>,
+    consumer: Option<&CompactProductCell<'_>>,
 ) {
     // A long column scan can evict the adjacent source and destination
     // lines before the next panel consumes them. Traverse one band across
     // the matrix at a time, reusing the already private contraction output.
     let pitch = (columns * 8) as i64;
-    let band = band_height([rows, columns], updates.len()).map(|height| {
+    let height = if consumer.is_some() {
+        panel_fold::finish_rows(b, output, rows, None);
+        None
+    } else {
+        band_height([rows, columns], updates.len())
+    };
+    let band = height.map(|height| {
         let header = b.create_block();
         let first = b.append_block_param(header, types::I64);
         let zero = b.ins().iconst(types::I64, 0);
@@ -284,6 +310,7 @@ pub(in crate::native_artifact::program) fn emit(
         updates,
         nonnegative_factors,
         band: band.map(|(_, span)| span),
+        stream: consumer.is_some(),
     };
     let packs_per_tile = panel_packs(updates.len());
     let pairs = columns / 2;
@@ -320,6 +347,9 @@ pub(in crate::native_artifact::program) fn emit(
         let done = b.create_block();
         b.ins().brif(band.more, header, &[band.end.into()], done, &[]);
         b.switch_to_block(done);
+    }
+    if let Some(consumer) = consumer {
+        panel_fold::finish_rows(b, output, rows, Some(consumer));
     }
 }
 

@@ -21,6 +21,7 @@ use std::mem::{offset_of, size_of};
 
 #[path = "numeric_shared_matvec_rows.rs"]
 mod row_tiles;
+pub(in crate::native_artifact::program::codegen) use row_tiles::split_product_lanes;
 
 struct Products {
     matrix: Value,
