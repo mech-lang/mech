@@ -85,6 +85,8 @@ enum Value {
     LinePrefixIndex(Vec<line_prefix::Index>),
     ByteWords { _storage: Vec<u8> },
     Table { columns: Words, rows: usize },
+    #[cfg(mech_thin_inline_input)]
+    BuildingAscii { start: usize, end: usize },
 }
 
 enum OutputLine {
@@ -256,8 +258,8 @@ impl Context {
             }
             #[cfg(mech_thin_inline_input)]
             Value::BufferedText { start, end } => {
-                // Concatenation only publishes complete, initialized UTF-8 spans.
-                let bytes = self.borrowed_input(*end).get(*start..)?;
+                // SAFETY: only complete, initialized UTF-8 spans are published.
+                let bytes = unsafe { self.buffered_bytes(*start, *end)? };
                 Some(unsafe { core::str::from_utf8_unchecked(bytes) })
             }
             Value::LiteralText(text) => Some(text),
@@ -283,6 +285,17 @@ impl Context {
     }
 
     #[cfg(mech_thin_inline_input)]
+    // SAFETY: [start, end) must be initialized and stay immutable for the
+    // borrow. Independent reservations can leave uninitialized gaps before it.
+    unsafe fn buffered_bytes(&self, start: usize, end: usize) -> Option<&[u8]> {
+        if start > end || end > INLINE_STDIN_BYTES {
+            return None;
+        }
+        // SAFETY: callers supply complete published spans, never scratch.
+        Some(unsafe { slice::from_raw_parts(self.input_prefix.cast::<u8>().add(start), end - start) })
+    }
+
+    #[cfg(mech_thin_inline_input)]
     fn borrowed_input(&self, length: usize) -> &[u8] {
         // A successful capture publishes the initialized prefix length.
         // The caller owns the buffer. Its published bytes stay immutable through execution.
@@ -292,7 +305,7 @@ impl Context {
     #[cfg(mech_thin_direct_line)]
     fn publish_line(&self, text: &str) -> Result<(), String> {
         // At publication there are no more builders. If the final span is
-        // the tail of the initialized prefix, append the line ending in
+        // at the current cursor, append the line ending in
         // unused space and send it in one write without recopying the text.
         #[cfg(mech_thin_inline_input)]
         if let Some(end) = self.text_cursor.filter(|&n| n < INLINE_STDIN_BYTES)
@@ -302,7 +315,10 @@ impl Context {
             // SAFETY: end is the first uninitialized byte in the caller's
             // buffer. The store is disjoint from every published span.
             unsafe { self.input_prefix.cast::<u8>().add(end).write(b'\n') };
-            return process::output(&self.borrowed_input(end + 1)[start..]);
+            // SAFETY: the address check identifies the exact published
+            // span and we just initialized its line ending.
+            let line = unsafe { self.buffered_bytes(start, end + 1) }.ok_or("invalid inline output")?;
+            return process::output(line);
         }
         process::text_line(text)
     }

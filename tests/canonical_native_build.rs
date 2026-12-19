@@ -6614,6 +6614,10 @@ right := join([seed[first + j] | size > 0, j <- 0..size, j % 2 == 0], "")
         ("local", format!("64\n1\n{}", "xy".repeat(32)), Some(format!("{}|{}\n", "xy".repeat(32), "x".repeat(32)))),
         ("owned", format!("65\n1\n{}z", "xy".repeat(32)), Some(format!("{}z|{}z\n", "xy".repeat(32), "x".repeat(32)))),
         ("grow", format!("600\n1\n{}", "ab".repeat(300)), Some(format!("{}|{}\n", "ab".repeat(300), "a".repeat(300)))),
+        ("spill-second", format!("6000\n1\n{}", "ab".repeat(3000)), Some(format!("{}|{}\n", "ab".repeat(3000), "a".repeat(3000)))),
+        ("spill-first", format!("8400\n1\n{}", "ab".repeat(4200)), Some(format!("{}|{}\n", "ab".repeat(4200), "a".repeat(4200)))),
+        ("spill-input", format!("17000\n1\n{}", "ab".repeat(8500)), Some(format!("{}|{}\n", "ab".repeat(8500), "a".repeat(8500)))),
+        ("bad-last", format!("513\n1\n{}", "ab".repeat(256)), None),
     ] {
         let stdin = root.join("stdin");
         fs::write(&stdin, input).unwrap();
@@ -6633,6 +6637,63 @@ right := join([seed[first + j] | size > 0, j <- 0..size, j % 2 == 0], "")
             assert!(!run.status.success() && run.stdout.is_empty(), "{name}");
             assert_eq!(run.stderr, b"thin text position is out of range\n", "{name}");
         }
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "public thin build for retained prefixes and filtered ASCII reservations"]
+fn public_thin_host_keeps_join_prefixes_immutable() {
+    use std::process::Command;
+    let directory = case_directory("thin-join-prefixes-");
+    let root = directory.path();
+    let source = root.join("prefix.mec");
+    let config = thin_text_config(root);
+    let output = root.join("prefix");
+    fs::write(
+        &source,
+        r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+rows := lines(@input/text)
+labels := rows[1]
+counts := [n | n<u64> <- [rows[2]]]
+count := counts[1]
+width := labels_length
+sample := join([labels[1 + (i % width)] | count > 0, i <- 0..count, i % 2 == 0], "")
+pair := sample + "|" + sample
+@output/line <- pair + ":" + sample
+"#,
+    )
+    .unwrap();
+    success(
+        &bounded(&mut thin_text_build(root, &config, &source, &output), root, "build", 300),
+        "build filtered prefix join",
+    );
+    for (name, labels, count) in [
+        ("empty", "abc", 0usize),
+        ("short", "abc", 33),
+        ("filtered", "abc", 515),
+        ("unicode", "αβ猫", 129),
+        ("near-end", "abc", 10_913),
+        ("spill-result", "abc", 10_921),
+        ("spill-join", "abc", 17_001),
+    ] {
+        let stdin = root.join("stdin");
+        fs::write(&stdin, format!("{labels}\n{count}\n")).unwrap();
+        let run = bounded(
+            Command::new(&output)
+                .current_dir(root)
+                .env_clear()
+                .stdin(fs::File::open(&stdin).unwrap()),
+            root,
+            name,
+            30,
+        );
+        success(&run, name);
+        let selected: String = labels.chars().cycle().take(count).step_by(2).collect();
+        assert_eq!(run.stdout, format!("{selected}|{selected}:{selected}\n").as_bytes(), "{name}");
     }
     complete(root);
 }

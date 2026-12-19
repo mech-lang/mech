@@ -274,21 +274,27 @@ fn joined_text(ctx: &mut Context, left: [u64; 3], right: [u64; 3], separator: &s
         Err(reason) => return ctx.fail(reason),
     };
     #[cfg(mech_thin_inline_input)]
-    if let Some(start) = ctx.text_cursor
-        && let Some(end) = start.checked_add(count).filter(|&n| n <= super::INLINE_STDIN_BYTES)
-    {
-        // SAFETY: The capture buffer is outside Context and remains live through
-        // publication. Only the unused suffix is written, disjoint from stdin,
-        // every earlier result and the immutable inputs to this operation.
-        let mut dest = unsafe { ctx.input_prefix.cast::<u8>().add(start) };
-        for part in [left, separator, right] {
-            unsafe {
-                core::ptr::copy_nonoverlapping(part.as_ptr(), dest, part.len());
-                dest = dest.add(part.len());
+    if let Some(cursor) = ctx.text_cursor {
+        // A published left prefix remains immutable. Its bytes can be
+        // shared if the new suffix starts exactly at the allocation cursor.
+        let shared = cursor.checked_sub(left.len()).filter(|&begin| {
+            ctx.input_prefix.cast::<u8>().wrapping_add(begin).cast_const() == left.as_ptr()
+        });
+        let start = shared.unwrap_or(cursor);
+        if let Some(end) = start.checked_add(count).filter(|&n| n <= super::INLINE_STDIN_BYTES) {
+            // SAFETY: the input arena outlives publication. Stores at or
+            // beyond cursor touch neither source bytes nor older spans.
+            let mut dest = unsafe { ctx.input_prefix.cast::<u8>().add(cursor) };
+            let prefix = if shared.is_some() { "" } else { left };
+            for part in [prefix, separator, right] {
+                unsafe {
+                    core::ptr::copy_nonoverlapping(part.as_ptr(), dest, part.len());
+                    dest = dest.add(part.len());
+                }
             }
+            ctx.text_cursor = Some(end);
+            return ctx.insert(Value::BufferedText { start, end });
         }
-        ctx.text_cursor = Some(end);
-        return ctx.insert(Value::BufferedText { start, end });
     }
     let mut text = String::new();
     if let Err(error) = copy_parts(&mut text, left, separator, right, count) {
@@ -385,6 +391,13 @@ fn update_text(
 
 #[unsafe(no_mangle)]
 extern "C" fn mech_thin_flow_clear_text(ctx: &mut Context, target: Handle) -> u64 {
+    #[cfg(mech_thin_inline_input)]
+    if let Some(slot @ Value::BufferedText { .. }) =
+        Context::index(target).and_then(|index| ctx.values.get_mut(index))
+    {
+        *slot = Value::Text(String::new());
+        return 0;
+    }
     replace_text(ctx, target, |_, _| Ok(()))
 }
 
@@ -1715,6 +1728,25 @@ unsafe fn ascii_join_buffer(ctx: &mut Context, target: Handle, written: u64) -> 
 unsafe extern "C" fn mech_thin_flow_grow_ascii_join(
     ctx: &mut Context, target: Handle, written: u64, upper: u64, output: *mut [u64; 2],
 ) -> u64 {
+    // At most one ASCII byte per generator visit. Reuse the remaining
+    // input storage only if it fits the entire bound. Never expose an
+    // in-progress reservation as a string, even to nested operations.
+    #[cfg(mech_thin_inline_input)]
+    if written == 0 && upper != 0
+        && let Some(start) = ctx.text_cursor
+        && let Ok(capacity) = usize::try_from(upper)
+        && let Some(end) = start.checked_add(capacity).filter(|&n| n <= super::INLINE_STDIN_BYTES)
+        && let Some(slot) = Context::index(target).and_then(|index| ctx.values.get_mut(index))
+        && matches!(slot, Value::Text(text) if text.capacity() == 0)
+    {
+        *slot = Value::BuildingAscii { start, end };
+        ctx.text_cursor = Some(end);
+        // SAFETY: this interval in the caller's buffer is disjoint from
+        // prior spans. Later reservations begin at or after its end.
+        let dest = unsafe { ctx.input_prefix.cast::<u8>().add(start) };
+        unsafe { output.write([dest as u64, upper]) };
+        return 0;
+    }
     let Some(bytes) = (unsafe { ascii_join_buffer(ctx, target, written) }) else {
         return failed(ctx, "invalid thin ASCII join buffer");
     };
@@ -1732,6 +1764,21 @@ unsafe extern "C" fn mech_thin_flow_grow_ascii_join(
 unsafe extern "C" fn mech_thin_flow_finish_ascii_join(
     ctx: &mut Context, target: Handle, written: u64,
 ) -> u64 {
+    #[cfg(mech_thin_inline_input)]
+    if let Some(slot) = Context::index(target).and_then(|index| ctx.values.get_mut(index))
+        && let Value::BuildingAscii { start, end } = *slot
+    {
+        if written > (end - start) as u64 {
+            return failed(ctx, "invalid thin ASCII join length");
+        }
+        // The sole writer initialized exactly this prefix with ASCII.
+        let finish = start + written as usize;
+        *slot = Value::BufferedText { start, end: finish };
+        if ctx.text_cursor == Some(end) {
+            ctx.text_cursor = Some(finish);
+        }
+        return 0;
+    }
     if unsafe { ascii_join_buffer(ctx, target, written) }.is_none() {
         return failed(ctx, "invalid thin ASCII join buffer");
     }
