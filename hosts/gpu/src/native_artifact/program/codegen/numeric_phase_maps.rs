@@ -385,7 +385,16 @@ pub(in crate::native_artifact) struct StencilSeeds {
     pub borrowed_vector: bool,
 }
 
-impl StencilSeeds {
+/// A paired map may preserve nonfinite results across every visit even
+/// when the unchanged cells extend beyond a one-cell perimeter. Only the
+/// simple perimeter permits borrowing the initial interior.
+#[derive(Clone, Copy)]
+pub(super) enum StencilPlan {
+    Border(StencilSeeds),
+    Initialized { returned: usize, elements: u64 },
+}
+
+impl StencilPlan {
     pub(super) fn derive(
         plan: &Plan,
         frames: &mech_engine::native_artifact::NativeBufferFrames,
@@ -398,6 +407,8 @@ impl StencilSeeds {
         let [producer, consumer] = stencil_maps(proof, returned)?;
         let temporary = producer.1.target;
         let mut validate_at_exit = true;
+        let mut border = true;
+        let mut domain = None;
         for ((_, map), other) in [(producer, returned), (consumer, temporary)] {
             let source = &map.source;
             let [rows, columns] = source.extents;
@@ -408,11 +419,14 @@ impl StencilSeeds {
             }
             let (_, grid) = fixed_grid(plan, map)?;
             let [interior] = grid.windows.as_slice() else { return None };
-            if interior.repetitions != 1 || interior.start != [2, 2] || interior.count != [columns.checked_sub(2)?, rows.checked_sub(2)?]
+            let current = (source.extents, interior.start, interior.count, interior.pitch, interior.repetitions);
+            if domain.replace(current).is_some_and(|previous| previous != current)
                 || interior.path.reads.iter().any(|read| map.arrays.get(read.matrix) != Some(&other))
             {
                 return None;
             }
+            border &= interior.repetitions == 1 && interior.start == [2, 2]
+                && interior.count == [columns.checked_sub(2)?, rows.checked_sub(2)?];
             let geometries = map.arrays.iter().zip(&source.region.matrices).map(|(&root, child)| {
                 banks.proved_geometry(plan, proof, root, child)
                     .filter(|geometry| *geometry == [source.elements, rows, columns])
@@ -423,9 +437,14 @@ impl StencilSeeds {
         super::numeric_map_dots::cells::prove_alternating(
             plan, frames, tail, proof, terminal, [producer, consumer],
         )?;
-        Some(Self {
+        if !border {
+            return validate_at_exit.then_some(Self::Initialized {
+                returned, elements: consumer.1.source.elements,
+            });
+        }
+        Some(Self::Border(StencilSeeds {
             returned, temporary, consumer: consumer.0, validate_at_exit, borrowed_vector: false,
-        })
+        }))
     }
 }
 

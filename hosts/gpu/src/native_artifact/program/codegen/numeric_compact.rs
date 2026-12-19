@@ -266,15 +266,27 @@ pub(in crate::native_artifact) fn emit(
     let private_bank_views = shadow_phase
         .filter(|_| controls.enabled(OptimizationPass::TransactionalBankViews))
         .map(|_| super::numeric_phase_reductions::BankViews::derive(proof, None));
-    let stencil_seeds = shadow_phase.filter(|phase| {
+    use super::numeric_phase_maps::StencilPlan;
+    let stencil_plan = shadow_phase.filter(|phase| {
         controls.enabled(OptimizationPass::AffineMapCells)
             && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
             && phase.projection.is_none() && phase.local_bytes == 0 && phase.banks.len() == 2
             && row_prefixes.is_empty()
-    }).and_then(|phase| StencilSeeds::derive(
+    }).and_then(|phase| StencilPlan::derive(
         &program.metadata().plan, &program.metadata().buffer_frames, &region.tail,
         proof, phase.direct_result?, phase.terminal, private_bank_views.as_ref()?,
     ));
+    // The initialized-bank case needs a replay on every selector miss.
+    // Direct-only maps already guarantee that no generic writer can run.
+    let stencil_seeds = match stencil_plan {
+        Some(StencilPlan::Border(seeds)) => Some(seeds),
+        _ => None,
+    };
+    let initialized_scan = match stencil_plan {
+        Some(StencilPlan::Initialized { returned, elements })
+            if shadow_phase.is_some_and(|p| p.direct_only) => Some((returned, elements)),
+        _ => None,
+    };
     let vector_stencil = shadow_phase.filter(|phase| {
         controls.enabled(OptimizationPass::AffineMapCells)
             && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
@@ -385,7 +397,8 @@ pub(in crate::native_artifact) fn emit(
         Some(VectorWindows::Register(bank)) => Some(bank),
         _ => None,
     };
-    let validate_stencil_at_exit = stencil_seeds.is_some_and(|seed| seed.validate_at_exit);
+    let validate_stencil_at_exit = initialized_scan.is_some()
+        || stencil_seeds.is_some_and(|seed| seed.validate_at_exit);
     let rectangular_plan = magnitude_phase
         .filter(|_| vector_stencil.is_none() && !validate_stencil_at_exit
             && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none())
@@ -1869,6 +1882,13 @@ pub(in crate::native_artifact) fn emit(
                     b.ins().brif(finite, ready, &[], bailout, &[]);
                     b.switch_to_block(ready);
                 }
+            }
+            if let Some((returned, elements)) = initialized_scan {
+                let owned = words.read(b, native.shadow + proof.view(returned));
+                let finite = super::numeric_phase_magnitude::admit_finite_result(b, owned, elements);
+                let ready = b.create_block();
+                b.ins().brif(finite, ready, &[], bailout, &[]);
+                b.switch_to_block(ready);
             }
             native.handoff(b, &words, shadow.terminal)?
                 .ok_or_else(|| backend("staged array result lacks a terminal export"))?;
