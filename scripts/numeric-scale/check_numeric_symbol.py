@@ -23,9 +23,14 @@ def capture(folder, name, expected, dest, launches=1, interval=500):
     with tempfile.TemporaryDirectory() as work:
         tmp = Path(work)
         lib = tmp/'numerical.dylib'
-        subprocess.run(['clang','-O2','-dynamiclib',f'-DPROFILE_INTERVAL_US={interval}',
-                        Path(__file__).with_name('row_pc.c'),
-                        '-o',lib], check=True)
+        # Keep the historical row sampler byte-identical. Only change the
+        # alarm period in a temporary diagnostic translation unit.
+        sampler = Path(__file__).resolve().with_name('row_pc.c')
+        source = sampler.read_text()
+        period = 'bytes, 500);'
+        check(source.count(period)==1, 'unexpected sampler version')
+        subprocess.run(['clang','-O2','-dynamiclib','-I',sampler.parent,'-x','c','-','-o',lib],
+                       input=source.replace(period,f'bytes, {interval});'),text=True,check=True)
         with (tmp/'input').open('wb') as f:
             subprocess.run([folder/'entry','inputs'],stdout=f,stderr=subprocess.PIPE,check=True)
         env = dict(h['ENV'],DYLD_INSERT_LIBRARIES=str(lib),ENTRY_START=f'{start:x}',
