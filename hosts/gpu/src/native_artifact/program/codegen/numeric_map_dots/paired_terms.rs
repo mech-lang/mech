@@ -148,22 +148,10 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_groups(
     right: Value,
     count: Value,
 ) -> Value {
-    let zero = b.ins().f64const(0.0);
-    emit_groups(b, [(left, Direction::Forward), (right, Direction::Forward)], count, zero)
-}
-
-/// Each group occupies eight consecutive cells of either admitted span.
-/// Load reversed pairs from their lower address and exchange the two lanes.
-/// Only stream addresses move backwards. Sums advance in source order.
-fn emit_groups(
-    b: &mut FunctionBuilder<'_>,
-    [(left, a), (right, c)]: [(Value, Direction); 2],
-    count: Value,
-    seed: Value,
-) -> Value {
     const TERMS: i64 = 8;
     let groups = b.ins().ushr_imm(count, 3);
     let remaining = b.ins().band_imm(count, TERMS - 1);
+    let zero = b.ins().f64const(0.0);
     let body = b.create_block();
     let tail = b.create_block();
     for ty in [types::I64, types::I64, types::I64, types::F64] {
@@ -175,26 +163,19 @@ fn emit_groups(
     b.ins().brif(
         groups,
         body,
-        &[left, right, groups, seed].map(Into::into),
+        &[left, right, groups, zero].map(Into::into),
         tail,
-        &[left, right, seed].map(Into::into),
+        &[left, right, zero].map(Into::into),
     );
     b.switch_to_block(body);
     let [left, right, groups, mut sum] = <[Value; 4]>::try_from(b.block_params(body)).unwrap();
     for offset in (0..TERMS as i32 * 8).step_by(16) {
-        let read = |b: &mut FunctionBuilder<'_>, pointer, direction| match direction {
-            Direction::Forward => b.ins().load(types::F64X2, MemFlags::new(), pointer, offset),
-            Direction::Reverse => {
-                let terms = b.ins().load(types::F64X2, MemFlags::new(), pointer, -8 - offset);
-                reverse_pair(b, terms)
-            }
-        };
-        let lhs = read(b, left, a);
-        let rhs = read(b, right, c);
-        sum = add_pair(b, sum, lhs, rhs);
+        let a = b.ins().load(types::F64X2, MemFlags::new(), left, offset);
+        let c = b.ins().load(types::F64X2, MemFlags::new(), right, offset);
+        sum = add_pair(b, sum, a, c);
     }
-    let left = b.ins().iadd_imm(left, TERMS * a.step());
-    let right = b.ins().iadd_imm(right, TERMS * c.step());
+    let left = b.ins().iadd_imm(left, TERMS * 8);
+    let right = b.ins().iadd_imm(right, TERMS * 8);
     let groups = b.ins().iadd_imm(groups, -1);
     b.ins().brif(
         groups,
@@ -207,7 +188,7 @@ fn emit_groups(
     let [left, right, sum] = <[Value; 3]>::try_from(b.block_params(tail)).unwrap();
     emit_loop(
         b,
-        [(left, a), (right, c)],
+        [(left, Direction::Forward), (right, Direction::Forward)],
         remaining,
         true,
         Some(sum),
@@ -500,8 +481,7 @@ pub(super) fn emit_ordered(
     streams: [(Value, Direction); 2],
     count: Value,
 ) -> Value {
-    let zero = b.ins().f64const(0.0);
-    emit_ordered_from(b, streams, count, zero)
+    emit_loop(b, streams, count, true, None).0
 }
 
 pub(super) fn emit_ordered_from(
@@ -510,11 +490,7 @@ pub(super) fn emit_ordered_from(
     count: Value,
     sum: Value,
 ) -> Value {
-    if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
-        emit_groups(b, streams, count, sum)
-    } else {
-        emit_loop(b, streams, count, true, Some(sum)).0
-    }
+    emit_loop(b, streams, count, true, Some(sum)).0
 }
 
 fn emit_loop(
@@ -586,7 +562,7 @@ fn emit_loop(
 
 #[cfg(all(test, target_arch = "aarch64", target_endian = "little"))]
 #[test]
-fn ordered_groups_preserve_all_strides_seeds_and_partial_tails() {
+fn ordered_products_preserve_all_strides_seeds_and_partial_tails() {
     use cranelift_codegen::ir::AbiParam;
     use cranelift_frontend::FunctionBuilderContext;
     use cranelift_module::{Linkage, Module, default_libcall_names};
