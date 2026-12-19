@@ -37,15 +37,25 @@ fn reflected(index: &Index) -> Option<u32> {
     };
     (left.dependencies == [false, false] && coordinate(right)).then_some(cutoff)
 }
-fn predicates(path: &CellPath, cutoff: u32, operations: &[Op]) -> bool {
-    path.predicates.len() == operations.len()
-        && path
-            .predicates
-            .iter()
-            .all(|p| p.axis == 0 && p.bound == cutoff)
-        && operations
-            .iter()
-            .all(|op| path.predicates.iter().filter(|p| p.op == *op).count() == 1)
+// A path denotes a subset of the three possible orderings of i and k.
+// Prove the partition regardless of guard ordering or redundant comparisons.
+const BEFORE: u8 = 1;
+const AT: u8 = 2;
+const AFTER: u8 = 4;
+
+fn domain(ops: impl IntoIterator<Item = Op>) -> Option<u8> {
+    ops.into_iter().try_fold(BEFORE | AT | AFTER, |mask, op| {
+        let allowed = match op {
+            Op::U64Lt => BEFORE,
+            Op::U64Le => BEFORE | AT,
+            Op::U64Eq => AT,
+            Op::U64Ne => BEFORE | AFTER,
+            Op::U64Ge => AT | AFTER,
+            Op::U64Gt => AFTER,
+            _ => return None,
+        };
+        Some(mask & allowed)
+    })
 }
 fn scalar_expression(plan: &Plan, path: &CellPath) -> bool {
     path.result < path.values.len()
@@ -113,18 +123,22 @@ impl Recipe {
         {
             return None;
         }
-        let active = program
-            .paths
-            .iter()
-            .find(|p| predicates(p, cutoff, &[Op::U64Lt]))?;
-        let endpoint = program
-            .paths
-            .iter()
-            .find(|p| predicates(p, cutoff, &[Op::U64Ge, Op::U64Eq]))?;
-        let identity = program
-            .paths
-            .iter()
-            .find(|p| predicates(p, cutoff, &[Op::U64Ge, Op::U64Ne]))?;
+        let mut regions = [None; 3];
+        for path in &program.paths {
+            if path.predicates.iter().any(|p| p.axis != 0 || p.bound != cutoff) {
+                return None;
+            }
+            let index = match domain(path.predicates.iter().map(|p| p.op))? {
+                BEFORE => 0,
+                AT => 1,
+                AFTER => 2,
+                _ => return None,
+            };
+            if regions[index].replace(path).is_some() {
+                return None;
+            }
+        }
+        let [Some(active), Some(endpoint), Some(identity)] = regions else { return None };
         if !endpoint.reads.is_empty()
             || !scalar_expression(plan, endpoint)
             || !scalar_expression(plan, active)
@@ -160,5 +174,20 @@ impl Recipe {
             endpoint: endpoint.clone(),
             reads,
         })
+    }
+}
+
+#[cfg(test)]
+mod predicate_tests {
+    use super::*;
+    #[test]
+    fn reordered_guards_prove_the_same_domains() {
+        use Op::*;
+        assert_eq!(domain([U64Ne, U64Le]), Some(BEFORE));
+        assert_eq!(domain([U64Le, U64Ge]), Some(AT));
+        assert_eq!(domain([U64Ne, U64Ge]), Some(AFTER));
+        assert_eq!(domain([U64Eq, U64Gt]), Some(0));
+        assert_eq!(domain([U64Le]), Some(BEFORE | AT));
+        assert_eq!(domain([F64Lt]), None);
     }
 }

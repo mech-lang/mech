@@ -4,11 +4,12 @@
 use super::{Carry, Frame, Path, external, field, row_stop, successor};
 use crate::native_artifact::{
     codegen::common::ssa_words::Words,
+    compiler::{f64_arithmetic, f64_comparison},
     program::prepare::readonly_numeric::{Operation, Proof},
 };
 use cranelift_codegen::ir::{
     Block, InstBuilder, MemFlags,
-    condcodes::{FloatCC, IntCC},
+    condcodes::IntCC,
     types,
 };
 use cranelift_frontend::FunctionBuilder;
@@ -29,7 +30,18 @@ struct Stream {
     fixed: u32,
 }
 
+// A fold carries a source selection, not a mathematical min/max. Operand
+// order and which arm wins a tie are observable for NaNs and signed zeros.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Selection {
+    term: Op,
+    comparison: Op,
+    previous_left: bool,
+    keep_on_true: bool,
+}
+
 struct Arm {
+    selection: Selection,
     // Path-local defs are essential: a checked boolean match assigns the same
     // selected result from different sources on its two alternatives.
     definitions: Vec<Id>,
@@ -56,7 +68,7 @@ fn trace(
     proof: &Proof,
     k: Id,
     first: u32,
-    take_old: bool,
+    when_true: bool,
 ) -> Option<Arm> {
     let kind = |v: Id| facts.plan().values().get(v.get() as usize)?.scalar_kind();
     let iteration = facts.plan().blocks()[first as usize].iteration();
@@ -66,7 +78,11 @@ fn trace(
     let mut advances = BTreeSet::new();
     let mut reads = BTreeMap::new();
     let mut streams = None;
-    let mut sum = None;
+    let mut term = None;
+    let mut term_op = None;
+    let mut predicate = None;
+    let mut branched = false;
+    let mut selection = None;
     let mut compare = None;
     let mut previous = None;
     let mut selected = None;
@@ -105,25 +121,32 @@ fn trace(
                     {
                         advances.insert(output.get());
                     }
-                    Op::F64Add
+                    Op::F64Add | Op::F64Sub | Op::F64Mul | Op::F64Div
                         if reads.len() == 2
-                            && sum.is_none()
+                            && term.is_none()
                             && kind(*output) == Some(Kind::F64) =>
                     {
                         if a == b {
                             return None;
                         }
                         streams = Some([*reads.get(&a.get())?, *reads.get(&b.get())?]);
-                        sum = Some(*output);
+                        term = Some(*output);
+                        term_op = Some(*op);
                     }
-                    Op::F64Ge
-                        if Some(*b) == sum
-                            && compare.is_none()
-                            && kind(*a) == Some(Kind::F64)
-                            && kind(*output) == Some(Kind::Bool) =>
+                    Op::F64Eq | Op::F64Ne | Op::F64Lt | Op::F64Le | Op::F64Gt | Op::F64Ge
+                        if compare.is_none() && kind(*output) == Some(Kind::Bool) =>
                     {
+                        let value = term?;
+                        if (*a == value) == (*b == value) {
+                            return None;
+                        }
+                        let prior = if *a == value { *b } else { *a };
+                        if kind(prior) != Some(Kind::F64) {
+                            return None;
+                        }
+                        predicate = Some((*op, *a == prior));
                         compare = Some(*output);
-                        previous = Some(*a);
+                        previous = Some(prior);
                     }
                     _ => return None,
                 }
@@ -185,13 +208,21 @@ fn trace(
                 Some(*output)
             }
             Action::Scalar(Scalar::Copy { source, output })
-                if compare.is_some() && selected.is_none() =>
+                if branched && selected.is_none() =>
             {
-                if *source != if take_old { previous? } else { sum? }
+                let keeps = *source == previous?;
+                if (!keeps && *source != term?)
                     || kind(*output) != Some(Kind::F64)
                 {
                     return None;
                 }
+                let (comparison, previous_left) = predicate?;
+                selection = Some(Selection {
+                    term: term_op?,
+                    comparison,
+                    previous_left,
+                    keep_on_true: keeps == when_true,
+                });
                 selected = Some(*output);
                 Some(*output)
             }
@@ -205,6 +236,7 @@ fn trace(
                 return Some(Arm {
                     definitions,
                     sites,
+                    selection: selection?,
                     streams: streams?,
                     previous: previous?,
                     selected: selected?,
@@ -221,7 +253,10 @@ fn trace(
             Term::Scalar(Branch::Jump(n)) => n,
             Term::Scalar(Branch::LiteralBranch { .. } | Branch::Branch { .. }) => {
                 let (no, yes) = facts.boolean_branch_edges(at, compare?)?;
-                if take_old { yes } else { no }
+                // A checked match can retest the same predicate against
+                // successive literals. Each edge must prove that very word.
+                branched = true;
+                if when_true { yes } else { no }
             }
             _ => return None,
         };
@@ -235,6 +270,7 @@ pub(in crate::native_artifact::program) struct Fold {
     pub portable_steps: BTreeSet<usize>,
     pub next_k: u32,
     pub selected: u32,
+    selection: Selection,
     first_k: u32,
     stop: u32,
     previous: u32,
@@ -273,18 +309,19 @@ impl Fold {
         if condition != *output || facts.predecessors(first).ok()? != [guard as u32] {
             return None;
         }
-        let keep = trace(facts, frames, proof, *k, first, true)?;
-        let take = trace(facts, frames, proof, *k, first, false)?;
-        if keep.pack != take.pack
-            || keep.previous != take.previous
-            || keep.selected != take.selected
-            || keep.streams != take.streams
-            || keep.advances != take.advances
+        let positive = trace(facts, frames, proof, *k, first, true)?;
+        let negative = trace(facts, frames, proof, *k, first, false)?;
+        if positive.pack != negative.pack
+            || positive.selection != negative.selection
+            || positive.previous != negative.previous
+            || positive.selected != negative.selected
+            || positive.streams != negative.streams
+            || positive.advances != negative.advances
         {
             return None;
         }
         let kp = field(facts, carrier, k.get())?;
-        let bp = field(facts, carrier, keep.previous.get())?;
+        let bp = field(facts, carrier, positive.previous.get())?;
         let [Path::EnumPayload { ordinal }, _] = kp else {
             return None;
         };
@@ -301,7 +338,7 @@ impl Fold {
             d.site()
                 .is_some_and(|site| facts.strictly_dominates(site, first).unwrap_or(false))
         };
-        if !available(k.get()) || !available(keep.previous.get()) {
+        if !available(k.get()) || !available(positive.previous.get()) {
             return None;
         }
         let fixed = |id| {
@@ -310,7 +347,7 @@ impl Fold {
                     || field(facts, carrier, id)
                         .is_some_and(|p| p.first() == kp.first() && p != kp && p != bp))
         };
-        if !keep
+        if !positive
             .streams
             .iter()
             .all(|s| fixed(s.fixed) && fixed(s.source))
@@ -318,41 +355,41 @@ impl Fold {
         {
             return None;
         }
-        let [frontier] = facts.predecessors(keep.pack).ok()? else {
+        let [frontier] = facts.predecessors(positive.pack).ok()? else {
             return None;
         };
-        if !keep.sites.contains(&(*frontier as usize))
-            || !take.sites.contains(&(*frontier as usize))
+        if !positive.sites.contains(&(*frontier as usize))
+            || !negative.sites.contains(&(*frontier as usize))
         {
             return None;
         }
         let Action::LibraryCall { operands, .. } =
-            facts.plan().blocks()[keep.pack as usize].action()
+            facts.plan().blocks()[positive.pack as usize].action()
         else {
             return None;
         };
-        let mut increments = operands.iter().filter(|v| keep.advances.contains(&v.get()));
+        let mut increments = operands.iter().filter(|v| positive.advances.contains(&v.get()));
         let next_k = *increments.next()?;
-        if increments.next().is_some() || !operands.contains(&keep.selected) {
+        if increments.next().is_some() || !operands.contains(&positive.selected) {
             return None;
         }
         // With both numeric outputs rebound, no other previous scalar/compare
         // may be read by the original publication suffix or a later arm.
-        for v in keep
+        for v in positive
             .definitions
             .iter()
-            .chain(&take.definitions)
+            .chain(&negative.definitions)
             .copied()
             .chain([tail.carrier()])
         {
             if v != next_k
-                && v != keep.selected
+                && v != positive.selected
                 && facts.old_value_has_future_reads(v, *frontier).ok()?
             {
                 return None;
             }
         }
-        let mut at = keep.pack;
+        let mut at = positive.pack;
         let mut seen = BTreeSet::new();
         let mut defs = BTreeMap::new();
         while at != tail.latch() {
@@ -396,7 +433,7 @@ impl Fold {
             defs,
             replacements: [
                 (k.get(), next_k.get()),
-                (keep.previous.get(), keep.selected.get()),
+                (positive.previous.get(), positive.selected.get()),
             ],
         }
         .unchanged_except_update(tail.next().get(), &mut Vec::new(), &mut 256)?;
@@ -420,14 +457,15 @@ impl Fold {
         }
         Some(Self {
             first: first as usize,
-            pack: keep.pack,
-            portable_steps: keep.sites.union(&take.sites).copied().collect(),
+            pack: positive.pack,
+            portable_steps: positive.sites.union(&negative.sites).copied().collect(),
             next_k: next_k.get(),
-            selected: keep.selected.get(),
+            selected: positive.selected.get(),
             first_k: k.get(),
             stop,
-            previous: keep.previous.get(),
-            streams: keep.streams,
+            previous: positive.previous.get(),
+            selection: positive.selection,
+            streams: positive.streams,
         })
     }
 
@@ -545,9 +583,12 @@ impl Fold {
         b.switch_to_block(body);
         let a = b.ins().load(types::F64, MemFlags::new(), left, 0);
         let c = b.ins().load(types::F64, MemFlags::new(), right, 0);
-        let term = b.ins().fadd(a, c);
-        let keep = b.ins().fcmp(FloatCC::GreaterThanOrEqual, prev, term);
-        let acc = b.ins().select(keep, prev, term);
+        let selection = self.selection;
+        let term = f64_arithmetic(b, selection.term, a, c);
+        let (left_arg, right_arg) = if selection.previous_left { (prev, term) } else { (term, prev) };
+        let condition = f64_comparison(b, selection.comparison, left_arg, right_arg);
+        let (yes, no) = if selection.keep_on_true { (prev, term) } else { (term, prev) };
+        let acc = b.ins().select(condition, yes, no);
         let l = b.ins().iadd(left, strides[0]);
         let r = b.ins().iadd(right, strides[1]);
         let remain = b.ins().iadd_imm(n, -1);

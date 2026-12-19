@@ -3,15 +3,17 @@ use super::numeric_dot_core::{self, Stream};
 use super::numeric_product_epilogues::{finite, nonfinite_mask, require_finite_mask};
 use super::numeric_transaction::LoopBound;
 use crate::native_artifact::compiler::f64_arithmetic;
+use crate::native_artifact::program::prepare::numeric_phase::pointwise::Pointwise;
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::{FunctionBuilder, Variable};
-use mech_engine::native_artifact::NativeScalarOp::{F64Add, F64Mul, F64Sub};
+use mech_engine::native_artifact::NativeScalarOp::{F64Add, F64Mul};
 use std::collections::BTreeSet;
 
 /// All pointers have passed the phase's current-owner, fixed extent and
 /// disjointness checks. A and R already contain their inherited cells.
 /// The caller owns transactional rollback and all source charges.
-pub(super) struct AdmittedProjection {
+pub(super) struct AdmittedProjection<'a> {
+    pub update: &'a Pointwise<3>,
     pub q: Value,
     pub a: Value,
     /// Separate private destination when the compact caller defers publication.
@@ -106,7 +108,7 @@ impl FixedFactors {
     }
 }
 
-impl AdmittedProjection {
+impl AdmittedProjection<'_> {
     fn advance(b: &mut FunctionBuilder<'_>, pointer: Value, at: Value) -> Value {
         let offset = b.ins().imul_imm(at, 8);
         b.ins().iadd(pointer, offset)
@@ -215,12 +217,10 @@ impl AdmittedProjection {
                 let offset = offset + displacement;
                 let old = b.ins().load(kind, MemFlags::new(), a_column, offset);
                 if let Some(log) = old_bits {
-                    // Log the exact word loaded for subtraction, before the store.
+                    // Log the exact old word, before the store.
                     b.ins().store(MemFlags::new(), old, log, offset);
                 }
-                let (left, right) = if scalar_on_right { (sum, q) } else { (q, sum) };
-                let scaled = f64_arithmetic(b, F64Mul, left, right);
-                let updated = f64_arithmetic(b, F64Sub, old, scaled);
+                let updated = self.update.lower([old, q, sum], |op, x, y| f64_arithmetic(b, op, x, y));
                 if let Some(mask) = &mut bad {
                     let invalid = nonfinite_mask(b, updated, vector);
                     *mask = b.ins().bor(*mask, invalid);
@@ -302,8 +302,7 @@ impl AdmittedProjection {
         } else {
             factor
         };
-        let product = f64_arithmetic(b, F64Mul, factor, coefficient);
-        let updated = f64_arithmetic(b, F64Sub, old, product);
+        let updated = self.update.lower([old, factor, coefficient], |op, x, y| f64_arithmetic(b, op, x, y));
         if check_tile {
             finite(b, updated, pair, rollback);
         }

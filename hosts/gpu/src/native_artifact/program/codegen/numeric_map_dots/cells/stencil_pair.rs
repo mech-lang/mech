@@ -29,6 +29,7 @@ pub(in crate::native_artifact::program::codegen) struct StencilPair {
     pub returned: usize,
     pub temporary: usize,
     pairs: i32,
+    group: i32,
     first: Stencil,
     second: Stencil,
 }
@@ -259,6 +260,51 @@ pub(in crate::native_artifact::program::codegen) fn prove_alternating(
     Some(())
 }
 
+// Profitability is separate from window, boundary and recurrence legality.
+// Count temporaries live across each source operation. Reads alias the input
+// window, and a select needs one extra register for its comparison mask.
+fn temporary_pressure(nodes: &[CellValue]) -> Option<usize> {
+    let mut live = BTreeSet::new();
+    let mut peak = 0;
+    for (at, node) in nodes.iter().enumerate().rev() {
+        if matches!(node, CellValue::Read(_)) {
+            continue;
+        }
+        live.remove(&at);
+        let mut input = |i| {
+            if i >= at { return None; }
+            if !matches!(nodes[i], CellValue::Read(_)) {
+                live.insert(i);
+            }
+            Some(())
+        };
+        match *node {
+            CellValue::Unary(_, i) => input(i)?,
+            CellValue::Binary(_, inputs) => {
+                for i in inputs { input(i)?; }
+            }
+            CellValue::CompareSelect { compared, arms, .. } => {
+                for i in compared.into_iter().chain(arms) { input(i)?; }
+            }
+            _ => {}
+        }
+        let mask = usize::from(matches!(node, CellValue::CompareSelect { .. }));
+        peak = peak.max(live.len() + 1 + mask);
+    }
+    Some(peak.max(1))
+}
+
+fn schedule_group(pairs: usize, temporary: usize, registers: usize) -> Option<i32> {
+    // Keep the old bank plus two endpoint packs, two producer neighbors
+    // and the two rolling input neighbors. Only replicate independent DAG
+    // temporaries when they fit the remaining vector register budget.
+    let free = registers.checked_sub(pairs.checked_add(6)?)?;
+    [4, 2, 1].into_iter().find(|&width| {
+        let group = width as usize;
+        (group == 1 || pairs >= 3 * group) && temporary <= free / group
+    })
+}
+
 impl StencilPair {
     pub(in crate::native_artifact::program::codegen) fn derive(
         plan: &Plan,
@@ -270,15 +316,22 @@ impl StencilPair {
         grids: &[FixedCellWindows],
     ) -> Option<Self> {
         let [a, b] = grids else { return None };
-        if a.columns != b.columns || a.columns < 4 || a.columns % 2 != 0 || a.columns > 34 {
+        if a.columns != b.columns || a.columns < 4 || a.columns % 2 != 0 {
             return None;
         }
+        let pairs = usize::try_from((a.columns - 2) / 2).ok()?;
+        let registers = if cfg!(target_arch = "aarch64") { 32 } else { 16 };
+        // Bound the work of proving offsets before walking the coordinates.
+        if pairs > registers { return None; }
         let first_kernel = Stencil::derive(a, first, second.target)?;
         let second_kernel = Stencil::derive(b, second, first.target)?;
+        let pressure = temporary_pressure(&first_kernel.path.values)?
+            .max(temporary_pressure(&second_kernel.path.values)?);
+        let group = schedule_group(pairs, pressure, registers)?;
         prove_alternating(plan, frames, tail, proof, terminal, [(producer, first), (consumer, second)])?;
         Some(Self {
             producer, consumer, returned: second.target, temporary: first.target,
-            pairs: (a.columns as i32 - 2) / 2, first: first_kernel, second: second_kernel,
+            pairs: i32::try_from(pairs).ok()?, group, first: first_kernel, second: second_kernel,
         })
     }
 
@@ -371,9 +424,7 @@ impl StencilPair {
         let temporary_ends = boundary(b, 1);
         let [mut before, _] = interleave(b, temporary_ends, last_value);
         let mut at = first_value;
-        // Four independent packs expose instruction-level parallelism while
-        // keeping the live window small enough to retain both stencil levels.
-        let group = if cfg!(target_arch = "aarch64") && self.pairs >= 12 { 4 } else { 1 };
+        let group = self.group;
         for start in (0..self.pairs).step_by(group as usize) {
             let end = (start + group).min(self.pairs);
             let inputs = (start + 1..=end.min(last - 1)).map(|pair| {
@@ -456,5 +507,28 @@ impl StencilPair {
         let update = self.second.emit(b, &captures, [left, current, right])?;
         bank.set_pair(b, self.pairs - 1, update);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod pressure_tests {
+    use super::*;
+    use mech_engine::native_artifact::NativeScalarOp::F64Add;
+
+    #[test]
+    fn lifetimes_and_register_file_determine_the_window() {
+        let cheap = [CellValue::Read(0), CellValue::Binary(F64Add, [0, 0])];
+        let deep = [
+            CellValue::Constant(1), CellValue::Constant(2), CellValue::Constant(3),
+            CellValue::Binary(F64Add, [0, 1]), CellValue::Binary(F64Add, [2, 3]),
+        ];
+        let shallow = temporary_pressure(&cheap).unwrap();
+        let heavy = temporary_pressure(&deep).unwrap();
+        assert!(heavy > shallow);
+        assert!(schedule_group(24, shallow, 32).is_some());
+        assert!(schedule_group(24, heavy, 32).is_none());
+        assert!(schedule_group(24, shallow, 16).is_none());
+        assert_eq!(schedule_group(12, shallow, 32), Some(4));
+        assert_eq!(temporary_pressure(&[CellValue::Binary(F64Add, [0, 1])]), None);
     }
 }

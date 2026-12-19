@@ -5,6 +5,7 @@ use super::super::{
     readonly_numeric::{ArrayStorage, Proof, ResultRecipe},
 };
 use super::matrix_maps::Replacement;
+use super::pointwise::Pointwise;
 use mech_engine::native_artifact::{NativeProgramArtifactPlan as Plan, NativeScalarOp as Op};
 use std::collections::BTreeSet;
 
@@ -20,6 +21,7 @@ pub(in crate::native_artifact) struct ProjectionConsumers {
     pub rows: u64,
     pub columns: u64,
     pub normalized_is_left_operand: bool,
+    pub update: Pointwise<3>,
 }
 
 fn coordinate(index: &Index, axis: u8) -> bool {
@@ -69,36 +71,51 @@ fn column_update(
     normalized: usize,
     projection: usize,
     pivot: u32,
-) -> Option<()> {
+) -> Option<Pointwise<3>> {
     let recipe = CellProgram::derive(plan, &update.source.region)?;
-    let mut updated = false;
+    let mut updated = None;
+    let mut unchanged = false;
     for path in &recipe.paths {
-        if path.values.len() == 1 {
-            if !predicates(path, pivot, &[(0, Op::U64Le)])
+        if predicates(path, pivot, &[(0, Op::U64Le)]) {
+            if unchanged || path.values.len() != 1 || path.reads.len() != 1
                 || !read(path, path.result, update, update.target, &[1, 0])
             {
                 return None;
             }
+            unchanged = true;
             continue;
         }
-        if updated || !predicates(path, pivot, &[(0, Op::U64Gt)]) || path.values.len() != 5 {
+        if updated.is_some() || !predicates(path, pivot, &[(0, Op::U64Gt)]) {
             return None;
         }
-        let CellValue::Binary(Op::F64Sub, [origin, scaled]) = path.values[path.result] else {
-            return None;
-        };
-        let CellValue::Binary(Op::F64Mul, [q, coefficient]) = path.values[scaled] else {
-            return None;
-        };
-        if !read(path, origin, update, update.target, &[1, 0])
-            || !read(path, q, update, normalized, &[1])
-            || !read(path, coefficient, update, projection, &[0])
-        {
+        // The old cell, row factor and reduced column are the only inputs
+        // available in this tile. Bind by coordinates, never by read order.
+        let mut slots = Vec::new();
+        let mut steps = Vec::new();
+        let mut reads = BTreeSet::new();
+        for (at, node) in path.values.iter().enumerate() {
+            let slot = match *node {
+                CellValue::Read(index) => {
+                    reads.insert(index);
+                    if read(path, at, update, update.target, &[1, 0]) { 0 }
+                    else if read(path, at, update, normalized, &[1]) { 1 }
+                    else if read(path, at, update, projection, &[0]) { 2 }
+                    else { return None }
+                }
+                CellValue::Binary(op, [a, b]) => {
+                    steps.push((op, [*slots.get(a)?, *slots.get(b)?]));
+                    2 + steps.len()
+                }
+                _ => return None,
+            };
+            slots.push(slot);
+        }
+        if reads.len() != path.reads.len() {
             return None;
         }
-        updated = true;
+        updated = Some(Pointwise::prove(steps, *slots.get(path.result)?, None)?);
     }
-    updated.then_some(())
+    unchanged.then_some(updated)?
 }
 
 fn row_store(plan: &Plan, row: &Replacement, projection: usize, pivot: u32) -> Option<u32> {
@@ -362,7 +379,7 @@ impl ProjectionConsumers {
             return None;
         }
         let norm = row_store(plan, upper, result, pivot)?;
-        column_update(plan, update, normalized, result, pivot)?;
+        let update = column_update(plan, update, normalized, result, pivot)?;
         let recipe = Self {
             producer,
             row_store: *first,
@@ -375,6 +392,7 @@ impl ProjectionConsumers {
             rows,
             columns,
             normalized_is_left_operand,
+            update,
         };
         linear_segment(plan, proof, &recipe)?;
         Some(recipe)

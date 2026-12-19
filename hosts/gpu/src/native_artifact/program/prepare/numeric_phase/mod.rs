@@ -29,6 +29,8 @@ pub(in crate::native_artifact) mod map_banks;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod post_write;
 #[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod pointwise;
+#[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod projection_consumers;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod paired_maps;

@@ -1917,7 +1917,7 @@ fn admitted_projection(
     r: Value,
     pivot: Value,
     norm: Value,
-) -> super::projection_schedule::AdmittedProjection {
+) -> super::projection_schedule::AdmittedProjection<'_> {
     super::projection_schedule::AdmittedProjection {
         q,
         a,
@@ -1928,6 +1928,7 @@ fn admitted_projection(
         rows: group.rows,
         columns: group.columns,
         q_is_left_operand: group.normalized_is_left_operand,
+        update: &group.update,
     }
 }
 

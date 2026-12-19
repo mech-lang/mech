@@ -31,6 +31,7 @@ pub(in crate::native_artifact::program::codegen) struct ProjectionColumn {
     normalized: usize,
     pub(in crate::native_artifact::program::codegen) output: usize,
     normalized_is_left: bool,
+    update: crate::native_artifact::program::prepare::numeric_phase::pointwise::Pointwise<3>,
 }
 
 impl ProjectionColumn {
@@ -189,6 +190,7 @@ impl ProjectionColumn {
             normalized: group.normalized,
             output: store.target,
             normalized_is_left: group.normalized_is_left_operand,
+            update: group.update.clone(),
         })
     }
 
@@ -269,6 +271,7 @@ impl ProjectionColumn {
             rows: self.division.rows,
             columns: self.columns,
             q_is_left_operand: self.normalized_is_left,
+            update: &self.update,
         };
         schedule.emit_deferred_residual(b, miss, Some(&FixedFactors::packed(factors)));
 

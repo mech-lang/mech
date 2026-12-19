@@ -6,6 +6,7 @@ use super::super::super::{
 };
 use super::{Rows, Suffix, finite, paired_terms};
 use crate::native_artifact::program::compact::PrivatePhase;
+use crate::native_artifact::program::prepare::numeric_phase::pointwise::Pointwise;
 use crate::native_artifact::{
     codegen::common::ssa_words::Words,
     compiler::f64_arithmetic,
@@ -17,7 +18,7 @@ use mech_engine::native_artifact::{
     NativeBufferFrames, NativeIterationAction as Action, NativeIterationTerminator as Term,
     NativeMatchAction as Scalar, NativeMatchTerminator as Branch,
     NativeProgramFacts as Facts,
-    NativeScalarOp::{F64Add, F64Div, F64Mul, F64Sub},
+    NativeScalarOp as Op, NativeScalarOp::{F64Add, F64Mul},
     NativeTailLoop,
 };
 
@@ -28,7 +29,8 @@ pub(in crate::native_artifact::program::codegen) struct Solve {
     pub row: u32,
     pub incoming: u32,
     sum: u32,
-    difference: u32,
+    epilogue: Pointwise<3>,
+    scalar_sites: Vec<usize>,
     pub reads: [usize; 2],
     limit: u32,
     matrix: usize,
@@ -120,8 +122,12 @@ impl Solve {
             else {
                 return None;
             };
+            let unique = |word, at: usize| {
+                matches!(facts.definition_sites(word), Ok([d]) if d.site() == Some(at as u32))
+            };
             if *index != row
                 || rhs_value.get() != *rhs_word
+                || !unique(*rhs_word, read_rhs)
                 || !proof.arrays[*rhs].immutable_capture()
                 || proof.arrays[*rhs].width != 8
             {
@@ -137,15 +143,47 @@ impl Solve {
                 return None;
             }
             suffix.definitions.push(*rhs_value);
-            let difference = suffix.binary(F64Sub, *rhs_value, *output)?;
-            let diagonal = suffix.read(matrix, row, row)?;
-            let diagonal_site = facts
-                .definition_sites(diagonal.get())
-                .ok()?
-                .first()?
-                .site()? as usize;
-            let value = suffix.binary(F64Div, difference, diagonal)?;
-            let write = suffix.advance()?;
+            // Bind the ordered reduction, independent row input and diagonal
+            // by their definitions. Consume the pure slice through its sole
+            // write. The diagonal may be read before or after other arithmetic.
+            let mut slots = std::collections::BTreeMap::from([
+                (rhs_value.get(), 0usize), (output.get(), 1),
+            ]);
+            let mut steps = Vec::new();
+            let mut scalar_sites = Vec::new();
+            let mut diagonal = None;
+            let write = loop {
+                let at = suffix.advance()?;
+                if matches!(proof.action(at), Some(Operation::Write { .. })) {
+                    break at;
+                }
+                let (word, slot) = match plan.blocks()[at].action() {
+                    Action::LibraryCall { output, .. } => {
+                        let Operation::CellRead { array, row: y, column: x, output: read } =
+                            proof.action(at)? else { return None };
+                        if (*array, *y, *x, *read) != (matrix, row, row, output.get())
+                            || diagonal.replace(at).is_some()
+                        {
+                            return None;
+                        }
+                        (*output, 2)
+                    }
+                    Action::Scalar(Scalar::Primitive { op, operands, output }) => {
+                        let [left, right] = operands.as_ref() else { return None };
+                        steps.push((*op, [*slots.get(&left.get())?, *slots.get(&right.get())?]));
+                        scalar_sites.push(at);
+                        (*output, 2 + steps.len())
+                    }
+                    _ => return None,
+                };
+                // The empty-prefix path must consume these same definitions.
+                // Only the fold itself may have a distinct seed definition.
+                if !unique(word.get(), at) || slots.insert(word.get(), slot).is_some() {
+                    return None;
+                }
+                suffix.definitions.push(word);
+            };
+            let diagonal_site = diagonal?;
             let Operation::Write {
                 array,
                 index,
@@ -154,9 +192,10 @@ impl Solve {
             else {
                 return None;
             };
-            if (*array, *index, *incoming) != (solution, row, value.get())
+            let epilogue = Pointwise::prove(steps, *slots.get(incoming)?, Some(2))?;
+            if (*array, *index) != (solution, row)
                 || suffix.definitions.iter().copied().any(|word| {
-                    word != value
+                    word.get() != *incoming
                         && facts
                             .old_value_has_future_reads(word, write as u32)
                             .unwrap_or(true)
@@ -186,7 +225,8 @@ impl Solve {
                 row,
                 incoming: *incoming,
                 sum: output.get(),
-                difference: difference.get(),
+                epilogue,
+                scalar_sites,
                 reads: [read_rhs, diagonal_site],
                 limit,
                 matrix,
@@ -318,6 +358,10 @@ impl Solve {
         b.ins().jump(after_write, &[]);
     }
 
+    fn finish(&self, b: &mut FunctionBuilder<'_>, rhs: Value, sum: Value, diagonal: Value) -> Value {
+        self.epilogue.lower([rhs, sum, diagonal], |op, a, c| f64_arithmetic(b, op, a, c))
+    }
+
     fn pitch(&self) -> i64 {
         (self.matrix_shape[2] * 8) as i64
     }
@@ -355,8 +399,7 @@ impl Solve {
         };
         let first_rhs = load(b, rhs, 0);
         let first_diagonal = load(b, first_diagonal, 0);
-        let difference = f64_arithmetic(b, F64Sub, first_rhs, first_sum);
-        let first = f64_arithmetic(b, F64Div, difference, first_diagonal);
+        let first = self.finish(b, first_rhs, first_sum, first_diagonal);
         finite(b, first, false, miss);
         let coefficient = load(b, second_coefficient, 0);
         let (left, right) = if self.solution_is_left {
@@ -369,8 +412,7 @@ impl Solve {
         finite(b, second_sum, false, miss);
         let second_diagonal = load(b, second_coefficient, 8);
         let second_rhs = load(b, rhs, 8);
-        let difference = f64_arithmetic(b, F64Sub, second_rhs, second_sum);
-        let second = f64_arithmetic(b, F64Div, difference, second_diagonal);
+        let second = self.finish(b, second_rhs, second_sum, second_diagonal);
         finite(b, second, false, miss);
         [first, second]
     }
@@ -398,8 +440,10 @@ impl CompleteSolve {
         let solve = Solve::derive(facts, frames, proof, tail, private)?;
         let plan = facts.plan();
         let cells = solve.solution_shape[0];
-        // Limit the compile-time control proof to small fixed destinations.
-        if cells < 3 || cells > 128 || solve.maximum < cells
+        // The even tail uses signed native load/store displacements. No
+        // traversal or unrolling proportional to the extent is needed.
+        if cells < 3 || solve.maximum < cells
+            || i32::try_from((cells - 1).checked_mul(8)?).is_err()
             || proof.result.direct_array() != Some(solve.solution)
             || !matches!(facts.definition_sites(solve.limit).ok()?, [d]
                 if matches!(d.role(), Role::Input | Role::Constant))
@@ -433,8 +477,8 @@ impl CompleteSolve {
             return None;
         }
 
-        let route = |row, tag| Trace { facts, tail, proof, solve: &solve, row, tag }.walk();
-        let first = route(1, active)?;
+        let route = |rows, tag| Trace { facts, tail, proof, solve: &solve, rows, tag }.walk();
+        let first = route([1, 1], active)?;
         let definitions = facts.definition_sites(solve.sum).ok()?;
         let mut sum_definitions = definitions.iter()
             .filter_map(|definition| definition.site().map(|site| site as usize))
@@ -445,10 +489,8 @@ impl CompleteSolve {
         };
         if first.last() != Some(&solve.write)
             || !solve.reads.iter().all(|site| first.contains(site))
-            || [solve.incoming, solve.difference].into_iter().any(|value| {
-                !matches!(facts.definition_sites(value), Ok([definition])
-                    if definition.site().is_some_and(|site| first.contains(&(site as usize))))
-            })
+            || !first.iter().filter(|site| solve.scalar_sites.contains(site)).copied()
+                .eq(solve.scalar_sites.iter().copied())
             || sum_definitions.next().is_some()
             || !plan.constants().iter().any(|constant| {
                 constant.value() == *source
@@ -458,15 +500,13 @@ impl CompleteSolve {
         {
             return None;
         }
-        // The fixed runtime extent equals the proof extent. Check every
-        // admissible row state, including the exact terminal transition.
-        for row in 2..=cells {
-            if route(row, active)?.last() != Some(&solve.site) {
-                return None;
-            }
+        // A single path proves the entire closed interior. Ambiguous tests
+        // (including equality with a constant inside the interval) decline.
+        if route([2, cells], active)?.last() != Some(&solve.site) {
+            return None;
         }
-        let past = route(cells + 1, active)?;
-        let end = route(cells + 1, ended_tag)?;
+        let past = route([cells + 1; 2], active)?;
+        let end = route([cells + 1; 2], ended_tag)?;
         if past.last() != Some(&(tail.latch() as usize))
             || !past.contains(&ended.site)
             || constructors.iter().any(|state| state.site != ended.site && past.contains(&state.site))
@@ -490,9 +530,8 @@ impl CompleteSolve {
         let flags = MemFlags::new();
         let rhs = b.ins().load(types::F64, flags, rhs, 0);
         let zero = b.ins().f64const(0.0);
-        let difference = f64_arithmetic(b, F64Sub, rhs, zero);
         let diagonal = b.ins().load(types::F64, flags, matrix, 0);
-        let result = f64_arithmetic(b, F64Div, difference, diagonal);
+        let result = self.solve.finish(b, rhs, zero, diagonal);
         finite(b, result, false, miss);
         result
     }
@@ -536,9 +575,8 @@ impl CompleteSolve {
             let sum = paired_terms::emit_contiguous(b, l, r, count, false);
             finite(b, sum, false, miss);
             let rhs = b.ins().load(types::F64, flags, rhs, (row * 8) as i32);
-            let difference = f64_arithmetic(b, F64Sub, rhs, sum);
             let diagonal = b.ins().load(types::F64, flags, coefficients, (row * 8) as i32);
-            let result = f64_arithmetic(b, F64Div, difference, diagonal);
+            let result = self.solve.finish(b, rhs, sum, diagonal);
             finite(b, result, false, miss);
             b.ins().store(flags, result, output, (row * 8) as i32);
         }
@@ -559,12 +597,28 @@ fn carrier_field(facts: &Facts<'_>, tail: &NativeTailLoop, value: u32, tag: u32)
 /// Inspect only the finite region's scalar selectors. Its proved fold
 /// supplies the exact prefix, and its ordinary write proof supplies the
 /// successor row, so neither the map body nor the write suffix is replayed.
+fn uniform_comparison(op: Op, [a, b]: [u64; 2], [c, d]: [u64; 2]) -> Option<bool> {
+    if a > b || c > d {
+        return None;
+    }
+    let (always, never) = match op {
+        Op::U64Eq => (a == b && a == c && c == d, b < c || d < a),
+        Op::U64Ne => (b < c || d < a, a == b && a == c && c == d),
+        Op::U64Lt => (b < c, a >= d),
+        Op::U64Le => (b <= c, a > d),
+        Op::U64Gt => (a > d, b <= c),
+        Op::U64Ge => (a >= d, b < c),
+        _ => return None,
+    };
+    (always || never).then_some(always)
+}
+
 struct Trace<'a, 'p> {
     facts: &'a Facts<'p>,
     tail: &'a NativeTailLoop,
     proof: &'a Proof,
     solve: &'a Solve,
-    row: u64,
+    rows: [u64; 2],
     tag: u32,
 }
 
@@ -577,12 +631,12 @@ impl Trace<'_, '_> {
         let plan = self.facts.plan();
         let number = |word| {
             if word == self.solve.row {
-                Some(self.row)
+                Some(self.rows)
             } else if word == self.solve.limit {
-                Some(self.solve.solution_shape[0])
+                Some([self.solve.solution_shape[0]; 2])
             } else {
                 plan.constants().iter().find_map(|constant| match constant.constant().data() {
-                    mech_core::ValueData::U64(value) if constant.value().get() == word => Some(*value),
+                    mech_core::ValueData::U64(value) if constant.value().get() == word => Some([*value; 2]),
                     _ => None,
                 })
             }
@@ -620,19 +674,11 @@ impl Trace<'_, '_> {
                 {
                     let [left, right] = operands.as_ref() else { return None };
                     let (left, right) = (number(left.get())?, number(right.get())?);
-                    let test = match op {
-                        Op::U64Eq => left == right,
-                        Op::U64Ne => left != right,
-                        Op::U64Le => left <= right,
-                        Op::U64Lt => left < right,
-                        Op::U64Ge => left >= right,
-                        Op::U64Gt => left > right,
-                        _ => unreachable!("admitted selector"),
-                    };
+                    let test = uniform_comparison(*op, left, right)?;
                     selectors.insert(output.get(), test);
                 }
-                Action::Scalar(Scalar::None | Scalar::Copy { .. }
-                    | Scalar::Primitive { op: Op::F64Sub | Op::F64Div, .. }) => {}
+                Action::Scalar(Scalar::None | Scalar::Copy { .. }) => {}
+                Action::Scalar(Scalar::Primitive { .. }) if self.solve.scalar_sites.contains(&at) => {}
                 _ if self.proof.action(at).is_some_and(|op| {
                     matches!(op, Operation::Frame | Operation::Aggregate | Operation::ArrayCopy
                         | Operation::Read { .. } | Operation::CellRead { .. })
@@ -652,5 +698,35 @@ impl Trace<'_, '_> {
             } as usize;
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod interval_tests {
+    use super::*;
+
+    #[test]
+    fn every_proved_comparison_holds_at_every_interior_point() {
+        use Op::*;
+        for op in [U64Eq, U64Ne, U64Lt, U64Le, U64Gt, U64Ge] {
+            for a in 0..=6 {
+                for b in a..=6 {
+                    for c in 0..=6 {
+                        for d in c..=6 {
+                            let compare = |x, y| match op {
+                                U64Eq => x == y, U64Ne => x != y, U64Lt => x < y,
+                                U64Le => x <= y, U64Gt => x > y, U64Ge => x >= y,
+                                _ => unreachable!(),
+                            };
+                            let first = compare(a, c);
+                            let uniform = (a..=b).all(|x| (c..=d).all(|y| compare(x, y) == first));
+                            assert_eq!(uniform_comparison(op, [a, b], [c, d]), uniform.then_some(first));
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(uniform_comparison(U64Eq, [2, 4096], [129, 129]), None);
+        assert_eq!(uniform_comparison(U64Le, [2, 4096], [4096, 4096]), Some(true));
     }
 }

@@ -23,7 +23,10 @@ fn compile_mode(rows: usize, columns: usize, separate: bool, journal: bool) -> (
         b.append_block_params_for_function_params(entry);
         b.switch_to_block(entry);
         let [q, a, r, pivot, norm, output] = <[Value; 6]>::try_from(b.block_params(entry)).unwrap();
+        use mech_engine::native_artifact::NativeScalarOp::F64Sub;
+        let update = Pointwise::prove(vec![(F64Mul, [1, 2]), (F64Sub, [0, 3])], 4, None).unwrap();
         let region = AdmittedProjection {
+            update: &update,
             q,
             a,
             a_output: separate.then_some(output),

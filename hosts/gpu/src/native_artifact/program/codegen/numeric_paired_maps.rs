@@ -46,6 +46,16 @@ fn expression(
             }
             _ => return Err(backend("paired map lost total scalar expression")),
         };
+        // The read proof establishes independence of the lane components.
+        // Broadcast only invariant leaves. All other operations, including
+        // noncommutative ones, use the original DAG and operand order.
+        let value = if b.func.dfg.value_type(current) == types::F64X2
+            && matches!(node, CellValue::Constant(_) | CellValue::Capture(_))
+        {
+            b.ins().splat(types::F64X2, value)
+        } else {
+            value
+        };
         values.push(value);
     }
     Ok(values[path.result])
@@ -54,59 +64,18 @@ fn address(b: &mut FunctionBuilder<'_>, base: Value, coordinate: Value) -> Value
     let index = b.ins().iadd_imm(coordinate, -1);
     super::numeric_binary::address(b, base, index)
 }
-/// Only an ordered `current + reflected * scale` cell can use the packed
-/// multiply. The scalar may originally precede the reflected operand.
-fn packed_scale(recipe: &Recipe) -> Option<(&CellValue, bool)> {
-    let path = &recipe.active;
-    if path.values.len() != 5 {
-        return None;
-    }
-    let CellValue::Binary(Op::F64Add, [current, product]) = path.values[path.result] else {
-        return None;
-    };
-    let CellValue::Read(at) = path.values[current] else {
-        return None;
-    };
-    if recipe.reads[at] != Read::Current {
-        return None;
-    }
-    let CellValue::Binary(Op::F64Mul, [left, right]) = path.values[product] else {
-        return None;
-    };
-    match (&path.values[left], &path.values[right]) {
-        (scale @ (CellValue::Constant(_) | CellValue::Capture(_)), CellValue::Read(at))
-            if recipe.reads[*at] == Read::Reflected => Some((scale, true)),
-        (CellValue::Read(at), scale @ (CellValue::Constant(_) | CellValue::Capture(_)))
-            if recipe.reads[*at] == Read::Reflected => Some((scale, false)),
-        _ => None,
-    }
-}
-
 fn emit_vector_prefix(
     b: &mut FunctionBuilder<'_>,
     base: Value,
     cutoff: Value,
     pairs: Value,
-    scale: Value,
-    swapped: bool,
+    recipe: &Recipe,
+    captures: &BTreeMap<u32, Value>,
     dot: Option<&ReflectedDotUpdate<'_>>,
     stores: &mut impl FnMut(&mut FunctionBuilder<'_>, i64),
-) -> (Value, Block, Option<Value>) {
+) -> Result<(Value, Block, Option<Value>), NativeCompileError> {
     let groups = b.ins().ushr_imm(pairs, 1);
     let two_pairs = b.ins().icmp_imm(IntCC::NotEqual, groups, 0);
-    let ready = if swapped {
-        // A finite scale cannot compete with the reflected input for NaN
-        // propagation. Signed zero, infinities in the input and rounding then
-        // match either operand order. Exceptional scales use the scalar loop.
-        let bits = b.ins().bitcast(types::I64, MemFlags::new(), scale);
-        let magnitude = b.ins().band_imm(bits, i64::MAX);
-        let finite = b
-            .ins()
-            .icmp_imm(IntCC::UnsignedLessThan, magnitude, 0x7ff0_0000_0000_0000);
-        b.ins().band(two_pairs, finite)
-    } else {
-        two_pairs
-    };
     let zero = b.ins().iconst(types::I64, 0);
     let prepare = b.create_block();
     let packed = b.create_block();
@@ -124,13 +93,12 @@ fn emit_vector_prefix(
         idle.push(zero.into());
         zero
     });
-    b.ins().brif(ready, prepare, &[], rest, &idle);
+    b.ins().brif(two_pairs, prepare, &[], rest, &idle);
 
     b.switch_to_block(prepare);
     let high_index = b.ins().iadd_imm(cutoff, -2);
     let high = address(b, base, high_index);
     let consumed = b.ins().band_imm(pairs, -2);
-    let scale = b.ins().splat(types::F64X2, scale);
     let mut entry = vec![base.into(), high.into(), groups.into()];
     if let Some((dot, seed)) = dot.zip(seed) {
         let offset = b.ins().imul_imm(high_index, 8);
@@ -148,10 +116,8 @@ fn emit_vector_prefix(
     let old_high = b.ins().load(types::F64X2, MemFlags::new(), high, 0);
     let opposite_low = reverse_pair(b, old_high);
     let opposite_high = reverse_pair(b, old_low);
-    let low_term = b.ins().fmul(opposite_low, scale);
-    let high_term = b.ins().fmul(opposite_high, scale);
-    let new_low = b.ins().fadd(old_low, low_term);
-    let new_high = b.ins().fadd(old_high, high_term);
+    let new_low = expression(b, &recipe.active, &recipe.reads, captures, old_low, opposite_low)?;
+    let new_high = expression(b, &recipe.active, &recipe.reads, captures, old_high, opposite_high)?;
     // The four source cells are all loaded before publishing either pair.
     b.ins().store(MemFlags::new(), new_low, low, 0);
     b.ins().store(MemFlags::new(), new_high, high, 0);
@@ -178,7 +144,7 @@ fn emit_vector_prefix(
     b.ins().brif(next, packed, &backedge, rest, &result);
     b.switch_to_block(rest);
     let sum = dot.map(|_| b.block_params(rest)[1]);
-    (b.block_params(rest)[0], packed, sum)
+    Ok((b.block_params(rest)[0], packed, sum))
 }
 
 /// The paid source continuation retains this disjoint stack bank across
@@ -228,16 +194,9 @@ fn emit_body(
     let before = b.ins().iadd_imm(cutoff, -1);
     let pairs = b.ins().ushr_imm(before, 1);
     let mut bounds = Vec::new();
-    let (initial, prefix_sum) = if cfg!(target_arch = "aarch64")
-        && let Some((scale, swapped)) = packed_scale(recipe)
-    {
-        let scale = match *scale {
-            CellValue::Constant(bits) => b.ins().f64const(Ieee64::with_bits(bits)),
-            CellValue::Capture(id) => *captures.get(&id)
-                .ok_or_else(|| backend("paired map lost packed F64 scale"))?,
-            _ => unreachable!("packed reflected scale"),
-        };
-        let (done, packed, sum) = emit_vector_prefix(b, base, cutoff, pairs, scale, swapped, dot, &mut stores);
+    let (initial, prefix_sum) = if cfg!(target_arch = "aarch64") && elements >= 5 {
+        let (done, packed, sum) =
+            emit_vector_prefix(b, base, cutoff, pairs, recipe, captures, dot, &mut stores)?;
         bounds.push(LoopBound {
             header: packed,
             latches: [packed].into_iter().collect(),

@@ -1,4 +1,6 @@
-//! Keep a complete rank-updated matrix and the following column result private.
+//! Fuse a rank update with the transposed product that consumes its rows.
+//! Follow single-use product edges in the CFG while retaining the updated
+//! matrix. Only the immediately preceding column can feed the next product.
 use super::super::caller_output;
 use super::super::projection_transition::{
     checked_source, checked_source_span, region_boundary, reserve_bank, stable_inputs,
@@ -35,10 +37,11 @@ pub(in crate::native_artifact::program::compact) struct TerminalInputs {
 pub(in crate::native_artifact::program::compact) struct ConnectedUpdate<'a> {
     updates: &'a OuterUpdates,
     leading: &'a ColumnEpilogue<'a>,
-    trailing: &'a ColumnEpilogue<'a>,
+    following: Vec<&'a ColumnEpilogue<'a>>,
+    result_cells: u64,
     shape: [u64; 2],
     inputs: BTreeMap<u32, Option<[u64; 2]>>,
-    column_offset: u32,
+    column_offsets: [u32; 2],
     scratch_bytes: u32,
     retire: Vec<usize>,
 }
@@ -62,14 +65,11 @@ impl<'a> ConnectedUpdate<'a> {
             .iter()
             .filter_map(|updates| {
                 let leading = *epilogues.get(&updates.exit)?;
-                let trailing = *epilogues.get(&leading.exit())?;
                 let roots =
                     |column: &ColumnEpilogue<'_>| column.roots.map(|at| column.source.external[at]);
                 let [first_matrix, vector] = roots(leading);
                 if leading.product != 1
-                    || trailing.product != 0
                     || first_matrix != updates.output()
-                    || roots(trailing) != [first_matrix, leading.source.output]
                 {
                     return None;
                 }
@@ -82,9 +82,38 @@ impl<'a> ConnectedUpdate<'a> {
                     .and_then(|input| compiler.matrix_shape(input.name()))?;
                 let mut scratch_bytes = 0;
                 reserve_bank(&mut scratch_bytes, rows.checked_mul(columns)?)?;
-                let column_offset = reserve_bank(&mut scratch_bytes, columns)?;
-                if !leading.geometry[0].admits_shape([columns, rows]) {
-                    return None;
+                // The fused row traversal supplies A' * v. Later products may
+                // read either orientation, provided the previous length is
+                // their reduction extent. Reject cycles before reserving scratch.
+                let mut following = Vec::new();
+                let mut visited = BTreeSet::from([leading.entry()]);
+                let mut last = leading;
+                let mut result_cells = columns;
+                let mut capacities = [0u64; 2];
+                while let Some(&next) = epilogues.get(&last.exit()) {
+                    if roots(next) != [first_matrix, last.source.output] {
+                        break;
+                    }
+                    if !visited.insert(next.entry()) {
+                        return None;
+                    }
+                    let [height, inner] = if next.product == 1 { [columns, rows] } else { [rows, columns] };
+                    if result_cells != inner {
+                        return None;
+                    }
+                    // The current result becomes dead when this consumer
+                    // completes. Its bank can next be written two stages later.
+                    let bank = following.len() % 2;
+                    capacities[bank] = capacities[bank].max(result_cells);
+                    following.push(next);
+                    last = next;
+                    result_cells = height;
+                }
+                let mut column_offsets = [0; 2];
+                for (offset, capacity) in column_offsets.iter_mut().zip(capacities) {
+                    if capacity != 0 {
+                        *offset = reserve_bank(&mut scratch_bytes, capacity)?;
+                    }
                 }
 
                 let mut inputs = BTreeMap::new();
@@ -101,7 +130,16 @@ impl<'a> ConnectedUpdate<'a> {
                 if !bind(vector, Some([rows, 1])) {
                     return None;
                 }
-                for (epilogue, rows) in [(leading, columns), (trailing, rows)] {
+                let chain = std::iter::once(leading).chain(following.iter().copied());
+                for epilogue in chain.clone() {
+                    let rows = if epilogue.product == 1 {
+                        if !epilogue.geometry[0].admits_shape([columns, rows]) {
+                            return None;
+                        }
+                        columns
+                    } else {
+                        rows
+                    };
                     if !epilogue.geometry[epilogue.product..]
                         .iter()
                         .all(|op| op.admits_shape([rows, 1]))
@@ -124,21 +162,18 @@ impl<'a> ConnectedUpdate<'a> {
                         }
                     }
                 }
-                let sites: BTreeSet<_> = updates
-                    .sites()
-                    .chain(
-                        leading
-                            .source
-                            .steps
-                            .iter()
-                            .chain(&trailing.source.steps)
-                            .map(|step| step.site() as usize),
-                    )
-                    .collect();
-                let result = trailing.source.output.get();
+                let mut sites: BTreeSet<_> = updates.sites().collect();
+                for stage in chain {
+                    for step in &stage.source.steps {
+                        if !sites.insert(step.site() as usize) {
+                            return None;
+                        }
+                    }
+                }
+                let result = last.source.output.get();
                 let owner = layout.slot(result) + ARRAY_OWNER;
                 let entry = updates.entry;
-                let exit = trailing.exit();
+                let exit = last.exit();
                 if !sites.is_disjoint(&claimed)
                     || owners.live_at_entry(entry, owner)
                     || !region_boundary(&flow.successors, &sites, entry, exit)
@@ -156,10 +191,11 @@ impl<'a> ConnectedUpdate<'a> {
                 Some(Self {
                     updates,
                     leading,
-                    trailing,
+                    following,
+                    result_cells,
                     shape: [rows, columns],
                     inputs,
-                    column_offset,
+                    column_offsets,
                     scratch_bytes,
                     retire: owners.retire_bypass(entry, exit, &[owner]),
                 })
@@ -172,11 +208,16 @@ impl<'a> ConnectedUpdate<'a> {
     }
 
     pub(in crate::native_artifact::program::compact) fn exit(&self) -> usize {
-        self.trailing.exit()
+        self.last().exit()
+    }
+
+    fn last(&self) -> &ColumnEpilogue<'a> {
+        self.following.last().copied().unwrap_or(self.leading)
     }
 
     pub(in crate::native_artifact::program::compact) fn summary(&self) -> serde_json::Value {
         serde_json::json!({"entry":self.entry(), "exit":self.exit(), "shape":self.shape,
+            "product_stages":1 + self.following.len(), "result_cells":self.result_cells,
             "private_numeric_bytes":self.scratch_bytes, "intermediate_heap_allocations":0})
     }
 
@@ -190,7 +231,7 @@ impl<'a> ConnectedUpdate<'a> {
         layout: &Layout,
         offsets: &BTreeMap<usize, usize>,
     ) -> Option<TerminalInputs> {
-        if flow.outputs.as_slice() != [self.trailing.source.output.get()]
+        if flow.outputs.as_slice() != [self.last().source.output.get()]
             || self.inputs.len() != flow.inputs.len()
             || !flow.inputs.iter().all(|id| self.inputs.contains_key(id))
         {
@@ -241,7 +282,7 @@ impl<'a> ConnectedUpdate<'a> {
         signature: &Signature,
     ) -> Result<serde_json::Value, NativeCompileError> {
         let mut report = self.define_entry(module, inputs, functions, symbol, signature, false)?;
-        if (1..=isize::MAX as u64 / 8).contains(&self.shape[0]) {
+        if (1..=isize::MAX as u64 / 8).contains(&self.result_cells) {
             let signature = caller_output::signature(signature);
             report["direct_results"] = self.define_entry(
                 module, inputs, functions, caller_output::SYMBOL, &signature, true,
@@ -318,11 +359,11 @@ impl<'a> ConnectedUpdate<'a> {
                 arguments.push(value);
             }
             let result = if let Some([data, capacity]) = destination {
-                let (end, mut valid) = caller_output::extent_guard(&mut b, data, capacity, self.shape[0]);
+                let (end, mut valid) = caller_output::extent_guard(&mut b, data, capacity, self.result_cells);
                 for (source, bytes) in loans {
                     // The source span has already passed its geometry guard.
                     let separate = caller_output::fixed_spans_disjoint(
-                        &mut b, data, self.shape[0] * 8, source, bytes,
+                        &mut b, data, self.result_cells * 8, source, bytes,
                     );
                     valid = b.ins().band(valid, separate);
                 }
@@ -336,7 +377,7 @@ impl<'a> ConnectedUpdate<'a> {
             } else {
                 // The existing reservation checks every live input span before
                 // writing inline storage. It declines bounded heaps before work.
-                let rows = b.ins().iconst(types::I64, self.shape[0] as i64);
+                let rows = b.ins().iconst(types::I64, self.result_cells as i64);
                 let one = b.ins().iconst(types::I64, 1);
                 let fields = b.ins().iconst(types::I64, inputs.matrix_fields as i64);
                 let denied = denied.expect("ordinary connected product reserves a result");
@@ -399,7 +440,6 @@ impl<'a> ConnectedUpdate<'a> {
         {
             let mut b = FunctionBuilder::new(&mut context.func, &mut context_builder);
             let entry = b.create_block();
-            let done = b.create_block();
             b.append_block_params_for_function_params(entry);
             b.switch_to_block(entry);
             let arguments = b.block_params(entry).to_vec();
@@ -427,15 +467,9 @@ impl<'a> ConnectedUpdate<'a> {
                     .collect::<Vec<_>>()
             };
             let first_leaves = leaves(self.leading);
-            let last_leaves = leaves(self.trailing);
             let first = CompactProductCell {
                 ops: &self.leading.operations,
                 inputs: &first_leaves,
-                transposed_left: false,
-            };
-            let last = CompactProductCell {
-                ops: &self.trailing.operations,
-                inputs: &last_leaves,
                 transposed_left: false,
             };
             let scratch = b.create_sized_stack_slot(StackSlotData::new(
@@ -444,9 +478,14 @@ impl<'a> ConnectedUpdate<'a> {
                 4,
             ));
             let updated = b.ins().stack_addr(types::I64, scratch, 0);
-            let next_column = b
-                .ins()
-                .stack_addr(types::I64, scratch, self.column_offset as i32);
+            let destination = |b: &mut FunctionBuilder<'_>, stage: usize| {
+                if stage == self.following.len() {
+                    output
+                } else {
+                    b.ins().stack_addr(types::I64, scratch, self.column_offsets[stage % 2] as i32)
+                }
+            };
+            let mut next_column = destination(&mut b, 0);
             let vector = read(self.leading.source.external[self.leading.roots[1]]);
             let updates = self.updates.lowered_updates(read);
             let operands = [read(self.updates.base()), updated, vector, next_column];
@@ -473,24 +512,28 @@ impl<'a> ConnectedUpdate<'a> {
                     &mut b, operands, shape, &updates, false, &first,
                 );
             }
-            let axes = self
-                .shape
-                .map(|extent| b.ins().iconst(types::I64, extent as i64));
-            let inner = self.shape[1];
-            let pitch = (cfg!(target_arch = "aarch64") && inner >= 4).then(|| {
-                i32::try_from(inner * 8).ok().filter(|&bytes| bytes <= i32::MAX / 3)
-            }).flatten();
-            numeric_product::emit_column_epilogue(
-                &mut b,
-                updated,
-                next_column,
-                output,
-                axes,
-                &last,
-                pitch,
-                done,
-            );
-            b.switch_to_block(done);
+            for (index, column) in self.following.iter().enumerate() {
+                let transposed = column.product == 1;
+                let shape = if transposed { [self.shape[1], self.shape[0]] } else { self.shape };
+                let axes = shape.map(|extent| b.ins().iconst(types::I64, extent as i64));
+                let inner = shape[1];
+                let pitch = (cfg!(target_arch = "aarch64") && !transposed && inner >= 4).then(|| {
+                    i32::try_from(inner * 8).ok().filter(|&bytes| bytes <= i32::MAX / 3)
+                }).flatten();
+                let inputs = leaves(column);
+                let cell = CompactProductCell {
+                    ops: &column.operations,
+                    inputs: &inputs,
+                    transposed_left: transposed,
+                };
+                let dest = destination(&mut b, index + 1);
+                let done = b.create_block();
+                numeric_product::emit_column_epilogue(
+                    &mut b, updated, next_column, dest, axes, &cell, pitch, done,
+                );
+                b.switch_to_block(done);
+                next_column = dest;
+            }
             b.ins().return_(&[]);
             b.seal_all_blocks();
             b.finalize();
@@ -528,10 +571,10 @@ impl<'a> ConnectedUpdate<'a> {
             };
             arguments.push(value);
         }
-        let rows = b.ins().iconst(types::I64, self.shape[0] as i64);
+        let rows = b.ins().iconst(types::I64, self.result_cells as i64);
         let one = b.ins().iconst(types::I64, 1);
-        let output = self.trailing.source.output.get();
-        arrays.source(self.trailing.source.end as usize);
+        let output = self.last().source.output.get();
+        arrays.source(self.last().source.end as usize);
         let mut result = arrays.allocate(b, rows, layout.ty(output).element()?, false, refused)?;
         arguments.push(result[0]);
         let kernel = if let Some(kernel) = terminal_kernel {
