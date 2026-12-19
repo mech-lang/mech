@@ -42,7 +42,14 @@ layout, and do not supply any input values.
 * The executable borrows immutable input slices for one invocation.
   Runtime memory includes the inputs, call packets, private owner storage,
   the generated frame and any dynamic payloads for temporaries and results.
-  The invocation heap stays alive until results have been consumed. Each
+  A heap-backed result keeps its invocation heap alive through consumption.
+  For eligible results the compiler exports an additional checked entry.
+  The public host uses that entry when the exact ordered result shapes and
+  input ABI agree and the private destination plus the direct entry frame
+  fit half the configured native stack allowance. Each
+  destination belongs to one call. If the entry declines, the host discards
+  its private bytes and calls the checked compact packet with the original
+  inputs. A successful call publishes only completely initialized output. Each
   returned scalar or matrix occupies one line, in product field order.
   Native failures report status and origin and cause a nonzero exit.
 * Only the numeric subset admitted by the compact compiler is supported.
@@ -56,8 +63,10 @@ layout, and do not supply any input values.
   or the dynamic invocation heap. `--keep-project` preserves the generated
   Rust host, layout, object, metadata and runtime beside the executable.
 * `./project values.txt entry` measures one native entry after binding.
-  `./project values.txt whole` includes binding, creation and reclamation
-  of the invocation heap and the output packet. Both perform an untimed
+  `./project values.txt whole` includes binding, numerical work and the
+  result storage lifetime, including heap creation and reclamation when
+  applicable. It uses the same destination policy as the normal executable.
+  The entry measurement keeps the ordinary packet ABI. Both perform an untimed
   warm call. Optional final argument `CACHE_BYTES` requests a cache walk
   before measurement. File parsing, output formatting and validation are
   outside the timer. Timing goes to standard error, values to standard output.
