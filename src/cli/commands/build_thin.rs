@@ -145,9 +145,9 @@ pub(super) fn generate(
             .map_err(native_error)?;
     // A small one-shot context can lend its validated stdin buffer
     // directly to a native entry. Larger streams continue into owned storage.
-    let inline_input = object.byte_entry.is_none()
-            && object.value_slots <= sources::SMALL_SLOTS
-            && bindings.iter().any(|binding| binding["target"] == "cli/stdin");
+    let can_borrow = object.byte_entry.is_none()
+        && bindings.iter().any(|binding| binding["target"] == "cli/stdin");
+    let inline_input = can_borrow && object.value_slots <= sources::SMALL_SLOTS;
     fs::create_dir(directory)?;
     fs::write(directory.join("program.o"), &object.object)?;
 
@@ -213,7 +213,9 @@ pub(super) fn generate(
     };
     #[cfg(mech_prebuilt_thin)]
     if target.prebuilt {
-        return prebuilt::link(directory, &object, inline_input, |host| {
+        let try_frame = can_borrow && !inline_input
+            && limits.max_stack_bytes >= NativeCompileLimits::default().max_stack_bytes;
+        return prebuilt::link(directory, &object, inline_input, try_frame, |host| {
             if target.keep {
                 export(Some(host))?;
                 prebuilt::retain_lock(&CargoProjectPaths::new(directory), target.workspace, name)?;

@@ -38,6 +38,7 @@ pub fn build() -> io::Result<()> {
         "byte",
         "retry",
         "small",
+        "frame",
         "stack",
         "heap",
         "pair",
@@ -60,10 +61,13 @@ pub fn build() -> io::Result<()> {
         if name == "retry" {
             flags.push("byte_fallback");
         }
-        if name == "small" {
+        if matches!(name, "small" | "frame") {
             flags.push("scoped");
         }
-        if storage == "small" {
+        if name == "frame" {
+            flags.push("direct_allocator");
+        }
+        if matches!(storage, "small" | "frame") {
             flags.push("inline_input");
         }
         let (values, lines) = match storage {
@@ -73,7 +77,7 @@ pub fn build() -> io::Result<()> {
                 flags.push("pair");
                 (usize::MAX, 2)
             }
-            "stack" => (sources::STACK_SLOTS, sources::INLINE_LINES),
+            "stack" | "frame" => (sources::STACK_SLOTS, sources::INLINE_LINES),
             _ => (sources::SMALL_SLOTS, sources::INLINE_LINES),
         };
         let main = format!(

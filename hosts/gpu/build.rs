@@ -13,6 +13,7 @@ fn main() {
         "mech_thin_byte_fallback",
         "mech_thin_direct_line",
         "mech_thin_inline_input",
+        "mech_thin_direct_allocator",
         "mech_thin_macos_release",
     ] {
         println!("cargo:rustc-check-cfg=cfg({name})");

@@ -47,10 +47,29 @@ fn library(program: &ThinProgramObject, inline: bool) -> &'static [u8] {
     }
 }
 
+// A private frame pays for itself at launch only if the dead-stripped
+// image can dispense with writable global storage. Inspect the linker's
+// actual permissions, including segments that dyld seals after fixups.
+fn read_only_image(bytes: &[u8]) -> bool {
+    use object::macho::{SG_READ_ONLY, VM_PROT_WRITE};
+    use object::{Object, ObjectKind, ObjectSegment, SegmentFlags, read::macho::MachOFile64};
+
+    let Ok(file) = MachOFile64::<object::LittleEndian>::parse(bytes) else {
+        return false;
+    };
+    file.kind() == ObjectKind::Executable
+        && file.segments().next().is_some()
+        && file.segments().all(|s| {
+            matches!(s.flags(), SegmentFlags::MachO { flags, initprot, .. }
+                if initprot & VM_PROT_WRITE == 0 || flags & SG_READ_ONLY != 0)
+        })
+}
+
 pub(super) fn link(
     project: &Path,
     object: &ThinProgramObject,
     inline_input: bool,
+    try_frame: bool,
     export: impl FnOnce(&[u8]) -> MResult<()>,
 ) -> MResult<PathBuf> {
     // Staging files stay outside the optional retained Cargo project.
@@ -58,7 +77,6 @@ pub(super) fn link(
         .parent()
         .ok_or_else(|| native_error("missing staging directory"))?;
     let host = library(object, inline_input);
-    fs::write(dir.join("host.o"), host)?;
     // Matched by templates/thin_layout.rs.in. Pass the exact inferred counts,
     // including the bound on short text buffers, independently of the ABI.
     let layout = [
@@ -93,12 +111,36 @@ pub(super) fn link(
     } else {
         linker.args(["host.o", "app/program.o"]);
     }
-    let child = linker
+    linker
         .args(["-o", "linked"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()?;
+        .stderr(Stdio::piped());
+
+    // Both queued stack hosts have identical capacities. Prefer the larger
+    // process arena for programs that require writable globals either way.
+    if try_frame
+        && !object.direct_line
+        && object.output_lines <= sources::INLINE_LINES
+        && object.value_slots <= sources::STACK_SLOTS
+    {
+        fs::write(dir.join("host.o"), host!("frame"))?;
+        let probe = linker.output()?;
+        if !probe.status.success() {
+            return build_error(format!(
+                "thin frame link failed ({}): {}",
+                probe.status,
+                String::from_utf8_lossy(&probe.stderr).trim()
+            ));
+        }
+        let image = dir.join("linked");
+        if read_only_image(&fs::read(&image)?) {
+            export(host!("frame"))?;
+            return Ok(image);
+        }
+    }
+    fs::write(dir.join("host.o"), host)?;
+    let child = linker.spawn()?;
 
     // Do the optional export while the linker runs. Always reap it, even
     // when validation rejects the lockfile. Neither output is published
@@ -135,4 +177,35 @@ pub(super) fn retain_lock(
         seed.as_deref().unwrap_or(LOCK.as_bytes()),
         lock.as_bytes(),
     )
+}
+
+#[cfg(test)]
+#[test]
+fn frame_choice_checks_final_permissions() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    assert!(!read_only_image(&[]));
+    for (source, expected) in [
+        ("int main(void) { return 0; }", true),
+        ("volatile int x; int main(void) { return x; }", false),
+        ("volatile int x = 3; int main(void) { return x; }", false),
+    ] {
+        fs::write(dir.join("test.c"), source).unwrap();
+        let status = Command::new("/usr/bin/cc")
+            .current_dir(dir)
+            .args([
+                "-arch",
+                "arm64",
+                "-Wl,-bind_at_load",
+                "test.c",
+                "-o",
+                "linked",
+            ])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let image = fs::read(dir.join("linked")).unwrap();
+        assert_eq!(read_only_image(&image), expected);
+        assert!(!read_only_image(&image[..16]));
+    }
 }

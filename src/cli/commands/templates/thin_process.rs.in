@@ -435,11 +435,13 @@ mod platform {
     }
 
     #[cfg(all(target_arch = "aarch64", any(
-        all(mech_thin_inline_input, not(mech_thin_direct_line)), mech_thin_pair, mech_thin_byte_entry,
+        all(mech_thin_inline_input, not(any(mech_thin_direct_line, mech_thin_direct_allocator))),
+        mech_thin_pair, mech_thin_byte_entry,
     )))]
     use deferred as allocator_api;
     #[cfg(not(all(target_arch = "aarch64", any(
-        all(mech_thin_inline_input, not(mech_thin_direct_line)), mech_thin_pair, mech_thin_byte_entry,
+        all(mech_thin_inline_input, not(any(mech_thin_direct_line, mech_thin_direct_allocator))),
+        mech_thin_pair, mech_thin_byte_entry,
     ))))]
     use libc as allocator_api;
 

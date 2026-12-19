@@ -151,7 +151,7 @@ cli_core = []
 cli-product = ["cli_core", "build", "formatter", "serve", "bundle_web", "run"]
 cli = ["cli-product"]
 formatter_core = ["serde", "mech-syntax/mika", "mech-core/mika", "mech-syntax/variable_define", "mech-core/variable_define"]
-cranelift_build = ["build", "dep:sha2", "dep:mech-gpu", "mech-gpu/canonical-native-program-host", "dep:tempfile"]
+cranelift_build = ["build", "dep:object", "dep:sha2", "dep:mech-gpu", "mech-gpu/canonical-native-program-host", "dep:tempfile"]
 system_gmp = ["mech-gpu/system-gmp"]
 build = [
       "cli_core", "compiler",
@@ -459,6 +459,8 @@ mech-stdlib = { version = "0.3.5", path = "src/stdlib", default-features = false
 windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }
 
 [dependencies]
+# Same Mach-O reader already used by cranelift-object. No solver dependency.
+object = { version = "0.39", default-features = false, features = ["read_core", "macho"], optional = true }
 tempfile = { version = "3.26.0", optional = true }
 mech-core        = { version = "0.3.5", path = "src/core", default-features = false }
 mech-syntax      = { version = "0.3.5", path = "src/syntax", default-features = false }
