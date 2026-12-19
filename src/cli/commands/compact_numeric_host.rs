@@ -124,7 +124,10 @@ fn direct(arrays: &[Vec<u64>], start: Option<Instant>, show: bool) -> bool {
 }
 
 fn invoke(arrays: &[Vec<u64>], mode: Option<&str>, show: bool) -> Result<(), String> {
+    #[cfg(compact_direct_result)]
     let timing = mode.filter(|_| show);
+    #[cfg(not(compact_direct_result))]
+    let timing = mode;
     let whole = timing == Some("whole");
     let start = whole.then(Instant::now);
     #[cfg(compact_direct_result)]
@@ -239,7 +242,12 @@ fn main() -> Result<(), String> {
     let text = std::fs::read_to_string(&args[0]).map_err(|e| e.to_string())?;
     let arrays = read_inputs(&text)?;
     if mode.is_some() {
+        // Only a caller with a direct result needs to select between two
+        // entries during warm-up. Packet calls do no timing in this pass.
+        #[cfg(compact_direct_result)]
         invoke(&arrays, mode, false)?;
+        #[cfg(not(compact_direct_result))]
+        invoke(&arrays, None, false)?;
         if let Some(bytes) = args.get(2) {
             let n = bytes.parse::<usize>().map_err(|_| usage)? / 8;
             walk_cache(n)?;
