@@ -71,7 +71,7 @@ multiple testing, CPU placement or systematic effects from code alignment.
 ## Frozen PolyBench comparison
 
 The production revision for this evaluation is
-`32b753313173f557199814d917ba1dec01b03f5e`. The direct comparator is
+`90d0f2feb1150dcacd1fb38bc670eeb89f251585`. The direct comparator is
 `5b31bb0ce51c36892e38dbf03c79c93cc2ead5e1`. Freeze both before writing
 the three transfer applications. Training and historical observations
 have no weight in these measurements.
@@ -111,3 +111,12 @@ have no weight in these measurements.
   Report individual CLI ratios separately. The bootstrap estimates
   sampling uncertainty on this machine with these linked binaries.
   It cannot account for uncontrolled core placement or layout bias.
+
+
+### Preflight correction
+
+The first CLI check exposed a generated Rust integer-width error for a
+borrowed matrix layout. Comparing objects also exposed a selected suffix
+taking priority over an overlapping, longer two-product proof. Both are
+corrected in the frozen revision above. No timed comparison or new transfer
+application preceded the correction. The sampling rule is unchanged.
