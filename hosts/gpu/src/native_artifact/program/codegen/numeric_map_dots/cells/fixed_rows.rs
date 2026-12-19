@@ -550,12 +550,6 @@ impl<'a> Window<'a> {
                     vector: bool|
          -> Result<(), NativeCompileError> {
             let mut loaded = BTreeMap::new();
-            // Share the cost of forming an indexed row address across at
-            // least two paired transfers. At most two packs per immutable
-            // stream and one expression's temporaries need to stay live.
-            let paired = cfg!(target_arch = "aarch64") && vector && count / 2 >= 2
-                && 2 * self.reads.len() + 3 <= 32 - 8;
-            let mut starts = BTreeMap::new();
             for pair in 0..count {
                 let displacement = pair as i64 * 16;
                 let at = b.ins().iadd_imm(base, displacement);
@@ -567,28 +561,6 @@ impl<'a> Window<'a> {
                     // it across a store, even when its coordinate is invariant.
                     let epoch = if read.matrix == target { pair } else { 0 };
                     let key = (read.matrix, read.row, offset, contiguous, epoch);
-                    // Only preload a disjoint stream, and only the next
-                    // pack of this same proved group. A neighbor may have
-                    // already supplied either half of the transfer.
-                    if paired && contiguous && read.matrix != target && pair + 1 < count {
-                        if let Some(&value) = loaded.get(&key) {
-                            return value;
-                        }
-                        let next = (read.matrix, read.row, offset + 16, true, epoch);
-                        if !loaded.contains_key(&next) {
-                            let start = *starts.entry(index).or_insert_with(|| {
-                                let ptr = b.ins().iadd(origin[index], base);
-                                b.func.preserve_value_placement(ptr);
-                                ptr
-                            });
-                            let (lo, hi) = b.ins().load_f64x2_pair(
-                                types::F64X2, MemFlags::new(), start, displacement as i32,
-                            );
-                            loaded.insert(key, lo);
-                            loaded.insert(next, hi);
-                            return lo;
-                        }
-                    }
                     *loaded.entry(key).or_insert_with(|| {
                         let addr = if contiguous {
                             b.ins().iadd(origin[index], at)
