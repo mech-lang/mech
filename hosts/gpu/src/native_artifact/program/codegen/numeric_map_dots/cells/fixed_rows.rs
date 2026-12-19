@@ -36,10 +36,10 @@ pub(super) fn span(
     if step > 1 {
         return None;
     }
-    for at in 2..count {
-        if position(at)? != first + step * at {
-            return None;
-        }
+    // Index is affine on this axis. Every subexpression is checked at
+    // both endpoints, so no interior product/sum can wrap or leave the view.
+    if position(count.checked_sub(1)?)? != first.checked_add(step.checked_mul(count - 1)?)? {
+        return None;
     }
     Some([first, step])
 }
@@ -84,6 +84,7 @@ pub(super) struct Window<'a> {
     count: [u64; 2],
     path: &'a CellPath,
     reads: Vec<Read>,
+    repeat: [u64; 2],
 }
 
 impl<'a> Window<'a> {
@@ -91,22 +92,25 @@ impl<'a> Window<'a> {
         start: [u64; 2],
         count: [u64; 2],
         path: &'a CellPath,
+        repeat: [u64; 2],
         geometries: &[[u64; 3]],
         binding: Selector<'_>,
         budget: &mut u64,
     ) -> Option<Self> {
         let [width, height] = count;
-        if width < 2 || height < 2 {
+        if (width < 2 || height < 2) && repeat[1] == 1 {
             return None;
         }
-        let cost = width.div_ceil(2) * (path.values.len() as u64 + 4);
+        let cost = if repeat[1] > 1 { 1 + width % 2 } else { width.div_ceil(2) }
+            .checked_mul(path.values.len() as u64 + 4)?;
+        let envelope = height.checked_add((repeat[1] - 1).checked_mul(repeat[0])?)?;
         if cost > *budget {
             return None;
         }
         let reads = path
             .reads
             .iter()
-            .map(|operand| Read::derive(operand, start, count, geometries, binding))
+            .map(|operand| Read::derive(operand, start, [width, envelope], geometries, binding))
             .collect::<Option<Vec<_>>>()?;
         *budget -= cost;
         Some(Self {
@@ -114,6 +118,7 @@ impl<'a> Window<'a> {
             count,
             path,
             reads,
+            repeat,
         })
     }
 
@@ -155,6 +160,9 @@ impl<'a> Window<'a> {
         destination: Value,
         target: usize,
     ) -> Result<(), NativeCompileError> {
+        if self.repeat[1] > 1 {
+            return self.stream(b, context, masks, views, columns, destination);
+        }
         let rows = b.create_block();
         let finished = b.create_block();
         let remaining = b.append_block_param(rows, types::I64);
@@ -347,6 +355,131 @@ impl<'a> Window<'a> {
         next.extend(previous.into_iter().map(BlockArg::from));
         b.ins().brif(remaining, rows, &next, finished, &[]);
         b.switch_to_block(finished);
+        Ok(())
+    }
+
+    /// Emit one loop body for the Cartesian product of plane, row, and
+    /// column intervals. Every read is affine and was checked over the
+    /// enclosing rectangular hull, including the skipped rows. No folded
+    /// address is reused across a plane boundary.
+    fn stream(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        context: &Context<'_>,
+        masks: Option<ResultMasks>,
+        views: &[AdmittedView],
+        columns: u64,
+        destination: Value,
+    ) -> Result<(), NativeCompileError> {
+        let [width, height] = self.count;
+        let [pitch, repeats] = self.repeat;
+        let stride = columns * 8;
+        let begin = (self.start[1] - 1) * stride + (self.start[0] - 1) * 8;
+        let output = b.ins().iadd_imm(destination, begin as i64);
+        let bases = self
+            .reads
+            .iter()
+            .map(|read| {
+                let source = views[read.matrix].words().0;
+                b.ins()
+                    .iadd_imm(source, read.row[0] + i64::from(read.column[0]))
+            })
+            .collect::<Vec<_>>();
+        let planes = b.create_block();
+        let rows = b.create_block();
+        let done = b.create_block();
+        let next_plane = b.create_block();
+        let base = b.append_block_param(planes, types::I64);
+        let line = b.append_block_param(rows, types::I64);
+        let zero = b.ins().iconst(types::I64, 0);
+        b.ins().jump(planes, &[zero.into()]);
+        b.switch_to_block(planes);
+        let end = b.ins().iadd_imm(base, height as i64);
+        b.ins().jump(rows, &[base.into()]);
+        b.switch_to_block(rows);
+        let line_bytes = b.ins().imul_imm(line, stride as i64);
+        let out = b.ins().iadd(output, line_bytes);
+        let origin = self
+            .reads
+            .iter()
+            .zip(bases)
+            .map(|(r, ptr)| {
+                if r.row[1] == 0 {
+                    ptr
+                } else {
+                    let offset = if r.row[1] == stride as i64 {
+                        line_bytes
+                    } else {
+                        b.ins().imul_imm(line, r.row[1])
+                    };
+                    b.ins().iadd(ptr, offset)
+                }
+            })
+            .collect::<Vec<_>>();
+        let emit = |b: &mut FunctionBuilder<'_>,
+                    at: Value,
+                    vector: bool|
+         -> Result<(), NativeCompileError> {
+            let mut loaded = BTreeMap::new();
+            let result = evaluate(b, context.captures, self.path, vector, |b, index| {
+                let read = &self.reads[index];
+                let contiguous = read.column[1] == 8;
+                let key = (read.matrix, read.row, read.column);
+                *loaded.entry(key).or_insert_with(|| {
+                    let addr = if contiguous {
+                        b.ins().iadd(origin[index], at)
+                    } else {
+                        origin[index]
+                    };
+                    let kind = if vector && contiguous {
+                        types::F64X2
+                    } else {
+                        types::F64
+                    };
+                    let v = b.ins().load(kind, MemFlags::new(), addr, 0);
+                    if vector && !contiguous {
+                        b.ins().splat(types::F64X2, v)
+                    } else {
+                        v
+                    }
+                })
+            })?;
+            if let Some(masks) = masks {
+                masks.push(b, result, vector);
+            }
+            let dest = b.ins().iadd(out, at);
+            b.ins().store(MemFlags::new(), result, dest, 0);
+            Ok(())
+        };
+        let pairs = width / 2;
+        if pairs > 0 {
+            let cols = b.create_block();
+            let tail = b.create_block();
+            let at = b.append_block_param(cols, types::I64);
+            b.ins().jump(cols, &[zero.into()]);
+            b.switch_to_block(cols);
+            emit(b, at, true)?;
+            let next = b.ins().iadd_imm(at, 16);
+            let more = b
+                .ins()
+                .icmp_imm(IntCC::UnsignedLessThan, next, (pairs * 16) as i64);
+            b.ins().brif(more, cols, &[next.into()], tail, &[]);
+            b.switch_to_block(tail);
+        }
+        if width % 2 != 0 {
+            let last = b.ins().iconst(types::I64, (pairs * 16) as i64);
+            emit(b, last, false)?;
+        }
+        let next = b.ins().iadd_imm(line, 1);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
+        b.ins().brif(more, rows, &[next.into()], next_plane, &[]);
+        b.switch_to_block(next_plane);
+        let next = b.ins().iadd_imm(base, pitch as i64);
+        let more = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThan, next, (repeats * pitch) as i64);
+        b.ins().brif(more, planes, &[next.into()], done, &[]);
+        b.switch_to_block(done);
         Ok(())
     }
 }

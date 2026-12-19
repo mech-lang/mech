@@ -519,7 +519,7 @@ fn rectangular_windows<'a>(
     let binding = grid.bindings.as_slice();
     let mut budget = fixed_rows::NODE_BUDGET;
     grid.windows.iter().map(|tile| {
-        fixed_rows::Window::derive(tile.start, tile.count, &tile.path, geometries, binding, &mut budget)
+        fixed_rows::Window::derive(tile.start, tile.count, &tile.path, [tile.pitch, tile.repetitions], geometries, binding, &mut budget)
     }).collect()
 }
 
@@ -530,7 +530,7 @@ pub(in crate::native_artifact::program::codegen) fn rectangular_rows_proved(
     let binding = grid.bindings.as_slice();
     let mut budget = fixed_rows::NODE_BUDGET;
     grid.windows.iter().any(|tile| {
-        fixed_rows::Window::derive(tile.start, tile.count, &tile.path, geometries, binding, &mut budget)
+        fixed_rows::Window::derive(tile.start, tile.count, &tile.path, [tile.pitch, tile.repetitions], geometries, binding, &mut budget)
             .is_some()
     })
 }
@@ -641,7 +641,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
         let mut row_budget = fixed_rows::NODE_BUDGET;
         for tile in &grid.windows {
             if rectangular && let Some(rows) = fixed_rows::Window::derive(
-                tile.start, tile.count, &tile.path, &geometries, binding, &mut row_budget,
+                tile.start, tile.count, &tile.path, [tile.pitch, tile.repetitions], &geometries, binding, &mut row_budget,
             ) {
                 let join = if let Some(admitted) = bounded {
                     let fast = b.create_block();
@@ -671,10 +671,27 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
                 row_start
             };
             let count = tile.count.map(|value| b.ins().iconst(types::I64, value as i64));
+            // Irregular affine streams still use checked per-window admission.
+            let planes = (tile.repetitions > 1).then(|| {
+                let header = b.create_block();
+                let row = b.append_block_param(header, types::I64);
+                b.ins().jump(header, &[first_row.into()]);
+                b.switch_to_block(header);
+                (header, row)
+            });
+            let first_row = planes.map_or(first_row, |(_, row)| row);
             window(
                 b, &context, masks, &tile.path, &matrices, [first_col, first_row], count,
                 [one, row_start], columns, rectangular, destination, None, &mut Vec::new(),
             )?;
+            if let Some((header, row)) = planes {
+                let end = tile.start[1] + tile.pitch * (tile.repetitions - 1);
+                let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, row, end as i64);
+                let next = b.ins().iadd_imm(row, tile.pitch as i64);
+                let done = b.create_block();
+                b.ins().brif(more, header, &[next.into()], done, &[]);
+                b.switch_to_block(done);
+            }
         }
         masks.validate(b, miss);
     }

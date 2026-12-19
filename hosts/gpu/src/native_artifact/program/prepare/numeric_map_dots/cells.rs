@@ -660,10 +660,15 @@ impl TriangleMap {
     }
 }
 
-/// One contiguous rectangle of cells with the same exact numerical recipe.
+#[path = "partition.rs"]
+mod partition;
+
+/// Disjoint rectangles at a constant row pitch with one numerical recipe.
 pub(in crate::native_artifact) struct FixedCellWindow {
     pub start: [u64; 2],
     pub count: [u64; 2],
+    pub pitch: u64,
+    pub repetitions: u64,
     pub path: CellPath,
 }
 
@@ -679,10 +684,10 @@ impl FixedCellWindows {
     pub fn derive(
         plan: &Plan, region: &Region, extents: [u64; 2], target: usize,
     ) -> Option<Self> {
-        // Limit the proof search and the number of separately emitted loops.
+        // The proof budget applies to selector regions, independent of volume.
         if !region.range || region.reduction.is_some() || !region.nested.is_empty()
             || region.output_width != 8 || region.matrices.get(target)?.width != 8
-            || extents.contains(&0) || extents[0].checked_mul(extents[1])? > 4096
+            || extents.contains(&0) || extents[0].checked_mul(extents[1])?.checked_mul(8)? > isize::MAX as u64
         {
             return None;
         }
@@ -741,45 +746,7 @@ impl FixedCellWindows {
                 _ => false,
             }
         };
-        let mut windows: Vec<FixedCellWindow> = Vec::new();
-        for row in 1..=rows {
-            for col in 1..=columns {
-                let mut current = tags.clone();
-                if let Some(rectangle) = &region.rectangle {
-                    current.insert(rectangle.inner_element, Tag::Known(row));
-                }
-                current.insert(region.element, Tag::Known(col));
-                let path = fixed_path(plan, region, latch, current)?;
-                if path.reads.iter().any(|read| read.matrix == target && !target_cell(read)) {
-                    return None;
-                }
-                if matches!(path.values.as_slice(), [CellValue::Read(0)]) && path.result == 0
-                    && matches!(path.reads.as_slice(), [read] if target_cell(read))
-                {
-                    continue;
-                }
-                if let Some(previous) = windows.last_mut()
-                    && previous.start[1] == row && previous.start[0] + previous.count[0] == col
-                    && previous.path == path
-                {
-                    previous.count[0] += 1;
-                } else {
-                    windows.push(FixedCellWindow { start: [col, row], count: [1, 1], path });
-                }
-            }
-        }
-        let mut merged: Vec<FixedCellWindow> = Vec::new();
-        for window in windows {
-            if let Some(previous) = merged.last_mut()
-                && previous.start[0] == window.start[0] && previous.count[0] == window.count[0]
-                && previous.start[1] + previous.count[1] == window.start[1]
-                && previous.path == window.path
-            {
-                previous.count[1] += 1;
-            } else {
-                merged.push(window);
-            }
-        }
+        let merged = partition::partition(plan, region, latch, &tags, [rows, columns], target, target_cell)?;
         if bindings.is_empty() && matches!(merged.as_slice(), [window] if window.count == [columns, rows]) {
             return None;
         }
@@ -853,7 +820,7 @@ fn boundary_binding(plan: &Plan, region: &Region, coordinate: u32) -> Option<u32
 }
 
 /// Every reached operation must close over the same rules as an ordinary
-/// cell path. All coordinates are considered for this exact guarded grid.
+/// cell path. Every decision must be uniform throughout the guarded box.
 fn fixed_path(plan: &Plan, region: &Region, latch: u32, tags: BTreeMap<u32, Tag>) -> Option<CellPath> {
     let (path, _) = trace_fixed(plan, region, latch, tags, None)?;
     Some(expression(plan, region, &path)?.cell)
