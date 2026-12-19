@@ -399,8 +399,6 @@ pub(in crate::native_artifact) fn emit(
     };
     let validate_stencil_at_exit = initialized_scan.is_some()
         || stencil_seeds.is_some_and(|seed| seed.validate_at_exit);
-    let layers = stencil_plan.filter(|_| validate_stencil_at_exit)
-        .and_then(|p| p.pipeline(&program.metadata().plan, &region.tail, proof));
     let rectangular_plan = magnitude_phase
         .filter(|_| vector_stencil.is_none() && !validate_stencil_at_exit
             && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none())
@@ -1108,36 +1106,6 @@ pub(in crate::native_artifact) fn emit(
                     super::numeric_phase_maps::guard_map_shape(
                         b, &words, &replacement.source, bailout,
                     );
-                    if let Some(pair) = &layers {
-                        let [returned, temporary] = pair.arrays;
-                        let consume = site == pair.sites[1];
-                        if consume {
-                            for (&binding, &extent) in &pair.selectors {
-                                let current = words.read(b, binding as usize);
-                                let exact = b.ins().icmp_imm(IntCC::Equal, current, extent as i64);
-                                let admitted = b.create_block();
-                                b.ins().brif(exact, admitted, &[], bailout, &[]);
-                                b.switch_to_block(admitted);
-                            }
-                            let output = words.read(b, shadow + proof.view(returned));
-                            let scratch = words.read(b, shadow + proof.view(temporary));
-                            let source = if let Some((_, _, current, owned)) = stencil_inputs {
-                                let seed = b.use_var(current);
-                                b.def_var(current, owned);
-                                seed
-                            } else {
-                                output
-                            };
-                            pair.emit(b, &program.metadata().plan, source, scratch, output, bailout)?;
-                        }
-                        b.ins().jump(target(replacement.source.after), &[]);
-                        let sites = if consume { &pair.sites[..] } else { &pair.sites[..1] };
-                        report.summary_instructions(b.func.dfg.num_insts() - before, proof, sites)?;
-                        report.direct_private_maps.push((
-                            site, replacement.target, replacement.source.elements, "pipelined-layers",
-                        ));
-                        continue;
-                    }
                     let magnitude = if validate_stencil_at_exit {
                         Some(b.ins().iconst(types::I8, 1))
                     } else {

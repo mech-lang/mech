@@ -11,9 +11,6 @@ const MAX_PAIRED_OFFSET: i32 = 63 * 16;
 
 type Selector<'a> = &'a [(u32, u64)];
 
-mod layers;
-pub(in crate::native_artifact::program::codegen) use layers::LayerPair;
-
 pub(super) fn span(
     index: &Index,
     axis: usize,
@@ -200,8 +197,7 @@ impl<'a> Window<'a> {
         target: usize,
     ) -> Result<(), NativeCompileError> {
         if self.stream_pairs.is_some() {
-            let packed = self.packed_pairs.filter(|_| self.reads.iter().all(|r| r.matrix != target));
-            return self.stream(b, context, masks, |i| views[i].words().0, columns, destination, packed, None);
+            return self.stream(b, context, masks, views, columns, destination, target);
         }
         let rows = b.create_block();
         let finished = b.create_block();
@@ -407,15 +403,14 @@ impl<'a> Window<'a> {
         b: &mut FunctionBuilder<'_>,
         context: &Context<'_>,
         masks: Option<ResultMasks>,
-        source: impl Fn(usize) -> Value,
+        views: &[AdmittedView],
         columns: u64,
         destination: Value,
-        packed: Option<u64>,
-        layer: Option<Value>,
+        target: usize,
     ) -> Result<(), NativeCompileError> {
         let [width, height] = self.count;
+        let packed = self.packed_pairs.filter(|_| self.reads.iter().all(|r| r.matrix != target));
         let [pitch, repeats] = self.repeat;
-        let height = if layer.is_some() && repeats == 1 { 1 } else { height };
         let stride = columns * 8;
         let begin = (self.start[1] - 1) * stride + (self.start[0] - 1) * 8;
         let output = b.ins().iadd_imm(destination, begin as i64);
@@ -423,7 +418,7 @@ impl<'a> Window<'a> {
             .reads
             .iter()
             .map(|read| {
-                let source = source(read.matrix);
+                let source = views[read.matrix].words().0;
                 let column = if packed.is_some() { 0 } else { i64::from(read.column[0]) };
                 b.ins().iadd_imm(source, read.row[0] + column)
             })
@@ -435,8 +430,7 @@ impl<'a> Window<'a> {
         let base = b.append_block_param(planes, types::I64);
         let line = b.append_block_param(rows, types::I64);
         let zero = b.ins().iconst(types::I64, 0);
-        let first = layer.unwrap_or(zero);
-        b.ins().jump(planes, &[first.into()]);
+        b.ins().jump(planes, &[zero.into()]);
         b.switch_to_block(planes);
         let end = b.ins().iadd_imm(base, height as i64);
         b.ins().jump(rows, &[base.into()]);
@@ -478,15 +472,11 @@ impl<'a> Window<'a> {
         let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
         b.ins().brif(more, rows, &[next.into()], next_plane, &[]);
         b.switch_to_block(next_plane);
-        if layer.is_some() {
-            b.ins().jump(done, &[]);
-        } else {
-            let next = b.ins().iadd_imm(base, pitch as i64);
-            let more = b
-                .ins()
-                .icmp_imm(IntCC::UnsignedLessThan, next, (repeats * pitch) as i64);
-            b.ins().brif(more, planes, &[next.into()], done, &[]);
-        }
+        let next = b.ins().iadd_imm(base, pitch as i64);
+        let more = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThan, next, (repeats * pitch) as i64);
+        b.ins().brif(more, planes, &[next.into()], done, &[]);
         b.switch_to_block(done);
         Ok(())
     }
