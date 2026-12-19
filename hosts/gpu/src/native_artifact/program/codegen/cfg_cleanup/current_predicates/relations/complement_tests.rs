@@ -7,6 +7,9 @@ use cranelift_module::{Linkage, Module, default_libcall_names};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Shape {
     Same,
+    RestoredOffset,
+    SameLimit,
+    ChangedLimit,
     Store,
     FreshLoad,
     Bypass,
@@ -44,6 +47,10 @@ fn compile(first: IntCC, shape: Shape, optimize: bool) -> (cranelift_jit::JITMod
             b.ins().jump(test, &[]);
         }
         b.switch_to_block(test);
+        let right = match shape {
+            Shape::SameLimit | Shape::ChangedLimit => b.ins().iconst(types::I64, 31),
+            _ => right,
+        };
         let condition = b.ins().icmp(first, left, right);
         let widened = b.ins().uextend(types::I64, condition);
         b.ins().brif(widened, yes, &[], no, &[]);
@@ -55,7 +62,18 @@ fn compile(first: IntCC, shape: Shape, optimize: bool) -> (cranelift_jit::JITMod
             let left = match shape {
                 Shape::FreshLoad => b.ins().load(types::I64, MemFlags::new(), storage, 0),
                 Shape::ChangedWord => b.ins().iadd_imm(left, 1),
+                Shape::RestoredOffset => {
+                    // Round trip even when the inner addition crosses u64::MAX.
+                    let delta = b.ins().iconst(types::I64, 17);
+                    let biased = b.ins().iadd(delta, left);
+                    b.ins().iadd_imm(biased, -17)
+                }
                 _ => left,
+            };
+            let right = match shape {
+                Shape::SameLimit => b.ins().iconst(types::I64, 31),
+                Shape::ChangedLimit => b.ins().iconst(types::I64, 30),
+                _ => right,
             };
             let second = if shape == Shape::Signed {
                 IntCC::SignedGreaterThanOrEqual
@@ -78,11 +96,11 @@ fn compile(first: IntCC, shape: Shape, optimize: bool) -> (cranelift_jit::JITMod
     context.compute_cfg();
     context.compute_domtree();
     if optimize {
-        let changed = fold_with_mode(&mut context.func, &context.cfg, &context.domtree, true);
+        let changed = super::reuse_comparisons(&mut context.func);
         let expected = match shape {
-            Shape::Same | Shape::Store => 2,
+            Shape::Same | Shape::Store | Shape::SameLimit | Shape::RestoredOffset => 2,
             Shape::Bypass => 1,
-            Shape::FreshLoad | Shape::ChangedWord | Shape::Signed => 0,
+            Shape::FreshLoad | Shape::ChangedWord | Shape::ChangedLimit | Shape::Signed => 0,
         };
         assert_eq!(changed, expected, "{first:?}, {shape:?}");
     } else {
@@ -146,6 +164,9 @@ fn complementary_edges_preserve_current_words_effects_and_original_outcomes() {
     ] {
         for shape in [
             Shape::Same,
+            Shape::RestoredOffset,
+            Shape::SameLimit,
+            Shape::ChangedLimit,
             Shape::Store,
             Shape::FreshLoad,
             Shape::Bypass,
@@ -158,8 +179,13 @@ fn complementary_edges_preserve_current_words_effects_and_original_outcomes() {
                 for right in values {
                     for bypass in [0, 1] {
                         let replacement = left.rotate_left(13) ^ right;
+                        let limit = match shape {
+                            Shape::SameLimit | Shape::ChangedLimit => 31,
+                            _ => right,
+                        };
+                        let next_limit = if shape == Shape::ChangedLimit { 30 } else { limit };
                         let first_truth =
-                            (shape == Shape::Bypass && bypass != 0) || compare(first, left, right);
+                            (shape == Shape::Bypass && bypass != 0) || compare(first, left, limit);
                         let current = match shape {
                             Shape::FreshLoad => replacement,
                             Shape::ChangedWord => left.wrapping_add(1),
@@ -168,7 +194,7 @@ fn complementary_edges_preserve_current_words_effects_and_original_outcomes() {
                         let second_truth = if shape == Shape::Signed {
                             (current as i64) >= (right as i64)
                         } else {
-                            !compare(first, current, right)
+                            !compare(first, current, next_limit)
                         };
                         let expected = if first_truth { 0x100 } else { 0x200 }
                             + if second_truth { 1 } else { 2 };
@@ -192,5 +218,5 @@ fn complementary_edges_preserve_current_words_effects_and_original_outcomes() {
             }
         }
     }
-    assert_eq!(calls, 14_400);
+    assert_eq!(calls, 21_600);
 }

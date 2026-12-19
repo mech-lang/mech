@@ -288,10 +288,17 @@ impl Flow<'_, '_, '_> {
     }
 
     pub(super) fn unsigned_position(&mut self, ordinal: Value, extent: Value) -> Value {
-        let portable = self.iconst(mech_core::selector::PORTABLE_SELECTOR_INDEX_MAX);
+        let portable = mech_core::selector::PORTABLE_SELECTOR_INDEX_MAX;
+        let limit = match crate::native_artifact::program::codegen::cfg_cleanup::integer_literal(
+            self.body.b.func, extent,
+        ) {
+            Some(n) => self.iconst(n.min(portable)),
+            None => {
+                let cap = self.iconst(portable);
+                self.body.b.ins().umin(extent, cap)
+            }
+        };
         let b = &mut self.body.b;
-        let short = b.ins().icmp(IntCC::UnsignedLessThan, extent, portable);
-        let limit = b.ins().select(short, extent, portable);
         let position = b.ins().iadd_imm(ordinal, -1);
         let invalid = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, position, limit);
         self.body.reject(invalid, self.body.failure);

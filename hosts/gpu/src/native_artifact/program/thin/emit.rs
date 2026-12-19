@@ -691,6 +691,7 @@ pub(super) fn define(
         b.ins().return_(&[status]);
     }
     b.seal_all_blocks();
+    super::super::codegen::cfg_cleanup::reuse_comparisons(b.func);
     b.finalize();
     Ok(Emission {
         entry: id,

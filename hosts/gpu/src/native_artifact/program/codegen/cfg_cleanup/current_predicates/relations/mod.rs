@@ -15,11 +15,31 @@ use std::collections::{BTreeMap, HashMap};
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Operand {
     Word(Value),
+    Literal(u64),
+    Offset(Value, u64),
     Sum([Value; 2]),
 }
 
 impl Operand {
-    fn current(f: &Function, value: Value) -> Self {
+    fn current(f: &Function, value: Value, normalize: bool) -> Self {
+        if normalize {
+            use super::super::word_ranges::{constant_offset, literal};
+            // Both operands were checked to be i64. Moving a constant
+            // within one wrapping sum preserves its bit pattern, even at
+            // rollover. Never move it across an ordered comparison.
+            let (base, offset) = constant_offset(f, value);
+            if let Some(n) = literal(f, base) {
+                return Self::Literal(n.wrapping_add(offset));
+            }
+            if offset != 0 {
+                return Self::Offset(base, offset);
+            }
+            return Self::sum_or_word(f, base);
+        }
+        Self::sum_or_word(f, value)
+    }
+
+    fn sum_or_word(f: &Function, value: Value) -> Self {
         let value = f.dfg.resolve_aliases(value);
         if let ValueDef::Result(inst, 0) = f.dfg.value_def(value)
             && let Data::Binary {
@@ -79,8 +99,8 @@ impl Relation {
             };
             (condition, left, right, true)
         };
-        let mut left = Operand::current(f, left);
-        let mut right = Operand::current(f, right);
+        let mut left = Operand::current(f, left, complements);
+        let mut right = Operand::current(f, right, complements);
         if complements && condition == IntCC::Equal && right < left {
             core::mem::swap(&mut left, &mut right);
         }
@@ -114,6 +134,14 @@ pub(in super::super) fn fold(
             .var_os("MECH_REUSE_COMPLEMENTARY_PREDICATES")
             .is_some(),
     )
+}
+
+/// Run on sealed SSA before native lowering. Only facts from the
+/// unique selected edge dominate a use. The backend rebuilds its CFG.
+pub(in crate::native_artifact::program) fn reuse_comparisons(f: &mut Function) -> usize {
+    let cfg = ControlFlowGraph::with_function(f);
+    let dom = DominatorTree::with_function(f, &cfg);
+    fold_with_mode(f, &cfg, &dom, true)
 }
 
 fn fold_with_mode(

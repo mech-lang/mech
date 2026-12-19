@@ -14,7 +14,7 @@ fn word_mask(function: &Function, value: Value) -> Option<u64> {
         .then(|| u64::MAX >> (64 - ty.bits()))
 }
 
-pub(super) fn literal(function: &Function, value: Value) -> Option<u64> {
+pub(in crate::native_artifact::program) fn literal(function: &Function, value: Value) -> Option<u64> {
     let value = function.dfg.resolve_aliases(value);
     let ValueDef::Result(inst, 0) = function.dfg.value_def(value) else {
         return None;
