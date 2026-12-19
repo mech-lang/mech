@@ -14,12 +14,15 @@ use mech_engine::resident::collection_reductions::WordComparison;
 enum CapturedRow {
     Words { data: Value, length: Value },
     Bits { mask: Value, length: Value },
+    Probes { source: Value, base: Value, length: Value },
 }
 
 impl CapturedRow {
     fn length(self) -> Value {
         match self {
-            Self::Words { length, .. } | Self::Bits { length, .. } => length,
+            Self::Words { length, .. }
+            | Self::Bits { length, .. }
+            | Self::Probes { length, .. } => length,
         }
     }
 }
@@ -187,6 +190,8 @@ impl Body<'_, '_> {
             self.b
                 .create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 16, 3))
         });
+        const _: () = assert!(u64::BITS as u64 <= mech_core::PORTABLE_SELECTOR_INDEX_MAX);
+        let stop = range.can_stop_at_first();
         let mut rows = Vec::with_capacity(range.rows.len());
         for row in &range.rows {
             let words = match *row {
@@ -204,6 +209,13 @@ impl Body<'_, '_> {
                     let source = self.arg(source);
                     let length = self.arg(Arg::Literal(probes.len() as u64));
                     let address = self.static_data(probes.to_vec(), 1)?;
+                    // An earlier checked projection has already validated the entire
+                    // input. A single-byte probe allocates nothing and creates no handle.
+                    // Unicode captures still perform their full fallible setup here.
+                    if stop && ascii_source {
+                        rows.push(CapturedRow::Probes { source, base: address, length });
+                        continue;
+                    }
                     let helper = if ascii_source { Helper::JoinedByteBits } else { Helper::JoinedAsciiBits };
                     let mask = self.raw(helper, &[source, address, length])?;
                     let failed = self.b.ins().icmp_imm(IntCC::Equal, mask, -1);
@@ -223,6 +235,7 @@ impl Body<'_, '_> {
         let done = self.b.create_block();
         let arithmetic_error = self.b.create_block();
         self.b.append_block_param(arithmetic_error, types::I64);
+        self.b.append_block_param(done, types::I64);
         for block in [header, latch] {
             self.b.append_block_param(block, types::I64);
             self.b.append_block_param(block, types::I64);
@@ -234,7 +247,7 @@ impl Body<'_, '_> {
         let index = self.b.block_params(header)[0];
         let written = self.b.block_params(header)[1];
         let more = self.b.ins().icmp(IntCC::UnsignedLessThan, index, count);
-        self.b.ins().brif(more, body, &[], done, &[]);
+        self.b.ins().brif(more, body, &[], done, &[written.into()]);
 
         self.b.switch_to_block(body);
         let ordinal = self.b.ins().iadd(first, index);
@@ -271,6 +284,14 @@ impl Body<'_, '_> {
                             self.b
                                 .ins()
                                 .load(types::I64, MemFlags::trusted(), pointer, 0)
+                        }
+                        CapturedRow::Probes { source, base, .. } => {
+                            let probe = self.b.ins().iadd(base, offset);
+                            let one = self.arg(Arg::Literal(1));
+                            let bit = self.raw(Helper::JoinedByteBits, &[source, probe, one])?;
+                            let failed = self.b.ins().icmp_imm(IntCC::Equal, bit, -1);
+                            self.reject(failed, self.failure);
+                            bit
                         }
                         CapturedRow::Bits { mask, .. } => {
                             let shifted = self.b.ins().ushr(mask, offset);
@@ -324,21 +345,28 @@ impl Body<'_, '_> {
             let pointer = self.b.ins().iadd(destination, bytes);
             self.b.ins().store(MemFlags::trusted(), value, pointer, 0);
         } else if let Some(slot) = first_slot {
-            // Continue checking every visit, even when the first result is kept.
-            let save_first = self.b.create_block();
-            let next = self.b.create_block();
-            let first = self.b.ins().icmp_imm(IntCC::Equal, written, 0);
-            self.b.ins().brif(first, save_first, &[], next, &[]);
-            self.b.switch_to_block(save_first);
             let value = self.loop_arg(range.yielded, ordinal, &locals);
-            self.b.ins().stack_store(value, slot, 8);
-            self.b.ins().jump(next, &[]);
-            self.b.switch_to_block(next);
+            if stop {
+                self.b.ins().stack_store(value, slot, 8);
+            } else {
+                // A later visit can still fail. Keep the first value, then
+                // continue checking every remaining visit.
+                let save_first = self.b.create_block();
+                let next = self.b.create_block();
+                let first = self.b.ins().icmp_imm(IntCC::Equal, written, 0);
+                self.b.ins().brif(first, save_first, &[], next, &[]);
+                self.b.switch_to_block(save_first);
+                self.b.ins().stack_store(value, slot, 8);
+                self.b.ins().jump(next, &[]);
+                self.b.switch_to_block(next);
+            }
         }
         let next_written = self.b.ins().iadd_imm(written, 1);
-        self.b
-            .ins()
-            .jump(latch, &[index.into(), next_written.into()]);
+        if stop {
+            self.b.ins().jump(done, &[next_written.into()]);
+        } else {
+            self.b.ins().jump(latch, &[index.into(), next_written.into()]);
+        }
 
         self.b.switch_to_block(latch);
         let index = self.b.block_params(latch)[0];
@@ -352,6 +380,7 @@ impl Body<'_, '_> {
         self.b.ins().jump(self.overflow, &[]);
 
         self.b.switch_to_block(done);
+        let written = self.b.block_params(done)[0];
         if let Some((output, _)) = buffer {
             let status = self.raw(Helper::Truncate, &[output, written])?;
             self.reject(status, self.failure);

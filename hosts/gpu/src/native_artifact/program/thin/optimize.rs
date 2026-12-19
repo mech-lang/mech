@@ -6,6 +6,40 @@ use super::{
     TextSource,
 };
 
+impl super::WordRange {
+    /// A sole [1] consumer observes emptiness and the first yield, but eager
+    /// comprehensions must still report failures in later visits. Captures
+    /// and range admission run before the loop even when this proof succeeds.
+    pub(super) fn can_stop_at_first(&self) -> bool {
+        use mech_engine::native_artifact::NativeScalarOp::*;
+        if self.result != super::RangeResult::First {
+            return false;
+        }
+        self.steps.iter().all(|step| match step {
+            LoopStep::Guard { .. } | LoopStep::SetContains { .. } => true,
+            LoopStep::Scalar(op, _) => matches!(
+                op,
+                U64Eq | U64Ne | U64Lt | U64Le | U64Gt | U64Ge
+                    | BoolAnd | BoolOr | BoolXor | BoolNot | BoolEq | BoolNe
+            ),
+            LoopStep::Read { row, index: LoopArg::Ordinal } => {
+                let (Arg::Literal(first), Arg::Literal(last)) = (self.first, self.last) else {
+                    return false;
+                };
+                let Some(RangeRow::JoinedAsciiBits { probes, .. }) = self.rows.get(*row) else {
+                    return false;
+                };
+                // A packed row has one bit per ordinal and fits in the
+                // portable selector domain. Reads are one-based.
+                first > 0 && probes.len() < u64::BITS as usize
+                    && last.checked_sub(u64::from(!self.inclusive))
+                        .is_some_and(|end| end <= probes.len() as u64)
+            }
+            LoopStep::Read { .. } => false,
+        })
+    }
+}
+
 fn visit_text(source: TextSource, visit: &mut impl FnMut(Arg)) {
     let (TextSource::Text(value) | TextSource::JoinedLines(value)) = source;
     visit(value);
@@ -370,5 +404,52 @@ mod tests {
             probes: Arg::Register(0),
         };
         assert_eq!(capture(Some(ordinary)), Helper::Stdin);
+    }
+
+    #[test]
+    fn first_is_only_a_shortcut_for_total_bodies() {
+        use mech_engine::native_artifact::NativeScalarOp as Op;
+        let mut query = WordRange {
+            first: Arg::Literal(1),
+            last: Arg::Register(0),
+            inclusive: true,
+            result: RangeResult::First,
+            rows: vec![],
+            steps: vec![
+                LoopStep::Scalar(Op::U64Gt, vec![LoopArg::Ordinal, LoopArg::Capture(Arg::Literal(2))]),
+                LoopStep::Guard { condition: LoopArg::Local(0), expected: true },
+            ],
+            yielded: LoopArg::Ordinal,
+        };
+        assert!(query.can_stop_at_first());
+        for result in [RangeResult::Length, RangeResult::All] {
+            query.result = result;
+            assert!(!query.can_stop_at_first());
+        }
+        query.result = RangeResult::First;
+        for op in [Op::U64Add, Op::U64Sub, Op::U64Mul, Op::U64Div, Op::U64Rem] {
+            query.steps.push(LoopStep::Scalar(op, vec![LoopArg::Ordinal, LoopArg::Ordinal]));
+            assert!(!query.can_stop_at_first());
+            query.steps.pop();
+        }
+        query.rows.push(RangeRow::JoinedAsciiBits {
+            source: Arg::Register(1),
+            probes: Box::new(*b"ABC"),
+            ascii_source: true,
+        });
+        query.steps.push(LoopStep::Read { row: 0, index: LoopArg::Ordinal });
+        assert!(!query.can_stop_at_first());
+        query.last = Arg::Literal(4);
+        assert!(!query.can_stop_at_first());
+        query.inclusive = false;
+        assert!(query.can_stop_at_first());
+        query.first = Arg::Literal(0);
+        assert!(!query.can_stop_at_first());
+        query.first = Arg::Literal(1);
+        query.steps.push(LoopStep::Read { row: 0, index: LoopArg::Local(0) });
+        assert!(!query.can_stop_at_first());
+        query.steps.pop();
+        query.rows[0] = RangeRow::Words(Arg::Register(1));
+        assert!(!query.can_stop_at_first());
     }
 }

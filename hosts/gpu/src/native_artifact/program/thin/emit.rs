@@ -92,8 +92,8 @@ impl Body<'_, '_> {
         let mut params = Vec::with_capacity(args.len() + 1);
         params.push(context);
         params.extend_from_slice(args);
-        // The admitted straight-line program calls these helpers at most once
-        // per emitted site. Its native loops do not insert any host values.
+        // Only helpers outside native loops insert host values. Read-only
+        // probes can run repeatedly without consuming value slots.
         match helper {
             Helper::Stdin
             | Helper::StdinWithCapacity
