@@ -13,6 +13,7 @@ mod epoch;
 #[path = "sliding_queries.rs"]
 mod queries;
 pub(in crate::native_artifact::program::compact) use queries::Query;
+pub(in crate::native_artifact::program::compact) use super::counts::Sample;
 #[path = "sliding_links.rs"]
 pub(in super::super::super) mod links;
 #[path = "sliding_updates.rs"]
@@ -60,6 +61,7 @@ pub(in crate::native_artifact::program::compact) struct PreparedScan {
     pub maximum: u64,
     #[serde(skip)]
     pub symbols: Vec<u16>,
+    pub sample: Sample,
     pub token_limit: u64,
     pub overrun: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -70,6 +72,7 @@ impl EpochHistory {
     pub(in super::super::super) fn bind_prepared_scan(
         &mut self,
         shape: &Shape<'_, '_>,
+        planning: &super::super::super::Planning,
         block: &Blocks,
         phases: &BTreeMap<u32, Result<Phase, Missing>>,
         routes: &BTreeMap<u32, Result<Route, Missing>>,
@@ -114,9 +117,11 @@ impl EpochHistory {
                 result: body.result(),
                 maximum: phase.maximum,
                 symbols: phase.symbols(self.layout.window)?,
+                sample: super::counts::sample(shape, planning, block.block, route.public)
+                    .or_else(|| { eprintln!("compact-stage: sample declined"); None })?,
                 token_limit: phase.cap,
                 overrun: phase.maximum_overrun,
-                queries: queries::derive(shape, phase, route, probes),
+                queries: queries::derive(shape, phase, route, probes).or_else(|| { eprintln!("compact-stage: decisions declined"); None }),
             })
         })();
     }

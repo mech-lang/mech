@@ -21,7 +21,7 @@ const REPLY_WORDS: usize = 3;
 pub(super) struct PreparedMatches {
     pub table: cranelift_module::DataId,
     pub scan: PreparedScan,
-    pub queries: [FuncId; 2],
+    pub queries: [FuncId; 3],
     seed: [usize; 12],
     carrier: [usize; 12],
 }
@@ -40,14 +40,14 @@ impl PreparedMatches {
         let [data, history, fields @ ..] = query.inputs.as_slice() else { return false };
         row(layout.ty(*data), 1) && row(layout.ty(*history), 2)
             && fields.len() == scalars && fields.iter().all(|&v| scalar(layout.ty(v), 8))
-            && scalar(layout.ty(query.output), 8)
+            && scalar(layout.ty(query.output), 8) && scalar(layout.ty(query.decision), 1)
     }
 
     pub(super) fn new<M: Module>(
         module: &mut M,
         layout: &Layout,
         scan: PreparedScan,
-        queries: [FuncId; 2],
+        queries: [FuncId; 3],
     ) -> Result<Self, NativeCompileError> {
         let frame = |value| {
             let ty = layout.ty(value);
@@ -64,20 +64,10 @@ impl PreparedMatches {
         };
         let seed = frame(scan.seed.get())?;
         let carrier = frame(scan.carrier.get())?;
-        let primary = &scan
-            .queries
-            .as_ref()
-            .ok_or_else(|| invalid("missing prepared queries"))?[0];
-        // Immutable, aligned data. The runtime binds its slices to this scope.
-        let mut bytes: Vec<u8> = [
-            scan.maximum,
-            scan.token_limit,
-            scan.overrun,
-            primary.short_limit,
-        ]
-        .into_iter()
-        .flat_map(u64::to_ne_bytes)
-        .collect();
+        // Only the proved symbol domain and storage bounds cross
+        // this boundary. All decisions run inside the private functions.
+        let mut bytes: Vec<u8> = [scan.maximum, scan.token_limit, scan.overrun]
+            .into_iter().flat_map(u64::to_ne_bytes).collect();
         bytes.extend(scan.symbols.iter().copied().flat_map(u16::to_ne_bytes));
         let table = module
             .declare_anonymous_data(false, false)
@@ -413,3 +403,7 @@ impl ObservedAccess {
         Ok((inst, self.proof.site, self.proof.kind))
     }
 }
+
+#[path = "prepared_sample.rs"]
+mod sampler;
+pub(super) use sampler::sample_function;

@@ -146,12 +146,18 @@ impl Check<'_, '_> {
         }
         let mut appends = Vec::new();
         let mut current = first;
+        let mut score = None;
         loop {
             let id = current.source;
             let next = chain.next();
             let proof = probes.get(&id).and_then(|r| r.as_ref().ok()).ok_or(bad)?;
-            let append=self.accept(id,proof,next.map(|scope|scope.source))
+            let (append, gain) = self.accept(id, proof, next.map(|scope|scope.source))
                 .ok_or((current.latch,"deferral must advance once and acceptance must append its current ordered token"))?;
+            // The same potential must order successive deferrals,
+            // including a transition to a clipped continuation.
+            if score.replace(gain).is_some_and(|prior| prior != gain) {
+                return Err(bad);
+            }
             appends.push(append);
             let Some(follow) = next else { break };
             current = follow;
@@ -161,10 +167,8 @@ impl Check<'_, '_> {
             .and_then(|r| r.as_ref().ok()).is_some_and(|probe| probe.maximum == maximum)) {
             return Err(bad);
         }
-        // Each deferral gains at least three score units. Include the
-        // full clz range and the final accepted match after the last gain.
-        let maximum_overrun = maximum.checked_mul(4).and_then(|n| n.checked_add(64))
-            .and_then(|n| (n / 3).checked_add(maximum)).ok_or(bad)?;
+        let (weight, margin) = score.ok_or(bad)?;
+        let maximum_overrun = overrun(maximum, weight, margin).ok_or(bad)?;
         let length = dag.row_length(route.port, CompactPortKind::U8).ok_or(bad)?;
         let active = dag
             .with_constant(WorkOp::FloorDivide, length, 3)
@@ -210,7 +214,7 @@ impl Check<'_, '_> {
             .then_some(())
     }
 
-    fn gain(&self, body: &Tail, test: Value, branch: Site, n: Value, d: Value) -> Option<()> {
+    fn gain(&self, body: &Tail, test: Value, branch: Site, n: Value, d: Value) -> Option<(u64, u64)> {
         let shape = self.shape;
         let (gate, live, [(better, at), (absent, _)]) = shape.conditional_copies(test, branch)?;
         let [long, hit] = binary(shape, live, Op::BoolAnd, gate)?;
@@ -240,16 +244,14 @@ impl Check<'_, '_> {
         (carries
             && !shape.boolean(absent)?
             && shape.u64(zero)? == 0
-            && shape.u64(margin)? == 2
-            && shape.u64(factor)? == 4
             && shape.lane(body.carrier(), old) == Some(rank)
             && shape.lane(body.carrier(), current) == Some(rank + 1)
             && binary(shape, delta, Op::U64Sub, at)? == [length, old]
             && scalar(shape, bonus, Op::U64Clz, at)? == [distance])
-        .then_some(())
+        .then_some((shape.u64(factor)?, shape.u64(margin)?))
     }
 
-    fn accept(&self, id: u32, probe: &Probe, following: Option<u32>) -> Option<Site> {
+    fn accept(&self, id: u32, probe: &Probe, following: Option<u32>) -> Option<(Site, (u64, u64))> {
         let shape = self.shape;
         let body = self.tail(id)?;
         let latch = body.latch();
@@ -260,7 +262,7 @@ impl Check<'_, '_> {
         }
         let (decision, defer) =
             branches(shape, id).find(|(site, _)| shape.true_edge_precedes(*site, latch))?;
-        self.gain(body, defer, decision, n, d)?;
+        let gain = self.gain(body, defer, decision, n, d)?;
         let (frame, used) = shape.identity_before(body.returned(), body.finish(), None);
         let (accepted, at, tokens) = if let Some(child) = following {
             let follow = self.tail(child)?;
@@ -337,6 +339,29 @@ impl Check<'_, '_> {
             && shape.lane(body.carrier(), gap) == Some(rank + 1)
             && shape.u64(bits)? == 9
             && shape.u64(by)? == 25)
-            .then_some(append)
+            .then_some((append, gain))
+    }
+}
+
+// P(n,d) = weight*n + clz(d) increases by at least margin + 1
+// on each true edge. Check both source additions, then bound the
+// entire chain and the final accepted span. No score is executed here.
+fn overrun(maximum: u64, weight: u64, margin: u64) -> Option<u64> {
+    let bits = u64::from(u64::BITS);
+    margin.checked_add(bits)?;
+    let range = maximum.checked_mul(weight)?.checked_add(bits)?;
+    maximum.checked_add(range.checked_div(margin.checked_add(1)?)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::overrun;
+
+    #[test]
+    fn rank_uses_the_selected_score_and_refuses_overflow() {
+        assert_eq!(overrun(116, 7, 5), Some(116 + (116 * 7 + 64) / 6));
+        assert_eq!(overrun(12, 0, 0), Some(76));
+        assert_eq!(overrun(2, u64::MAX, 0), None);
+        assert_eq!(overrun(1, 1, u64::MAX - 1), None);
     }
 }

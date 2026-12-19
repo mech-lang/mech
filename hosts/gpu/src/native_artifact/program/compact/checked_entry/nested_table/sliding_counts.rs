@@ -291,6 +291,128 @@ fn byte_table(shape: &Shape<'_, '_>, value: Value) -> Option<Vec<u8>> {
         .collect()
 }
 
+
+// A private invocation of the source's sampling function. Identifiers
+// refer to the checked program, including the original immutable row.
+// No worker-local substitute for the row or the scalar result is built.
+#[derive(Clone, Serialize)]
+pub(in crate::native_artifact::program::compact) struct Sample {
+    pub tail: u32,
+    pub sum: u32,
+    pub cutoff: u64,
+    pub short: u64,
+    pub limit: u64,
+    pub mark: u8,
+    pub first: u64,
+    pub end: u64,
+    pub seed: u64,
+    pub table: u32,
+    pub length: u64,
+    pub otherwise: u64,
+}
+
+pub(super) fn sample(
+    shape: &Shape<'_, '_>,
+    planning: &super::super::super::Planning,
+    block: u32,
+    input: Value,
+) -> Option<Sample> {
+    use super::super::super::Decision;
+    let Loop::Tail(body) = shape.plan().iterations().get(block as usize)? else { return None };
+    let init = body.initialize();
+    let args = shape.pack(body.seed(), init)?;
+    let &[.., initial, _, terminal] = args else { return None };
+    eprintln!("compact-stage: sample initial {initial:?} terminal {terminal:?}");
+    let (choice, condition, [(sampled, then), _]) = shape.conditional_copies(initial, init)?;
+    eprintln!("compact-stage: sample select {condition:?} {sampled:?}");
+    if condition != terminal { return None; }
+    let sampled = shape.packed_source(sampled, then);
+    let (gate, test, [(short, _), (read, at)]) = shape.conditional_copies(sampled, choice)?;
+    eprintln!("compact-stage: sample branch {test:?} read {read:?}");
+    let [count, cutoff] = binary(shape, test, Op::U64Lt, gate)?;
+    let [stop, begin] = binary(shape, count, Op::U64Sub, gate)?;
+    eprintln!("compact-stage: sample span {stop:?} {begin:?} vs {:?} {:?}", args[11],args[10]);
+    if [stop, begin] != [args[11],args[10]] { return None; }
+    let (index, branch, table, length, otherwise) = guarded_choice(shape, shape.packed_source(read, at), at)?;
+    eprintln!("compact-stage: sample index {index:?} in {:?}, definitions {:?}",body.parent(),shape.facts.definition_sites(index.get()).ok().map(|defs|defs.iter().filter_map(|d|d.site()).map(|s|(s,shape.action(s))).collect::<Vec<_>>()));
+    let (sum, reduction) = planning.reductions.iter().find_map(|(&id, r)| {
+        let Loop::Tail(t) = shape.plan().iterations().get(id as usize)? else { return None };
+        if t.parent() != body.parent() {
+            return None;
+        }
+        let (source, frontier) = shape.identity_before(index, branch, Some(t.result()));
+        eprintln!("compact-stage: sample candidate {id} result {:?} from {:?}, resolved {:?} {:?}",t.result(),source,shape.packed_source(t.result(),branch),shape.packed_source(index,branch));
+        (source == t.result() && shape.definition_precedes(t.exit(), frontier))
+            .then_some((id, r.as_ref().ok()?))
+    })?;
+    eprintln!("compact-stage: sample reduction {sum} {:?}",reduction.sampled_from());
+    let (first, end, seed) = reduction.interval()?;
+    let tail = reduction.sampled_from()?;
+    let Decision::Certified(proof) = planning.decisions.get(&tail)? else { return None };
+    let Loop::Tail(scan) = shape.plan().iterations().get(tail as usize)? else { return None };
+    let args = shape.pack(scan.seed(), scan.initialize())?;
+    eprintln!("compact-stage: sample args {args:?}");
+    let (extent, limit, _) = shape.clipped_limit(*args.get(proof.cap_lane as usize)?, scan.parent(), scan.initialize())?;
+    let Action::LibraryCall {operands, ..} = shape.action(proof.write) else { return None };
+    let &[_, mark, _] = operands.as_ref() else { return None };
+    eprintln!("compact-stage: sample extent {extent:?} {count:?} mark {:?} source {:?} expected {input:?} edge {} cap {} vs {limit}",shape.u8(mark),proof.input,shape.branch_edge_precedes(gate, false,scan.initialize()),proof.cap);
+    if args.get(proof.start_lane as usize) != Some(&begin)
+        || extent != count || proof.input != input || proof.parent != body.parent()
+        || proof.seed != 0 || first > end || end > u64::from(u8::MAX) + 1
+        || proof.initializer.yields < end || limit != proof.cap
+        || !shape.branch_edge_precedes(gate, false, scan.initialize())
+    { return None; }
+    Some(Sample {tail, sum, cutoff: shape.u64(cutoff)?, short: shape.u64(short)?,
+        limit, mark: shape.u8(mark)?, first, end, seed, table: table.get(), length, otherwise})
+}
+
+fn guarded_choice(shape: &Shape<'_, '_>, value: Value, at: Site) -> Option<(Value, Site, Value, u64, u64)> {
+    let (branch, test, [(fallback, _), (read, read_at)]) = shape.conditional_copies(value, at)?;
+    let [index, stop] = binary(shape, test, Op::U64Ge, branch)?;
+    let default = shape.u64(fallback)?;
+    let original = index;
+    let index = shape.packed_source(index, branch);
+    let read = shape.packed_source(read, read_at);
+    let (loaded, loaded_at) = if let Some((guard, predicate, [(loaded, then), (miss, _)])) =
+        shape.conditional_copies(read, read_at)
+    {
+        let [current, length] = binary(shape, predicate, Op::U64Lt, guard)?;
+        let Action::LibraryCall { template, operands, .. } = shape.action(shape.site(length)?) else {
+            return None;
+        };
+        let &[table] = operands.as_ref() else { return None };
+        let table = shape.packed_source(table, guard);
+        if template.primitive() != Primitive::SequenceLength || shape.u64(miss)? != 0
+            || shape.packed_source(current, guard) != index
+        {
+            return None;
+        }
+        (shape.packed_source(loaded, then), (then, Some(table)))
+    } else {
+        (read, (read_at, None))
+    };
+    let &[byte] = scalar(shape, loaded, Op::U8ToU64, loaded_at.0)? else { return None };
+    let (table, ordinal) = if let Some((table, ordinal, _)) = shape.guarded_integer(byte, loaded_at.0, Kind::U8) {
+        (table, ordinal)
+    } else {
+        let site = shape.site(byte)?;
+        let Action::LibraryCall { template, operands, .. } = shape.action(site) else { return None };
+        let &[row, at] = operands.as_ref() else { return None };
+        let [base, one] = binary(shape, at, Op::U64Add, site)?;
+        if template.primitive() != Primitive::MatrixScalarAccess || shape.u64(one)? != 1 {
+            return None;
+        }
+        (shape.packed_source(row, site), shape.packed_source(base, site))
+    };
+    let length = byte_table(shape, table)?.len() as u64;
+    if index != ordinal || loaded_at.1.is_some_and(|guarded| guarded != table)
+        || length != shape.u64(stop)? || length == 0
+    {
+        return None;
+    }
+    Some((original, branch, table, length, default))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

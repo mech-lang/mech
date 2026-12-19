@@ -12,6 +12,7 @@ pub(super) struct Entry {
     push: usize,
     query_scope: Option<u32>,
     output: u32,
+    decision: Option<u32>,
     pub inputs: Vec<u32>,
     sites: Vec<u32>,
 }
@@ -38,6 +39,7 @@ impl Entry {
             push: region.push as usize,
             query_scope: None,
             output: region.output,
+            decision: None,
             inputs,
             sites: region.sites.to_vec(),
         })
@@ -53,6 +55,7 @@ impl Entry {
             push: query.stop as usize,
             query_scope: Some(query.scope),
             output: query.output,
+            decision: Some(query.decision),
             inputs: query.inputs.clone(),
             sites,
         }
@@ -67,7 +70,7 @@ impl Entry {
             plan,
             self.body,
             self.inputs.clone(),
-            vec![self.output],
+            [self.output].into_iter().chain(self.decision).collect(),
             Some(self.push),
             self.query_scope.is_none().then_some(self.body),
         )?;

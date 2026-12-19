@@ -90,7 +90,7 @@ pub(super) fn define<M: Module>(
             }
             let table = m.declare_data_in_func(prepared.table, b.func);
             args.push(b.ins().global_value(types::I64, table));
-            "mech_compact_with_prepared_matches_v2"
+            "mech_compact_with_prepared_matches_v3"
         } else {
             "mech_compact_with_sliding_history_v2"
         };

@@ -34,7 +34,7 @@ mod tally;
 pub(super) use scanned_cursor::induction::resources::scan_effects::PhaseInitialization;
 pub(super) use entry::FixedEntry;
 pub(super) use production_writer::Certificate as ReducedWriter;
-pub(in crate::native_artifact::program::compact) use cursor_progress::sliding::history::{PreparedScan, Query};
+pub(in crate::native_artifact::program::compact) use cursor_progress::sliding::history::{PreparedScan, Query, Sample};
 pub(in crate::native_artifact::program::compact) use cursor_progress::index::distances::Stripes as StripedIndexProof;
 pub(super) use scanned_cursor::induction::resources::{Visits as ScanVisits, scan_inventory::Inventory as ScanInventory};
 
@@ -69,6 +69,7 @@ pub(super) struct Proof {
     seed: u64,
     cursor_lane: u32,
     cap_lane: u32,
+    start_lane: u32,
     cap: u64,
     guard_branches: BTreeSet<u32>,
     increment: u32,
@@ -1453,6 +1454,7 @@ fn prove(
         seed: 0,
         cursor_lane,
         cap_lane,
+        start_lane,
         cap: max,
         guard_branches: paths.branches,
         increment: increment.expect("two checked active paths"),

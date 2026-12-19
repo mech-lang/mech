@@ -147,7 +147,6 @@ struct Shared<'a> {
     layout: HistoryLayout,
     slots: [Mutex<Slot<'a>>; LEAD_PAGES],
     frontier: AtomicUsize,
-    floor_hint: AtomicUsize,
     end: usize,
     closed: AtomicBool,
     advance: Mutex<()>,
@@ -187,7 +186,6 @@ struct Consumer<'s, 'a> {
     shared: &'s Shared<'a>,
     input: &'s [u8],
     pinned: Option<MutexGuard<'s, Slot<'a>>>,
-    floor_hint: u64,
 }
 
 impl<'s, 'a> Consumer<'s, 'a> {
@@ -218,10 +216,6 @@ impl<'s, 'a> Consumer<'s, 'a> {
         {
             self.pinned.take();
             return None;
-        }
-        if floor != self.floor_hint {
-            self.floor_hint = floor;
-            self.shared.floor_hint.store(floor as usize, Ordering::Relaxed);
         }
         // Keep the published slot pinned while this scan stays on its page.
         if self.pinned.as_ref().and_then(|slot| slot.page) != Some(page) {
@@ -298,7 +292,6 @@ fn with_windows<R>(
             })
         }),
         frontier: AtomicUsize::new(0),
-        floor_hint: AtomicUsize::new(0),
         end,
         closed: AtomicBool::new(false),
         advance: Mutex::new(()),
@@ -356,7 +349,6 @@ fn with_windows<R>(
             shared,
             input: data,
             pinned: None,
-            floor_hint: 0,
         });
         drop(close);
         for handle in joins.into_iter().flatten() {
@@ -637,8 +629,7 @@ fn produce(
             snapshot[layout.row..layout.row + layout.tile].copy_from_slice(&links[long..long + layout.tile]);
             snapshot[layout.row + layout.tile..layout.row + 2 * layout.tile].copy_from_slice(&links[short..short + layout.tile]);
             if let Some(queries) = queries {
-                let recent = shared.floor_hint.load(Ordering::Relaxed) as u64;
-                queries.prepare(layout, data, links, begin, through, tokens, &mut page[layout.words()..], recent);
+                queries.prepare(layout, data, links, begin, through, tokens, &mut page[layout.words()..]);
             }
             slot.page = Some(index);
         }
@@ -673,7 +664,7 @@ pub unsafe extern "C" fn mech_compact_with_sliding_history_v2(
 /// The adapter binds the root, fill and both read-only query callbacks to
 /// these packets and to this invocation's immutable byte loan.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mech_compact_with_prepared_matches_v2(
+pub unsafe extern "C" fn mech_compact_with_prepared_matches_v3(
     heap: *mut c_void,
     input: *const u64,
     output: *mut u64,
@@ -681,6 +672,7 @@ pub unsafe extern "C" fn mech_compact_with_prepared_matches_v2(
     fill: Fill,
     primary: groups::Probe,
     lazy: groups::Probe,
+    sample: groups::Sample,
     table: *const u64,
     geometry: i64,
     bytes: *const u8,
@@ -690,17 +682,16 @@ pub unsafe extern "C" fn mech_compact_with_prepared_matches_v2(
         return unsafe { entry(heap, input, output) };
     };
     // SAFETY: the certified adapter provides a read-only, aligned constant.
-    // Its four-word header precedes one u16 per width and per distance.
-    // The selected call binds this exact data object to both callbacks.
-    let [maximum, cap, guard, short_limit] = unsafe { table.cast::<[u64; 4]>().read() };
+    // The selected call binds the exact symbol rows and all three callbacks.
+    let [maximum, cap, guard] = unsafe { table.cast::<[u64; 3]>().read() };
     if !(3..(1 << 9)).contains(&maximum) || cap < 2 || guard >= layout.tile as u64 {
         return unsafe { entry(heap, input, output) };
     }
     let n = maximum as usize + 1;
-    let symbols = unsafe { slice::from_raw_parts(table.add(4).cast::<u16>(), n + layout.window) };
+    let symbols = unsafe { slice::from_raw_parts(table.add(3).cast::<u16>(), n + layout.window) };
     let (widths, distances) = symbols.split_at(n);
-    let plan = groups::Plan { widths, distances, cap: cap as usize, guard: guard as usize, short_limit };
-    let queries = groups::Queries { primary, lazy, plan };
+    let plan = groups::Plan { widths, distances, cap: cap as usize, guard: guard as usize };
+    let queries = groups::Queries { primary, lazy, plan, sample };
     unsafe { with_scope(heap, input, output, entry, fill, geometry, bytes, len, Some(queries)) }
 }
 

@@ -329,6 +329,19 @@ impl PackAccess {
         let within = Operand::difference(length.clone(), stop.clone());
         let effect = self.matrix.map_or(self.load, |matrix| matrix.branch);
         if !selected_order(&operands, control, effect, (&stop, &length)) {
+            eprintln!("compact-stage: packed read {effect} needs {stop:?} <= {length:?}");
+            let count = std::cell::Cell::new(0);
+            selected_predicate(&operands, control, effect, |word, positive| {
+                if count.get() < 24 {
+                    let test = producer(f, word).map(|i| f.dfg.display_inst(i).to_string());
+                    eprintln!(
+                        "compact-stage: predecessor {word} {positive} {test:?} {:?}",
+                        operands.compare(word)
+                    );
+                    count.set(count.get() + 1);
+                }
+                false
+            });
             return Err("word pack lost the current length guard before subtraction");
         }
         if !selected_order(&operands, control, effect, (&base, &within)) {
