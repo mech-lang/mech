@@ -6,6 +6,27 @@ use cranelift_codegen::ir::{Block, Endianness, InstBuilder, MemFlags, Value, con
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeScalarOp::{F64Add, F64Mul};
 
+#[derive(Clone, Copy)]
+struct Band {
+    first: Value,
+    end: Value,
+    resume: Value,
+    more: Value,
+}
+
+fn panel_packs(updates: usize) -> usize {
+    // Reserve vector registers for the immutable column factors and the
+    // ordered accumulator of each pack, plus space for one pair's updates.
+    (12 / (updates + 1)).max(1)
+}
+
+pub(in crate::native_artifact::program) fn band_height(
+    shape: [usize; 2],
+    updates: usize,
+) -> Option<usize> {
+    super::super::numeric_schedule::contraction_band(shape, updates, panel_packs(updates))
+}
+
 struct UpdatedColumn<'a> {
     input: Value,
     updated: Value,
@@ -15,6 +36,7 @@ struct UpdatedColumn<'a> {
     pitch: i64,
     updates: &'a [Update],
     nonnegative_factors: bool,
+    band: Option<Band>,
 }
 
 impl UpdatedColumn<'_> {
@@ -58,7 +80,25 @@ impl UpdatedColumn<'_> {
             b.append_block_param(row, kind);
             b.append_block_param(done, kind);
         }
-        let first = b.ins().iconst(types::I64, 0);
+        // Never load the output before its first store. Completed partial
+        // sums are binary64 values and resume in the original term order.
+        let first = if let Some(band) = self.band {
+            let resume = b.create_block();
+            let start = b.create_block();
+            b.ins().brif(band.resume, resume, &[], start, &[]);
+            b.switch_to_block(resume);
+            let ptr = address(b, self.output, column);
+            let mut state: Vec<_> = [input, updated, band.first].map(Into::into).to_vec();
+            for pack in 0..packs {
+                let sum = b.ins().load(kind, flags, ptr, (pack * 16) as i32);
+                state.push(sum.into());
+            }
+            b.ins().jump(row, &state);
+            b.switch_to_block(start);
+            band.first
+        } else {
+            b.ins().iconst(types::I64, 0)
+        };
         let state: Vec<_> = [input, updated, first]
             .into_iter()
             .chain(std::iter::repeat_n(zero, packs))
@@ -152,9 +192,11 @@ impl UpdatedColumn<'_> {
         let k = b.ins().iadd_imm(k, rows_per_iteration);
         let input = b.ins().iadd_imm(input, self.pitch * rows_per_iteration);
         let updated = b.ins().iadd_imm(updated, self.pitch * rows_per_iteration);
-        let more = b
-            .ins()
-            .icmp_imm(IntCC::UnsignedLessThan, k, self.rows as i64);
+        let more = if let Some(band) = self.band {
+            b.ins().icmp(IntCC::UnsignedLessThan, k, band.end)
+        } else {
+            b.ins().icmp_imm(IntCC::UnsignedLessThan, k, self.rows as i64)
+        };
         let next: Vec<_> = [input, updated, k]
             .into_iter()
             .chain(next_sums.iter().copied())
@@ -166,10 +208,27 @@ impl UpdatedColumn<'_> {
 
         let destination = address(b, self.output, column);
         let sums = b.block_params(done).to_vec();
+        let join = self.band.map(|band| {
+            let save = b.create_block();
+            let finish = b.create_block();
+            let join = b.create_block();
+            b.ins().brif(band.more, save, &[], finish, &[]);
+            b.switch_to_block(save);
+            for (pack, &sum) in sums.iter().enumerate() {
+                b.ins().store(flags, sum, destination, (pack * 16) as i32);
+            }
+            b.ins().jump(join, &[]);
+            b.switch_to_block(finish);
+            join
+        });
         for (pack, sum) in sums.into_iter().enumerate() {
             let index = b.ins().iadd_imm(column, (pack * 2) as i64);
             let value = epilogue.apply_products(b, &[sum], index, vector);
             b.ins().store(flags, value, destination, (pack * 16) as i32);
+        }
+        if let Some(join) = join {
+            b.ins().jump(join, &[]);
+            b.switch_to_block(join);
         }
     }
 }
@@ -184,19 +243,41 @@ pub(in crate::native_artifact::program) fn emit(
     nonnegative_factors: bool,
     epilogue: &CompactProductCell<'_>,
 ) {
+    // A long column scan can evict the adjacent source and destination
+    // lines before the next panel consumes them. Traverse one band across
+    // the matrix at a time, reusing the already private contraction output.
+    let pitch = (columns * 8) as i64;
+    let band = band_height([rows, columns], updates.len()).map(|height| {
+        let header = b.create_block();
+        let first = b.append_block_param(header, types::I64);
+        let zero = b.ins().iconst(types::I64, 0);
+        let extent = b.ins().iconst(types::I64, rows as i64);
+        b.ins().jump(header, &[zero.into()]);
+        b.switch_to_block(header);
+        let next = b.ins().iadd_imm(first, height as i64);
+        let end = b.ins().umin(next, extent);
+        let resume = b.ins().icmp_imm(IntCC::NotEqual, first, 0);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, end, extent);
+        (header, Band { first, end, resume, more })
+    });
+    let (input, updated) = if let Some((_, band)) = band {
+        let skip = b.ins().imul_imm(band.first, pitch);
+        (b.ins().iadd(input, skip), b.ins().iadd(updated, skip))
+    } else {
+        (input, updated)
+    };
     let kernel = UpdatedColumn {
         input,
         updated,
         right,
         output,
         rows,
-        pitch: (columns * 8) as i64,
+        pitch,
         updates,
         nonnegative_factors,
+        band: band.map(|(_, span)| span),
     };
-    // Reserve vector registers for the immutable column factors and the
-    // ordered accumulator of each pack, plus space for one pair's updates.
-    let packs_per_tile = (12 / (updates.len() + 1)).max(1);
+    let packs_per_tile = panel_packs(updates.len());
     let pairs = columns / 2;
     let full = pairs / packs_per_tile;
     if full > 0 {
@@ -226,6 +307,11 @@ pub(in crate::native_artifact::program) fn emit(
     if columns % 2 != 0 {
         let column = b.ins().iconst(types::I64, (columns - 1) as i64);
         kernel.tile(b, column, 1, false, epilogue);
+    }
+    if let Some((header, band)) = band {
+        let done = b.create_block();
+        b.ins().brif(band.more, header, &[band.end.into()], done, &[]);
+        b.switch_to_block(done);
     }
 }
 

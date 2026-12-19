@@ -22,16 +22,19 @@ pub(in crate::native_artifact::program) struct Estimate {
 }
 
 const ARM: bool = cfg!(target_arch = "aarch64");
+const LOCAL_BYTES: u64 = 32 * 1024;
+const LINE_BYTES: u64 = 64;
 
 impl Estimate {
     fn finish(&mut self) {
         // Reserve the ABI/platform, frame and counter registers. Price a
         // spilled live value at one store and reload per group. Peak live
         // vectors include the previous product's epilogue operands.
-        let (vec, addr, issue, load, line) = if ARM {
-            (32, 25, 4, 2, 64)
+        let line = LINE_BYTES;
+        let (vec, addr, issue, load) = if ARM {
+            (32, 25, 4, 2)
         } else {
-            (16, 12, 3, 1, 64)
+            (16, 12, 3, 1)
         };
         self.spills =
             self.live_vectors.saturating_sub(vec) + self.live_addresses.saturating_sub(addr);
@@ -42,11 +45,36 @@ impl Estimate {
             .max(self.dependent_adds * if ARM { 3 } else { 4 });
         // Locality is a conservative L1 working-set estimate. Code growth
         // charges first fetch even if a short invocation never amortizes it.
-        if self.working_set > 32 * 1024 {
+        if self.working_set > LOCAL_BYTES {
             cycles += traffic.div_ceil(line / 16);
         }
         self.score = cycles + self.body_bytes.div_ceil(line) * 4;
     }
+}
+
+/// Limit the distance between adjacent column panels when updating a
+/// row-major matrix and contracting its transpose. At most one partial
+/// sum per column crosses a band. The first and last panels need no
+/// special padding, and a lone panel has no reuse to preserve.
+pub(in crate::native_artifact::program) fn contraction_band(
+    [rows, columns]: [usize; 2],
+    updates: usize,
+    packs: usize,
+) -> Option<usize> {
+    if columns <= packs * 2 {
+        return None;
+    }
+    let bytes = packs as u64 * 16;
+    // Charge the worst aligned footprint of each of the source and updated
+    // rows. Only F64 alignment is guaranteed. Coefficient streams include
+    // the contraction vector and one row factor per update.
+    let lines = (bytes + LINE_BYTES - 8).div_ceil(LINE_BYTES);
+    let streams = (updates + 1) as u64;
+    let per_row = 2 * lines * LINE_BYTES + 8 * streams;
+    let reserved = streams * lines * LINE_BYTES;
+    // A band ends on a row-pair boundary even if the last band is short.
+    let limit = (LOCAL_BYTES.saturating_sub(reserved) / per_row) as usize & !1;
+    (limit > 0 && rows > limit).then_some(limit)
 }
 
 // Sum floor(prefix / width) over 1..=end without iterating over the rows.
@@ -150,6 +178,24 @@ pub(in crate::native_artifact::program) fn streaming(rows: u64, columns: u64, st
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn contraction_bands_preserve_order_and_complete_row_pairs() {
+        for updates in 1..=4 {
+            for packs in 1..=6 {
+                assert_eq!(contraction_band([4096, packs * 2], updates, packs), None);
+                let limit = contraction_band([4096, packs * 2 + 1], updates, packs).unwrap();
+                assert!(limit > 0 && limit.is_multiple_of(2));
+                for rows in [limit - 1, limit, limit + 1, limit * 2, limit * 2 + 3] {
+                    let band = contraction_band([rows, 37], updates, packs);
+                    assert_eq!(band.is_some(), rows > limit);
+                    let width = band.unwrap_or(rows);
+                    let spans = (0..rows).step_by(width).map(|k| k..rows.min(k + width));
+                    assert!(spans.clone().flatten().eq(0..rows));
+                    assert!(rows % 2 != 0 || spans.into_iter().all(|s| s.len() % 2 == 0));
+                }
+            }
+        }
+    }
     #[test]
     fn counts_follow_prefixes_and_lane_occupancy() {
         for n in 0..57 {

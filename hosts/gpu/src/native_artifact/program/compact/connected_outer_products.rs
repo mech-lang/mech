@@ -221,10 +221,16 @@ impl<'a> ConnectedUpdate<'a> {
     }
 
     pub(in crate::native_artifact::program::compact) fn summary(&self) -> serde_json::Value {
-        serde_json::json!({"entry":self.entry(), "exit":self.exit(), "shape":self.shape,
+        let mut report = serde_json::json!({"entry":self.entry(), "exit":self.exit(), "shape":self.shape,
             "product_stages":1 + self.following.len(), "result_cells":self.result_cells,
             "private_numeric_bytes":self.scratch_bytes,
-            "intermediate_heap_allocations":usize::from(self.registered_scratch())})
+            "intermediate_heap_allocations":usize::from(self.registered_scratch())});
+        if let Some(height) = numeric_product::updated_column::band_height(
+            self.shape.map(|n| n as usize), self.updates.term_count(),
+        ) {
+            report["contraction_band_rows"] = height.into();
+        }
+        report
     }
 
     /// Certify that the connected region consumes the complete incoming

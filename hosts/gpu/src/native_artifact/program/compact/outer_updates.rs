@@ -113,6 +113,10 @@ pub(in crate::native_artifact::program::compact) struct OuterUpdates {
 }
 
 impl OuterUpdates {
+    pub(super) fn term_count(&self) -> usize {
+        self.terms.len()
+    }
+
     pub(super) fn base(&self) -> Source {
         self.terms[0].peer
     }
