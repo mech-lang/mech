@@ -17,13 +17,14 @@ use std::{
     mem::{offset_of, size_of},
 };
 
-// One shared stack reservation per compact function. Larger geometries keep
-// their ordinary checked source path.
+// One shared stack reservation per compact function. A larger result can
+// use its own unpublished heap owner. Move scratch off stack only if the
+// frame and row banks still do not fit after removing the staged result.
 const MAX_LOCAL_BYTES: usize = 64 * 1024;
 
 struct Offsets {
-    scratch: usize,
-    output: usize,
+    scratch: Option<usize>,
+    output: Option<usize>,
     scratch_cells: u64,
     captures: usize,
     bytes: usize,
@@ -36,7 +37,7 @@ impl Offsets {
         let bank_cells = usize::try_from(scratch_cells).ok()?;
         let output = scratch.checked_add(bank_cells.checked_mul(8)?)?;
         let cells = usize::try_from(region.extents[0].checked_mul(region.extents[1])?).ok()?;
-        let captures = output.checked_add(cells.checked_mul(8)?)?;
+        let end = output.checked_add(cells.checked_mul(8)?)?;
         let max_capture = region
             .captures
             .iter()
@@ -44,10 +45,13 @@ impl Offsets {
             .filter(|&v| plan.values()[v as usize].scalar_kind().is_some())
             .max()
             .unwrap_or(0);
-        let bytes = captures.checked_add((max_capture as usize).checked_add(1)?.checked_mul(8)?)?;
+        let words = (max_capture as usize).checked_add(1)?.checked_mul(8)?;
+        let available = MAX_LOCAL_BYTES.checked_sub(words)?;
+        let captures = if end <= available { end } else if output <= available { output } else { scratch };
+        let bytes = captures.checked_add(words)?;
         (cells > 0 && bank_cells > 0 && bytes <= MAX_LOCAL_BYTES).then_some(Self {
-            scratch,
-            output,
+            scratch: (output <= available).then_some(scratch),
+            output: (end <= available).then_some(output),
             scratch_cells,
             captures,
             bytes,
@@ -170,6 +174,10 @@ impl Generators {
                 "reused_seed_banks":seeds.reused,"overwritten_seed_maps":seeds.overwritten,
                 "source_sites":group.region.sites,"scratch_cells":row.offsets.scratch_cells,
                 "private_extent_bytes":row.offsets.bytes,"destination_shape":group.region.extents});
+                if row.offsets.output.is_none() {
+                    summary["private_output_owner"] = true.into();
+                    summary["private_scratch_owner"] = row.offsets.scratch.is_none().into();
+                }
                 if let Some(pairing) = &row.pairing {
                     summary["paired_rows"] = serde_json::json!({
                         "source_rows":group.region.count, "paired_groups":group.region.count/2,
@@ -244,17 +252,15 @@ impl Generators {
         let frame = b
             .ins()
             .stack_addr(types::I64, self.slot.expect("prepared row frame"), 0);
-        let scratch = b.ins().iadd_imm(frame, row.offsets.scratch as i64);
-        let staged = b.ins().iadd_imm(frame, row.offsets.output as i64);
+        let local_scratch = row.offsets.scratch.map(|at| b.ins().iadd_imm(frame, at as i64));
+        let local_output = row.offsets.output.map(|at| b.ins().iadd_imm(frame, at as i64));
         let locals = b.ins().iadd_imm(frame, row.offsets.captures as i64);
         let count = region.extents[0] * region.extents[1];
         let elements = b.ins().iconst(types::I64, count as i64);
         let bank_count = b.ins().iconst(types::I64, row.offsets.scratch_cells as i64);
         let visits = b.ins().iconst(types::I64, region.count as i64);
         for (at, value) in [
-            (offset_of!(Frame, output), staged),
             (offset_of!(Frame, output_elements), elements),
-            (offset_of!(Frame, scratch), scratch),
             (offset_of!(Frame, scratch_elements), bank_count),
             (offset_of!(Frame, epoch), one),
             (offset_of!(Frame, issued), one),
@@ -298,6 +304,35 @@ impl Generators {
                     .store(MemFlags::new(), value, locals, (v * 8) as i32);
             }
         }
+        // No preflight check below may branch directly to the ordinary
+        // source while we still own an unpublished reservation.
+        let element = layout.ty(region.output).element()?;
+        let denied = b.create_block();
+        b.append_block_param(denied, types::I64);
+        let mut result_owner = None;
+        let mut scratch_owner = None;
+        let mut decline = ordinary;
+        let staged = if let Some(address) = local_output {
+            address
+        } else {
+            let result = arrays.allocate(b, elements, element, false, denied)?;
+            let address = result[0];
+            result_owner = Some(result);
+            decline = b.create_block();
+            address
+        };
+        let scratch = if let Some(address) = local_scratch {
+            address
+        } else {
+            let refused = b.create_block();
+            b.append_block_param(refused, types::I64);
+            let bank = arrays.allocate(b, bank_count, element, false, refused)?;
+            scratch_owner = Some((bank[5], refused));
+            bank[0]
+        };
+        for (offset, ptr) in [(offset_of!(Frame, output), staged), (offset_of!(Frame, scratch), scratch)] {
+            b.ins().store(MemFlags::new(), ptr, frame, offset as i32);
+        }
         // The paired proof admits only borrowed input reads and private
         // buffers initialized cell by cell before consumption. Its child
         // carriers use the completely overwritten seed banks.
@@ -330,20 +365,34 @@ impl Generators {
             locals,
             complete,
             miss,
-            ordinary,
+            decline,
         )?;
         b.switch_to_block(miss);
-        b.ins().jump(ordinary, &[]);
+        b.ins().jump(decline, &[]);
+        if let Some(output) = &result_owner {
+            b.switch_to_block(decline);
+            if let Some((owner, refused)) = scratch_owner {
+                arrays.release(b, owner, error);
+                b.ins().jump(refused, &[zero.into()]);
+                b.switch_to_block(refused);
+            }
+            arrays.release(b, output[5], error);
+            b.ins().jump(ordinary, &[]);
+        }
         b.switch_to_block(complete);
-        // Keep speculative computation entirely private. Only the final
-        // canonical result acquires an owner. A failed reservation replays at
-        // the ordinary source header with the original builder and cursor.
-        let denied = b.create_block();
-        b.append_block_param(denied, types::I64);
-        let element = layout.ty(region.output).element()?;
-        let mut output = arrays.allocate(b, elements, element, false, denied)?;
-        let bytes = b.ins().ishl_imm(elements, 3);
-        arrays.copy(b, output[0], staged, bytes);
+        // A local result still needs a final owner and a copy. An owned
+        // result is already complete, so only its temporary banks retire.
+        let mut output = if let Some(output) = result_owner {
+            if let Some((owner, _)) = scratch_owner {
+                arrays.release(b, owner, error);
+            }
+            output
+        } else {
+            let output = arrays.allocate(b, elements, element, false, denied)?;
+            let bytes = b.ins().ishl_imm(elements, 3);
+            arrays.copy(b, output[0], staged, bytes);
+            output
+        };
         arrays.work(b, arrays::work_events::CELLS, |_| elements);
         output[1] = elements;
         output[3] = b.ins().iconst(types::I64, region.extents[0] as i64);
