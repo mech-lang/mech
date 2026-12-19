@@ -1,7 +1,8 @@
 //! Fuse two centered fixed vector maps whose source state proves their order.
 use super::{
     CellPath, CellValue, evaluate, evaluate_node,
-    fixed_line::{RegisterBank, index_value, join_neighbors},
+    fixed_line::{RegisterBank, join_neighbors},
+    fixed_rows::span,
 };
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::program::codegen::numeric_transpose::interleave;
@@ -28,6 +29,7 @@ pub(in crate::native_artifact::program::codegen) struct StencilPair {
     pub consumer: usize,
     pub returned: usize,
     pub temporary: usize,
+    pub tiled: bool,
     pairs: i32,
     group: i32,
     first: Stencil,
@@ -62,15 +64,8 @@ impl Stencil {
             if map.arrays.get(read.matrix) != Some(&input) {
                 return None;
             }
-            let first = index_value(index, [2, 0], binding)?;
-            if !(1..=3).contains(&first)
-                || !(2..grid.columns).all(|coordinate| {
-                    index_value(index, [coordinate, 0], binding) == Some(first + coordinate - 2)
-                })
-            {
-                return None;
-            }
-            Some(first as usize - 1)
+            let [first, step] = span(index, 0, [2, grid.columns - 2], grid.columns, binding)?;
+            (step == 1 && first <= 2).then_some(first as usize)
         }).collect::<Option<Vec<_>>>()?;
         Some(Self { path: window.path.clone(), taps })
     }
@@ -321,16 +316,26 @@ impl StencilPair {
         }
         let pairs = usize::try_from((a.columns - 2) / 2).ok()?;
         let registers = if cfg!(target_arch = "aarch64") { 32 } else { 16 };
-        // Bound the work of proving offsets before walking the coordinates.
-        if pairs > registers { return None; }
+        i32::try_from(a.columns.checked_mul(8)?).ok()?;
         let first_kernel = Stencil::derive(a, first, second.target)?;
         let second_kernel = Stencil::derive(b, second, first.target)?;
         let pressure = temporary_pressure(&first_kernel.path.values)?
             .max(temporary_pressure(&second_kernel.path.values)?);
-        let group = schedule_group(pairs, pressure, registers)?;
+        let tiled = pairs > registers;
+        let group = if tiled {
+            if !cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+                return None;
+            }
+            // Two adjacent load streams, one rolling producer and a bounded
+            // number of independent arithmetic chains. The size of the
+            // vector no longer determines the number of live registers.
+            [4, 2, 1].into_iter().find(|&n| (pressure + 2) * n + 4 <= registers)? as i32
+        } else {
+            schedule_group(pairs, pressure, registers)?
+        };
         prove_alternating(plan, frames, tail, proof, terminal, [(producer, first), (consumer, second)])?;
         Some(Self {
-            producer, consumer, returned: second.target, temporary: first.target,
+            producer, consumer, returned: second.target, temporary: first.target, tiled,
             pairs: i32::try_from(pairs).ok()?, group, first: first_kernel, second: second_kernel,
         })
     }
@@ -453,6 +458,96 @@ impl StencilPair {
                 .expect("two carried producer packs");
         }
         Ok(())
+    }
+
+    /// B[j..j+2] needs A[j-1..j+3]. Together with the preceding B pair
+    /// it completes A[j-1..j+1]. Thus a group of g producer pairs writes
+    /// only through j+2g-2, strictly before the next group's first read
+    /// at j+2g-1. The first and last scalar consumers use the respective
+    /// unchanged endpoints of B. Neither input ever aliases a borrowed view.
+    pub(in crate::native_artifact::program::codegen) fn emit_tiles(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        result: Value,
+        temporary: Value,
+    ) -> Result<(), NativeCompileError> {
+        debug_assert!(self.tiled && self.pairs > self.group);
+        let flags = MemFlags::new();
+        let captures = BTreeMap::new();
+        let pair = |b: &mut FunctionBuilder<'_>, base, at| {
+            b.ins().load(types::F64X2, flags, base, at)
+        };
+        let initial = [0, 8, 16].map(|x| pair(b, result, x));
+        let first = self.first.emit(b, &captures, initial)?;
+        let endpoint = |b: &mut FunctionBuilder<'_>, pack, left: bool| -> Result<(), NativeCompileError> {
+            let edge = if left { 0 } else { 8 + 16 * self.pairs };
+            let seed = b.ins().load(types::F64, flags, temporary, edge);
+            let low = b.ins().extractlane(pack, 0);
+            let high = b.ins().extractlane(pack, 1);
+            let window = if left { [seed, low, high] } else { [low, high, seed] };
+            let cell = evaluate(b, &captures, &self.second.path, false, |_, index| {
+                window[self.second.taps[index]]
+            })?;
+            let offset = if left { 8 } else { 16 * self.pairs };
+            b.ins().store(flags, cell, result, offset);
+            Ok(())
+        };
+        endpoint(b, first, true)?;
+        let group = |b: &mut FunctionBuilder<'_>, base, before, width: i32| -> Result<Value, NativeCompileError> {
+            let centers = b.ins().iadd_imm(base, 8);
+            let load = |b: &mut FunctionBuilder<'_>, source| {
+                let mut values = Vec::new();
+                for i in (0..width).step_by(2) {
+                    if i + 1 < width {
+                        let (a, c) = b.ins().load_f64x2_pair(types::F64X2, flags, source, 16 * i);
+                        values.extend([a, c]);
+                    } else {
+                        values.push(pair(b, source, 16 * i));
+                    }
+                }
+                values
+            };
+            let mut sides = load(b, base);
+            sides.push(pair(b, base, 16 * width));
+            let inputs = sides.windows(2).zip(load(b, centers))
+                .map(|(s, mid)| [s[0], mid, s[1]]).collect::<Vec<_>>();
+            let produced = self.first.emit_group(b, &captures, &inputs, None)?;
+            let mut prior = before;
+            let windows = produced.into_iter().map(|next| {
+                let middle = join_neighbors(b, prior, next);
+                let window = [prior, middle, next];
+                prior = next;
+                window
+            }).collect::<Vec<_>>();
+            let results = self.second.emit_group(b, &captures, &windows, None)?;
+            for (i, values) in results.chunks(2).enumerate() {
+                let offset = (i * 32) as i32;
+                if let &[lo, hi] = values {
+                    b.ins().store_f64x2_pair(flags, lo, hi, base, offset);
+                } else {
+                    b.ins().store(flags, values[0], base, offset);
+                }
+            }
+            Ok(prior)
+        };
+
+        let main = b.create_block();
+        let tail = b.create_block();
+        let base = b.append_block_param(main, types::I64);
+        let prior = b.append_block_param(main, types::F64X2);
+        let remaining = b.append_block_param(main, types::I64);
+        let groups = b.ins().iconst(types::I64, i64::from((self.pairs - 1) / self.group));
+        let start = b.ins().iadd_imm(result, 16);
+        b.ins().jump(main, &[start.into(), first.into(), groups.into()]);
+        b.switch_to_block(main);
+        let last = group(b, base, prior, self.group)?;
+        let next = b.ins().iadd_imm(base, i64::from(16 * self.group));
+        let fewer = b.ins().iadd_imm(remaining, -1);
+        b.ins().brif(fewer, main, &[next.into(), last.into(), fewer.into()], tail, &[]);
+        b.switch_to_block(tail);
+        let extra = (self.pairs - 1) % self.group;
+        let last = if extra != 0 { group(b, next, last, extra)? } else { last };
+        endpoint(b, last, false)
     }
 
     pub(in crate::native_artifact::program::codegen) fn emit(

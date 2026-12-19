@@ -453,8 +453,8 @@ fn stencil_maps(proof: &Proof, returned: usize) -> Option<[(usize, &Replacement)
         .then_some([producer, consumer])
 }
 
-/// A short alternating vector phase uses only the returned seed and the
-/// temporary seed's two endpoints. Successful publication fills a fresh bank.
+/// An alternating vector phase uses only the returned seed and the
+/// temporary seed's two endpoints.
 pub(super) struct BorrowedVectorStencil {
     pub pair: StencilPair,
     selectors: BTreeMap<u32, u64>,
@@ -518,6 +518,14 @@ impl BorrowedVectorStencil {
         }
     }
 
+    pub(super) fn guard_selectors(&self, b: &mut FunctionBuilder<'_>, words: &Words, miss: Block) {
+        for (&slot, &expected) in &self.selectors {
+            let value = words.read(b, slot as usize);
+            let exact = b.ins().icmp_imm(IntCC::Equal, value, expected as i64);
+            require(b, exact, miss);
+        }
+    }
+
     pub(super) fn bind(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -526,11 +534,7 @@ impl BorrowedVectorStencil {
         destination: Value,
         miss: Block,
     ) -> (RegisterBank, Option<super::numeric_map_dots::cells::SplitLiteral>, Option<[Value; 2]>) {
-        for (&slot, &expected) in &self.selectors {
-            let value = words.read(b, slot as usize);
-            let exact = b.ins().icmp_imm(IntCC::Equal, value, expected as i64);
-            require(b, exact, miss);
-        }
+        self.guard_selectors(b, words, miss);
         use super::numeric_phase_magnitude::{admit, admit_fixed_packs};
 
         let [returned, temporary] = seeds;
