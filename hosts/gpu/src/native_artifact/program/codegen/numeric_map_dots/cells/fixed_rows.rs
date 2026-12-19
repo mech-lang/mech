@@ -10,6 +10,8 @@ pub(super) const NODE_BUDGET: u64 = 256;
 const MAX_PAIRED_OFFSET: i32 = 63 * 16;
 
 type Selector<'a> = &'a [(u32, u64)];
+// (matrix, affine row, byte offset) to (input slot, group displacement).
+type PackOrigins = BTreeMap<(usize, [i64; 2], i64), (usize, i64)>;
 
 pub(super) fn span(
     index: &Index,
@@ -533,6 +535,31 @@ impl<'a> Window<'a> {
         Ok(())
     }
 
+    /// Lane extraction trades one packed memory operation for one SIMD
+    /// operation. Do this only while the arithmetic plus the new shuffles
+    /// fit within the original load/store count. Count distinct immutable
+    /// packs in this group and keep each destination visit separate.
+    fn has_shuffle_capacity(
+        &self,
+        target: usize,
+        count: u64,
+        packs: &PackOrigins,
+    ) -> bool {
+        let math = self.path.values.iter().map(|op| match op {
+            CellValue::Constant(_) | CellValue::Capture(_) | CellValue::Read(_) => 0,
+            CellValue::CompareSelect { .. } => 2,
+            CellValue::Unary(..) | CellValue::Binary(..) => 1,
+        }).sum::<u64>();
+        let extracts = packs.keys().filter(|&&(matrix, row, position)| {
+            position % 16 == 8
+                && packs.contains_key(&(matrix, row, position - 8))
+                && packs.contains_key(&(matrix, row, position + 8))
+        }).count() as u64;
+        let old = self.reads.iter().any(|r| r.matrix == target && r.column[1] == 8);
+        let traffic = packs.len() as u64 + count * (1 + u64::from(old));
+        math * count + extracts <= traffic
+    }
+
     fn stream_columns(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -553,7 +580,7 @@ impl<'a> Window<'a> {
             // Only reuse packs the source already reads in this group.
             // Derive the set again for a partial group so the last lane
             // cannot require any padding beyond the admitted view.
-            let mut packs = BTreeMap::new();
+            let mut packs = PackOrigins::new();
             if vector && cfg!(all(target_arch = "aarch64", target_endian = "little")) {
                 for pair in 0..count {
                     let distance = pair as i64 * 16;
@@ -564,6 +591,9 @@ impl<'a> Window<'a> {
                         }
                     }
                 }
+            }
+            if !packs.is_empty() && !self.has_shuffle_capacity(target, count, &packs) {
+                packs.clear();
             }
             for pair in 0..count {
                 let displacement = pair as i64 * 16;

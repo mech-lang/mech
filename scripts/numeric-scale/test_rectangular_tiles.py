@@ -39,6 +39,15 @@ def test(args, folder, n, periodic, kind, planes=4):
         source = source.replace('0.25 * a[r,c - 1u64]', '0.25 * old[r,c]')
     if kind == 'adjacent':
         source = source.replace(') | r <-', ' + 0.375 * old[r,c]) | r <-')
+    if kind in ('accumulate', 'mix'):
+        first, rest = source.split('| false => ', 1)
+        _, last = rest.split(') | r <-', 1)
+        expression = 'old[r,c] + (a[r,c] + a[r,c - 1u64])'
+        if kind == 'mix':
+            step = 'h' if periodic else '1u64'
+            expression = (f'old[r,c] + a[r,c + 1u64] - a[r + {step},c] '
+                          f'+ a[r,c] - a[r - {step},c]')
+        source = first + '| false => ' + expression + ') | r <-' + last
     if kind == 'overlap':
         step = 'h' if periodic else '1u64'
         extra = (f' + 0.25 * a[r,c + 1u64] - 0.0625 * (a[r + {step},c - 1u64]'
@@ -107,6 +116,10 @@ def test(args, folder, n, periodic, kind, planes=4):
                                 y[at] -= 0.0625*(x[at+jump*cols-1]+x[at-jump*cols+1])
                             if kind == 'adjacent':
                                 y[at] += 0.375*previous[at]
+                            if kind == 'accumulate':
+                                y[at] = previous[at] + (x[at] + x[at-1])
+                            if kind == 'mix':
+                                y[at] = previous[at] + x[at+1] - x[at+jump*cols] + x[at] - x[at-jump*cols]
             words = old.stdout.split()
             check(list(map(int,words[:2])) == dims and len(words) == len(a)+2 and
                   all(struct.pack('d',float(w)) == struct.pack('d',v) for w,v in zip(words[2:], a)),
@@ -129,6 +142,7 @@ if __name__ == '__main__':
     mode.add_argument('--bands', action='store_true')
     mode.add_argument('--sequential', action='store_true')
     mode.add_argument('--joined', action='store_true')
+    mode.add_argument('--balance', action='store_true')
     args = p.parse_args()
     cases = [(n, plane, 'centered') for n in (39, 42, 47, 56) for plane in (False, True)]
     cases += [(43, True, kind) for kind in ('dependent', 'shifted', 'overflow')]
@@ -148,6 +162,9 @@ if __name__ == '__main__':
         # consecutive pairs. At the right edge only one neighbor exists.
         cases = [(n, plane, kind) for n in (57, 68, 78) for plane in (False, True)
                  for kind in ('adjacent', 'overlap', 'local', 'dependent')]
+    if args.balance:
+        cases = [(n, plane, kind) for n in (65, 74) for plane in (False, True)
+                 for kind in ('accumulate', 'mix', 'adjacent', 'overlap', 'local', 'dependent')]
     if args.bands:
         cases = [(n, False, kind) for n in (76, 91) for kind in ('centered', 'long', 'overlap')]
         cases += [(n, True, 'centered', planes) for n, planes in ((23, 7), (28, 9), (43, 5))]
@@ -183,4 +200,9 @@ if __name__ == '__main__':
             changed = r['apps'][0] != r['apps'][1]
             check(changed == (r['kind'] in ('adjacent', 'overlap')),
                   ('overlapping immutable packs', r['dims'], r['kind'], changed))
+    if args.balance:
+        for r in results:
+            changed = r['apps'][0] != r['apps'][1]
+            check(changed == (r['kind'] in ('accumulate', 'mix')),
+                  ('SIMD and memory instruction balance', r['dims'], r['kind'], changed))
     h['write'](args.out, results)
