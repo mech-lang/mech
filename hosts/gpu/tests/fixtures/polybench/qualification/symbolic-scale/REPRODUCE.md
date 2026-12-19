@@ -18,6 +18,8 @@ python3 "$s/report.py" "$e"/{cli-mini,cli-small,worker-mini,worker-small,medium,
 diff -u "$e/RESULTS.md" /tmp/mech-scale-results.md
 python3 "$s/overview.py" "$e" --out /tmp/mech-scale-summary.md
 diff -u "$e/SUMMARY.md" /tmp/mech-scale-summary.md
+python3 "$s/host_report.py" "$e" --out /tmp/mech-scale-host.md
+diff -u "$e/HOST.md" /tmp/mech-scale-host.md
 python3 "$s/evidence.py" --out "$e"
 git diff --exit-code -- "$e/ELIGIBILITY.md"
 ```
