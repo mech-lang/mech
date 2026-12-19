@@ -181,6 +181,14 @@ impl<'a> ProductionWork<'a> {
         fixed.checked_add(self.evaluate(|port| inputs[port].payload[1])?)
     }
 
+    /// Every node is monotone in each initialized length. Division and
+    /// saturating subtraction have constant right operands. Evaluating all
+    /// nodes at the top corner therefore also proves absence of any checked
+    /// overflow in the whole rectangle, including branches masked by min.
+    pub(super) fn rectangle(self, fixed: u64, maximum: [u64; 2]) -> Option<u64> {
+        fixed.checked_add(self.evaluate(|port| maximum[port])?)
+    }
+
     fn evaluate(self, length: impl Fn(usize) -> u64) -> Option<u64> {
         let mut values = ArrayVec::<u64, MAX_NODES>::new();
         for bytes in self.nodes.chunks_exact(NODE_BYTES) {
@@ -214,7 +222,7 @@ pub(in crate::native_artifact::program) use builder::{Expr, WorkDag};
 
 #[cfg(test)]
 #[path = "production_work_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 #[cfg(all(test, feature = "canonical-native-program"))]
 pub(in crate::native_artifact::program) fn evaluate_for_test(

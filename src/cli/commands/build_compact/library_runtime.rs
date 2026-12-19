@@ -1,8 +1,8 @@
 //! Runtime source for the generated static library.
 use mech_gpu::native_artifact::{
     CompactByteContext, CompactByteLoan, CompactInvocationError, CompactInvocationLimits,
-    CompactOutput, LinkedCompactProgram, NativeCompactModule, NativeExecutionError,
-    NativeWorkMeter,
+    CompactOutput, CompactTerminal, CompactTerminalOutput, LinkedCompactProgram,
+    NativeCompactModule, NativeExecutionError, NativeWorkMeter,
 };
 use std::{
     alloc::{GlobalAlloc, Layout},
@@ -52,6 +52,7 @@ pub struct Context {
     program: LinkedCompactProgram,
     ports: [usize; 2],
     memory: CompactByteContext,
+    terminal: Option<CompactTerminal>,
     work: u64,
     stack: u64,
 }
@@ -61,7 +62,11 @@ pub struct ResultStorage([u8; 128]);
 
 struct ResultSlot {
     cookie: u64,
-    output: Option<CompactOutput>,
+    output: Option<LibraryOutput>,
+}
+enum LibraryOutput {
+    Owned(CompactOutput),
+    Terminal(CompactTerminalOutput),
 }
 const COOKIE: u64 = 0x4d45_4348_4446_4c31;
 const _: () = {
@@ -141,13 +146,19 @@ impl Loan {
 
     /// # Safety
     /// The caller owns the readable initialized range and declares valid capacity.
-    unsafe fn borrow<'a>(self) -> CompactByteLoan<'a> {
-        let bytes = if self.data.is_null() {
+    unsafe fn bytes<'a>(self) -> &'a [u8] {
+        if self.data.is_null() {
             &[]
         } else {
             // SAFETY: the initialized byte count and pointer were checked.
             unsafe { std::slice::from_raw_parts(self.data, self.len) }
-        };
+        }
+    }
+    /// # Safety
+    /// The checked allocation remains live through the caller's borrow.
+    unsafe fn borrow<'a>(self) -> CompactByteLoan<'a> {
+        // SAFETY: the caller supplies a live initialized range.
+        let bytes = unsafe { self.bytes() };
         // SAFETY: the caller's allocation capacity was validated as representable.
         unsafe { CompactByteLoan::new(bytes, self.capacity) }.expect("validated loan")
     }
@@ -219,10 +230,13 @@ unsafe fn create_context(
     }) else {
         return status(2);
     };
+    let memory = CompactByteContext::new(memory);
+    let terminal = verified.prepare_terminal(&memory, work, stack);
     let context = Box::new(Context {
         program: verified.fresh_instance(),
         ports,
-        memory: CompactByteContext::new(memory),
+        memory,
+        terminal,
         work,
         stack,
     });
@@ -273,7 +287,12 @@ pub unsafe extern "C" fn PACKAGE_NAME_result_view_v1(raw: *const ResultStorage) 
         return empty;
     }
     match &slot.output {
-        Some(CompactOutput::Bytes(row)) => Loan {
+        Some(LibraryOutput::Terminal(row)) => Loan {
+            data: row.as_slice().as_ptr(),
+            len: row.as_slice().len(),
+            capacity: row.capacity(),
+        },
+        Some(LibraryOutput::Owned(CompactOutput::Bytes(row))) => Loan {
             data: if row.capacity() == 0 {
                 ptr::null()
             } else {
@@ -332,7 +351,26 @@ pub unsafe extern "C" fn PACKAGE_NAME_invoke_v1(
     if unsafe { (*slot).cookie } != COOKIE {
         return status(1);
     }
-    let mut meter = NativeWorkMeter::new(context.work).expect("nonzero context limit");
+    if let Some(terminal) = &context.terminal {
+        let [a, b] = context.ports;
+        // SAFETY: the caller validated the ranges and lends them until
+        // invocation ends, including an earlier output used as a prefix.
+        let rows = unsafe {
+            [
+                (input.bytes(), input.capacity),
+                (prefix.bytes(), prefix.capacity),
+            ]
+        };
+        if let Some(output) = terminal.try_append([rows[a], rows[b]]) {
+            // SAFETY: the new lease owns independent backing and the input
+            // borrows ended before releasing any previous result.
+            unsafe { (*slot).output = Some(LibraryOutput::Terminal(output)) };
+            return status(0);
+        }
+    }
+    let Ok(mut meter) = NativeWorkMeter::new(context.work) else {
+        return status(4);
+    };
     let mut staged = None;
     {
         // SAFETY: the caller's allocation stays alive until invocation returns.
@@ -353,6 +391,6 @@ pub unsafe extern "C" fn PACKAGE_NAME_invoke_v1(
     }
     // SAFETY: both loans have ended. The caller supplies exclusive access to
     // the initialized slot, including when the old result provided the prefix.
-    unsafe { (*slot).output = staged };
+    unsafe { (*slot).output = staged.map(LibraryOutput::Owned) };
     status(0)
 }

@@ -1,4 +1,8 @@
 mod binding;
+mod terminal;
+pub use terminal::{CompactTerminal, CompactTerminalOutput};
+#[cfg(feature = "canonical-native-program")]
+pub(super) use terminal::{TERMINAL_CAPACITY, TERMINAL_SPAN};
 #[cfg(test)]
 mod collection_tests;
 pub(in crate::native_artifact::program) mod collection_work;

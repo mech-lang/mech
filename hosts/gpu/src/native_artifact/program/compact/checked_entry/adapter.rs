@@ -135,24 +135,34 @@ pub(super) fn record<M: Module>(
     entry: FuncId,
     capacity_aware: bool,
     evaluator: Option<FuncId>,
+    projection: Option<(FuncId, usize)>,
 ) -> Result<DataId, NativeCompileError> {
     let data = local(m, contract)?;
     let binding = if let Some(evaluator) = evaluator {
         let id = m.declare_anonymous_data(false, false).map_err(backend)?;
-        let mut bytes = vec![0; 40];
+        let mut bytes = vec![0; if projection.is_some() { 56 } else { 40 }];
         bytes[..32].copy_from_slice(digest);
+        if let Some((_, prefix)) = projection {
+            bytes[48..56].copy_from_slice(&(prefix as u64).to_le_bytes());
+        }
         let mut desc = DataDescription::new();
         desc.define(bytes.into());
         desc.set_align(8);
         let function = m.declare_func_in_data(evaluator, &mut desc);
         desc.write_function_addr(32, function);
+        if let Some((id, _)) = projection {
+            let function = m.declare_func_in_data(id, &mut desc);
+            desc.write_function_addr(40, function);
+        }
         m.define_data(id, &desc).map_err(backend)?;
         id
     } else {
         local(m, digest)?
     };
     let mut record = vec![0; 64];
-    let magic = if evaluator.is_some() {
+    let magic = if projection.is_some() {
+        b"MECHCOMPACTAPPV2"
+    } else if evaluator.is_some() {
         b"MECHCOMPACTWRKV2"
     } else if capacity_aware {
         b"MECHCOMPACTMODV2"

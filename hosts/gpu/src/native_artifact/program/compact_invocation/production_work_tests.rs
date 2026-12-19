@@ -8,13 +8,14 @@ use crate::native_artifact::{
 use core::cell::Cell;
 use mech_core::ManagedMemoryBudget;
 
-const ROW: [u64; 7] = [5, 0, 1, 1, 0, u64::MAX, 0];
+pub(in crate::native_artifact::program::compact_invocation) const ROW: [u64; 7] =
+    [5, 0, 1, 1, 0, u64::MAX, 0];
 
 fn set(bytes: &mut [u8], at: usize, value: u64) {
     bytes[at..at + 8].copy_from_slice(&value.to_le_bytes());
 }
 
-fn encoding(
+pub(in crate::native_artifact::program::compact_invocation) fn encoding(
     dag: &WorkDag,
     root: Expr,
     selected_fixed: u64,
@@ -204,6 +205,7 @@ fn dynamic_work_and_heap_denial_preserve_the_prior_output_and_allow_retry() {
         entry: production_byte_probe,
         capacity_aware: false,
         byte_work: None,
+        terminal: None,
         last_byte_work: Default::default(),
     };
     let memory = ManagedMemoryBudget::new(256 * 1024);
@@ -268,6 +270,7 @@ fn remembered_byte_work_checks_both_lengths_and_is_optional_under_contention() {
         entry: production_byte_probe,
         capacity_aware: true,
         byte_work: None,
+        terminal: None,
         last_byte_work: Default::default(),
     };
     let args = |data, prefix| [CompactInput::bytes(data), CompactInput::bytes(prefix)];
@@ -307,6 +310,7 @@ fn arithmetic_overflow_refuses_before_entry_and_debit() {
         entry: production_byte_probe,
         capacity_aware: false,
         byte_work: None,
+        terminal: None,
         last_byte_work: Default::default(),
     };
     let memory = ManagedMemoryBudget::new(1024);

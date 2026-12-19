@@ -101,6 +101,7 @@ fn stub(bytes: Vec<u8>, entry: AdapterEntry) -> LinkedCompactProgram {
         entry,
         capacity_aware: false,
         byte_work: None,
+        terminal: None,
         last_byte_work: Default::default(),
     }
 }

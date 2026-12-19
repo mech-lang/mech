@@ -10,6 +10,8 @@ mod terminal_appends;
 #[path = "zero_pages.rs"]
 mod zero_pages;
 pub use terminal_appends::mech_compact_finish_byte_appends;
+#[cfg(feature = "canonical-native-program-runtime")]
+pub(in crate::native_artifact) use terminal_appends::copy_bytes;
 pub const ALLOCATION: u64 = 0x19402;
 pub const INVALID: u64 = 0x19403;
 pub type View = [u64; 6];
