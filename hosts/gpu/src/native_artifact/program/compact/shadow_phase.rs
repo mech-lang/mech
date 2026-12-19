@@ -13,6 +13,7 @@ use mech_engine::native_artifact::{
 
 // Limit additional space in the caller independently of the phase frame.
 const MAX_CALLER_STACK_BYTES: u64 = 1024;
+pub(super) const PHASE_FRAME_BUDGET: u32 = 32 * 1024;
 
 #[derive(Clone, Copy)]
 pub(in crate::native_artifact) struct Bank {
@@ -209,7 +210,7 @@ impl ShadowPhase {
             total = total.checked_add(bytes)?;
             // Local banks and per-map scratch are explicit native frame slots.
             // Keep the whole speculative adapter inside the fixed map envelope.
-            if total > 32 * 1024 {
+            if total > PHASE_FRAME_BUDGET {
                 return None;
             }
             banks.push(Bank {

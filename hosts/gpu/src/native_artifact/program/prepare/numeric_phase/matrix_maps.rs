@@ -89,7 +89,13 @@ fn range(
     Some([first, end, count])
 }
 
-fn candidate(plan: &Plan, mut region: Region, guarded: bool) -> Option<MatrixMap> {
+pub(in crate::native_artifact) const SCRATCH_LIMIT: u64 = 65_536;
+
+fn candidate(plan: &Plan, region: Region, guarded: bool) -> Option<MatrixMap> {
+    inspect(plan, region, guarded, |_, _| {})
+}
+
+fn inspect(plan: &Plan, mut region: Region, guarded: bool, mut geometry: impl FnMut([u64; 2], u64)) -> Option<MatrixMap> {
     if !region.range || region.reduction.is_some() {
         return None;
     }
@@ -154,7 +160,9 @@ fn candidate(plan: &Plan, mut region: Region, guarded: bool) -> Option<MatrixMap
         1
     };
     let elements = count.checked_mul(rows)?;
-    if count == 0 || rows == 0 || elements.checked_mul(u64::from(region.output_width))? > 65536 {
+    let bytes = elements.checked_mul(u64::from(region.output_width))?;
+    geometry([rows, count], bytes);
+    if count == 0 || rows == 0 || bytes > SCRATCH_LIMIT {
         return None;
     }
     mech_core::shape_for_resolved_extents(cursor.template().output(), &[1, count]).ok()?;
@@ -404,4 +412,37 @@ pub(in crate::native_artifact) struct Replacement {
     pub arrays: Vec<usize>,
     pub target: usize,
     pub budget: super::reductions::FoldBudget,
+}
+
+/// Revisit immutable source recipes only. This inventory does not grant
+/// storage or assert that a candidate made it into the emitted function.
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) fn diagnostics(plan: &Plan) -> serde_json::Value {
+    use serde_json::json;
+    let Ok(layout) = Layout::derive(plan) else { return json!({"failure":"unproved map inventory"}); };
+    let candidates = layout.regions.into_iter().filter(|r| r.range && r.reduction.is_none()).map(|r| {
+        let mut row = json!({"candidate":"phase matrix map", "iteration": r.iteration,
+            "body_sites":r.body.len(), "nested":r.nested.len(), "scratch_limit":SCRATCH_LIMIT});
+        let mut geometry = None;
+        let proved = inspect(plan, r, true, |shape, bytes| geometry = Some((shape,bytes)));
+        if let Some((shape, bytes)) = geometry {
+            row["extents"] = json!(shape);
+            row["payload_bytes"] = json!(bytes);
+            row["passed"] = json!(["exact or guarded range", "checked extent product"]);
+            row["analysis"] = json!({"coordinate_upper_bound":shape[0] * shape[1]});
+        }
+        let (class, obligation) = match (proved, geometry) {
+            (Some(map), _) => {
+                row["site"] = json!(map.entry);
+                ("admitted", "range, output schema and control flow")
+            }
+            (_, Some((_, n))) if n > SCRATCH_LIMIT => ("resource", "private map scratch capacity"),
+            (_, Some((_, 0))) => ("unsupported", "nonempty map implementation"),
+            _ => ("unproved", "range, output schema or control flow"),
+        };
+        row["class"] = class.into();
+        row["obligation"] = obligation.into();
+        row
+    }).collect::<Vec<_>>();
+    json!(candidates)
 }

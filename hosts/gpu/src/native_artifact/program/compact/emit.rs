@@ -172,8 +172,12 @@ fn define_with_pool<M: Module>(
     } else {
         super::immutable_arrays::LiteralViews::default()
     };
-    let mut decisions = (observe && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_some()).then(BTreeMap::new);
-    if decisions.is_some() && !prepared.metadata().parallel.regions.is_empty() {
+    let source_work = observe && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_some();
+    // Reporting alone must never select observer code, change a phase gate,
+    // alter the ABI, or request a second, differently optimized compilation.
+    let explain = compiler_inputs.var_os("MECH_NUMERIC_DECISIONS").is_some();
+    let mut decisions = (source_work || explain).then(BTreeMap::new);
+    if source_work && !prepared.metadata().parallel.regions.is_empty() {
         return Err(backend("compact source-work attribution currently requires a serial program"));
     }
     let phases = phases::define(
@@ -263,19 +267,25 @@ fn define_with_pool<M: Module>(
     )?;
     if let Some(mut rows) = decisions {
         phases::complete_phase_diagnostics(prepared, &mut rows);
-        report["source_work"] = serde_json::json!({
-            "observer":"mech_compact_phase_observe","execution":"serial diagnostic only",
-            "site_key":"canonical plan block index; null is unscoped entry or exit work",
-            "storage":"logical successful payload requests, bytes, heap-helper copies, zeroed bytes; independent of system allocator calls",
-            "copies":"explicit compact array copies and committed masked write-back, in addition to heap-helper copies",
-            "materialized_cells":"completed compact F64 matrix-operator kernels, rectangular maps (selected cells), uniform fills, and actual paired/center/endpoint writes in completed reflected phase maps; excludes borrowed reshapes, source fallback scalar appends and other in-place phase writes",
-            "peak_while_active":"whole heap live payload high-water within each source operation, not retained size per value",
-            "phase_calls":"actual dispatched compact numeric bodies, attributed to source header",
-            "source_actions":plan.blocks().iter().map(|block| match block.action() {
-                Action::LibraryCall{template,..} => format!("{:?}", template.primitive()),
-                action => format!("{action:?}").split([' ', '{']).next().unwrap_or("").to_owned(),
-            }).collect::<Vec<_>>(),
-        });
+        if explain {
+            report["matrix_map_candidates"] = crate::native_artifact::program::prepare::numeric_phase::matrix_maps::diagnostics(plan);
+            phases::explain_lowering(&mut rows, &report);
+        }
+        if source_work {
+            report["source_work"] = serde_json::json!({
+                "observer":"mech_compact_phase_observe","execution":"serial diagnostic only",
+                "site_key":"canonical plan block index; null is unscoped entry or exit work",
+                "storage":"logical successful payload requests, bytes, heap-helper copies, zeroed bytes; independent of system allocator calls",
+                "copies":"explicit compact array copies and committed masked write-back, in addition to heap-helper copies",
+                "materialized_cells":"completed compact F64 matrix-operator kernels, rectangular maps (selected cells), uniform fills, and actual paired/center/endpoint writes in completed reflected phase maps; excludes borrowed reshapes, source fallback scalar appends and other in-place phase writes",
+                "peak_while_active":"whole heap live payload high-water within each source operation, not retained size per value",
+                "phase_calls":"actual dispatched compact numeric bodies, attributed to source header",
+                "source_actions":plan.blocks().iter().map(|block| match block.action() {
+                    Action::LibraryCall{template,..} => format!("{:?}", template.primitive()),
+                    action => format!("{action:?}").split([' ', '{']).next().unwrap_or("").to_owned(),
+                }).collect::<Vec<_>>(),
+            });
+        }
         report["compact_phase_admission"] = serde_json::json!(rows.into_values().collect::<Vec<_>>());
     }
     report["native_worker_entries"] =

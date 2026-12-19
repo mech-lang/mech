@@ -37,7 +37,7 @@ use std::{
 };
 #[path = "phase_decisions.rs"]
 mod decisions;
-pub(super) use decisions::complete_phase_diagnostics;
+pub(super) use decisions::{complete_phase_diagnostics, explain_lowering};
 #[path = "phase_function.rs"]
 mod function;
 #[path = "private_phase.rs"]
