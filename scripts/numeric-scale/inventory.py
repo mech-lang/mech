@@ -26,7 +26,8 @@ def inspect(driver, folder, source, case):
                 seconds=float(re.search(r'([0-9.]+) real',cp.stderr)[1]),
                 peak_bytes=int(re.search(r'(\d+)\s+maximum resident set size',cp.stderr)[1]),
                 code=meta['code_bytes'],stack=meta['stack_bytes'],
-                maps=meta['matrix_map_candidates'], phases=meta['compact_phase_admission'],
+                maps=meta.get('matrix_map_candidates'), phases=meta.get('compact_phase_admission'),
+                schedules=meta.get('selected_gram_epilogues',[]),
                 selected=[{k:v for k,v in p.items() if k in (
                     'code_bytes','stack_bytes','header','private_map_phase','direct_private_maps',
                     'paired_row_updates','paired_row_solves','cell_windows','ordered_folds','stencil_seeds',

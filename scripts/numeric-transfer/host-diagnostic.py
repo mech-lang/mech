@@ -97,7 +97,7 @@ def analyze(data):
                     check(len(samples)==4 and all(0<v<math.inf for v in samples),name)
             def relative(inds):
                 times={k:median(z for j in inds for z in obs[j]["values"][k]) for k in levels}
-                return {k:times[k]/times["initial"] for k in levels[1:]}
+                return {k:times[k]/times[levels[0]] for k in levels[1:]}
             point=relative(range(blocks))
             samples=[relative(d) for d in draws]
             row=report.setdefault(name,{}).setdefault(lane,{})
