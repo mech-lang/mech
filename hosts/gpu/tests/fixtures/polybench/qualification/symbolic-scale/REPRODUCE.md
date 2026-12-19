@@ -16,11 +16,13 @@ diff -u "$e/DEVELOPMENT.md" /tmp/mech-scale-development.md
 python3 "$s/alignment.py" verify --archive "$e/alignment.json.gz"
 python3 "$s/report.py" "$e"/{cli-mini,cli-small,worker-mini,worker-small,medium,large,livermore,product-width}.json.gz --out /tmp/mech-scale-results.md
 diff -u "$e/RESULTS.md" /tmp/mech-scale-results.md
+python3 "$s/overview.py" "$e" --out /tmp/mech-scale-summary.md
+diff -u "$e/SUMMARY.md" /tmp/mech-scale-summary.md
 python3 "$s/evidence.py" --out "$e"
 git diff --exit-code -- "$e/ELIGIBILITY.md"
 ```
 
-The archived launch vectors contain every observation in seconds. The tables give ratios and percent speedups. The statistic for unchanged code shares the original observations. Archive `plan` fields include revisions and randomization seeds. Each lane includes the exact command identities by SHA-256, per-block orders, output hashes, actor aliases, original source hash and numerical object hashes. Application artifacts instead store the source, output and executable hashes under the plan. Linked hashes vary across SDKs, link locations and toolchains.
+The launch order uses seed 687311. The shared analysis routine uses bootstrap seed 531005. The archived launch vectors contain every observation in seconds. The tables give ratios and percent speedups. The statistic for unchanged code shares the original observations. Archive `plan` fields include revisions and randomization seeds. Each lane includes the exact command identities by SHA-256, per-block orders, output hashes, actor aliases, original source hash and numerical object hashes. Application artifacts instead store the source, output and executable hashes under the plan. Linked hashes vary across SDKs, link locations and toolchains.
 
 ## Build
 
