@@ -464,10 +464,12 @@ impl StencilPair {
     /// it completes A[j-1..j+1]. Thus a group of g producer pairs writes
     /// only through j+2g-2, strictly before the next group's first read
     /// at j+2g-1. The first and last scalar consumers use the respective
-    /// unchanged endpoints of B. Neither input ever aliases a borrowed view.
+    /// unchanged endpoints of B. The initial source is borrowed. Every
+    /// later source is the unpublished result itself.
     pub(in crate::native_artifact::program::codegen) fn emit_tiles(
         &self,
         b: &mut FunctionBuilder<'_>,
+        source: Value,
         result: Value,
         temporary: Value,
     ) -> Result<(), NativeCompileError> {
@@ -477,7 +479,7 @@ impl StencilPair {
         let pair = |b: &mut FunctionBuilder<'_>, base, at| {
             b.ins().load(types::F64X2, flags, base, at)
         };
-        let initial = [0, 8, 16].map(|x| pair(b, result, x));
+        let initial = [0, 8, 16].map(|x| pair(b, source, x));
         let first = self.first.emit(b, &captures, initial)?;
         let endpoint = |b: &mut FunctionBuilder<'_>, pack, left: bool| -> Result<(), NativeCompileError> {
             let edge = if left { 0 } else { 8 + 16 * self.pairs };
@@ -493,7 +495,8 @@ impl StencilPair {
             Ok(())
         };
         endpoint(b, first, true)?;
-        let group = |b: &mut FunctionBuilder<'_>, base, before, width: i32| -> Result<Value, NativeCompileError> {
+        let group = |b: &mut FunctionBuilder<'_>, at, before, width: i32| -> Result<Value, NativeCompileError> {
+            let base = b.ins().iadd(source, at);
             let centers = b.ins().iadd_imm(base, 8);
             let load = |b: &mut FunctionBuilder<'_>, source| {
                 let mut values = Vec::new();
@@ -520,6 +523,7 @@ impl StencilPair {
                 window
             }).collect::<Vec<_>>();
             let results = self.second.emit_group(b, &captures, &windows, None)?;
+            let base = b.ins().iadd(result, at);
             for (i, values) in results.chunks(2).enumerate() {
                 let offset = (i * 32) as i32;
                 if let &[lo, hi] = values {
@@ -537,7 +541,7 @@ impl StencilPair {
         let prior = b.append_block_param(main, types::F64X2);
         let remaining = b.append_block_param(main, types::I64);
         let groups = b.ins().iconst(types::I64, i64::from((self.pairs - 1) / self.group));
-        let start = b.ins().iadd_imm(result, 16);
+        let start = b.ins().iconst(types::I64, 16);
         b.ins().jump(main, &[start.into(), first.into(), groups.into()]);
         b.switch_to_block(main);
         let last = group(b, base, prior, self.group)?;

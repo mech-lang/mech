@@ -460,6 +460,11 @@ pub(super) struct BorrowedVectorStencil {
     selectors: BTreeMap<u32, u64>,
 }
 
+pub(super) enum VectorState {
+    Registers(RegisterBank, Option<super::numeric_map_dots::cells::SplitLiteral>, Option<[Value; 2]>),
+    Tiles(cranelift_frontend::Variable),
+}
+
 impl BorrowedVectorStencil {
     pub(super) fn derive(
         plan: &Plan,
@@ -518,7 +523,7 @@ impl BorrowedVectorStencil {
         }
     }
 
-    pub(super) fn guard_selectors(&self, b: &mut FunctionBuilder<'_>, words: &Words, miss: Block) {
+    fn guard_selectors(&self, b: &mut FunctionBuilder<'_>, words: &Words, miss: Block) {
         for (&slot, &expected) in &self.selectors {
             let value = words.read(b, slot as usize);
             let exact = b.ins().icmp_imm(IntCC::Equal, value, expected as i64);
@@ -533,12 +538,23 @@ impl BorrowedVectorStencil {
         seeds: [Value; 2],
         destination: Value,
         miss: Block,
-    ) -> (RegisterBank, Option<super::numeric_map_dots::cells::SplitLiteral>, Option<[Value; 2]>) {
+    ) -> VectorState {
         self.guard_selectors(b, words, miss);
         use super::numeric_phase_magnitude::{admit, admit_fixed_packs};
 
         let [returned, temporary] = seeds;
         let cells = self.pair.returned_cells();
+        if self.pair.tiled {
+            // No interior read can reach the temporary seed. Validate the
+            // immutable endpoints and source before writing the private bank.
+            let last = b.ins().iadd_imm(temporary, ((cells + 1) * 8) as i64);
+            let bounded = admit(b, &[(returned, cells as u64 + 2), (temporary, 1), (last, 1)]);
+            require(b, bounded, miss);
+            self.publish_boundaries(b, returned, destination);
+            let current = b.declare_var(types::I64);
+            b.def_var(current, returned);
+            return VectorState::Tiles(current);
+        }
         let admitted = b.ins().iconst(types::I8, 1);
         let boundaries = self.pair.stage_split_boundaries(b, seeds);
         let bank = if let Some(ends) = boundaries {
@@ -560,7 +576,40 @@ impl BorrowedVectorStencil {
             )
         };
         let literal = self.pair.stage_split_literal(b);
-        (bank, literal, boundaries)
+        VectorState::Registers(bank, literal, boundaries)
+    }
+
+    pub(super) fn update(
+        &self, b: &mut FunctionBuilder<'_>, seeds: [Value; 2], destination: Value, state: &VectorState,
+    ) -> Result<(), NativeCompileError> {
+        match state {
+            VectorState::Registers(bank, literal, boundaries) =>
+                self.pair.emit(b, seeds, bank, literal.as_ref(), *boundaries),
+            VectorState::Tiles(current) => {
+                let source = b.use_var(*current);
+                self.pair.emit_tiles(b, source, destination, seeds[1])?;
+                b.def_var(*current, destination);
+                Ok(())
+            }
+        }
+    }
+
+    pub(super) fn publish(
+        &self, b: &mut FunctionBuilder<'_>, seed: Value, destination: Value, state: &VectorState,
+    ) -> Result<(), NativeCompileError> {
+        match state {
+            VectorState::Registers(bank, ..) => {
+                bank.publish(b);
+                self.publish_boundaries(b, seed, destination);
+                Ok(())
+            }
+            VectorState::Tiles(current) => {
+                // A zero-step exit must publish the entire input.
+                let current = b.use_var(*current);
+                let bytes = (self.pair.returned_cells() + 2) * 8;
+                settle_alternating(b, current, destination, bytes as u32)
+            }
+        }
     }
 
     pub(super) fn publish_boundaries(

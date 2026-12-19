@@ -395,8 +395,8 @@ impl ShadowPhase {
         staged
     }
 
-    /// The stencil reads both immutable seeds and writes the result at its
-    /// terminal. The caller supplies an already checked, unpublished span.
+    /// The stencil may use the unpublished span for its private recurrence.
+    /// The caller has checked it is disjoint from both immutable seeds.
     pub(super) fn stage_stencil_into(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -499,14 +499,16 @@ impl ShadowPhase {
         let vector_seeds = stencil.filter(|plan| plan.borrowed_vector);
         let stencil = stencil.filter(|plan| !plan.borrowed_vector);
         if let Some(plan) = vector_seeds {
-            if stack_except != Some(plan.returned) {
+            if self.direct_result != Some(plan.returned) || seed.is_some() {
                 return Err(backend("borrowed vector stencil requires one private result"));
             }
             staged.stencil_inputs = Some([plan.returned, plan.temporary].map(|array| {
                 read(b, arrays[array].0)
             }));
         }
-        if let Some(pair) = self.private_pair(seed, storage.observes_source_work()) {
+        // A borrowed temporary has no backing to allocate, regardless of
+        // whether it would have fit the caller's stack.
+        if vector_seeds.is_none() && let Some(pair) = self.private_pair(seed, storage.observes_source_work()) {
             let lengths = pair.map(|bank| b.ins().iconst(types::I64, bank.elements as i64));
             let denied = b.create_block();
             b.append_block_param(denied, types::I64);

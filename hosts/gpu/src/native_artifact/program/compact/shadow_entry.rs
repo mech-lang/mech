@@ -324,7 +324,8 @@ impl<'a> ShadowEntry<'a> {
             });
             let checked_inline = inline_fields.is_some()
                 && shadow.checked_inline_result(phase.projection_seed.as_ref()).is_some();
-            let checked_pair = shadow.private_pair(
+            let checked_pair = !phase.stencil_seeds.is_some_and(|plan| plan.borrowed_vector)
+                && shadow.private_pair(
                 phase.projection_seed.as_ref(), storage.observes_source_work(),
             ).is_some();
             // Both allocator paths refuse a bounded heap before any

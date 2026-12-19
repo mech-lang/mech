@@ -275,7 +275,7 @@ pub(in crate::native_artifact) fn emit(
         &program.metadata().plan, &program.metadata().buffer_frames, &region.tail,
         proof, phase.direct_result?, phase.terminal, private_bank_views.as_ref()?,
     ));
-    let mut vector_stencil = shadow_phase.filter(|phase| {
+    let vector_stencil = shadow_phase.filter(|phase| {
         controls.enabled(OptimizationPass::AffineMapCells)
             && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
             && phase.projection.is_none() && phase.local_bytes == 0 && phase.banks.len() == 2
@@ -284,7 +284,6 @@ pub(in crate::native_artifact) fn emit(
         &program.metadata().plan, &program.metadata().buffer_frames, &region.tail,
         proof, phase.direct_result?, phase.terminal, private_bank_views.as_ref()?,
     ));
-    let tiled_stencil = vector_stencil.take_if(|stencil| stencil.pair.tiled);
     let stencil_inputs = stencil_seeds.map(|seed| {
         let at = native.entry.len() + native.capture_count();
         let returned = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at)?);
@@ -371,7 +370,7 @@ pub(in crate::native_artifact) fn emit(
         })
     });
     use super::numeric_phase_maps::VectorWindows;
-    let vector_windows = match (shadow_phase.filter(|_| tiled_stencil.is_none()), bounded_fixed_maps, private_bank_views.as_ref()) {
+    let vector_windows = match (shadow_phase, bounded_fixed_maps, private_bank_views.as_ref()) {
         (Some(phase), Some(bounded), Some(banks)) if let Some(returned) = phase.direct_result => {
             let pair_scope = compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
                 .then_some((&program.metadata().buffer_frames, phase.terminal));
@@ -436,13 +435,6 @@ pub(in crate::native_artifact) fn emit(
     });
     let exit = b.create_block();
     let bailout = seed_copies.map_or_else(|| b.create_block(), |(_, replay)| replay);
-    if let Some(stencil) = &tiled_stencil {
-        stencil.guard_selectors(b, &words, bailout);
-        let bounded = bounded_fixed_maps.ok_or_else(|| backend("tiled windows lost the magnitude proof"))?;
-        let start = b.create_block();
-        b.ins().brif(bounded, start, &[], bailout, &[]);
-        b.switch_to_block(start);
-    }
     let vector_stencil = vector_stencil.map(|stencil| {
         b.set_cold_block(bailout);
         let at = native.entry.len() + native.capture_count();
@@ -450,8 +442,8 @@ pub(in crate::native_artifact) fn emit(
         let temporary = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at + 1)?);
         let destination = words.read(b, shadow + proof.view(stencil.pair.returned));
         let bases = [returned, temporary];
-        let (bank, literal, boundaries) = stencil.bind(b, &words, bases, destination, bailout);
-        Ok::<_, NativeCompileError>((stencil, bases, destination, bank, literal, boundaries))
+        let state = stencil.bind(b, &words, bases, destination, bailout);
+        Ok::<_, NativeCompileError>((stencil, bases, destination, state))
     }).transpose()?;
     let setup_work = b.func.dfg.num_insts() - setup_start;
     let failed = b.create_block();
@@ -1082,33 +1074,18 @@ pub(in crate::native_artifact) fn emit(
                 continue;
             }
             Some(Operation::Map { replacement }) => {
-                if let Some(stencil) = &tiled_stencil {
+                if let Some((stencil, bases, destination, state)) = &vector_stencil {
                     let pair = &stencil.pair;
                     if site == pair.consumer {
-                        let result = words.read(b, shadow + proof.view(pair.returned));
-                        let temporary = words.read(b, shadow + proof.view(pair.temporary));
-                        pair.emit_tiles(b, result, temporary)?;
+                        stencil.update(b, *bases, *destination, state)?;
                     }
                     b.ins().jump(target(replacement.source.after), &[]);
                     let sites = [pair.producer, pair.consumer];
                     let sites = if site == pair.consumer { &sites[..] } else { &sites[..1] };
                     report.summary_instructions(b.func.dfg.num_insts() - before, proof, sites)?;
                     report.direct_private_maps.push((
-                        site, replacement.target, replacement.source.elements, "tiled-vector-pair",
-                    ));
-                    continue;
-                }
-                if let Some((stencil, bases, _, bank, literal, boundaries)) = &vector_stencil {
-                    let pair = &stencil.pair;
-                    if site == pair.consumer {
-                        pair.emit(b, *bases, bank, literal.as_ref(), *boundaries)?;
-                    }
-                    b.ins().jump(target(replacement.source.after), &[]);
-                    let sites = [pair.producer, pair.consumer];
-                    let sites = if site == pair.consumer { &sites[..] } else { &sites[..1] };
-                    report.summary_instructions(b.func.dfg.num_insts() - before, proof, sites)?;
-                    report.direct_private_maps.push((
-                        site, replacement.target, replacement.source.elements, "borrowed-vector-stencil",
+                        site, replacement.target, replacement.source.elements,
+                        if pair.tiled { "tiled-vector-pair" } else { "borrowed-vector-stencil" },
                     ));
                     continue;
                 }
@@ -1869,9 +1846,8 @@ pub(in crate::native_artifact) fn emit(
 
     if let Some(shadow) = shadow_phase {
         if shadow.direct_result.is_some() {
-            if let Some((stencil, [seed, _], destination, bank, ..)) = &vector_stencil {
-                bank.publish(b);
-                stencil.publish_boundaries(b, *seed, *destination);
+            if let Some((stencil, [seed, _], destination, state)) = &vector_stencil {
+                stencil.publish(b, *seed, *destination, state)?;
             }
             if let Some(VectorWindows::Stream { returned, .. }) = vector_windows.as_ref() {
                 returned.publish(b);
