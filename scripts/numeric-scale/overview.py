@@ -46,7 +46,7 @@ def means(records,stats):
 
 def report(folder,public=False):
     rows=['# Frozen results by cohort','',
-        'A lower Mech/Clang ratio is faster. The two public rows for each size are the primary results. The worker, larger-size sample and application rows use separate matched campaigns. '
+        'A lower Mech/Clang ratio is faster. These are the first frozen CLI comparisons. See [the public follow-up](PUBLIC-SUMMARY.md) for the corrected host. The worker, larger-size sample and application rows use separate matched campaigns. '
         'The final two rows isolate two- versus four-output schedules with the earlier narrow control.','',
         'Each mean weights programs equally. The intervals resample the same matched blocks for the whole cohort, keeping the program list fixed. They describe repeat measurements on this host. '
         'The final two columns count revised programs with an upper 95% limit below 1×, first individually and then with a joint band covering both boundaries of that cohort.','',
@@ -86,7 +86,8 @@ def report(folder,public=False):
         'These are marginal comparisons across many programs. The group of regressions has no joint significance test. Every other estimate, including unresolved negative estimates, appears in the [complete results](RESULTS.md). An unchanged numerical object can still have a different executable host.','',
         '| Cohort | Boundary | Program | Numerical object | Previous / C | Revised / C | Speedup [95%] |',
         '|---|---|---|---|---:|---:|---:|',*detail]
-    if not detail: rows.extend(['','No marginal paired interval was strictly below zero.'])
+    if not detail:
+        rows[-2:]=['No marginal paired interval was strictly below zero.']
     text='\n'.join(rows)+'\n'
     return text.replace('(RESULTS.md)','(PUBLIC.md)') if public else text
 
