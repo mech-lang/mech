@@ -36,8 +36,11 @@ def build(cli, folder, text, shapes):
     folder.mkdir()
     source, config, app = [folder/f for f in ('experiment.mec', 'shape.mcfg', 'app')]
     source.write_text(text)
-    config.write_text('config := {build: {matrix-shapes: {\n' + '\n'.join(shapes) + '\n}}}\n')
-    cp = subprocess.run([cli, '--config', config, 'build', '--backend', 'compact', '--keep-project',
+    options = []
+    if shapes:
+        config.write_text('config := {build: {matrix-shapes: {\n' + '\n'.join(shapes) + '\n}}}\n')
+        options = ['--config', config]
+    cp = subprocess.run([cli, *options, 'build', '--backend', 'compact', '--keep-project',
                          '--name', 'test-numeric', '--profile', 'release', '--out', app, source],
                         cwd=folder, env=h['ENV'], capture_output=True, text=True)
     check(cp.returncode == 0, cp.stderr[-750:])
