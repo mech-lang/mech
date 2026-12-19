@@ -389,7 +389,7 @@ pub(in crate::native_artifact) fn emit(
         .and_then(|phase| {
             let staged = phase.banks.iter().map(|bank| bank.array).collect();
             let plan = super::numeric_phase_maps::FiniteRowPlan::derive(
-                &program.metadata().plan, proof, private_bank_views.as_ref()?, &staged,
+                &program.metadata().plan, proof, private_bank_views.as_ref()?, &staged, phase.direct_only,
             )?;
             Some((phase, plan))
         });

@@ -85,6 +85,7 @@ pub(super) struct Window<'a> {
     path: &'a CellPath,
     reads: Vec<Read>,
     repeat: [u64; 2],
+    stream_pairs: Option<u64>,
 }
 
 impl<'a> Window<'a> {
@@ -101,8 +102,23 @@ impl<'a> Window<'a> {
         if (width < 2 || height < 2) && repeat[1] == 1 {
             return None;
         }
-        let cost = if repeat[1] > 1 { 1 + width % 2 } else { width.div_ceil(2) }
-            .checked_mul(path.values.len() as u64 + 4)?;
+        // Compare a fully expanded row with one counted tile. Keep the
+        // generated expression budget independent of the logical width.
+        // Repeated planes always use a bounded tile. A divisor leaves only
+        // the original odd scalar cell, with no extra remainder loop.
+        let unit = path.values.len() as u64 + 4;
+        let expansion = width.div_ceil(2).checked_mul(unit)?;
+        let stream_pairs = if repeat[1] > 1 || expansion > *budget {
+            let registers = if cfg!(target_arch = "aarch64") { 32 } else { 16 };
+            let inputs = path.reads.len() as u64;
+            let pairs = width / 2;
+            let group = (1..=4).rev().find(|&n| {
+                pairs >= n && pairs % n == 0 && (n + width % 2) * unit <= *budget
+                    && inputs + 3 * n <= registers
+            }).unwrap_or(1);
+            Some(group)
+        } else { None };
+        let cost = stream_pairs.map_or(expansion, |n| (n + width % 2) * unit);
         let envelope = height.checked_add((repeat[1] - 1).checked_mul(repeat[0])?)?;
         if cost > *budget {
             return None;
@@ -119,6 +135,7 @@ impl<'a> Window<'a> {
             path,
             reads,
             repeat,
+            stream_pairs,
         })
     }
 
@@ -160,7 +177,7 @@ impl<'a> Window<'a> {
         destination: Value,
         target: usize,
     ) -> Result<(), NativeCompileError> {
-        if self.repeat[1] > 1 {
+        if self.stream_pairs.is_some() {
             return self.stream(b, context, masks, views, columns, destination);
         }
         let rows = b.create_block();
@@ -458,8 +475,12 @@ impl<'a> Window<'a> {
             let at = b.append_block_param(cols, types::I64);
             b.ins().jump(cols, &[zero.into()]);
             b.switch_to_block(cols);
-            emit(b, at, true)?;
-            let next = b.ins().iadd_imm(at, 16);
+            let group = self.stream_pairs.unwrap() as i64;
+            for index in 0..group {
+                let tile = b.ins().iadd_imm(at, index * 16);
+                emit(b, tile, true)?;
+            }
+            let next = b.ins().iadd_imm(at, group * 16);
             let more = b
                 .ins()
                 .icmp_imm(IntCC::UnsignedLessThan, next, (pairs * 16) as i64);

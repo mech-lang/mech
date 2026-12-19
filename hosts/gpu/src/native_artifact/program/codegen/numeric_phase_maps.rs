@@ -408,7 +408,7 @@ impl StencilSeeds {
             }
             let (_, grid) = fixed_grid(plan, map)?;
             let [interior] = grid.windows.as_slice() else { return None };
-            if interior.start != [2, 2] || interior.count != [columns.checked_sub(2)?, rows.checked_sub(2)?]
+            if interior.repetitions != 1 || interior.start != [2, 2] || interior.count != [columns.checked_sub(2)?, rows.checked_sub(2)?]
                 || interior.path.reads.iter().any(|read| map.arrays.get(read.matrix) != Some(&other))
             {
                 return None;
@@ -607,6 +607,7 @@ impl FiniteRowPlan {
         proof: &Proof,
         banks: &BankViews,
         staged: &BTreeSet<usize>,
+        direct_only: bool,
     ) -> Option<Self> {
         use crate::native_artifact::program::prepare::readonly_numeric::Operation;
         let mut captures = BTreeMap::new();
@@ -642,7 +643,7 @@ impl FiniteRowPlan {
             return None;
         }
         let steps = super::numeric_phase_magnitude::rectangular_budget(
-            plan, proof, staged, &captures.keys().copied().collect(),
+            plan, proof, staged, &captures.keys().copied().collect(), direct_only,
         )?;
         Some(Self { steps, captures })
     }

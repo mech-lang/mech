@@ -136,6 +136,7 @@ pub(super) fn rectangular_budget(
     proof: &Proof,
     staged: &BTreeSet<usize>,
     captures: &BTreeSet<usize>,
+    direct_only: bool,
 ) -> Option<u64> {
     let mut maximum = None::<u32>;
     for (_, action) in &proof.actions {
@@ -149,10 +150,23 @@ pub(super) fn rectangular_budget(
                 {
                     return None;
                 }
-                let cells = CellProgram::derive(plan, &replacement.source.region)?;
-                for path in &cells.paths {
-                    let growth = rectangular_growth(&path.values)?;
-                    maximum = Some(maximum.map_or(growth, |before| before.max(growth)));
+                if let Some(cells) = CellProgram::derive(plan, &replacement.source.region) {
+                    for path in &cells.paths {
+                        let growth = rectangular_growth(&path.values)?;
+                        maximum = Some(maximum.map_or(growth, |before| before.max(growth)));
+                    }
+                } else if direct_only {
+                    // Every selector mismatch in this mode exits the phase
+                    // before mutation, so a path from an unrestricted map
+                    // cannot invalidate this induction. Identity cells add
+                    // no growth. Check every other reached expression.
+                    let (_, grid) = super::numeric_phase_maps::fixed_grid(plan, replacement)?;
+                    for window in &grid.windows {
+                        let growth = rectangular_growth(&window.path.values)?;
+                        maximum = Some(maximum.map_or(growth, |before| before.max(growth)));
+                    }
+                } else {
+                    return None;
                 }
             }
             Operation::Frame | Operation::Aggregate | Operation::ArrayCopy | Operation::Fallback => {}
