@@ -12,13 +12,13 @@ CONTROLS = ('upstream', 'header', 'template', 'config', 'source', 'ports', 'flag
             'cells', 'shapes', 'entry', 'whole', 'host')
 
 
-def layout(folder, row):
-    """Only the compiler-derived direct output declaration may differ."""
+def layout(folder, row, *, exact=False):
+    """Compare the entire binding when possible, including its direct ABI."""
     project = folder/'app.project'
     path = project/'layout.rs'
     check(sha(path) == row['binding'] and sha(project/'entry.o') == row['object'], 'stale project')
     text = path.read_text()
-    if row['direct']:
+    if row['direct'] and not exact:
         shapes = ','.join(f'({r},{c})' for r, c in row['shapes'])
         suffix = (f"const RESULT_CELLS: usize = {row['cells']};\n"
                   f"const RESULT_SHAPES: &[(usize,usize)] = &[{shapes}];\n"
@@ -39,7 +39,7 @@ def compare(args):
         build['cases'] = [r for r in build['cases'] if r['size'] in args.size and r['name'] == args.name]
         check(sorted(r['size'] for r in build['cases']) == sorted(args.size), 'missing build')
     plan = dict(revisions=dict(before=args.parent, after=args.revision), builds=builds,
-                verifier=sha(args.verifier), cache=CACHE, repeats=args.repeats,
+                runner=sha(Path(__file__)), verifier=sha(args.verifier), cache=CACHE, repeats=args.repeats,
                 sizes=args.size, lanes=LANES, name=args.name)
     run.h['write'](args.out/'plan.json', plan)
     journal = args.out/'events.jsonl'
@@ -48,7 +48,9 @@ def compare(args):
         dirs = {k: v/size/args.name for k, v in roots.items()}
         for field in CONTROLS:
             check(rows['before'][field] == rows['after'][field], ('changed control', size, field))
-        check(len({layout(dirs[k], rows[k]) for k in ACTORS}) == 1, 'changed ordinary binding')
+            identical = rows['before']['binding'] == rows['after']['binding']
+            check(len({layout(dirs[k], rows[k], exact=identical) for k in ACTORS}) == 1,
+                  'changed ordinary binding')
         current = rows['after']
         with tempfile.TemporaryDirectory(dir=args.out) as tmp:
             scratch = Path(tmp)

@@ -1,21 +1,46 @@
 """Verify matched samples, carry forward only identical builds and render the scale matrix."""
 import argparse
 import gzip
+import hashlib
 import json
 import math
+from functools import cache
 from pathlib import Path
 from statistics import geometric_mean, median
+import subprocess
 
 from check_liveouts import verify as verify_liveouts
 from patch_identity import BASE, capture, verify
 from patch_report import analyze
 from scale_match import CACHE, CONTROLS, LANES, check, read, sha
-from scale_report import summary
+from scale_report import replay, summary
 from scale_sizes import historical
 
 SIZES = ('mini', 'small', 'medium', 'large', 'extralarge')
 TITLES = ('Compiled entry', 'Complete call')
 SCRIPTS = ('scale_run.py', 'scale_build.py', 'scale_match.py', 'row_compare.py', 'check_stream.rs', 'check_liveouts.py')
+
+
+@cache
+def original_runner():
+    # The first runner canonicalized one particular direct-output ABI.
+    # Its SHA is recorded in the first archives but not in each plan.
+    version = 'f132b0d7f67b46ee620e3cd735ea61f92e72039e'
+    content = subprocess.check_output(
+        ['git', 'show', version + ':scripts/numeric-scale/scale_match.py'], cwd=BASE)
+    return hashlib.sha256(content).hexdigest()
+
+
+def verify_recipe(scripts, stages):
+    current = sha(Path(__file__).with_name('scale_match.py'))
+    for name, digest in scripts.items():
+        if sha(Path(__file__).with_name(name)) != digest:
+            check(name == 'scale_match.py' and digest == original_runner(), 'recipe')
+    for stage in stages:
+        runner = stage['plan'].get('runner')
+        if runner is None:
+            runner = original_runner()
+        check(runner == current or runner == original_runner(), 'unknown measurement runner')
 
 
 def unpack(path):
@@ -39,6 +64,28 @@ def baseline():
         data[size]['adi'] = {k: dict(ratio=patches[size][k]['patches']) for k in LANES}
     return applications(original), {(s, name): {k: r[k]['ratio'] for k in LANES if 'ratio' in r.get(k, {})}
                                     for s, cases in data.items() for name, r in cases.items()}
+
+
+@cache
+def surveyed_outputs():
+    # A new schedule can reproduce the exact input and both complete output
+    # streams of the frozen survey. Reuse only its correctness evidence. The
+    # current run still validates every output cell after every measurement.
+    survey = unpack(BASE/'full-scale/observations.json.gz')
+    _, _, verified = replay(survey)
+    return {(r['size'], r['name']): (r, verified[r['size'], r['name']])
+            for r in survey['plan']['build']['cases'] if (r['size'], r['name']) in verified}
+
+
+def prior_validation(new, event):
+    identity = (new['size'], new['name'])
+    record, (source, outputs, validation) = surveyed_outputs()[identity]
+    check(all(record[k] == new[k] for k in CONTROLS), ('changed survey control', identity))
+    check(source == event['input'] and outputs == dict(C=event['outputs']['C'],
+          Mech=event['outputs']['after']), ('changed survey streams', identity))
+    check(validation['cells'] == new['cells'] == sum(math.prod(s) for s in new['shapes']),
+          ('survey length', identity))
+    return validation
 
 
 def measure(group, liveouts=None):
@@ -73,14 +120,17 @@ def measure(group, liveouts=None):
                 check(e['outputs']['before'] == e['outputs']['after'], ('changed Mech output', key))
                 validation = dict(cells=new['cells'], unequal_bits=0, max_error=0)
                 if e['validation'] != validation:
-                    # A source-level difference in evaluation order may predate
-                    # this change. Require the full original streams, matching
-                    # digests and an independent check of every cell.
+                    # Source evaluation order can differ between languages.
+                    # Require either the full live-outs or exact reproduction
+                    # of all the streams already checked in the frozen survey.
                     witness = (liveouts or {}).get(new['app'])
-                    check(witness and witness['input'] == e['input'], ('output evidence', key))
-                    validation = verify_liveouts(witness, new['shapes'], e['outputs'])
-                    check(validation['cells'] == new['cells'] and validation == witness['validation'],
-                          ('output witness', key))
+                    if witness is None:
+                        validation = prior_validation(new, e)
+                    else:
+                        check(witness['input'] == e['input'], ('output evidence', key))
+                        validation = verify_liveouts(witness, new['shapes'], e['outputs'])
+                        check(validation['cells'] == new['cells'] and validation == witness['validation'],
+                              ('output witness', key))
                 check(e['validation'] == validation, ('output', key))
                 current = e['input'], e['outputs']
                 check(identity is None or identity == current, ('input or live-out changed', key))
@@ -132,7 +182,7 @@ def render(data, previous, values):
     check(set(previous) == set(values) and len(values) == 150, 'baseline')
     apps = applications(data['identity'])
     check(set(apps) == set(previous), 'build coverage')
-    check(all(sha(Path(__file__).with_name(k)) == v for k, v in data['scripts'].items()), 'recipe')
+    verify_recipe(data['scripts'], data['groups'])
     observations = {}
     accepted = set()
     out = ['# Matched scale measurements', '', '[Matrix](MATRIX.md) · [Method](README.md) · '
