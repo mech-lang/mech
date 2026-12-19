@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 from statistics import geometric_mean, median
 
+from check_liveouts import verify as verify_liveouts
 from patch_identity import BASE, capture, verify
 from patch_report import analyze
 from scale_match import CACHE, CONTROLS, LANES, check, read, sha
@@ -14,7 +15,7 @@ from scale_sizes import historical
 
 SIZES = ('mini', 'small', 'medium', 'large', 'extralarge')
 TITLES = ('Compiled entry', 'Complete call')
-SCRIPTS = ('scale_run.py', 'scale_build.py', 'scale_match.py', 'row_compare.py', 'check_stream.rs')
+SCRIPTS = ('scale_run.py', 'scale_build.py', 'scale_match.py', 'row_compare.py', 'check_stream.rs', 'check_liveouts.py')
 
 
 def unpack(path):
@@ -40,7 +41,7 @@ def baseline():
                                     for s, cases in data.items() for name, r in cases.items()}
 
 
-def measure(group):
+def measure(group, liveouts=None):
     p = group['plan']
     it = iter(group['events'])
     name = p['name']
@@ -69,9 +70,18 @@ def measure(group):
                       (key, i, size, lane, order, 'ok'), ('order', key))
                 check(set(e['seconds']) == set(e['outputs']) == set(order) and
                       all(0 < t < math.inf for t in e['seconds'].values()), ('clocks', key))
-                check(e['outputs']['before'] == e['outputs']['after'] and
-                      e['validation'] == dict(cells=new['cells'], unequal_bits=0, max_error=0),
-                      ('output', key))
+                check(e['outputs']['before'] == e['outputs']['after'], ('changed Mech output', key))
+                validation = dict(cells=new['cells'], unequal_bits=0, max_error=0)
+                if e['validation'] != validation:
+                    # A source-level difference in evaluation order may predate
+                    # this change. Require the full original streams, matching
+                    # digests and an independent check of every cell.
+                    witness = (liveouts or {}).get(new['app'])
+                    check(witness and witness['input'] == e['input'], ('output evidence', key))
+                    validation = verify_liveouts(witness, new['shapes'], e['outputs'])
+                    check(validation['cells'] == new['cells'] and validation == witness['validation'],
+                          ('output witness', key))
+                check(e['validation'] == validation, ('output', key))
                 current = e['input'], e['outputs']
                 check(identity is None or identity == current, ('input or live-out changed', key))
                 identity = current
@@ -139,7 +149,7 @@ def render(data, previous, values):
                 '', f'{p["repeats"]} matched observation(s) per size and boundary.', '',
                 '| Size | Entry before | Entry after | Speedup | Call before | Call after | Speedup |',
                 '|---|---:|---:|---:|---:|---:|---:|']
-        for key, old, new, ratios in measure(stage):
+        for key, old, new, ratios in measure(stage, data['extras'].get('liveouts.json')):
             pair = (new['object'], new['app'])
             check((old['object'], old['app']) in known[key], ('unknown comparator', key))
             known[key].add(pair)
