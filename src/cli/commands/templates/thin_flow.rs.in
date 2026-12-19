@@ -5347,14 +5347,18 @@ mod parallel {
             };
             rows.push((position + 2, snapshot));
         }
+        // Contiguous ranges preserve order on concatenation. Start the
+        // longer ranges first, while more workers are becoming available.
+        // Each prefix is bounded by count, even near the u64 limit.
+        let base = count / width as u64;
+        let extra = count % width as u64;
         for (i, task) in group.tasks.iter_mut().enumerate() {
             task.ok = false;
-            // Contiguous ranges make concatenation reproduce source order.
-            let begin = count * i as u64 / width as u64;
-            let end = count * (i as u64 + 1) / width as u64;
+            let begin = (i as u64) * base + (i as u64).min(extra);
+            let length = base + u64::from((i as u64) < extra);
             task.fields.clear();
             task.fields.try_reserve(2 + captures.len()).ok()?;
-            task.fields.extend([first + begin, end - begin]);
+            task.fields.extend([first.checked_add(begin)?, length]);
             task.fields.extend_from_slice(captures);
             task.rows.clear();
             task.rows.try_reserve(rows.len()).ok()?;

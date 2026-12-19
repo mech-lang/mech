@@ -7175,7 +7175,8 @@ fn public_thin_host_partitions_pure_record_broadcasts() {
     };
     // Each record supplies the step count and its absolute index. Every
     // private accumulator must start at the same captured first element.
-    for n in [1usize, 2, 5, 8, 9, 17, 257] {
+    // Cover every remainder at full worker width, including equal stripes.
+    for n in (1usize..=17).chain([257]) {
         let row: Vec<_> = (0..n).map(|i| (7 + 5 * i) % 11).collect();
         let input = row.iter().map(usize::to_string).collect::<Vec<_>>().join(" ");
         let first = (1..=n).map(|i| i.to_string()).collect::<Vec<_>>().join(",");
