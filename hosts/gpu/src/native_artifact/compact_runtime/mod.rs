@@ -10,6 +10,8 @@ mod terminal_appends;
 #[path = "zero_pages.rs"]
 mod zero_pages;
 pub use terminal_appends::mech_compact_finish_byte_appends;
+#[cfg(feature = "canonical-native-program-runtime")]
+pub(in crate::native_artifact) use terminal_appends::copy_bytes;
 pub const ALLOCATION: u64 = 0x19402;
 pub const INVALID: u64 = 0x19403;
 pub type View = [u64; 6];
@@ -69,6 +71,10 @@ pub struct ScratchAudit {
 pub(in crate::native_artifact) mod backing_probe;
 #[cfg(feature = "canonical-native-program-runtime")]
 mod bounded;
+#[cfg(feature = "canonical-native-program-runtime")]
+mod byte_context;
+#[cfg(feature = "canonical-native-program-runtime")]
+pub use byte_context::CompactByteContext;
 #[cfg(all(test, feature = "canonical-native-program-runtime"))]
 mod bounded_tests;
 mod fixed_transform;

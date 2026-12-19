@@ -1,4 +1,8 @@
 mod binding;
+mod terminal;
+pub use terminal::{CompactTerminal, CompactTerminalOutput};
+#[cfg(feature = "canonical-native-program")]
+pub(super) use terminal::{TERMINAL_CAPACITY, TERMINAL_SPAN};
 #[cfg(test)]
 mod collection_tests;
 pub(in crate::native_artifact::program) mod collection_work;
@@ -15,7 +19,8 @@ mod tests;
 
 use crate::native_artifact::NativeExecutionError;
 pub use crate::native_artifact::compact_runtime::{
-    CompactOwnedBytes, CompactOwnedU16Row, CompactOwnedU32Row, CompactOwnedU64Row,
+    CompactByteContext, CompactOwnedBytes, CompactOwnedU16Row, CompactOwnedU32Row,
+    CompactOwnedU64Row,
 };
 pub use binding::{LinkedCompactProgram, NativeCompactModule};
 pub use contract::{CompactContract, CompactPort, CompactPortKind, CompactShape};

@@ -156,6 +156,13 @@ impl Bounded {
         bytes: usize,
     ) -> Result<(ManagedMemoryReservation, Option<ManagedMemoryReservation>), u64> {
         let remaining = self.payload_after_retirement(slot, bytes)?;
+        // An inline owner has no separate descriptor allocation. Its
+        // complete reservation can move to the result without splitting.
+        if slot < RECORDS {
+            let payload = self.owners[slot].take().ok_or(INVALID)?;
+            self.live_payload_bytes = remaining;
+            return Ok((payload, None));
+        }
         let claim = self.owners[slot].as_mut().ok_or(INVALID)?;
         let payload = claim.split_capacity(bytes as u64).map_err(|_| INVALID)?;
         let descriptor = self.owners[slot].take();

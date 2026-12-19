@@ -894,15 +894,15 @@ fn define_entry<M: ResourceModule>(
             .map_or(ordinary_symbol, |u| u.split.symbol.as_str());
         #[cfg(not(feature = "early-region-emission"))]
         let symbol = ordinary_symbol;
-        let terminal_appends = (worker.is_none()
+        let try_appends = worker.is_none()
             && !is_helper
             && memory
             && !observe
             && route_sites.is_empty()
             && compiler_inputs
                 .var_os("MECH_TERMINAL_BYTE_APPENDS")
-                .is_some())
-        .then(|| {
+                .is_some();
+        let derive_appends = |projected| {
             TerminalAppends::derive(
                 plan,
                 layout,
@@ -915,9 +915,13 @@ fn define_entry<M: ResourceModule>(
                     .bounded
                     .as_ref()
                     .is_some_and(|sites| sites.borrows_destination()),
+                projected,
             )
-        })
-        .flatten();
+        };
+        let terminal_appends = try_appends.then(|| derive_appends(false)).flatten();
+        let projection = (try_appends && shared.checked && output_definition.is_some())
+            .then(|| derive_appends(true))
+            .flatten();
         let checked_symbol = if terminal_appends.is_some() {
             "mech_compact_closed_checked"
         } else {
@@ -3562,6 +3566,7 @@ fn define_entry<M: ResourceModule>(
                 input_words,
                 output_words,
                 terminal,
+                projection,
                 history_worker: phases.iter().find_map(|phase| phase.history_worker()),
                 striped_index: striped_index.map(|index| index.kernels),
                 prepared_matches: prepared_matches.map(|matches| super::checked_entry::PreparedMatchWorker {

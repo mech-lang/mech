@@ -53,6 +53,7 @@ impl NativeWorkMeter {
         })
     }
 
+    #[inline]
     pub fn new(limit: u64) -> Result<Self, NativeExecutionError> {
         if NativeLibraryWorkBudget::has_active_scope() {
             return Err(NativeExecutionError::Descriptor {
