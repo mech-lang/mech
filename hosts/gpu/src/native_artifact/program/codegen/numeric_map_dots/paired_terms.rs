@@ -346,21 +346,21 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_four_rows(
     pitch: i32,
     shared_is_left: bool,
 ) -> [Value; 4] {
-    four_rows(b, moving, shared, count, shared_is_left, |_, moving, row| {
+    packed_rows(b, moving, shared, count, shared_is_left, |_, moving, row| {
         (moving, row as i32 * pitch)
     })
 }
 
-/// Each row belongs to one of two input matrices. Their common k offset is
-/// carried once, and a single packed load supplies all four ordered sums.
-pub(in crate::native_artifact::program::codegen) fn emit_four_contiguous_streams(
+/// Consume independent contiguous streams in pairs of SIMD lanes. Each
+/// shared input pack is loaded once for all rows, regardless of origin.
+pub(in crate::native_artifact::program::codegen) fn emit_contiguous_streams<const N: usize>(
     b: &mut FunctionBuilder<'_>,
-    rows: [Value; 4],
+    rows: [Value; N],
     shared: Value,
     count: Value,
-) -> [Value; 4] {
+) -> [Value; N] {
     let zero = b.ins().iconst(types::I64, 0);
-    four_rows(b, zero, shared, count, false, |b, offset, row| {
+    packed_rows(b, zero, shared, count, false, |b, offset, row| {
         (b.ins().iadd(rows[row], offset), 0)
     })
 }
@@ -371,19 +371,21 @@ pub(in crate::native_artifact::program::codegen) fn emit_shared_left_rows(
     b: &mut FunctionBuilder<'_>, rows: [Value; 4], shared: Value, count: Value,
 ) -> [Value; 4] {
     let zero = b.ins().iconst(types::I64, 0);
-    four_rows(b, zero, shared, count, true, |b, offset, row| {
+    packed_rows(b, zero, shared, count, true, |b, offset, row| {
         (b.ins().iadd(rows[row], offset), 0)
     })
 }
 
-fn four_rows(
+fn packed_rows<const N: usize>(
     b: &mut FunctionBuilder<'_>,
     moving: Value,
     shared: Value,
     count: Value,
     shared_is_left: bool,
     address: impl Fn(&mut FunctionBuilder<'_>, Value, usize) -> (Value, i32),
-) -> [Value; 4] {
+) -> [Value; N] {
+    const { assert!(N > 0 && N % 2 == 0) }
+    let packs = N / 2;
     let flags = MemFlags::new().with_endianness(Endianness::Little);
     let [low_lanes, high_lanes] = [(0u8, 16u8), (8, 24)].map(|(first, second)| {
         let bytes = (first..first + 8).chain(second..second + 8).collect::<Vec<_>>();
@@ -401,56 +403,60 @@ fn four_rows(
     for _ in 0..2 {
         b.append_block_param(tail, types::I64);
     }
-    for _ in 0..2 {
+    for _ in 0..packs {
         b.append_block_param(body, types::F64X2);
         b.append_block_param(tail, types::F64X2);
         b.append_block_param(done, types::F64X2);
     }
     let zero = b.ins().f64const(0.0);
     let zero = b.ins().splat(types::F64X2, zero);
-    b.ins().brif(
-        pairs, body, &[moving, shared, pairs, zero, zero].map(Into::into),
-        tail, &[moving, shared, zero, zero].map(Into::into),
-    );
+    let mut args = vec![moving.into(), shared.into(), pairs.into()];
+    args.resize(3 + packs, zero.into());
+    let mut rest = vec![moving.into(), shared.into()];
+    rest.extend_from_slice(&args[3..]);
+    b.ins().brif(pairs, body, &args, tail, &rest);
     b.switch_to_block(body);
 
-    let [moving, shared, remaining, sum01, sum23] =
-        <[Value; 5]>::try_from(b.block_params(body)).unwrap();
+    let [moving, shared, remaining] =
+        <[Value; 3]>::try_from(&b.block_params(body)[..3]).unwrap();
+    let sums = b.block_params(body)[3..].to_vec();
     let common = load_pair(b, shared, Direction::Forward);
-    let terms: [Value; 4] = std::array::from_fn(|row| {
+    let terms: [Value; N] = std::array::from_fn(|row| {
         let (base, offset) = address(b, moving, row);
         let input = b.ins().load(types::F64X2, MemFlags::new(), base, offset);
         let (left, right) = if shared_is_left { (common, input) } else { (input, common) };
         let products = f64_arithmetic(b, F64Mul, left, right);
         b.ins().bitcast(types::I8X16, flags, products)
     });
-    let [sum01, sum23] = [(sum01, terms[0], terms[1]), (sum23, terms[2], terms[3])]
-        .map(|(sum, first, second)| {
+    let sums = sums.into_iter().zip(terms.chunks_exact(2))
+        .map(|(sum, products)| {
+            let [first, second] = [products[0], products[1]];
             let low = b.ins().shuffle(first, second, low_lanes);
             let high = b.ins().shuffle(first, second, high_lanes);
             let low = b.ins().bitcast(types::F64X2, flags, low);
             let high = b.ins().bitcast(types::F64X2, flags, high);
             let partial = f64_arithmetic(b, F64Add, sum, low);
             f64_arithmetic(b, F64Add, partial, high)
-        });
+        }).collect::<Vec<_>>();
     let moving = b.ins().iadd_imm(moving, 16);
     let shared = b.ins().iadd_imm(shared, 16);
     let remaining = b.ins().iadd_imm(remaining, -1);
-    b.ins().brif(
-        remaining,
-        body,
-        &[moving, shared, remaining, sum01, sum23].map(Into::into),
-        tail,
-        &[moving, shared, sum01, sum23].map(Into::into),
-    );
+    args[..3].copy_from_slice(&[moving.into(), shared.into(), remaining.into()]);
+    for (slot, sum) in args[3..].iter_mut().zip(sums) {
+        *slot = sum.into();
+    }
+    rest[..2].copy_from_slice(&args[..2]);
+    rest[2..].copy_from_slice(&args[3..]);
+    b.ins().brif(remaining, body, &args, tail, &rest);
     b.switch_to_block(tail);
-    let [moving, shared, sum01, sum23] =
-        <[Value; 4]>::try_from(b.block_params(tail)).unwrap();
-    b.ins().brif(odd, scalar, &[], done, &[sum01, sum23].map(Into::into));
+    let [moving, shared] = <[Value; 2]>::try_from(&b.block_params(tail)[..2]).unwrap();
+    let sums = b.block_params(tail)[2..].to_vec();
+    let final_args: Vec<_> = sums.iter().copied().map(Into::into).collect();
+    b.ins().brif(odd, scalar, &[], done, &final_args);
     b.switch_to_block(scalar);
     let common = b.ins().load(types::F64, MemFlags::new(), shared, 0);
     let common = b.ins().splat(types::F64X2, common);
-    let totals = [sum01, sum23].into_iter().enumerate().map(|(pair, sum)| {
+    let totals = sums.into_iter().enumerate().map(|(pair, sum)| {
         let (first, off) = address(b, moving, 2 * pair);
         let first = b.ins().load(types::F64, MemFlags::new(), first, off);
         let (second, off) = address(b, moving, 2 * pair + 1);
@@ -459,17 +465,14 @@ fn four_rows(
         let input = b.ins().insertlane(input, second, 1);
         let (left, right) = if shared_is_left { (common, input) } else { (input, common) };
         let term = f64_arithmetic(b, F64Mul, left, right);
-        f64_arithmetic(b, F64Add, sum, term)
+        f64_arithmetic(b, F64Add, sum, term).into()
     }).collect::<Vec<_>>();
-    b.ins().jump(done, &[totals[0].into(), totals[1].into()]);
+    b.ins().jump(done, &totals);
     b.switch_to_block(done);
-    let [sum01, sum23] = <[Value; 2]>::try_from(b.block_params(done)).unwrap();
-    [
-        b.ins().extractlane(sum01, 0),
-        b.ins().extractlane(sum01, 1),
-        b.ins().extractlane(sum23, 0),
-        b.ins().extractlane(sum23, 1),
-    ]
+    std::array::from_fn(|row| {
+        let pair = b.block_params(done)[row / 2];
+        b.ins().extractlane(pair, (row % 2) as u8)
+    })
 }
 
 /// Each bank and both reached endpoints were checked by its synchronous loan.

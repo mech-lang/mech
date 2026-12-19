@@ -61,7 +61,6 @@ pub(in crate::native_artifact::program) fn emit_shared_column(
     mut finish: impl FnMut(&mut FunctionBuilder<'_>, [Value; 2]) -> Value,
 ) {
     let head = b.create_block();
-    let pair = b.create_block();
     let remainder = b.create_block();
     let tail = b.create_block();
     for _ in 0..4 {
@@ -72,12 +71,43 @@ pub(in crate::native_artifact::program) fn emit_shared_column(
     b.switch_to_block(head);
     let [left, right, destination, remaining] =
         <[Value; 4]>::try_from(b.block_params(head)).unwrap();
+
+    // With 32 vector registers, eight input packs, four independent
+    // accumulators and a common pack fit alongside the product shuffles.
+    // The four-stream loop handles partial tiles on every target.
+    let pair_test = b.create_block();
+    if cfg!(target_arch = "aarch64") {
+        let wide = b.create_block();
+        let four = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 4);
+        b.ins().brif(four, wide, &[], pair_test, &[]);
+        b.switch_to_block(wide);
+        let mut moving = [left, right];
+        let mut streams = [left; 8];
+        for row in 0..4 {
+            for side in 0..2 {
+                streams[side * 4 + row] = moving[side];
+                moving[side] = b.ins().iadd(moving[side], pitch);
+            }
+        }
+        let sums = paired_terms::emit_contiguous_streams(b, streams, column, inner);
+        for row in 0..4 {
+            let value = finish(b, [sums[row], sums[row + 4]]);
+            b.ins().store(MemFlags::new(), value, destination, row as i32 * 8);
+        }
+        let destination = b.ins().iadd_imm(destination, 32);
+        let remaining = b.ins().iadd_imm(remaining, -4);
+        b.ins().jump(head, &[moving[0], moving[1], destination, remaining].map(Into::into));
+    } else {
+        b.ins().jump(pair_test, &[]);
+    }
+    b.switch_to_block(pair_test);
+    let pair = b.create_block();
     let two = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
     b.ins().brif(two, pair, &[], remainder, &[]);
     b.switch_to_block(pair);
     let next_left = b.ins().iadd(left, pitch);
     let next_right = b.ins().iadd(right, pitch);
-    let [left0, left1, right0, right1] = paired_terms::emit_four_contiguous_streams(
+    let [left0, left1, right0, right1] = paired_terms::emit_contiguous_streams(
         b, [left, next_left, right, next_right], column, inner,
     );
     let first = finish(b, [left0, right0]);
