@@ -15,7 +15,7 @@ def reached(profile):
         check(count > 0 and offset in code, 'sample outside the linked routine')
         samples[offset] += count
     for end, branch in code.items():
-        if not branch.startswith(('b.lo\t', 'b.ne\t', 'b.lt\t')):
+        if not branch.startswith(('b.lo\t', 'b.ne\t', 'b.lt\t', 'b\t')):
             continue
         start = int(branch.split()[-1], 0) - profile['address']
         if start not in code or start >= end:
@@ -23,7 +23,16 @@ def reached(profile):
         offsets = range(start, end + 4, 4)
         counts = Counter(code[at].split()[0] for at in offsets)
         hits = sum(samples[at] for at in offsets)
-        if not hits or sum(v for k, v in counts.items() if k.startswith('b.')) != 1:
+        # A register copy on a continuing edge can invert the condition:
+        # exit if done, move the carried vector, jump to the loop header.
+        # Count that continuing path only when the single conditional
+        # branch exits past the backedge and no other control intervenes.
+        exits = [code[at] for at in offsets if code[at].startswith('b.')]
+        split = branch.startswith('b\t')
+        if (not hits or len(exits) != 1 or counts['b'] != int(split)
+                or any(counts[k] for k in ('bl', 'blr', 'br', 'ret', 'cbz', 'cbnz', 'tbz', 'tbnz'))):
+            continue
+        if split and int(exits[0].split()[-1], 0) - profile['address'] <= end:
             continue
         fp = sum(v for k, v in counts.items() if k.startswith('f') and k.endswith('.2d'))
         if fp:
@@ -35,7 +44,7 @@ def reached(profile):
                        loads=transfers['ldr'] + transfers['ldur'] + 2*transfers['ldp'],
                        stores=transfers['str'] + transfers['stur'] + 2*transfers['stp'],
                        paired_loads=transfers['ldp'], paired_stores=transfers['stp'],
-                       extracts=counts['ext.16b'], total=sum(counts.values()))
+                       extracts=counts['ext.16b'], split_backedge=split, total=sum(counts.values()))
 
 
 def report(data):

@@ -402,12 +402,13 @@ impl<'a> Window<'a> {
         let joins = self.shifted_streams();
         let tile = |b: &mut FunctionBuilder<'_>,
                     at: Value,
-                    pairs: u64|
-         -> Result<(), NativeCompileError> {
+                    pairs: u64,
+                    carried: &[(usize, usize, Value)]|
+         -> Result<Vec<Value>, NativeCompileError> {
             let mut loads = BTreeMap::new();
             let mut reads = Vec::new();
             for (i, read) in self.reads.iter().enumerate() {
-                if joins.contains_key(&i) {
+                if joins.contains_key(&i) || carried.iter().any(|&(left, _, _)| i == left) {
                     reads.push(Vec::new());
                     continue;
                 }
@@ -437,6 +438,14 @@ impl<'a> Window<'a> {
                     values.push(value);
                 }
                 reads.push(values);
+            }
+            let mut outgoing = Vec::with_capacity(carried.len());
+            for &(left, right, first) in carried {
+                // The origins differ by one pair. The final right pack
+                // starts exactly where the next tile's left stream begins.
+                let (&last, prefix) = reads[right].split_last().unwrap();
+                outgoing.push(last);
+                reads[left] = std::iter::once(first).chain(prefix.iter().copied()).collect();
             }
             for (&i, &[left, right]) in &joins {
                 reads[i] = reads[left].iter().zip(&reads[right])
@@ -479,7 +488,7 @@ impl<'a> Window<'a> {
                     b.ins().store(flags, packs[0], base, offset);
                 }
             }
-            Ok(())
+            Ok(outgoing)
         };
         let pairs = self.count / 2;
         let full = pairs - pairs % group;
@@ -487,18 +496,38 @@ impl<'a> Window<'a> {
         let done = b.create_block();
         let at = b.append_block_param(head, types::I64);
         let zero = b.ins().iconst(types::I64, 0);
-        b.ins().jump(head, &[zero.into()]);
+        // The left and right streams in each join are disjoint from the
+        // destination. Seed only a proved first pack, once per row. Do not
+        // chain carries or introduce a read beyond the final full tile.
+        let mut initial = vec![zero.into()];
+        let mut carried = Vec::new();
+        if full >= 2 * group {
+            let mut used = BTreeSet::new();
+            for &[left, right] in joins.values() {
+                if used.contains(&left) || used.contains(&right) {
+                    continue;
+                }
+                used.extend([left, right]);
+                let read = &self.reads[left];
+                let first = b.ins().load(types::F64X2, flags, origin(read.matrix), read.first);
+                initial.push(first.into());
+                carried.push((left, right, b.append_block_param(head, types::F64X2)));
+            }
+        }
+        b.ins().jump(head, &initial);
         b.switch_to_block(head);
-        tile(b, at, group)?;
+        let outgoing = tile(b, at, group, &carried)?;
         let next = b.ins().iadd_imm(at, (group * 16) as i64);
         let more = b
             .ins()
             .icmp_imm(IntCC::UnsignedLessThan, next, (full * 16) as i64);
-        b.ins().brif(more, head, &[next.into()], done, &[]);
+        let mut args = vec![next.into()];
+        args.extend(outgoing.into_iter().map(cranelift_codegen::ir::BlockArg::from));
+        b.ins().brif(more, head, &args, done, &[]);
         b.switch_to_block(done);
         if full != pairs {
             let at = b.ins().iconst(types::I64, (full * 16) as i64);
-            tile(b, at, pairs - full)?;
+            tile(b, at, pairs - full, &[])?;
         }
         if self.count % 2 != 0 {
             let value = evaluate_scales(b, context.captures, self.path, false, exact, |b, index| {
