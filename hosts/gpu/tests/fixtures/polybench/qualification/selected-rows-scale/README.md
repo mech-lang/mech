@@ -1,5 +1,7 @@
 # Scaling single-row updates in the compact compiler
 
+[Follow-up with larger literal regions](../literal-runs-scale/RESULTS.md)
+
 [Matched results](RESULTS.md) · [Raw observations and copy traces](observations.json.gz) · [Earlier size survey](../full-scale/README.md)
 
 ## Why the gap widened
