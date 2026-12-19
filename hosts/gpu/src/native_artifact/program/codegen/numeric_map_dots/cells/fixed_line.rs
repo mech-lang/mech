@@ -335,14 +335,14 @@ impl<'a> Window<'a> {
 
     /// An already proved rectangular span, with a separate origin for
     /// each distinct row. Equal row origins may share overlapping loads.
-    pub(super) fn stream_row(
+    pub(super) fn stream_rows(
         b: &mut FunctionBuilder<'_>,
         context: &Context<'_>,
         masks: Option<ResultMasks>,
         path: &'a CellPath,
         origins: &[Value],
         columns: impl Iterator<Item = [i32; 2]>,
-        destination: Value,
+        destinations: &[Value],
         count: u64,
         group: u64,
     ) -> Result<(), NativeCompileError> {
@@ -351,7 +351,7 @@ impl<'a> Window<'a> {
             Read { matrix: *slots.entry(base).or_insert(i), first, step }
         }).collect();
         let row = Self { start: 1, count, path, reads, group: Some(group) };
-        row.stream(b, context, masks, |i| origins[i], destination, group)
+        row.stream(b, context, masks, |i| origins[i], destinations, group)
     }
 
     /// The destination is disjoint from all reads. Load each reached pair
@@ -363,11 +363,12 @@ impl<'a> Window<'a> {
         context: &Context<'_>,
         masks: Option<ResultMasks>,
         origin: impl Fn(usize) -> Value,
-        destination: Value,
+        destinations: &[Value],
         group: u64,
     ) -> Result<(), NativeCompileError> {
         let flags = MemFlags::new();
-        let dest = b.ins().iadd_imm(destination, ((self.start - 1) * 8) as i64);
+        let inputs = self.path.reads.len();
+        debug_assert_eq!(self.reads.len(), inputs * destinations.len());
         // Derive shifted addresses once per row. Folding an unaligned
         // displacement back into each AArch64 paired load needs another
         // integer addition on every trip through the column loop.
@@ -412,37 +413,41 @@ impl<'a> Window<'a> {
                 }
                 reads.push(values);
             }
+            let per_row = pairs as usize;
+            let outputs = per_row * destinations.len();
             let mut values = Vec::<Vec<Value>>::new();
             for node in &self.path.values {
                 let mut level = Vec::new();
-                for pair in 0..pairs as usize {
+                for pair in 0..outputs {
                     let v = evaluate_node(
                         b,
                         context.captures,
                         node,
                         true,
                         |i| values[i][pair],
-                        |_, i| reads[i][pair],
+                        |_, i| reads[inputs * (pair / per_row) + i][pair % per_row],
                     )?;
-                    if pairs > 1 && matches!(node, CellValue::Unary(..) | CellValue::Binary(..)) {
+                    if outputs > 1 && matches!(node, CellValue::Unary(..) | CellValue::Binary(..)) {
                         b.func.preserve_value_placement(v);
                     }
                     level.push(v);
                 }
                 values.push(level);
             }
-            let base = b.ins().iadd(dest, at);
-            for (i, packs) in values[self.path.result].chunks(2).enumerate() {
-                if let Some(masks) = masks {
-                    for &v in packs {
-                        masks.push(b, v, true);
+            for (&dest, row) in destinations.iter().zip(values[self.path.result].chunks(per_row)) {
+                let base = b.ins().iadd(dest, at);
+                for (i, packs) in row.chunks(2).enumerate() {
+                    if let Some(masks) = masks {
+                        for &v in packs {
+                            masks.push(b, v, true);
+                        }
                     }
-                }
-                let offset = (i * 32) as i32;
-                if let &[lo, hi] = packs {
-                    b.ins().store_f64x2_pair(flags, lo, hi, base, offset);
-                } else {
-                    b.ins().store(flags, packs[0], base, offset);
+                    let offset = (i * 32) as i32;
+                    if let &[lo, hi] = packs {
+                        b.ins().store_f64x2_pair(flags, lo, hi, base, offset);
+                    } else {
+                        b.ins().store(flags, packs[0], base, offset);
+                    }
                 }
             }
             Ok(())
@@ -466,8 +471,12 @@ impl<'a> Window<'a> {
             let at = b.ins().iconst(types::I64, (full * 16) as i64);
             tile(b, at, pairs - full)?;
         }
-        if self.count % 2 != 0 {
+        if self.count % 2 == 0 {
+            return Ok(());
+        }
+        for (row, &dest) in destinations.iter().enumerate() {
             let value = evaluate(b, context.captures, self.path, false, |b, index| {
+                let index = row * inputs + index;
                 let read = &self.reads[index];
                 let offset = (self.count - 1) as i32 * read.step;
                 b.ins().load(types::F64, flags, starts[index], offset)
@@ -498,7 +507,8 @@ impl<'a> Window<'a> {
     ) -> Result<(), NativeCompileError> {
         if let Some(group) = self.group {
             debug_assert!(registers.is_none());
-            return self.stream(b, context, masks, |i| views[i].words().0, destination, group);
+            let dest = b.ins().iadd_imm(destination, ((self.start - 1) * 8) as i64);
+            return self.stream(b, context, masks, |i| views[i].words().0, &[dest], group);
         }
         let mut loaded = BTreeMap::new();
         // Within a disjoint fixed window, two already-required loads in the output packing can supply a shifted
