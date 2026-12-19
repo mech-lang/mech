@@ -80,7 +80,7 @@ def test(args, folder, n, periodic, kind, planes=4):
     placements = [r['placement'] for p in meta['numeric_phases'] for r in p['direct_private_maps']]
     info = dict(n=n, periodic=periodic, kind=kind, dims=dims, apps=list(map(sha, apps)),
                 placements=placements, source=sha(folder/'new/advance.mec'), checks=[])
-    if args.scales or args.common_scale:
+    if args.scales or args.common_scale or args.renewal:
         def count_fused(app):
             asm = subprocess.check_output(['otool','-tv',app.parent/'app.project/entry.o'], text=True)
             return sum(op in ('fmadd', 'fmla.2d') for line in asm.splitlines()
@@ -90,7 +90,7 @@ def test(args, folder, n, periodic, kind, planes=4):
     modes = ['regular', 'empty', 'signed', 'bad-shape', 'alternate-stride' if periodic else 'short']
     if args.scales and kind in ('decay', 'drift', 'centered'):
         modes.extend(['tiny', 'lower', 'upper', 'renew'])
-    if args.common_scale and kind in ('average', 'weighted', 'unequal'):
+    if (args.common_scale or args.renewal) and kind in ('average', 'weighted', 'unequal'):
         modes.extend(['tiny', 'lower', 'upper', 'renew', 'cancel'])
     for mode in modes:
         params = {k: v['u64'] for k, v in inputs.items() if 'u64' in v}
@@ -196,6 +196,7 @@ if __name__ == '__main__':
     mode.add_argument('--balance', action='store_true')
     mode.add_argument('--scales', action='store_true')
     mode.add_argument('--common-scale', action='store_true')
+    mode.add_argument('--renewal', action='store_true')
     args = p.parse_args()
     cases = [(n, plane, 'centered') for n in (39, 42, 47, 56) for plane in (False, True)]
     cases += [(43, True, kind) for kind in ('dependent', 'shifted', 'overflow')]
@@ -224,6 +225,9 @@ if __name__ == '__main__':
         cases += [(17, True, 'overflow'), (33, True, 'overflow', 5), (23, False, 'decay')]
     if args.common_scale:
         cases = [(n, True, kind, planes) for n, planes in ((13,5), (34,6), (41,7))
+                 for kind in ('average','weighted','unequal','nonlinear','dependent')]
+    if args.renewal:
+        cases = [(n, True, kind, planes) for n, planes in ((14,4), (31,7), (38,9))
                  for kind in ('average','weighted','unequal','nonlinear','dependent')]
     if args.bands:
         cases = [(n, False, kind) for n in (76, 91) for kind in ('centered', 'long', 'overlap')]
@@ -282,4 +286,13 @@ if __name__ == '__main__':
             if expected and r['kind'] == 'average':
                 check(r['fused'][0] > 0 and r['fused'][1] == 0, ('unfactored average',r['dims']))
         check(any(r['apps'][0]!=r['apps'][1] for r in results), 'no shared scale reached')
+    if args.renewal:
+        for r in results:
+            changed = r['apps'][0] != r['apps'][1]
+            # A four-way mean is growth-limited. The smaller dyadic
+            # coefficients in the other filters are precision-limited.
+            expected = 'fixed-windows' in r['placements'] and r['kind'] == 'average'
+            check(changed == expected and r['fused'][0]==r['fused'][1],
+                  ('range renewal selection',r['dims'],r['kind'],changed))
+        check(any(r['apps'][0]!=r['apps'][1] for r in results), 'no extended proof reached')
     h['write'](args.out, results)

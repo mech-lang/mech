@@ -72,8 +72,33 @@ fn precision_loss(nodes: &[CellValue]) -> Option<u32> {
     losses.into_iter().max()
 }
 
+/// Only the rounded *result* becomes an input to another writer. Charge
+/// the larger unscaled intermediate bound on each reached map, but do not
+/// carry a temporary exponent increase into every subsequent iteration.
+fn stored_growth(nodes: &[CellValue], result: usize) -> Option<u32> {
+    let mut exponents = Vec::<i32>::with_capacity(nodes.len());
+    for node in nodes {
+        let increase = match *node {
+            // Seed and literal magnitudes are both inside the admitted
+            // interval. A power-of-two scale has its own signed exponent.
+            CellValue::Read(_) | CellValue::Constant(_) => 0,
+            CellValue::Unary(F64Neg, from) => exponents[from],
+            CellValue::Binary(F64Add | F64Sub, [a, b]) => {
+                exponents[a].max(exponents[b]).checked_add(1)?
+            }
+            CellValue::Binary(F64Mul, [a, b]) => {
+                let (power, input) = scale(nodes, a, b)?;
+                exponents[input].checked_add(power)?
+            }
+            _ => return None,
+        };
+        exponents.push(increase);
+    }
+    Some((*exponents.get(result)?).max(0) as u32)
+}
+
 fn budget(plan: &Plan, proof: &Proof) -> Option<u64> {
-    let (mut growth, mut loss) = (0, 0);
+    let (mut growth, mut stored, mut loss) = (0, 0, 0);
     let mut useful = false;
     for (_, action) in &proof.actions {
         match action {
@@ -83,6 +108,7 @@ fn budget(plan: &Plan, proof: &Proof) -> Option<u64> {
                     let nodes = &window.path.values;
                     growth = growth.max(super::rectangular_growth(nodes)?);
                     loss = loss.max(precision_loss(nodes)?);
+                    stored = stored.max(stored_growth(nodes, window.path.result)?);
                     useful |= nodes.iter().any(|node| contract(nodes, node).is_some());
                 }
             }
@@ -91,8 +117,9 @@ fn budget(plan: &Plan, proof: &Proof) -> Option<u64> {
         }
     }
     // 2^-1074 is the least binary64 quantum, 2^1023 is finite.
-    let limit = ((FINITE_EXPONENT - ENTRY_EXPONENT) / growth.max(1))
-        .min((1074 - 52 - ENTRY_EXPONENT) / loss.max(1));
+    let headroom = (FINITE_EXPONENT - ENTRY_EXPONENT).checked_sub(growth)?;
+    let writes = headroom.checked_div(stored).map_or(u32::MAX, |n| n + 1);
+    let limit = writes.min((1074 - 52 - ENTRY_EXPONENT) / loss.max(1));
     (useful && limit >= 2).then_some(u64::from(limit))
 }
 
