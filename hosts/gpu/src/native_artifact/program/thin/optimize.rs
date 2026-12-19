@@ -248,12 +248,23 @@ fn fuse_mapped_adjacent(steps: &mut [Step], users: &[Vec<usize>], projection: us
     // A successful scan proves that each joined grapheme mapped to one
     // word. The extent includes the one-byte prefix. Only reuse it after
     // validation and only for the same source.
+    // Count operand uses, including several rows of a single range.
+    // After this checked projection, a derived length and an ASCII
+    // membership probe need no independent decoding of the same input.
+    let mut byte_uses = 1;
+    let mut previous = None;
     for &user in &users[read] {
+        // visit_args records the operands of each instruction together.
+        if previous == Some(user) {
+            continue;
+        }
+        previous = Some(user);
         if user <= *length {
             continue;
         }
         match &mut steps[user] {
             Step::Call(Helper::JoinedTextLength, args) if args.as_slice() == [Arg::Register(read)] => {
+                byte_uses += 1;
                 steps[user] = Step::Arithmetic(
                     mech_engine::native_artifact::NativeScalarOp::U64Sub,
                     length_arg,
@@ -266,7 +277,11 @@ fn fuse_mapped_adjacent(steps: &mut [Step], users: &[Vec<usize>], projection: us
                 for row in &mut range.rows {
                     if let RangeRow::JoinedAsciiBits { source, ascii_source, .. } = row
                         && *source == Arg::Register(read)
+                        && !*ascii_source
                     {
+                        // Only this operand is covered. Other operands in
+                        // the same range can still require decoded text.
+                        byte_uses += 1;
                         *ascii_source = true;
                     }
                 }
@@ -275,11 +290,85 @@ fn fuse_mapped_adjacent(steps: &mut [Step], users: &[Vec<usize>], projection: us
         }
     }
     if read + 1 == projection
-        && users[read].as_slice() == [projection]
+        && users[read].len() == byte_uses
         && matches!(&steps[read], Step::Call(Helper::Stdin, args) if args.is_empty())
     {
         // The private borrowed scan checks every source byte. Its fallback
         // decodes UTF-8 before performing the original line projection.
         steps[read] = Step::Call(Helper::StdinBytes, Vec::new());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{JoinedLines, RangeResult, WordRange};
+    use super::*;
+    use mech_engine::resident::collection_reductions::WordComparison;
+
+    fn capture(extra: Option<RangeRow>) -> Helper {
+        let input = Arg::Register(0);
+        let words = Arg::Register(1);
+        let mut rows = vec![
+            RangeRow::JoinedAsciiBits {
+                source: input,
+                probes: Box::new(*b"XZ"),
+                ascii_source: false,
+            },
+            RangeRow::JoinedAsciiBits {
+                source: input,
+                probes: Box::new(*b"W"),
+                ascii_source: false,
+            },
+        ];
+        rows.extend(extra);
+        let mut program = vec![
+            Step::Call(Helper::Stdin, vec![]),
+            Step::MapGraphemes {
+                text: input,
+                map: vec![("X".into(), 42), ("Z".into(), 7)].into(),
+                joined: Some(JoinedLines {
+                    affix: "X".into(),
+                    append: false,
+                }),
+            },
+            Step::Call(Helper::Length, vec![words]),
+            Step::AdjacentCount {
+                words,
+                length: Arg::Register(2),
+                comparison: WordComparison::Gt,
+            },
+            Step::FromEnd(words, 1),
+            Step::At(words, Arg::Register(4)),
+            Step::FilterRange(WordRange {
+                first: Arg::Literal(1),
+                last: Arg::Literal(1),
+                inclusive: true,
+                result: RangeResult::Length,
+                rows,
+                steps: vec![],
+                yielded: LoopArg::Ordinal,
+            }),
+            Step::Call(Helper::JoinedTextLength, vec![input]),
+        ];
+        linear(&mut program);
+        assert!(matches!(&program[1], Step::MappedAdjacent { .. }));
+        let Step::Call(helper, _) = program[0] else {
+            panic!("missing input")
+        };
+        helper
+    }
+
+    #[test]
+    fn multiple_validated_probes_can_share_the_byte_reader() {
+        assert_eq!(capture(None), Helper::StdinBytes);
+    }
+
+    #[test]
+    fn another_text_operand_in_the_same_range_keeps_the_decoder() {
+        let ordinary = RangeRow::GraphemeMembership {
+            text: TextSource::JoinedLines(Arg::Register(0)),
+            probes: Arg::Register(0),
+        };
+        assert_eq!(capture(Some(ordinary)), Helper::Stdin);
     }
 }

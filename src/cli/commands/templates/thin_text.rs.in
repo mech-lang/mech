@@ -357,21 +357,33 @@ unsafe fn joined_bits<const ASCII_SOURCE: bool>(
         ctx.fail("invalid joined ASCII probes");
         u64::MAX
     };
-    let (Some((text, ascii)), Some(probes)) = (ctx.text_with_ascii(source), unsafe {
-        constant_bytes(probes, count)
-    }) else {
+    let Some(probes) = (unsafe { constant_bytes(probes, count) }) else {
         return fail(ctx);
     };
     if count >= u64::BITS as u64 {
         return fail(ctx);
     }
-    if ASCII_SOURCE || ascii {
+    let scan = |bytes: &[u8]| {
         let mut mask = 0;
         for (i, &probe) in probes.iter().enumerate() {
-            let found = probe != b'\n' && memchr::memchr(probe, text.as_bytes()).is_some();
+            let found = probe != b'\n' && memchr::memchr(probe, bytes).is_some();
             mask |= u64::from(found) << i;
         }
-        return mask;
+        mask
+    };
+    if ASCII_SOURCE {
+        // The preceding projection checked the entire byte sequence.
+        // Avoid manufacturing an unchecked string from the raw capture.
+        return match ctx.bytes(source) {
+            Some(bytes) => scan(bytes),
+            None => fail(ctx),
+        };
+    }
+    let Some((text, ascii)) = ctx.text_with_ascii(source) else {
+        return fail(ctx);
+    };
+    if ascii {
+        return scan(text.as_bytes());
     }
     // Joining can combine a base letter and mark across a line break.
     let Some(joined) = join_lines(text, "") else {
