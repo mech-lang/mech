@@ -32,6 +32,16 @@ def pack(root, archive):
                     variants="generality/results",groups="frozen-groups/results",
                     previous="previous-six/results").items():
         payload[k] = read(root/(f+".json"))
+    payload["directional_windows"] = {}
+    find = runpy.run_path(str(here/"generality.py"))["find"]
+    for key in payload["variants"]:
+        if key.startswith("directional-"):
+            windows={}
+            for form in ("original","decoded"):
+                meta=read(root/"generality"/key/form/"entry.metadata.json")
+                check(meta["object_sha256"]==payload["variants"][key][form]["object"],key)
+                windows[form]=list(find(meta,"placement")).count("fixed-windows")
+            payload["directional_windows"][key]=windows
     for k in ("measurement","filter-check"):
         payload[k]={t:read(root/k/(t+".json")) for t in ("plan","observations","ratios")}
     buf=json.dumps(payload,sort_keys=True,separators=(",",":"),allow_nan=False).encode()
@@ -80,6 +90,11 @@ def verify(archive):
                     check(census["object"]==job["objects"][arm],name)
                     sample=data["baseline_profile" if arm=="before" else "profile"][name]
                     check(sample["object"]==census["object"] and sample["top"].get(census["symbol"],0)>0,name)
+    check({k:len(data[k]) for k in ("variants","groups","previous","small","public")} ==
+          dict(variants=47,groups=10,previous=24,small=30,public=30),"incomplete qualification")
+    check(len(data["directional_windows"])==3, "missing window tests")
+    for key,r in data["directional_windows"].items():
+        check(r["original"]==r["decoded"]==(2 if data["variants"][key]["admit"] else 0),key)
     for test in ("variants","groups","previous"):
         for k,case in data[test].items():
             check("failure" not in case and case["original"]==case["decoded"],k)

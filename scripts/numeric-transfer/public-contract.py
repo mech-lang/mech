@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the documented build and invocation without the suite driver."""
 import argparse
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -39,9 +40,20 @@ def exercise(cli, root):
     for rows in (0,3):
         config.write_text(f"config := {{build: {{matrix-shapes: {{A: [{rows} 3]}}}}}}\n")
         expect([cli,"--config",config,*build,typed],root,False)
+    limits = root/"limits.json"
+    for field in ("max_nodes","max_inputs","max_outputs","max_code_bytes","max_stack_bytes"):
+        budget = dict(max_nodes=4096,max_inputs=4096,max_outputs=4096,
+                      max_definition_table_bytes=134217728,max_code_bytes=16777216,
+                      max_stack_bytes=65536)
+        budget[field] = 0
+        limits.write_text(json.dumps(budget))
+        test = subprocess.run([cli,"--no-config",*build,"--native-compile-limits",limits,typed],
+                              cwd=root,capture_output=True,text=True,timeout=180)
+        if test.returncode==0 or "Limit" not in test.stderr:
+            raise ValueError((field,test.stderr[-450:]))
     if app.exists():
         raise ValueError("a failed build published an application")
-    print("two ordinary builds, 12 malformed packets and three rejected builds passed")
+    print("two ordinary builds, 12 malformed packets, three rejected builds and five resource-limit checks passed")
 
 
 if __name__=="__main__":

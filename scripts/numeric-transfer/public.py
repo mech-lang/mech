@@ -28,8 +28,8 @@ def files(case,folder,ports):
     return config,data
 
 
-def execute(folder,mode,case,shapes):
-    call = subprocess.run([folder/"app",folder/"values.txt",mode,str(32770*1024)],
+def execute(folder,mode,case,shapes,cache_bytes=32770*1024):
+    call = subprocess.run([folder/"app",folder/"values.txt",mode,str(cache_bytes)],
                           cwd=folder,capture_output=True,text=True,timeout=180,env=h["ENV"])
     check(call.returncode == 0,call.stderr[-500:])
     rows = call.stdout.splitlines()
