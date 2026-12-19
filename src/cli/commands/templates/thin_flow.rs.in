@@ -3604,44 +3604,68 @@ fn pair_set_map_find(words: &[u64], x: u64, y: u64) -> Result<Option<&[u64]>, &'
         .transpose()
 }
 
-// A scalar coordinate map stores either sorted triples or a dense rectangle.
-// A complete rectangle can store only its values. Partial rectangles have
-// presence words so every u64 remains available as a payload.
-// The native dense-read path uses these five fields before the payload.
+// Only complete rectangles expose a native dense view (area == payload length).
+// Zero area selects the checked host lookup. Nonzero columns then identify
+// a rank index over packed values, while an all-zero header means sorted triples.
 const COORDINATE_WORD_HEADER: usize = 5;
 
 fn store_coordinate_words(entries: &[[u64; 3]], output: &mut Vec<u64>) -> Result<(), &'static str> {
     if entries.windows(2).any(|pair| pair[0][..2] == pair[1][..2]) {
         return Err("duplicate coordinate map key");
     }
-    // Both representations have the same header. A direct lookup is worthwhile
-    // whenever the values and presence bitmap fit in the space of sorted triples.
     let sparse = entries.as_flattened();
-    let dense = coordinate_bounds(entries).and_then(|(x, y, columns, area)| {
-        let presence = if area == entries.len() { 0 } else { area.div_ceil(u64::BITS as usize) };
-        let payload = area.checked_add(presence)?;
-        (payload <= sparse.len()).then_some((x, y, columns, area, payload))
-    });
-    if let Some((min_x, min_y, columns, area, payload)) = dense {
-        let complete = area == entries.len();
-        let size = COORDINATE_WORD_HEADER.checked_add(payload).ok_or("coordinate map is too large")?;
-        output.try_reserve(size).map_err(|_| "coordinate map is too large")?;
-        output.extend([area as u64, min_x, min_y, columns as u64, (area / columns) as u64]);
-        output.resize(size, 0);
-        for &[x, y, value] in entries {
-            let position = (x - min_x) as usize * columns + (y - min_y) as usize;
-            output[COORDINATE_WORD_HEADER + position] = value;
-            if !complete {
-                let presence = COORDINATE_WORD_HEADER + area + position / u64::BITS as usize;
-                output[presence] |= 1 << (position % u64::BITS as usize);
+    if let Some((min_x, min_y, columns, area)) = coordinate_bounds(entries) {
+        // One mask and one starting offset per block, plus one word per key.
+        // Compare actual word counts. Never allocate more than sorted triples.
+        let blocks = area.div_ceil(u64::BITS as usize);
+        let direct = if area == entries.len() { area } else { area.saturating_add(blocks) };
+        let ranked = entries.len().saturating_add(2 * blocks);
+        if ranked < direct && ranked <= sparse.len() {
+            let size = COORDINATE_WORD_HEADER.checked_add(ranked).ok_or("coordinate map is too large")?;
+            output.try_reserve(size).map_err(|_| "coordinate map is too large")?;
+            output.extend([0, min_x, min_y, columns as u64, (area / columns) as u64]);
+            output.resize(COORDINATE_WORD_HEADER + 2 * blocks, 0);
+            // Sorted coordinates visit each block once, in bit order. The first
+            // insertion fixes its base. Replacing a value never changes its rank.
+            for &[x, y, value] in entries {
+                let pos = (x - min_x) as usize * columns + (y - min_y) as usize;
+                let at = COORDINATE_WORD_HEADER + 2 * (pos / u64::BITS as usize);
+                if output[at] == 0 {
+                    output[at + 1] = output.len() as u64;
+                }
+                output[at] |= 1 << (pos % u64::BITS as usize);
+                output.push(value);
             }
+            return Ok(());
         }
-    } else {
-        let size = COORDINATE_WORD_HEADER.checked_add(sparse.len())
-            .ok_or("coordinate map is too large")?;
-        output.try_reserve(size).map_err(|_| "coordinate map is too large")?;
-        output.extend([0; COORDINATE_WORD_HEADER]);
-        output.extend_from_slice(sparse);
+        if direct <= sparse.len() {
+            return store_direct_words(entries, output, min_x, min_y, columns, area, direct);
+        }
+    }
+    let size = COORDINATE_WORD_HEADER.checked_add(sparse.len())
+        .ok_or("coordinate map is too large")?;
+    output.try_reserve(size).map_err(|_| "coordinate map is too large")?;
+    output.extend([0; COORDINATE_WORD_HEADER]);
+    output.extend_from_slice(sparse);
+    Ok(())
+}
+
+fn store_direct_words(
+    entries: &[[u64; 3]], output: &mut Vec<u64>, min_x: u64, min_y: u64,
+    columns: usize, area: usize, payload: usize,
+) -> Result<(), &'static str> {
+    let complete = area == entries.len();
+    let size = COORDINATE_WORD_HEADER.checked_add(payload).ok_or("coordinate map is too large")?;
+    output.try_reserve(size).map_err(|_| "coordinate map is too large")?;
+    output.extend([area as u64, min_x, min_y, columns as u64, (area / columns) as u64]);
+    output.resize(size, 0);
+    for &[x, y, value] in entries {
+        let position = (x - min_x) as usize * columns + (y - min_y) as usize;
+        output[COORDINATE_WORD_HEADER + position] = value;
+        if !complete {
+            let presence = COORDINATE_WORD_HEADER + area + position / u64::BITS as usize;
+            output[presence] |= 1 << (position % u64::BITS as usize);
+        }
     }
     Ok(())
 }
@@ -3681,7 +3705,7 @@ extern "C" fn mech_thin_flow_index_pair_word_entries(ctx: &mut Context, target: 
 
 fn coordinate_word_offset(words: &[u64], x: u64, y: u64) -> Option<usize> {
     let (&[area, min_x, min_y, columns, rows], values) = words.split_first_chunk::<COORDINATE_WORD_HEADER>()?;
-    if area == 0 {
+    if columns == 0 {
         let entries = values.as_chunks::<3>().0;
         let slot = entries.binary_search_by_key(&(x, y), |[x, y, _]| (*x, *y)).ok()?;
         return Some(COORDINATE_WORD_HEADER + 3 * slot + 2);
@@ -3689,9 +3713,17 @@ fn coordinate_word_offset(words: &[u64], x: u64, y: u64) -> Option<usize> {
     let column = y.checked_sub(min_y)?;
     let row = x.checked_sub(min_x)?;
     if row >= rows || column >= columns { return None; }
-    let position = row * columns + column;
+    let position = usize::try_from(row.checked_mul(columns)?.checked_add(column)?).ok()?;
+    if area == 0 {
+        let block = 2 * (position / u64::BITS as usize);
+        let &[mask, base] = values.get(block..)?.first_chunk::<2>()?;
+        let bit = 1u64 << (position % u64::BITS as usize);
+        if mask & bit == 0 { return None; }
+        let rank = (mask & (bit - 1)).count_ones();
+        let offset = usize::try_from(base).ok()?.checked_add(rank as usize)?;
+        return (offset < words.len()).then_some(offset);
+    }
     let (values, presence) = values.split_at_checked(usize::try_from(area).ok()?)?;
-    let position = usize::try_from(position).ok()?;
     if !presence.is_empty()
         && presence.get(position / u64::BITS as usize)? & (1 << (position % u64::BITS as usize)) == 0
     {
