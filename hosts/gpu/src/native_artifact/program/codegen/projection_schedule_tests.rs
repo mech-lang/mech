@@ -5,6 +5,53 @@ use cranelift_module::{Linkage, Module, default_libcall_names};
 
 type Kernel = unsafe extern "C" fn(*const f64, *mut f64, *mut f64, u64, f64, *mut f64) -> u64;
 
+#[test]
+fn packed_factors_feed_the_lane_operand_in_both_source_orders() {
+    use cranelift_codegen::ir::Opcode;
+    use mech_engine::native_artifact::NativeScalarOp::F64Sub;
+
+    for operands in [[1, 2], [2, 1]] {
+        let update = Pointwise::prove(vec![(F64Mul, operands), (F64Sub, [0, 3])], 4, None).unwrap();
+        let mut function = Function::new();
+        function.signature.params = vec![AbiParam::new(types::I64); 4];
+        let mut ctx = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut function, &mut ctx);
+        let entry = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        b.switch_to_block(entry);
+        let [q, a, r, pivot] = <[Value; 4]>::try_from(b.block_params(entry)).unwrap();
+        let norm = b.ins().f64const(1.0);
+        let region = AdmittedProjection {
+            update: &update, q, a, a_output: None, r, pivot, norm,
+            rows: 4, columns: 8, q_is_left_operand: true,
+        };
+        let factors = FixedFactors::load(&mut b, q, region.rows, true);
+        region.fixed_group::<1>(&mut b, pivot, r, true, &factors, None, false, entry);
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+        let dfg = &function.dfg;
+        let defining_op = |v| dfg.insts[dfg.value_def(v).unwrap_inst()].opcode();
+        let mut products = 0;
+        let mut residuals = 0;
+        for inst in function.layout.block_insts(entry) {
+            match dfg.insts[inst].opcode() {
+                Opcode::Fmul => {
+                    products += 1;
+                    assert_eq!(defining_op(dfg.inst_args(inst)[1]), Opcode::Splat);
+                }
+                Opcode::Fsub => {
+                    residuals += 1;
+                    assert_eq!(defining_op(dfg.inst_args(inst)[0]), Opcode::Load);
+                    assert_eq!(defining_op(dfg.inst_args(inst)[1]), Opcode::Fmul);
+                }
+                _ => {}
+            }
+        }
+        assert_eq!((products, residuals), (8, 4));
+    }
+}
+
 fn compile(rows: usize, columns: usize, separate: bool) -> (cranelift_jit::JITModule, Kernel) {
     compile_mode(rows, columns, separate, false)
 }

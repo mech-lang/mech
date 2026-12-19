@@ -220,7 +220,19 @@ impl AdmittedProjection<'_> {
                     // Log the exact old word, before the store.
                     b.ins().store(MemFlags::new(), old, log, offset);
                 }
-                let updated = self.update.lower([old, q, sum], |op, x, y| f64_arithmetic(b, op, x, y));
+                let updated = self.update.lower([old, q, sum], |op, x, y| {
+                    // A packed lane can feed the right operand of a native
+                    // multiply directly. Exchange just that pair, never a
+                    // subtraction or the order of the expression's terms.
+                    // Multiplication preserves the sign of zero either way.
+                    // The closed +, -, * slice propagates every nonfinite
+                    // result to the check and original-order replay above.
+                    if scalar_on_right && op == F64Mul && x == q {
+                        f64_arithmetic(b, op, y, x)
+                    } else {
+                        f64_arithmetic(b, op, x, y)
+                    }
+                });
                 if let Some(mask) = &mut bad {
                     let invalid = nonfinite_mask(b, updated, vector);
                     *mask = b.ins().bor(*mask, invalid);
