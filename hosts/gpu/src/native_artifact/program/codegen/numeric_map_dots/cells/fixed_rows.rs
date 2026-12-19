@@ -152,11 +152,14 @@ impl<'a> Window<'a> {
         // destination. The loads themselves retain unaligned semantics.
         let shifted = |r: &Read| r.row[1] % 16 == 0 && r.column[1] == 8 && r.column[0] % 16 == 8;
         let remaining = width - 1;
-        let peeled_cost = packed_pairs.map_or(1, |n| n + (remaining / 2) % n);
-        let peeled_cost = (1 + peeled_cost + remaining % 2) * unit;
-        let peel = cfg!(target_arch = "aarch64") && expansion > *budget && start[0] % 2 == 0
-            && remaining / 2 >= packed_pairs.unwrap_or(1) && peeled_cost <= *budget
-            && reads.iter().filter(|r| shifted(r)).count() * 2 > reads.len();
+        // Only peel to *remove* a remainder tile. Introducing a second
+        // packed block for the tail increases work on short rows.
+        let peeled_cost = (1 + packed_pairs.unwrap_or(0) + remaining % 2) * unit;
+        let peel = packed_pairs.is_some_and(|n| {
+            start[0] % 2 == 0 && width / 2 % n != 0 && (remaining / 2) % n == 0
+                && remaining / 2 >= n && peeled_cost <= *budget
+                && reads.iter().filter(|r| shifted(r)).count() * 2 > reads.len()
+        });
         let normal_cost = packed_pairs.map_or(cost, |n| cost.max((n + (width / 2) % n + width % 2) * unit));
         *budget -= if peel { normal_cost.max(peeled_cost) } else { normal_cost };
         Some(Self {
@@ -423,7 +426,7 @@ impl<'a> Window<'a> {
     ) -> Result<(), NativeCompileError> {
         let [width, height] = self.count;
         let packed = self.packed_pairs.filter(|_| self.reads.iter().all(|r| r.matrix != target));
-        let prefix = self.peel && columns % 2 == 0;
+        let prefix = self.peel && columns % 2 == 0 && packed.is_some();
         let [pitch, repeats] = self.repeat;
         let stride = columns * 8;
         let begin = (self.start[1] - 1) * stride + (self.start[0] - 1) * 8;
@@ -476,7 +479,7 @@ impl<'a> Window<'a> {
             .collect::<Vec<_>>();
         let out = if prefix {
             let value = evaluate(b, context.captures, self.path, false, |b, i| {
-                let offset = if packed.is_some() { self.reads[i].column[0] } else { 0 };
+                let offset = self.reads[i].column[0];
                 b.ins().load(types::F64, MemFlags::new(), origin[i], offset)
             })?;
             if let Some(mask) = masks { mask.push(b, value, false); }
@@ -493,13 +496,7 @@ impl<'a> Window<'a> {
                 out, width - u64::from(prefix), group,
             )?;
         } else {
-            let mut origin = origin;
-            if prefix {
-                for (ptr, read) in origin.iter_mut().zip(&self.reads) {
-                    *ptr = b.ins().iadd_imm(*ptr, i64::from(read.column[1]));
-                }
-            }
-            self.stream_columns(b, context, masks, &origin, out, zero, prefix)?;
+            self.stream_columns(b, context, masks, &origin, out, zero)?;
         }
         let next = b.ins().iadd_imm(line, 1);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
@@ -522,9 +519,8 @@ impl<'a> Window<'a> {
         origin: &[Value],
         out: Value,
         zero: Value,
-        prefix: bool,
     ) -> Result<(), NativeCompileError> {
-        let width = self.count[0] - u64::from(prefix);
+        let width = self.count[0];
         let emit = |b: &mut FunctionBuilder<'_>,
                     at: Value,
                     vector: bool|
@@ -567,7 +563,7 @@ impl<'a> Window<'a> {
             let at = b.append_block_param(cols, types::I64);
             b.ins().jump(cols, &[zero.into()]);
             b.switch_to_block(cols);
-            let group = if prefix { 1 } else { self.stream_pairs.unwrap() as i64 };
+            let group = self.stream_pairs.unwrap() as i64;
             for index in 0..group {
                 let tile = b.ins().iadd_imm(at, index * 16);
                 emit(b, tile, true)?;
