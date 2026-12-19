@@ -569,19 +569,23 @@ pub(super) fn emit_unrolled_packed_tile(
     stride_bytes: i64,
     terms: i64,
     columns: i64,
+    pairs: usize,
 ) -> Vec<Value> {
     let zero = b.ins().f64const(0.0);
     let zero = b.ins().splat(types::F64X2, zero);
-    let mut sums = vec![zero; columns as usize];
+    let mut sums = vec![zero; columns as usize * pairs];
     // Keep every paired load within the target's signed scaled displacement.
     let max_pack_offset = 8 * (columns - 4);
     let terms_per_base = 1 + (1008 - max_pack_offset) / stride_bytes;
     for term in 0..terms {
-        let factors = b.ins().load(types::F64X2, MemFlags::new(), left, (term * 16) as i32);
+        let factors = (0..pairs).map(|pair| {
+            let offset = (pair as i64 * terms + term) * 16;
+            b.ins().load(types::F64X2, MemFlags::new(), left, offset as i32)
+        }).collect::<Vec<_>>();
         let relative_term = term % terms_per_base;
         let base = b.ins().iadd_imm(right, (term - relative_term) * stride_bytes);
         let offset = (relative_term * stride_bytes) as i32;
-        sums = RowTile::row_lane_updates(b, &[factors], base, offset, &sums);
+        sums = RowTile::row_lane_updates(b, &factors, base, offset, &sums);
     }
     sums
 }

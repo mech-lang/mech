@@ -549,7 +549,7 @@ pub(in crate::native_artifact::program) fn emit_interleaved_row_pair(
             width % columns == 0 && inner <= MAX_TILE_INSTRUCTIONS / term_instructions
         })
     {
-        emit_unrolled_consumer_tiles(b, left, right, output, width, inner, columns, epilogue, done);
+        emit_unrolled_consumer_tiles(b, left, right, output, width, inner, columns, 1, epilogue, done);
         return;
     }
     let lanes = if interleaved_input {
@@ -570,6 +570,46 @@ pub(in crate::native_artifact::program) fn emit_interleaved_row_pair(
     b.ins().jump(done, &[]);
 }
 
+/// A private group of completed producer rows can share one traversal of
+/// the right operand. Each accumulator still has the source's exact k order.
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact::program) struct PackedConsumer {
+    pub pairs: usize,
+    columns: i64,
+}
+
+impl PackedConsumer {
+    pub(in crate::native_artifact::program) fn derive(
+        rows: u64, width: u64, inner: u64, scratch_limit: usize,
+    ) -> Option<Self> {
+        if !cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+            return None;
+        }
+        // Share coefficient loads without narrowing the original tile.
+        // Reserve two weight vectors, a product and one factor per pair.
+        let columns = [8u64, 4].into_iter().find(|&c| width % c == 0)?;
+        let capacity = (32 - 8 - 3) / (columns + 1);
+        let pairs = capacity.min(PRODUCT_TILE_ROWS as u64 / 2);
+        let per_term = 2 * columns * pairs + columns / 4 + pairs + 1;
+        let bytes = 16 * inner * pairs;
+        if pairs < 2 || rows % (2 * pairs) != 0 || bytes > scratch_limit as u64
+            || inner > 768 / per_term
+        {
+            return None;
+        }
+        Some(Self { pairs: pairs as usize, columns: columns as i64 })
+    }
+
+    pub(in crate::native_artifact::program) fn emit(
+        self, b: &mut FunctionBuilder<'_>, left: Value, right: Value, output: Value,
+        width: i64, inner: i64, epilogue: &CompactProductCell<'_>, done: Block,
+    ) {
+        emit_unrolled_consumer_tiles(
+            b, left, right, output, width, inner, self.columns, self.pairs, epilogue, done,
+        );
+    }
+}
+
 fn emit_unrolled_consumer_tiles(
     b: &mut FunctionBuilder<'_>,
     left: Value,
@@ -578,6 +618,7 @@ fn emit_unrolled_consumer_tiles(
     width: i64,
     inner: i64,
     columns: i64,
+    pairs: usize,
     epilogue: &CompactProductCell<'_>,
     done: Block,
 ) {
@@ -590,22 +631,26 @@ fn emit_unrolled_consumer_tiles(
     let offset = b.ins().ishl_imm(column, 3);
     let right = b.ins().iadd(right, offset);
     let sums = numeric_dot_core::emit_unrolled_packed_tile(
-        b, left, right, width * 8, inner, columns,
+        b, left, right, width * 8, inner, columns, pairs,
     );
-    for (group, sums) in sums.chunks_exact(4).enumerate() {
-        let low = packed_rows::interleave(b, sums[0], sums[1]);
-        let high = packed_rows::interleave(b, sums[2], sums[3]);
+    for (group, sums) in sums.chunks_exact(4 * pairs).enumerate() {
         let first_column = b.ins().iadd_imm(column, (group * 4) as i64);
         let next_column = b.ins().iadd_imm(first_column, 2);
-        for row in 0..2 {
-            let row_index = b.ins().iconst(types::I64, row as i64);
-            let index = b.ins().iadd_imm(first_column, row as i64 * width);
-            let next_index = b.ins().iadd_imm(index, 2);
-            let low = epilogue.apply(b, low[row], row_index, first_column, index, true);
-            let high = epilogue.apply(b, high[row], row_index, next_column, next_index, true);
-            let offset = b.ins().ishl_imm(index, 3);
-            let destination = b.ins().iadd(output, offset);
-            b.ins().store_f64x2_pair(MemFlags::new(), low, high, destination, 0);
+        for pair in 0..pairs {
+            let sum = |col: usize| sums[col * pairs + pair];
+            let low = packed_rows::interleave(b, sum(0), sum(1));
+            let high = packed_rows::interleave(b, sum(2), sum(3));
+            for lane in 0..2 {
+                let row = (2 * pair + lane) as i64;
+                let row_index = b.ins().iconst(types::I64, row);
+                let index = b.ins().iadd_imm(first_column, row * width);
+                let next_index = b.ins().iadd_imm(index, 2);
+                let low = epilogue.apply(b, low[lane], row_index, first_column, index, true);
+                let high = epilogue.apply(b, high[lane], row_index, next_column, next_index, true);
+                let offset = b.ins().ishl_imm(index, 3);
+                let destination = b.ins().iadd(output, offset);
+                b.ins().store_f64x2_pair(MemFlags::new(), low, high, destination, 0);
+            }
         }
     }
     let next = b.ins().iadd_imm(column, columns);
