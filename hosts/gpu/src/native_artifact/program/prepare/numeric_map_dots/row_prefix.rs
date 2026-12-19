@@ -29,8 +29,6 @@ impl RowPrefix {
         };
         let geometry @ [rows, columns] = source.extents;
         let limit = rows.min(columns);
-        // Coordinates and the pivot are exhaustively checked in this bounded
-        // geometry. The source proof never depends on a runtime sample.
         if rectangle
             .fixed()
             .is_none_or(|fixed| fixed[0] != 1 || fixed[2] != rows)
@@ -41,7 +39,6 @@ impl RowPrefix {
             || region.output_width != 8
             || source.count != columns
             || source.elements != rows.checked_mul(columns)?
-            || source.elements > 4096
             || source.elements == 0
             || limit == 0
         {
@@ -103,19 +100,39 @@ impl RowPrefix {
             })
             .collect::<BTreeMap<_, _>>();
         let mut epilogue = None;
-        let mut proved_paths = BTreeSet::new();
-        for current_row in 1..=limit {
-            for current_column in current_row..=columns {
-                let mut tags = constants.clone();
-                tags.insert(pivot, Tag::Known(current_row));
-                tags.insert(rectangle.inner_element, Tag::Known(current_row));
-                tags.insert(region.element, Tag::Known(current_column));
-                let (path, reached_fold) = trace_fixed(plan, region, latch, tags, Some(child))?;
-                if reached_fold != (current_row != 1) {
-                    return None;
-                }
-                if !proved_paths.insert((reached_fold, path.sites.clone(), path.total.clone())) {
+        // Domain has already proved identity off the mask. On the mask
+        // row = pivot and pivot <= column <= columns. Split only at the
+        // empty prefix and the diagonal. This costs at most four traces,
+        // regardless of the number of rows, columns, or reduction terms.
+        // For 1 <= k < pivot the left read is strictly before every store
+        // on this row and the right read is on a strictly earlier row.
+        for [lo, hi] in [[1, 1], [2, limit]] {
+            for diagonal in [true, false] {
+                let end = hi.min(columns - u64::from(!diagonal));
+                if lo > end {
                     continue;
+                }
+                let mut tags = constants.clone();
+                let selected = Tag::Span(Span {
+                    rank: Rank::Pivot,
+                    ..Span::new([lo, end])
+                });
+                tags.insert(pivot, selected);
+                tags.insert(rectangle.inner_element, selected);
+                tags.insert(
+                    region.element,
+                    if diagonal {
+                        selected
+                    } else {
+                        Tag::Span(Span {
+                            rank: Rank::LaterColumn,
+                            ..Span::new([lo + 1, columns])
+                        })
+                    },
+                );
+                let (path, reached_fold) = trace_fixed(plan, region, latch, tags, Some(child))?;
+                if reached_fold != (lo != 1) {
+                    return None;
                 }
                 let cell =
                     expression(plan, if reached_fold { &with_fold } else { region }, &path)?.cell;

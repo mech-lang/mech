@@ -6,6 +6,11 @@
 //! permits result-boundary validation while retaining every source operation.
 use super::*;
 
+#[path = "domains.rs"]
+mod domains;
+use domains::{Rank, Span};
+pub(in crate::native_artifact) use domains::uniform_comparison;
+
 #[path = "row_prefix.rs"]
 mod row_prefix;
 pub(in crate::native_artifact) use row_prefix::RowPrefix;
@@ -64,6 +69,7 @@ enum Tag {
     Axis(u8),
     Bound(u32),
     Known(u64),
+    Span(Span),
     Bool(bool),
     Predicate(CellPredicate),
     Chain(PredicateChain),
@@ -265,6 +271,7 @@ impl Path {
                             BoolEq | BoolNe,
                             [Tag::Float(p), Tag::Bool(v)] | [Tag::Bool(v), Tag::Float(p)],
                         ) => Tag::Float(if *v == (*op == BoolEq) { *p } else { p.inverted() }),
+                        (op, [a @ Tag::Span(_), b] | [a, b @ Tag::Span(_)]) => Span::binary(op, *a, *b)?,
                         (op, [Tag::Known(a), Tag::Known(b)]) => known_binary(op, *a, *b)?,
                         (op, [Tag::Axis(axis), Tag::Bound(bound)]) => {
                             Tag::Predicate(CellPredicate {
@@ -307,6 +314,7 @@ impl Path {
                 let tag = match (self.tag(left.get())?, self.tag(right.get())?) {
                     (Tag::Bool(a), Tag::Bool(b)) => Tag::Bool(a == b),
                     (Tag::Known(a), Tag::Known(b)) => Tag::Bool(a == b),
+                    (a @ Tag::Span(_), b) | (a, b @ Tag::Span(_)) => Span::binary(NativeScalarOp::U64Eq, a, b)?,
                     (Tag::Predicate(p), Tag::Bool(v)) | (Tag::Bool(v), Tag::Predicate(p)) => {
                         Tag::Predicate(if v { p } else { p.inverted() })
                     }

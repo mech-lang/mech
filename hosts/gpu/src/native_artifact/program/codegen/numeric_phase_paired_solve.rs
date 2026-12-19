@@ -18,7 +18,7 @@ use mech_engine::native_artifact::{
     NativeBufferFrames, NativeIterationAction as Action, NativeIterationTerminator as Term,
     NativeMatchAction as Scalar, NativeMatchTerminator as Branch,
     NativeProgramFacts as Facts,
-    NativeScalarOp as Op, NativeScalarOp::{F64Add, F64Mul},
+    NativeScalarOp::{F64Add, F64Mul},
     NativeTailLoop,
 };
 
@@ -594,25 +594,11 @@ fn carrier_field(facts: &Facts<'_>, tail: &NativeTailLoop, value: u32, tag: u32)
     (*source == tail.carrier() && *ordinal == tag).then_some(*field as usize)
 }
 
+use crate::native_artifact::program::prepare::numeric_maps::dots::uniform_comparison;
+
 /// Inspect only the finite region's scalar selectors. Its proved fold
 /// supplies the exact prefix, and its ordinary write proof supplies the
 /// successor row, so neither the map body nor the write suffix is replayed.
-fn uniform_comparison(op: Op, [a, b]: [u64; 2], [c, d]: [u64; 2]) -> Option<bool> {
-    if a > b || c > d {
-        return None;
-    }
-    let (always, never) = match op {
-        Op::U64Eq => (a == b && a == c && c == d, b < c || d < a),
-        Op::U64Ne => (b < c || d < a, a == b && a == c && c == d),
-        Op::U64Lt => (b < c, a >= d),
-        Op::U64Le => (b <= c, a > d),
-        Op::U64Gt => (a > d, b <= c),
-        Op::U64Ge => (a >= d, b < c),
-        _ => return None,
-    };
-    (always || never).then_some(always)
-}
-
 struct Trace<'a, 'p> {
     facts: &'a Facts<'p>,
     tail: &'a NativeTailLoop,
@@ -707,7 +693,7 @@ mod interval_tests {
 
     #[test]
     fn every_proved_comparison_holds_at_every_interior_point() {
-        use Op::*;
+        use mech_engine::native_artifact::NativeScalarOp::*;
         for op in [U64Eq, U64Ne, U64Lt, U64Le, U64Gt, U64Ge] {
             for a in 0..=6 {
                 for b in a..=6 {
