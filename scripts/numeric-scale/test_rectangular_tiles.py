@@ -57,7 +57,8 @@ def test(args, folder, n, periodic, kind, planes=4):
         source = source.replace('0.5 * a[r,c]', '0.5 * a[r,c + 1u64]')
     if kind == 'overflow':
         source = source.replace('0.5 * a[r,c]', '4.0 * a[r,c]')
-    if kind in ('decay', 'fraction', 'nonlinear', 'drift', 'average', 'weighted', 'unequal'):
+    if kind in ('decay', 'fraction', 'nonlinear', 'drift', 'average', 'weighted', 'unequal',
+                'attenuate', 'amplify'):
         first, rest = source.split('| false => ', 1)
         _, last = rest.split(') | r <-', 1)
         expression = {
@@ -65,6 +66,8 @@ def test(args, folder, n, periodic, kind, planes=4):
             'fraction': 'a[r,c] + a[r,c - 1u64] * 0.3',
             'nonlinear': 'a[r,c] * a[r,c - 1u64] + 0.25 * a[r,c + 1u64]',
             'drift': 'a[r,c - 1u64] * 0.0625 + a[r,c] * 0.25',
+            'attenuate': '0.25 * a[r,c] + (a[r,c] - a[r,c - 1u64]) * 0.25',
+            'amplify': '0.5 * a[r,c] + (a[r,c] + (a[r,c] + a[r,c])) * 0.5',
             'average': ('0.25 * a[r,c] + a[r,c - 1u64] * 0.25 '
                         '+ 0.25 * a[r + h,c] + a[r,c + 1u64] * 0.25'),
             'weighted': ('0.0625 * (a[r,c + 1u64] - a[r,c - 1u64]) '
@@ -92,6 +95,8 @@ def test(args, folder, n, periodic, kind, planes=4):
         modes.extend(['tiny', 'lower', 'upper', 'renew'])
     if (args.common_scale or args.renewal) and kind in ('average', 'weighted', 'unequal'):
         modes.extend(['tiny', 'lower', 'upper', 'renew', 'cancel'])
+    if args.expiry:
+        modes.extend(['before-limit', 'at-limit'])
     for mode in modes:
         params = {k: v['u64'] for k, v in inputs.items() if 'u64' in v}
         if mode == 'empty':
@@ -104,6 +109,17 @@ def test(args, folder, n, periodic, kind, planes=4):
             params['cycles'] = 177
         arrays = {k: v['values'].copy() for k,v in inputs.items() if 'values' in v}
         rows, cols = dims
+        if mode in ('before-limit', 'at-limit'):
+            # Start inside the permitted range. A zero left boundary makes
+            # the first interior column halve or double on every write.
+            # A single call passes several renewal points before the two
+            # multiplications round separately or an intermediate overflows.
+            shrink = kind == 'attenuate'
+            params['cycles'] = (280 if shrink else 257) + int(mode == 'at-limit')
+            for values in arrays.values():
+                values[:] = [0.0] * len(values)
+            probe = (params['stride'] + 1)*cols + 1
+            arrays['signal'][probe] = 2.0**(-512 if shrink else 509)
         if mode == 'signed':
             for values in arrays.values():
                 values[:] = [-0.0 if i % 3 else 0.0 for i in range(len(values))]
@@ -164,6 +180,10 @@ def test(args, folder, n, periodic, kind, planes=4):
                                 y[at] = x[at]*x[at-1] + 0.25*x[at+1]
                             if kind == 'drift':
                                 y[at] = x[at-1]*0.0625 + x[at]*0.25
+                            if kind == 'attenuate':
+                                y[at] = 0.25*x[at] + (x[at]-x[at-1])*0.25
+                            if kind == 'amplify':
+                                y[at] = 0.5*x[at] + (x[at]+(x[at]+x[at]))*0.5
                             if kind == 'average':
                                 y[at] = (0.25*x[at] + x[at-1]*0.25
                                          + 0.25*x[at+jump*cols] + x[at+1]*0.25)
@@ -171,6 +191,18 @@ def test(args, folder, n, periodic, kind, planes=4):
                                 y[at] = (0.0625*(x[at+1]-x[at-1])
                                          + (x[at+jump*cols]+x[at-jump*cols])
                                          * (0.0625 if kind=='weighted' else 0.25) + x[at])
+            if mode == 'before-limit':
+                # The amplified output is still finite even though
+                # factoring out the common half would overflow first.
+                check(a[probe] == 2.0**(-1072 if shrink else 1023), 'wrong limit precondition')
+            if mode == 'at-limit' and shrink:
+                # With x = 2^-1073, 0.25*x rounds to zero. Deferring
+                # the scale after the proof expires would give 2^-1074.
+                check(a[probe] == 0.0 and b[probe] == 2.0**-1073,
+                      'underflow counterexample not reached')
+            elif mode == 'at-limit':
+                # The ordinary checked path permits a final infinity.
+                check(a[probe] == float('inf'), 'late overflow not reached')
             words = old.stdout.split()
             check(list(map(int,words[:2])) == dims and len(words) == len(a)+2 and
                   all(struct.pack('d',float(w)) == struct.pack('d',v) for w,v in zip(words[2:], a)),
@@ -197,6 +229,7 @@ if __name__ == '__main__':
     mode.add_argument('--scales', action='store_true')
     mode.add_argument('--common-scale', action='store_true')
     mode.add_argument('--renewal', action='store_true')
+    mode.add_argument('--expiry', action='store_true')
     args = p.parse_args()
     cases = [(n, plane, 'centered') for n in (39, 42, 47, 56) for plane in (False, True)]
     cases += [(43, True, kind) for kind in ('dependent', 'shifted', 'overflow')]
@@ -229,6 +262,9 @@ if __name__ == '__main__':
     if args.renewal:
         cases = [(n, True, kind, planes) for n, planes in ((14,4), (31,7), (38,9))
                  for kind in ('average','weighted','unequal','nonlinear','dependent')]
+    if args.expiry:
+        cases = [(n, True, kind, planes) for n, planes in ((29,5), (36,6))
+                 for kind in ('attenuate', 'amplify')]
     if args.bands:
         cases = [(n, False, kind) for n in (76, 91) for kind in ('centered', 'long', 'overlap')]
         cases += [(n, True, 'centered', planes) for n, planes in ((23, 7), (28, 9), (43, 5))]
@@ -295,4 +331,9 @@ if __name__ == '__main__':
             check(changed == expected and r['fused'][0]==r['fused'][1],
                   ('range renewal selection',r['dims'],r['kind'],changed))
         check(any(r['apps'][0]!=r['apps'][1] for r in results), 'no extended proof reached')
+    if args.expiry:
+        for kind in ('attenuate', 'amplify'):
+            check(any(r['kind']==kind and 'fixed-windows' in r['placements']
+                      and r['apps'][0]!=r['apps'][1] for r in results),
+                  ('no changed fixed window reached', kind))
     h['write'](args.out, results)
