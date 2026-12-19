@@ -6,7 +6,9 @@ import gzip
 import json
 import math
 from pathlib import Path
+import random
 import runpy
+from statistics import median
 
 HERE = Path(__file__).resolve().parent
 timing = runpy.run_path(str(HERE / "benchmark-polybench-proofs.py"))
@@ -32,6 +34,19 @@ def schedule_evidence(root):
                 "values": list(transfer["find"](meta, marker)),
             }
     return evidence
+
+
+def paired_speedup(blocks):
+    """Resample the previous and current workers together, sharing the same C control."""
+    def estimate(indices):
+        def estimate_arm(key):
+            return median(value for i in indices for value in blocks[i][key])
+        return 100 * (estimate_arm("previous") / estimate_arm("branch") - 1)
+
+    rng = random.Random(timing["SEED"] + 1)
+    indices = range(len(blocks))
+    draws = sorted(estimate(rng.choices(indices, k=len(indices))) for _ in range(5000))
+    return estimate(indices), draws[124], draws[4875]
 
 
 def verify(records):
@@ -118,6 +133,9 @@ def verify(records):
                     check(set(Counter(position).values()) == {count // len(hashes)}, name)
                 for group in samples.values():
                     check(len(group) == count and all(0 < x < math.inf for x in group), name)
+            if "previous" in hashes:
+                point, lo, hi = paired_speedup(row["observations"])
+                print(name, lane, f"speedup {point:+.1f}% [{lo:+.1f}%, {hi:+.1f}%]")
     check(timing["summarize"](observations) == records["timing/ratios.json"], "ratio mismatch")
 
 

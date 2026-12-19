@@ -1,5 +1,7 @@
 # Compile-time proofs for compact numeric schedules
 
+See the [full measurements, transfer tests and original observations](RESULTS.md).
+
 ## Scope
 
 The [published comparison](../parity-confidence/inlined-stencil-placement/README.md)
