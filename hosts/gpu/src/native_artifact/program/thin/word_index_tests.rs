@@ -57,7 +57,14 @@ fn generated_index_preserves_ordinals_and_multiplicities() {
     let done = b.create_block();
     b.ins().brif(index.cardinality, use_index, &[], done, &[]);
     b.switch_to_block(use_index);
-    distinct(&mut b, index, unique);
+    let mut data = cranelift_module::DataDescription::new();
+    data.set_align(8);
+    data.define(projection_table().into_boxed_slice());
+    let id = module.declare_anonymous_data(false, false).unwrap();
+    module.define_data(id, &data).unwrap();
+    let global = module.declare_data_in_func(id, b.func);
+    let table = b.ins().global_value(types::I64, global);
+    distinct(&mut b, index, unique, table);
     lookup(&mut b, index, probes, np, counts);
     b.ins().jump(done, &[]);
     b.switch_to_block(done);
@@ -137,6 +144,24 @@ fn generated_index_preserves_ordinals_and_multiplicities() {
         let mut mixed = vec![base; 32768];
         mixed.extend([base | 1, base | 63, base | (width - 1)]);
         verify(&mixed, &probes, true);
+        // Exercise every mask at an unaligned destination, including
+        // zero and eight live lanes. Adjacent groups supply enough rows
+        // for expansion. The remaining slots finish in the scalar path.
+        for mask in 0..=u8::MAX {
+            let mut keys = vec![base; 256];
+            keys.extend(
+                (32..64)
+                    .filter(|j| j / 8 != 5 || mask & (1 << (j % 8)) != 0)
+                    .map(|j| base | j),
+            );
+            keys.extend((64..96).map(|j| base | j));
+            verify(&keys, &probes, true);
+        }
+        for n in [7, 8, 9, 31, 32, 33, 63, 64, 65] {
+            let mut keys = vec![base; 256];
+            keys.extend((1..n).map(|i| base | (width - i)));
+            verify(&keys, &probes, true);
+        }
         let full = (0..width).map(|key| base | key).collect::<Vec<_>>();
         verify(&full, &full, true);
         for length in [1, 255, 256, 257, 511, 2048, 2049, 65535, 65536] {

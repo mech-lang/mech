@@ -224,10 +224,69 @@ pub(super) fn build(b: &mut FunctionBuilder<'_>, data: Value, n: Value) -> Index
     }
 }
 
-/// Project the canonical, ascending set. Each iteration consumes the lowest
-/// occupied lane of the group, hence emits exactly one key per nonzero
-/// counter. The caller supplied exactly 'cardinality' output slots.
-pub(super) fn distinct(b: &mut FunctionBuilder<'_>, index: Index, out: Value) {
+// An eight-bit empty-lane mask describes eight consecutive counters.
+// Each entry packs the occupied lane numbers in ascending order, one
+// byte per result. The high nibble of the last byte stores the count.
+// The table depends only on the vector width and occupies 2 KiB.
+pub(super) fn projection_table() -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(256 * 8);
+    for empty in 0..=u8::MAX {
+        let mut lanes = [0; 8];
+        let mut count = 0;
+        for lane in 0..8 {
+            if empty & (1 << lane) == 0 {
+                lanes[count] = lane;
+                count += 1;
+            }
+        }
+        lanes[7] |= (count as u8) << 4;
+        bytes.extend_from_slice(&lanes);
+    }
+    bytes
+}
+
+// Emit a full packet only when all 32 stores fit, including padding.
+// Each vector advances the cursor by its actual population. Subsequent
+// stores replace every padding word before publication: exactly
+// index.cardinality counters in this immutable page are nonzero.
+fn expand_packet(
+    b: &mut FunctionBuilder<'_>,
+    table: Value,
+    empty: [Value; 4],
+    base: Value,
+    out: Value,
+    mut cursor: Value,
+) -> Value {
+    let little = MemFlags::new().with_endianness(cranelift_codegen::ir::Endianness::Little);
+    for (group, mask) in empty.into_iter().enumerate() {
+        let entry = addr(b, table, mask, 3);
+        let encoded = b.ins().load(types::I64, little, entry, 0);
+        let count = b.ins().ushr_imm(encoded, 60);
+        let lanes = b.ins().band_imm(encoded, 0x0707_0707_0707_0707);
+        let lanes = b.ins().splat(types::I64X2, lanes);
+        let lanes = b.ins().bitcast(types::I8X16, little, lanes);
+        let shorts = b.ins().uwiden_low(lanes);
+        let low = b.ins().uwiden_low(shorts);
+        let high = b.ins().uwiden_high(shorts);
+        let first = b.ins().iadd_imm(base, group as i64 * 8);
+        let first = b.ins().splat(types::I64X2, first);
+        let target = addr(b, out, cursor, 3);
+        for (i, part) in [low, high].into_iter().enumerate() {
+            let x = b.ins().uwiden_low(part);
+            let y = b.ins().uwiden_high(part);
+            let x = b.ins().iadd(x, first);
+            let y = b.ins().iadd(y, first);
+            b.ins().store(MemFlags::new(), x, target, i as i32 * 32);
+            b.ins()
+                .store(MemFlags::new(), y, target, i as i32 * 32 + 16);
+        }
+        cursor = b.ins().iadd(cursor, count);
+    }
+    cursor
+}
+
+/// Project the canonical ascending set into exactly 'cardinality' slots.
+pub(super) fn distinct(b: &mut FunctionBuilder<'_>, index: Index, out: Value, table: Value) {
     let head = b.create_block();
     let group = b.create_block();
     let emit = b.create_block();
@@ -250,16 +309,36 @@ pub(super) fn distinct(b: &mut FunctionBuilder<'_>, index: Index, out: Value) {
     let scalar = b.ins().iconst(types::I16, 0);
     let empty = b.ins().splat(types::I16X8, scalar);
     let mut packed = zero;
-    for part in 0..4 {
-        let counts = b.ins().load(types::I16X8, MemFlags::new(), ptr, part * 16);
+    let mut masks = [zero; 4];
+    for (part, entry) in masks.iter_mut().enumerate() {
+        let counts = b
+            .ins()
+            .load(types::I16X8, MemFlags::new(), ptr, part as i32 * 16);
         let absent = b.ins().icmp(IntCC::Equal, counts, empty);
         let mask = b.ins().vhigh_bits(types::I64, absent);
-        let shifted = b.ins().ishl_imm(mask, i64::from(part) * 8);
+        *entry = mask;
+        let shifted = b.ins().ishl_imm(mask, part as i64 * 8);
         packed = b.ins().bor(packed, shifted);
     }
     // Invert the 32 occupancy bits together after packing the empty lanes.
     let packed = b.ins().bxor_imm(packed, i64::from(u32::MAX));
-    b.ins().jump(group, &[packed.into(), written.into()]);
+    // Below one vector of occupied lanes it costs less to visit the
+    // set bits individually. Keep this path for the final short output.
+    let packet = b.create_block();
+    let left = b.ins().isub(index.cardinality, written);
+    let fits = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, left, 32);
+    let pop = b.ins().popcnt(packed);
+    let dense = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, pop, 8);
+    let expand = b.ins().band(fits, dense);
+    b.ins()
+        .brif(expand, packet, &[], group, &[packed.into(), written.into()]);
+
+    b.switch_to_block(packet);
+    let base = b.ins().iadd(index.base, offset);
+    let cursor = expand_packet(b, table, masks, base, out, written);
+    b.ins().jump(next, &[cursor.into()]);
 
     b.switch_to_block(group);
     let bits = b.block_params(group)[0];

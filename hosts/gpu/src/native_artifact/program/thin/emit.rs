@@ -373,6 +373,7 @@ impl Body<'_, '_> {
         prior: &[Step],
         column: usize,
         cache: &mut Option<word_index::Index>,
+        projection: &mut Option<Value>,
     ) -> Result<Value> {
         let index = if let Some(index) = *cache {
             index
@@ -384,6 +385,11 @@ impl Body<'_, '_> {
             *cache = Some(index);
             index
         };
+        // Materialize this constant once, before the hit/miss split so
+        // it dominates all later projections in the linear program.
+        if matches!(step, Step::Call(Helper::Unique, _)) && projection.is_none() {
+            *projection = Some(self.static_data(word_index::projection_table(), 8)?);
+        }
         let hit = self.b.create_block();
         let miss = self.b.create_block();
         let done = self.b.create_block();
@@ -396,7 +402,8 @@ impl Body<'_, '_> {
             Step::Call(Helper::Unique, _) => {
                 let out = self.handle(Helper::Zeroed, &[index.cardinality])?;
                 let ptr = self.pointer(Helper::DataMut, out, index.cardinality)?;
-                word_index::distinct(&mut self.b, index, ptr);
+                let table = projection.ok_or_else(|| backend("missing distinct projection table"))?;
+                word_index::distinct(&mut self.b, index, ptr, table);
                 out
             }
             Step::Counts { probes, .. } => {
@@ -662,6 +669,7 @@ pub(super) fn define(
     match program {
         Program::Linear { steps, index_column, .. } => {
             let mut index = None;
+            let mut projection = None;
             body.values.reserve_exact(steps.len());
             let program = steps;
             let mut steps = program.iter().peekable();
@@ -680,7 +688,7 @@ pub(super) fn define(
                     let value = if let Some(column) = index_column
                         && word_index::column(prior, step) == Some(column)
                     {
-                        body.indexed_step(step, prior, column, &mut index)?
+                        body.indexed_step(step, prior, column, &mut index, &mut projection)?
                     } else {
                         body.emit_step(step, prior)?
                     };
