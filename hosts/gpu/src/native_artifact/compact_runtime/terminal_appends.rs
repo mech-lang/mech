@@ -75,10 +75,7 @@ pub unsafe extern "C" fn mech_compact_finish_byte_appends(
         let tail = dest.add(length);
         // The first and last words cover the exact extent. Overlapping
         // writes store the same bytes where they meet.
-        if packed_len == 5 {
-            tail.cast::<u32>().write_unaligned((packed as u32).to_le());
-            tail.add(4).write((packed >> 32) as u8);
-        } else if packed_len >= 4 {
+        if packed_len >= 4 {
             let last = packed_len - 4;
             tail.cast::<u32>().write_unaligned((packed as u32).to_le());
             tail.add(last)

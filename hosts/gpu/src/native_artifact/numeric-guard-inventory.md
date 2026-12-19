@@ -190,3 +190,9 @@ The checked entry directory keeps the same module boundaries.
 | `level6_tagged_attempts` | `tagged_attempts` |
 | `level6_windows` | `borrowed_windows` |
 | `level6_written_slots` | `written_slots` |
+
+## Runtime follow-up
+
+The earlier decimal search missed a scratch diagnostic in `compact_runtime/mod.rs` at the original lines 67, 327, 447, 452 and 567. It compared a row capacity to 1,500,513, a fixture setting that counted allocations and optionally poisoned initialized storage. The probe is now test-only and accepts a caller-supplied word count. The production heap and its ABI fingerprint both drop these diagnostic fields. Rebuild the runtime with the generated module. A previous heap fingerprint must fail validation against the new layout.
+
+The old `compact_runtime/terminal_appends.rs` copy routine also branched on a packed width of five. The generic pair of overlapping end words covers all widths from four through eight, with identical little-endian bytes where they overlap. The existing exhaustive width and span tests cover the change.
