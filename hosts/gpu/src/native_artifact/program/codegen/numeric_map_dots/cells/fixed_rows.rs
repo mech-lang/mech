@@ -425,20 +425,11 @@ impl<'a> Window<'a> {
         target: usize,
     ) -> Result<(), NativeCompileError> {
         let [width, height] = self.count;
+        let packed = self.packed_pairs.filter(|_| self.reads.iter().all(|r| r.matrix != target));
+        let prefix = self.peel && columns % 2 == 0 && packed.is_some();
         let [pitch, repeats] = self.repeat;
         let stride = columns * 8;
-        let row_start = (self.start[1] - 1) * stride;
-        let col_start = (self.start[0] - 1) * 8;
-        // A private destination may also be an input. If both its origin
-        // and its two affine strides coincide with the store, a tile can
-        // read all its old cells before writing any of them. No future
-        // tile or row can need a value just overwritten.
-        let packed = self.packed_pairs.filter(|_| self.reads.iter().all(|r| {
-            r.matrix != target || (r.row == [row_start as i64, stride as i64]
-                && i64::from(r.column[0]) == col_start as i64 && r.column[1] == 8)
-        }));
-        let prefix = self.peel && columns % 2 == 0 && packed.is_some();
-        let begin = row_start + col_start;
+        let begin = (self.start[1] - 1) * stride + (self.start[0] - 1) * 8;
         let output = b.ins().iadd_imm(destination, begin as i64);
         let bases = self
             .reads
