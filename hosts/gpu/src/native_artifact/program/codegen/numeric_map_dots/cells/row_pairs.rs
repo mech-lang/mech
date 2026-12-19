@@ -90,6 +90,7 @@ pub(super) fn emit(
     counts: [Value; 2],
     output: Value,
     source_columns: Value,
+    order: RowOrder,
     maximum: Option<[u64; 2]>,
     loop_bounds: &mut Vec<LoopBound>,
 ) -> Result<Value, NativeCompileError> {
@@ -116,13 +117,21 @@ pub(super) fn emit(
     b.ins().brif(more, row_body, &[], done, &[]);
     b.switch_to_block(row_body);
     let next_row = b.ins().iadd_imm(y, 1);
+    let rows_at = [y, next_row].map(|row| order.physical(b, row));
     let inputs = prepared
         .iter()
-        .map(|s| RowInput::prepare(b, s, [y, next_row]))
+        .map(|s| RowInput::prepare(b, s, rows_at))
         .collect::<Vec<_>>();
-    let displacement = b.ins().imul(y, pitch);
+    let displacement = b.ins().imul(rows_at[0], pitch);
     let first = b.ins().iadd(output, displacement);
-    let outputs = [first, b.ins().iadd(first, pitch)];
+    let second = match order {
+        RowOrder::Forward => b.ins().iadd(first, pitch),
+        RowOrder::Defer { .. } => {
+            let offset = b.ins().imul(rows_at[1], pitch);
+            b.ins().iadd(output, offset)
+        }
+    };
+    let outputs = [first, second];
     b.def_var(column, zero);
     b.ins().jump(columns, &[]);
     b.switch_to_block(columns);

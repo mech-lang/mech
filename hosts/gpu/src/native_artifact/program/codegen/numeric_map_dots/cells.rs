@@ -6,6 +6,8 @@ mod fixed_line;
 mod fixed_rows;
 pub(in crate::native_artifact::program::codegen) use fixed_line::RegisterBank;
 mod row_pairs;
+mod private_rows;
+use private_rows::RowOrder;
 mod selected_row;
 mod stencil_pair;
 pub(in crate::native_artifact::program::codegen) use stencil_pair::{SplitLiteral, StencilPair, prove_alternating};
@@ -21,12 +23,21 @@ use mech_engine::native_artifact::NativeScalarOp;
 /// It grants alias permission to exactly one matrix stream and carries no
 /// current pointer, owner or runtime admission. Every other overlap still fails.
 /// The surrounding phase must restore entry state and replay on ANY decline.
-pub(in crate::native_artifact::program::codegen) struct SameCell<'p> {
+pub(in crate::native_artifact::program::codegen) struct SameCell<'p>(CellWrite<'p>);
+
+/// A proof for one private matrix stream. Only the staged emitter may
+/// permute its rows. Masked and replayable maps still require SameCell.
+pub(in crate::native_artifact::program::codegen) struct CellWrite<'p> {
     plan: &'p Plan,
     region: &'p Region,
     matrix: usize,
     recipe: CellProgram,
     maximum: [u64; 2],
+    order: Dependency,
+}
+enum Dependency {
+    Independent,
+    Rows { shared: Option<Index> },
 }
 impl<'p> SameCell<'p> {
     pub(in crate::native_artifact::program::codegen) fn derive(
@@ -84,22 +95,26 @@ impl<'p> SameCell<'p> {
         {
             return None;
         }
-        Some(Self {
+        Some(Self(CellWrite {
             plan,
             region,
             matrix,
             recipe,
             maximum,
-        })
+            order: Dependency::Independent,
+        }))
+    }
+    pub(in crate::native_artifact::program::codegen) fn write(&self) -> &CellWrite<'p> {
+        &self.0
     }
     pub(in crate::native_artifact::program::codegen) fn column_copy_source(
         &self,
         bound: u32,
     ) -> Option<usize> {
-        if self.recipe.paths.len() != 2 {
+        if self.0.recipe.paths.len() != 2 {
             return None;
         }
-        let path = self.recipe.paths.iter().find(|path| {
+        let path = self.0.recipe.paths.iter().find(|path| {
             matches!(path.predicates.as_slice(), [p]
                 if p.axis == 0 && p.op == NativeScalarOp::U64Eq && p.bound == bound)
         })?;
@@ -110,12 +125,15 @@ impl<'p> SameCell<'p> {
         let [row] = operand.indices.as_slice() else {
             return None;
         };
-        (path.result == 0 && operand.matrix != self.matrix && row.expr == Expr::Coordinate(1))
+        (path.result == 0 && operand.matrix != self.0.matrix && row.expr == Expr::Coordinate(1))
             .then_some(operand.matrix)
     }
+}
 
+impl CellWrite<'_> {
     fn identity(&self, path: &CellPath) -> bool {
-        matches!(path.values.as_slice(), [CellValue::Read(0)])
+        matches!(self.order, Dependency::Independent)
+            && matches!(path.values.as_slice(), [CellValue::Read(0)])
             && matches!(path.reads.as_slice(), [read] if read.matrix == self.matrix)
             && path.result == 0
     }
@@ -246,6 +264,7 @@ fn window(
     source_columns: Value,
     rectangular: bool,
     output: Value,
+    order: RowOrder,
     maximum: Option<[u64; 2]>,
     loop_bounds: &mut Vec<super::super::numeric_transaction::LoopBound>,
 ) -> Result<(), NativeCompileError> {
@@ -302,6 +321,7 @@ fn window(
             counts,
             base,
             source_columns,
+            order,
             maximum,
             loop_bounds,
         )?
@@ -318,10 +338,11 @@ fn window(
     let row_done = b.create_block();
     b.ins().jump(rows, &[]);
     b.switch_to_block(rows);
-    let at_y = b.use_var(y);
-    let more = b.ins().icmp(IntCC::UnsignedLessThan, at_y, counts[1]);
+    let ordinal = b.use_var(y);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, ordinal, counts[1]);
     b.ins().brif(more, row_body, &[], done, &[]);
     b.switch_to_block(row_body);
+    let at_y = order.physical(b, ordinal);
     // Current row, current immutable loans, already checked complete window.
     // Do not mark memory globally readonly: the enclosing phase can publish
     // into these banks after this complete scratch map has succeeded.
@@ -364,7 +385,7 @@ fn window(
         b.ins().jump(head, &[]);
     }
     b.switch_to_block(row_done);
-    let next = b.ins().iadd_imm(at_y, 1);
+    let next = b.ins().iadd_imm(ordinal, 1);
     b.def_var(y, next);
     b.ins().jump(rows, &[]);
     b.switch_to_block(done);
@@ -494,7 +515,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_transactional(
         output,
         selection,
         whole_initialized,
-        Some((same_cell, abort)),
+        Some((same_cell.write(), abort)),
         None,
         complete,
     )
@@ -682,7 +703,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
             let first_row = planes.map_or(first_row, |(_, row)| row);
             window(
                 b, &context, masks, &tile.path, &matrices, [first_col, first_row], count,
-                [one, row_start], columns, rectangular, destination, None, &mut Vec::new(),
+                [one, row_start], columns, rectangular, destination, RowOrder::Forward, None, &mut Vec::new(),
             )?;
             if let Some((header, row)) = planes {
                 let end = tile.start[1] + tile.pitch * (tile.repetitions - 1);
@@ -715,7 +736,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_staged(
     elements: u64,
     destination: Value,
     selection: Option<&Selection>,
-    same_cell: &SameCell<'_>,
+    write: &CellWrite<'_>,
     miss: Block,
 ) -> Result<(), NativeCompileError> {
     let first = b.ins().iconst(types::I64, 1);
@@ -726,7 +747,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_staged(
     let complete = b.create_block();
     emit_inner(
         b, None, region, plan, captures, matrices, first, elements, columns, inner_start,
-        inner_count, destination, selection, None, Some((same_cell, miss)), None, complete,
+        inner_count, destination, selection, None, Some((write, miss)), None, complete,
     )?;
     b.switch_to_block(complete);
     Ok(())
@@ -747,7 +768,7 @@ fn emit_inner(
     output: Value,
     selection: Option<&Selection>,
     whole_initialized: Option<Value>,
-    transaction: Option<(&SameCell<'_>, Block)>,
+    transaction: Option<(&CellWrite<'_>, Block)>,
     recorded: Option<[u64; 2]>,
     complete: Block,
 ) -> Result<Vec<super::super::numeric_transaction::LoopBound>, NativeCompileError> {
@@ -797,7 +818,7 @@ fn emit_inner(
         loops: std::cell::RefCell::new(Vec::new()),
     };
     // Ordinary local replay requires disjoint scratch. A transaction can
-    // additionally alias ONLY its source-proved same-cell stream; its late
+    // additionally alias ONLY its source-proved destination stream; its late
     // failures discard the entire phase and never enter the local word DAG.
     let maximum = transaction
         .map(|(authority, _)| authority.maximum)
@@ -854,6 +875,15 @@ fn emit_inner(
     let one = b.ins().iconst(types::I64, 1);
     let rectangular = region.rectangle.is_some();
     let source_start = [start, if rectangular { inner_start } else { zero }];
+    let order = match transaction.map(|(proof, _)| &proof.order) {
+        Some(Dependency::Rows { shared }) => {
+            if !skip_identity || selection.is_some() || !rectangular {
+                return Err(backend("private row traversal requires one complete staged matrix"));
+            }
+            RowOrder::checked(b, &context, shared.as_ref(), inner_count)?
+        }
+        _ => RowOrder::Forward,
+    };
     let boxes = selection.map_or_else(
         || {
             vec![(
@@ -914,6 +944,7 @@ fn emit_inner(
                     source_count,
                     rectangular,
                     output,
+                    order,
                     maximum,
                     &mut loop_bounds,
                 )?;

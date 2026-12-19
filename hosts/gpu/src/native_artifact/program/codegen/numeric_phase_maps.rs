@@ -85,10 +85,7 @@ pub(super) fn transactional_cell<'p>(
     Some((mask, same_cell(plan, replacement)?))
 }
 
-fn same_cell<'p>(
-    plan: &'p Plan,
-    replacement: &'p Replacement,
-) -> Option<super::numeric_map_dots::SameCell<'p>> {
+fn unique_target(replacement: &Replacement) -> Option<usize> {
     let mut targets = replacement
         .arrays
         .iter()
@@ -98,7 +95,25 @@ fn same_cell<'p>(
     if targets.next().is_some() {
         return None;
     }
-    super::numeric_map_dots::SameCell::derive(plan, &replacement.source.region, matrix)
+    Some(matrix)
+}
+
+fn same_cell<'p>(
+    plan: &'p Plan,
+    replacement: &'p Replacement,
+) -> Option<super::numeric_map_dots::SameCell<'p>> {
+    super::numeric_map_dots::SameCell::derive(
+        plan, &replacement.source.region, unique_target(replacement)?,
+    )
+}
+
+fn private_rows<'p>(
+    plan: &'p Plan,
+    replacement: &'p Replacement,
+) -> Option<super::numeric_map_dots::cells::CellWrite<'p>> {
+    super::numeric_map_dots::cells::CellWrite::private_rows(
+        plan, &replacement.source.region, unique_target(replacement)?,
+    )
 }
 
 fn require(b: &mut FunctionBuilder<'_>, good: cranelift_codegen::ir::Value, miss: Block) {
@@ -112,6 +127,7 @@ fn require(b: &mut FunctionBuilder<'_>, good: cranelift_codegen::ir::Value, miss
 pub(super) enum DirectMap {
     Complete,
     SameCell,
+    RowBroadcast,
     ColumnCopy,
     ColumnDivision,
 }
@@ -121,6 +137,7 @@ impl DirectMap {
         match self {
             Self::Complete => "complete",
             Self::SameCell => "same-cell",
+            Self::RowBroadcast => "row-broadcast",
             Self::ColumnCopy => "column-copy",
             Self::ColumnDivision => "column-division",
         }
@@ -183,7 +200,7 @@ pub(super) fn retains_current_bank(
 ) -> bool {
     use crate::native_artifact::program::prepare::numeric_phase::masks::{Mask, domains::Domain};
     if affine_cells && literal_start(plan, &replacement.source) == Some(1)
-        && same_cell(plan, replacement).is_some()
+        && (same_cell(plan, replacement).is_some() || private_rows(plan, replacement).is_some())
     {
         return true;
     }
@@ -237,11 +254,12 @@ fn staged_captures(
 }
 
 /// The same dependency proof is used for a bounded-stack plan and at emission.
-/// A complete writer has no reads of its destination. A partial writer can
-/// only read the previous value at its own output coordinates.
+/// A full rectangle may also carry row coefficients or defer a shared row.
+/// A partial writer can only read its own previous output coordinate.
 pub(super) struct PrivateWrite<'p> {
     home: usize,
     first: u64,
+    rows: Option<super::numeric_map_dots::cells::CellWrite<'p>>,
     same_cell: Option<(
         Option<crate::native_artifact::program::prepare::numeric_phase::masks::Mask>,
         super::numeric_map_dots::SameCell<'p>,
@@ -280,19 +298,16 @@ pub(super) fn private_write<'p>(
     } else {
         None
     };
-    let same_cell = if cell.is_some() {
-        cell
-    } else {
-        if replacement.arrays.contains(&target)
-            || (masked_maps && (Mask::derive(plan, proof, replacement).is_some()
-                || (compound_domains && Domain::derive(plan, proof, replacement).is_some())))
-        {
-            return None;
-        }
-        None
-    };
-
-    Some(PrivateWrite { home, first, same_cell })
+    let rows = if cell.is_none() && masked_maps && affine_cells && first == 1 {
+        private_rows(plan, replacement)
+    } else { None };
+    if cell.is_none() && rows.is_none() && (replacement.arrays.contains(&target)
+        || (masked_maps && (Mask::derive(plan, proof, replacement).is_some()
+            || (compound_domains && Domain::derive(plan, proof, replacement).is_some()))))
+    {
+        return None;
+    }
+    Some(PrivateWrite { home, first, same_cell: cell, rows })
 }
 
 pub(super) fn emit_private_bank(
@@ -314,7 +329,7 @@ pub(super) fn emit_private_bank(
 
     let source = &replacement.source;
     let target = replacement.target;
-    let Some(PrivateWrite { home, first, same_cell }) = private_write(
+    let Some(PrivateWrite { home, first, same_cell, rows }) = private_write(
         plan, proof, replacement, masked_maps, compound_domains, affine_cells,
     ) else { return Ok(None) };
     let (matrices, admitted) = child_views(
@@ -329,7 +344,14 @@ pub(super) fn emit_private_bank(
     let capacity = b.ins().iconst(types::I64, (source.elements * 8) as i64);
     // Both routes write unpublished storage. A checked miss can leave partial
     // writes here because the entire staged phase is abandoned before replay.
-    let placement = if let Some((mask, cell)) = same_cell {
+    let placement = if let Some(rows) = rows {
+        let operands = matrices.words.iter().map(|&[p, n, r, c]| (p, n, r, c)).collect::<Vec<_>>();
+        super::numeric_map_dots::cells::emit_staged(
+            b, &source.region, plan, &captures, &operands,
+            source.count, source.elements, destination, None, &rows, miss,
+        )?;
+        DirectMap::RowBroadcast
+    } else if let Some((mask, cell)) = same_cell {
         if mask.as_ref().is_some_and(|mask| {
             emit_private_column_copy(b, mask, &cell, matrices, &captures, destination)
         }) {
@@ -351,7 +373,7 @@ pub(super) fn emit_private_bank(
                 let operands = admitted.iter().map(|view| view.words()).collect::<Vec<_>>();
                 super::numeric_map_dots::cells::emit_staged(
                     b, &source.region, plan, &captures, &operands,
-                    source.count, source.elements, destination, selection.as_ref(), &cell, miss,
+                    source.count, source.elements, destination, selection.as_ref(), cell.write(), miss,
                 )?;
             } else {
                 let initialized = selection.as_ref().map(|_| b.ins().iconst(types::I64, 1));
