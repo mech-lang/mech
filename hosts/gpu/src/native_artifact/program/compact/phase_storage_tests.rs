@@ -8,6 +8,22 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_jit::{JITBuilder, JITModule};
 use cranelift_module::{Linkage, Module, default_libcall_names};
 
+#[test]
+fn private_spans_obey_the_chosen_storage_limit_and_signed_displacements() {
+    let mut bytes = 0;
+    assert_eq!(super::reserve_f64_span(&mut bytes, 2, 24), Some(0));
+    assert_eq!(super::reserve_f64_span(&mut bytes, 1, 24), Some(16));
+    for cells in [0, 1, u64::MAX] {
+        assert_eq!(super::reserve_f64_span(&mut bytes, cells, 24), None);
+        assert_eq!(bytes, 24);
+    }
+    let capacity = i32::MAX as u64 / 8;
+    assert_eq!(super::reserve_f64_span(&mut bytes, capacity - 3, u32::MAX), Some(24));
+    let last = bytes;
+    assert_eq!(super::reserve_f64_span(&mut bytes, 1, u32::MAX), None);
+    assert_eq!(bytes, last);
+}
+
 #[cfg(feature = "early-region-emission")]
 #[test]
 fn nested_call_outputs_can_use_a_checked_caller_extent() {

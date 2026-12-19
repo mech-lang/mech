@@ -2,8 +2,9 @@
 //! Follow single-use product edges in the CFG while retaining the updated
 //! matrix. Only the immediately preceding column can feed the next product.
 use super::super::caller_output;
+use super::super::phase_storage::reserve_f64_span;
 use super::super::projection_transition::{
-    checked_source, checked_source_span, region_boundary, reserve_bank, stable_inputs,
+    checked_source, checked_source_span, region_boundary, stable_inputs, STACK_LIMIT,
 };
 use super::{
     ARRAY_OWNER, Arrays, Flow, Layout, LayoutKind, OwnerFlow, PreparedNativeProgram, Source, Words,
@@ -81,7 +82,7 @@ impl<'a> ConnectedUpdate<'a> {
                     .find(|input| input.value() == base)
                     .and_then(|input| compiler.matrix_shape(input.name()))?;
                 let mut scratch_bytes = 0;
-                reserve_bank(&mut scratch_bytes, rows.checked_mul(columns)?)?;
+                reserve_f64_span(&mut scratch_bytes, rows.checked_mul(columns)?, u32::MAX)?;
                 // The fused row traversal supplies A' * v. Later products may
                 // read either orientation, provided the previous length is
                 // their reduction extent. Reject cycles before reserving scratch.
@@ -112,7 +113,7 @@ impl<'a> ConnectedUpdate<'a> {
                 let mut column_offsets = [0; 2];
                 for (offset, capacity) in column_offsets.iter_mut().zip(capacities) {
                     if capacity != 0 {
-                        *offset = reserve_bank(&mut scratch_bytes, capacity)?;
+                        *offset = reserve_f64_span(&mut scratch_bytes, capacity, u32::MAX)?;
                     }
                 }
 
@@ -215,10 +216,15 @@ impl<'a> ConnectedUpdate<'a> {
         self.following.last().copied().unwrap_or(self.leading)
     }
 
+    fn registered_scratch(&self) -> bool {
+        self.scratch_bytes > STACK_LIMIT
+    }
+
     pub(in crate::native_artifact::program::compact) fn summary(&self) -> serde_json::Value {
         serde_json::json!({"entry":self.entry(), "exit":self.exit(), "shape":self.shape,
             "product_stages":1 + self.following.len(), "result_cells":self.result_cells,
-            "private_numeric_bytes":self.scratch_bytes, "intermediate_heap_allocations":0})
+            "private_numeric_bytes":self.scratch_bytes,
+            "intermediate_heap_allocations":usize::from(self.registered_scratch())})
     }
 
     /// Certify that the connected region consumes the complete incoming
@@ -231,7 +237,10 @@ impl<'a> ConnectedUpdate<'a> {
         layout: &Layout,
         offsets: &BTreeMap<usize, usize>,
     ) -> Option<TerminalInputs> {
-        if flow.outputs.as_slice() != [self.last().source.output.get()]
+        // A direct caller supplies no heap. Use the ordinary compact entry
+        // when the kernel needs a private owner for its intermediate spans.
+        if self.registered_scratch()
+            || flow.outputs.as_slice() != [self.last().source.output.get()]
             || self.inputs.len() != flow.inputs.len()
             || !flow.inputs.iter().all(|id| self.inputs.contains_key(id))
         {
@@ -432,7 +441,8 @@ impl<'a> ConnectedUpdate<'a> {
     ) -> Result<FuncId, NativeCompileError> {
         let mut context = module.make_context();
         let mut signature = module.make_signature();
-        signature.params = vec![AbiParam::new(types::I64); self.inputs.len() + 1];
+        let arity = self.inputs.len() + 1 + usize::from(self.registered_scratch());
+        signature.params = vec![AbiParam::new(types::I64); arity];
         let name = format!("{symbol}_updated_products_{}", self.entry());
         let id = module
             .declare_function(&name, Linkage::Local, &signature)
@@ -474,17 +484,24 @@ impl<'a> ConnectedUpdate<'a> {
                 inputs: &first_leaves,
                 transposed_left: false,
             };
-            let scratch = b.create_sized_stack_slot(StackSlotData::new(
+            let scratch = (!self.registered_scratch()).then(|| b.create_sized_stack_slot(StackSlotData::new(
                 StackSlotKind::ExplicitSlot,
                 self.scratch_bytes,
                 4,
-            ));
-            let updated = b.ins().stack_addr(types::I64, scratch, 0);
+            )));
+            let updated = match scratch {
+                Some(slot) => b.ins().stack_addr(types::I64, slot, 0),
+                None => arguments[self.inputs.len() + 1],
+            };
             let destination = |b: &mut FunctionBuilder<'_>, stage: usize| {
                 if stage == self.following.len() {
                     output
                 } else {
-                    b.ins().stack_addr(types::I64, scratch, self.column_offsets[stage % 2] as i32)
+                    let offset = self.column_offsets[stage % 2];
+                    match scratch {
+                        Some(slot) => b.ins().stack_addr(types::I64, slot, offset as i32),
+                        None => b.ins().iadd_imm(updated, i64::from(offset)),
+                    }
                 }
             };
             let mut next_column = destination(&mut b, 0);
@@ -579,6 +596,19 @@ impl<'a> ConnectedUpdate<'a> {
         arrays.source(self.last().source.end as usize);
         let mut result = arrays.allocate(b, rows, layout.ty(output).element()?, false, refused)?;
         arguments.push(result[0]);
+        // All input guards dominate these reservations. The final result
+        // has no language reference until the synchronous kernel returns.
+        let scratch = if self.registered_scratch() {
+            let denied = b.create_block();
+            b.append_block_param(denied, types::I64);
+            b.set_cold_block(denied);
+            let cells = b.ins().iconst(types::I64, i64::from(self.scratch_bytes / 8));
+            let view = arrays.allocate_aligned(b, cells, layout.ty(output).element()?, 16, false, denied)?;
+            arguments.push(view[0]);
+            Some((view[ARRAY_OWNER], denied))
+        } else {
+            None
+        };
         let kernel = if let Some(kernel) = terminal_kernel {
             kernel
         } else {
@@ -586,12 +616,20 @@ impl<'a> ConnectedUpdate<'a> {
         };
         let kernel = module.declare_func_in_func(kernel, b.func);
         b.ins().call(kernel, &arguments);
+        if let Some((owner, _)) = scratch {
+            arrays.free_private(b, owner, error);
+        }
         result[1] = rows;
         [result[3], result[4]] = [rows, one];
         arrays.retain(b, result[ARRAY_OWNER]);
         arrays::write(words, b, layout.slot(output), &result);
         arrays.retire(b, words, &self.retire, error);
         b.ins().jump(after, &[]);
+        if let Some((_, denied)) = scratch {
+            b.switch_to_block(denied);
+            arrays.free_private(b, result[ARRAY_OWNER], error);
+            b.ins().jump(ordinary, &[]);
+        }
         b.switch_to_block(refused);
         b.ins().jump(ordinary, &[]);
         b.switch_to_block(ordinary);

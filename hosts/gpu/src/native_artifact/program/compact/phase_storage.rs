@@ -12,6 +12,20 @@ use cranelift_codegen::{
 };
 use cranelift_frontend::FunctionBuilder;
 
+/// Reserve a disjoint, nonempty F64 span. Native displacement operands are
+/// signed, including the final scalar tail of an otherwise vectorized row.
+/// The caller chooses a tighter limit for stack-only regions.
+pub(super) fn reserve_f64_span(total: &mut u32, cells: u64, limit: u32) -> Option<u32> {
+    let bytes = u32::try_from(cells.checked_mul(8)?).ok()?;
+    let offset = *total;
+    let end = offset.checked_add(bytes)?;
+    if bytes == 0 || end > limit.min(i32::MAX as u32) {
+        return None;
+    }
+    *total = end;
+    Some(offset)
+}
+
 /// Replace an inlined phase's private packet reads with their incoming SSA words.
 /// Every word has one dominating store and the packet address never escapes.
 pub(super) fn forward_inlined_input(

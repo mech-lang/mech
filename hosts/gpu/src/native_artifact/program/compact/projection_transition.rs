@@ -665,17 +665,10 @@ impl<'a> Transition<'a> {
 
 // Offsets are assigned by the compiler from proved fixed extents. The cap
 // limits generated stack use only; larger banks keep the registered route.
-const STACK_LIMIT: u32 = 32 * 1024;
+pub(super) const STACK_LIMIT: u32 = 32 * 1024;
 
 pub(super) fn reserve_bank(total: &mut u32, cells: u64) -> Option<u32> {
-    let bytes = u32::try_from(cells.checked_mul(8)?).ok()?;
-    let offset = *total;
-    let end = offset.checked_add(bytes)?;
-    if bytes == 0 || end > STACK_LIMIT {
-        return None;
-    }
-    *total = end;
-    Some(offset)
+    super::phase_storage::reserve_f64_span(total, cells, STACK_LIMIT)
 }
 
 fn require(b: &mut FunctionBuilder<'_>, condition: Value, fallback: Block) {
