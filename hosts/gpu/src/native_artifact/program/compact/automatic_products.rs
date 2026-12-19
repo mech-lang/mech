@@ -434,28 +434,54 @@ struct DenseProduct {
 }
 
 impl DenseProduct {
-    fn specialize(
+    /// Propagate a rectangle across ordinary product edges independently of
+    /// whether the preceding operation itself fits the register schedule.
+    /// These are code generation hints. Each emitted tile checks the actual
+    /// admitted dimensions, including on the public borrowed entry.
+    fn stages(
         plan: &Plan,
         source: &mech_engine::native_artifact::NativeProgramArtifactPlan,
         compiler: &CompilationInputs,
-    ) -> Option<Self> {
-        let [step] = plan.steps.as_slice() else {
-            return None;
-        };
-        if !matches!(step.op, Op::Product)
-            || step.transposed_left
-            || !step.transpose_checks.is_empty()
-            || step.placement != Placement::Result
+        scratch_bytes: usize,
+    ) -> BTreeMap<usize, Self> {
+        let mut stages = BTreeMap::new();
+        if !plan.epilogues.is_empty() || plan.combined_vector.is_some()
+            || plan.steps.iter().any(|s| s.transposed_left || !s.transpose_checks.is_empty())
         {
-            return None;
+            return stages;
         }
-        let shape = |value| {
-            let port = source.inputs().iter().find(|p| p.value().get() == value)?;
-            compiler.matrix_shape(port.name())
-        };
-        let [rows, inner] = shape(step.operands[0])?;
-        let [shared, columns] = shape(step.operands[1])?;
-        if rows == 0 || rows % 2 != 0 || inner == 0 || inner != shared
+        let mut shapes = BTreeMap::new();
+        for port in plan.inputs.iter().filter(|p| p.matrix) {
+            let hint = source.inputs().iter().find(|p| p.value().get() == port.value)
+                .and_then(|input| compiler.matrix_shape(input.name()));
+            if let Some(shape) = port.fixed_shape.or(hint) {
+                shapes.insert(port.value, shape);
+            }
+        }
+        for (i, step) in plan.steps.iter().enumerate() {
+            let [Some([rows, inner]), Some([shared, columns])] =
+                step.operands.map(|v| shapes.get(&v).copied()) else { continue };
+            if !matches!(step.op, Op::Product) || inner != shared
+                || !step.operation.admits_shape([rows, columns])
+            {
+                continue;
+            }
+            if matches!(step.placement, Placement::Scratch(_))
+                && rows.checked_mul(columns).is_none_or(|cells| cells > (scratch_bytes / 8) as u64)
+            {
+                // This hinted rectangle cannot use the automatic frame.
+                continue;
+            }
+            shapes.insert(step.output, [rows, columns]);
+            if let Some(tile) = Self::specialize(rows, inner, columns) {
+                stages.insert(i, tile);
+            }
+        }
+        stages
+    }
+
+    fn specialize(rows: u64, inner: u64, columns: u64) -> Option<Self> {
+        if rows == 0 || rows % 2 != 0 || inner == 0
             || !(6..=numeric_product::MAX_PAIRED_COLUMNS as u64).contains(&columns)
             || columns % 2 != 0
         {
@@ -509,7 +535,7 @@ fn body<M: Module>(
     stream_column: bool,
     row_tiling: Option<row_tiles::Schedule<'_>>,
     packed_edge: Option<(usize, usize, usize)>,
-    dense: Option<DenseProduct>,
+    dense: &BTreeMap<usize, DenseProduct>,
     panels: &[usize],
 ) -> Result<(FuncId, Json), NativeCompileError> {
     let signature = signature(module, 2 + usize::from(row_tiling.is_some() || packed_edge.is_some()), 0);
@@ -616,9 +642,14 @@ fn body<M: Module>(
                 let done = b.create_block();
                 let left = pointers[&step.operands[0]];
                 let right = pointers[&step.operands[1]];
-                if let Some((producer, _, scratch_offset)) =
-                    packed_edge.filter(|&(producer, consumer, _)| i == producer || i == consumer)
-                {
+                let packed_stage = packed_edge
+                    .filter(|&(producer, consumer, _)| i == producer || i == consumer);
+                // Packed edges have a different physical layout. All other
+                // stages, including the private right operand, are row-major.
+                if packed_stage.is_none() && let Some(tile) = dense.get(&i) {
+                    tile.emit(&mut b, left, right, destination, [count, columns, inner], done);
+                }
+                if let Some((producer, _, scratch_offset)) = packed_stage {
                     let rows = b.block_params(entry)[2];
                     let packs_output = i == producer;
                     let scratch = packs_output
@@ -632,11 +663,6 @@ fn body<M: Module>(
                         &mut b, left, right, destination, count, columns, inner, done,
                     );
                 } else if wide_dense_tiles {
-                    if let Some(dense) = dense {
-                        // The adapters have validated both descriptors and the
-                        // output bank before reaching this numerical entry.
-                        dense.emit(&mut b, left, right, destination, [count, columns, inner], done);
-                    }
                     numeric_product::emit_wide_dense(
                         &mut b, left, right, destination, count, columns, inner, done,
                     );
@@ -1086,9 +1112,9 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     let bytes = plan.fixed_scratch_bytes.unwrap_or(STACK_LIMIT);
     let row_tiling = row_tiles::Schedule::derive(plan);
     let dense = if module.isa().name() == "aarch64" && cfg!(target_endian = "little") {
-        DenseProduct::specialize(plan, source, compiler_inputs)
+        DenseProduct::stages(plan, source, compiler_inputs, bytes)
     } else {
-        None
+        BTreeMap::new()
     };
     // Share the ordered product emitter with other native entries. Emit a
     // wider schedule only if a full panel is reachable. The ordinary path
@@ -1114,7 +1140,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
             }
         }
     }
-    let (math, math_info) = body(module, plan, bytes, false, row_tiling, None, dense, &panels)?;
+    let (math, math_info) = body(module, plan, bytes, false, row_tiling, None, &dense, &panels)?;
     let packed_edge = if module.isa().name() == "aarch64"
         && cfg!(target_endian = "little")
         && let Some((producer, consumer)) = packed_left_edge(plan)
@@ -1125,14 +1151,15 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         None
     };
     let packed = packed_edge
-        .map(|edge| body(module, plan, bytes, false, None, Some(edge), None, &[]))
+        .map(|edge| body(module, plan, bytes, false, None, Some(edge), &dense, &[]))
         .transpose()?;
     let packed_dispatch = packed.as_ref().map(|(id, _)| *id).zip(packed_edge);
     let streamed = plan.streams_column_product()
-        .then(|| body(module, plan, 0, true, None, None, None, &[]))
+        .then(|| body(module, plan, 0, true, None, None, &BTreeMap::new(), &[]))
         .transpose()?;
     let streamed_body = streamed.as_ref().map(|(id, _)| *id);
-    let owned_dense_output = dense.is_some_and(|shape| {
+    let standalone = dense.get(&0).filter(|_| plan.steps.len() == 1);
+    let owned_dense_output = standalone.is_some_and(|shape| {
         use crate::native_artifact::compact_runtime::{
             INLINE_DENSE_RESULT_BYTES, INLINE_WIDE_RESULT_BYTES,
         };
@@ -1177,13 +1204,19 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         "ordinary_entry":call,"direct_entry":direct,"ordinary_refusal":"original compact dynamic computation",
         "direct_contract":"NativeStatus(const u64 *input_packet, f64 *destination, u64 capacity_cells); caller supplies a readable aligned input_words packet and live input spans, an aligned writable nonempty destination, and synchronous lifetimes; the destination write span must be disjoint from the packet and every initialized input span; no writes on refusal",
         "direct_refusals":{"invalid_geometry_or_destination":INVALID,"temporary_capacity_exceeded":UNSUPPORTED}});
-    if let Some(dense) = dense {
+    if let Some(dense) = standalone {
         info["fixed_dense_product"] = json!({
             "rows": dense.rows,
             "columns": dense.columns,
             "terms": dense.inner,
             "row_tile": dense.height,
         });
+    } else if !dense.is_empty() {
+        info["fixed_dense_stages"] = json!(dense.iter().map(|(&step, tile)| json!({
+            "step": step, "rows": tile.rows, "columns": tile.columns, "terms": tile.inner,
+            "row_tile": tile.height,
+            "packed_body": packed_edge.is_some_and(|(a, b, _)| step != a && step != b),
+        })).collect::<Vec<_>>());
     }
     if plan.combined_vector.is_some() {
         info["combined_vector_products"] = json!({
