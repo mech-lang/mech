@@ -25,7 +25,7 @@ fn source(root: &Path, text: &str) -> PreparedBuildInput {
         profile: BuildProfile::Release,
         config_path: None,
         compiler_config: None,
-        mechdeflate_level6: None,
+        library: Default::default(),
         no_config: true,
         workspace_root: None,
         keep_project: false,

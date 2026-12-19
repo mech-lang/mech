@@ -17,9 +17,37 @@ pub(super) mod pricing;
 #[path = "header_writer.rs"]
 pub(super) mod writer;
 
-const LITERAL_END: u64 = 288;
-const COMBINED_END: u64 = 320;
-const FREQUENCIES: u64 = 19;
+// Two consecutive trims must refer to adjacent, nonempty regions of
+// the same code row. Check both ends before doing any offset arithmetic.
+#[derive(Clone, Copy)]
+struct Regions {
+    split: u64,
+    total: u64,
+}
+
+impl Regions {
+    fn prove(split: u64, first: [u64; 2], second: [u64; 2]) -> Option<Self> {
+        let total = second[1];
+        if first[0] == 0
+            || first[0] > split
+            || first[1] != split
+            || second[0] != split.checked_add(1)?
+            || second[0] > total
+        {
+            return None;
+        }
+        // Includes the terminal visit and worst-case replacement traffic.
+        total
+            .checked_add(SYMBOL_CAPACITY)?
+            .checked_mul(total)?
+            .checked_mul(4)?;
+        Some(Self { split, total })
+    }
+}
+// A packed item reserves its five low bits for the symbol. The row and
+// every branch of the source must fit that field.
+const SYMBOL_BITS: u32 = 5;
+const SYMBOL_CAPACITY: u64 = 1 << SYMBOL_BITS;
 
 #[derive(Serialize)]
 pub(super) struct Proof {
@@ -66,6 +94,7 @@ pub(super) struct CodeRow {
     physical_length: u64,
     pub(super) prefix_copy_bytes: u64,
     pub(super) suffix_copy_bytes: u64,
+    frequencies: u64,
     normal_width_bound: u64,
     #[serde(skip)]
     precode_width_bound: u64,
@@ -174,8 +203,12 @@ pub(super) fn derive(
             let &(off_id, off_tail) = resolve.tails.get(&off.value.get())?;
             let lit_trim = trims.get(&lit_id)?;
             let off_trim = trims.get(&off_id)?;
+            let regions = Regions::prove(
+                shape.u64(base)?,
+                lit_trim.result_bounds,
+                off_trim.result_bounds,
+            )?;
             if left != literals
-                || shape.u64(base) != Some(LITERAL_END)
                 || shape.u64(tokens) != Some(0)
                 || shape.u64(start) != Some(0)
                 || shape.u64(end) != Some(0)
@@ -203,12 +236,9 @@ pub(super) fn derive(
                 let literal_bounds = lit_trim.result_bounds;
                 let [off_min, off_max] = off_trim.result_bounds;
                 let distance_bounds = [
-                    off_min.checked_sub(LITERAL_END).ok_or(trim_error)?,
-                    off_max.checked_sub(LITERAL_END).ok_or(trim_error)?,
+                    off_min.checked_sub(regions.split).ok_or(trim_error)?,
+                    off_max.checked_sub(regions.split).ok_or(trim_error)?,
                 ];
-                if literal_bounds != [257, LITERAL_END] || distance_bounds != [1, 32] {
-                    return Err(trim_error);
-                }
 
                 let code_error =
                     fail("checked header runs require paired canonical or width-one code rows");
@@ -219,15 +249,14 @@ pub(super) fn derive(
                     return Err(code_error);
                 }
                 let code_row = assembled_codes(
-                    shape, &resolve, parent, phase, codes, at, canonical, gathers, sorts,
+                    shape, &resolve, parent, phase, codes, at, canonical, gathers, sorts, regions,
                 )
                 .ok_or(code_error)?;
 
-                let row_error =
-                    fail("checked header token rows require 19 and 320 initialized slots");
+                let row_error = fail("checked header token rows must cover both trimmed regions");
                 let initializers = [
-                    zero_row(shape, parent, freqs, at, FREQUENCIES).ok_or(row_error)?,
-                    zero_row(shape, parent, items, at, COMBINED_END).ok_or(row_error)?,
+                    zero_row(shape, parent, freqs, at, code_row.frequencies).ok_or(row_error)?,
+                    zero_row(shape, parent, items, at, regions.total).ok_or(row_error)?,
                 ];
                 if initializers.iter().any(|initializer| {
                     visit_phases
@@ -241,7 +270,16 @@ pub(super) fn derive(
                 }
                 let body_error =
                     fail("checked header runs require bounded run, token and row transport");
-                let body = prove_body(shape, &resolve, id, tail).ok_or(body_error)?;
+                let body = prove_body(
+                    shape,
+                    &resolve,
+                    id,
+                    tail,
+                    regions,
+                    code_row.frequencies,
+                    code_row.normal_width_bound.max(1),
+                )
+                .ok_or(body_error)?;
                 let logical_width_bounds = [
                     literal_bounds[0] + distance_bounds[0],
                     literal_bounds[1] + distance_bounds[1],
@@ -258,7 +296,7 @@ pub(super) fn derive(
                     .iter()
                     .map(|&visit| if visit { h } else { 0 })
                     .collect();
-                let maximum_replacement_copy_bytes = h * (FREQUENCIES + COMBINED_END) * 4;
+                let maximum_replacement_copy_bytes = h * (code_row.frequencies + regions.total) * 4;
                 Ok(Proof {
                     header: tail.header(),
                     backedge: [tail.latch(), tail.header()],
@@ -285,7 +323,7 @@ pub(super) fn derive(
                     maximum_frequency_reads: h,
                     maximum_replacements: 2 * h,
                     maximum_replacement_copy_bytes,
-                    maximum_item: 18 | (127 << 5),
+                    maximum_item: body.maximum_item,
                     maximum_frequency: h,
                     terminal_token_effects: 0,
                 })
@@ -405,6 +443,7 @@ fn assembled_codes(
     canonical: &BTreeMap<u32, huffman_codes::Canonical>,
     gathers: &BTreeMap<u32, Result<phase_gather::Proof, Missing>>,
     sorts: &BTreeMap<u32, phase_sort::Proof>,
+    regions: Regions,
 ) -> Option<CodeRow> {
     let Loop::Tail(parent) = &shape.plan().iterations()[id as usize] else {
         return None;
@@ -439,7 +478,7 @@ fn assembled_codes(
         || *output != combined
         || suffix != code
         || shape.u64(begin) != Some(0)
-        || shape.u64(size) != Some(COMBINED_END - LITERAL_END)
+        || shape.u64(size) != Some(regions.total - regions.split)
         || shape.packed_source(old, old_use) != prefix
         || shape.pack(parent.next(), parent.latch())?.get(lane) != Some(&codes)
         || !shape.definition_precedes(append, combined_use)
@@ -456,15 +495,17 @@ fn assembled_codes(
     let normal = resolve.resolve(Place::value(normal, normal_use));
     let &(canonical_id, normal_loop) = resolve.tails.get(&normal.value.get())?;
     let normal_proof = canonical.get(&canonical_id)?;
-    if !normal.fields.is_empty()
+    let frequencies = normal_proof.visits.get(2)?.checked_sub(1)?;
+    if !(1..=SYMBOL_CAPACITY).contains(&frequencies)
+        || !normal.fields.is_empty()
         || normal_loop.parent() != Some(id)
         || !shape.definition_precedes(normal_loop.exit(), normal.at)
         || normal_proof.maximum_width > 15
         || normal_proof.visits
             != [
-                LITERAL_END + 1,
-                COMBINED_END - LITERAL_END + 1,
-                FREQUENCIES + 1,
+                regions.split + 1,
+                regions.total - regions.split + 1,
+                frequencies + 1,
             ]
     {
         return None;
@@ -538,7 +579,7 @@ fn assembled_codes(
         || gather.parent() != Some(id)
         || sorted_proof.gather != gather_id
         || !sorted_proof.preserves_ordinals
-        || gathered.symbols != [LITERAL_END, COMBINED_END - LITERAL_END, FREQUENCIES]
+        || gathered.symbols != [regions.split, regions.total - regions.split, frequencies]
         || gathered.ordinal_bits != 10
         || !shape.definition_precedes(sort.exit(), sorted.at)
         || !shape.definition_precedes(gather.exit(), used.at)
@@ -554,9 +595,10 @@ fn assembled_codes(
         append,
         degenerate_writes: [first, second],
         degenerate_read,
-        physical_length: COMBINED_END,
-        prefix_copy_bytes: LITERAL_END * 4,
-        suffix_copy_bytes: (COMBINED_END - LITERAL_END) * 4,
+        physical_length: regions.total,
+        prefix_copy_bytes: regions.split * 4,
+        suffix_copy_bytes: (regions.total - regions.split) * 4,
+        frequencies,
         normal_width_bound: normal_proof.maximum_width,
         precode_width_bound: normal_proof.final_phase_width,
         codebook_lane: lane,
@@ -564,6 +606,7 @@ fn assembled_codes(
 }
 
 struct Body {
+    maximum_item: u64,
     writes: [Site; 2],
     width_read: Site,
     frequency_read: Site,
@@ -577,6 +620,9 @@ fn prove_body(
     resolve: &Resolver<'_, '_>,
     id: u32,
     tail: &Tail,
+    regions: Regions,
+    frequencies: u64,
+    maximum_width: u64,
 ) -> Option<Body> {
     shape.tail_geometry(id, tail)?;
     let latch = tail.latch();
@@ -683,7 +729,7 @@ fn prove_body(
     if tuple_source(shape, item_symbol, item_write) != symbol
         || before_subtract != consumed
         || shape.u64(mask) != Some(u64::from(u32::MAX))
-        || shape.u64(five) != Some(5)
+        || shape.u64(five) != Some(u64::from(SYMBOL_BITS))
     {
         return None;
     }
@@ -693,7 +739,7 @@ fn prove_body(
         selection(shape, width, at, first_test)?;
     let (search_guard, _, [(search_out, search_at), (previous_end, _)]) =
         selection(shape, limit, at, |test, _| test == first)?;
-    let width_read = lookup(shape, new_width, width_at, codes, literals, start)?;
+    let width_read = lookup(shape, new_width, width_at, codes, literals, start, regions)?;
     let search = resolve.resolve(Place::value(search_out, search_at));
     let &(search_id, search_loop) = resolve.tails.get(&search.value.get())?;
     if previous_width != cached
@@ -710,14 +756,24 @@ fn prove_body(
         shape,
         search_id,
         search_loop,
+        regions,
         codes,
         literals,
         number,
         width,
         start,
     )?;
-    verify_tokens(
-        shape, at, start, limit, width, first, symbol, minimum, consumed,
+    let maximum_item = verify_tokens(
+        shape,
+        at,
+        start,
+        limit,
+        width,
+        symbol,
+        minimum,
+        consumed,
+        frequencies,
+        maximum_width,
     )?;
 
     let writes = [frequency_write, item_write];
@@ -747,11 +803,11 @@ fn prove_body(
     // On a fresh run the checked search yields start<limit<=H. Its
     // equality guard ensures the visited widths belong to cached_width.
     // On continuation the backedge carries exactly limit and width for
-    // that same code row. The table below starts each nonzero run with a
-    // literal and advances by 1..remaining widths on every token.
+    // that same code row. Every branch advances by 1..remaining widths.
     // Therefore count+1 <= start+consumed <= limit. The two bounded
     // replacements preserve zero suffixes and sum(freqs)=count.
     Some(Body {
+        maximum_item,
         writes,
         width_read,
         frequency_read,
@@ -768,6 +824,7 @@ fn lookup(
     codes: Value,
     literals: Value,
     ordinal: Value,
+    regions: Regions,
 ) -> Option<Site> {
     let &[value] = scalar(shape, result, Op::U64ToU8, at)? else {
         return None;
@@ -780,14 +837,13 @@ fn lookup(
         })?;
     let [logical, delta] = binary(shape, offset, Op::U64WrappingAdd, offset_use)?;
     let [base, trimmed] = binary(shape, delta, Op::U64WrappingSub, offset_use)?;
-    // The proved trims imply ordinal < H maps below 288+D <= 320.
-    // The search also visits ordinal == H. Then the guarded U32
-    // getter can read physical 288+D when D<32, or fall back to zero.
+    // Every live ordinal maps below split + suffix length. At the
+    // terminal ordinal the guarded getter may fall back to zero.
     (shape.u64(byte_mask) == Some(255)
         && row == codes
         && low == ordinal
         && logical == ordinal
-        && shape.u64(base) == Some(LITERAL_END)
+        && shape.u64(base) == Some(regions.split)
         && trimmed == literals)
         .then_some(read)
 }
@@ -796,6 +852,7 @@ fn prove_search(
     shape: &Shape<'_, '_>,
     id: u32,
     tail: &Tail,
+    regions: Regions,
     codes: Value,
     literals: Value,
     number: Value,
@@ -828,7 +885,7 @@ fn prove_search(
     let (condition, read) = branches(shape, id).find_map(|(site, test)| {
         let [not_end, same_width] = binary(shape, test, Op::BoolAnd, site)?;
         let [given, found] = binary(shape, same_width, Op::U8Eq, site)?;
-        let read = lookup(shape, found, site, row, split, rank)?;
+        let read = lookup(shape, found, site, row, split, rank, regions)?;
         (given == width
             && binary(shape, not_end, Op::U64Ne, site) == Some([rank, length])
             && shape.true_edge_precedes(site, latch))
@@ -847,11 +904,12 @@ fn verify_tokens(
     start: Value,
     limit: Value,
     width: Value,
-    first: Value,
     symbol: Value,
     minimum: Value,
     consumed: Value,
-) -> Option<()> {
+    frequencies: u64,
+    maximum_width: u64,
+) -> Option<u64> {
     let (guard, test, [remaining, maximum]) = shape.boolean_selection(consumed, at)?;
     let [lower, upper] = binary(shape, test, Op::U64Lt, guard)?;
     if [lower, upper] != [remaining, maximum]
@@ -868,46 +926,64 @@ fn verify_tokens(
     {
         return None;
     }
-    let (_, _, [(zero_cases, zero_at), (nonzero_cases, nonzero_at)]) =
-        selection(shape, frame, use_site, |test, site| {
-            binary(shape, test, Op::U8Eq, site)
-                .is_some_and(|[from, zero]| from == width && shape.is_zero_u8(zero))
-        })?;
-    let (_, _, [(long, long_at), (short_cases, short_at)]) =
-        selection(shape, zero_cases, zero_at, |test, site| {
-            is_literal_test(shape, test, Op::U64Ge, remaining, 11, site)
-        })?;
-    let (_, _, [(short, short3_at), (single, single_at)]) =
-        selection(shape, short_cases, short_at, |test, site| {
-            is_literal_test(shape, test, Op::U64Ge, remaining, 3, site)
-        })?;
-    let (_, _, [(repeat, repeat_at), (literal, literal_at)]) =
-        selection(shape, nonzero_cases, nonzero_at, |test, site| {
-            binary(shape, test, Op::BoolAnd, site).is_some_and(|[later, many]| {
-                scalar(shape, later, Op::BoolNot, site) == Some(&[first])
-                    && is_literal_test(shape, many, Op::U64Ge, remaining, 3, site)
-            })
-        })?;
-    for ((value, at), tokens) in [
-        ((long, long_at), [18, 11, 138]),
-        ((short, short3_at), [17, 3, 10]),
-        ((single, single_at), [0, 1, 1]),
-        ((repeat, repeat_at), [16, 3, 6]),
-    ] {
-        let &[symbol, minimum, maximum] = shape.pack(value, at)? else {
-            return None;
-        };
-        if [symbol, minimum, maximum].map(|value| shape.u64(value)) != tokens.map(Some) {
+    let mut pending = vec![(frame, use_site, 1_u64)];
+    let mut visited = std::collections::BTreeSet::new();
+    let mut maximum_item = 0;
+    while let Some((tuple, site, lower)) = pending.pop() {
+        if !visited.insert((tuple.get(), site, lower)) {
             return None;
         }
+        if let Some(&[tag, least, most]) = shape.pack(tuple, site) {
+            let upper = if scalar(shape, tag, Op::U8ToU64, site) == Some(&[width]) {
+                maximum_width
+            } else {
+                shape.u64(tag)?
+            };
+            maximum_item = maximum_item.max(item_bound(
+                frequencies,
+                upper,
+                lower,
+                shape.u64(least)?,
+                shape.u64(most)?,
+            )?);
+            continue;
+        }
+        // An unrecognized predicate contributes no new facts. A true
+        // conjunction implies both operands, so either may strengthen
+        // the lower bound on the remaining run.
+        let (guard, test, [yes, no]) = selection(shape, tuple, site, |_, _| true)?;
+        let mut bound = lower;
+        for condition in binary(shape, test, Op::BoolAnd, guard).unwrap_or([test, test]) {
+            if let Some([lhs, rhs]) = binary(shape, condition, Op::U64Ge, guard)
+                && lhs == remaining
+                && let Some(minimum) = shape.u64(rhs)
+            {
+                bound = bound.max(minimum);
+            }
+        }
+        pending.push((yes.0, yes.1, bound));
+        pending.push((no.0, no.1, lower));
     }
-    let &[literal, one, max] = shape.pack(literal, literal_at)? else {
+    Some(maximum_item)
+}
+
+// consumed = min(remaining, maximum). The extra field subtracts minimum,
+// so both operands must reach minimum on the path that selected this tuple.
+fn item_bound(
+    frequencies: u64,
+    tag: u64,
+    remaining: u64,
+    minimum: u64,
+    maximum: u64,
+) -> Option<u64> {
+    if tag >= frequencies || frequencies > SYMBOL_CAPACITY || minimum == 0 || minimum > remaining {
         return None;
-    };
-    (scalar(shape, literal, Op::U8ToU64, literal_at) == Some(&[width])
-        && shape.u64(one) == Some(1)
-        && shape.u64(max) == Some(1))
-    .then_some(())
+    }
+    let extra = maximum.checked_sub(minimum)?;
+    if extra > u64::from(u32::MAX) >> SYMBOL_BITS {
+        return None;
+    }
+    Some(tag | (extra << SYMBOL_BITS))
 }
 
 // Scalar-only tuples do not carry a buffer frame. Follow their exact
@@ -986,6 +1062,8 @@ fn effects(
 /// Only the origin of the assembled code row and its activation differ.
 #[derive(Serialize)]
 pub(super) struct DirectRuns {
+    pub(super) frequencies: u64,
+    pub(super) maximum_items: u64,
     pub(super) search: u32,
     pub(super) writes: [Site; 2],
     trims: [u32; 2],
@@ -998,6 +1076,7 @@ pub(super) fn direct_runs(
     id: u32,
     tail: &Tail,
     row: super::scanned_cursor::induction::resources::scan_rows::Proof,
+    maximum_width: u64,
 ) -> Option<DirectRuns> {
     let init = tail.initialize();
     let &[codes, literal, number, freqs, items, tokens, start, end, width] =
@@ -1005,26 +1084,81 @@ pub(super) fn direct_runs(
     let [left, distance] = binary(shape, number, Op::U64Add, init)?;
     let [offset, base] = binary(shape, distance, Op::U64Sub, init)?;
     let current = row.row;
-    if left != literal || current.row.value != codes || current.row.at != init
-        || current.kind != CompactPortKind::U32Row || current.extent.minimum < COMBINED_END
-        || shape.u64(base)? != LITERAL_END || !shape.is_zero_u8(width)
+    if left != literal
+        || current.row.value != codes
+        || current.row.at != init
+        || current.kind != CompactPortKind::U32Row
+        || !shape.is_zero_u8(width)
         || [tokens, start, end].map(|v| shape.u64(v)) != [Some(0); 3]
     {
         return None;
     }
-    let trim = |value: Value, bounds| {
+    let trim = |value: Value| {
         let &(id, child) = resolver.tails.get(&value.get())?;
         let proof = huffman_codes::trim_suffix(shape, id, child)?;
         (child.parent() == tail.parent() && shape.definition_precedes(child.exit(), init)
-            && shape.pack(child.seed(), child.initialize())?.first() == Some(&codes)
-            && proof.result_bounds == bounds).then_some(id)
+            && shape.pack(child.seed(), child.initialize())?.first() == Some(&codes))
+        .then_some((id, proof.result_bounds))
     };
-    let trims = [trim(literal, [257, LITERAL_END])?, trim(offset, [289, COMBINED_END])?];
-    for (value, expected) in [(freqs, FREQUENCIES), (items, COMBINED_END)] {
-        if shape.zero_initializer(value, tail, CompactPortKind::U32Row).ok()?.yields != expected {
-            return None;
-        }
+    let (left, first) = trim(literal)?;
+    let (right, second) = trim(offset)?;
+    let regions = Regions::prove(shape.u64(base)?, first, second)?;
+    if current.extent.minimum < regions.total {
+        return None;
     }
-    let body = prove_body(shape, resolver, id, tail)?;
-    Some(DirectRuns { search: body.search_id, writes: body.writes, trims, row })
+    let trims = [left, right];
+    let frequencies = shape
+        .zero_initializer(freqs, tail, CompactPortKind::U32Row)
+        .ok()?
+        .yields;
+    if !(1..=SYMBOL_CAPACITY).contains(&frequencies)
+        || shape
+            .zero_initializer(items, tail, CompactPortKind::U32Row)
+            .ok()?
+            .yields
+            != regions.total
+    {
+        return None;
+    }
+    let body = prove_body(
+        shape,
+        resolver,
+        id,
+        tail,
+        regions,
+        frequencies,
+        maximum_width,
+    )?;
+    Some(DirectRuns {
+        frequencies,
+        maximum_items: regions.total,
+        search: body.search_id,
+        writes: body.writes,
+        trims,
+        row,
+    })
+}
+
+#[cfg(test)]
+mod region_tests {
+    use super::{Regions, item_bound};
+
+    #[test]
+    fn every_packed_run_needs_a_valid_index_and_enough_input() {
+        assert_eq!(item_bound(23, 22, 8, 6, 41), Some(22 | (35 << 5)));
+        assert_eq!(item_bound(11, 0, 1, 1, 1), Some(0));
+        assert_eq!(item_bound(11, 11, 1, 1, 1), None);
+        assert_eq!(item_bound(23, 4, 5, 6, 41), None);
+        assert_eq!(item_bound(23, 4, 6, 6, 5), None);
+        assert_eq!(item_bound(23, 4, 1, 0, 2), None);
+        assert_eq!(item_bound(23, 4, 1, 1, u64::MAX), None);
+    }
+
+    #[test]
+    fn accepts_different_alphabets_but_rejects_overlap_gaps_and_overflow() {
+        assert!(Regions::prove(271, [257, 271], [272, 300]).is_some());
+        assert!(Regions::prove(271, [257, 271], [271, 300]).is_none());
+        assert!(Regions::prove(271, [257, 271], [273, 300]).is_none());
+        assert!(Regions::prove(271, [257, 271], [272, u64::MAX]).is_none());
+    }
 }

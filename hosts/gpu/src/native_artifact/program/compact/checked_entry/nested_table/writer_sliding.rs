@@ -1,7 +1,7 @@
 //! A block writer can either finish the stream or pass its exact
 //! output state to a stored interval and a final independent parser.
 use super::super::super::{
-    level6_progress::{interval::Interval, sliding::blocks::Blocks as Sliding},
+    cursor_progress::{interval::Interval, sliding::blocks::Blocks as Sliding},
     match_blocks::project,
 };
 use super::super::{Action, Primitive, affine, bounded, direct};
@@ -54,6 +54,7 @@ pub(in super::super::super) fn derive(
             Some(parent),
             blocks.port,
             [blocks.begin, end],
+            blocks.maximum,
             current,
         );
         if writers.len() != 2 {
@@ -174,7 +175,35 @@ fn finish(
     let carried = dag
         .binary(WorkOp::Add, joined.output.initialized.upper, span)
         .ok_or(bad)?;
-    let coded = affine(dag, n, 4, one, 597).ok_or(bad)?;
+    let mut compressed = Vec::new();
+    for (&writer_id, writer) in &suffix.writers {
+        let writer = writer.as_ref().map_err(|&err| err)?;
+        let body = tail(shape, writer_id).ok_or(bad)?;
+        if !shape.definition_precedes(first.exit, body.initialize())
+            || !shape.true_edge_precedes(at, body.initialize())
+        {
+            return Err((
+                body.initialize(),
+                "the stored interval must precede the suffix writer on the selected edge",
+            ));
+        }
+        compressed.push(
+            output::header(
+                shape,
+                body,
+                writer,
+                second.state_seed[0],
+                &planning.header_length_writers,
+                None,
+            )
+            .ok_or((
+                body.initialize(),
+                "suffix headers must extend the preceding stored interval",
+            ))?,
+        );
+    }
+    let (rate, overhead) = output::growth(&compressed, suffix.minimum).ok_or(bad)?;
+    let coded = affine(dag, n, rate, one, overhead).ok_or(bad)?;
     let suffix_bytes = dag.binary(WorkOp::Maximum, span, coded).ok_or(bad)?;
     let upper = dag.binary(WorkOp::Add, carried, suffix_bytes).ok_or(bad)?;
     let extent = bounded(upper);
@@ -209,34 +238,9 @@ fn finish(
         second.exit,
         "suffix must return exactly the stored result and both alternative writers",
     ))?;
-    let mut compressed = Vec::new();
-    for (&writer_id, writer) in &suffix.writers {
-        let writer = writer.as_ref().map_err(|&err| err)?;
-        let body = tail(shape, writer_id).ok_or(bad)?;
-        if !shape.definition_precedes(first.exit, body.initialize())
-            || !shape.true_edge_precedes(at, body.initialize())
-        {
-            return Err((
-                body.initialize(),
-                "the stored interval must precede the suffix writer on the selected edge",
-            ));
-        }
-        compressed.push(
-            output::header(
-                shape,
-                body,
-                writer,
-                second.state_seed[0],
-                &planning.header_length_writers,
-                None,
-            )
-            .ok_or((
-                body.initialize(),
-                "suffix headers must extend the preceding stored interval",
-            ))?,
-        );
-    }
-    let token_limit = dag.with_constant(WorkOp::FloorDivide, n, 4).ok_or(bad)?;
+    let token_limit = dag
+        .with_constant(WorkOp::FloorDivide, n, suffix.minimum)
+        .ok_or(bad)?;
     let effects = &mut joined.effects;
     standalone::chunks(shape, dag, start, &first, n, bounded(carried), effects)?;
     standalone::chunks(shape, dag, last, &second, n, extent, effects)?;

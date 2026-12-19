@@ -15,7 +15,7 @@ use cranelift_codegen::ir::{AbiParam, InstBuilder, Value, condcodes::IntCC, type
 use cranelift_frontend::FunctionBuilder;
 use cranelift_module::{FuncId, Linkage, Module};
 
-pub(super) const IMPORT: &str = "mech_compact_prepare_striped_index";
+pub(super) const IMPORT: &str = "mech_compact_prepare_striped_index_v2";
 
 pub(super) struct PreparedIndex {
     pub proof: StripedIndexProof,
@@ -55,8 +55,18 @@ impl PreparedIndex {
             return Err(invalid("striped index changed the checked row types"));
         }
         let base = layout.slot(carrier);
-        let seed = indexed_epoch_kernel::define(module, "mech_compact_index_seed_epoch", true)?;
-        let fill = indexed_epoch_kernel::define(module, "mech_compact_index_fill_epoch", false)?;
+        let seed = indexed_epoch_kernel::define(
+            module,
+            "mech_compact_index_seed_epoch",
+            true,
+            proof.factor,
+        )?;
+        let fill = indexed_epoch_kernel::define(
+            module,
+            "mech_compact_index_fill_epoch",
+            false,
+            proof.factor,
+        )?;
         Ok(Self {
             proof,
             kernels: [seed, fill],
@@ -101,11 +111,12 @@ impl PreparedIndex {
             words.read(b, self.links),
             words.read(b, self.links + 1),
             words.read(b, self.links + ARRAY_OWNER),
+            b.ins().iconst(types::I64, self.proof.window as i64),
             seed,
             fill,
         ];
         let mut signature = module.make_signature();
-        signature.params.extend([AbiParam::new(types::I64); 8]);
+        signature.params.extend([AbiParam::new(types::I64); 9]);
         signature.returns.push(AbiParam::new(types::I64));
         let id = module
             .declare_function(IMPORT, Linkage::Import, &signature)

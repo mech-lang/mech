@@ -31,6 +31,8 @@ const PREFIX: &str =
 
 #[derive(Serialize)]
 pub(in super::super) struct Certificate {
+    pub(in super::super) minimum: u64,
+    pub(in super::super) maximum: u64,
     activation: Site,
     incoming: RowFact,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -298,7 +300,8 @@ fn prove<'p>(
         shape,
         dag,
         blocks.input,
-        [8, if clipped { 7 } else { 2 }],
+        8,
+        clipped,
         &mut scopes,
         &mut actions,
     )?;
@@ -331,7 +334,8 @@ fn prove<'p>(
         shape,
         dag,
         blocks.input,
-        [7, if clipped { 7 } else { 3 }],
+        7,
+        clipped,
         &mut scopes,
         &mut actions,
     )?;
@@ -359,12 +363,16 @@ fn prove<'p>(
         2,
     ));
     // Both joined producers finish at or beyond their common reserved cut.
-    // The continuation thus has at most the reserved 258 bytes left to visit.
+    // The continuation can only visit bytes in the common reserved suffix.
+    let maximum = blocks.token_budget.as_ref().ok_or(bad)?.maximum_match;
+    if window.bounds().ok_or(bad)?.0 != maximum {
+        return Err(bad);
+    }
     let active_visits = if clipped {
-        let reserve = dag.constant(258);
+        let reserve = dag.constant(maximum);
         dag.binary(WorkOp::Minimum, blocks.block_bytes, reserve)
     } else {
-        dag.with_constant(WorkOp::SaturatingSubtract, blocks.block_bytes, 258)
+        dag.with_constant(WorkOp::SaturatingSubtract, blocks.block_bytes, maximum)
     }
     .ok_or(bad)?;
     scopes.push(WriterScope {
@@ -391,6 +399,8 @@ fn prove<'p>(
         Entry::Joined(results) => (rows.row(history, init), Some(results)),
     };
     Ok(Certificate {
+        minimum: window.minimum().ok_or(bad)?,
+        maximum,
         activation: init,
         incoming,
         predecessors,
@@ -494,7 +504,8 @@ impl<'a> Probe<'a> {
         shape: &Shape<'_, '_>,
         dag: &mut WorkDag,
         input: RowFact,
-        [width, remainder]: [u64; 2],
+        width: u64,
+        clipped: bool,
         scopes: &mut Vec<WriterScope>,
         actions: &mut BTreeMap<Site, ActionProof>,
     ) -> Result<(), Missing> {
@@ -514,11 +525,15 @@ impl<'a> Probe<'a> {
         if words.seed != self.input || bytes.seed != words.carried || partial.seed != self.input {
             return Err(bad);
         }
-        let remaining = 258 - width;
+        let remaining = limit.maximum.checked_sub(width).ok_or(bad)?;
         for (scope, body, visits) in [
             (limit.word_walk, word, remaining / 8),
-            (limit.remainder_after_word, byte, remainder),
-            (limit.byte_walk, direct, 258 - 4),
+            (
+                limit.remainder_after_word,
+                byte,
+                if clipped { 7 } else { remaining % 8 },
+            ),
+            (limit.byte_walk, direct, limit.maximum - 4),
         ] {
             scopes.push(local_scope(
                 dag,

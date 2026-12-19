@@ -1,11 +1,9 @@
 //! Vectorize bounded blending on disjoint spans without changing checked arithmetic.
-use super::price::{Blend, ENDS, MAX_BASE, START};
+use super::price::{Blend, MAX_BASE};
 use cranelift_codegen::{
     cursor::{Cursor, FuncCursor},
     ir::{Block, Endianness, Function, Inst, InstBuilder, MemFlags, Value, condcodes::IntCC, types},
 };
-
-const END: u64 = ENDS[2];
 
 fn block(f: &mut Function) -> Block {
     let block = f.dfg.make_block();
@@ -44,6 +42,8 @@ pub(crate) struct BlendSelection {
 }
 
 pub(crate) fn lower(f: &mut Function, blend: Blend) -> BlendSelection {
+    let ends = blend.ends;
+    let start = ends[0] % 4;
     let setup = block(f);
     let weighted = block(f);
     let defaults = block(f);
@@ -59,19 +59,19 @@ pub(crate) fn lower(f: &mut Function, blend: Blend) -> BlendSelection {
     let original = blend.original.block(&f.dfg.value_lists);
     let args = blend.original.args(&f.dfg.value_lists).collect::<Vec<_>>();
     let mut b = FuncCursor::new(f).at_inst(blend.entry);
-    let initial = b.ins().icmp_imm(IntCC::Equal, blend.at, START as i64);
+    let initial = b.ins().icmp_imm(IntCC::Equal, blend.at, start as i64);
     let prices_fit = b.ins().icmp_imm(
         IntCC::UnsignedGreaterThanOrEqual,
         blend.price_len,
-        END as i64,
+        ends[2] as i64,
     );
     let entries_fit = b.ins().icmp_imm(
         IntCC::UnsignedGreaterThanOrEqual,
         blend.entry_len,
-        END as i64,
+        ends[2] as i64,
     );
-    let output_end = b.ins().iadd_imm(blend.prices, (END * 4) as i64);
-    let entry_end = b.ins().iadd_imm(blend.entries, (END * 2) as i64);
+    let output_end = b.ins().iadd_imm(blend.prices, (ends[2] * 4) as i64);
+    let entry_end = b.ins().iadd_imm(blend.entries, (ends[2] * 2) as i64);
     let no_wrap0 = b
         .ins()
         .icmp(IntCC::UnsignedLessThan, blend.prices, output_end);
@@ -110,7 +110,7 @@ pub(crate) fn lower(f: &mut Function, blend: Blend) -> BlendSelection {
     ]
     .into_iter()
     .fold(initial, |yes, test| b.ins().band(yes, test));
-    let end = b.ins().iconst(types::I64, ENDS[0] as i64);
+    let end = b.ins().iconst(types::I64, ends[0] as i64);
     b.func.dfg.replace(blend.entry).brif(
         accepted,
         setup,
@@ -185,14 +185,14 @@ pub(crate) fn lower(f: &mut Function, blend: Blend) -> BlendSelection {
     let weighted_latch = b.ins().brif(more, chunk, &[next.into()], continue_at, &[]);
 
     b.goto_bottom(continue_at);
-    let final_segment = b.ins().icmp_imm(IntCC::Equal, limit, END as i64);
+    let final_segment = b.ins().icmp_imm(IntCC::Equal, limit, ends[2] as i64);
     b.ins().brif(final_segment, done, &[], next_segment, &[]);
 
     b.goto_bottom(next_segment);
-    let first_segment = b.ins().icmp_imm(IntCC::Equal, limit, ENDS[0] as i64);
-    let literal_end = b.ins().iconst(types::I64, ENDS[1] as i64);
-    let offset_end = b.ins().iconst(types::I64, END as i64);
-    let offset_price = b.ins().iconst(types::I64, 78);
+    let first_segment = b.ins().icmp_imm(IntCC::Equal, limit, ends[0] as i64);
+    let literal_end = b.ins().iconst(types::I64, ends[1] as i64);
+    let offset_end = b.ins().iconst(types::I64, ends[2] as i64);
+    let offset_price = b.ins().iconst(types::I64, blend.offset_price as i64);
     let end = b.ins().select(first_segment, literal_end, offset_end);
     let base = b.ins().select(first_segment, blend.literal, offset_price);
     let segment_latch = b.ins().jump(setup, &[limit.into(), end.into(), base.into()]);
@@ -201,12 +201,19 @@ pub(crate) fn lower(f: &mut Function, blend: Blend) -> BlendSelection {
     let zero = b.ins().iconst(types::I64, 0);
     b.ins().return_(&[zero, zero]);
 
-    let maximum_chunks = ENDS.into_iter().zip([START, ENDS[0], ENDS[1]])
-        .map(|(end, begin)| (end - begin) / 4).max().expect("nonempty price segments");
+    let maximum_chunks = ends
+        .into_iter()
+        .zip([start, ends[0], ends[1]])
+        .map(|(end, begin)| (end - begin) / 4)
+        .max()
+        .expect("nonempty price segments");
     let accesses = memory_accesses(b.func, [default_chunk, chunk]);
     BlendSelection {
-        backedges: [(setup, segment_latch, ENDS.len() as u64),
-            (default_chunk, default_latch, maximum_chunks), (chunk, weighted_latch, maximum_chunks)],
+        backedges: [
+            (setup, segment_latch, ends.len() as u64),
+            (default_chunk, default_latch, maximum_chunks),
+            (chunk, weighted_latch, maximum_chunks),
+        ],
         accesses,
     }
 }
@@ -261,19 +268,19 @@ pub(crate) fn lower_codes(f: &mut Function, codes: super::price::Codes) -> CodeS
     // priced. Wide groups and the short tail are admitted at each cursor.
     let initial = b
         .ins()
-        .icmp_imm(IntCC::UnsignedLessThan, codes.at, END as i64);
+        .icmp_imm(IntCC::UnsignedLessThan, codes.at, codes.end as i64);
     let prices_fit = b.ins().icmp_imm(
         IntCC::UnsignedGreaterThanOrEqual,
         codes.price_len,
-        END as i64,
+        codes.end as i64,
     );
     let entries_fit = b.ins().icmp_imm(
         IntCC::UnsignedGreaterThanOrEqual,
         codes.entry_len,
-        END as i64,
+        codes.end as i64,
     );
-    let out_end = b.ins().iadd_imm(codes.prices, (END * 4) as i64);
-    let entry_end = b.ins().iadd_imm(codes.entries, (END * 2) as i64);
+    let out_end = b.ins().iadd_imm(codes.prices, (codes.end * 4) as i64);
+    let entry_end = b.ins().iadd_imm(codes.entries, (codes.end * 2) as i64);
     let symbol_limit = b.ins().iconst(types::I64, 512);
     let symbol_count = b.ins().umin(codes.code_len, symbol_limit);
     let code_end = add_scaled(&mut b, codes.codes, symbol_count, 2);
@@ -309,7 +316,7 @@ pub(crate) fn lower_codes(f: &mut Function, codes: super::price::Codes) -> CodeS
     let four = b.ins().iconst(types::I64, 4);
     let enough = b
         .ins()
-        .icmp_imm(IntCC::UnsignedLessThanOrEqual, at, END as i64 - 4);
+        .icmp_imm(IntCC::UnsignedLessThanOrEqual, at, codes.end as i64 - 4);
     b.ins().brif(enough, read_four, &[], read_tail, &[]);
 
     let mem = MemFlags::new()
@@ -334,10 +341,14 @@ pub(crate) fn lower_codes(f: &mut Function, codes: super::price::Codes) -> CodeS
 
     b.goto_bottom(check_dense);
     // All four packed cells encode the next four symbols with zero extra
-    // cost. Staying below 288 gives the same fallback in all four lanes.
+    // cost. Staying below the proved split gives the same fallback in all four lanes.
     let ordinals = b.ins().iadd_imm(copies, 0x0003_0002_0001_0000);
     let ordered = b.ins().icmp(IntCC::Equal, cells, ordinals);
-    let small = b.ins().icmp_imm(IntCC::UnsignedLessThan, first, 285);
+    let small = b.ins().icmp_imm(
+        IntCC::UnsignedLessThan,
+        first,
+        codes.split.saturating_sub(3) as i64,
+    );
     let last = b.ins().iadd_imm(first, 4);
     let readable = b
         .ins()
@@ -353,7 +364,7 @@ pub(crate) fn lower_codes(f: &mut Function, codes: super::price::Codes) -> CodeS
     let widths = b.ins().ushr_imm(words, 16);
     let zero = splat(&mut b, 0);
     let missing = b.ins().icmp(IntCC::Equal, widths, zero);
-    let fallback = splat(&mut b, 13);
+    let fallback = splat(&mut b, codes.fallback[0] as i64);
     let widths = b.ins().bitselect(missing, fallback, widths);
     let price = b.ins().ishl_imm(widths, 4);
     b.ins().store(mem, price, dst, 0);
@@ -375,9 +386,11 @@ pub(crate) fn lower_codes(f: &mut Function, codes: super::price::Codes) -> CodeS
     b.ins().jump(choose, &[value.into()]);
 
     b.goto_bottom(choose);
-    let shorter = b.ins().icmp_imm(IntCC::UnsignedLessThan, symbol, 288);
-    let short = b.ins().iconst(types::I32, 13);
-    let long = b.ins().iconst(types::I32, 10);
+    let shorter = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedLessThan, symbol, codes.split as i64);
+    let short = b.ins().iconst(types::I32, codes.fallback[0] as i64);
+    let long = b.ins().iconst(types::I32, codes.fallback[1] as i64);
     let fallback = b.ins().select(shorter, short, long);
     let has_width = b.ins().icmp_imm(IntCC::NotEqual, width, 0);
     let width = b.ins().select(has_width, width, fallback);
@@ -398,7 +411,9 @@ pub(crate) fn lower_codes(f: &mut Function, codes: super::price::Codes) -> CodeS
 
     b.goto_bottom(step);
     let next = b.ins().iadd(at, count_for_step);
-    let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, END as i64);
+    let more = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedLessThan, next, codes.end as i64);
     let latch = b.ins().brif(more, head, &[next.into()], done, &[]);
 
     b.goto_bottom(done);

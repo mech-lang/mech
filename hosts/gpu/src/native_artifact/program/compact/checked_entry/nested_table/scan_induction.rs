@@ -278,7 +278,7 @@ fn ordinary(
             (shape.packed_source(position, position_at) == step.next_cursor
                 && shape.packed_source(pointer, pointer_at) == next_pointer
                 && shape.invariant_lane(tail, lane)
-                && threshold == 1_500_000
+                && threshold > 0
                 && shape.definition_precedes(position_at, site)
                 && shape.definition_precedes(pointer_at, site)
                 && shape.true_edge_precedes(branch, site))
@@ -550,9 +550,11 @@ fn allocation(
         return None;
     }
     let (position_cap, chunk, cap) = (shape.u64(position_cap)?, shape.u64(chunk)?, shape.u64(cap)?);
-    if position_cap != 6_000
-        || chunk != 257
-        || cap != 1_500_513
+    // AppendBudget below checks the record stride and the exact last
+    // reachable pointer against these same source allocation operands.
+    if position_cap == 0
+        || chunk == 0
+        || cap == 0
         || triangular_positions.is_some_and(|value| value != positions)
     {
         return None;
@@ -716,8 +718,8 @@ fn append_budget(
 
     // Latest-write analysis pairs each row replacement with the one-based
     // pointer advance leading to the carried row. There is one short record
-    // and at most 255 longer records. Skipping can append only the header.
-    // The allocation covers 257*p' below the split. Above it, a fresh
+    // and a bounded sequence of strict improvements. A skip adds one header.
+    // Below the split the product covers each position. Above it, a fresh
     // iteration reserves all of its writes and skipped headers at once.
     Some(AppendBudget {
         short,

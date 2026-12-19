@@ -74,10 +74,15 @@ impl<'a> Caller<'a> {
         }
         Ok(Self {
             minimum_match: tokens.minimum_match,
-            iteration: blocks.iteration, input_port: blocks.input_port,
-            input: blocks.input.extent, begin: blocks.begin, end: blocks.end,
-            terminal: blocks.terminal, maximum_span: super::WIDE_CAP,
-            block_bytes: blocks.block_bytes, blocks: blocks.blocks,
+            iteration: blocks.iteration,
+            input_port: blocks.input_port,
+            input: blocks.input.extent,
+            begin: blocks.begin,
+            end: blocks.end,
+            terminal: blocks.terminal,
+            maximum_span: blocks.maximum_span,
+            block_bytes: blocks.block_bytes,
+            blocks: blocks.blocks,
             prefix: blocks.stored.as_ref().ok_or(missing)?.prefix.value,
             token_limit: tokens.per_block_tokens, writers: &blocks.writers,
         })
@@ -107,7 +112,7 @@ pub(in super::super) fn compose_headers(
     dag: &mut WorkDag,
     blocks: &Caller<'_>,
     lengths: &BTreeMap<u32, header_lengths::Proof>,
-    direct: Option<&super::super::level6_alphabets::Alphabets>,
+    direct: Option<&super::super::fixed_alphabets::Alphabets>,
 ) -> Result<MatchOutput, Missing> {
     let Loop::Tail(outer) = &shape.plan().iterations()[blocks.iteration as usize] else {
         return Err((
@@ -180,19 +185,17 @@ pub(in super::super) fn compose_headers(
     if stored.is_empty() || compressed.is_empty() {
         return Err(missing);
     }
-    // 2L + 6(T+1) literal bytes, 8T match writes, 16 terminal bytes and
-    // at most 575 header bytes. With L <= K - m*T and T <= K/m,
-    // the bound is 5K+597 for m=3, or 4K+597 for m>=4. Verify the
-    // actual chunk count before applying it to the stored arm.
-    if stored.iter().any(|arm| arm.chunks > 597 / stored_writer::MAXIMUM_HEADER_BYTES) {
-        return Err(missing);
-    }
-    let rate = match blocks.minimum_match {
-        3 => dag.constant(5),
-        4.. => dag.constant(4),
-        _ => return Err(missing),
-    };
-    let extras = dag.constant(597);
+    // Either arm can be chosen independently on every block.
+    let (rate, coded) = growth(&compressed, blocks.minimum_match).ok_or(missing)?;
+    let raw = stored
+        .iter()
+        .map(|arm| arm.chunks)
+        .max()
+        .ok_or(missing)?
+        .checked_mul(stored_writer::MAXIMUM_HEADER_BYTES)
+        .ok_or(missing)?;
+    let rate = dag.constant(rate.max(1));
+    let extras = dag.constant(coded.max(raw));
     let payload = dag.binary(Op::Multiply, n, rate).ok_or(missing)?;
     let extras = dag
         .binary(Op::Multiply, blocks.blocks, extras)
@@ -235,13 +238,39 @@ pub(in super::super) fn compose_headers(
     })
 }
 
+// Each proved literal quad emits at most a word. Rounding a run up
+// to a whole quad costs at most three more literals. T matches leave
+// at most T+1 runs. Each match can emit one word, then the block ends
+// with at most two flushes. Account for the actual largest header.
+pub(in super::super) fn growth(headers: &[CompressedOutput], minimum: u64) -> Option<(u64, u64)> {
+    envelope(
+        headers.iter().map(|h| h.maximum_header_growth).max()?,
+        minimum,
+    )
+}
+
+fn envelope(header: u64, minimum: u64) -> Option<(u64, u64)> {
+    let word = size_of::<u64>() as u64;
+    let lanes = 4;
+    let literal = word.div_ceil(lanes);
+    let rounding = (lanes - 1) * literal;
+    // L + minimum*T <= N. This rate pays for every input literal
+    // and every disjoint token, including its preceding run's rounding.
+    if minimum == 0 {
+        return None;
+    }
+    let token = (word + rounding).div_ceil(minimum);
+    let fixed = header.checked_add(rounding)?.checked_add(2 * word)?;
+    Some((literal.max(token), fixed))
+}
+
 pub(in super::super) fn header(
     shape: &Shape<'_, '_>,
     writer: &super::super::Tail,
     proof: &consumers::Writer,
     prefix: Value,
     lengths: &BTreeMap<u32, header_lengths::Proof>,
-    direct: Option<&super::super::level6_alphabets::Alphabets>,
+    direct: Option<&super::super::fixed_alphabets::Alphabets>,
 ) -> Option<CompressedOutput> {
     let init = writer.initialize();
     let seed = shape.pack(writer.seed(), init)?;
@@ -264,9 +293,6 @@ pub(in super::super) fn header(
             let (dynamic, dynamic_bytes) = dynamic?;
             (Some(fixed), Some(dynamic), fixed_bytes.max(dynamic_bytes))
         };
-    if maximum_header_growth > 575 {
-        return None;
-    }
     Some(CompressedOutput {
         scope: proof.iteration,
         source: RowVersion {
@@ -344,4 +370,27 @@ fn stored_arm(
         chunks: blocks.maximum_span.div_ceil(step.chunk),
         maximum_chunk,
     })
+}
+
+#[cfg(test)]
+mod envelope_tests {
+    use super::envelope;
+
+    #[test]
+    fn account_for_every_run_and_every_header() {
+        for header in [0, 13, 1049, 8123] {
+            for minimum in 1..=15 {
+                let (rate, extra) = envelope(header, minimum).unwrap();
+                for matches in 0..=8 {
+                    for literals in 0..=64u64 {
+                        let n = literals + matches * minimum;
+                        let words = (literals + 3 * (matches + 1)) / 4;
+                        assert!(rate * n + extra >= header + 8 * (words + matches + 2));
+                    }
+                }
+            }
+        }
+        assert_eq!(envelope(1, 0), None);
+        assert_eq!(envelope(u64::MAX, 1), None);
+    }
 }

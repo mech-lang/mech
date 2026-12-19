@@ -373,7 +373,11 @@ pub(super) fn derive_literal(
             items_proof.maximum_append_bytes,
         )?;
         for (site, kind, elements) in [
-            (proof.width_reads[0], CompactPortKind::U8, 19),
+            (
+                proof.width_reads[0],
+                CompactPortKind::U8,
+                items_proof.frequencies,
+            ),
             (
                 proof.width_reads[1],
                 CompactPortKind::U32Row,
@@ -389,7 +393,11 @@ pub(super) fn derive_literal(
                 CompactPortKind::U32Row,
                 items_proof.physical_code_elements,
             ),
-            (items_proof.item_reads[2], CompactPortKind::U8, 19),
+            (
+                items_proof.item_reads[2],
+                CompactPortKind::U8,
+                items_proof.frequencies,
+            ),
         ] {
             let (source, selector) = read_operands(shape, site)?;
             let guard = current_length_guard(shape, site, source, selector).ok_or((
@@ -436,8 +444,8 @@ pub(super) fn derive_literal(
         .iter()
         .chain(&quad.partial_code_reads)
         .chain(quad.split.iter().map(|arms| &arms.code_read))
-        .map(|&site| (site, 256))
-        .chain([(terminal.end_symbol, 257)])
+        .map(|&site| (site, 1 << u8::BITS))
+        .chain([(terminal.end_symbol, terminal.end_selector)])
     {
         let (source, selector) = read_operands(shape, site)?;
         let current = row(source, site, CompactPortKind::U32Row, codebook);

@@ -21,7 +21,7 @@ pub(in super::super) struct Fields {
     pub(super) distance_slot_maximum: u64,
 }
 
-pub(super) fn prove(shape: &Shape<'_, '_>, at: Site, appended: Value) -> Option<Fields> {
+pub(super) fn prove(shape: &Shape<'_, '_>, at: Site, appended: Value, (width, window): (u64, u64)) -> Option<Fields> {
     let (_, [_, token]) = operands_for(shape, appended, Primitive::SequenceAppend, at)?;
     let [lower, upper] = binary(shape, token, Op::U64BitOr, at)?;
     let [position, match_data] = binary(shape, lower, Op::U64BitOr, at)?;
@@ -52,7 +52,7 @@ pub(super) fn prove(shape: &Shape<'_, '_>, at: Site, appended: Value) -> Option<
     let &[actual, _] = operands.as_ref() else {
         return None;
     };
-    let [maximum, symbols, initialized] = recipe_extent(shape, row)?;
+    let [maximum, symbols, initialized] = recipe_extent(shape, row, width)?;
     if maximum >= 1 << 17 || !slot_formula(shape, slot, distance, at) {
         return None;
     }
@@ -66,11 +66,35 @@ pub(super) fn prove(shape: &Shape<'_, '_>, at: Site, appended: Value) -> Option<
         recipe_initialized: initialized,
         maximum_length_symbol: symbols,
         recipe_maximum: maximum,
-        distance_slot_maximum: 29,
+        distance_slot_maximum: slot_maximum(window)?,
     })
 }
 
-pub(in super::super) fn recipe_extent(shape: &Shape<'_, '_>, row: Value) -> Option<[u64; 3]> {
+// A positive distance in the admitted halfword half-range has at
+// most 15 significant bits after subtracting one. Two slots per bit.
+pub(in super::super) const MAX_SLOT: u64 = 2 * (u16::BITS as u64 - 1) - 1;
+
+// Both branches of the checked slot formula are monotone.
+pub(in super::super) fn slot_maximum(distance: u64) -> Option<u64> {
+    let offset = distance.checked_sub(1)?;
+    if offset < 4 { return Some(offset); }
+    let high = offset.ilog2();
+    Some(2 * u64::from(high) + ((offset >> (high - 1)) & 1))
+}
+
+pub(in super::super) fn row_length(shape: &Shape<'_, '_>, row: Value) -> Option<u64> {
+    let entry = shape.plan().constants().iter().find(|entry| entry.value() == row)?;
+    let ValueData::Matrix(matrix) = entry.constant().data() else { return None; };
+    match matrix.elements() {
+        SequenceView::U32(values) => u64::try_from(values.len()).ok(),
+        SequenceView::Values(values) if values.iter().all(|v| matches!(v, ValueData::U32(_))) =>
+            u64::try_from(values.len()).ok(),
+        _ => None,
+    }
+}
+
+pub(in super::super) fn recipe_extent(shape: &Shape<'_, '_>, row: Value, width: u64) -> Option<[u64; 3]> {
+    let width = usize::try_from(width).ok()?;
     let table = shape
         .plan()
         .constants()
@@ -86,12 +110,12 @@ pub(in super::super) fn recipe_extent(shape: &Shape<'_, '_>, row: Value) -> Opti
     };
     let ([maximum, symbol], initialized) = match matrix.elements() {
         SequenceView::U32(values) => (
-            values.get(4..=258)?.iter().copied().fold([0; 2], stats),
+            values.get(3..=width)?.iter().copied().fold([0; 2], stats),
             values.len(),
         ),
         SequenceView::Values(values) => (
             values
-                .get(4..=258)?
+                .get(3..=width)?
                 .iter()
                 .try_fold([0; 2], |maximum, value| {
                     let ValueData::U32(value) = value else {

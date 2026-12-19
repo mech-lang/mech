@@ -173,12 +173,12 @@ pub(in super::super) fn derive(
     if words.seed != input || bytes.seed != words.carried || direct_bytes.seed != input {
         return Err(bad);
     }
-    // The dense probe is clipped to 258 and starts its word and byte walks
+    // The dense probe is clipped to the proved maximum and starts its word and byte walks
     // at eight and four. The clipped word remainder may have any length < 8.
     let mut scopes = [
-        (limit.word_walk, word, (258 - 8) / 8),
+        (limit.word_walk, word, (limit.maximum - 8) / 8),
         (limit.remainder_after_word, remainder, 7),
-        (limit.byte_walk, direct, 258 - 4),
+        (limit.byte_walk, direct, limit.maximum - 4),
     ]
     .map(|(id, child, visits)| {
         local_scope(

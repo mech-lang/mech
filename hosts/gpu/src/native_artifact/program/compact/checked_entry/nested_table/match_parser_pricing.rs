@@ -117,7 +117,8 @@ pub(in super::super) fn derive(
     });
     let [literal_price, bits] =
         binary(shape, contribution, Op::U64Sub, child.latch()).ok_or(bad)?;
-    let [nine, length_bits] = binary(shape, literal_price, Op::U64Mul, child.latch()).ok_or(bad)?;
+    let [price, length_bits] =
+        binary(shape, literal_price, Op::U64Mul, child.latch()).ok_or(bad)?;
     let [word, mask] = binary(shape, length_bits, Op::U64BitAnd, child.latch()).ok_or(bad)?;
     let (read_guard, [yes, no]) = shape
         .values_selected_by(word, gate, child.latch())
@@ -125,6 +126,24 @@ pub(in super::super) fn derive(
     let price_at = shape.site(contribution).ok_or(bad)?;
     let active_price = branches(shape, id)
         .any(|(site, test)| test == gate && shape.true_edge_precedes(site, price_at));
+    let literal = shape.u64(price).ok_or(bad)?;
+    let length_mask = shape.u64(mask).ok_or(bad)?;
+    let maximum_bits_per_token = bounded_price(shape, id, bits, word, child.latch()).ok_or(bad)?;
+    // The selection must retain every possible bit of the low length.
+    // Extra high bits can only raise this unsigned value. Pay for them
+    // in the overflow check, even if the producer never sets them.
+    let retained = u64::MAX
+        .checked_shr(budget.maximum_match.leading_zeros())
+        .unwrap_or(0);
+    let smallest = literal.checked_mul(budget.minimum_match).ok_or(bad)?;
+    let maximum_tokens = blocks
+        .maximum_span
+        .checked_div(budget.minimum_match)
+        .ok_or(bad)?;
+    literal
+        .checked_mul(length_mask)
+        .and_then(|v| v.checked_mul(maximum_tokens))
+        .ok_or(bad)?;
     if !full
         || !stop
         || read_row != tokens
@@ -132,11 +151,9 @@ pub(in super::super) fn derive(
         || shape.u64(no.0) != Some(0)
         || offset(shape, selector, rank, read) != Some(1)
         || !shape.true_edge_precedes(read_guard, read)
-        || [nine, mask].map(|v| shape.u64(v)) != [Some(9), Some(511)]
-        || budget.minimum_match < 4
-        || budget.maximum_match > 258
+        || length_mask & retained != retained
+        || maximum_bits_per_token > smallest
         || !active_price
-        || !bounded_price(shape, id, bits, word, child.latch())
     {
         return Err((read, STEP));
     }
@@ -218,50 +235,94 @@ pub(in super::super) fn derive(
         rank_guard: read_guard,
         read,
         result: version(child.result(), child.exit()),
-        maximum_bits_per_token: 34,
+        maximum_bits_per_token,
         scopes,
         actions,
     })
 }
 
-fn bounded_price(shape: &Shape<'_, '_>, id: u32, price: Value, token: Value, at: Site) -> bool {
-    let prove = || {
-        let [with_distance, distance] = binary(shape, price, Op::U64Add, at)?;
-        let [with_length, five] = binary(shape, with_distance, Op::U64Add, at)?;
-        let [width, extra] = binary(shape, with_length, Op::U64Add, at)?;
-        let [wide_extra, small_mask] = binary(shape, extra, Op::U64BitAnd, at)?;
-        let [recipe, nine] = binary(shape, wide_extra, Op::U64ShrWrap, at)?;
-        let [shifted, mask] = binary(shape, recipe, Op::U64BitAnd, at)?;
-        let [raw, forty_two] = binary(shape, shifted, Op::U64ShrWrap, at)?;
-        let (_, _, [short, long]) = shape.boolean_selection(width, at)?;
-        branches(shape, id).find_map(|(site, test)| {
-            let [slot, three] = binary(shape, test, Op::U64Le, site)?;
-            let (guard, [zero, later]) = shape.values_selected_by(distance, test, at)?;
-            let [half, one] = binary(shape, later.0, Op::U64Sub, later.1)?;
-            let [source, shift] = binary(shape, half, Op::U64ShrWrap, later.1)?;
-            let [entry, high] = binary(shape, slot, Op::U64ShrWrap, site)?;
-            (source == slot
-                && entry == token
-                && shape.branch_edge_precedes(guard, false, shape.site(later.0)?)
-                && [three, zero.0, one, shift, high].map(|v| shape.u64(v))
-                    == [Some(3), Some(0), Some(1), Some(1), Some(59)])
-            .then_some(())
-        })?;
-        // Five distance bits give at most 14 extra bits. Together with
-        // the length code this is at most 34, below 9*4. The sum of
-        // contributions is bounded by 9*258*floor(131072/4).
-        (raw == token
-            && [five, small_mask, nine, mask, forty_two, short, long].map(|v| shape.u64(v))
-                == [
-                    Some(5),
-                    Some(7),
-                    Some(9),
-                    Some(131071),
-                    Some(42),
-                    Some(7),
-                    Some(8),
-                ])
-        .then_some(())
-    };
-    prove().is_some()
+fn bounded_price(
+    shape: &Shape<'_, '_>,
+    id: u32,
+    price: Value,
+    token: Value,
+    at: Site,
+) -> Option<u64> {
+    let [with_distance, distance] = binary(shape, price, Op::U64Add, at)?;
+    let [with_length, base] = binary(shape, with_distance, Op::U64Add, at)?;
+    let [width, extra] = binary(shape, with_length, Op::U64Add, at)?;
+    let [wide_extra, small_mask] = binary(shape, extra, Op::U64BitAnd, at)?;
+    let [recipe, scale] = binary(shape, wide_extra, Op::U64ShrWrap, at)?;
+    let [shifted, mask] = binary(shape, recipe, Op::U64BitAnd, at)?;
+    let [raw, origin] = binary(shape, shifted, Op::U64ShrWrap, at)?;
+    let (_, _, [short, long]) = shape.boolean_selection(width, at)?;
+    if raw != token {
+        return None;
+    }
+    let shifted = upper(u64::MAX, shape.u64(origin)?)?.min(shape.u64(mask)?);
+    let extra = upper(shifted, shape.u64(scale)?)?.min(shape.u64(small_mask)?);
+    let length = shape.u64(short)?.max(shape.u64(long)?).checked_add(extra)?;
+    let distance = branches(shape, id).find_map(|(site, test)| {
+        let [slot, cut] = binary(shape, test, Op::U64Le, site)?;
+        let (guard, [low, later]) = shape.values_selected_by(distance, test, at)?;
+        let [scaled, offset] = binary(shape, later.0, Op::U64Sub, later.1)?;
+        let [source, shift] = binary(shape, scaled, Op::U64ShrWrap, later.1)?;
+        let [entry, high] = binary(shape, slot, Op::U64ShrWrap, site)?;
+        if source != slot
+            || entry != token
+            || !shape.branch_edge_precedes(guard, false, shape.site(later.0)?)
+        {
+            return None;
+        }
+        distance_bound(
+            shape.u64(high)?,
+            shape.u64(cut)?,
+            shape.u64(low.0)?,
+            shape.u64(shift)?,
+            shape.u64(offset)?,
+        )
+    })?;
+    length.checked_add(shape.u64(base)?)?.checked_add(distance)
+}
+
+// A checked shift agrees with the source wrapping shift in its domain.
+fn upper(value: u64, shift: u64) -> Option<u64> {
+    value.checked_shr(shift.try_into().ok()?)
+}
+
+fn distance_bound(high: u64, cut: u64, low: u64, shift: u64, offset: u64) -> Option<u64> {
+    let maximum = upper(u64::MAX, high)?;
+    if cut >= maximum {
+        return Some(low);
+    }
+    // The first value on the false edge must permit the subtraction.
+    upper(cut.checked_add(1)?, shift)?.checked_sub(offset)?;
+    Some(low.max(upper(maximum, shift)?.checked_sub(offset)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::distance_bound;
+
+    #[test]
+    fn distance_bound_uses_the_entire_selected_interval() {
+        for high in 56..64 {
+            for cut in 0..=17 {
+                for shift in 0..=4 {
+                    let maximum = u64::MAX >> high;
+                    let expected = (0..=maximum).try_fold(0, |m, slot| {
+                        let value = if slot <= cut {
+                            7
+                        } else {
+                            (slot >> shift).checked_sub(2)?
+                        };
+                        Some(value.max(m))
+                    });
+                    assert_eq!(distance_bound(high, cut, 7, shift, 2), expected);
+                }
+            }
+        }
+        assert_eq!(distance_bound(64, 0, 0, 0, 0), None);
+        assert_eq!(distance_bound(0, 2, 0, 64, 0), None);
+    }
 }

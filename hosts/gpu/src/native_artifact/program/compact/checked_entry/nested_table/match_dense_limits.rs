@@ -16,6 +16,8 @@ use std::collections::BTreeSet;
 #[derive(Serialize)]
 pub(in super::super::super::super) struct ProbeLimit {
     cap: Value,
+    pub(in super::super::super::super) maximum: u64,
+    pub(in super::super::super::super) distance_bound: u64,
     pub(in super::super::super::super) available: Value,
     pub(in super::super::super::super) word_walk: u32,
     pub(in super::super::super::super) remainder_after_word: u32,
@@ -59,18 +61,21 @@ pub(super) fn prove(
     let mode = shape.boolean(*seeds.get(interior_lane)?)?;
     let stop_lane = shape.lane(tail.carrier(), window.stop)? as usize;
     let &seed_stop = seeds.get(stop_lane)?;
-    if mode {
+    let reserved = if mode {
         let [end, reserve] = binary(shape, seed_stop, Op::U64Sub, init)?;
         let (span, maximum) = minimum(shape, reserve, init)?;
         if end != block_end
             || binary(shape, span, Op::U64Sub, init)? != [block_end, begin]
-            || shape.u64(maximum) != Some(258)
         {
             return None;
         }
-    } else if seed_stop != block_end {
-        return None;
-    }
+        Some(shape.u64(maximum)?)
+    } else {
+        if seed_stop != block_end {
+            return None;
+        }
+        None
+    };
     let start = |value, at| {
         if deferred {
             add_one(shape, value, at, window.cursor)
@@ -136,8 +141,9 @@ pub(super) fn prove(
     let clipped_value = shape.packed_source(clipped.0, clipped.1);
     let (available, bound) = minimum(shape, clipped_value, clipped.1)?;
     let [end, start_cursor] = binary(shape, available, Op::U64WrappingSub, clipped.1)?;
-    if shape.u64(literal.0) != Some(258)
-        || shape.u64(bound) != Some(258)
+    let maximum = lengths::packed_width(shape.u64(bound)?)?;
+    if shape.u64(literal.0)? != maximum
+        || reserved.is_some_and(|n| n != maximum)
         || end != window.block_end
         || start_cursor != cursor
     {
@@ -166,17 +172,18 @@ pub(super) fn prove(
         let [lower, better] = binary(shape, test, Op::BoolAnd, site)?;
         let [bound, minimum] = binary(shape, lower, Op::U64Ge, site)?;
         let [same, old] = binary(shape, better, Op::U64Gt, site)?;
-        (bound == cap && same == cap && shape.u64(minimum) == Some(4) && floor(old) && gated(test))
-            .then_some(site)
-    })?;
-    let in_window = branches(shape, window.parser).find_map(|(site, test)| {
-        let [reduced, limit] = binary(shape, test, Op::U64Lt, site)?;
-        let [actual, one] = binary(shape, reduced, Op::U64WrappingSub, site)?;
-        (actual == distance
-            && shape.u64(limit) == Some(32768)
-            && shape.u64(one) == Some(1)
+        (bound == cap
+            && same == cap
+            && shape.u64(minimum)? >= size_of::<u32>() as u64
+            && floor(old)
             && gated(test))
         .then_some(site)
+    })?;
+    let (in_window, distance_bound) = branches(shape, window.parser).find_map(|(site, test)| {
+        let [reduced, limit] = binary(shape, test, Op::U64Lt, site)?;
+        let [actual, one] = binary(shape, reduced, Op::U64WrappingSub, site)?;
+        (actual == distance && shape.u64(one) == Some(1) && gated(test))
+            .then_some((site, lengths::packed_distance(shape.u64(limit)?)?))
     })?;
     let comparison = mismatch_bound(shape, resolve, window.parser, mismatch, width, w, enough)?;
     if !edge(shape, window.parser, comparison.difference, false, word_init)
@@ -191,6 +198,8 @@ pub(super) fn prove(
     let remainder_after_word = lengths::extend_words(shape, resolve, word_walk, word)?;
     lengths::extend_byte(shape, byte_walk, byte)?;
     Some(ProbeLimit {
+        maximum,
+        distance_bound,
         cap,
         available,
         word_walk,

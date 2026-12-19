@@ -246,8 +246,7 @@ fn entry_windows(
             (shape.true_edge_precedes(site, last_at)
                 && shape.true_edge_precedes(site, parent.initialize())).then_some(bounds)
         })?;
-    if min < 4096
-        || max > 65_535
+    if max > u64::from(u16::MAX)
         || min > max
         || reserve < trailing_bytes
         || min.checked_sub(reserve)? < position_seed

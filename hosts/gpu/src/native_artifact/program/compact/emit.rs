@@ -288,8 +288,8 @@ fn define_with_pool<M: ResourceModule>(
     }
     let scan = checked.as_deref().and_then(CheckedDefinition::prepared_scan).cloned();
     if !observe && let Some(scan) = scan
-        && shared.phases.iter().filter_map(|phase| phase.history_worker()).any(|worker| worker.port == scan.port)
-        && scan.token_limit == 50_000 && scan.overrun == 623
+        && shared.phases.iter().filter_map(|phase| phase.history_worker()).any(|worker| worker.port == scan.port && scan.layout.permits(worker.layout))
+        && scan.token_limit > 1 && scan.overrun < scan.layout.tile as u64
         && let Some([primary, lazy]) = &scan.queries
         && PreparedMatches::check_query(&shared.layout, primary, 3)
         && PreparedMatches::check_query(&shared.layout, lazy, 4)
@@ -303,7 +303,7 @@ fn define_with_pool<M: ResourceModule>(
             }
         };
         let queries = [emit_query(primary)?, emit_query(lazy)?];
-        shared.prepared_matches = Some(PreparedMatches::new(&shared.layout, scan, queries)?);
+        shared.prepared_matches = Some(PreparedMatches::new(module, &shared.layout, scan, queries)?);
     }
     let mut workers = Vec::new();
     for region in prepared
@@ -3566,6 +3566,7 @@ fn define_entry<M: ResourceModule>(
                 striped_index: striped_index.map(|index| index.kernels),
                 prepared_matches: prepared_matches.map(|matches| super::checked_entry::PreparedMatchWorker {
                     query_bodies: matches.queries,
+                    table: matches.table,
                 }),
                 outline_packets,
                 continuation_bodies,

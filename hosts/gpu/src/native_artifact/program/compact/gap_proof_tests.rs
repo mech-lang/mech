@@ -298,22 +298,18 @@ fn code_price_loop(endpoint: i64) -> Function {
 }
 
 #[test]
-fn code_prices_require_the_exact_complete_endpoint() {
+fn code_prices_bind_the_source_endpoint_and_fallback_table() {
     use super::price::code_prices;
-
-    assert!(code_prices(&code_price_loop(547)).is_some());
-    let accepted = [259, 515, 546, 548]
-        .into_iter()
-        .filter(|&end| {
-            let f = code_price_loop(end);
-            let original = f.display().to_string();
-            let accepted = code_prices(&f).is_some();
-            assert_eq!(f.display().to_string(), original);
-            accepted
-        })
-        .collect::<Vec<_>>();
-    assert!(
-        accepted.is_empty(),
-        "incorrect endpoints admitted: {accepted:?}"
-    );
+    for end in [4, 131, 259, 515, 546, 547, 548] {
+        let f = code_price_loop(end);
+        let original = f.display().to_string();
+        let proof = code_prices(&f).unwrap();
+        assert_eq!(proof.end, end as u64);
+        assert_eq!(proof.split, 288);
+        assert_eq!(proof.fallback, [13, 10]);
+        assert_eq!(f.display().to_string(), original);
+    }
+    for end in [0, 3, -1, i64::MAX] {
+        assert!(code_prices(&code_price_loop(end)).is_none());
+    }
 }

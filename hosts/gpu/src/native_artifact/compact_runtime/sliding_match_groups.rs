@@ -1,42 +1,32 @@
 //! Page-local groups of complete matches and their literal/match counts.
-use super::{CHUNK as PAGE, ROW};
+use super::HistoryLayout;
 use crate::native_artifact::compact_runtime::{NativeStatus, View};
 use std::mem::MaybeUninit;
 
-pub(super) const GUARD: usize = 623;
-pub(super) const ALPHABET: usize = 320;
-pub(super) const MATCH_CAP: usize = 50_000;
-pub(super) const TOKEN_WORDS: usize = PAGE / 3 + 1;
+// Each encoded update has a nine-bit symbol and a count in the higher bits.
+const ALPHABET: usize = 1 << 9;
+pub(super) const fn words(tile: usize) -> usize {
+    1 + tile / 4 + tile
+}
+pub(super) const fn token_words(tile: usize) -> usize {
+    tile / 3 + 1
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Plan<'a> {
+    pub widths: &'a [u16],
+    pub distances: &'a [u16],
+    pub cap: usize,
+    pub guard: usize,
+    pub short_limit: u64,
+}
+
 // Short groups keep adjustment at a live scan boundary small.
 const GROUP_SIZE: usize = 4;
 const MIN_GROUP: usize = 4;
 const TOKEN_SHIFT: u32 = 25;
 const WIDTH_MASK: u64 = 511;
-const DISTANCE_MASK: u64 = 32767;
-const MAX_WIDTH: usize = 258;
-
-const INDEX_WORDS: usize = PAGE / 4;
-const PAYLOAD_WORDS: usize = PAGE;
-pub(super) const WORDS: usize = 1 + INDEX_WORDS + PAYLOAD_WORDS;
-const EDGES: [usize; 29] = [
-    3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115,
-    131, 163, 195, 227, 258,
-];
-
-const fn length_symbols() -> [u8; MAX_WIDTH + 1] {
-    let mut symbols = [0; MAX_WIDTH + 1];
-    let mut symbol = 0;
-    let mut width = 3;
-    while width <= MAX_WIDTH {
-        if symbol + 1 < EDGES.len() && width == EDGES[symbol + 1] {
-            symbol += 1;
-        }
-        symbols[width] = symbol as u8;
-        width += 1;
-    }
-    symbols
-}
-const LENGTH: [u8; MAX_WIDTH + 1] = length_symbols();
+const DISTANCE_MASK: u64 = (1 << (u16::BITS - 1)) - 1;
 
 #[derive(Clone, Copy)]
 struct Match {
@@ -45,23 +35,20 @@ struct Match {
     distance: usize,
 }
 impl Match {
-    fn symbols(self) -> [usize; 2] {
-        let offset = self.distance - 1;
-        let slot = if offset < 4 {
-            offset
-        } else {
-            let high = offset.ilog2() as usize;
-            2 * high + ((offset >> (high - 1)) & 1)
-        };
-        [257 + LENGTH[self.width] as usize, 288 + slot]
+    fn symbols(self, plan: Plan<'_>) -> [usize; 2] {
+        [
+            plan.widths[self.width] as usize,
+            plan.distances[self.distance] as usize,
+        ]
     }
 
-    fn read(word: u64, position: usize, limit: usize) -> Option<Self> {
+    fn read(plan: Plan<'_>, word: u64, position: usize, limit: usize) -> Option<Self> {
         let at = usize::try_from(word >> TOKEN_SHIFT).ok()?;
         let width = (word & WIDTH_MASK) as usize;
         let distance = ((word >> 9) & DISTANCE_MASK) as usize;
         ((position..limit).contains(&at)
-            && (3..=MAX_WIDTH).contains(&width)
+            && (3..plan.widths.len()).contains(&width)
+            && distance < plan.distances.len()
             && distance != 0
             && at.checked_add(width)? <= limit)
             .then_some(Self { at, width, distance })
@@ -90,8 +77,8 @@ impl Tally {
         self.counts[symbol] += 1;
     }
 
-    fn match_symbols(&mut self, matched: Match) {
-        for symbol in matched.symbols() {
+    fn match_symbols(&mut self, plan: Plan<'_>, matched: Match) {
+        for symbol in matched.symbols(plan) {
             self.add(symbol);
         }
     }
@@ -124,19 +111,26 @@ fn index_get(index: &[u64], offset: usize) -> Option<usize> {
 /// The token source is the original prepared scan for this exact page.
 /// Store only complete groups whose last match ends in the agreed interior.
 /// The published floor is written only after the packet indexes are ready.
-fn prepare(page: &mut [u64], bytes: &[u8], tokens: &[u64], floor: u64) -> Option<usize> {
+fn prepare(
+    plan: Plan<'_>,
+    page: &mut [u64],
+    bytes: &[u8],
+    tokens: &[u64],
+    floor: u64,
+) -> Option<usize> {
     let (ready, records) = page.split_first_mut()?;
     *ready = 0;
-    if records.len() != WORDS - 1 || bytes.len() != PAGE || !(1..=65).contains(&floor) {
+    if records.len() != words(bytes.len()) - 1 || bytes.len() % 4 != 0 || !(1..=65).contains(&floor)
+    {
         return None;
     }
-    let (index, payload) = records.split_at_mut(INDEX_WORDS);
+    let (index, payload) = records.split_at_mut(bytes.len() / 4);
     index.fill(0);
     let mut cursor = 0;
     let mut write = 0usize;
     let mut groups = 0;
     let mut tally = Tally::new();
-    let interior = PAGE - GUARD;
+    let interior = bytes.len().checked_sub(plan.guard)?;
 
     for tokens in tokens.chunks(GROUP_SIZE) {
         let last = *tokens.last()?;
@@ -150,13 +144,13 @@ fn prepare(page: &mut [u64], bytes: &[u8], tokens: &[u64], floor: u64) -> Option
         let ptr = u16::try_from(write + 1).ok()?;
         for &word in tokens {
             index_set(index, cursor, ptr);
-            let matched = Match::read(word, cursor, end)?;
+            let matched = Match::read(plan, word, cursor, end)?;
             let literals = bytes.get(cursor..matched.at)?;
             for &byte in literals {
                 tally.add(byte as usize);
             }
             observations += literals.len();
-            tally.match_symbols(matched);
+            tally.match_symbols(plan, matched);
             cursor = matched.at + matched.width;
         }
         let count = tally.used;
@@ -191,6 +185,7 @@ pub(super) struct Scan {
 }
 
 pub(super) struct PageView<'a> {
+    plan: Plan<'a>,
     base: usize,
     index: &'a [u64],
     payload: &'a [u64],
@@ -198,17 +193,34 @@ pub(super) struct PageView<'a> {
 }
 
 impl<'a> PageView<'a> {
-    pub(super) fn at(page: &'a [u64], bytes: &'a [u8], base: usize, scan: &Scan) -> Option<Self> {
+    pub(super) fn at(
+        plan: Plan<'a>,
+        page: &'a [u64],
+        bytes: &'a [u8],
+        base: usize,
+        scan: &Scan,
+    ) -> Option<Self> {
         let (floor, records) = page.split_first()?;
-        if *floor == 0 || *floor != scan.floor || base % PAGE != 0
-            || base.checked_add(PAGE)? != scan.indexed_through
-            || records.len() != WORDS - 1
-            || bytes.len() != PAGE
+        if *floor == 0
+            || *floor != scan.floor
+            || bytes.is_empty()
+            || base % bytes.len() != 0
+            || base.checked_add(bytes.len())? != scan.indexed_through
+            || records.len() != words(bytes.len()) - 1
+            || bytes.len() % 4 != 0
+            || plan.guard >= bytes.len()
+            || plan.cap < 2
         {
             return None;
         }
-        let (index, payload) = records.split_at(INDEX_WORDS);
-        Some(Self { base, index, payload, bytes })
+        let (index, payload) = records.split_at(bytes.len() / 4);
+        Some(Self {
+            plan,
+            base,
+            index,
+            payload,
+            bytes,
+        })
     }
 
     /// Consume adjacent ready groups up to the current scan boundary. A missed
@@ -221,7 +233,7 @@ impl<'a> PageView<'a> {
         tokens: &mut [MaybeUninit<u64>],
         frequencies: &mut [u32],
     ) -> Option<State> {
-        if frequencies.len() != ALPHABET || scan.begin > state.position {
+        if scan.begin > state.position {
             return None;
         }
         let start = state.position;
@@ -250,14 +262,17 @@ impl<'a> PageView<'a> {
         let updates = (header >> 48) as usize;
         if first > offset
             || end <= offset
-            || end > PAGE - GUARD
+            || end > self.bytes.len() - self.plan.guard
             || !(MIN_GROUP..=GROUP_SIZE).contains(&n)
             || !(1..=ALPHABET).contains(&updates)
             || tail.len() < n + updates.div_ceil(2)
         {
             return None;
         }
-        let room = tokens.len().min(MATCH_CAP - 1).checked_sub(state.tokens)?;
+        let room = tokens
+            .len()
+            .min(self.plan.cap - 1)
+            .checked_sub(state.tokens)?;
         let stop = scan.stop.checked_sub(self.base)?;
         let (words, updates_raw) = tail.split_at(n);
         let (skip, take, reached, added) = if offset == first && n <= room && end < stop {
@@ -272,7 +287,7 @@ impl<'a> PageView<'a> {
                 if cursor == offset {
                     prefix = Some((ordinal, observations));
                 }
-                let matched = Match::read(token, cursor, end)?;
+                let matched = Match::read(self.plan, token, cursor, end)?;
                 observations += 1 + (matched.at - cursor) as u64;
                 cursor = matched.at + matched.width;
                 if let Some((skip, _)) = prefix
@@ -334,12 +349,13 @@ impl<'a> PageView<'a> {
         // suffix that reaches the current phase or token boundary.
         let mut remove = |mut cursor, words: &[u64]| {
             for &token in words {
-                let matched = Match::read(token, cursor, end).expect("validated packet match");
+                let matched =
+                    Match::read(self.plan, token, cursor, end).expect("validated packet match");
                 for &byte in &self.bytes[cursor..matched.at] {
                     let cell = &mut frequencies[byte as usize];
                     *cell -= 1;
                 }
-                for symbol in matched.symbols() {
+                for symbol in matched.symbols(self.plan) {
                     let cell = &mut frequencies[symbol];
                     *cell = cell.wrapping_sub(1);
                 }
@@ -355,7 +371,8 @@ impl<'a> PageView<'a> {
 pub(super) type Probe = unsafe extern "C" fn(*const u64, *mut u64) -> NativeStatus;
 
 #[derive(Clone, Copy)]
-pub(super) struct Queries {
+pub(super) struct Queries<'a> {
+    pub plan: Plan<'a>,
     pub primary: Probe,
     pub lazy: Probe,
 }
@@ -365,38 +382,20 @@ fn row<T>(data: &[T]) -> View {
     [data.as_ptr() as u64, len, len, 1, len, 0]
 }
 
-// A prediction only affects whether the immutable page is useful. The live
-// scan must have the same floor before it can apply any of these groups.
-fn predicted_floor(data: &[u8]) -> u64 {
-    let mut used = [false; 256];
-    for part in data.chunks_exact(64) {
-        for &byte in &part[..16] {
-            used[byte as usize] = true;
-        }
-    }
-    match used.iter().filter(|&&present| present).count() {
-        0..=5 => 9,
-        6..=7 => 8,
-        8..=9 => 7,
-        10..=15 => 6,
-        16..=44 => 5,
-        45..=79 => 4,
-        _ => 3,
-    }
-}
-
-fn fields(word: u64) -> Option<(u64, u64)> {
-    let width = word >> 16;
-    let distance = word & 65535;
-    ((3..=MAX_WIDTH as u64).contains(&width) && (1..32768).contains(&distance))
+fn fields(plan: Plan<'_>, word: u64) -> Option<(u64, u64)> {
+    let width = word >> u16::BITS;
+    let distance = word & u64::from(u16::MAX);
+    ((3..plan.widths.len() as u64).contains(&width)
+        && (1..plan.distances.len() as u64).contains(&distance))
         .then_some((width, distance))
 }
 
-impl Queries {
+impl Queries<'_> {
     /// Both functions execute only against the current worker's immutable
     /// input and predecessor rows. The caller selected a complete page.
     pub(super) fn prepare(
         self,
+        layout: HistoryLayout,
         data: &[u8],
         links: &[u16],
         begin: usize,
@@ -407,22 +406,21 @@ impl Queries {
     ) -> Option<()> {
         *page.first_mut()? = 0;
         let bytes = data.get(begin..through)?;
-        if bytes.len() != PAGE || links.len() != ROW {
+        // Only speculate with an observed live floor. A consumer checks
+        // equality again before applying any part of this page.
+        if bytes.len() != layout.tile
+            || links.len() != layout.row
+            || !(1..=65).contains(&recent)
+            || self.plan.guard >= layout.tile
+        {
             return None;
         }
-        // A nearby live minimum can refine the sample before the page is built.
-        // The caller still requires exact equality with the published floor.
-        let sampled = predicted_floor(bytes);
-        let floor = if sampled > 3 && recent == sampled + 1 {
-            recent
-        } else {
-            sampled
-        };
+        let floor = recent;
         let mut input = [0; 16];
         input[..6].copy_from_slice(&row(data));
         input[6..12].copy_from_slice(&row(links));
         input[12] = through as u64;
-        let stop = through - GUARD;
+        let stop = through - self.plan.guard;
         let mut position = begin;
         let mut size = 0;
         'scan: while position < stop {
@@ -436,11 +434,11 @@ impl Queries {
                 return None;
             }
             let distance = word & 65535;
-            if distance == 0 || word >> 16 == 3 && distance > 8192 {
+            if distance == 0 || word >> 16 == 3 && distance > self.plan.short_limit {
                 position += 1;
                 continue;
             }
-            let (mut width, mut distance) = fields(word)?;
+            let (mut width, mut distance) = fields(self.plan, word)?;
             loop {
                 input[13] = position as u64;
                 input[14] = width;
@@ -455,7 +453,7 @@ impl Queries {
                 let better = if next & 65535 == 0 {
                     None
                 } else {
-                    let (len, gap) = fields(next)?;
+                    let (len, gap) = fields(self.plan, next)?;
                     (len >= width && 4 * len.saturating_sub(width) + u64::from(gap.leading_zeros())
                         > u64::from(distance.leading_zeros()) + 2).then_some((len, gap))
                 };
@@ -478,7 +476,7 @@ impl Queries {
                 }
             }
         }
-        prepare(page, bytes, &tokens[..size], floor)?;
+        prepare(self.plan, page, bytes, &tokens[..size], floor)?;
         Some(())
     }
 }
@@ -487,13 +485,23 @@ impl Queries {
 mod tests {
     use super::*;
 
+    const PAGE: usize = 1 << 13;
+    const WORDS: usize = words(PAGE);
+    const PLAN: Plan<'static> = Plan {
+        widths: &[305; 131],
+        distances: &[351; 1 << 14],
+        cap: 100,
+        guard: 400,
+        short_limit: 1000,
+    };
+
     fn page() -> ([u8; PAGE], Vec<u64>) {
         let bytes = [42u8; PAGE];
         let tokens = core::array::from_fn::<_, GROUP_SIZE, _>(|i| {
             ((4 * i as u64 + 1) << TOKEN_SHIFT) | (1 << 9) | 3
         });
         let mut page = vec![0; WORDS];
-        assert_eq!(prepare(&mut page, &bytes, &tokens, 3), Some(1));
+        assert_eq!(prepare(PLAN, &mut page, &bytes, &tokens, 3), Some(1));
         (bytes, page)
     }
 
@@ -504,8 +512,8 @@ mod tests {
         let scan = Scan { begin: base + 1, stop: base + 14, indexed_through: base + PAGE, floor: 3 };
         let start = State { position: base + 4, tokens: 1, observations: 55 };
         let mut tokens = [MaybeUninit::new(17); GROUP_SIZE];
-        let mut frequencies = [7; ALPHABET];
-        let view = PageView::at(&page, &bytes, base, &scan).unwrap();
+        let mut frequencies = [7; 352];
+        let view = PageView::at(PLAN, &page, &bytes, base, &scan).unwrap();
         let result = view.consume(&scan, start, &mut tokens, &mut frequencies).unwrap();
         assert_eq!(result, State { position: base + 12, tokens: 3, observations: 59 });
         let tokens = tokens.map(|word| unsafe { word.assume_init() });
@@ -513,7 +521,7 @@ mod tests {
         assert_eq!(tokens[3..], [17]);
         assert_eq!(tokens[1..3].iter().map(|word| word >> TOKEN_SHIFT).collect::<Vec<_>>(), [4, 8]);
         for (i, value) in frequencies.into_iter().enumerate() {
-            assert_eq!(value, if [42, 257, 288].contains(&i) { 9 } else { 7 });
+            assert_eq!(value, if [42, 305, 351].contains(&i) { 9 } else { 7 });
         }
     }
 
@@ -524,11 +532,11 @@ mod tests {
         let scan = Scan { begin: base, stop: base + PAGE, indexed_through: base + PAGE, floor: 3 };
         let state = State { position: base, tokens: 0, observations: 0 };
         let mut tokens = [MaybeUninit::new(17); GROUP_SIZE];
-        let mut frequencies = [7; ALPHABET];
+        let mut frequencies = [7; 352];
         // The literal and length lanes precede the overflowing distance lane.
-        frequencies[288] = u32::MAX;
+        frequencies[351] = u32::MAX;
         let before = frequencies;
-        let view = PageView::at(&page, &bytes, base, &scan).unwrap();
+        let view = PageView::at(PLAN, &page, &bytes, base, &scan).unwrap();
         assert_eq!(view.consume(&scan, state, &mut tokens, &mut frequencies), None);
         assert_eq!(tokens.map(|word| unsafe { word.assume_init() }), [17; GROUP_SIZE]);
         assert_eq!(frequencies, before);

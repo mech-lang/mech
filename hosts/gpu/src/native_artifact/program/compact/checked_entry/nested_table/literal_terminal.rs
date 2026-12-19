@@ -16,6 +16,7 @@ pub(super) struct Terminal {
     pub(super) header: Site,
     pub(super) literal_quad: u32,
     pub(super) end_symbol: Site,
+    pub(super) end_selector: u64,
     pub(super) end_symbol_append: Site,
     pub(super) final_flush: Site,
     prefix_after_literals: Value,
@@ -117,7 +118,10 @@ fn terminal(
     };
     let writing = literal_quad::accumulation(shape, id, quad.next_prefix_append, frame, use_site)?;
     state_frame(shape, [writing.prefix, writing.bits, writing.count])?;
-    let word = end_symbol(shape, token, writing.code, writing.width, id, guard)?;
+    let (word, end_selector) = end_symbol(shape, token, writing.code, writing.width, id, guard)?;
+    if end_selector > quad.codebook_minimum_elements {
+        return None;
+    }
     if !terminal_effects(
         shape,
         id,
@@ -136,6 +140,7 @@ fn terminal(
         header: token.header(),
         literal_quad: quad_id,
         end_symbol: word,
+        end_selector,
         end_symbol_append: quad.next_prefix_append,
         final_flush: final_flush.site,
         prefix_after_literals: writing.prefix,
@@ -153,7 +158,7 @@ pub(super) fn end_symbol(
     width: Value,
     id: u32,
     guard: Value,
-) -> Option<Site> {
+) -> Option<(Site, u64)> {
     let (pair, 0, used) = header_runs::tuple_projection(shape, code)? else {
         return None;
     };
@@ -178,10 +183,10 @@ pub(super) fn end_symbol(
     let (read, [words, selector]) = operands_for(shape, packed, Primitive::MatrixScalarAccess, at)?;
     let [symbol, one] = binary(shape, selector, Op::U64WrappingAdd, read)?;
     (shape.lane(token.carrier(), words) == Some(8)
-        && shape.u64(symbol) == Some(256)
+        && shape.u64(symbol)? > u64::from(u8::MAX)
         && shape.u64(one) == Some(1)
         && on_edge(shape, id, guard, false, read))
-    .then_some(read)
+    .then_some((read, shape.u64(symbol)?.checked_add(1)?))
 }
 
 fn terminal_effects(

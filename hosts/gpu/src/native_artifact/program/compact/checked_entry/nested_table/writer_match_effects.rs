@@ -111,7 +111,7 @@ pub(super) fn emit(
                 super::Place::value(*words, at), &BTreeMap::new())?;
             (current.row.kind == CompactPortKind::U32Row).then_some(current.row.extent)
         });
-        if let Some(extent) = codebook.filter(|extent| extent.minimum >= 256) {
+        if let Some(extent) = codebook.filter(|extent| extent.minimum >= 1 << u8::BITS) {
             for &site in writer.run_effects.codes.iter()
                 .chain(writer.split.iter().flat_map(|arms| {
                     std::iter::once(&arms.code_read).chain(arms.pair.iter().flat_map(|pair| &pair.codes))
@@ -121,18 +121,38 @@ pub(super) fn emit(
                 if scan_rows::kind(shape, table) != Some(CompactPortKind::U32Row) {
                     return Err((site, "matched writer code read changed the current element kind"));
                 }
-                effects.push(read(shape, dag, site, row(table, site, CompactPortKind::U32Row, extent),
-                    selector, ReadBound::Initialized { maximum_selector: 256 }));
+                effects.push(read(
+                    shape,
+                    dag,
+                    site,
+                    row(table, site, CompactPortKind::U32Row, extent),
+                    selector,
+                    ReadBound::Initialized {
+                        maximum_selector: 1 << u8::BITS,
+                    },
+                ));
             }
         }
         if let Some(extent) = codebook {
             codebook_seed_reads(shape, &transport, dag, writer, *words, extent, &mut effects);
         }
-        if let Some(extent) = codebook.filter(|extent| extent.minimum >= 257) {
+        if let Some(extent) = codebook.filter(|extent| extent.minimum >= writer.terminal_selector) {
             let (table, selector) = read_operands(shape, writer.terminal_symbol)?;
-            effects.push(read(shape, dag, writer.terminal_symbol,
-                row(table, writer.terminal_symbol, CompactPortKind::U32Row, extent),
-                selector, ReadBound::Initialized { maximum_selector: 257 }));
+            effects.push(read(
+                shape,
+                dag,
+                writer.terminal_symbol,
+                row(
+                    table,
+                    writer.terminal_symbol,
+                    CompactPortKind::U32Row,
+                    extent,
+                ),
+                selector,
+                ReadBound::Initialized {
+                    maximum_selector: writer.terminal_selector,
+                },
+            ));
         }
         for proof in &writer.coded_reads {
             let site = proof.current.at;

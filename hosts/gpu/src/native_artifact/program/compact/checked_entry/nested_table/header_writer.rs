@@ -8,7 +8,7 @@ use super::super::{
     phases,
     shapes::{Shape, Site},
 };
-use super::{FREQUENCIES, branches, tuple_source};
+use super::{branches, tuple_source};
 use mech_core::{ValueData, snapshot::SequenceView};
 use mech_engine::native_artifact::{NativeStructuralObservation, NativeStructuralStep};
 use serde::Serialize;
@@ -26,6 +26,7 @@ pub(in super::super) struct Proof {
     item_count: Value,
     codeword_row: Value,
     extra_widths: Value,
+    pub(in super::super) frequencies: u64,
     pub(in super::super) item_reads: [Site; 3],
     #[serde(skip)]
     pub(in super::super) physical_item_elements: u64,
@@ -100,7 +101,8 @@ pub(in super::super) fn derive(
             if maximum_items > header.initializers[1].yields || shape.u64(rank) != Some(0) {
                 return None;
             }
-            verify_extras(shape, extras)?;
+            let frequencies = header.initializers[0].yields;
+            let extra_bits = verify_extras(shape, extras, frequencies)?;
             let [_, mask] = binary(shape, shape.packed_source(count, init), Op::U64BitAnd, init)?;
             if shape.u64(mask) != Some(7) {
                 return None;
@@ -121,7 +123,10 @@ pub(in super::super) fn derive(
             let counts = lengths.get(&count_walk)?;
             let normal = *counts.depth_limits.get(2)?;
             let physical_code_elements = *counts.maximum_slots.get(2)?;
-            let maximum_item_bits = normal.max(1).checked_add(7)?;
+            if physical_code_elements < frequencies {
+                return None;
+            }
+            let maximum_item_bits = normal.max(1).checked_add(extra_bits)?;
             let maximum_pending_bits = 7 + maximum_item_bits;
             let maximum_append_bytes = maximum_pending_bits / 8;
             let maximum_total_append_bytes =
@@ -139,6 +144,7 @@ pub(in super::super) fn derive(
                     item_count: number,
                     codeword_row: words,
                     extra_widths: extras,
+                    frequencies,
                     item_reads: reads,
                     physical_item_elements: header.initializers[1].yields,
                     physical_code_elements,
@@ -450,7 +456,7 @@ fn widened_read(
     ))
 }
 
-pub(in super::super) fn verify_extras(shape: &Shape<'_, '_>, row: Value) -> Option<()> {
+pub(in super::super) fn verify_extras(shape: &Shape<'_, '_>, row: Value, frequencies: u64) -> Option<u64> {
     let constant = shape
         .plan()
         .constants()
@@ -460,21 +466,20 @@ pub(in super::super) fn verify_extras(shape: &Shape<'_, '_>, row: Value) -> Opti
     let ValueData::Matrix(matrix) = constant.data() else {
         return None;
     };
-    let mut widths = [0; FREQUENCIES as usize];
-    widths[16..].copy_from_slice(&[2, 3, 7]);
-    match matrix.elements() {
-        SequenceView::U8(values) if values == widths => Some(()),
-        SequenceView::Values(values)
-            if values.len() == widths.len()
-                && values
-                    .iter()
-                    .zip(widths)
-                    .all(|(value, width)| matches!(value, ValueData::U8(b) if *b == width)) =>
-        {
-            Some(())
+    // Only the width bound matters for the packing and append proofs.
+    // The source owns the alphabet, ordering and value of each entry.
+    let count = usize::try_from(frequencies).ok()?;
+    let maximum = match matrix.elements() {
+        SequenceView::U8(values) if values.len() == count => *values.iter().max()?,
+        SequenceView::Values(values) if values.len() == count => {
+            values.iter().try_fold(0, |max, value| {
+                let ValueData::U8(width) = value else { return None };
+                Some(std::cmp::max(max, *width))
+            })?
         }
-        _ => None,
-    }
+        _ => return None,
+    };
+    (u32::from(maximum) < u8::BITS).then_some(u64::from(maximum))
 }
 
 fn writer_effects(

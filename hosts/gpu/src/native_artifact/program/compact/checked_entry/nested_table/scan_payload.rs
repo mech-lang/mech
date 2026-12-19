@@ -148,6 +148,7 @@ pub(super) fn derive(
         stored,
         seed[10],
         widths.maximum_literal_width,
+        pass.rows.sentinel,
         entry_guard,
     )?;
     let (quad_reads, table_reads) = reads(

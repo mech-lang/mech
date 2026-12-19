@@ -5,14 +5,16 @@ use cranelift_codegen::ir;
 use cranelift_module::{FuncId, FunctionDeclaration, Linkage, ModuleDeclarations};
 
 const FILL: &str = "mech_compact_sliding_history_fill";
-const SCOPE: &str = "mech_compact_with_sliding_history";
-const PREPARED_SCOPE: &str = "mech_compact_with_prepared_matches";
+const SCOPE: &str = "mech_compact_with_sliding_history_v2";
+const PREPARED_SCOPE: &str = "mech_compact_with_prepared_matches_v2";
 
 #[derive(Clone)]
 pub(super) struct Launch {
     pub entry: FuncId,
     pub fill: FuncId,
     pub queries: Option<[FuncId; 2]>,
+    pub table: Option<u32>,
+    pub layout: Operand,
     pub data: Operand,
     pub length: Operand,
 }
@@ -52,19 +54,27 @@ pub(super) fn bind(
                 return None;
             }
             let prepared = decl.name.as_deref() == Some(PREPARED_SCOPE);
-            direct_signature(f, decl, call, if prepared { 9 } else { 7 })?;
-            let [_, _, _, entry, fill, extra @ .., data, length] = f.dfg.inst_args(call) else { return None };
+            direct_signature(f, decl, call, if prepared { 11 } else { 8 })?;
+            let [_, _, _, entry, fill, extra @ .., layout, data, length] = f.dfg.inst_args(call) else { return None };
             let (address, entry) = callback(f, declarations, *entry, call)?;
             let (fill_address, fill) = callback(f, declarations, *fill, call)?;
             let mut worker_addresses = vec![(fill_address, fill)];
-            let queries = match extra {
-                [primary, lazy] if prepared => {
+            let (queries, table) = match extra {
+                [primary, lazy, data] if prepared => {
+                    let Operand::StaticAddress(global) = Operand::selected(f, *data)? else { return None };
+                    let ir::GlobalValueData::Symbol {
+                        name: ir::ExternalName::User(name), offset, tls: false, ..
+                    } = f.global_values[global] else { return None };
+                    let name = &f.params.user_named_funcs()[name];
+                    if name.namespace != 1 || i64::from(offset) != 0 {
+                        return None;
+                    }
                     let primary = callback_with_params(f, declarations, *primary, call, 2)?;
                     let lazy = callback_with_params(f, declarations, *lazy, call, 2)?;
                     worker_addresses.extend([primary, lazy]);
-                    Some([primary.1, lazy.1])
+                    (Some([primary.1, lazy.1]), Some(name.index))
                 }
-                [] if !prepared => None,
+                [] if !prepared => (None, None),
                 _ => return None,
             };
             Some(Replay {
@@ -75,6 +85,8 @@ pub(super) fn bind(
                     entry,
                     fill,
                     queries,
+                    table,
+                    layout: Operand::selected(f, *layout)?,
                     data: Operand::selected(f, *data)?,
                     length: Operand::selected(f, *length)?,
                 }),

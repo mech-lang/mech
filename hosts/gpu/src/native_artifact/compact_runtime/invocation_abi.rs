@@ -38,7 +38,12 @@ pub(in crate::native_artifact) fn fingerprint_for(
         }}
     }
     layout!(Heap<'static>; parallel_peak_workers, parallel_batches, first_owner, owner_storage,
-        owner_loan, registry, counters, scratch_audit, scratch_poison);
+        owner_loan, registry, counters);
+    #[cfg(test)]
+    {
+        word(offset_of!(Heap<'static>, scratch_audit));
+        word(offset_of!(Heap<'static>, scratch_poison));
+    }
     layout!(Counters; parallel_peak_payload_upper_bound, payload_requests, requested_payload_bytes,
         initialized_bytes_copied, zeroed_bytes);
     #[cfg(test)]

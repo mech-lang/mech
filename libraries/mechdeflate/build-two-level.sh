@@ -19,6 +19,7 @@ fi
     --backend cranelift --emit compact-library \
     --compiler-config "$root/compiler.mcfg" \
     --native-compile-limits "$root/native-compile-limits.json" \
-    --mechdeflate-level6 "$level6" "$root/level6.mcfg" \
+    --library-docs "$root/SOURCE-NOTICES.md" "$root/CONSUMER.md" \
+    --library-default 12 --library-entry 6 "$level6" "$root/level6.mcfg" \
         "$root/level6-native-compile-limits.json" \
     --out "$output"

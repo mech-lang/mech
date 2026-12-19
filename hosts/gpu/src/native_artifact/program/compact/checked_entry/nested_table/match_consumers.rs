@@ -15,9 +15,9 @@ use mech_engine::native_artifact::NativeCollectionSource as Source;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-#[path = "level6_indexed_writer.rs"]
+#[path = "indexed_writer.rs"]
 pub(in super::super) mod indexed;
-#[path = "level6_written_slots.rs"]
+#[path = "written_slots.rs"]
 pub(in super::super) mod slots;
 #[path = "relative_writers.rs"]
 pub(in super::super) mod relative;
@@ -44,6 +44,7 @@ pub(in super::super) struct Writer {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(in super::super) split: Option<literal_quad::split::Split>,
     pub(in super::super) terminal_symbol: Site,
+    pub(in super::super) terminal_selector: u64,
     pub(in super::super) terminal_flush: Site,
     pub(in super::super) coded_reads: Vec<CodedRead>,
     pub(in super::super) ordinary_reads: Vec<OrdinaryRead>,
@@ -98,9 +99,9 @@ pub(super) fn derive(
 #[derive(Clone, Copy)]
 enum Encoding<'a> {
     Packed(&'a Geometry, &'a super::TokenBudget),
-    Relative([Value; 2]),
+    Relative([Value; 2], u64),
     Slots([Value; 2], u64),
-    Indexed([Value; 2]),
+    Indexed([Value; 2], u64),
 }
 
 fn prove(
@@ -122,9 +123,9 @@ fn prove(
     let width = seed.len();
     let (start, stop) = match encoding {
         Encoding::Packed(blocks, _) => (blocks.begin, blocks.end),
-        Encoding::Indexed([begin, end]) | Encoding::Relative([begin, end]) | Encoding::Slots([begin, end], _) => (begin, end),
+        Encoding::Indexed([begin, end], _) | Encoding::Relative([begin, end], _) | Encoding::Slots([begin, end], _) => (begin, end),
     };
-    let relative = matches!(encoding, Encoding::Relative(_));
+    let relative = matches!(encoding, Encoding::Relative(..));
     if next.len() != width
         || seed.get(4..=6)? != [start, stop, start]
         || shape.u64(seed[width - 2]) != Some(0)
@@ -142,7 +143,7 @@ fn prove(
         (test == more && shape.true_edge_precedes(site, token_read)).then_some(site)
     })?;
     let length = RowVersion { value: count, at: shape.site(count)? };
-    let token_bound = if matches!(encoding, Encoding::Indexed(_)) {
+    let token_bound = if matches!(encoding, Encoding::Indexed(..)) {
         super::super::writer_resources::ReadBound::PopulatedPrefix { count: length, guard }
     } else if matches!(encoding, Encoding::Slots(..)) {
         let Action::LibraryCall { operands, .. } = shape.action(token_read) else { return None };
@@ -163,12 +164,12 @@ fn prove(
     }
     let (_, [(offset, used), (to, _)]) = shape.values_selected_by(match_at, more, latch)?;
     let position_ok = match encoding {
-        Encoding::Indexed(_) => {
+        Encoding::Indexed(..) => {
             let [base, amount] = binary(shape, offset, Op::U64Add, used)?;
             base == begin && masked_token(shape, amount, loaded, 25, u64::from(u32::MAX), used)
         }
         Encoding::Slots(..) => masked_token(shape, offset, loaded, 24, 65535, used),
-        Encoding::Relative(_) | Encoding::Packed(..) => {
+        Encoding::Relative(..) | Encoding::Packed(..) => {
             let [base, amount] = binary(shape, offset, Op::U64Add, used)?;
             base == begin && if relative {
                 binary(shape, amount, Op::U64ShrWrap, used)
@@ -230,7 +231,7 @@ fn prove(
         return None;
     };
     let run_effects = literal_quad::checked_run(shape, literal_run, run)?;
-    let terminal_symbol =
+    let (terminal_symbol, terminal_selector) =
         literal_terminal::end_symbol(shape, tail, body.code, body.width, id, more)?;
     let coded_reads = if width == 13 {
         coded(
@@ -250,8 +251,8 @@ fn prove(
     let ordinary_reads = match (width, encoding) {
         (11, Encoding::Packed(_, legacy)) => ordinary(shape, id, more, loaded, next[8], legacy)?,
         (11, Encoding::Slots(_, symbol)) => slots::ordinary(shape, id, more, loaded, next[8], symbol)?,
-        (11, Encoding::Relative(_) | Encoding::Indexed(_)) => {
-            relative::ordinary(shape, id, more, loaded, next[8], relative)?
+        (11, Encoding::Relative(_, maximum) | Encoding::Indexed(_, maximum)) => {
+            relative::ordinary(shape, id, more, loaded, next[8], relative, maximum)?
         }
         _ => Vec::new(),
     };
@@ -304,6 +305,7 @@ fn prove(
         append,
         split,
         terminal_symbol,
+        terminal_selector,
         terminal_flush: flush.site,
         coded_reads,
         ordinary_reads,
@@ -432,10 +434,17 @@ fn coded(
     init: Site,
     encoding: Encoding<'_>,
 ) -> Option<Vec<CodedRead>> {
-    let collection_ids = [
-        exact_collection(shape, sources[0], init, 259)?,
-        exact_collection(shape, sources[1], init, 30)?,
-    ];
+    let maximum = match encoding {
+        Encoding::Packed(_, budget) => budget.maximum_match,
+        Encoding::Relative(_, n) | Encoding::Indexed(_, n) => n,
+        Encoding::Slots(..) => return None,
+    };
+    let (lengths, initialized_lengths) = exact_collection(shape, sources[0], init)?;
+    let (distances, initialized_distances) = exact_collection(shape, sources[1], init)?;
+    if initialized_lengths <= maximum || initialized_distances <= super::packing::MAX_SLOT {
+        return None;
+    }
+    let collection_ids = [lengths, distances];
     let mut reads = [None, None];
     for (site, block) in shape.plan().blocks().iter().enumerate() {
         let site = site as Site;
@@ -462,12 +471,12 @@ fn coded(
         let ordinal = add_one(shape, selector, site)?;
         let exact = if slot == 0 {
             ordinal == length && shape.kind(*output) == Some(Kind::U32)
-        } else if matches!(encoding, Encoding::Relative(_)) {
+        } else if matches!(encoding, Encoding::Relative(..)) {
             relative::slot(shape, ordinal, token, site) && shape.kind(*output) == Some(Kind::U64)
         } else {
             let [packed, shift] = binary(shape, ordinal, Op::U64ShrWrap, site)?;
             packed == token
-                && shape.u64(shift) == Some(if matches!(encoding, Encoding::Indexed(_)) {57} else {59})
+                && shape.u64(shift) == Some(if matches!(encoding, Encoding::Indexed(..)) {57} else {59})
                 && shape.kind(*output) == Some(Kind::U64)
         };
         if !exact || !edge(shape, id, more, true, site) {
@@ -480,7 +489,7 @@ fn coded(
             },
             index: selector,
             collection: collection_ids[slot],
-            initialized: [259, 30][slot],
+            initialized: [initialized_lengths, initialized_distances][slot],
         };
         if reads[slot].replace(read).is_some() {
             return None;
@@ -545,21 +554,18 @@ fn ordinary(
                 (0, recipe.maximum_length_symbol.checked_add(1)?, None)
             } else {
                 let [base, slot] = binary(shape, ordinal, Op::U64WrappingAdd, site)?;
-                if shape.u64(base) != Some(288) {
-                    return None;
-                }
                 distance_slot(slot)?;
-                (1, 289_u64.checked_add(recipe.distance_slot_maximum)?, None)
+                let end = shape.u64(base)?.checked_add(recipe.distance_slot_maximum)?;
+                (1, end.checked_add(1)?, None)
             }
         } else if shape.packed_source(row, site) == recipe.recipe_table
             && edge(shape, id, more, true, site)
         {
             let [base, slot] = binary(shape, selector, Op::U64WrappingAdd, site)?;
-            if shape.u64(base) != Some(260) {
-                return None;
-            }
             distance_slot(slot)?;
-            let maximum = 260_u64.checked_add(recipe.distance_slot_maximum)?;
+            let base = shape.u64(base)?;
+            if base == 0 { return None; }
+            let maximum = base.checked_add(recipe.distance_slot_maximum)?;
             if maximum > recipe.recipe_initialized {
                 return None;
             }
@@ -583,7 +589,7 @@ fn ordinary(
     reads.into_iter().collect()
 }
 
-fn exact_collection(shape: &Shape<'_, '_>, row: Value, use_site: Site, length: u64) -> Option<u32> {
+fn exact_collection(shape: &Shape<'_, '_>, row: Value, use_site: Site) -> Option<(u32, u64)> {
     let source = shape.packed_source(row, use_site);
     let (id, collection) = shape
         .plan()
@@ -603,9 +609,9 @@ fn exact_collection(shape: &Shape<'_, '_>, row: Value, use_site: Site, length: u
     };
     let progress = CollectionProgress::derive(shape.facts, cursor).ok()?;
     let [begin, end] = *range.operands();
+    let length = shape.u64(end)?.checked_add(1)?;
     if range.template().primitive() != Primitive::RangeInclusive
         || shape.u64(begin) != Some(0)
-        || shape.u64(end) != Some(length.checked_sub(1)?)
         || shape.facts.predecessors(progress.exit).ok()? != [progress.header]
     {
         return None;
@@ -633,7 +639,7 @@ fn exact_collection(shape: &Shape<'_, '_>, row: Value, use_site: Site, length: u
         && shape.scope(push) == Some(cursor)
         && shape.current_precedes(&[push], progress.latch, Some(cursor))
         && shape.definition_precedes(ready, use_site))
-    .then_some(id)
+    .then_some((id, length))
 }
 
 fn masked_token(

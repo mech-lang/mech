@@ -121,7 +121,7 @@ impl Certificate {
 
     pub(in crate::native_artifact::program::compact::checked_entry) fn history_packets(
         &self,
-    ) -> std::collections::BTreeMap<u32, usize> {
+    ) -> std::collections::BTreeMap<u32, (usize, crate::native_artifact::compact_runtime::HistoryLayout)> {
         match self {
             Self::Full(proof) => proof.history_packets(),
             Self::Literal(_) | Self::Stored(_) => Default::default(),

@@ -12,7 +12,7 @@ use mech_engine::native_artifact::{NativeStructuralObservation, NativeStructural
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-#[path = "level6_literal_pair.rs"]
+#[path = "paired_literal_gap.rs"]
 pub(super) mod pair;
 #[path = "literal_split.rs"]
 pub(super) mod split;
@@ -87,7 +87,7 @@ pub(super) fn derive(
                 .find_map(|proof| Some((proof, caller(shape, tail, token, parent, proof)?)))?;
             let [minimum_codewords, maximum_codewords] =
                 codebook(shape, &resolver, phases, headers, token, caller.words)?;
-            if minimum_codewords < 257 {
+            if minimum_codewords <= (1 << u8::BITS) {
                 return None;
             }
             let reads = reads(shape, id, at, &body)?;

@@ -66,7 +66,11 @@ pub(super) fn derive(
     if current.value != builder.carrier() || current.fields != [lane] {
         return None;
     }
-    let [fixed_literals, fixed_max] = fixed_widths(&values, fixed, fixed_at, elements)?;
+    let split = runs.codes.prefix_copy_bytes / size_of::<u32>() as u64;
+    if pass.rows.alphabet != elements || pass.rows.sentinel >= split {
+        return None;
+    }
+    let [fixed_literals, fixed_max] = fixed_widths(&values, fixed, fixed_at, elements, split)?;
     let maximum_literal_width = canonical.first_phase_width.max(1).max(fixed_literals);
     let maximum_code_width = canonical.maximum_width.max(1).max(fixed_max);
     let recipe_row = u32_words(shape, recipes)?;
@@ -201,6 +205,7 @@ fn fixed_widths(
     fixed: Value,
     at: Site,
     elements: u64,
+    split: u64,
 ) -> Option<[u64; 2]> {
     let shape = values.shape;
     let mut widths = [0; 2];
@@ -224,7 +229,7 @@ fn fixed_widths(
         }
         for (slot, &word) in words.iter().enumerate() {
             let width = u64::from(word >> 16);
-            if slot < 288 {
+            if (slot as u64) < split {
                 widths[0] = widths[0].max(width);
             }
             widths[1] = widths[1].max(width);

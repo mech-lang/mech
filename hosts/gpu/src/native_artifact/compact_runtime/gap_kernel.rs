@@ -183,8 +183,12 @@ mod tests {
 
 use core::{mem::MaybeUninit, ptr};
 
-const MAX_WORDS: usize = 288;
 const HIGH_KEYS: usize = 64;
+// Keep the existing bounded-sort stack frame. Reserve 128 bytes for spills
+// and registers and charge the offsets before sizing the scratch array.
+const COUNT_FRAME_BYTES: usize = 1_408;
+const MAX_WORDS: usize =
+    (COUNT_FRAME_BYTES - 128 - size_of::<[u16; HIGH_KEYS]>()) / size_of::<u32>();
 const LOW_MASK: u32 = (1 << 10) - 1;
 
 /// Stably group by the high key if the input already orders the low key.

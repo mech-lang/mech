@@ -143,6 +143,9 @@ pub(super) mod tests {
         let pool = Pool::new(isa, 1, DirectRuntimeCalls::default(), false).unwrap();
         assert!(!pool.record(&object).unwrap().tracks_production_scopes());
         object.prepare_production_scopes();
+        assert!(!pool.record(&object).unwrap().tracks_production_scopes());
+        object.enable_checked_resources();
+        object.prepare_production_scopes();
         assert!(pool.record(&object).unwrap().tracks_production_scopes());
     }
 

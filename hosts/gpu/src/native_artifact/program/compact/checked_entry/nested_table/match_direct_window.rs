@@ -1,7 +1,7 @@
 //! Direct windows begin with fresh history and tokens. Reuse the dense
 //! probe, conditional deferred lookup and current history update proofs.
 use super::super::super::{
-    level6_progress::Guards, match_blocks,
+    cursor_progress::Guards, match_blocks,
     scanned_cursor::induction::resources::scan_values::Transport,
 };
 use super::super::{Action, CompactPortKind, Loop, RowExtent, row_fact};
@@ -184,7 +184,7 @@ fn prove(
             actions: &mut actions,
         },
     )?;
-    first.extensions(shape, dag, input, [8, 7], &mut scopes, &mut actions)?;
+    first.extensions(shape, dag, input, 8, true, &mut scopes, &mut actions)?;
     let rows = HistoryRows::derive(dag, input, first_keys.row.row).ok_or(bad)?;
     let flow = Flow::new(shape, parser, window.write, &first_keys, rows);
     let update = record_update(
@@ -211,7 +211,7 @@ fn prove(
         choice.probe,
         &mut actions,
     )?;
-    second.extensions(shape, dag, input, [7, 7], &mut scopes, &mut actions)?;
+    second.extensions(shape, dag, input, 7, true, &mut scopes, &mut actions)?;
     let cap = dag.constant(maximum);
     let bytes = dag.binary(WorkOp::Minimum, n, cap).ok_or(bad)?;
     let count = dag
@@ -259,6 +259,8 @@ fn prove(
     )?;
     let backing = backing_requests(shape, &[], &actions)?;
     Ok(Certificate {
+        minimum: window.minimum().ok_or(bad)?,
+        maximum: window.bounds().ok_or(bad)?.0,
         activation: init,
         incoming: history,
         predecessors: None,

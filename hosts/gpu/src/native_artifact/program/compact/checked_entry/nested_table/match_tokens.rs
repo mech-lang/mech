@@ -21,7 +21,6 @@ pub(in super::super) use lengths::{extend_byte, extend_words};
 #[path = "match_wide.rs"]
 pub(super) mod wide;
 
-const MAXIMUM_MATCH: u64 = 258;
 
 #[derive(Serialize)]
 /// The prefix-side recurrence consumes the stated forward-match premises.
@@ -179,7 +178,7 @@ fn prove(
         || distance.value != backward_distance
         || backward_distance != seed_distance
         || shape.u64(found) != Some(0)
-        || shape.u64(maximum) != Some(MAXIMUM_MATCH)
+        || shape.u64(maximum).and_then(lengths::packed_width).is_none()
         || !backward_tail(shape, extension, back)
     {
         return Err(bad);
@@ -310,7 +309,7 @@ fn prove(
     if !shape.invariant_lane(tail, limit_lane as u32)
         || upper != blocks.end
         || binary(shape, span, Op::U64Sub, init) != Some([blocks.end, blocks.begin])
-        || shape.u64(max) != Some(MAXIMUM_MATCH)
+        || shape.u64(max) != shape.u64(maximum)
     {
         return Err(bad);
     }
@@ -373,7 +372,8 @@ fn prove(
             distance.value,
             cursor,
             input,
-        ),
+        )
+        .filter(|range| Some(range.maximum_accepted) == shape.u64(maximum)),
     })
 }
 

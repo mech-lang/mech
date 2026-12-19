@@ -7,9 +7,9 @@ use super::super::super::{
 };
 use super::super::{
     Missing, Shape,
-    level6_actions::{Assessment, SelectorBound},
-    level6_progress::sliding::history::{EpochHistory, PreparedScan},
-    level6_scopes,
+    writer_action_coverage::{Assessment, SelectorBound},
+    cursor_progress::sliding::history::{EpochHistory, PreparedScan},
+    writer_scope_coverage,
     reduced_literal_entry::{ActionProof, Backing, backing_requests_with},
     writer_resources::{WriterEffect, publication::Publication},
 };
@@ -42,7 +42,7 @@ impl Full {
     pub(in crate::native_artifact::program::compact::checked_entry::nested_table) fn derive(
         shape: &Shape<'_, '_>,
         dag: &mut WorkDag,
-        coverage: &level6_scopes::Coverage,
+        coverage: &writer_scope_coverage::Coverage,
         mut assessment: Assessment,
         publication: Publication,
     ) -> Result<Self, Missing> {
@@ -294,7 +294,7 @@ impl Full {
         scans.next().is_none().then_some(scan)
     }
 
-    pub(super) fn history_packets(&self) -> BTreeMap<u32, usize> {
+    pub(super) fn history_packets(&self) -> BTreeMap<u32, (usize, crate::native_artifact::compact_runtime::HistoryLayout)> {
         self.epoch_histories.values().flat_map(EpochHistory::packet_headers).collect()
     }
 

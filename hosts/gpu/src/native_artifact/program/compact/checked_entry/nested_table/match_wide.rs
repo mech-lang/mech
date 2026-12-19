@@ -157,7 +157,6 @@ fn prove(
         binary(shape, *seed.get(stop_lane).ok_or(bad)?, Op::U64Sub, init).ok_or(bad)?;
     let (span, cap) = minimum(shape, amount, init).ok_or(bad)?;
     if end != blocks.end
-        || shape.u64(cap) != Some(258)
         || binary(shape, span, Op::U64Sub, init) != Some([blocks.end, blocks.begin])
     {
         return Err(bad);
@@ -207,7 +206,8 @@ fn prove(
         seek.header(),
         "wide seek must verify its accepted length against the same clip",
     ))?;
-    if shape.lane(tail.carrier(), input).is_none() {
+    if shape.u64(cap) != Some(range.maximum_accepted) || shape.lane(tail.carrier(), input).is_none()
+    {
         return Err(bad);
     }
     let next = shape.pack(tail.next(), latch).ok_or(bad)?;

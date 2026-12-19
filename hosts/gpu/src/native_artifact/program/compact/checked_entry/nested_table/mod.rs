@@ -8,12 +8,12 @@ mod huffman_widths;
 mod latest_write;
 mod literal_quad;
 mod literal_terminal;
-mod level6_actions;
-mod level6_alphabets;
-mod level6_bit_groups;
-mod level6_scopes;
-mod level6_progress;
-mod level6_maps;
+mod writer_action_coverage;
+mod fixed_alphabets;
+mod bit_mask_progress;
+mod writer_scope_coverage;
+mod cursor_progress;
+mod halfword_maps;
 mod match_blocks;
 mod member_scopes;
 mod writer_resources;
@@ -34,8 +34,8 @@ mod tally;
 pub(super) use scanned_cursor::induction::resources::scan_effects::PhaseInitialization;
 pub(super) use entry::FixedEntry;
 pub(super) use production_writer::Certificate as ReducedWriter;
-pub(in crate::native_artifact::program::compact) use level6_progress::sliding::history::{PreparedScan, Query};
-pub(in crate::native_artifact::program::compact) use level6_progress::index::distances::Stripes as StripedIndexProof;
+pub(in crate::native_artifact::program::compact) use cursor_progress::sliding::history::{PreparedScan, Query};
+pub(in crate::native_artifact::program::compact) use cursor_progress::index::distances::Stripes as StripedIndexProof;
 pub(super) use scanned_cursor::induction::resources::{Visits as ScanVisits, scan_inventory::Inventory as ScanInventory};
 
 use super::{admission, bounded::refuse, collection};
@@ -322,11 +322,11 @@ impl Planning {
             }
         }
         let scopes = 0..facts.plan().iterations().len() as u32;
-        let guards = level6_progress::Guards::new(&shape);
-        let regular = level6_progress::regular::derive(&shape, &guards, &mut dag);
-        let short_windows = level6_progress::short::derive(&shape, &guards, &mut dag);
-        let intervals = level6_progress::interval::derive(&shape, &guards, &mut dag);
-        let fills = level6_progress::fill::derive(&shape, &guards, &mut dag, &intervals);
+        let guards = cursor_progress::Guards::new(&shape);
+        let regular = cursor_progress::regular::derive(&shape, &guards, &mut dag);
+        let short_windows = cursor_progress::short::derive(&shape, &guards, &mut dag);
+        let intervals = cursor_progress::interval::derive(&shape, &guards, &mut dag);
+        let fills = cursor_progress::fill::derive(&shape, &guards, &mut dag, &intervals);
         let direct = match_dense_interior::direct::derive(&shape, &mut dag, &guards);
         let direct_writers: BTreeMap<_, _> = direct.iter().filter_map(|(&id, result)| {
             Some((id, writer_resources::direct::derive(&shape, &mut dag, id, result.as_ref().ok()?, self, &full_spans, &intervals)?))
@@ -362,7 +362,7 @@ impl Planning {
         let sparse_controllers: BTreeMap<_, _> = self.repeat_scans.keys().map(|&id| {
             (id, screening_repeat::derive(&shape, &mut dag, self, id))
         }).collect();
-        let mut scope_coverage = level6_scopes::Coverage::default();
+        let mut scope_coverage = writer_scope_coverage::Coverage::default();
         let mut complete = None;
         if !matches.is_empty() || !screening.is_empty() {
             scope_coverage.include_phases(&shape, &mut dag, self);
@@ -488,7 +488,7 @@ impl Planning {
                     .flat_map(|proof| proof.scopes));
             scope_coverage.include(&shape, &mut dag, writer_scopes);
             scope_coverage.include_writer_members(&shape, &mut dag, self);
-            let mut alphabets = level6_alphabets::derive(&shape, &mut dag, &mut scope_coverage);
+            let mut alphabets = fixed_alphabets::derive(&shape, &mut dag, &mut scope_coverage);
             let rows = scanned_cursor::induction::resources::scan_values::Transport::new(&shape);
             alphabets.widths(&rows, &mut dag, &mut scope_coverage, &BTreeMap::new());
             let short_writers: BTreeMap<_, _> = short_windows.iter().filter_map(|(&id, result)| {
@@ -497,7 +497,7 @@ impl Planning {
             }).collect();
             scope_coverage.include(&shape, &mut dag, short_writers.values()
                 .flat_map(|report| report.scopes.iter().copied()));
-            let mut actions = level6_actions::Coverage::default();
+            let mut actions = writer_action_coverage::Coverage::default();
             let mut choices = writer_resources::publication::Choices::default();
             for joined in short_writers.values().filter_map(|report| report.result.as_ref().ok()) {
                 choices.direct(joined);

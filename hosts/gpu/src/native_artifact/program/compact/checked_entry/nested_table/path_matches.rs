@@ -93,7 +93,7 @@ impl LiveGroups {
         // peeled endpoint, so its writes preserve the unread suffix.
         //
         // The optional triangular bound uses the checked length limit N - p.
-        // At remaining length r, the lengths 3 through min(r, 258) are
+        // At remaining length r, the lengths 3 through min(r, maximum) are
         // distinct and the header is one record. A skipped group is also one
         // record. Thus each group uses at most max(1, r - 1). Summed from
         // r = 1 through N, this is 1 + N*(N-1)/2. Checkpoint and carry preserve
@@ -127,6 +127,7 @@ pub(super) fn minimum_cache_span(production: &Production, step: &Step) -> Option
 
 #[derive(Serialize)]
 pub(super) struct Lengths {
+    pub(super) minimum_length: u64,
     pub(super) iteration: u32,
     pub(super) check: Site,
     pub(super) maximum_count: u64,
@@ -414,8 +415,12 @@ fn lengths(
             let [length, limit] = binary(shape, test, Op::U64Lt, site)?;
             payload_field(shape, child.carrier(), child_try, 0, length, site).then_some(limit)
         })?;
-    let [length, two] = binary(shape, length_limit, Op::U64Sub, init)?;
-    if shape.u64(two) != Some(2) {
+    let [length, skipped] = binary(shape, length_limit, Op::U64Sub, init)?;
+    let skipped = shape.u64(skipped)?;
+    let minimum_length = skipped.checked_add(1)?;
+    // The existing triangular cache envelope permits one header and
+    // at most r - 2 lengths at a position with r remaining bytes.
+    if skipped < 2 || minimum_length > maximum_length {
         return None;
     }
     let check = super::super::branches(shape, Some(id)).find_map(|(site, test, _, _)| {
@@ -425,7 +430,7 @@ fn lengths(
         (a == length
             && b == length
             && shape.u64(upper) == Some(maximum_length)
-            && shape.u64(lower) == Some(3)
+            && shape.u64(lower) == Some(minimum_length)
             && shape.true_edge_precedes(site, shape.site(length_limit)?)
             && shape.true_edge_precedes(site, init))
         .then_some(site)
@@ -452,7 +457,8 @@ fn lengths(
         Lengths {
             iteration: id_child,
             check,
-            maximum_count: maximum_length.checked_sub(2)?,
+            minimum_length,
+            maximum_count: maximum_length.checked_sub(skipped)?,
             carried_fields,
             rank_start: start,
             rank_limit: length_limit,

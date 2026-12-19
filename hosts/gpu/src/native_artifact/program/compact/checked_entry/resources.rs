@@ -140,7 +140,7 @@ struct ProductionOperands {
     fixed_replays: BTreeMap<u32, (FuncId, u8)>,
     history_fills: BTreeMap<u32, FuncId>,
     history_launch: Option<production_history_call::Launch>,
-    striped_index: Option<(u32, u32, [FuncId; 2])>,
+    striped_index: Option<(u32, u32, [FuncId; 2], i64)>,
     index_epoch_instructions: Option<u64>,
     history_leaf: bool,
     query_leaf: bool,
@@ -749,11 +749,11 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         let runtime = declarations.get_function_decl(callee);
                         if runtime.linkage != Linkage::Import
                             || runtime.name.as_deref() != Some(super::super::prepared_index::IMPORT)
-                            || fixed_replay::direct_signature_with_results(f, runtime, inst, 8, 1).is_none()
+                            || fixed_replay::direct_signature_with_results(f, runtime, inst, 9, 1).is_none()
                         {
                             return Err(invalid("striped index changed its checked import ABI"));
                         }
-                        let &[_, _, _, _, _, _, seed, fill] = args else {
+                        let &[_, _, _, _, _, _, epoch, seed, fill] = args else {
                             return Err(invalid("striped index lost its callback packet"));
                         };
                         let check = |word| fixed_replay::callback_with_abi(f, declarations, word, inst, 6, 0)
@@ -765,7 +765,10 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                             }
                             targets.insert(kernel);
                         }
-                        if production.striped_index.replace((marker, site, callbacks.map(|(_, id)| id))).is_some() {
+                        let Some(Operand::Constant(epoch)) = Operand::selected(f, epoch) else {
+                            return Err(invalid("striped index lost the proved epoch width"));
+                        };
+                        if production.striped_index.replace((marker, site, callbacks.map(|(_, id)| id), epoch)).is_some() {
                             return Err(invalid("striped index duplicated its source activation"));
                         }
                     }
@@ -2068,7 +2071,7 @@ fn bind_history_launch(
     loops: &BTreeMap<u32, production::Loop>,
     sizes: &BTreeMap<FuncId, u64>,
 ) -> Result<(), Error> {
-    use crate::native_artifact::compact_runtime::{HISTORY_TILE, HOST_SCOPE_STACK, HOST_WORK_PER_PAGE, PREPARED_PAGE_WORK};
+    use crate::native_artifact::compact_runtime::HOST_SCOPE_STACK;
     use super::super::prepared_matches::Use;
     use crate::native_artifact::program::compact_invocation::production_work::Op;
     use super::production_marks::Role;
@@ -2081,16 +2084,18 @@ fn bind_history_launch(
         _ => return Err(invalid("selected adapter changed its history launch")),
     };
     let source_ports = source.history_packets();
-    if !source_ports.values().any(|&port| port == worker.port)
+    if !source_ports.values().any(|&(port, proof)| port == worker.port && proof.permits(worker.layout))
+        || launch.layout != Operand::Constant(worker.layout.packed())
         || worker.port >= 2
         || launch.entry != root.function || launch.fill != worker.fill
+        || launch.table != root.prepared_matches.map(|scan| scan.table.as_u32())
         || launch.queries != root.prepared_matches.map(|scan| scan.query_bodies)
         || launch.data != Operand::Read(Role::AdapterLoad.marker(worker.port * 3))
         || launch.length != Operand::Read(Role::AdapterLoad.marker(worker.port * 3 + 1))
     {
         return Err(invalid("sliding history does not borrow the root's certified byte input"));
     }
-    if source_ports.values().any(|&port| port != worker.port) {
+    if source_ports.values().any(|&(port, proof)| port != worker.port || !proof.permits(worker.layout)) {
         return Err(invalid("sliding history cannot join independent input loans"));
     }
     let encoder = root.terminal.as_ref().map_or(root.function, |terminal| terminal.fallback());
@@ -2111,7 +2116,8 @@ fn bind_history_launch(
 
     let length = source.dag.row_length(worker.port, crate::native_artifact::CompactPortKind::U8)
         .ok_or_else(|| invalid("history worker input lacks its original length"))?;
-    let pages = source.dag.with_constant(Op::FloorDivide, length, HISTORY_TILE)
+    let tile = worker.layout.tile as u64;
+    let pages = source.dag.with_constant(Op::FloorDivide, length, tile)
         .ok_or_else(|| invalid("history page count exceeds the work DAG"))?;
     let terminal_pages = source.dag.constant(4);
     let pages = source.dag.binary(Op::Add, pages, terminal_pages)
@@ -2119,14 +2125,14 @@ fn bind_history_launch(
     // Each stripe starts with two preceding pages. Even for a single-page
     // stripe the number of worker fills is at most three per prepared page.
     // A complete fill advances its single loop at least one byte per visit.
-    let calls = body.instructions.checked_mul(HISTORY_TILE + 1)
+    let calls = body.instructions.checked_mul(tile + 1)
         .and_then(|work| work.checked_mul(3))
-        .and_then(|work| work.checked_add(HOST_WORK_PER_PAGE))
+        .and_then(|work| work.checked_add(192 * worker.layout.row as u64))
         .ok_or_else(|| invalid("history worker cost overflows"))?;
     let prepared = if let Some([primary, lazy]) = launch.queries {
         let scan = source.prepared_scan().ok_or_else(|| invalid("selected query lacks a prepared scan proof"))?;
         let [seek, lookahead] = scan.queries.as_ref().ok_or_else(|| invalid("prepared scan lacks both read-only queries"))?;
-        if scan.port != worker.port || primary == lazy
+        if !scan.layout.permits(worker.layout) || scan.port != worker.port || primary == lazy
             || encoder.production.prepared_calls.len() != 2
             || !encoder.production.prepared_calls.values().any(|&call| call == (scan.initialize, Use::Pin))
             || !encoder.production.prepared_calls.values().any(|&call| call == (scan.header, Use::Apply))
@@ -2141,7 +2147,7 @@ fn bind_history_launch(
             selected.code = add(selected.code, *sizes.get(&id)
                 .ok_or_else(|| invalid("prepared query was lost from the object"))?)?;
         }
-        query_work.checked_mul(HISTORY_TILE).and_then(|work| work.checked_add(PREPARED_PAGE_WORK))
+        query_work.checked_mul(tile).and_then(|work| work.checked_add(256 * tile))
             .ok_or_else(|| invalid("prepared page work overflows"))?
     } else {
         if !encoder.production.prepared_calls.is_empty() {
@@ -2166,19 +2172,19 @@ fn bind_striped_index(
     sizes: &BTreeMap<FuncId, u64>,
 ) -> Result<(), Error> {
     use crate::native_artifact::compact_runtime::{
-        EPOCH_POSITIONS, INDEX_INPUT_MAX, INDEX_INPUT_MIN,
+        INDEX_BUCKETS, INDEX_INPUT_MAX, INDEX_INPUT_MIN,
     };
     use crate::native_artifact::program::compact_invocation::production_work::Op;
 
     let body = root.terminal.as_ref().map_or(root.function, |terminal| terminal.fallback());
     let facts = definitions.get(&body).ok_or_else(|| invalid("striped index lacks selected body facts"))?
         .as_ref().map_err(Clone::clone)?;
-    let (site, kernels) = match (root.striped_index, facts.production.striped_index) {
+    let (site, kernels, epoch) = match (root.striped_index, facts.production.striped_index) {
         (None, None) => return Ok(()),
-        (Some(expected), Some((_, site, bound))) if expected == bound => (site, bound),
+        (Some(expected), Some((_, site, bound, epoch))) if expected == bound => (site, bound, epoch),
         _ => return Err(invalid("selected striped index changed its source launch")),
     };
-    let proof = source.striped_index().filter(|proof| proof.initialize == site)
+    let proof = source.striped_index().filter(|proof| proof.initialize == site && proof.window as i64 == epoch)
         .ok_or_else(|| invalid("striped index lacks its proved epoch and byte loan"))?;
     let [seed, fill] = kernels.map(|id| {
         let work = definitions.get(&id)?.as_ref().ok()?.production.index_epoch_instructions?;
@@ -2204,11 +2210,14 @@ fn bind_striped_index(
     // Each output position has at most one fill visit. Reconstructing
     // three preceding epochs adds the only repeated source reads. The
     // allowance also includes loop exits, rebasing, zeroing and joins.
-    let per_byte = dag.constant(add(fill.1, 192)?);
+    // A shorter epoch revisits the same halfword head table more often.
+    let rebase = (INDEX_BUCKETS as u64).div_ceil(proof.window).checked_mul(8)
+        .ok_or_else(|| invalid("striped rebase work overflows"))?;
+    let per_byte = dag.constant(add(add(fill.1, 192)?, rebase)?);
     let variable = dag.binary(Op::Multiply, bounded, per_byte)
         .ok_or_else(|| invalid("striped index loop work exceeds the work DAG"))?;
-    let overhead = seed.1.checked_mul(3 * (EPOCH_POSITIONS as u64 + 1))
-        .and_then(|work| work.checked_add(8 * 65536 + 4096))
+    let overhead = seed.1.checked_mul(3 * (proof.window + 1))
+        .and_then(|work| work.checked_add(8 * INDEX_BUCKETS as u64 + 4096))
         .ok_or_else(|| invalid("striped index setup work overflows"))?;
     let overhead = dag.constant(overhead);
     let work = dag.binary(Op::Add, variable, overhead)

@@ -17,41 +17,80 @@ use std::{
     thread,
 };
 
-const WINDOW: usize = 32768;
-const CHUNK: usize = 16384;
-const ROW: usize = 98304;
 const INPUT_RESERVE: usize = 4;
-// The initial window is serial. Require at least one further full
-// window to amortize each producer's independent history rebuild.
-pub(in crate::native_artifact) const PARALLEL_HISTORY_MIN: usize =
-    2 * WINDOW + INPUT_RESERVE;
-const _: () = assert!(WINDOW == 2 * CHUNK);
 const STRIPE_PAGES: usize = 8;
 const LEAD_PAGES: usize = 48;
-const HEAD_META: usize = (ROW + 2 * CHUNK) / 4;
-const HISTORY_WORDS: usize = HEAD_META + 1;
-const MAX_HEAD_PATCHES: usize = ROW / 8;
-const HEAD_MARKER: u64 = 0x8000_8000_8000_8000;
-const WORKERS: usize = 3;
-const SCRATCH_WORDS: usize = ROW / 2;
+const MAX_WORKERS: usize = LEAD_PAGES / STRIPE_PAGES;
+
+/// The schedule partitions a bounded lead ring into whole stripes.
+pub fn supports_history_workers(workers: usize) -> bool {
+    (1..=MAX_WORKERS).contains(&workers) && MAX_WORKERS % workers == 0
+}
+
+// The ordinal and patch index must both fit in a halfword. Two aligned
+// tiles form an epoch. Each bank must retain at least one epoch of links.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "canonical-native-program", derive(serde::Serialize))]
+pub(in crate::native_artifact) struct HistoryLayout {
+    pub window: usize,
+    pub bank: usize,
+    pub row: usize,
+    pub tile: usize,
+    pub workers: usize,
+}
+
+impl HistoryLayout {
+    pub fn new(window: usize, row: usize, workers: usize) -> Option<Self> {
+        let bank = row.checked_sub(window)?;
+        if !window.is_power_of_two() || window < 2 * INPUT_RESERVE
+            || window > (usize::from(u16::MAX) + 1) / 2
+            || !bank.is_power_of_two() || bank < window
+            || row / 4 > usize::from(u16::MAX) + 1
+            || !supports_history_workers(workers)
+        {
+            return None;
+        }
+        Some(Self { window, bank, row, tile: window / 2, workers })
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    pub fn schedule(self, workers: usize) -> Option<Self> {
+        Self::new(self.window, self.row, workers)
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    pub fn permits(self, selected: Self) -> bool {
+        self.schedule(selected.workers) == Some(selected)
+    }
+
+    pub fn minimum(self) -> usize { 2 * self.window + INPUT_RESERVE }
+    fn patches(self) -> usize { self.row / 8 }
+    fn meta(self) -> usize { (self.row + 2 * self.tile) / 4 }
+    fn words(self) -> usize { self.meta() + 1 }
+    fn scratch(self) -> usize { self.row / 2 }
+    fn marker(self) -> u64 { (self.window as u64) * 0x0001_0001_0001_0001 }
+
+    // Pass geometry by value. Reject noncanonical encodings before any
+    // allocation, indexing or borrow of the invocation's input.
+    pub fn packed(self) -> i64 {
+        self.window as i64 | ((self.row as i64) << 16) | ((self.workers as i64) << 36)
+    }
+
+    fn unpack(word: i64) -> Option<Self> {
+        let layout = Self::new((word & 0xffff) as usize, ((word >> 16) & 0xfffff) as usize,
+                               (word >> 36) as usize)?;
+        (layout.packed() == word).then_some(layout)
+    }
+}
+
 const WORKER_STACK: usize = 64 * 1024;
-// The generated fill's selected instruction count is charged separately.
-#[cfg(feature = "canonical-native-program")]
-pub(in crate::native_artifact) const HOST_WORK_PER_PAGE: u64 = 192 * ROW as u64;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) const HOST_SCOPE_STACK: u64 = 32 * 1024;
 #[cfg(feature = "canonical-native-program")]
-pub(in crate::native_artifact) const HISTORY_TILE: u64 = CHUNK as u64;
-/// Per page, the host walks bounded token, count, and literal rows once.
-#[cfg(feature = "canonical-native-program")]
-pub(in crate::native_artifact) const PREPARED_PAGE_WORK: u64 = 256 * HISTORY_TILE;
-/// An apply call can consume the whole prepared page and adjust both edges.
-#[cfg(feature = "canonical-native-program")]
-pub(in crate::native_artifact) const PREPARED_APPLY_WORK: u64 = 256 * HISTORY_TILE;
-#[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) const PREPARED_CALL_STACK: u64 = 8 * 1024;
-
-const _: () = assert!(LEAD_PAGES % (WORKERS * STRIPE_PAGES) == 0 && ROW % 4 == 0);
+// Halfword ordinals give an upper bound of 2^14 positions per tile.
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) const PREPARED_APPLY_WORK: u64 = 256 * (1 << (u16::BITS - 2));
 
 type Fill = unsafe extern "C" fn(*mut c_void, *const u64, *mut u64) -> NativeStatus;
 type Entry = unsafe extern "C" fn(*mut c_void, *const u64, *mut u64) -> NativeStatus;
@@ -84,9 +123,9 @@ struct Storage {
 }
 
 impl Storage {
-    fn new(budget: &ManagedMemoryBudget, words: usize) -> Option<Self> {
+    fn new(budget: &ManagedMemoryBudget, words: usize, workers: usize) -> Option<Self> {
         let layout = Layout::array::<u64>(words).ok()?;
-        let backing = layout.size().checked_add(WORKERS * WORKER_STACK)?;
+        let backing = layout.size().checked_add(workers * WORKER_STACK)?;
         let claim = budget.reserve_capacity(u64::try_from(backing).ok()?).ok()?;
         // SAFETY: a nonempty, checked array layout. All zeros are valid u64
         // words. The box owns exactly that allocation until storage drops.
@@ -105,6 +144,7 @@ struct Slot<'a> {
     words: &'a mut [u64],
 }
 struct Shared<'a> {
+    layout: HistoryLayout,
     slots: [Mutex<Slot<'a>>; LEAD_PAGES],
     frontier: AtomicUsize,
     floor_hint: AtomicUsize,
@@ -140,6 +180,7 @@ impl Shared<'_> {
     }
 }
 struct Consumer<'s, 'a> {
+    plan: Option<groups::Plan<'a>>,
     // The source may choose a different scan inside the same entry.
     // Only demand for a history page starts optional producers.
     start: Cell<Option<&'s mut dyn FnMut()>>,
@@ -170,9 +211,10 @@ impl<'s, 'a> Consumer<'s, 'a> {
     }
 
     fn pin(&mut self, source: *const u8, len: usize, through: usize, position: usize, floor: u64) -> Option<*const u64> {
-        let page = position / CHUNK;
+        let layout = self.shared.layout;
+        let page = position / layout.tile;
         if !ptr::eq(source, self.input.as_ptr()) || len != self.input.len()
-            || (page + 1).checked_mul(CHUNK) != Some(through)
+            || (page + 1).checked_mul(layout.tile) != Some(through)
         {
             self.pinned.take();
             return None;
@@ -187,7 +229,7 @@ impl<'s, 'a> Consumer<'s, 'a> {
             self.pinned = self.page(page);
         }
         let slot = self.pinned.as_ref()?;
-        let records = slot.words.get(HISTORY_WORDS..)?;
+        let records = slot.words.get(layout.words()..)?;
         let (&prepared_floor, index) = records.split_first()?;
         (floor != 0 && prepared_floor == floor).then(|| index.as_ptr())
     }
@@ -224,29 +266,31 @@ impl Drop for Close<'_, '_> {
 /// Never retry a consumer once it has entered.
 /// Normal return, early refusal and unwind all close the workers first.
 fn with_windows<R>(
+    layout: HistoryLayout,
     data: &[u8],
     budget: &ManagedMemoryBudget,
     refill: Fill,
-    queries: Option<groups::Queries>,
+    queries: Option<groups::Queries<'_>>,
     consume: impl FnOnce(&mut Consumer<'_, '_>) -> R,
 ) -> Option<R> {
-    if data.len() < PARALLEL_HISTORY_MIN {
+    if data.len() < layout.minimum() {
         return None;
     }
-    let end = (data.len() - INPUT_RESERVE) / CHUNK;
+    let end = (data.len() - INPUT_RESERVE) / layout.tile;
     let (page_words, scratch_words) = if queries.is_some() {
-        (HISTORY_WORDS + groups::WORDS, SCRATCH_WORDS + groups::TOKEN_WORDS)
+        (layout.words() + groups::words(layout.tile), layout.scratch() + groups::token_words(layout.tile))
     } else {
-        (HISTORY_WORDS, SCRATCH_WORDS)
+        (layout.words(), layout.scratch())
     };
     // Only pages below end can be addressed. Beyond one lead window
     // slots wrap modulo LEAD_PAGES, as in the full-size schedule.
     let page_storage = end.min(LEAD_PAGES) * page_words;
-    let (workers, _) = stripes(end);
+    let (workers, _) = stripes(layout, end);
     // Some paths never request history. Keep the budget untouched until the
     // first read. Storage outlives every slot and all scoped workers.
     let mut storage = None;
     let shared = Shared {
+        layout,
         slots: std::array::from_fn(|_| {
             Mutex::new(Slot {
                 page: None,
@@ -263,12 +307,12 @@ fn with_windows<R>(
     thread::scope(|scope| {
         let shared = &shared;
         let close = Close(shared);
-        let mut joins: [Option<thread::ScopedJoinHandle<'_, ()>>; WORKERS] =
+        let mut joins: [Option<thread::ScopedJoinHandle<'_, ()>>; MAX_WORKERS] =
             std::array::from_fn(|_| None);
         let mut pending = Some(&mut storage);
         let mut start = || {
             let Some(storage) = pending.take() else { return };
-            let Some(backing) = Storage::new(budget, page_storage + workers * scratch_words) else {
+            let Some(backing) = Storage::new(budget, page_storage + workers * scratch_words, layout.workers) else {
                 return;
             };
             let (pages, scratch) = storage.insert(backing).words.split_at_mut(page_storage);
@@ -307,6 +351,7 @@ fn with_windows<R>(
             Some(&mut start as &mut dyn FnMut())
         };
         let answer = consume(&mut Consumer {
+            plan: queries.map(|q| q.plan),
             start: Cell::new(pending),
             shared,
             input: data,
@@ -323,27 +368,27 @@ fn with_windows<R>(
     })
 }
 
-fn prepare_heads(heads: &[u16], begin: usize, page: &mut [u64]) {
+fn prepare_heads(layout: HistoryLayout, heads: &[u16], begin: usize, page: &mut [u64]) {
     let values = page.as_mut_ptr();
-    let indices = unsafe { values.add(MAX_HEAD_PATCHES).cast::<u16>() };
+    let indices = unsafe { values.add(layout.patches()).cast::<u16>() };
     // A head written during this bank has bit 15 set. For the second
     // bank in an epoch it also has bit 14 set.
-    let first_bank = if begin & CHUNK == 0 { HEAD_MARKER } else { 0 };
+    let first_bank = if begin & layout.tile == 0 { layout.marker() } else { 0 };
     let mut count = 0;
-    for index in 0..ROW / 4 {
+    for index in 0..layout.row / 4 {
         let block = unsafe { ptr::read_unaligned(heads.as_ptr().add(index * 4).cast::<u64>()) };
-        let active = block & ((block << 1) | first_bank) & HEAD_MARKER != 0;
-        if count == MAX_HEAD_PATCHES {
+        let active = block & ((block << 1) | first_bank) & layout.marker() != 0;
+        if count == layout.patches() {
             if !active {
                 continue;
             }
             // As before, only the first excess patch requires a full row.
-            unsafe { ptr::copy_nonoverlapping(heads.as_ptr(), values.cast::<u16>(), ROW) };
-            page[HEAD_META] = u64::MAX;
+            unsafe { ptr::copy_nonoverlapping(heads.as_ptr(), values.cast::<u16>(), layout.row) };
+            page[layout.meta()] = u64::MAX;
             return;
         }
         // Fill the next free cell speculatively. Both arrays have space
-        // for MAX_HEAD_PATCHES cells. The published count advances only
+        // for layout.patches() cells. The published count advances only
         // for a live patch, so an inactive cell is never consumed.
         unsafe {
             values.add(count).write(block);
@@ -351,10 +396,11 @@ fn prepare_heads(heads: &[u16], begin: usize, page: &mut [u64]) {
         }
         count += usize::from(active);
     }
-    page[HEAD_META] = count as u64;
+    page[layout.meta()] = count as u64;
 }
 
 struct Page<'a> {
+    layout: HistoryLayout,
     base: usize,
     words: &'a [u64],
 }
@@ -368,19 +414,20 @@ impl Page<'_> {
         heads: &mut [u16],
         history: &mut [u16],
     ) -> bool {
+        let layout = self.layout;
         if start != self.base
-            || stop != self.base + CHUNK
-            || heads.len() != ROW
-            || history.len() != ROW
+            || stop != self.base + layout.tile
+            || heads.len() != layout.row
+            || history.len() != layout.row
         {
             return false;
         }
-        let meta = self.words[HEAD_META];
-        let snapshot = &self.words[..HEAD_META];
-        let patches = &snapshot[MAX_HEAD_PATCHES..ROW / 4];
+        let meta = self.words[layout.meta()];
+        let snapshot = &self.words[..layout.meta()];
+        let patches = &snapshot[layout.patches()..layout.row / 4];
         if meta != u64::MAX
-            && (meta > MAX_HEAD_PATCHES as u64
-                || (0..meta as usize).any(|i| patch_index(patches, i) >= ROW / 4))
+            && (meta > layout.patches() as u64
+                || (0..meta as usize).any(|i| patch_index(patches, i) >= layout.row / 4))
         {
             return false;
         }
@@ -390,23 +437,23 @@ impl Page<'_> {
             unsafe { std::slice::from_raw_parts(words.as_ptr().cast(), words.len() * 4) }
         }
         if meta == u64::MAX {
-            heads.copy_from_slice(bank(&snapshot[..ROW / 4]));
+            heads.copy_from_slice(bank(&snapshot[..layout.row / 4]));
         } else {
             for i in 0..meta as usize {
                 let at = 4 * patch_index(patches, i);
                 heads[at..at + 4].copy_from_slice(bank(&snapshot[i..i + 1]));
             }
         }
-        let (long, short) = bank(&snapshot[ROW / 4..]).split_at(CHUNK);
-        let a = start & 65535;
-        let b = 65536 + (start & 32767);
-        history[a..a + CHUNK].copy_from_slice(long);
-        history[b..b + CHUNK].copy_from_slice(short);
+        let (long, short) = bank(&snapshot[layout.row / 4..]).split_at(layout.tile);
+        let a = start & (layout.bank - 1);
+        let b = layout.bank + (start & (layout.window - 1));
+        history[a..a + layout.tile].copy_from_slice(long);
+        history[b..b + layout.tile].copy_from_slice(short);
         true
     }
 }
 const PACKET_WORDS: usize = 18;
-const ROW_BYTES: usize = ROW * size_of::<u16>();
+
 
 /// The packet still belongs to the synchronous original invocation. All
 /// pointer lanes must have been proved by the compiler's typed packet bind
@@ -439,14 +486,15 @@ unsafe fn install_packet(
         link_cap,
     ] = *packet;
 
-    if start < WINDOW
-        || start % CHUNK != 0
-        || start.checked_add(CHUNK) != Some(stop)
+    let layout = consumer.shared.layout;
+    if start < layout.window
+        || start % layout.tile != 0
+        || start.checked_add(layout.tile) != Some(stop)
         || source != data.as_ptr().addr()
         || source_len != data.len()
         || source_rows != 1
         || source_cols != source_len
-        || [head_len, link_len, head_cols, link_cols] != [ROW; 4]
+        || [head_len, link_len, head_cols, link_cols] != [layout.row; 4]
         || [head_rows, link_rows] != [1; 2]
         || head_cap < head_len
         || link_cap < link_len
@@ -458,10 +506,10 @@ unsafe fn install_packet(
         return false;
     }
 
-    let Some(head_end) = heads.checked_add(ROW_BYTES) else {
+    let Some(head_end) = heads.checked_add(layout.row * size_of::<u16>()) else {
         return false;
     };
-    let Some(link_end) = links.checked_add(ROW_BYTES) else {
+    let Some(link_end) = links.checked_add(layout.row * size_of::<u16>()) else {
         return false;
     };
     let Some(source_end) = source.checked_add(source_len) else {
@@ -478,22 +526,22 @@ unsafe fn install_packet(
     // The page borrow is scoped to this call. On a late page the original
     // phase receives the unchanged argument packet and original rows.
     consumer
-        .with_page(data, start / CHUNK, |words| {
-            let page = Page { base: start, words };
+        .with_page(data, start / layout.tile, |words| {
+            let page = Page { layout, base: start, words };
             // SAFETY: the compiler established the two exclusive live rows.
             // The geometry checks above establish the complete fixed extents.
             let heads =
-                unsafe { slice::from_raw_parts_mut(ptr::with_exposed_provenance_mut(heads), ROW) };
+                unsafe { slice::from_raw_parts_mut(ptr::with_exposed_provenance_mut(heads), layout.row) };
             let links =
-                unsafe { slice::from_raw_parts_mut(ptr::with_exposed_provenance_mut(links), ROW) };
+                unsafe { slice::from_raw_parts_mut(ptr::with_exposed_provenance_mut(links), layout.row) };
             page.install_rows(start, stop, heads, links)
         })
         .unwrap_or(false)
 }
 
-fn stripes(end: usize) -> (usize, usize) {
-    let pages = end - WINDOW / CHUNK;
-    let workers = (pages / (WINDOW / CHUNK)).min(WORKERS);
+fn stripes(layout: HistoryLayout, end: usize) -> (usize, usize) {
+    let pages = end - layout.window / layout.tile;
+    let workers = (pages / (layout.window / layout.tile)).min(layout.workers);
     (workers, pages.div_ceil(workers).min(STRIPE_PAGES))
 }
 
@@ -502,18 +550,19 @@ fn produce(
     worker: usize,
     shared: &Shared<'_>,
     refill: Fill,
-    queries: Option<groups::Queries>,
+    queries: Option<groups::Queries<'_>>,
     words: &mut [u64],
 ) {
-    let (words, tokens) = words.split_at_mut(SCRATCH_WORDS);
+    let layout = shared.layout;
+    let (words, tokens) = words.split_at_mut(layout.scratch());
     let (heads, links) = {
         // SAFETY: these two exclusive U16 rows exactly cover the worker's
         // initialized word scratch allocation.
-        let rows = unsafe { slice::from_raw_parts_mut(words.as_mut_ptr().cast::<u16>(), 2 * ROW) };
-        rows.split_at_mut(ROW)
+        let rows = unsafe { slice::from_raw_parts_mut(words.as_mut_ptr().cast::<u16>(), 2 * layout.row) };
+        rows.split_at_mut(layout.row)
     };
-    let (workers, stripe) = stripes(shared.end);
-    let first_page = WINDOW / CHUNK + worker * stripe;
+    let (workers, stripe) = stripes(layout, shared.end);
+    let first_page = layout.window / layout.tile + worker * stripe;
     for start in (first_page..shared.end).step_by(workers * stripe) {
         let end = (start + stripe).min(shared.end);
         if shared.closed.load(Ordering::Acquire) {
@@ -522,7 +571,7 @@ fn produce(
         if end <= shared.frontier.load(Ordering::Acquire) {
             continue;
         }
-        let left = start * CHUNK - WINDOW;
+        let left = start * layout.tile - layout.window;
         let mut indexed = left;
         heads.fill(0);
         links.fill(0);
@@ -531,33 +580,33 @@ fn produce(
             let Some(frontier) = shared.ready(index) else {
                 return;
             };
-            let begin = index * CHUNK;
-            let through = begin + CHUNK;
-            for at in (indexed..through).step_by(CHUNK) {
-                if at != left && at % WINDOW == 0 {
+            let begin = index * layout.tile;
+            let through = begin + layout.tile;
+            for at in (indexed..through).step_by(layout.tile) {
+                if at != left && at % layout.window == 0 {
                     for head in heads.iter_mut() {
-                        *head = head.saturating_sub(WINDOW as u16);
+                        *head = head.saturating_sub(layout.window as u16);
                     }
                 }
                 let args = [
                     at,
-                    at + CHUNK,
+                    at + layout.tile,
                     heads.as_mut_ptr() as usize,
-                    ROW,
+                    layout.row,
                     1,
-                    ROW,
+                    layout.row,
                     links.as_mut_ptr() as usize,
-                    ROW,
+                    layout.row,
                     1,
-                    ROW,
+                    layout.row,
                     data.as_ptr() as usize,
                     data.len(),
                     1,
                     data.len(),
                     0,
                     0,
-                    ROW,
-                    ROW,
+                    layout.row,
+                    layout.row,
                 ];
                 let mut out = 0u64;
                 // SAFETY: the selected leaf needs only this packet and the
@@ -577,19 +626,19 @@ fn produce(
             };
             slot.page = None;
             let page = &mut *slot.words;
-            let long = begin & 65535;
-            let short = 65536 + (begin & 32767);
-            prepare_heads(heads, begin, page);
-            // SAFETY: the initialized word storage contains exactly two CHUNK
+            let long = begin & (layout.bank - 1);
+            let short = layout.bank + (begin & (layout.window - 1));
+            prepare_heads(layout, heads, begin, page);
+            // SAFETY: the initialized word storage contains exactly two layout.tile
             // regions after the heads, both disjoint from the worker row.
             let snapshot = unsafe {
-                slice::from_raw_parts_mut(page.as_mut_ptr().cast::<u16>(), HEAD_META * 4)
+                slice::from_raw_parts_mut(page.as_mut_ptr().cast::<u16>(), layout.meta() * 4)
             };
-            snapshot[ROW..ROW + CHUNK].copy_from_slice(&links[long..long + CHUNK]);
-            snapshot[ROW + CHUNK..ROW + 2 * CHUNK].copy_from_slice(&links[short..short + CHUNK]);
+            snapshot[layout.row..layout.row + layout.tile].copy_from_slice(&links[long..long + layout.tile]);
+            snapshot[layout.row + layout.tile..layout.row + 2 * layout.tile].copy_from_slice(&links[short..short + layout.tile]);
             if let Some(queries) = queries {
                 let recent = shared.floor_hint.load(Ordering::Relaxed) as u64;
-                queries.prepare(data, links, begin, through, tokens, &mut page[HISTORY_WORDS..], recent);
+                queries.prepare(layout, data, links, begin, through, tokens, &mut page[layout.words()..], recent);
             }
             slot.page = Some(index);
         }
@@ -605,16 +654,17 @@ fn produce(
 /// The byte loan is immutable and valid for the whole synchronous call.
 /// The fill callback must require no heap and must not retain any pointer.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mech_compact_with_sliding_history(
+pub unsafe extern "C" fn mech_compact_with_sliding_history_v2(
     heap: *mut c_void,
     input: *const u64,
     output: *mut u64,
     entry: Entry,
     fill: Fill,
+    geometry: i64,
     bytes: *const u8,
     len: usize,
 ) -> NativeStatus {
-    unsafe { with_scope(heap, input, output, entry, fill, bytes, len, None) }
+    unsafe { with_scope(heap, input, output, entry, fill, geometry, bytes, len, None) }
 }
 
 /// Prepare history and complete match groups from the checked byte loan.
@@ -623,7 +673,7 @@ pub unsafe extern "C" fn mech_compact_with_sliding_history(
 /// The adapter binds the root, fill and both read-only query callbacks to
 /// these packets and to this invocation's immutable byte loan.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mech_compact_with_prepared_matches(
+pub unsafe extern "C" fn mech_compact_with_prepared_matches_v2(
     heap: *mut c_void,
     input: *const u64,
     output: *mut u64,
@@ -631,11 +681,27 @@ pub unsafe extern "C" fn mech_compact_with_prepared_matches(
     fill: Fill,
     primary: groups::Probe,
     lazy: groups::Probe,
+    table: *const u64,
+    geometry: i64,
     bytes: *const u8,
     len: usize,
 ) -> NativeStatus {
-    let queries = groups::Queries { primary, lazy };
-    unsafe { with_scope(heap, input, output, entry, fill, bytes, len, Some(queries)) }
+    let Some(layout) = HistoryLayout::unpack(geometry) else {
+        return unsafe { entry(heap, input, output) };
+    };
+    // SAFETY: the certified adapter provides a read-only, aligned constant.
+    // Its four-word header precedes one u16 per width and per distance.
+    // The selected call binds this exact data object to both callbacks.
+    let [maximum, cap, guard, short_limit] = unsafe { table.cast::<[u64; 4]>().read() };
+    if !(3..(1 << 9)).contains(&maximum) || cap < 2 || guard >= layout.tile as u64 {
+        return unsafe { entry(heap, input, output) };
+    }
+    let n = maximum as usize + 1;
+    let symbols = unsafe { slice::from_raw_parts(table.add(4).cast::<u16>(), n + layout.window) };
+    let (widths, distances) = symbols.split_at(n);
+    let plan = groups::Plan { widths, distances, cap: cap as usize, guard: guard as usize, short_limit };
+    let queries = groups::Queries { primary, lazy, plan };
+    unsafe { with_scope(heap, input, output, entry, fill, geometry, bytes, len, Some(queries)) }
 }
 
 unsafe fn with_scope(
@@ -644,12 +710,14 @@ unsafe fn with_scope(
     output: *mut u64,
     entry: Entry,
     fill: Fill,
+    geometry: i64,
     bytes: *const u8,
     len: usize,
-    queries: Option<groups::Queries>,
+    queries: Option<groups::Queries<'_>>,
 ) -> NativeStatus {
     let serial = || unsafe { entry(heap, input, output) };
-    if len < PARALLEL_HISTORY_MIN || len > isize::MAX as usize || bytes.is_null() {
+    let Some(layout) = HistoryLayout::unpack(geometry) else { return serial() };
+    if len < layout.minimum() || len > isize::MAX as usize || bytes.is_null() {
         return serial();
     }
     // SAFETY: heap is the current checked adapter's exclusive context.
@@ -662,7 +730,7 @@ unsafe fn with_scope(
     };
     // SAFETY: the bound loan stays immutable through the final worker join.
     let data = unsafe { slice::from_raw_parts(bytes, len) };
-    with_windows(data, &budget, fill, queries, |window| {
+    with_windows(layout, data, &budget, fill, queries, |window| {
         let window = ptr::from_mut(window).cast();
         let _activation = Activation(ACTIVE.with(|active| active.replace((heap, window))));
         serial()
@@ -757,18 +825,19 @@ unsafe fn apply_packet(
         counts, count_len, count_capacity, count_owner, observations,
     ] = packet;
     if data != consumer.input.as_ptr().addr() || length != consumer.input.len()
-        || count_len != groups::ALPHABET || count_capacity < count_len
+        || count_capacity < count_len
         || size > capacity || limit > length || position >= limit || position >= through
         || token_owner == count_owner
     {
         return None;
     }
+    let layout = consumer.shared.layout;
     let page = consumer.pinned.as_ref()?;
-    let base = page.page?.checked_mul(CHUNK)?;
-    let records = page.words.get(HISTORY_WORDS..)?;
-    let page_input = consumer.input.get(base..base.checked_add(CHUNK)?)?;
+    let base = page.page?.checked_mul(layout.tile)?;
+    let records = page.words.get(layout.words()..)?;
+    let page_input = consumer.input.get(base..base.checked_add(layout.tile)?)?;
     let scan = groups::Scan { begin, stop: limit, indexed_through: through, floor: floor as u64 };
-    let view = groups::PageView::at(records, page_input, base, &scan)?;
+    let view = groups::PageView::at(consumer.plan?, records, page_input, base, &scan)?;
     let token_ptr = unsafe { exclusive_span::<MaybeUninit<u64>>(heap, tokens, capacity, token_owner)? };
     let count_ptr = unsafe { exclusive_span::<u32>(heap, counts, count_capacity, count_owner)? };
     let token_end = tokens.checked_add(capacity * size_of::<u64>())?;

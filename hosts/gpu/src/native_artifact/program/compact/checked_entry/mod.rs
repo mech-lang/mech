@@ -114,12 +114,14 @@ pub(in crate::native_artifact::program) fn symbol(
 }
 #[derive(Clone, Copy)]
 pub(super) struct HistoryWorker {
+    pub layout: crate::native_artifact::compact_runtime::HistoryLayout,
     pub port: usize,
     pub fill: FuncId,
 }
 
 #[derive(Clone, Copy)]
 pub(super) struct PreparedMatchWorker {
+    pub table: cranelift_module::DataId,
     pub query_bodies: [FuncId; 2],
 }
 
@@ -326,7 +328,7 @@ impl CheckedDefinition {
         None
     }
 
-    pub(super) fn history_packets(&self) -> std::collections::BTreeMap<u32, usize> {
+    pub(super) fn history_packets(&self) -> std::collections::BTreeMap<u32, (usize, crate::native_artifact::compact_runtime::HistoryLayout)> {
         if self.capacity_aware && let Some(CheckedLoop::Production(source, _)) = &self.loop_plan {
             return source.history_packets();
         }
