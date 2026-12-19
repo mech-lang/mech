@@ -182,6 +182,7 @@ pub(super) fn rectangular_budget(
 pub(super) struct FiniteMaps {
     remaining: Variable,
     pub steps: u64,
+    pub(super) admitted: Value,
 }
 
 impl FiniteMaps {
@@ -225,7 +226,15 @@ impl FiniteMaps {
         let initial = b.ins().select(admitted, amount, zero);
         let remaining = b.declare_var(types::I64);
         b.def_var(remaining, initial);
-        Self { remaining, steps }
+        Self { remaining, steps, admitted }
+    }
+
+    pub(super) fn needs_final_check(self, b: &mut FunctionBuilder<'_>) -> Value {
+        // If admission failed, every window kept its original checked path.
+        // A positive remainder proves even the last map was within budget.
+        let remaining = b.use_var(self.remaining);
+        let expired = b.ins().icmp_imm(IntCC::Equal, remaining, 0);
+        b.ins().band(self.admitted, expired)
     }
 
     pub(super) fn visit(self, b: &mut FunctionBuilder<'_>) -> Value {
@@ -245,6 +254,10 @@ impl FiniteMaps {
 /// nonfinite values through its same-coordinate dependency.
 pub(super) fn admit_finite_result(b: &mut FunctionBuilder<'_>, base: Value, cells: u64) -> Value {
     admit_rectangles(b, &[(base, cells)], None, f64::MAX.to_bits())
+}
+
+pub(super) fn admit_finite_group(b: &mut FunctionBuilder<'_>, banks: &[(Value, u64)]) -> Value {
+    admit_rectangles(b, banks, None, f64::MAX.to_bits())
 }
 
 fn admit_rectangles(

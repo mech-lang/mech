@@ -697,14 +697,22 @@ impl BorrowedVectorStencil {
 /// nonfinite operand. Every reached producer precedes a consumer, so
 /// the final bank witnesses every nonfinite intermediate map result.
 fn keeps_nonfinite_center(path: &crate::native_artifact::program::prepare::numeric_maps::dots::CellPath) -> bool {
+    propagates_center(path, None)
+}
+
+fn propagates_center(
+    path: &crate::native_artifact::program::prepare::numeric_maps::dots::CellPath,
+    required: Option<usize>,
+) -> bool {
     use crate::native_artifact::program::prepare::numeric_maps::dots::{CellValue, Expr};
     use mech_engine::native_artifact::NativeScalarOp::{F64Add, F64Mul, F64Neg, F64Sub};
     let mut follows_center = Vec::<bool>::with_capacity(path.values.len());
     for node in &path.values {
         let follows = match *node {
             CellValue::Constant(_) | CellValue::Capture(_) => false,
-            CellValue::Read(at) => matches!(path.reads[at].indices.as_slice(), [row, column]
-                if row.expr == Expr::Coordinate(1) && column.expr == Expr::Coordinate(0)),
+            CellValue::Read(at) => required.is_none_or(|source| source == path.reads[at].matrix)
+                && matches!(path.reads[at].indices.as_slice(), [row, column]
+                    if row.expr == Expr::Coordinate(1) && column.expr == Expr::Coordinate(0)),
             CellValue::Unary(F64Neg, input) => follows_center[input],
             CellValue::Binary(F64Add | F64Sub | F64Mul, [left, right]) => {
                 follows_center[left] || follows_center[right]
@@ -719,6 +727,7 @@ fn keeps_nonfinite_center(path: &crate::native_artifact::program::prepare::numer
 pub(super) struct FiniteRowPlan {
     steps: u64,
     captures: BTreeMap<usize, [u64; 3]>,
+    pub(super) persistent_results: bool,
 }
 
 impl FiniteRowPlan {
@@ -734,6 +743,8 @@ impl FiniteRowPlan {
         use crate::native_artifact::program::prepare::readonly_numeric::Operation;
         let mut captures = BTreeMap::new();
         let mut has_rows = false;
+        let mut writers = BTreeSet::new();
+        let mut persistent_results = direct_only;
         for (_, action) in &proof.actions {
             let Operation::Map { replacement } = action else { continue };
             let source = &replacement.source;
@@ -757,8 +768,30 @@ impl FiniteRowPlan {
                 }).collect::<Option<Vec<_>>>()?;
             if let Some((target, grid)) = fixed_grid(plan, replacement) {
                 let [rows, columns] = source.extents;
-                has_rows |= geometries[target] == [source.elements, rows, columns]
+                let exact = geometries[target] == [source.elements, rows, columns];
+                has_rows |= exact
                     && super::numeric_map_dots::cells::rectangular_rows_proved(&grid, &geometries);
+                // A single fixed writer partitions its bank into disjoint
+                // windows and omitted identity cells. Every arithmetic
+                // window must carry a nonfinite value at the *same* target
+                // coordinate to every subsequent write there. A literal or
+                // an admitted immutable capture can never introduce one.
+                // Direct-only selector misses discard the entire phase.
+                use crate::native_artifact::program::prepare::numeric_maps::dots::CellValue;
+                persistent_results &= exact && writers.insert(replacement.target)
+                    && grid.windows.iter().all(|w| {
+                        let path = &w.path;
+                        match path.values.as_slice() {
+                            [CellValue::Constant(bits)] => f64::from_bits(*bits).is_finite(),
+                            [CellValue::Read(index)] => {
+                                let root = replacement.arrays[path.reads[*index].matrix];
+                                captures.contains_key(&root) || propagates_center(path, Some(target))
+                            }
+                            _ => propagates_center(path, Some(target)),
+                        }
+                    });
+            } else {
+                persistent_results = false;
             }
         }
         if !has_rows {
@@ -767,7 +800,10 @@ impl FiniteRowPlan {
         let steps = super::numeric_phase_magnitude::rectangular_budget(
             plan, proof, staged, &captures.keys().copied().collect(), direct_only,
         )?;
-        Some(Self { steps, captures })
+        // rectangular_budget also excludes array reads outside the maps,
+        // alternate writes and reductions that could observe a deferred error.
+        persistent_results &= &writers == staged;
+        Some(Self { steps, captures, persistent_results })
     }
 
     /// A malformed or overlapping capture declines magnitude admission

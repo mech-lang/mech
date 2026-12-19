@@ -91,6 +91,8 @@ pub(in crate::native_artifact) struct Report {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rectangular_finite_budget: Option<u64>,
     #[serde(skip)]
+    pub persistent_bank_count: usize,
+    #[serde(skip)]
     pub copies_seed_group: bool,
     #[serde(skip)]
     pub complete_columns: Option<CompleteColumns>,
@@ -409,6 +411,12 @@ pub(in crate::native_artifact) fn emit(
             )?;
             Some((phase, plan))
         });
+    // ShadowPhase requires one terminal and a closed permutation of
+    // every carrier for a composite result. The scan covers the entire
+    // group before any private owner is handed to its continuation.
+    let persistent_group = rectangular_plan.as_ref().and_then(|(phase, plan)| {
+        (phase.direct_result.is_none() && plan.persistent_results).then_some(*phase)
+    });
     let copies_seed_group = cfg!(all(target_arch = "aarch64", target_endian = "little"))
         && stencil_seeds.is_none()
         && rectangular_plan.as_ref().is_some_and(|(phase, _)| {
@@ -758,6 +766,7 @@ pub(in crate::native_artifact) fn emit(
         reflected_maps: Vec::new(),
         direct_private_maps: Vec::new(),
         rectangular_finite_budget: rectangular_finite.map(|budget| budget.steps),
+        persistent_bank_count: persistent_group.map_or(0, |phase| phase.banks.len()),
         copies_seed_group,
         complete_columns,
         stencil_seeds: stencil_seeds.or_else(|| {
@@ -858,6 +867,25 @@ pub(in crate::native_artifact) fn emit(
         }
         if matches!(proof.action(site), Some(Operation::Fallback)) {
             boundaries.insert(target(site as u32));
+            if let (Some(phase), Some(budget)) = (persistent_group, rectangular_finite) {
+                if phase.terminal != site {
+                    return Err(backend("private map group acquired a second publication site"));
+                }
+                let before = b.func.dfg.num_insts();
+                let check = b.create_block();
+                let publish = b.create_block();
+                let expired = budget.needs_final_check(b);
+                b.ins().brif(expired, check, &[], publish, &[]);
+                b.switch_to_block(check);
+                let banks = phase.banks.iter().map(|bank| {
+                    let base = words.read(b, shadow + proof.view(bank.array));
+                    (base, bank.elements)
+                }).collect::<Vec<_>>();
+                let finite = super::numeric_phase_magnitude::admit_finite_group(b, &banks);
+                b.ins().brif(finite, publish, &[], bailout, &[]);
+                b.switch_to_block(publish);
+                publication_work += b.func.dfg.num_insts() - before;
+            }
             if let Some((bank, updated)) = deferred_projection
                 && shadow_phase.is_some_and(|phase| phase.terminal == site)
             {
@@ -1109,7 +1137,10 @@ pub(in crate::native_artifact) fn emit(
                     let magnitude = if validate_stencil_at_exit {
                         Some(b.ins().iconst(types::I8, 1))
                     } else {
-                        rectangular_finite.map(|budget| budget.visit(b)).or(bounded_fixed_maps)
+                        rectangular_finite.map(|budget| {
+                            let current = budget.visit(b);
+                            if persistent_group.is_some() { budget.admitted } else { current }
+                        }).or(bounded_fixed_maps)
                     };
                     if let Some(row) = row_prefixes.get(&site) {
                         let base = words.read(b, shadow + proof.view(row.array));
@@ -1179,6 +1210,11 @@ pub(in crate::native_artifact) fn emit(
                     };
                     if stencil_source.is_some() && fixed.is_none() {
                         return Err(backend("first-write stencil lost its fixed windows"));
+                    }
+                    if persistent_group.is_some() && !matches!(
+                        fixed, Some(super::numeric_phase_maps::FixedWindowEmission::Exact)
+                    ) {
+                        return Err(backend("deferred group lost its fixed write partition"));
                     }
                     if let Some(fixed) = fixed {
                         use super::numeric_phase_maps::FixedWindowEmission;
@@ -1909,7 +1945,13 @@ pub(in crate::native_artifact) fn emit(
     report
         .boundary_spill_words
         .push(("failure", region.tail.header() as usize, count));
-    b.ins().jump(error, &[status.into()]);
+    if persistent_group.is_some() {
+        // A later scalar failure must not hide an earlier failed map.
+        // Discard the group and recover the first failure in source order.
+        b.ins().jump(bailout, &[]);
+    } else {
+        b.ins().jump(error, &[status.into()]);
+    }
     report.fixed_template_instructions =
         setup_work + publication_work + b.func.dfg.num_insts() - boundary;
     // Inspect the actual emitted graph, stopping at the admitted cold/exit

@@ -2796,6 +2796,7 @@ fn finish_preparation(
     let ordered_folds = report.ordered_folds.clone();
     let direct_private_maps = report.direct_private_maps.clone();
     let rectangular_finite_budget = report.rectangular_finite_budget;
+    let persistent_bank_count = report.persistent_bank_count;
     let contiguous_row_folds = report.contiguous_row_folds.clone();
     let paired_row_updates = report.paired_row_updates;
     let paired_row_solves = report.paired_row_solves;
@@ -2856,6 +2857,9 @@ fn finish_preparation(
         }
         if let Some(steps) = rectangular_finite_budget {
             summary["rectangular_finite_budget"] = serde_json::json!(steps);
+        }
+        if persistent_bank_count > 0 {
+            summary["finite_banks_checked_at_publication"] = serde_json::json!(persistent_bank_count);
         }
         if !direct_private_maps.is_empty() {
             summary["direct_private_maps"] = serde_json::json!(direct_private_maps.iter().map(
