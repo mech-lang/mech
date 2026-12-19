@@ -505,7 +505,7 @@ fn parse(
     let Value::Words(words) = slot else {
         return flow::failed(ctx, "invalid thin parsed row destination");
     };
-    let mut words = core::mem::take(words);
+    let mut words = super::storage::take(words);
     words.clear();
     let result = visit(ctx, source, mode, |text| {
         let word = flow::parse_number_word(kind, text);

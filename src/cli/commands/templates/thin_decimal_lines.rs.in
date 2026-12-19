@@ -1,5 +1,5 @@
 //! Parse present unsigned decimal lines from validated UTF-8.
-use alloc::vec::Vec;
+use super::storage::{Local, Words};
 
 pub(super) fn decimal_word(text: &str) -> Option<u64> {
     if text.is_empty() {
@@ -38,7 +38,7 @@ pub(super) fn decimal_word(text: &str) -> Option<u64> {
 // Split a block into columns, validate every byte, then widen the values.
 // Stop before a mixed block so the ordinary decoder sees it in full.
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-fn decimal_columns<const STRIDE: usize>(text: &[u8], words: &mut Vec<u64>) -> usize {
+fn decimal_columns<const STRIDE: usize>(text: &[u8], words: &mut Words) -> usize {
     use core::arch::aarch64::*;
     if !(2..=4).contains(&STRIDE) {
         return 0;
@@ -103,7 +103,7 @@ fn decimal_columns<const STRIDE: usize>(text: &[u8], words: &mut Vec<u64>) -> us
 // fit in a u32. Validate every byte, including the separator, before
 // publishing a value. A mismatch leaves that whole line for the normal
 // parser, even if it is longer than the previous line.
-fn decimal_prefix<const STRIDE: usize>(text: &str, words: &mut Vec<u64>) -> usize {
+fn decimal_prefix<const STRIDE: usize>(text: &str, words: &mut Words) -> usize {
     debug_assert!((2..=10).contains(&STRIDE));
     #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
     let mut used = decimal_columns::<STRIDE>(text.as_bytes(), words);
@@ -127,11 +127,11 @@ fn decimal_prefix<const STRIDE: usize>(text: &str, words: &mut Vec<u64>) -> usiz
     used
 }
 
-pub(super) fn decimal_words(text: &str) -> Vec<u64> {
+pub(super) fn decimal_words(text: &str, pool: Local) -> Words {
     // An ill-formed decimal contributes an absent element to the conversion.
     // The typed comprehension only consumes present elements, so walking the
     // borrowed line view can produce its word vector directly.
-    let mut words = Vec::new();
+    let mut words = pool.vector();
     // The first record suggests a stride and an initial reservation.
     // Every record is checked and the vector grows on demand.
     let width = text

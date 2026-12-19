@@ -819,7 +819,7 @@ extern "C" fn mech_thin_flow_append_mapped_ascii(
     let Some(Value::Words(words)) = Context::index(target).and_then(|i| ctx.values.get_mut(i)) else {
         return 0;
     };
-    let mut output = core::mem::take(words);
+    let mut output = super::storage::take(words);
     let before = output.len();
     let complete = (|| {
         let text = flow::span(ctx, owner, start, length)?;

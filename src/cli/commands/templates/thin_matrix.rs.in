@@ -172,7 +172,7 @@ extern "C" fn mech_thin_matrix_coordinate_indices(
         };
         *target = position;
     }
-    ctx.insert(Value::Words(result))
+    ctx.insert(Value::Words(super::storage::adopt(result)))
 }
 
 #[unsafe(no_mangle)]
@@ -678,7 +678,7 @@ extern "C" fn mech_thin_matrix_column(
         return ctx.fail("matrix column storage is too large");
     };
     result.copy_from_slice(&source[column * rows..][..rows]);
-    ctx.insert(Value::Words(result))
+    ctx.insert(Value::Words(super::storage::adopt(result)))
 }
 
 #[unsafe(no_mangle)]
@@ -733,7 +733,7 @@ extern "C" fn mech_thin_matrix_gather(
         };
         *target = source[position];
     }
-    ctx.insert(Value::Words(result))
+    ctx.insert(Value::Words(super::storage::adopt(result)))
 }
 
 fn update(

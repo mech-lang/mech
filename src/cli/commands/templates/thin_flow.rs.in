@@ -1,4 +1,5 @@
 //! Typed buffer and borrowed UTF-8 operations for the linked control graph.
+use super::{storage, Words};
 use super::{Context, Handle, OutputLine, Value, decimal_line, decimal_word, fill_unique_words, positional};
 use alloc::{alloc::{Layout, alloc_zeroed}, string::String, vec::Vec};
 use core::mem;
@@ -2018,7 +2019,7 @@ extern "C" fn mech_thin_flow_word_column(
     let Some(Value::Words(dst)) = Context::index(target).and_then(|i| ctx.values.get_mut(i)) else {
         return failed(ctx, "invalid thin tuple destination");
     };
-    *dst = column;
+    *dst = storage::adopt(column);
     0
 }
 
@@ -2079,7 +2080,7 @@ extern "C" fn mech_thin_flow_fill_words(
         }
         // SAFETY: the global allocator returned exactly this layout, and
         // zeroed bytes are valid initialized u64 elements.
-        *words = unsafe { Vec::from_raw_parts(address, length, length) };
+        *words = storage::adopt(unsafe { Vec::from_raw_parts(address, length, length) });
         return 0;
     }
     words.clear();
@@ -2129,7 +2130,7 @@ extern "C" fn mech_thin_flow_deduplicate_pairs(ctx: &mut Context, buffer: Handle
 
 // A bitmap keeps canonical order over dense ranges, even when the
 // actual keys start high in U64. Wide sparse ranges use the general sort.
-fn deduplicate_dense_words(words: &mut Vec<u64>) -> bool {
+fn deduplicate_dense_words(words: &mut Words) -> bool {
     const INLINE_BLOCKS: usize = 256;
     if words.len() < 64 {
         return false;
@@ -2180,7 +2181,7 @@ fn write_words(
     ctx: &mut Context,
     target: Handle,
     source: Handle,
-    transform: impl FnOnce(&Context, &[u64], &mut Vec<u64>) -> Result<(), &'static str>,
+    transform: impl FnOnce(&Context, &[u64], &mut Words) -> Result<(), &'static str>,
 ) -> u64 {
     if target == source {
         return failed(ctx, "thin word output aliases its input");
@@ -2194,7 +2195,7 @@ fn write_words(
 fn replace_words(
     ctx: &mut Context,
     target: Handle,
-    transform: impl FnOnce(&Context, &mut Vec<u64>) -> Result<(), &'static str>,
+    transform: impl FnOnce(&Context, &mut Words) -> Result<(), &'static str>,
 ) -> u64 {
     let Some(index) = Context::index(target) else {
         return failed(ctx, "invalid thin word output");
@@ -2202,7 +2203,7 @@ fn replace_words(
     let Some(Value::Words(target)) = ctx.values.get_mut(index) else {
         return failed(ctx, "invalid thin word output");
     };
-    let mut words = mem::take(target);
+    let mut words = storage::take(target);
     words.clear();
     let result = transform(ctx, &mut words);
     if let Some(Value::Words(target)) = ctx.values.get_mut(index) {
@@ -2329,7 +2330,7 @@ const THIN_SMALL_PAIR_VALUES: usize = 4;
 const THIN_SMALL_PAIR_WIDTH: usize = THIN_SMALL_PAIR_VALUES + 1;
 
 fn index_small_pairs(
-    index: &mut Vec<u64>, rows: &[[u64; 2]], first: u64, keys: usize, ordered: bool,
+    index: &mut Words, rows: &[[u64; 2]], first: u64, keys: usize, ordered: bool,
 ) -> bool {
     let Some(size) = keys.checked_mul(THIN_SMALL_PAIR_WIDTH).and_then(|size| size.checked_add(2))
     else { return false };
@@ -2390,7 +2391,7 @@ fn insert_small_undirected_pair(
 }
 
 fn build_pair_index<const MODE: u8>(
-    rows: &[[u64; 2]], index: &mut Vec<u64>,
+    rows: &[[u64; 2]], index: &mut Words,
 ) -> Result<(), &'static str> {
     let count = rows.len().checked_mul(1 + usize::from(MODE >= 2))
         .ok_or("thin pair index is too large")?;
@@ -2434,7 +2435,7 @@ fn pair_direction<const MODE: u8>([a, b]: [u64; 2]) -> [u64; 2] {
 }
 
 fn index_dense_pairs<const MODE: u8>(
-    index: &mut Vec<u64>,
+    index: &mut Words,
     rows: &[[u64; 2]],
     count: usize,
     first: u64,
@@ -2534,7 +2535,7 @@ fn order_sparse_groups(index: &mut [u64]) {
 }
 
 fn index_small_sparse_pairs(
-    index: &mut Vec<u64>, rows: &[[u64; 2]], count: usize, ordered: bool,
+    index: &mut Words, rows: &[[u64; 2]], count: usize, ordered: bool,
 ) -> Result<bool, &'static str> {
     let mut capacity = (count / 4).max(8).checked_next_power_of_two()
         .ok_or("thin pair index is too large")?;
@@ -2556,7 +2557,7 @@ fn index_small_sparse_pairs(
     Ok(true)
 }
 
-fn reserve_sparse_groups(index: &mut Vec<u64>, capacity: usize) -> bool {
+fn reserve_sparse_groups(index: &mut Words, capacity: usize) -> bool {
     let Some(size) = capacity.checked_mul(THIN_SMALL_SPARSE_WIDTH).and_then(|size| size.checked_add(3))
     else { return false };
     if index.try_reserve_exact(size).is_err() {
@@ -2581,7 +2582,7 @@ fn small_sparse_slot(index: &[u64], capacity: usize, key: u64) -> usize {
 }
 
 fn index_sparse_pairs(
-    index: &mut Vec<u64>,
+    index: &mut Words,
     pairs: impl DoubleEndedIterator<Item = [u64; 2]> + Clone,
     count: usize,
 ) -> Result<(), &'static str> {
@@ -2762,7 +2763,7 @@ extern "C" fn mech_thin_flow_parse_flat_pairs(
             if compact.is_some() {
                 let Some(Value::Words(output)) = Context::index(links).and_then(|i| ctx.values.get_mut(i))
                 else { return Err("invalid thin pair output") };
-                *output = pairs;
+                *output = storage::adopt(pairs);
                 return Ok(());
             }
             pairs.clear();
@@ -2791,15 +2792,15 @@ extern "C" fn mech_thin_flow_parse_flat_pairs(
         if !keep_labels {
             let Some(Value::Words(output)) = ctx.values.get_mut(links)
             else { return Err("invalid thin pair output") };
-            *output = pairs;
+            *output = storage::adopt(pairs);
             return Ok(());
         }
         let labels = Context::index(labels).ok_or("invalid thin label output")?;
         let Some((Value::Words(link_output), Value::Words(label_output))) =
             ctx.values.two_mut(links, labels)
         else { return Err("invalid thin pair or label output") };
-        *link_output = pairs;
-        *label_output = keys;
+        *link_output = storage::adopt(pairs);
+        *label_output = storage::adopt(keys);
         Ok(())
     })();
     match parsed {
@@ -2851,8 +2852,8 @@ fn parse_pair_text_index(
                 .zip(Context::index(labels))
                 .and_then(|(index, labels)| ctx.values.two_mut(index, labels))
             else { return failed(ctx, "invalid thin index or label output") };
-            *index = words;
-            *labels = keys;
+            *index = storage::adopt(words);
+            *labels = storage::adopt(keys);
             0
         }
         None => {
@@ -2910,7 +2911,8 @@ fn compact_pair_index(
         return Some((index, labels));
     }
     let mut slots = (text.len() / 64).max(16).checked_next_power_of_two()?;
-    let mut index = zero_pair_buffer(slots.checked_mul(THIN_SMALL_SPARSE_WIDTH)?.checked_add(3)?)?;
+    let size = slots.checked_mul(THIN_SMALL_SPARSE_WIDTH)?.checked_add(3)?;
+    let mut index = storage::adopt(zero_pair_buffer(size)?);
     let mut keys = 0;
     let mut last_source = None;
     scan_compact_pairs::<true>(text, line_separator, word_separator, |source, target| {
@@ -2946,6 +2948,7 @@ fn compact_pair_index(
     }
     index[0] = 1;
     index[2] = slots as u64;
+    let index = storage::release(index);
     collect_sparse_labels(&index, keys, &mut labels)?;
     Some((index, labels))
 }
@@ -3091,7 +3094,7 @@ fn collect_sparse_labels(index: &[u64], keys: usize, labels: &mut Vec<u64>) -> O
 
 #[inline]
 fn insert_sparse_neighbor(
-    index: &mut Vec<u64>, slots: &mut usize, keys: &mut usize, source: u64, target: u64,
+    index: &mut Words, slots: &mut usize, keys: &mut usize, source: u64, target: u64,
 ) -> bool {
     let slot = small_sparse_slot(index, *slots, source);
     let count = index[slot + 1] as usize;
@@ -3103,13 +3106,13 @@ fn insert_sparse_neighbor(
 
 #[inline]
 fn insert_sparse_slot(
-    index: &mut Vec<u64>, slots: &mut usize, keys: &mut usize, mut slot: usize,
+    index: &mut Words, slots: &mut usize, keys: &mut usize, mut slot: usize,
     source: u64, target: u64,
 ) -> Option<usize> {
     if index[slot + 1] == 0 {
         if *keys >= *slots / 2 {
             let larger = slots.checked_mul(2)?;
-            let old = mem::take(index);
+            let old = storage::take(index);
             if !reserve_sparse_groups(index, larger) {
                 return None;
             }
@@ -3327,7 +3330,7 @@ extern "C" fn mech_thin_flow_filter_pair_counts(
 }
 
 fn select_pair_counts(
-    labels: &[u64], output: &mut Vec<u64>, limit: u64,
+    labels: &[u64], output: &mut Words, limit: u64,
     mut cardinality: impl FnMut(u64) -> Result<u64, &'static str>,
 ) -> Result<(), &'static str> {
     for &label in labels {
@@ -3547,7 +3550,7 @@ fn coordinate_column_bounds<const WIDTH: usize>(index: &[[u64; WIDTH]], first: u
     })
 }
 
-fn append_dense_coordinate_slots(words: &mut Vec<u64>, count: usize) {
+fn append_dense_coordinate_slots(words: &mut Words, count: usize) {
     let index_end = 1 + count * 4;
     let Some((min_x, min_y, columns, area)) =
         coordinate_bounds(words[1..index_end].as_chunks::<4>().0)
@@ -3645,7 +3648,7 @@ fn pair_set_map_find(words: &[u64], x: u64, y: u64) -> Result<Option<&[u64]>, &'
 // a rank index over packed values, while an all-zero header means sorted triples.
 const COORDINATE_WORD_HEADER: usize = 5;
 
-fn store_coordinate_words(entries: &[[u64; 3]], output: &mut Vec<u64>) -> Result<(), &'static str> {
+fn store_coordinate_words(entries: &[[u64; 3]], output: &mut Words) -> Result<(), &'static str> {
     if entries.windows(2).any(|pair| pair[0][..2] == pair[1][..2]) {
         return Err("duplicate coordinate map key");
     }
@@ -3687,7 +3690,7 @@ fn store_coordinate_words(entries: &[[u64; 3]], output: &mut Vec<u64>) -> Result
 }
 
 fn store_direct_words(
-    entries: &[[u64; 3]], output: &mut Vec<u64>, min_x: u64, min_y: u64,
+    entries: &[[u64; 3]], output: &mut Words, min_x: u64, min_y: u64,
     columns: usize, area: usize, payload: usize,
 ) -> Result<(), &'static str> {
     let complete = area == entries.len();
@@ -3833,7 +3836,7 @@ impl PairSetReplacement {
         words[4 + self.slot * 4] = (self.span.start + members.len()) as u64;
     }
 
-    fn repack(&self, words: &[u64], members: &[u64], output: &mut Vec<u64>) -> Result<(), &'static str> {
+    fn repack(&self, words: &[u64], members: &[u64], output: &mut Words) -> Result<(), &'static str> {
         let map = CoordinateSetMap::parse(words)?;
         let (index, data) = (map.index, map.data);
         let capacity = words.len().checked_add(members.len()).ok_or("coordinate map is too large")?;
@@ -3890,7 +3893,7 @@ extern "C" fn mech_thin_flow_replace_pair_set(
         if members.len() <= entry.span.len() {
             entry.overwrite(map, members);
         } else {
-            let mut grown = Vec::new();
+            let mut grown = storage::allocator(map).vector();
             entry.repack(map, members, &mut grown)?;
             *map = grown;
         }
@@ -4024,7 +4027,7 @@ extern "C" fn mech_thin_flow_seed_membership(ctx: &mut Context, target: Handle, 
     })
 }
 
-fn initialize_membership_hash(membership: &mut Vec<u64>, count: usize) -> Result<(), &'static str> {
+fn initialize_membership_hash(membership: &mut Words, count: usize) -> Result<(), &'static str> {
     let slots = count.max(4).checked_mul(2).and_then(usize::checked_next_power_of_two)
         .ok_or("thin membership is too large")?;
     let size = slots.checked_add(MEMBERSHIP_FIELDS).ok_or("thin membership is too large")?;
@@ -4044,8 +4047,8 @@ fn member_slot(slots: &[u64], key: u64) -> usize {
 }
 
 #[cold]
-fn increase_membership(membership: &mut Vec<u64>, count: usize) -> Result<(), &'static str> {
-    let mut index = Vec::new();
+fn increase_membership(membership: &mut Words, count: usize) -> Result<(), &'static str> {
+    let mut index = storage::allocator(membership).vector();
     initialize_membership_hash(&mut index, count)?;
     if membership[0] == DENSE_MEMBERSHIP {
         let base = membership[1];
@@ -4080,7 +4083,7 @@ fn increase_membership(membership: &mut Vec<u64>, count: usize) -> Result<(), &'
 }
 
 #[inline]
-fn insert_member(membership: &mut Vec<u64>, key: u64) -> Result<bool, &'static str> {
+fn insert_member(membership: &mut Words, key: u64) -> Result<bool, &'static str> {
     if membership[0] == DENSE_MEMBERSHIP {
         if let Some(delta) = key.checked_sub(membership[1])
             && delta / 64 < (membership.len() - MEMBERSHIP_FIELDS) as u64
@@ -4170,7 +4173,7 @@ fn visit_unseen_dense_neighbors(
 }
 
 fn expand_dense_frontier(
-    output: &mut Vec<u64>,
+    output: &mut Words,
     frontier: &[u64],
     start: u64,
     groups: &[[u64; THIN_SMALL_PAIR_WIDTH]],
@@ -4221,8 +4224,8 @@ extern "C" fn mech_thin_flow_expand_pair_frontier(
         let membership = Context::index(membership).ok_or("invalid thin membership")?;
         let Some((Value::Words(words), Value::Words(seen))) = ctx.values.two_mut(output, membership)
         else { return Err("invalid thin frontier buffers") };
-        let mut words = mem::take(words);
-        let mut seen = mem::take(seen);
+        let mut words = storage::take(words);
+        let mut seen = storage::take(seen);
         // This builder is private to one expansion. Every emitted key is
         // new to the visited set, and each path publishes canonical order.
         words.clear();
@@ -4585,7 +4588,7 @@ extern "C" fn mech_thin_flow_merge_sets(
 }
 
 fn merge_pair_sets(
-    output: &mut Vec<u64>,
+    output: &mut Words,
     left: &[[u64; 2]],
     right: impl ExactSizeIterator<Item = [u64; 2]>,
     union: bool,
@@ -5008,7 +5011,7 @@ impl<'a> RowSetView<'a> {
 const INVALID_ROW_SET: &str = "invalid thin U64 row set";
 const ROW_SET_TOO_LARGE: &str = "thin U64 row set is too large";
 
-fn append_row_key(set: &mut Vec<u64>, row: &[u64], tag: Option<u64>) -> Result<(), &'static str> {
+fn append_row_key(set: &mut Words, row: &[u64], tag: Option<u64>) -> Result<(), &'static str> {
     let width = row.len() + usize::from(tag.is_some());
     let header = usize::from(set.is_empty()) * 2;
     let next_count = if set.is_empty() {
@@ -5085,7 +5088,7 @@ extern "C" fn mech_thin_flow_finish_row_set(ctx: &mut Context, set: Handle) -> u
             previous = Some(row);
         }
     }
-    *words = sorted;
+    *words = storage::adopt(sorted);
     0
 }
 
@@ -5200,7 +5203,7 @@ extern "C" fn mech_thin_flow_merge_row_sets(
 #[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
 mod parallel {
     use alloc::sync::Arc;
-    use super::super::{layout, Slots};
+    use super::super::{layout, storage, Slots};
     use super::{Context, Handle, Value, Vec, mem};
     use core::{ffi::c_void, mem::MaybeUninit};
 
@@ -5231,7 +5234,8 @@ mod parallel {
         task.trace = trace;
         if let Some(Value::Words(data)) = Context::index(trace).and_then(|i| ctx.values.get_mut(i))
         {
-            mem::swap(data, &mut task.history);
+            let previous = storage::adopt(mem::take(&mut task.history));
+            task.history = storage::release(mem::replace(data, previous));
         }
         task.fields.as_ptr() as u64
     }
@@ -5259,6 +5263,7 @@ mod parallel {
         #[cfg(mech_thin_inline_input)]
         let mut prefix = [MaybeUninit::uninit(); super::super::INLINE_STDIN_BYTES];
         let mut child = Context {
+            pool: Default::default(),
             values,
             input: None,
             #[cfg(mech_thin_inline_input)]
@@ -5293,7 +5298,7 @@ mod parallel {
             let Value::Words(data) = child.values.get_mut(Context::index(handle)?)? else {
                 return None;
             };
-            Some(mem::take(data))
+            Some(storage::release(storage::take(data)))
         };
         let Some(out) = take(task.output) else { return };
         task.result = out;

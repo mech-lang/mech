@@ -235,7 +235,7 @@ unsafe extern "C" fn mech_thin_map_graphemes(
         };
         words.push(entries[index][2]);
     }
-    ctx.insert(Value::Words(words))
+    ctx.insert(Value::Words(super::storage::adopt(words)))
 }
 
 fn ascii_byte_graphemes(text: &str) -> bool {
@@ -253,7 +253,7 @@ extern "C" fn mech_thin_grapheme_membership(
         return ctx.fail("grapheme membership requires text");
     };
     match grapheme_hits(text, probes) {
-        Some(hits) => ctx.insert(Value::Words(hits)),
+        Some(hits) => ctx.insert(Value::Words(super::storage::adopt(hits))),
         None => ctx.fail("grapheme membership result is too large"),
     }
 }
@@ -320,7 +320,7 @@ extern "C" fn mech_thin_joined_grapheme_membership(
         join_lines(text, "").and_then(|joined| grapheme_hits(&joined, probes))
     };
     match hits {
-        Some(hits) => ctx.insert(Value::Words(hits)),
+        Some(hits) => ctx.insert(Value::Words(super::storage::adopt(hits))),
         None => ctx.fail("joined grapheme membership result is too large"),
     }
 }
@@ -972,7 +972,7 @@ unsafe extern "C" fn mech_thin_map_ascii(
         }
         words.push(table[index]);
     }
-    ctx.insert(Value::Words(words))
+    ctx.insert(Value::Words(super::storage::adopt(words)))
 }
 
 #[unsafe(no_mangle)]
@@ -1020,5 +1020,5 @@ unsafe extern "C" fn mech_thin_map_ascii_lines(
             words.push(table[index]);
         }
     }
-    ctx.insert(Value::Words(words))
+    ctx.insert(Value::Words(super::storage::adopt(words)))
 }

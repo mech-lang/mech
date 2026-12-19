@@ -2,7 +2,11 @@
 //! The linked entry supplies the operations and control flow. Each call owns
 //! one arena of immutable handles; the entry may fill a fresh word buffer.
 #![cfg_attr(mech_thin_macos_release, no_std, no_main, feature(alloc_error_handler))]
+#![cfg_attr(mech_thin_scoped, feature(allocator_api))]
 extern crate alloc;
+
+mod storage;
+use storage::{Local, Words};
 
 #[allow(dead_code)]
 mod positional;
@@ -71,7 +75,7 @@ enum Value {
     #[cfg(mech_thin_inline_input)]
     BufferedText { start: usize, end: usize },
     LiteralText(&'static str),
-    Words(Vec<u64>),
+    Words(Words),
     #[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
     SharedWords(alloc::sync::Arc<Vec<u64>>),
     Matrix { words: Vec<u64>, rows: u32, columns: u32 },
@@ -80,7 +84,7 @@ enum Value {
     StringMap(Option<alloc::boxed::Box<[string_map::Map; 1]>>),
     LinePrefixIndex(Vec<line_prefix::Index>),
     ByteWords { _storage: Vec<u8> },
-    Table { columns: Vec<Handle>, rows: usize },
+    Table { columns: Words, rows: usize },
 }
 
 enum OutputLine {
@@ -193,6 +197,7 @@ impl<T, const N: usize> Drop for Slots<T, N> {
 }
 
 struct Context {
+    pool: Local,
     #[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
     group: flow::Group,
     values: Slots<Value, INLINE_VALUES>,
@@ -324,7 +329,8 @@ impl Context {
 
     fn words(&self, handle: Handle) -> Option<&[u64]> {
         match self.get(handle)? {
-            Value::Words(words) | Value::Matrix { words, .. } => Some(words),
+            Value::Words(words) => Some(words),
+            Value::Matrix { words, .. } => Some(words),
             #[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
             Value::SharedWords(words) => Some(words.as_slice()),
             _ => None,
@@ -446,7 +452,7 @@ extern "C" fn mech_thin_present_u64(ctx: &mut Context, source: Handle) -> Handle
     let Some(text) = ctx.text(source) else {
         return ctx.fail("missing source text");
     };
-    let words = decimal_words(text);
+    let words = decimal_words(text, ctx.pool);
     ctx.insert(Value::Words(words))
 }
 
@@ -455,7 +461,7 @@ extern "C" fn mech_thin_unique_u64(ctx: &mut Context, handle: Handle) -> Handle 
     let Some(input) = ctx.words(handle) else {
         return ctx.fail("expected U64 elements");
     };
-    let mut words = Vec::new();
+    let mut words = ctx.pool.vector();
     if let Err(error) = fill_unique_words(input, &mut words) {
         return ctx.fail(error);
     }
@@ -464,11 +470,11 @@ extern "C" fn mech_thin_unique_u64(ctx: &mut Context, handle: Handle) -> Handle 
 
 // A bounded bitmap represents arbitrary unsigned domains by offset. Limit
 // the scratch to one bit per potential value and eight bits per input word.
-fn distinct_by_bits(input: &[u64], words: &mut Vec<u64>) -> bool {
+fn distinct_by_bits(input: &[u64], words: &mut Words) -> bool {
     let Some((lo, span)) = compact_domain(input, 8, 1 << 18) else {
         return false;
     };
-    let mut bits = Vec::new();
+    let mut bits = storage::allocator(words).vector();
     let length = span.div_ceil(64);
     if bits.try_reserve_exact(length).is_err() {
         return false;
@@ -499,7 +505,7 @@ fn compact_domain(input: &[u64], density: usize, cap: usize) -> Option<(u64, usi
     (delta < bound as u64).then(|| (lo, delta as usize + 1))
 }
 
-fn fill_unique_words(input: &[u64], words: &mut Vec<u64>) -> Result<(), &'static str> {
+fn fill_unique_words(input: &[u64], words: &mut Words) -> Result<(), &'static str> {
     // Small unsigned keys can be emitted in canonical order from a bitmap.
     let mut present = 0u64;
     for &key in input {
@@ -555,7 +561,7 @@ extern "C" fn mech_thin_zeroed(ctx: &mut Context, count: u64) -> Handle {
     let Ok(count) = usize::try_from(count) else {
         return ctx.fail("word count is too large");
     };
-    let mut words = Vec::new();
+    let mut words = ctx.pool.vector();
     if words.try_reserve_exact(count).is_err() {
         return ctx.fail("word buffer is too large");
     }
@@ -600,7 +606,8 @@ extern "C" fn mech_thin_data_mut(ctx: &mut Context, handle: Handle) -> *mut u64 
         return ptr::null_mut();
     };
     match ctx.values.get_mut(index) {
-        Some(Value::Words(words) | Value::Matrix { words, .. }) => words.as_mut_ptr(),
+        Some(Value::Words(words)) => words.as_mut_ptr(),
+        Some(Value::Matrix { words, .. }) => words.as_mut_ptr(),
         _ => ptr::null_mut(),
     }
 }
@@ -616,7 +623,7 @@ extern "C" fn mech_thin_range(ctx: &mut Context, first: u64, last: u64) -> Handl
     let Ok(len) = usize::try_from(len) else {
         return ctx.fail("range length is too large");
     };
-    let mut indices = Vec::new();
+    let mut indices = ctx.pool.vector();
     if indices.try_reserve_exact(len).is_err() {
         return ctx.fail("range is too large");
     }
@@ -642,7 +649,7 @@ extern "C" fn mech_thin_selector_range(
     else {
         return ctx.fail("invalid selector range for this collection");
     };
-    let mut positions = Vec::new();
+    let mut positions = ctx.pool.vector();
     if positions.try_reserve_exact(range.len()).is_err() {
         return ctx.fail("selector range is too large");
     }
@@ -655,7 +662,7 @@ extern "C" fn mech_thin_gather(ctx: &mut Context, handle: Handle, selectors: Han
     let (Some(words), Some(indices)) = (ctx.words(handle), ctx.words(selectors)) else {
         return ctx.fail("gather requires U64 words and positions");
     };
-    let mut selected = Vec::with_capacity(indices.len());
+    let mut selected = ctx.pool.reserve(indices.len());
     for &ordinal in indices {
         if ordinal > positional::PORTABLE_SELECTOR_INDEX_MAX {
             return ctx.fail("position exceeds the portable index range");
@@ -703,10 +710,9 @@ unsafe extern "C" fn mech_thin_table_u64(
     {
         return ctx.fail("table columns must have equal length");
     }
-    ctx.insert(Value::Table {
-        columns: columns.to_vec(),
-        rows,
-    })
+    let mut handles = ctx.pool.reserve(columns.len());
+    handles.extend_from_slice(columns);
+    ctx.insert(Value::Table { columns: handles, rows })
 }
 
 #[unsafe(no_mangle)]
@@ -731,7 +737,7 @@ fn table_sort_indices(
         return ctx.fail("expected a table");
     };
     let rows = *rows;
-    let mut order = Vec::with_capacity(keys.len());
+    let mut order = ctx.pool.reserve(keys.len());
     for &key in keys {
         let Some(column) = usize::try_from(key >> 1)
             .ok()
@@ -742,7 +748,7 @@ fn table_sort_indices(
         };
         order.push((column, key & 1 != 0));
     }
-    let indices = select_rank_indices(&order, rows);
+    let indices = select_rank_indices(&order, rows, ctx.pool);
     ctx.insert(Value::Words(indices))
 }
 
@@ -750,7 +756,7 @@ fn table_sort_indices(
 // dependency chains on frequently repeated values. Prefix sums visit
 // stripes in input order within each key, so scattering remains stable.
 // One invocation handles a single column, regardless of its direction.
-fn stripe_order(column: &[u64], reverse: bool) -> Option<Vec<u64>> {
+fn stripe_order(column: &[u64], reverse: bool, pool: Local) -> Option<Words> {
     const LANES: usize = 4;
     const BUCKETS: usize = 32;
     let n = column.len();
@@ -780,7 +786,7 @@ fn stripe_order(column: &[u64], reverse: bool) -> Option<Vec<u64>> {
             prefix += count;
         }
     }
-    let mut order = Vec::new();
+    let mut order = pool.vector();
     order.try_reserve_exact(n).ok()?;
     order.resize(n, 0);
     let mut put = |i: usize, pos: &mut [u32; BUCKETS]| {
@@ -802,11 +808,11 @@ fn stripe_order(column: &[u64], reverse: bool) -> Option<Vec<u64>> {
 // Stable counting passes from least to most significant sort key.
 // This produces the complete one-based permutation for any number of
 // unsigned columns, including mixed directions and equal key tuples.
-fn stable_column_order(order: &[(&[u64], bool)], rows: usize) -> Option<Vec<u64>> {
+fn stable_column_order(order: &[(&[u64], bool)], rows: usize, pool: Local) -> Option<Words> {
     // Keep the identity permutation implicit until one key needs reordering.
-    let mut indices = Vec::new();
-    let mut scratch = Vec::new();
-    let mut counts = Vec::new();
+    let mut indices = pool.vector();
+    let mut scratch = pool.vector();
+    let mut counts = pool.vector();
     for &(column, reverse) in order.iter().rev() {
         if indices.is_empty()
             && if reverse {
@@ -817,7 +823,7 @@ fn stable_column_order(order: &[(&[u64], bool)], rows: usize) -> Option<Vec<u64>
         {
             continue;
         }
-        if indices.is_empty() && let Some(ordered) = stripe_order(column, reverse) {
+        if indices.is_empty() && let Some(ordered) = stripe_order(column, reverse, pool) {
             indices = ordered;
             continue;
         }
@@ -871,9 +877,10 @@ fn stable_column_order(order: &[(&[u64], bool)], rows: usize) -> Option<Vec<u64>
 fn select_rank_indices(
     order: &[(&[u64], bool)],
     rows: usize,
-) -> Vec<u64> {
+    pool: Local,
+) -> Words {
     if rows >= 64
-        && let Some(indices) = stable_column_order(order, rows)
+        && let Some(indices) = stable_column_order(order, rows, pool)
     {
         return indices;
     }
@@ -886,7 +893,8 @@ fn select_rank_indices(
         }
         left.cmp(&right)
     };
-    let mut indices: Vec<_> = (1..=rows as u64).collect();
+    let mut indices = pool.reserve(rows);
+    indices.extend(1..=rows as u64);
     indices.sort_unstable_by(compare);
     indices
 }
@@ -1064,7 +1072,15 @@ fn execute_context(input: Option<Vec<u8>>) -> Result<(), String> {
     let mut input_prefix = [MaybeUninit::uninit(); INLINE_STDIN_BYTES];
     let mut inline_text = layout::text_storage().map_err(|_| "thin text slots are too large")?;
     // Every helper that publishes a value or output has a compiler-counted slot.
+    #[cfg(mech_thin_scoped)]
+    let frame = storage::Frame::new();
     let mut ctx = Context {
+        // SAFETY: the frame stays here until the entry, any synchronous
+        // workers and publication have ended. No local vector is returned.
+        #[cfg(mech_thin_scoped)]
+        pool: unsafe { frame.allocator() },
+        #[cfg(not(mech_thin_scoped))]
+        pool: Local::default(),
         #[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
         group: flow::Group::default(),
         values: Slots::with_capacity(layout::value_slots()).map_err(|_| "thin value slots are too large")?,
@@ -1243,6 +1259,7 @@ fn with_captured_text<T>(
         heap.as_mut_ptr()
     };
     let mut ctx = Context {
+        pool: Local::default(),
         values: Slots::with_capacity(value_slots.max(1)).map_err(|_| "thin value slots are too large")?,
         input: None,
         input_ascii: Some(input.is_ascii()),

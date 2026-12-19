@@ -7,6 +7,7 @@ fn main() {
 
     for name in [
         "mech_thin_prebuilt",
+        "mech_thin_scoped",
         "mech_thin_jit",
         "mech_thin_byte_entry",
         "mech_thin_byte_fallback",
@@ -51,6 +52,7 @@ fn main() {
     }
     for (module, source) in [
         ("process", format!("{templates}/thin_process.rs.in")),
+        ("storage", format!("{templates}/thin_storage.rs.in")),
         ("decimal_lines", format!("{templates}/thin_decimal_lines.rs.in")),
         ("small_table", format!("{templates}/thin_small_table.rs.in")),
         (

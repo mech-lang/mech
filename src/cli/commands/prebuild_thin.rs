@@ -60,6 +60,9 @@ pub fn build() -> io::Result<()> {
         if name == "retry" {
             flags.push("byte_fallback");
         }
+        if name == "small" {
+            flags.push("scoped");
+        }
         if storage == "small" {
             flags.push("inline_input");
         }

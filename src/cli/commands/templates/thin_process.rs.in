@@ -65,11 +65,11 @@ mod platform {
     // can use size-class alignment, so also check the allocation size.
     const MALLOC_ALIGN: usize = 16;
 
-    // With inline stdin, inline handle storage and a direct stdout line,
-    // the host needs no writable globals. Keep this property on a spill:
-    // route heap allocations directly through libSystem.
+    // Both inline hosts avoid a global arena and writable symbol caches.
+    // Queued output uses an invocation-local frame. Other allocations and
+    // spills still go through the platform allocator.
     const STACK_IO: bool = cfg!(all(
-        target_arch = "aarch64", mech_thin_inline_input, mech_thin_direct_line
+        target_arch = "aarch64", mech_thin_inline_input, any(mech_thin_direct_line, mech_thin_scoped)
     ));
 
     fn malloc_layout(layout: Layout) -> bool {
@@ -168,7 +168,7 @@ mod platform {
     // would let LLVM turn realloc(null, size) back into a malloc import.
     #[inline(never)]
     unsafe fn resize(address: *mut u8, size: usize) -> *mut u8 {
-        unsafe { libc::realloc(address.cast(), size) }.cast()
+        unsafe { allocator_api::realloc(address.cast(), size) }.cast()
     }
 
     unsafe impl GlobalAlloc for SystemAllocator {
@@ -460,9 +460,8 @@ mod platform {
             symbol
         }
 
-        // The direct inline host only needs these for exceptional paths,
-        // over-aligned storage or one long line. Avoid an otherwise empty
-        // writable segment for caches that will see no reuse there.
+        // A cache would bring back a writable segment on the inline hosts.
+        // Keep the global cache on hosts that already use a global arena.
         fn resolve(slot: &AtomicPtr<c_void>, name: &CStr) -> *mut c_void {
             if super::STACK_IO {
                 return discover(name);

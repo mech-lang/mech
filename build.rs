@@ -7,6 +7,7 @@ mod prebuild_thin;
 
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo::rustc-check-cfg=cfg(mech_prebuilt_thin)");
+    println!("cargo::rustc-check-cfg=cfg(mech_thin_scoped)");
     #[cfg(all(feature = "cranelift_build", target_os = "macos", target_arch = "aarch64"))]
     if env::var("HOST") == env::var("TARGET") && env::var("PROFILE").as_deref() == Ok("release") {
         println!("cargo::rerun-if-changed=Cargo.lock");

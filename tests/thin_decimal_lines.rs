@@ -9,9 +9,14 @@ mod text {
     }
 }
 
+#[allow(dead_code, unused_imports)]
+#[path = "../src/cli/commands/templates/thin_storage.rs.in"]
+mod storage;
 #[path = "../src/cli/commands/templates/thin_decimal_lines.rs.in"]
 mod decimal_lines;
-use decimal_lines::decimal_words;
+fn decimal_words(text: &str) -> Vec<u64> {
+    decimal_lines::decimal_words(text, storage::Local::default())
+}
 
 fn reference(text: &str) -> Vec<u64> {
     // The unsigned conversion accepts only ASCII digits. Rust's parser also

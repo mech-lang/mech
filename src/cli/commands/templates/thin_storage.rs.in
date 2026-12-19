@@ -1,0 +1,180 @@
+//! A small standalone invocation can keep its transient vectors in its own
+//! frame. Other hosts and dispatch workers continue to use the global heap.
+use alloc::vec::Vec;
+
+pub(super) type Words = Buffer<u64>;
+
+#[cfg(not(mech_thin_scoped))]
+mod heap {
+    use super::Vec;
+
+    pub type Buffer<T> = Vec<T>;
+    pub use core::mem::take;
+
+    #[derive(Default, Copy, Clone)]
+    pub struct Local;
+    impl Local {
+        pub fn vector<T>(self) -> Vec<T> {
+            Vec::new()
+        }
+        pub fn reserve<T>(self, n: usize) -> Vec<T> {
+            Vec::with_capacity(n)
+        }
+    }
+
+    pub fn allocator<T>(_: &Vec<T>) -> Local {
+        Local
+    }
+    pub fn adopt<T>(v: Vec<T>) -> Vec<T> {
+        v
+    }
+    pub fn release<T>(v: Vec<T>) -> Vec<T> {
+        v
+    }
+}
+#[cfg(not(mech_thin_scoped))]
+pub(super) use heap::*;
+
+#[cfg(mech_thin_scoped)]
+mod scoped {
+    use super::Vec;
+    use alloc::alloc::{AllocError, Allocator, Global, Layout};
+    use core::{
+        cell::{Cell, UnsafeCell},
+        mem::{self, MaybeUninit},
+        ptr::NonNull,
+    };
+
+    // Replaces the same capacity in the process-wide monotonic allocator.
+    const BYTES: usize = 64 * 1024;
+
+    #[repr(align(64))]
+    struct Space(UnsafeCell<MaybeUninit<[u8; BYTES]>>);
+
+    pub struct Frame {
+        used: Cell<usize>,
+        space: Space,
+    }
+
+    impl Frame {
+        pub fn new() -> Self {
+            Self {
+                used: Cell::new(0),
+                space: Space(UnsafeCell::new(MaybeUninit::uninit())),
+            }
+        }
+
+        /// The caller must keep this frame in place until all uses of the
+        /// allocator and its buffers have ended, including on error paths.
+        pub unsafe fn allocator(&self) -> Local {
+            Local(Some(NonNull::from(self)))
+        }
+
+        fn base(&self) -> *mut u8 {
+            self.space.0.get().cast()
+        }
+    }
+
+    // Like the input prefix, the frame is owned by execute_context. A
+    // worker gets a separate context with the default (heap) allocator.
+    // NonNull also prevents accidentally sending a local vector to a worker.
+    #[derive(Clone, Copy, Default)]
+    pub struct Local(Option<NonNull<Frame>>);
+    pub type Buffer<T> = Vec<T, Local>;
+
+    impl Local {
+        pub fn vector<T>(self) -> Buffer<T> {
+            Vec::new_in(self)
+        }
+        pub fn reserve<T>(self, n: usize) -> Buffer<T> {
+            Vec::with_capacity_in(n, self)
+        }
+
+        fn frame(&self) -> Option<&Frame> {
+            // SAFETY: Frame::allocator's caller maintains the frame lifetime.
+            self.0.map(|p| unsafe { p.as_ref() })
+        }
+
+        fn contains(&self, p: NonNull<u8>) -> bool {
+            self.frame()
+                .is_some_and(|f| p.addr().get().wrapping_sub(f.base().addr()) < BYTES)
+        }
+    }
+
+    // SAFETY: each allocation advances a single-threaded cursor over disjoint
+    // storage. The frame never recycles a range. Overflows and larger alignment
+    // requirements go to Global with the original layout.
+    unsafe impl Allocator for Local {
+        fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+            if layout.size() != 0
+                && layout.align() <= align_of::<Space>()
+                && let Some(f) = self.frame()
+            {
+                let start = f.used.get().next_multiple_of(layout.align());
+                if layout.size() <= BYTES - start {
+                    f.used.set(start + layout.size());
+                    // SAFETY: the aligned subrange fits and has not been issued.
+                    let p = unsafe { NonNull::new_unchecked(f.base().add(start)) };
+                    return Ok(NonNull::slice_from_raw_parts(p, layout.size()));
+                }
+            }
+            Global.allocate(layout)
+        }
+
+        unsafe fn deallocate(&self, p: NonNull<u8>, layout: Layout) {
+            if !self.contains(p) {
+                // SAFETY: all allocations outside the frame originated in Global.
+                unsafe { Global.deallocate(p, layout) }
+            }
+        }
+
+        unsafe fn grow(
+            &self,
+            p: NonNull<u8>,
+            old: Layout,
+            new: Layout,
+        ) -> Result<NonNull<[u8]>, AllocError> {
+            if !self.contains(p) {
+                // SAFETY: a spilled allocation remains on the heap.
+                return unsafe { Global.grow(p, old, new) };
+            }
+            let f = self.frame().unwrap();
+            let start = p.addr().get() - f.base().addr();
+            if new.align() <= old.align()
+                && start + old.size() == f.used.get()
+                && new.size() <= BYTES - start
+            {
+                f.used.set(start + new.size());
+                return Ok(NonNull::slice_from_raw_parts(p, new.size()));
+            }
+            let q = self.allocate(new)?;
+            // SAFETY: grow preserves the old prefix in a disjoint, larger block.
+            unsafe { core::ptr::copy_nonoverlapping(p.as_ptr(), q.as_ptr().cast(), old.size()) };
+            Ok(q)
+        }
+    }
+
+    pub fn allocator<T>(v: &Buffer<T>) -> Local {
+        *v.allocator()
+    }
+    pub fn take<T>(v: &mut Buffer<T>) -> Buffer<T> {
+        mem::replace(v, allocator(v).vector())
+    }
+
+    pub fn adopt<T>(v: Vec<T>) -> Buffer<T> {
+        let (p, len, cap) = v.into_raw_parts();
+        // SAFETY: Local::default delegates all operations to Global.
+        unsafe { Vec::from_raw_parts_in(p, len, cap, Local::default()) }
+    }
+
+    pub fn release(v: Buffer<u64>) -> Vec<u64> {
+        if v.allocator().0.is_some() {
+            return v.to_vec();
+        }
+        let (p, len, cap, _) = v.into_raw_parts_with_alloc();
+        // SAFETY: only a heap-only allocator can reach this transfer.
+        unsafe { Vec::from_raw_parts(p, len, cap) }
+    }
+}
+#[cfg(mech_thin_scoped)]
+pub(super) use scoped::*;
