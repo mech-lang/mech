@@ -158,6 +158,29 @@ fn invoke(arrays: &[Vec<u64>], timing: Option<&str>, show: bool) -> Result<(), S
     Ok(())
 }
 
+// A zero-initialized allocation followed by a read-only walk, matching
+// the reference cache preparation. Explicitly filling a reserved Vec
+// adds an entire dirty working set immediately before the native call.
+fn walk_cache(count: usize) -> Result<(), String> {
+    if count == 0 {
+        return Ok(());
+    }
+    let layout = std::alloc::Layout::array::<f64>(count).map_err(|e| e.to_string())?;
+    // SAFETY: nonzero layout, checked size. An all-zero word is +0.0.
+    // Vec takes the global allocation with the original size and alignment.
+    let data = unsafe { std::alloc::alloc_zeroed(layout) }.cast::<f64>();
+    if data.is_null() {
+        return Err("unable to allocate cache buffer".into());
+    }
+    let cache = black_box(unsafe { Vec::from_raw_parts(data, count, count) });
+    let mut sum = 0.0;
+    for value in black_box(&cache) {
+        sum += *value;
+    }
+    black_box(sum);
+    Ok(())
+}
+
 fn main() -> Result<(), String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let usage = "usage: APPLICATION INPUT_FILE [entry|whole [CACHE_BYTES]]";
@@ -174,10 +197,7 @@ fn main() -> Result<(), String> {
         invoke(&arrays, None, false)?;
         if let Some(bytes) = args.get(2) {
             let n = bytes.parse::<usize>().map_err(|_| usage)? / 8;
-            let mut cache = Vec::new();
-            cache.try_reserve_exact(n).map_err(|e| e.to_string())?;
-            cache.resize(n, 0.0f64);
-            black_box(black_box(cache).iter().sum::<f64>());
+            walk_cache(n)?;
         }
     }
     invoke(&arrays, mode, true)

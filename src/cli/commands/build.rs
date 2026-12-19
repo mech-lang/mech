@@ -73,7 +73,7 @@ pub(crate) fn command() -> Command {
             Arg::new("native_compile_limits")
                 .long("native-compile-limits")
                 .value_name("JSON")
-                .help("Explicit compiler limits file for --backend cranelift; separate from runtime launch policy."),
+                .help("Compiler limits for the cranelift and compact backends, independent of runtime launch policy."),
         )
         .arg(
             Arg::new("native_scalar")
@@ -394,7 +394,7 @@ pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
         return run_cranelift(options);
     }
     if options.native_compile_limits.is_some() {
-        return build_error("`--native-compile-limits` requires `--backend cranelift`");
+        return build_error("`--native-compile-limits` requires the cranelift or compact backend");
     }
     if options.native_scalar || options.native_loop_fma {
         return build_error("`--scalar` and `--fp-contract-loop` require `--backend cranelift`");
