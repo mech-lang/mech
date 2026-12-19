@@ -11,6 +11,7 @@ enum Path {
     Empty,
     Contiguous,
     Bounded,
+    Ordered,
     Fallback,
 }
 
@@ -75,10 +76,15 @@ fn check_loop(covered: bool) {
     gather(&mut b, probes, np, out, base, counters);
     let path = b.ins().iconst(types::I64, Path::Bounded as i64);
     b.ins().return_(&[path]);
+    let ordered = b.create_block();
+    b.switch_to_block(fallback);
+    count_ordered(&mut b, keys, nk, probes, np, out, ordered);
+    let path = b.ins().iconst(types::I64, Path::Fallback as i64);
+    b.ins().return_(&[path]);
     for (block, path) in [
         (empty, Path::Empty),
         (direct, Path::Contiguous),
-        (fallback, Path::Fallback),
+        (ordered, Path::Ordered),
     ] {
         b.switch_to_block(block);
         let path = b.ins().iconst(types::I64, path as i64);
@@ -130,6 +136,21 @@ fn check_loop(covered: bool) {
         }
     };
     let top = u64::MAX;
+    for n in [2, 3, 4, 5, 31, 32, 33, 257, 1024] {
+        let mut probes: Vec<_> = (0..n).map(|i| (i as u64) << 32).collect();
+        probes[n - 1] = top;
+        let mut keys: Vec<_> = probes.iter().copied().rev().chain([0, 0, top]).collect();
+        if !covered {
+            keys.extend([1, 2, top - 1, 1 << 63]);
+        }
+        check(&keys, &probes, true, Path::Ordered);
+        probes.push(top);
+        check(&keys, &probes, true, Path::Fallback);
+        probes.pop();
+        probes.swap(n - 2, n - 1);
+        check(&keys, &probes, true, Path::Fallback);
+    }
+    check(&[1, 4, 4], &[1, 4], false, Path::Ordered);
     if covered {
         check(&[], &[], false, Path::Empty);
         for n in 1..=35 {
@@ -138,7 +159,7 @@ fn check_loop(covered: bool) {
             check(&keys, &[top - 2, top - 1, top], false, Path::Contiguous);
             check(&keys, &[top, top - 2, top - 1, top], true, Path::Bounded);
         }
-        check(&[0, top], &[0, top], true, Path::Fallback);
+        check(&[0, top], &[0, top], true, Path::Ordered);
         check(&[1, 4, 4, 1], &[4, 1], false, Path::Fallback);
         return;
     }
@@ -162,7 +183,7 @@ fn check_loop(covered: bool) {
     );
     check(&[0, 15, 15, 16, top], &[15, 0], true, Path::Bounded);
     check(&[0, 15, 15, 16], &[15, 0], false, Path::Fallback);
-    check(&[0, 15, 16], &[0, 16], true, Path::Fallback);
+    check(&[0, 15, 16], &[0, 16], true, Path::Ordered);
     check(&[0, top], &[top, 0], true, Path::Fallback);
     check(&[1], &[], true, Path::Empty);
     check(&[], &[0, 4], true, Path::Empty);

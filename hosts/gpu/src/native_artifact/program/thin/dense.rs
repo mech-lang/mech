@@ -1,4 +1,4 @@
-//! Linear counting over a consecutive or bounded sparse U64 probe range.
+//! Count U64 keys using contiguous, bounded or ordered probe ranges.
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 
@@ -118,6 +118,90 @@ pub(super) fn select(
         fallback,
         &[],
     );
+}
+
+/// When the span cannot index a table, try the probes themselves as an
+/// ordered index. Both lengths are positive here and the output is still
+/// zeroed. Finish the proof before writing anything. Equal or unordered
+/// probes need independent counts, so leave the builder at the old scan.
+pub(super) fn count_ordered(
+    b: &mut FunctionBuilder<'_>,
+    keys: Value,
+    nk: Value,
+    probes: Value,
+    np: Value,
+    out: Value,
+    done: Block,
+) {
+    let verify = b.create_block();
+    let adjacent = b.create_block();
+    let scan = b.create_block();
+    let read = b.create_block();
+    let search = b.create_block();
+    let probe = b.create_block();
+    let add = b.create_block();
+    let next = b.create_block();
+    let fallback = b.create_block();
+    for block in [verify, read, search, search] {
+        b.append_block_param(block, types::I64);
+    }
+    let zero = b.ins().iconst(types::I64, 0);
+    let one = b.ins().iconst(types::I64, 1);
+    b.ins().jump(verify, &[one.into()]);
+    b.switch_to_block(verify);
+    let i = b.block_params(verify)[0];
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, i, np);
+    b.ins().brif(more, adjacent, &[], scan, &[]);
+
+    b.switch_to_block(adjacent);
+    let p = address(b, probes, i);
+    let prev = b.ins().load(types::I64, MemFlags::new(), p, -8);
+    let current = b.ins().load(types::I64, MemFlags::new(), p, 0);
+    let ordered = b.ins().icmp(IntCC::UnsignedLessThan, prev, current);
+    let successor = b.ins().iadd_imm(i, 1);
+    b.ins()
+        .brif(ordered, verify, &[successor.into()], fallback, &[]);
+
+    b.switch_to_block(scan);
+    b.ins().jump(read, &[zero.into()]);
+    b.switch_to_block(read);
+    let j = b.block_params(read)[0];
+    let ptr = address(b, keys, j);
+    let key = b.ins().load(types::I64, MemFlags::new(), ptr, 0);
+    b.ins().jump(search, &[zero.into(), np.into()]);
+
+    // Only inspect the midpoint of a nonempty half-open range [lo, hi).
+    b.switch_to_block(search);
+    let lo = b.block_params(search)[0];
+    let hi = b.block_params(search)[1];
+    let nonempty = b.ins().icmp(IntCC::UnsignedLessThan, lo, hi);
+    b.ins().brif(nonempty, probe, &[], next, &[]);
+    b.switch_to_block(probe);
+    let width = b.ins().isub(hi, lo);
+    let half = b.ins().ushr_imm(width, 1);
+    let mid = b.ins().iadd(lo, half);
+    let candidate = address(b, probes, mid);
+    let value = b.ins().load(types::I64, MemFlags::new(), candidate, 0);
+    let equal = b.ins().icmp(IntCC::Equal, value, key);
+    let lower = b.ins().icmp(IntCC::UnsignedLessThan, value, key);
+    let after = b.ins().iadd_imm(mid, 1);
+    let left = b.ins().select(lower, after, lo);
+    let right = b.ins().select(lower, hi, mid);
+    b.ins()
+        .brif(equal, add, &[], search, &[left.into(), right.into()]);
+
+    b.switch_to_block(add);
+    let slot = address(b, out, mid);
+    let old = b.ins().load(types::I64, MemFlags::new(), slot, 0);
+    let value = b.ins().iadd_imm(old, 1);
+    b.ins().store(MemFlags::new(), value, slot, 0);
+    b.ins().jump(next, &[]);
+
+    b.switch_to_block(next);
+    let j = b.ins().iadd_imm(j, 1);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, j, nk);
+    b.ins().brif(more, read, &[j.into()], done, &[]);
+    b.switch_to_block(fallback);
 }
 
 /// Count each in-range key once. Outside keys fail the unsigned offset check,

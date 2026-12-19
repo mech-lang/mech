@@ -315,6 +315,7 @@ impl Body<'_, '_> {
         b.ins().jump(done, &[]);
 
         b.switch_to_block(fallback);
+        dense::count_ordered(b, keys, nk, probes, np, dst, done);
         let outer = b.create_block();
         let read_probe = b.create_block();
         let inner = b.create_block();
