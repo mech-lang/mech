@@ -156,6 +156,7 @@ impl OuterUpdates {
         layout: &Layout,
         owners: &OwnerFlow,
         compiler: &CompilationInputs,
+        columns: &[super::column_epilogues::ColumnEpilogue<'_>],
         available: &impl Fn(usize) -> bool,
         can_resume: &impl Fn(usize) -> bool,
     ) -> Vec<Self> {
@@ -178,14 +179,20 @@ impl OuterUpdates {
         }).collect();
         let interior: BTreeSet<_> = links.values().copied().collect();
         updates.keys().filter(|entry| !interior.contains(entry)).filter_map(|&entry| {
-            // Require connected updates to save a full intermediate pass.
             // Bound the number of row factors kept live by the emitted loop.
             let terms: Vec<_> = std::iter::successors(Some(entry), |site| links.get(site).copied())
                 .take(4).map(|site| updates[&site]).collect();
             let last = terms.last()?;
             let exit = last.exit;
             let result_owner = layout.slot(last.output.get()) + super::ARRAY_OWNER;
-            if terms.len() < 2 || !can_resume(exit) || owners.live_at_entry(entry, result_owner)
+            // One update also saves a matrix pass if a contraction consumes
+            // it directly. The connected planner still checks every use and
+            // the full region before it can bypass either operator.
+            let feeds_column = columns.iter().any(|column| {
+                column.entry() == exit && column.product == 1
+                    && column.source.external[column.roots[0]] == last.output
+            });
+            if (terms.len() < 2 && !feeds_column) || !can_resume(exit) || owners.live_at_entry(entry, result_owner)
                 || terms[..terms.len()-1].iter().any(|update| {
                     owners.live_at_entry(exit, layout.slot(update.output.get()) + super::ARRAY_OWNER)
                 })

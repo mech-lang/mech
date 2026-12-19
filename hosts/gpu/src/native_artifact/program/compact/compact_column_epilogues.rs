@@ -4,7 +4,7 @@ use super::{
     PreparedNativeProgram, ProductView, Recipe, Words, arrays,
 };
 use crate::native_artifact::{
-    NativeCompileError,
+    NativeCompileError, codegen::compilation_inputs::CompilationInputs,
     compact_runtime::INVALID,
     compiler::{backend, guard},
     program::{
@@ -36,6 +36,7 @@ impl<'a> ColumnEpilogue<'a> {
         actions: &[Recipe],
         layout: &Layout,
         owners: &OwnerFlow,
+        compiler: &CompilationInputs,
         views: &BTreeMap<usize, ProductView>,
         available: &impl Fn(usize) -> bool,
         can_resume: &impl Fn(usize) -> bool,
@@ -64,6 +65,8 @@ impl<'a> ColumnEpilogue<'a> {
             }
         }
         // A fixed result column needs no speculative numerical schedule.
+        // The physical right operand may also be a configured vector. Its
+        // width is checked again before entering the column emitter.
         // When the shape is dynamic, amortize that schedule across a chain
         // of products which consumes a completed epilogue directly.
         let by_entry: BTreeMap<_, _> = selected.iter().map(|plan| (plan.entry(), plan)).collect();
@@ -82,6 +85,10 @@ impl<'a> ColumnEpilogue<'a> {
             .into_iter()
             .filter(|plan| {
                 connected.contains(&plan.entry())
+                    || prepared.plan().inputs().iter().any(|input| {
+                        input.value() == plan.source.external[plan.roots[1]]
+                            && matches!(compiler.matrix_shape(input.name()), Some([_, 1]))
+                    })
                     || matches!(
                         plan.geometry[plan.product].shape[1],
                         Axis::Fixed(1)

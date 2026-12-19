@@ -904,15 +904,14 @@ fn define_entry<M: Module>(
             let (outer_updates, columns) = if observe {
                 (Vec::new(), Vec::new())
             } else {
-                (
-                    super::numeric_matrices::outer_updates::OuterUpdates::derive_all(
-                        prepared, actions, layout, &owner_flow, compiler_inputs, &available, &can_resume,
-                    ),
-                    super::numeric_matrices::column_epilogues::ColumnEpilogue::derive_all(
-                        prepared, actions, layout, &owner_flow, &product_views,
-                        &source_available, &can_resume,
-                    ),
-                )
+                let columns = super::numeric_matrices::column_epilogues::ColumnEpilogue::derive_all(
+                    prepared, actions, layout, &owner_flow, compiler_inputs, &product_views,
+                    &source_available, &can_resume,
+                );
+                let updates = super::numeric_matrices::outer_updates::OuterUpdates::derive_all(
+                    prepared, actions, layout, &owner_flow, compiler_inputs, &columns, &available, &can_resume,
+                );
+                (updates, columns)
             };
             let grams = if observe {
                 Vec::new()
