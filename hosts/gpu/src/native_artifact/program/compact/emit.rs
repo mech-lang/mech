@@ -55,7 +55,11 @@ fn seal_auxiliary(
         None => b.func.layout.blocks().next(),
     };
     while let Some(block) = next {
-        if block != entry && Some(block) != sealed_error && !source.contains(&block) {
+        // Resolving phis can split an edge and insert an already sealed block
+        // into the very layout we are traversing.
+        if block != entry && Some(block) != sealed_error && !source.contains(&block)
+            && !b.is_block_sealed(block)
+        {
             b.seal_block(block);
         }
         *last = Some(block);

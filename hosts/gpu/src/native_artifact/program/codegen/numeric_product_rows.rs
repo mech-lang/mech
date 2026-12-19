@@ -207,7 +207,11 @@ pub(in crate::native_artifact::program) fn row_bands(
     for (entry, step) in entries {
         b.switch_to_block(entry);
         let next_rows = emit(b, at_row, step, zero);
-        b.switch_to_block(next_rows);
+        // A column epilogue leaves its continuation open in the current
+        // block. A tiled producer instead returns a distinct, empty exit.
+        if b.current_block() != Some(next_rows) {
+            b.switch_to_block(next_rows);
+        }
         let next = b.ins().iadd_imm(at_row, step as i64);
         b.def_var(row, next);
         b.ins().jump(header, &[]);

@@ -497,7 +497,9 @@ impl ShadowPhase {
             b.append_block_param(denied, types::I64);
             b.set_cold_block(denied);
             let backing = storage.allocate_private_f64_pair(module, b, lengths, denied)?;
-            let success = b.current_block().expect("allocated pair");
+            // Finish the allocation edge before emitting the denial handler.
+            let success = b.create_block();
+            b.ins().jump(success, &[]);
             b.switch_to_block(denied);
             staged.abandon(b, storage, replayed, fallback, error);
             b.switch_to_block(success);
@@ -550,7 +552,8 @@ impl ShadowPhase {
             let backing = storage.allocate_f64_output_group(
                 module, b, lengths, inputs, group.map(|bank| bank.origin), denied,
             )?;
-            let success = b.current_block().expect("allocated group");
+            let success = b.create_block();
+            b.ins().jump(success, &[]);
             b.switch_to_block(denied);
             // The group helper commits every view together. Source replay sees
             // identical original inputs on an empty-heap or allocation refusal.
@@ -632,7 +635,8 @@ impl ShadowPhase {
                 let new = storage.allocate(b, len, &element, false, denied)?;
                 (new[0], new[5])
             };
-            let success = b.current_block().expect("allocated bank");
+            let success = b.create_block();
+            b.ins().jump(success, &[]);
             b.switch_to_block(denied);
             staged.abandon(b, storage, replayed, fallback, error);
             b.switch_to_block(success);
