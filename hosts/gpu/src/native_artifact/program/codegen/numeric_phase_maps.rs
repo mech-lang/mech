@@ -236,6 +236,65 @@ fn staged_captures(
     }).collect()
 }
 
+/// The same dependency proof is used for a bounded-stack plan and at emission.
+/// A complete writer has no reads of its destination. A partial writer can
+/// only read the previous value at its own output coordinates.
+pub(super) struct PrivateWrite<'p> {
+    home: usize,
+    first: u64,
+    same_cell: Option<(
+        Option<crate::native_artifact::program::prepare::numeric_phase::masks::Mask>,
+        super::numeric_map_dots::SameCell<'p>,
+    )>,
+}
+
+pub(super) fn private_write<'p>(
+    plan: &'p Plan,
+    proof: &Proof,
+    replacement: &'p Replacement,
+    masked_maps: bool,
+    compound_domains: bool,
+    affine_cells: bool,
+) -> Option<PrivateWrite<'p>> {
+    use crate::native_artifact::program::prepare::numeric_phase::masks::{Mask, domains::Domain};
+
+    let source = &replacement.source;
+    let target = replacement.target;
+    let bank = proof.map_banks.iter().find(|bank| bank.array == target);
+    let Some(home) = proof.map_bank(target).filter(|_| bank.is_some_and(|bank| {
+        bank.elements == source.elements && bank.extents == source.extents
+    })) else {
+        return None;
+    };
+    if proof.arrays[target].width != 8 || source.region.output_width != 8 {
+        return None;
+    }
+
+    // MatrixMap proves a literal range and full output geometry. Reuse the
+    // first literal here, and require a one-based range for same-cell writes.
+    let first = literal_start(plan, source)?;
+    let cell = if masked_maps && affine_cells && first == 1 {
+        transactional_cell(plan, proof, replacement)
+            .map(|(mask, cell)| (Some(mask), cell))
+            .or_else(|| same_cell(plan, replacement).map(|cell| (None, cell)))
+    } else {
+        None
+    };
+    let same_cell = if cell.is_some() {
+        cell
+    } else {
+        if replacement.arrays.contains(&target)
+            || (masked_maps && (Mask::derive(plan, proof, replacement).is_some()
+                || (compound_domains && Domain::derive(plan, proof, replacement).is_some())))
+        {
+            return None;
+        }
+        None
+    };
+
+    Some(PrivateWrite { home, first, same_cell })
+}
+
 pub(super) fn emit_private_bank(
     b: &mut FunctionBuilder<'_>,
     words: &Words,
@@ -251,44 +310,13 @@ pub(super) fn emit_private_bank(
     banks: &BankViews,
     miss: Block,
 ) -> Result<Option<DirectMap>, NativeCompileError> {
-    use crate::native_artifact::program::prepare::numeric_phase::masks::{Mask, domains::Domain};
+    use crate::native_artifact::program::prepare::numeric_phase::masks::domains::Domain;
 
     let source = &replacement.source;
     let target = replacement.target;
-    let bank = proof.map_banks.iter().find(|bank| bank.array == target);
-    let Some(home) = proof.map_bank(target).filter(|_| bank.is_some_and(|bank| {
-        bank.elements == source.elements && bank.extents == source.extents
-    })) else {
-        return Ok(None);
-    };
-    if proof.arrays[target].width != 8 || source.region.output_width != 8 {
-        return Ok(None);
-    }
-
-    // MatrixMap proves a literal range and full output geometry. Reuse the
-    // first literal here, and require a one-based range for same-cell writes.
-    let Some(first) = literal_start(plan, source) else {
-        return Ok(None);
-    };
-    let cell = if masked_maps && affine_cells && first == 1 {
-        transactional_cell(plan, proof, replacement)
-            .map(|(mask, cell)| (Some(mask), cell))
-            .or_else(|| same_cell(plan, replacement).map(|cell| (None, cell)))
-    } else {
-        None
-    };
-    let same_cell = if cell.is_some() {
-        cell
-    } else {
-        if replacement.arrays.contains(&target)
-            || (masked_maps && (Mask::derive(plan, proof, replacement).is_some()
-                || (compound_domains && Domain::derive(plan, proof, replacement).is_some())))
-        {
-            return Ok(None);
-        }
-        None
-    };
-
+    let Some(PrivateWrite { home, first, same_cell }) = private_write(
+        plan, proof, replacement, masked_maps, compound_domains, affine_cells,
+    ) else { return Ok(None) };
     let (matrices, admitted) = child_views(
         b, words, shadow, plan, proof, &replacement.arrays, &source.region.matrices, None, Some(banks),
     )?;
@@ -1345,6 +1373,7 @@ fn checked_transaction_inputs(
     shadow: usize,
     proof: &Proof,
     replacement: &Replacement,
+    staged_owner: bool,
     miss: Block,
 ) -> Result<TransactionInputs, NativeCompileError> {
     let source = &replacement.source;
@@ -1385,7 +1414,7 @@ fn checked_transaction_inputs(
         .elements
         .checked_mul(u64::from(width))
         .and_then(|n| u32::try_from(n).ok())
-        .filter(|&n| n > 0 && n <= 65536)
+        .filter(|&n| n > 0 && (staged_owner || !source.requires_private_bank()))
         .ok_or_else(|| backend("transactional map lost bounded geometry"))?;
     span(b, destination, bytes, miss);
     let bytes_word = b.ins().iconst(types::I64, i64::from(bytes));
@@ -1477,7 +1506,7 @@ pub(super) fn emit_transactional(
         b.switch_to_block(establish);
         // The first mutation still observes and checks its original owner.
         // Every later private-state setter is this source site's checked success.
-        checked_transaction_inputs(b, words, shadow, proof, replacement, miss)?;
+        checked_transaction_inputs(b, words, shadow, proof, replacement, false, miss)?;
         b.ins().jump(established, &[]);
         b.switch_to_block(established);
         TransactionInputs {
@@ -1490,7 +1519,7 @@ pub(super) fn emit_transactional(
             initialized,
         }
     } else {
-        checked_transaction_inputs(b, words, shadow, proof, replacement, miss)?
+        checked_transaction_inputs(b, words, shadow, proof, replacement, false, miss)?
     };
     let TransactionInputs {
         first,
@@ -1944,7 +1973,7 @@ pub(super) fn emit_projection_consumers(
     let mut immutable = vec![factor];
     let mut outputs = Vec::new();
     let data = if let Some(update) = &group.mutation {
-        let a = checked_transaction_inputs(b, words, shadow, proof, source(update.site)?, miss)?;
+        let a = checked_transaction_inputs(b, words, shadow, proof, source(update.site)?, dirty.is_none(), miss)?;
         let base = a.destination;
         outputs.push((reduction.data, a));
         base
@@ -1955,7 +1984,7 @@ pub(super) fn emit_projection_consumers(
     };
     let mut stores = Vec::new();
     for store in &group.stores {
-        let picked = checked_transaction_inputs(b, words, shadow, proof, source(store.site)?, miss)?;
+        let picked = checked_transaction_inputs(b, words, shadow, proof, source(store.site)?, dirty.is_none(), miss)?;
         let row = checked_index(b, store.row, store.height);
         let diagonal = store.diagonal.map(|word| {
             let bits = words.read(b, word as usize);
@@ -1987,7 +2016,11 @@ pub(super) fn emit_projection_consumers(
     let one = b.ins().iconst(I64, 1);
     for (root, picked) in &outputs {
         if let Some(dirty) = dirty { b.def_var(dirty[root], one); }
-        if defer_residual && *root == reduction.data {
+        // Large destinations must already be the current staged bank.
+        // They never use an unbudgeted scratch copy, even on a guard miss.
+        if (defer_residual && *root == reduction.data)
+            || u64::from(picked.bytes) > crate::native_artifact::program::prepare::numeric_phase::matrix_maps::SCRATCH_LIMIT
+        {
             require(b, picked.initialized, miss);
             continue;
         }

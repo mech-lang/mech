@@ -235,15 +235,15 @@ impl ShadowPhase {
             record("resource", "phase-local stack capacity", total, local_bytes);
             return None;
         }
-        if direct_only && !numeric_compact::direct_bank_plan(plan, proof, controls) {
+        let projection = (!proof.staged_map_requirements())
+            .then(|| ReductionGroup::derive(plan, proof))
+            .flatten();
+        if direct_only && !numeric_compact::direct_bank_plan(plan, proof, controls, projection.as_ref()) {
             record("unproved", "direct writes required beyond scratch capacity", total, local_bytes);
             return None;
         }
         record("admitted", if direct_only { "exclusive staged carriers without a spare" }
             else { "staged carriers and bounded scratch" }, total, local_bytes);
-        let projection = (!direct_only && !proof.staged_map_requirements())
-            .then(|| ReductionGroup::derive(plan, proof))
-            .flatten();
         // Defer finite checks only when a failing value necessarily
         // propagates to the terminal scan. Direct exits have no such scan.
         let deferred_projection = projection.as_ref().and_then(|group| {

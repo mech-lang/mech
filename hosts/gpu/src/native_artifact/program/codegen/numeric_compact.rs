@@ -1194,12 +1194,6 @@ pub(in crate::native_artifact) fn emit(
                             continue;
                         }
                     }
-                    if phase.direct_only {
-                        // A failed backend obligation must never materialize
-                        // unbudgeted stack scratch. Discard private work.
-                        b.ins().jump(bailout, &[]);
-                        continue;
-                    }
                     if let Some(group) = projection {
                         if site == group.last {
                             if let Some((_, updated)) = deferred_projection {
@@ -1268,6 +1262,10 @@ pub(in crate::native_artifact) fn emit(
                         report.direct_private_maps.push((
                             site, replacement.target, replacement.source.elements, placement.name(),
                         ));
+                    } else if phase.direct_only {
+                        // Never allocate an unbudgeted spare if a direct writer was lost.
+                        b.ins().jump(bailout, &[]);
+                        continue;
                     } else {
                         super::numeric_phase_maps::emit(
                             b, &words, shadow, proof, replacement, &program.metadata().plan,
@@ -1946,6 +1944,7 @@ pub(in crate::native_artifact) fn direct_bank_plan(
     plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
     proof: &Proof,
     controls: &CompilationControls,
+    projection: Option<&crate::native_artifact::program::prepare::numeric_phase::projection_consumers::ReductionGroup>,
 ) -> bool {
     use crate::native_artifact::program::prepare::numeric_maps::dots::RowPrefix;
     use OptimizationPass::*;
@@ -1953,8 +1952,14 @@ pub(in crate::native_artifact) fn direct_bank_plan(
         return false;
     }
     let banks = super::numeric_phase_reductions::BankViews::derive(proof, None);
-    proof.actions.iter().all(|(_, op)| {
+    proof.actions.iter().all(|(site, op)| {
         let Operation::Map { replacement: map } = op else { return true };
+        // A consumed reduction writes into previously staged carriers. Its
+        // source lifetime and all consumers are proved as one unit. The
+        // emitted group checks each live span and separation before stores.
+        if projection.is_some_and(|group| group.sites.contains(site)) {
+            return controls.enabled(OrderedMapDots) && controls.enabled(MaskedMatrixMaps);
+        }
         let source = &map.source;
         if map.arrays.len() != source.region.matrices.len()
             || !map.arrays.iter().zip(&source.region.matrices).all(|(&root, child)| {
@@ -1967,10 +1972,18 @@ pub(in crate::native_artifact) fn direct_bank_plan(
         {
             return false;
         }
+        let private = || super::numeric_phase_maps::private_write(
+            plan, proof, map, controls.enabled(MaskedMatrixMaps),
+            controls.enabled(CompoundMatrixMasks), controls.enabled(AffineMapCells),
+        ).is_some();
+        // A fused group owns its source sites. Independent maps in the
+        // same phase use the general private writer, never a grid schedule.
+        if projection.is_some() { return private(); }
         (cfg!(target_arch = "aarch64") && controls.enabled(OrderedMapDots)
             && controls.enabled(MaskedMatrixMaps) && controls.enabled(CompoundMatrixMasks)
             && RowPrefix::derive(plan, proof, map).is_some())
             || (controls.enabled(AffineMapCells)
                 && super::numeric_phase_maps::fixed_grid(plan, map).is_some())
+            || private()
     })
 }
