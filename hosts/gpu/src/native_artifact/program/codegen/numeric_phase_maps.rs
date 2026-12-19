@@ -357,7 +357,7 @@ pub(super) fn emit_private_bank(
 use super::numeric_map_dots::cells::{RegisterBank, StencilPair};
 use crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows;
 
-fn fixed_grid(plan: &Plan, replacement: &Replacement) -> Option<(usize, FixedCellWindows)> {
+pub(super) fn fixed_grid(plan: &Plan, replacement: &Replacement) -> Option<(usize, FixedCellWindows)> {
     let source = &replacement.source;
     let width = if source.region.rectangle.is_some() { source.extents[1] } else { source.elements };
     if literal_start(plan, source) != Some(1) || source.count != width {
@@ -840,6 +840,7 @@ pub(super) fn emit_fixed_windows(
     bounded: Option<Value>,
     registers: Option<&RegisterBank>,
     stencil_source: Option<(usize, Value)>,
+    direct_only: bool,
     done: Block,
     miss: Block,
 ) -> Result<Option<FixedWindowEmission>, NativeCompileError> {
@@ -898,7 +899,7 @@ pub(super) fn emit_fixed_windows(
             let matches = b.ins().icmp_imm(IntCC::Equal, captures[&id], n as i64);
             exact = b.ins().band(exact, matches);
         }
-        if stencil_source.is_some() {
+        if direct_only || stencil_source.is_some() {
             // The unrestricted map could read a cell whose first writer
             // has not run. A shape miss restarts from the intact source.
             require(b, exact, miss);

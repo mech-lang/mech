@@ -715,7 +715,7 @@ pub(in crate::native_artifact) fn derive(
     visits: &[crate::native_artifact::iteration_abi::NativeIterationVisit],
 ) -> Result<Proof, &'static str> {
     let facts = plan.facts();
-    derive_with_facts(&facts, tail, frames, aggregates, calls, visits)
+    derive_with_facts(&facts, tail, frames, aggregates, calls, visits, false)
 }
 
 pub(in crate::native_artifact) fn derive_with_facts(
@@ -725,12 +725,13 @@ pub(in crate::native_artifact) fn derive_with_facts(
     aggregates: &NativeScalarAggregates,
     calls: &[Option<NativePreparedLibraryCall>],
     visits: &[crate::native_artifact::iteration_abi::NativeIterationVisit],
+    private_banks: bool,
 ) -> Result<Proof, &'static str> {
     let plan = facts.plan();
     super::phase_numeric::derive(facts, tail, frames, aggregates, calls, visits)
         .and_then(|phase| from_phase(plan, tail, frames, aggregates, phase))
         .or_else(|_| derive_leaf(facts, tail, frames, aggregates, calls))
-        .or_else(|_| tagged::derive(facts, tail, frames, aggregates, calls, visits))
+        .or_else(|_| tagged::derive(facts, tail, frames, aggregates, calls, visits, private_banks))
 }
 
 #[cfg(test)]

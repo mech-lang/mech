@@ -193,6 +193,7 @@ impl PreparedNativeProgram {
             artifact,
             catalog,
             plan,
+            false,
             #[cfg(feature = "canonical-native-program")]
             crate::native_artifact::codegen::compilation_inputs::CompilationInputs::capture([]),
         )
@@ -205,13 +206,26 @@ impl PreparedNativeProgram {
         plan: NativeProgramArtifactPlan,
         inputs: &crate::native_artifact::codegen::compilation_inputs::CompilationInputs,
     ) -> Result<Self, String> {
-        Self::prepare_inner(artifact, catalog, plan, inputs.clone())
+        Self::prepare_inner(artifact, catalog, plan, false, inputs.clone())
+    }
+
+    /// Only the compact ABI can loan fresh runtime-owned phase banks and
+    /// discard the entire invocation on a failed specialization guard.
+    #[cfg(feature = "canonical-native-program")]
+    pub(in crate::native_artifact) fn prepare_compact(
+        artifact: &ProgramArtifact,
+        catalog: &FunctionCatalog,
+        plan: NativeProgramArtifactPlan,
+        inputs: &crate::native_artifact::codegen::compilation_inputs::CompilationInputs,
+    ) -> Result<Self, String> {
+        Self::prepare_inner(artifact, catalog, plan, true, inputs.clone())
     }
 
     fn prepare_inner(
         artifact: &ProgramArtifact,
         catalog: &FunctionCatalog,
         plan: NativeProgramArtifactPlan,
+        private_banks: bool,
         #[cfg(feature = "canonical-native-program")]
         compiler_inputs: crate::native_artifact::codegen::compilation_inputs::CompilationInputs,
     ) -> Result<Self, String> {
@@ -374,6 +388,7 @@ impl PreparedNativeProgram {
             &buffer_frames,
             &calls,
             &fixed_key_loops,
+            private_banks,
         )?;
         let numeric_generator_candidates = numeric_generators::Layout::derive(
             &plan,

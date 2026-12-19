@@ -739,7 +739,7 @@ fn emit_compact_with_inputs(
     );
     let prepared = measurements
         .stage("prepare", || {
-            PreparedNativeProgram::prepare_with_inputs(artifact, catalog, plan, compiler_inputs)
+            PreparedNativeProgram::prepare_compact(artifact, catalog, plan, compiler_inputs)
         })
         .map_err(backend)?;
     eprintln!("compact-stage: native module");

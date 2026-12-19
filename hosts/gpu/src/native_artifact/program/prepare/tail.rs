@@ -83,6 +83,7 @@ impl Layout {
         frames: &mech_engine::native_artifact::NativeBufferFrames,
         calls: &[Option<mech_engine::native_artifact::NativePreparedLibraryCall>],
         fixed_keys: &super::fixed_key_loops::Layout,
+        private_banks: bool,
     ) -> Result<Self, &'static str> {
         let plan = facts.plan();
         let discovery = super::numeric_tree::Discovery::new(plan)?;
@@ -165,7 +166,7 @@ impl Layout {
             let candidate = (map.is_none())
                 .then(|| {
                     super::readonly_numeric::derive_with_facts(
-                        facts, tail, frames, aggregates, calls, visits,
+                        facts, tail, frames, aggregates, calls, visits, private_banks,
                     )
                     .ok()
                 })
@@ -784,6 +785,7 @@ pub(in crate::native_artifact) fn validate_image(
         frames,
         calls,
         fixed_keys,
+        false,
     )?;
     if serde_json::to_vec(&proved).map_err(|e| e.to_string())?
         != serde_json::to_vec(serialized).map_err(|e| e.to_string())?

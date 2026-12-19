@@ -1432,6 +1432,7 @@ pub(super) fn define<M: Module>(
         } else { None };
         let shadow = shadow_phase::ShadowPhase::derive(
             prepared.plan(), proof, region.tail.exit() as usize,
+            &CompilationControls::with_inputs(OptimizationOptions::default(), compiler_inputs),
         );
         let mut tagged = if proof.tagged.is_some() {
             match TaggedEntry::derive(layout, code, region, proof, reflected.as_ref(), shadow.is_some()) {
@@ -2149,6 +2150,7 @@ pub(super) fn define<M: Module>(
                 summary["private_map_phase"] = serde_json::json!({
                     "terminal":shadow.terminal,
                     "local_bytes":shadow.local_bytes,
+                    "direct_only":shadow.direct_only,
                     "entry_bank_bytes":shadow.banks.iter().filter(|bank| bank.local_offset.is_none())
                         .map(|bank|bank.elements*8).collect::<Vec<_>>(),
                     "register_projection":shadow.projection.is_some(),

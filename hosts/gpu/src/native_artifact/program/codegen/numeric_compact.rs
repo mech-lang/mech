@@ -323,7 +323,7 @@ pub(in crate::native_artifact) fn emit(
                     &program.metadata().plan, proof, replacement,
                     controls.enabled(OptimizationPass::CompoundMatrixMasks), same_cell,
                 ));
-            let retain = retain || stencil_seeds.is_some() || vector_stencil.is_some()
+            let retain = retain || phase.direct_only || stencil_seeds.is_some() || vector_stencil.is_some()
                 || row_prefixes.values().any(|row| row.array == bank.array);
             let destination = if result && !retain {
                 let bytes = u32::try_from(bank.elements * 8)
@@ -1155,7 +1155,7 @@ pub(in crate::native_artifact) fn emit(
                     {
                         super::numeric_phase_maps::emit_fixed_windows(
                             b, &words, shadow, proof, replacement, &program.metadata().plan, banks,
-                            magnitude, register_bank, stencil_source, target(replacement.source.after), bailout,
+                            magnitude, register_bank, stencil_source, phase.direct_only, target(replacement.source.after), bailout,
                         )?
                     } else {
                         None
@@ -1176,6 +1176,12 @@ pub(in crate::native_artifact) fn emit(
                             report.summary_instructions(b.func.dfg.num_insts() - before, proof, &[site])?;
                             continue;
                         }
+                    }
+                    if phase.direct_only {
+                        // A failed backend obligation must never materialize
+                        // unbudgeted stack scratch. Discard private work.
+                        b.ins().jump(bailout, &[]);
+                        continue;
                     }
                     if let Some(group) = projection {
                         if site == group.last {
@@ -1907,4 +1913,41 @@ pub(in crate::native_artifact) fn emit(
         return Err(backend("numeric funded body contains a general call"));
     }
     Ok(report)
+}
+
+/// A loan is obtained by the caller with its original geometry and a
+/// copied seed. Direct writes are legal only if every selected map proves
+/// its own read dependencies. All guards precede publication, so a miss
+/// can discard every staged owner and restart from the unchanged source.
+pub(in crate::native_artifact) fn direct_bank_plan(
+    plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
+    proof: &Proof,
+    controls: &CompilationControls,
+) -> bool {
+    use crate::native_artifact::program::prepare::numeric_maps::dots::RowPrefix;
+    use OptimizationPass::*;
+    if !controls.enabled(TransactionalBankViews) {
+        return false;
+    }
+    let banks = super::numeric_phase_reductions::BankViews::derive(proof, None);
+    proof.actions.iter().all(|(_, op)| {
+        let Operation::Map { replacement: map } = op else { return true };
+        let source = &map.source;
+        if map.arrays.len() != source.region.matrices.len()
+            || !map.arrays.iter().zip(&source.region.matrices).all(|(&root, child)| {
+                banks.proved_geometry(plan, proof, root, child).is_some()
+                    || (source.region.rectangle.is_some()
+                        && super::numeric_phase_reductions::AdmittedView::capture_geometry(
+                            plan, &proof.arrays[root], child, true,
+                        ).is_some())
+            })
+        {
+            return false;
+        }
+        (cfg!(target_arch = "aarch64") && controls.enabled(OrderedMapDots)
+            && controls.enabled(MaskedMatrixMaps) && controls.enabled(CompoundMatrixMasks)
+            && RowPrefix::derive(plan, proof, map).is_some())
+            || (controls.enabled(AffineMapCells)
+                && super::numeric_phase_maps::fixed_grid(plan, map).is_some())
+    })
 }

@@ -70,6 +70,7 @@ fn parts(
         &plan.facts().buffer_frames(),
         &[],
         &Default::default(),
+        false,
     )
     .unwrap();
     (plan, owners, closed)

@@ -31,6 +31,10 @@ pub(in crate::native_artifact) struct MatrixMap {
     pub shape_guards: Vec<(u32, u64)>,
 }
 impl MatrixMap {
+    pub fn requires_private_bank(&self) -> bool {
+        self.elements > SCRATCH_LIMIT / u64::from(self.region.output_width.max(1))
+    }
+
     pub fn source_sites(&self) -> impl Iterator<Item = u32> + '_ {
         self.prefix
             .iter()
@@ -162,7 +166,12 @@ fn inspect(plan: &Plan, mut region: Region, guarded: bool, mut geometry: impl Fn
     let elements = count.checked_mul(rows)?;
     let bytes = elements.checked_mul(u64::from(region.output_width))?;
     geometry([rows, count], bytes);
-    if count == 0 || rows == 0 || bytes > SCRATCH_LIMIT {
+    // Only a complete guarded tagged prefix can later obtain an exclusive
+    // destination from the compact runtime. Ordinary maps retain their
+    // original scratch contract. Native bank byte offsets must fit the ABI.
+    if count == 0 || rows == 0 || u32::try_from(bytes).is_err()
+        || (bytes > SCRATCH_LIMIT && !guarded)
+    {
         return None;
     }
     mech_core::shape_for_resolved_extents(cursor.template().output(), &[1, count]).ok()?;
@@ -436,7 +445,7 @@ pub(in crate::native_artifact) fn diagnostics(plan: &Plan) -> serde_json::Value 
                 row["site"] = json!(map.entry);
                 ("admitted", "range, output schema and control flow")
             }
-            (_, Some((_, n))) if n > SCRATCH_LIMIT => ("resource", "private map scratch capacity"),
+            (_, Some((_, n))) if n > u64::from(u32::MAX) => ("unsupported", "bank byte offset width"),
             (_, Some((_, 0))) => ("unsupported", "nonempty map implementation"),
             _ => ("unproved", "range, output schema or control flow"),
         };

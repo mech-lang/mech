@@ -39,13 +39,18 @@ pub(in crate::native_artifact) struct ShadowPhase {
     pub direct_result: Option<usize>,
     pub banks: Vec<Bank>,
     pub local_bytes: u32,
+    /// When the worst-case scratch envelope cannot stay on the stack,
+    /// every map must have a proved write into an existing private bank.
+    pub direct_only: bool,
     pub projection: Option<ReductionGroup>,
     pub deferred_projection: Option<Bank>,
     collections: BTreeSet<u32>,
 }
 
 impl ShadowPhase {
-    pub(super) fn derive(plan: &Plan, proof: &Proof, exit: usize) -> Option<Self> {
+    pub(super) fn derive(
+        plan: &Plan, proof: &Proof, exit: usize, controls: &CompilationControls,
+    ) -> Option<Self> {
         let phase = proof.phase.as_ref()?;
         if proof.tagged.as_ref()?.prefix.is_none()
             || phase.loops.len() != 1
@@ -208,11 +213,6 @@ impl ShadowPhase {
                 _ => return None,
             };
             total = total.checked_add(bytes)?;
-            // Local banks and per-map scratch are explicit native frame slots.
-            // Keep the whole speculative adapter inside the fixed map envelope.
-            if total > PHASE_FRAME_BUDGET {
-                return None;
-            }
             banks.push(Bank {
                 array,
                 elements: bank.elements,
@@ -224,7 +224,16 @@ impl ShadowPhase {
         if banks.len() != proof.map_banks.len() {
             return None;
         }
-        let projection = (!proof.staged_map_requirements())
+        // Carriers already have exclusive, initialized, runtime-owned loans
+        // staged below. Their capacity is unrelated to the frame size. Keep
+        // locals and scratch bounded, and never synthesize a large spare slot.
+        let direct_only = total > PHASE_FRAME_BUDGET;
+        if local_bytes > PHASE_FRAME_BUDGET || (direct_only
+            && !numeric_compact::direct_bank_plan(plan, proof, controls))
+        {
+            return None;
+        }
+        let projection = (!direct_only && !proof.staged_map_requirements())
             .then(|| ReductionGroup::derive(plan, proof))
             .flatten();
         // Defer finite checks only when a failing value necessarily
@@ -239,6 +248,7 @@ impl ShadowPhase {
             direct_result,
             banks,
             local_bytes,
+            direct_only,
             projection,
             deferred_projection,
             collections,

@@ -30,9 +30,14 @@ pub(super) fn derive(
     aggregates: &NativeScalarAggregates,
     calls: &[Option<NativePreparedLibraryCall>],
     visits: &[crate::native_artifact::iteration_abi::NativeIterationVisit],
+    private_banks: bool,
 ) -> Result<Proof, &'static str> {
     let prefix =
-        super::super::numeric_prefix::derive(facts, tail, frames, aggregates, calls, visits).ok();
+        super::super::numeric_prefix::derive(facts, tail, frames, aggregates, calls, visits)
+            .ok()
+            .filter(|proof| private_banks || proof.actions.iter().all(|(_, action)| {
+                !matches!(action, Operation::Map { replacement } if replacement.source.requires_private_bank())
+            }));
     let [root] = frames
         .fields(tail.carrier())
         .ok_or("tagged carrier lacks frame")?
