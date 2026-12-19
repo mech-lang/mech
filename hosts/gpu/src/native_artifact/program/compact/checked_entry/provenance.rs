@@ -2,6 +2,7 @@ use super::invalid;
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::program::prepare::collection_progress::CollectionProgress;
 use cranelift_codegen::ir::SourceLoc;
+use mech_engine::native_artifact::NativeMatchValue;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(in crate::native_artifact::program::compact) const SITE_MASK: u32 = 0x1fff_ffff;
@@ -27,6 +28,15 @@ impl LoopDomain {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct SourceAppend {
+    pub scope: Option<u32>,
+    pub row: NativeMatchValue,
+    pub element: NativeMatchValue,
+    pub output: NativeMatchValue,
+    pub width: u8,
+}
+
 #[derive(Clone, Debug)]
 pub(in crate::native_artifact) struct LoopSites {
     pub(super) iteration: u32,
@@ -40,6 +50,7 @@ pub(in crate::native_artifact) struct LoopSites {
     allocations: BTreeSet<u32>,
     pub(super) retirements: BTreeSet<u32>,
     pub(super) scalar_appends: BTreeSet<u32>,
+    pub(super) element_appends: BTreeMap<u32, SourceAppend>,
     pub(super) direct_writables: BTreeSet<u32>,
     pub(super) reads: BTreeMap<u32, super::production_reads::SourceRead>,
     pub(super) replacements: BTreeMap<u32, super::production_reads::SourceRead>,
@@ -83,6 +94,27 @@ pub(super) struct CompositionSites {
     tail: bool,
 }
 impl LoopSites {
+    pub(super) fn bind_element_append(
+        &mut self,
+        actions: &[crate::native_artifact::program::compact::recipes::Recipe],
+        site: u32,
+        source: SourceAppend,
+    ) -> Result<(), NativeCompileError> {
+        use crate::native_artifact::program::compact::recipes::Recipe;
+        use mech_engine::native_artifact::NativeCollectionPrimitive as Primitive;
+        if !matches!(source.width, 1 | 2 | 4 | 8)
+            || !matches!(actions.get(site as usize),
+                Some(Recipe::Buffer { operation: Primitive::SequenceAppend, operands, output })
+                    if operands.as_ref() == [source.row, source.element] && *output == source.output)
+            || self.element_appends.contains_key(&site)
+        {
+            return Err(invalid("prepared append changed its certified row, element or result"));
+        }
+        self.element_appends.insert(site, source);
+        self.scalar_appends.insert(site);
+        Ok(())
+    }
+
     pub(super) fn bind_collection_read(
         &mut self,
         plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
@@ -134,6 +166,7 @@ impl LoopSites {
             allocations: BTreeSet::new(),
             retirements: BTreeSet::new(),
             scalar_appends: BTreeSet::new(),
+            element_appends: BTreeMap::new(),
             direct_writables: BTreeSet::new(),
             reads: BTreeMap::new(),
             replacements: BTreeMap::new(),

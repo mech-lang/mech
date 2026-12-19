@@ -572,7 +572,16 @@ pub(in crate::native_artifact::program) fn emit(
                 };
                 // The admitted header proves spare cells for this complete
                 // traversal. Advance logical length only after initialization.
-                b.ins().store(MemFlags::new(), value, address, 0);
+                let store = b.ins().store(MemFlags::new(), value, address, 0);
+                // Bind the scalar path immediately after the capacity check.
+                // The optional grouped writer has its own selected stores.
+                if let Some(sites) = production
+                    && let Some(access) = PhaseAccessAnchor::record(
+                        sites, site, code.blocks()[site].action(), store, width, address, Some(value), None,
+                    )?
+                {
+                    report.production_accesses.push(access);
+                }
                 let length = b.ins().iadd_imm(length, 1);
                 words.write(b, view + 1, length);
                 words.write(b, view + 3, length);

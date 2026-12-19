@@ -8,18 +8,21 @@ const ALPHABET: usize = 1 << 9;
 pub(super) const fn words(tile: usize) -> usize {
     1 + tile / 4 + tile
 }
-pub(super) const fn token_words(tile: usize) -> usize {
-    tile / 3 + 1
+pub(super) const fn token_words(tile: usize, minimum: usize) -> usize {
+    tile / minimum + 1
 }
 
 #[derive(Clone, Copy)]
 pub(super) struct Plan<'a> {
+    pub minimum: usize,
     pub widths: &'a [u16],
     pub distances: &'a [u16],
     pub cap: usize,
     pub guard: usize,
-    pub short_limit: u64,
 }
+
+// The selection comes from the private, compiled source invocation.
+pub(super) type Sample = unsafe extern "C" fn(*const u8, usize) -> u64;
 
 // Short groups keep adjustment at a live scan boundary small.
 const GROUP_SIZE: usize = 4;
@@ -47,7 +50,7 @@ impl Match {
         let width = (word & WIDTH_MASK) as usize;
         let distance = ((word >> 9) & DISTANCE_MASK) as usize;
         ((position..limit).contains(&at)
-            && (3..plan.widths.len()).contains(&width)
+            && (plan.minimum..plan.widths.len()).contains(&width)
             && distance < plan.distances.len()
             && distance != 0
             && at.checked_add(width)? <= limit)
@@ -120,7 +123,9 @@ fn prepare(
 ) -> Option<usize> {
     let (ready, records) = page.split_first_mut()?;
     *ready = 0;
-    if records.len() != words(bytes.len()) - 1 || bytes.len() % 4 != 0 || !(1..=65).contains(&floor)
+    if records.len() != words(bytes.len()) - 1
+        || bytes.len() % 4 != 0
+        || !(1..plan.widths.len() as u64).contains(&floor)
     {
         return None;
     }
@@ -375,6 +380,7 @@ pub(super) struct Queries<'a> {
     pub plan: Plan<'a>,
     pub primary: Probe,
     pub lazy: Probe,
+    pub sample: Sample,
 }
 
 fn row<T>(data: &[T]) -> View {
@@ -385,7 +391,7 @@ fn row<T>(data: &[T]) -> View {
 fn fields(plan: Plan<'_>, word: u64) -> Option<(u64, u64)> {
     let width = word >> u16::BITS;
     let distance = word & u64::from(u16::MAX);
-    ((3..plan.widths.len() as u64).contains(&width)
+    ((plan.minimum as u64..plan.widths.len() as u64).contains(&width)
         && (1..plan.distances.len() as u64).contains(&distance))
         .then_some((width, distance))
 }
@@ -402,20 +408,22 @@ impl Queries<'_> {
         through: usize,
         tokens: &mut [u64],
         page: &mut [u64],
-        recent: u64,
     ) -> Option<()> {
         *page.first_mut()? = 0;
         let bytes = data.get(begin..through)?;
-        // Only speculate with an observed live floor. A consumer checks
-        // equality again before applying any part of this page.
+        // Equality with the live floor is required at both pin and apply.
         if bytes.len() != layout.tile
             || links.len() != layout.row
-            || !(1..=65).contains(&recent)
             || self.plan.guard >= layout.tile
         {
             return None;
         }
-        let floor = recent;
+        // SAFETY: this invocation can read only the supplied page. Its
+        // private row is on its own stack, with no predecessor dependence.
+        let floor = unsafe { (self.sample)(bytes.as_ptr(), bytes.len()) };
+        if !(1..self.plan.widths.len() as u64).contains(&floor) {
+            return None;
+        }
         let mut input = [0; 16];
         input[..6].copy_from_slice(&row(data));
         input[6..12].copy_from_slice(&row(links));
@@ -426,15 +434,16 @@ impl Queries<'_> {
         'scan: while position < stop {
             input[13] = position as u64;
             input[14] = floor - 1;
-            let mut word = 0;
-            // SAFETY: this is the proved primary packet. It stays readable
-            // for the call, and the result slot is separate and writable.
-            let status = unsafe { (self.primary)(input.as_ptr(), &mut word) };
-            if status.status != 0 {
+            input[15] = stop as u64;
+            let mut reply = [0; 2];
+            // SAFETY: the checked primary packet has a complete input and
+            // returns the source word and its miss predicate.
+            let status = unsafe { (self.primary)(input.as_ptr(), reply.as_mut_ptr()) };
+            let [word, miss] = reply;
+            if status.status != 0 || miss > 1 {
                 return None;
             }
-            let distance = word & 65535;
-            if distance == 0 || word >> 16 == 3 && distance > self.plan.short_limit {
+            if miss != 0 {
                 position += 1;
                 continue;
             }
@@ -443,21 +452,16 @@ impl Queries<'_> {
                 input[13] = position as u64;
                 input[14] = width;
                 input[15] = distance;
-                let mut next = 0;
-                // SAFETY: the lazy packet adds the current live match. Its
-                // extra lookahead fits inside the reserved page suffix.
-                let status = unsafe { (self.lazy)(input.as_ptr(), &mut next) };
-                if status.status != 0 {
+                let mut reply = [0; 2];
+                // SAFETY: this read-only query continues through the
+                // original scalar decision and returns both results.
+                let status = unsafe { (self.lazy)(input.as_ptr(), reply.as_mut_ptr()) };
+                let [next, defer] = reply;
+                if status.status != 0 || defer > 1 {
                     return None;
                 }
-                let better = if next & 65535 == 0 {
-                    None
-                } else {
+                if defer != 0 {
                     let (len, gap) = fields(self.plan, next)?;
-                    (len >= width && 4 * len.saturating_sub(width) + u64::from(gap.leading_zeros())
-                        > u64::from(distance.leading_zeros()) + 2).then_some((len, gap))
-                };
-                if let Some((len, gap)) = better {
                     position += 1;
                     if position >= stop {
                         break 'scan;
@@ -488,11 +492,11 @@ mod tests {
     const PAGE: usize = 1 << 13;
     const WORDS: usize = words(PAGE);
     const PLAN: Plan<'static> = Plan {
+        minimum: 3,
         widths: &[305; 131],
         distances: &[351; 1 << 14],
         cap: 100,
         guard: 400,
-        short_limit: 1000,
     };
 
     fn page() -> ([u8; PAGE], Vec<u64>) {
@@ -503,6 +507,85 @@ mod tests {
         let mut page = vec![0; WORDS];
         assert_eq!(prepare(PLAN, &mut page, &bytes, &tokens, 3), Some(1));
         (bytes, page)
+    }
+
+    #[test]
+    fn page_uses_the_local_sample_and_both_returned_decisions() {
+        unsafe extern "C" fn sample(data: *const u8, length: usize) -> u64 {
+            if length != PAGE {
+                return 0;
+            }
+            // SAFETY: a complete page is borrowed for this callback.
+            u64::from(unsafe { *data })
+        }
+        unsafe extern "C" fn primary(packet: *const u64, out: *mut u64) -> NativeStatus {
+            // SAFETY: the probe ABI supplies sixteen inputs and two results.
+            let packet = unsafe { &*packet.cast::<[u64; 16]>() };
+            let position = packet[13];
+            // Reject a valid candidate at the start and then propose a match.
+            unsafe {
+                out.cast::<[u64; 2]>()
+                    .write([(8 << 16) | 1, u64::from(position % PAGE as u64 == 0)])
+            };
+            NativeStatus {
+                status: u64::from(packet[14] != 6),
+                origin: 0,
+            }
+        }
+        unsafe extern "C" fn lazy(packet: *const u64, out: *mut u64) -> NativeStatus {
+            // Defer to an equally long, more distant match. A hardcoded
+            // scoring policy would incorrectly keep the first choice.
+            let distance = unsafe { *packet.add(15) };
+            unsafe {
+                out.cast::<[u64; 2]>()
+                    .write([(8 << 16) | 6, u64::from(distance == 1)])
+            };
+            NativeStatus {
+                status: 0,
+                origin: 0,
+            }
+        }
+        let layout = HistoryLayout::new(PAGE * 2, PAGE * 6, 2).unwrap();
+        let mut input = vec![13; 3 * PAGE];
+        input[2 * PAGE] = 7;
+        let mut page = vec![0; WORDS];
+        let mut tokens = vec![0; token_words(PAGE, PLAN.minimum)];
+        let queries = Queries {
+            plan: PLAN,
+            primary,
+            lazy,
+            sample,
+        };
+        queries
+            .prepare(
+                layout,
+                &input,
+                &vec![0; layout.row],
+                2 * PAGE,
+                3 * PAGE,
+                &mut tokens,
+                &mut page,
+            )
+            .unwrap();
+        assert_eq!(page[0], 7);
+        let first = Match::read(PLAN, tokens[0], 0, PAGE).unwrap();
+        assert_eq!((first.at, first.width, first.distance), (2, 8, 6));
+        let smaller = Plan { minimum: 2, ..PLAN };
+        assert!(fields(smaller, (2 << 16) | 1).is_some());
+        assert!(fields(PLAN, (2 << 16) | 1).is_none());
+    }
+
+    #[test]
+    fn a_compiled_proposal_never_overrides_a_live_argument() {
+        let (bytes, page) = page();
+        let plan = PLAN;
+        let scan = Scan {
+            begin: 1,
+            stop: 14,
+            indexed_through: PAGE,
+            floor: 9,
+        };
+        assert!(PageView::at(plan, &page, &bytes, 0, &scan).is_none());
     }
 
     #[test]

@@ -218,7 +218,7 @@ impl<'a> Coverage<'a> {
             let Some((epoch, block)) = history.as_mut().ok().and_then(|proof| proof.epoch.as_mut())
                 .zip(sliding_blocks.get(&scope).and_then(|proof| proof.as_ref().ok()))
             else { continue };
-            epoch.bind_prepared_scan(shape, block, &sliding_phases, &sliding, &probes, &sliding_links);
+            epoch.bind_prepared_scan(shape, planning, block, &sliding_phases, &sliding, &probes, &sliding_links);
         }
         let mut slide_reads = BTreeMap::new();
         for chain in sliding_links.values().filter_map(|result| result.as_ref().ok()) {

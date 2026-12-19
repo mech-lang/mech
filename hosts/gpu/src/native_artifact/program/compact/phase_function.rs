@@ -4007,7 +4007,7 @@ mod lifecycle_tests {
             });
             let mut family = PhaseFamily {
                 general: Some(General::Ready(general)),
-                dense: None,
+                capacity_only: None,
             };
             let mut vector_lifetime = None;
             let mut vector_id = None;
@@ -4103,7 +4103,7 @@ mod lifecycle_tests {
                 .admit_dense(&mut module, recorded, (general, contract, candidate))
                 .unwrap()
         );
-        assert!(family.dense.is_none());
+        assert!(family.capacity_only.is_none());
         assert_eq!(released.try_recv(), Err(mpsc::TryRecvError::Disconnected));
         assert_eq!(module.declare_anonymous_data(false, false).unwrap(), data);
     }

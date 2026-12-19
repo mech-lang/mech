@@ -172,8 +172,12 @@ pub(super) fn prove(
         let [lower, better] = binary(shape, test, Op::BoolAnd, site)?;
         let [bound, minimum] = binary(shape, lower, Op::U64Ge, site)?;
         let [same, old] = binary(shape, better, Op::U64Gt, site)?;
-        (bound == cap && same == cap && shape.u64(minimum) == Some(4) && floor(old) && gated(test))
-            .then_some(site)
+        (bound == cap
+            && same == cap
+            && shape.u64(minimum)? >= size_of::<u32>() as u64
+            && floor(old)
+            && gated(test))
+        .then_some(site)
     })?;
     let (in_window, distance_bound) = branches(shape, window.parser).find_map(|(site, test)| {
         let [reduced, limit] = binary(shape, test, Op::U64Lt, site)?;

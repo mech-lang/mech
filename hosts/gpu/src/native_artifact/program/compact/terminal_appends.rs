@@ -445,7 +445,6 @@ impl TerminalAppends {
                         .insert(base + lane, LaneValue::View(View::Borrowed(port * 6), lane));
                 }
             }
-            let mut observed = flow.entry;
             let path = (|| {
                 let mut visited = BTreeSet::new();
                 let mut site = flow.entry;
@@ -456,7 +455,6 @@ impl TerminalAppends {
                     if !visited.insert(site) {
                         return Err(TraceFailure::Unsupported);
                     }
-                    observed = site;
                     let block = &plan.blocks()[site];
                     match &recipes[site] {
                         Recipe::Aggregate(action) => state.aggregate(action)?,
@@ -588,15 +586,7 @@ impl TerminalAppends {
                         }));
                     }
                 }
-                Err(TraceFailure::Unsupported) => {
-                    if projected {
-                        let range = lengths.map(|x| (x.range.0, x.range.1));
-                        eprintln!(
-                            "compact-stage: append projection left source at {observed}, lengths {range:?}, action {:?}",
-                            plan.blocks()[observed].action()
-                        );
-                    }
-                }
+                Err(TraceFailure::Unsupported) => {}
             }
         }
         (!routes.is_empty()).then_some(Self {

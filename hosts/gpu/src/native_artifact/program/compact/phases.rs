@@ -1112,12 +1112,12 @@ impl Phase {
         Ok(())
     }
 }
-// Each loop iteration owns one family. The optional dense candidate never
-// overlaps its primary general/vector pair.
+// A capacity-only candidate and a general/vector pair are mutually
+// exclusive. Only the latter can have a general numeric growth edge.
 #[derive(Default)]
 struct PhaseFamily {
     general: Option<function::General>,
-    dense: Option<(FuncId, NoGrowth, function::Prepared)>,
+    capacity_only: Option<(FuncId, NoGrowth, function::Prepared)>,
 }
 
 impl PhaseFamily {
@@ -1137,7 +1137,7 @@ impl PhaseFamily {
             return Ok(false);
         }
         recorded.replay(module)?;
-        self.dense = Some(candidate);
+        self.capacity_only = Some(candidate);
         Ok(true)
     }
 
@@ -1504,7 +1504,12 @@ pub(super) fn define<M: ResourceModule>(
                 })
                 .collect()
         };
-        let refuse_growth = !observe
+        // The numeric growth helper changes backing and performs owner
+        // traffic outside the current phase proof. A certified append can
+        // use the phase only behind a whole-traversal capacity guard. A
+        // failed guard resumes the checked source before the first visit.
+        let checked_growth = certified_production && proof.actions.iter().any(|(_, op)| op.grows());
+        let refuse_growth = checked_growth || !observe
             && !share_phase_bodies
             && compiler_inputs
                 .var_os("MECH_COMPACT_PROFILE_PHASE_CALLS")
@@ -1568,6 +1573,26 @@ pub(super) fn define<M: ResourceModule>(
                 }
             }
         }
+        if checked_growth && family.capacity_only.is_none() {
+            let Some(contract) = NoGrowth::derive(prepared, &facts, region) else {
+                continue;
+            };
+            if private.is_some() || omit_general {
+                continue;
+            }
+            let declaration = function::declare_refused_general(compiler_inputs, module, header)?;
+            let fast = function::prepare(
+                module, compiler_inputs, selected_profiles, route_work, prepared, id, observe,
+                input_words, output_words, fixed_count, selected_output.as_ref(), false,
+                None, None, Some(&contract), &literal_views(), &mut dense_tables,
+                bodies.as_deref_mut(), "_no_growth",
+            )?;
+            if !fast.entry_bounds().iter().any(|&(array, _, row)| array == contract.array && row) {
+                // Without row geometry even the no-growth variant is ineligible.
+                continue;
+            }
+            family.capacity_only = Some((declaration, contract, fast));
+        }
         let source_admission = if skip_refused_general_ssa && omit_general && vector_fast {
             private
                 .as_ref()
@@ -1611,7 +1636,7 @@ pub(super) fn define<M: ResourceModule>(
                 .as_ref()
                 .is_some_and(|(_, contract)| contract.extend_bounds);
         let (general_declaration, mut entry_bounds, vector_contract) =
-            if let Some((general, _, fast)) = &family.dense {
+            if let Some((general, _, fast)) = &family.capacity_only {
                 (*general, fast.entry_bounds().to_vec(), None)
             } else if let Some((bounds, contract)) = source_admission.or(vector_only) {
                 let declaration =
@@ -1655,7 +1680,7 @@ pub(super) fn define<M: ResourceModule>(
             && compiler_inputs
                 .var_os("MECH_COMPACT_PACK_PHASE_INPUTS")
                 .is_some();
-        let (general, fast) = if family.dense.is_some() {
+        let (general, fast) = if family.capacity_only.is_some() {
             (None, None)
         } else if omit_general && let Some(contract) = vector_contract.as_ref() {
             let skipped_general_ssa = family.general.is_none();
@@ -1769,8 +1794,8 @@ pub(super) fn define<M: ResourceModule>(
                     "symbol": format!("mech_compact_numeric_{header}"),
                     "phase_entry_bounds": entry_bounds,
                     "code_bytes": 0, "stack_bytes": 0,
-                    "compilation": if family.dense.is_some() {
-                        "omitted: admitted dense scorer uses checked continuation"
+                    "compilation": if family.capacity_only.is_some() {
+                        "omitted: insufficient capacity resumes checked source"
                     } else {
                         "omitted: geometry uses checked continuation"
                     },
@@ -1849,7 +1874,7 @@ pub(super) fn define<M: ResourceModule>(
             summary["general_geometry_uses_checked_continuation"] = serde_json::json!(true);
         }
         let planned = family
-            .dense
+            .capacity_only
             .take()
             .map(|(_, contract, ready)| (contract, Some(ready)))
             .or_else(|| {

@@ -28,6 +28,14 @@ pub(in super::super::super) struct DenseWindow {
 }
 
 impl DenseWindow {
+    pub(in super::super::super) fn minimum(&self) -> Option<u64> {
+        self.first_match
+            .iter()
+            .chain(&self.deferred_match)
+            .map(|a| a.minimum)
+            .min()
+    }
+
     pub(in super::super::super) fn bounds(&self) -> Option<(u64, u64)> {
         let mut arms = self.first_match.iter().chain(&self.deferred_match);
         let first = arms.next()?.limit.as_ref()?;
@@ -40,6 +48,7 @@ impl DenseWindow {
 
 #[derive(Serialize)]
 pub(in super::super::super) struct ProducerArm {
+    pub(in super::super::super) minimum: u64,
     pub(in super::super::super) probe_length: RowVersion,
     guard: Site,
     pub(in super::super::super) floor: Value,
@@ -363,8 +372,13 @@ fn acceptance(
             if compared != prior
                 || same != observed
                 || observed != actual
-                || shape.u64(minimum) != Some(4)
             {
+                return None;
+            }
+            // A mismatch in a zero-extended narrow word can never
+            // reach the accepting arm. A stricter source guard is fine.
+            let minimum = shape.u64(minimum)?;
+            if minimum < size_of::<u32>() as u64 {
                 return None;
             }
             let fallback = match floor {
@@ -372,6 +386,7 @@ fn acceptance(
                 Some(expected) => project(shape, prior) == Some(expected),
             };
             fallback.then_some(ProducerArm {
+                minimum,
                 probe_length: RowVersion {
                     value: observed,
                     at: used,

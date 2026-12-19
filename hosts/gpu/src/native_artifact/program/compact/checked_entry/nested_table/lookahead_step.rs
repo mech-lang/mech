@@ -4,7 +4,13 @@ use super::*;
 use candidate::Origin;
 
 impl Check<'_, '_> {
-    pub(super) fn seek(&self, id: u32, body: &Tail, rank: Value) -> Result<Vec<Probe>, Missing> {
+    pub(super) fn seek(
+        &self,
+        id: u32,
+        body: &Tail,
+        rank: Value,
+        threshold: u64,
+    ) -> Result<Vec<Probe>, Missing> {
         let shape = self.shape();
         let latch = body.latch();
         let bad = (
@@ -35,16 +41,16 @@ impl Check<'_, '_> {
         let (gate, live, [_, (absent, used)]) = shape
             .conditional_copies(step, shape.site(history).ok_or(bad)?)
             .ok_or(bad)?;
-        let [span, three] = binary(shape, live, Op::U64Ge, gate).ok_or(bad)?;
+        let [span, lower] = binary(shape, live, Op::U64Ge, gate).ok_or(bad)?;
         let &[_, zero] = shape.pack(absent, used).ok_or(bad)? else {
             return Err(bad);
         };
         if binary(shape, span, Op::U64Sub, gate) != Some([limit, rank])
-            || shape.u64(three) != Some(3)
+            || shape.u64(lower) != Some(threshold)
             || shape.u64(zero) != Some(0)
             || !self.guards.within(Some(id)).any(|g| {
                 g.upper == span
-                    && g.minimum(shape, span).is_some_and(|n| n >= 3)
+                    && g.minimum(shape, span).is_some_and(|n| n >= threshold)
                     && g.reaches(shape, latch)
                     && g.reaches(shape, shape.site(after).unwrap_or(latch))
             })

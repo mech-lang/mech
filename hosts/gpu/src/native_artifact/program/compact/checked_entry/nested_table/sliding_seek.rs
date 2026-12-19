@@ -420,7 +420,7 @@ impl<'a, 'p> Check<'a, 'p> {
         Some((position, defer))
     }
 
-    // The full-window suffix begins at best.saturating_sub(3). A
+    // The suffix must end at or before the byte following best. A
     // continued candidate can only carry best < nice: the high rank
     // certificate alone does not establish that bound.
     fn full_ending(&self, proof: &mut Route, id: u32, bytes: Expr) {
@@ -465,8 +465,9 @@ impl<'a, 'p> Check<'a, 'p> {
                     continue;
                 };
                 if start == position
-                    && (1..=4).contains(&offset)
-                    && saturating_sub(shape, delta, 3, used) == Some(best)
+                    && (1..=proof.reserve).contains(&offset)
+                    && super::fill::saturating_difference(shape, delta, used)
+                        .is_some_and(|(n, back)| n == best && back >= offset - 1)
                     && shape.borrowed_row(row, at) == Some(proof.public)
                 {
                     proof.reads.insert(
@@ -508,11 +509,11 @@ impl<'a, 'p> Check<'a, 'p> {
         let gate = self.guards.within(Some(id)).find(|g| {
             g.lower == start && g.upper == proof.limit && g.strict && g.reaches(shape, init)
         })?;
-        let (_, _, [(three, _), (threshold, _)]) = shape.conditional_copies(floor, init)?;
+        let (_, _, [(initial, _), (threshold, _)]) = shape.conditional_copies(floor, init)?;
         let within = |g: Guard, value| {
             g.lower == value && g.strict && shape.u64(g.upper).is_some_and(|n| n <= proof.reserve)
         };
-        if shape.u64(three)? != 3
+        if shape.u64(initial)? >= proof.reserve
             || !self
                 .guards
                 .within(Some(id))

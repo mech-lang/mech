@@ -12,8 +12,16 @@ pub(super) struct Origin {
     pub(super) look: Option<Value>,
 }
 
+// A guarded zero low field establishes this many equal whole bytes.
+// A non-contiguous mask proves no equality above its first hole.
+fn equal_bytes(mask: u64) -> Option<u64> {
+    let n = mask.trailing_ones() / u8::BITS;
+    (n != 0).then_some(u64::from(n))
+}
+
 #[derive(Serialize)]
 pub(super) struct Probe {
+    pub(super) minimum: u64,
     pub(super) maximum: u64,
     pub(super) site: Site,
     pub(super) delta: u64,
@@ -127,10 +135,9 @@ impl Check<'_, '_> {
             }
             match_blocks::extend_words(shape, &self.resolver, extension, body)
                 .ok_or((init, "invalid short word or byte extension"))?;
-            let width = self.prefix(first, init).ok_or((
-                init,
-                "short match must start with at least three equal bytes",
-            ))?;
+            let (width, equal) = self
+                .prefix(first, init)
+                .ok_or((init, "short match needs a nonempty equal prefix"))?;
             let prior_site = shape.site(prior).ok_or(bad)?;
             let guard = self
                 .guards
@@ -153,13 +160,14 @@ impl Check<'_, '_> {
             if let Some(look) = origin.look {
                 self.edge(origin.id, look, true, prior_site).ok_or(bad)?;
             }
-            let (lead, maximum) = self
+            let (lead, maximum, readable) = self
                 .width(&origin, position, cap, width, prior_site, init)
                 .ok_or((
                     prior_site,
                     "the selected width or extension cap exceeds the readable suffix",
                 ))?;
             probes.push(Probe {
+                minimum: equal.min(readable),
                 maximum,
                 site,
                 scope: origin.id,
@@ -177,7 +185,7 @@ impl Check<'_, '_> {
         Ok(())
     }
 
-    fn prefix(&self, first: Value, at: Site) -> Option<Value> {
+    fn prefix(&self, first: Value, at: Site) -> Option<(Value, u64)> {
         let shape = self.shape();
         let (choice, test, [width, bytes]) = shape.boolean_selection(first, at)?;
         if binary(shape, test, Op::U64Lt, choice) != Some([width, bytes]) {
@@ -187,7 +195,7 @@ impl Check<'_, '_> {
         let &[difference] = scalar(shape, zeros, Op::U64Ctz, choice)? else {
             return None;
         };
-        if shape.u64(shift) != Some(3) {
+        if shape.u64(shift) != Some(u64::from(u8::BITS.ilog2())) {
             return None;
         }
         branches(shape, shape.scope(choice)?).find_map(|(guard, condition)| {
@@ -195,9 +203,8 @@ impl Check<'_, '_> {
             let [word, mask] = binary(shape, prefix, Op::U64BitAnd, guard)?;
             (shape.u64(zero) == Some(0)
                 && word == difference
-                && shape.u64(mask) == Some(0xffffff)
                 && shape.true_edge_precedes(guard, choice))
-            .then_some(width)
+            .then_some((width, equal_bytes(shape.u64(mask)?)?))
         })
     }
 
@@ -209,7 +216,7 @@ impl Check<'_, '_> {
         width: Value,
         at: Site,
         init: Site,
-    ) -> Option<(Option<(Value, Site)>, u64)> {
+    ) -> Option<(Option<(Value, Site)>, u64, u64)> {
         let shape = self.shape();
         let minimum = |v, used| {
             let (guard, test, pair) = shape.boolean_selection(v, used)?;
@@ -242,7 +249,7 @@ impl Check<'_, '_> {
                         .is_some())
                 .then_some((base, g.branch))
             })?;
-            return Some((Some(guard), maximum));
+            return Some((Some(guard), maximum, shape.u64(width)?));
         }
         let (split, test, [(zero, _), (sub, used)]) = shape.conditional_copies(available, at)?;
         if binary(shape, test, Op::U64Lt, split) != Some([source.limit, pos])
@@ -256,21 +263,32 @@ impl Check<'_, '_> {
                 g.minimum(shape, available).is_some_and(|m| m >= n) && g.reaches(shape, at)
             })
         };
-        if shape.u64(width) == Some(8) {
+        let readable = if shape.u64(width) == Some(8) {
             required(8)?;
+            8
         } else {
-            required(3)?;
             let (guard, test, [(wide, _), (small, used)]) =
                 shape.conditional_copies(width, init)?;
             let [room, eight] = binary(shape, test, Op::U64Ge, guard)?;
             let [rest, four] = minimum(small, used)?;
+            let threshold = shape.u64(eight)?;
+            let narrow = shape.u64(four)?;
             if [room, rest] != [available; 2]
-                || [eight, wide, four].map(|v| shape.u64(v)) != [8, 8, 4].map(Some)
+                || shape.u64(wide)? != threshold
+                || !(1..=size_of::<u64>() as u64).contains(&threshold)
+                || !(1..=threshold).contains(&narrow)
             {
                 return None;
             }
-        }
-        Some((None, maximum))
+            let room = self
+                .guards
+                .within(Some(source.id))
+                .filter(|g| g.reaches(shape, at))
+                .filter_map(|g| g.minimum(shape, available))
+                .max()?;
+            room.min(narrow)
+        };
+        (readable > 0).then_some((None, maximum, readable))
     }
 
     /// A match selected after the seek can start zero, one or two
@@ -419,7 +437,7 @@ impl Check<'_, '_> {
                 if !(1..=8).contains(&offset) || !shape.true_edge_precedes(p.guard, at) {
                     return None;
                 }
-                if offset <= 3 || shape.u64(p.width).is_some() {
+                if offset <= p.minimum || shape.u64(p.width).is_some() {
                     return Some(p.guard);
                 }
                 self.guards
@@ -450,5 +468,19 @@ impl Check<'_, '_> {
             );
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::equal_bytes;
+
+    #[test]
+    fn only_complete_low_bytes_prove_equal_prefixes() {
+        assert_eq!(equal_bytes(0), None);
+        assert_eq!(equal_bytes(0xffff_ff7f), None);
+        assert_eq!(equal_bytes(0xff00_ffff), Some(2));
+        assert_eq!(equal_bytes(0x0fff_ffff_ffff), Some(5));
+        assert_eq!(equal_bytes(u64::MAX), Some(8));
     }
 }

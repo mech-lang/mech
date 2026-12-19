@@ -259,6 +259,7 @@ fn prove(
     )?;
     let backing = backing_requests(shape, &[], &actions)?;
     Ok(Certificate {
+        minimum: window.minimum().ok_or(bad)?,
         maximum: window.bounds().ok_or(bad)?.0,
         activation: init,
         incoming: history,
