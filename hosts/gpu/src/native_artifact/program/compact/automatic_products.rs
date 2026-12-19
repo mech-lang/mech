@@ -741,6 +741,46 @@ fn product_matrix_fields(plan: &Plan) -> Option<u64> {
     })
 }
 
+/// Start bringing the borrowed operands of a product chain into cache
+/// while the call still has to reserve its result. Limit the combined
+/// lookahead to one Apple silicon page and issue a hint only for a cell
+/// inside the admitted span. This runs inside the numerical entry.
+fn prefetch_product_inputs(
+    b: &mut FunctionBuilder<'_>,
+    plan: &Plan,
+    input: Value,
+    ready: &Ready,
+) -> Result<(), NativeCompileError> {
+    const PAGE_BYTES: usize = 16 * 1024;
+    const LINE_BYTES: usize = 128;
+    let matrices = plan.inputs.iter().zip(&ready.arguments).filter(|(p, _)| {
+        p.matrix && plan.steps.iter().any(|s| s.operands.contains(&p.value))
+    }).collect::<Vec<_>>();
+    let Some(lines) = (PAGE_BYTES / LINE_BYTES).checked_div(matrices.len()) else {
+        return Ok(());
+    };
+    if lines == 0 { return Ok(()); }
+    let zero = b.ins().iconst(types::I64, 0);
+    let limit = b.ins().iconst(types::I64, (lines * LINE_BYTES / 8) as i64);
+    for (port, &base) in matrices {
+        let count = load(b, input, port.packet_offset + 1)?;
+        let end = b.ins().umin(count, limit);
+        let body = b.create_block();
+        let done = b.create_block();
+        let offset = b.append_block_param(body, types::I64);
+        b.ins().brif(end, body, &[zero.into()], done, &[]);
+        b.switch_to_block(body);
+        let bytes = b.ins().ishl_imm(offset, 3);
+        let address = b.ins().iadd(base, bytes);
+        b.ins().prefetch_read(address);
+        let next = b.ins().iadd_imm(offset, (LINE_BYTES / 8) as i64);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
+        b.ins().brif(more, body, &[next.into()], done, &[]);
+        b.switch_to_block(done);
+    }
+    Ok(())
+}
+
 fn wrapper<M: Module>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
@@ -757,6 +797,7 @@ fn wrapper<M: Module>(
     fallback: Option<FuncId>,
     borrowed_f64: bool,
     exact: Option<&row_tiles::ExactLayout>,
+    prefetch: bool,
 ) -> Result<(FuncId, Json), NativeCompileError> {
     let signature = signature(module, 3, 2);
     let linkage = if name == GENERIC_BORROWED_PRODUCT { Linkage::Local } else { Linkage::Export };
@@ -819,6 +860,9 @@ fn wrapper<M: Module>(
         };
         let origin = plan.steps.last().unwrap().site;
         let error = checked_site(&mut b, &mut errors, origin);
+        if prefetch && inline_result {
+            prefetch_product_inputs(&mut b, plan, input, &ready)?;
+        }
         if combined {
             let at = plan.inputs.len();
             let first_count = ready.arguments[at];
@@ -1182,6 +1226,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         Some(fallback),
         false,
         None,
+        false,
     )?;
     let (_, direct) = wrapper(
         module,
@@ -1199,6 +1244,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         None,
         false,
         None,
+        false,
     )?;
     let mut info = json!({"selected":true,"plan":plan.summary(),"stack_tier_bytes":bytes,"arithmetic":math_info,
         "ordinary_entry":call,"direct_entry":direct,"ordinary_refusal":"original compact dynamic computation",
@@ -1238,17 +1284,25 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
             let (id, _) = wrapper(
                 module, compiler_inputs, plan, layout, bytes, false,
                 GENERIC_BORROWED_PRODUCT, math, streamed_body, packed_dispatch,
-                row_tiling, false, Some(fallback), true, None,
+                row_tiling, false, Some(fallback), true, None, false,
             )?;
             id
         } else {
             fallback
         };
+        // The compact input-panel schedules can consume most of their
+        // inputs within a few row groups. Generic fallback and streaming
+        // kernels keep their original entry and access pattern.
+        let prefetch = plan.scratch_slots > 0 && product_count(plan) > 1
+            && (exact.is_some() || !dense.is_empty());
         let (_, borrowed) = wrapper(
             module, compiler_inputs, plan, layout, bytes, false,
             BORROWED_F64_PACKET, math, streamed_body, packed_dispatch,
-            row_tiling, false, Some(replay), true, exact.as_ref(),
+            row_tiling, false, Some(replay), true, exact.as_ref(), prefetch,
         )?;
+        if prefetch {
+            info["prefetch_borrowed_operands"] = json!(true);
+        }
         if let Some(exact) = exact {
             info["specialized_matrix_shapes"] = exact.summary();
         }

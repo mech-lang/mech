@@ -42,9 +42,18 @@ def trial(args, folder, dims, tree, declared, expected):
     metas = [read(app.parent/'app.project/entry.metadata.json') for app in apps]
     stages = [m.get('automatic_matrix_storage',{}).get('fixed_dense_stages',[]) for m in metas]
     print(dims,tree,declared,stages,flush=True)
-    check(not stages[0] and len(stages[1])==expected,'selection')
+    if args.prefetch:
+        check(stages[0]==stages[1], 'changed mathematical schedule')
+        selected = [m.get('automatic_matrix_storage',{}).get('prefetch_borrowed_operands',False)
+                    for m in metas]
+        check(not selected[0] and selected[1]==(sha(apps[0])!=sha(apps[1])), 'hint selection')
+    else:
+        check(not stages[0], 'unexpected preexisting specialization')
+    check(len(stages[1])==expected, 'selection')
     rec = dict(apps=list(map(sha,apps)),dimensions=dims,tree=tree,declared=declared,
                stages=stages,source=sha(folder/'new/experiment.mec'),checks=[])
+    if args.prefetch:
+        rec['hints'] = selected
     path = folder/'input'
     for mode in ('regular','negative-zero','overflow','wrong-inner','other-rectangle'):
         data = {}
@@ -91,6 +100,7 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser()
     for key in ('before','after','out'):
         p.add_argument('--'+key,type=Path,required=True)
+    p.add_argument('--prefetch',action='store_true')
     args = p.parse_args()
     cases = [
         ([10,9,8,10], ((0,1),2), False, 2),
@@ -104,4 +114,6 @@ if __name__ == '__main__':
     ]
     with tempfile.TemporaryDirectory() as tmp:
         records = [trial(args,Path(tmp)/str(i),*case) for i,case in enumerate(cases)]
+    if args.prefetch:
+        check({r['hints'][1] for r in records}=={True,False}, 'require hinted and unhinted programs')
     h['write'](args.out,records)
