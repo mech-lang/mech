@@ -3,9 +3,9 @@
 use super::super::{
     Planning, Value,
     header_runs::precode::writer::state_frame,
-    level6_alphabets::Alphabets,
-    level6_progress::regular::Blocks,
-    level6_progress::{indexed_blocks, medium},
+    fixed_alphabets::Alphabets,
+    cursor_progress::regular::Blocks,
+    cursor_progress::{indexed_blocks, medium},
     match_blocks::{
         consumers::{Writer, indexed, relative, slots},
         output::{self, Caller, MatchOutput},
@@ -54,7 +54,7 @@ pub(in super::super) fn derive(
         maximum_span: geometry.maximum_span,
         prefix: 1,
         token_limit: dag.constant(blocks.maximum_tokens),
-        match_width: 258,
+        match_width: geometry.width,
         direct: None,
     };
     let result = join(shape, dag, parent, &traversal, planning, &writers);
@@ -100,7 +100,7 @@ pub(in super::super) fn counted(
             end: seed[5],
             last: blocks.last,
             minimum_advance: blocks.minimum_advance,
-            maximum_span: 65538,
+            maximum_span: blocks.maximum_span,
             prefix: 2,
             token_limit: blocks.tokens.extent,
             match_width: 4,
@@ -298,7 +298,7 @@ fn traverse(
         // Complete matches consume WIDTH bytes. Only the final block
         // can add one short match.
         let full = dag
-            .with_constant(WorkOp::FloorDivide, n, 258)
+            .with_constant(WorkOp::FloorDivide, n, geometry.match_width)
             .ok_or(missing)?;
         dag.binary(WorkOp::Add, full, one).ok_or(missing)?
     };

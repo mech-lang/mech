@@ -414,6 +414,7 @@ pub(super) fn halfword_epoch_map(
     shape: &Shape<'_, '_>,
     mapped: Value,
     use_site: Site,
+    window: u64,
 ) -> Option<(Value, Site)> {
     // Locate the row through the builder that publishes it at collection finish.
     let (index, builder) = shape
@@ -451,7 +452,7 @@ pub(super) fn halfword_epoch_map(
         shape.conditional_copies(choice, shape.site(*value)?)?;
     let [old, width] = super::huffman_tree::binary(shape, test, Op::U64Lt, gate)?;
     let [prior, decrement] = super::huffman_tree::binary(shape, decreased, Op::U64Sub, no)?;
-    if shape.u64(width) != Some(32768) || prior != old || shape.u64(decrement) != Some(32768) {
+    if shape.u64(width) != Some(window) || prior != old || shape.u64(decrement) != Some(window) {
         return None;
     }
     let &[element] = super::huffman_tree::scalar(shape, old, Op::U16ToU64, gate)? else {

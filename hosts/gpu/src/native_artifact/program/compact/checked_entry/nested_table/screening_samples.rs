@@ -36,7 +36,7 @@ pub(in super::super) struct Certificate {
 
 pub(in super::super) fn derive(
     shape: &Shape<'_, '_>,
-    guards: &super::super::level6_progress::Guards,
+    guards: &super::super::cursor_progress::Guards,
     dag: &mut WorkDag,
     plan: &Planning,
     root: u32,

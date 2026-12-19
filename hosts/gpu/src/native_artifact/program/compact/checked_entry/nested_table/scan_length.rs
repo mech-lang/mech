@@ -284,7 +284,8 @@ impl<'a, 'p> Prover<'a, 'p> {
         (start == cursor
             && args == [cursor, distance]
             && shape.u64(zero) == Some(0)
-            && mask <= 32_767
+            // The next field starts at bit u16::BITS.
+            && mask <= u64::from(u16::MAX)
             && shape.definition_precedes(mask_at, compare)
             && shape.definition_precedes(compare, guard)
             && negative_result == difference

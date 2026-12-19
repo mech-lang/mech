@@ -235,7 +235,7 @@ impl ProductionEntry {
         writer.prepared_scan()
     }
 
-    pub(super) fn history_packets(&self) -> std::collections::BTreeMap<u32, usize> {
+    pub(super) fn history_packets(&self) -> std::collections::BTreeMap<u32, (usize, crate::native_artifact::compact_runtime::HistoryLayout)> {
         match &self.source {
             Source::Writer(writer) => writer.history_packets(),
             _ => Default::default(),

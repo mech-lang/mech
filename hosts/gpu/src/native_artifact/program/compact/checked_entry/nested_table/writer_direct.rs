@@ -2,8 +2,8 @@
 //! streams must belong to this same invocation of the parser.
 use super::super::{
     Planning,
-    level6_alphabets::Alphabets,
-    level6_progress::short,
+    fixed_alphabets::Alphabets,
+    cursor_progress::short,
     match_blocks::{
         consumers::{Writer, relative},
         output::{self, CompressedOutput},
@@ -44,7 +44,7 @@ pub(in super::super) fn derive(
     certificate: &match_dense_interior::Certificate,
     planning: &Planning,
     spans: &BTreeMap<u32, FullSpan>,
-    intervals: &BTreeMap<u32, super::super::level6_progress::interval::Interval>,
+    intervals: &BTreeMap<u32, super::super::cursor_progress::interval::Interval>,
 ) -> Option<Report> {
     let body = tail(shape, parser)?;
     let init = body.initialize();
@@ -83,6 +83,7 @@ pub(in super::super) fn derive(
         port,
         full_span,
         token_limit,
+        certificate.maximum,
         None,
     )
 }
@@ -114,6 +115,7 @@ pub(in super::super) fn short_stream(
         proof.port,
         true,
         proof.tokens,
+        proof.maximum,
         Some(alphabet),
     )
 }
@@ -128,6 +130,7 @@ fn consume(
     port: usize,
     full_span: bool,
     token_limit: super::Expr,
+    maximum: u64,
     direct: Option<&Alphabets>,
 ) -> Option<Report> {
     let public = shape.plan().inputs()[port].value();
@@ -138,7 +141,7 @@ fn consume(
             && result.fields == [1]
             && shape.definition_precedes(body.exit(), result.at)
     };
-    let writers = relative::writers(shape, None, port, [begin, end], current);
+    let writers = relative::writers(shape, None, port, [begin, end], maximum, current);
     let missing = (
         body.exit(),
         "a direct window must return the latest stored or compressed output",

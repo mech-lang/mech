@@ -277,6 +277,15 @@ fn lower_legacy(value: &ConfigValue) -> MResult<BTreeMap<String, String>> {
         if !LEGACY_SETTINGS.contains(&name) {
             return build_error(format!("unsupported legacy compiler setting `{name}`"));
         }
+        if name == "MECH_COMPACT_HISTORY_WORKERS"
+            && !value.parse::<usize>().is_ok_and(|n| {
+                n == 0 || mech_gpu::native_artifact::compact_runtime::supports_history_workers(n)
+            })
+        {
+            return build_error(
+                "history workers must divide the available stripe count or be zero to disable",
+            );
+        }
         match settings.entry(name.to_owned()) {
             Entry::Vacant(entry) => {
                 entry.insert(value.to_owned());
@@ -447,6 +456,7 @@ const LEGACY_SETTINGS: &[&str] = &[
     "MECH_COMPACT_EXPORTS_FIRST",
     "MECH_COMPACT_FIXED_PHASE_PACKET",
     "MECH_COMPACT_FIXED_TRANSFORMS",
+    "MECH_COMPACT_HISTORY_WORKERS",
     "MECH_COMPACT_FOLD_CHECKED_ADDS",
     "MECH_COMPACT_FOLD_FRESH_OWNER_COUNTS",
     "MECH_COMPACT_FOLD_INVERTED_CSET",

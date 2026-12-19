@@ -6,7 +6,7 @@ use super::super::super::{
     phases,
     shapes::{Shape, Site},
 };
-use super::super::{FREQUENCIES, branches, effects, tuple_projection, tuple_source, writer};
+use super::super::{branches, effects, tuple_projection, tuple_source, writer};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -131,7 +131,7 @@ pub(in super::super::super) fn derive(
                 return None;
             }
             let [minimum, maximum] = proof.result_bounds;
-            if minimum < 1 || maximum > FREQUENCIES {
+            if minimum < 1 || maximum != item.frequencies {
                 return None;
             }
             let width_reads = prove_body(shape, id, tail)?;

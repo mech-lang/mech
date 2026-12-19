@@ -74,10 +74,15 @@ impl<'a> Caller<'a> {
         }
         Ok(Self {
             minimum_match: tokens.minimum_match,
-            iteration: blocks.iteration, input_port: blocks.input_port,
-            input: blocks.input.extent, begin: blocks.begin, end: blocks.end,
-            terminal: blocks.terminal, maximum_span: super::WIDE_CAP,
-            block_bytes: blocks.block_bytes, blocks: blocks.blocks,
+            iteration: blocks.iteration,
+            input_port: blocks.input_port,
+            input: blocks.input.extent,
+            begin: blocks.begin,
+            end: blocks.end,
+            terminal: blocks.terminal,
+            maximum_span: blocks.maximum_span,
+            block_bytes: blocks.block_bytes,
+            blocks: blocks.blocks,
             prefix: blocks.stored.as_ref().ok_or(missing)?.prefix.value,
             token_limit: tokens.per_block_tokens, writers: &blocks.writers,
         })
@@ -107,7 +112,7 @@ pub(in super::super) fn compose_headers(
     dag: &mut WorkDag,
     blocks: &Caller<'_>,
     lengths: &BTreeMap<u32, header_lengths::Proof>,
-    direct: Option<&super::super::level6_alphabets::Alphabets>,
+    direct: Option<&super::super::fixed_alphabets::Alphabets>,
 ) -> Result<MatchOutput, Missing> {
     let Loop::Tail(outer) = &shape.plan().iterations()[blocks.iteration as usize] else {
         return Err((
@@ -241,7 +246,7 @@ pub(in super::super) fn header(
     proof: &consumers::Writer,
     prefix: Value,
     lengths: &BTreeMap<u32, header_lengths::Proof>,
-    direct: Option<&super::super::level6_alphabets::Alphabets>,
+    direct: Option<&super::super::fixed_alphabets::Alphabets>,
 ) -> Option<CompressedOutput> {
     let init = writer.initialize();
     let seed = shape.pack(writer.seed(), init)?;

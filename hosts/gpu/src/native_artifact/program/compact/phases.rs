@@ -230,7 +230,7 @@ pub(super) struct Phase {
     histogram: Option<function::Histogram>,
     seeded: Option<cfg_cleanup::grouped_histogram::seeded::Seeded>,
     fixed_transform_scalars: Option<usize>,
-    history_port: Option<usize>,
+    history_port: Option<(usize, crate::native_artifact::compact_runtime::HistoryLayout)>,
 }
 impl Phase {
     #[cfg(feature = "early-region-emission")]
@@ -482,7 +482,8 @@ impl Phase {
 
     pub(super) fn history_worker(&self) -> Option<super::checked_entry::HistoryWorker> {
         Some(super::checked_entry::HistoryWorker {
-            port: self.history_port?,
+            port: self.history_port?.0,
+            layout: self.history_port?.1,
             fill: self.vector.as_ref()?.function,
         })
     }
@@ -1177,7 +1178,7 @@ pub(super) fn define<M: ResourceModule>(
     phase_body_sharing: PhaseBodySharing,
     pool: Option<&super::compile_jobs::Pool>,
     certified_production: bool,
-    history_packets: &BTreeMap<u32, usize>,
+    history_packets: &BTreeMap<u32, (usize, crate::native_artifact::compact_runtime::HistoryLayout)>,
 ) -> Result<Vec<Phase>, NativeCompileError> {
     // Body sharing chooses earlier call targets as each definition is published.
     // Keep that choice in serial order; independent bodies can use the pool.
@@ -2009,7 +2010,12 @@ pub(super) fn define<M: ResourceModule>(
         }
         let history_port = (|| {
             use crate::native_artifact::program::prepare::readonly_numeric::ArrayStorage;
-            let port = *history_packets.get(&region.tail.header())?;
+            let (input, layout_proof) = *history_packets.get(&region.tail.header())?;
+            let workers = match compiler_inputs.var("MECH_COMPACT_HISTORY_WORKERS") {
+                Ok(value) => value.parse().ok()?,
+                Err(_) => 3,
+            };
+            let port = (input, layout_proof.schedule(workers)?);
             if observe || module.isa().name() != "aarch64"
                 || !cfg!(target_os = "macos")
                 || compact_packet || input_words != 18
@@ -2043,7 +2049,8 @@ pub(super) fn define<M: ResourceModule>(
                 .then_some(port)
         })();
         if let Some(port) = history_port {
-            summary["sliding_history_loan"] = serde_json::json!(port);
+            summary["sliding_history_loan"] = serde_json::json!(port.0);
+            summary["history_layout"] = serde_json::json!(port.1);
         }
         result.push(Phase {
             compiler_inputs: compiler_inputs.clone(),

@@ -1,7 +1,7 @@
 //! A block writer can either finish the stream or pass its exact
 //! output state to a stored interval and a final independent parser.
 use super::super::super::{
-    level6_progress::{interval::Interval, sliding::blocks::Blocks as Sliding},
+    cursor_progress::{interval::Interval, sliding::blocks::Blocks as Sliding},
     match_blocks::project,
 };
 use super::super::{Action, Primitive, affine, bounded, direct};
@@ -54,6 +54,7 @@ pub(in super::super::super) fn derive(
             Some(parent),
             blocks.port,
             [blocks.begin, end],
+            blocks.maximum,
             current,
         );
         if writers.len() != 2 {

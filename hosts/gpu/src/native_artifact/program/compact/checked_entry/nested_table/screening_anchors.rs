@@ -53,7 +53,7 @@ struct Table {
 
 pub(in super::super) fn derive(
     shape: &Shape<'_, '_>,
-    guards: &super::super::level6_progress::Guards,
+    guards: &super::super::cursor_progress::Guards,
     dag: &mut WorkDag,
     id: u32,
 ) -> Result<Certificate, Missing> {

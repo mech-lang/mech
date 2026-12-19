@@ -1,7 +1,7 @@
 //! Token writers with a relative position in the high bits. The
 //! producer has established disjoint match intervals for this very row.
 use super::super::super::{
-    Tail, huffman_tree::scalar, level6_progress::regular::Blocks, match_blocks::packing,
+    Tail, huffman_tree::scalar, cursor_progress::regular::Blocks, match_blocks::packing,
 };
 use super::{
     Action, Kind, Loop, Op, OrdinaryRead, Primitive, Resolver, RowVersion, Shape, Site, Value,
@@ -20,6 +20,7 @@ pub(in super::super::super) fn derive(
         Some(parent),
         geometry.port,
         [geometry.begin, geometry.end],
+        geometry.width,
         |row, _| row == blocks.tokens,
     )
 }
@@ -31,6 +32,7 @@ pub(in super::super::super) fn writers(
     parent: Option<u32>,
     port: usize,
     interval: [Value; 2],
+    maximum: u64,
     current: impl Fn(Value, Site) -> bool,
 ) -> BTreeMap<u32, Result<Writer, super::Missing>> {
     let resolver = Resolver::new(shape);
@@ -67,7 +69,7 @@ pub(in super::super::super) fn writers(
                 super::prove(
                     shape,
                     &resolver,
-                    super::Encoding::Relative(interval),
+                    super::Encoding::Relative(interval, maximum),
                     id,
                     tail,
                     rank,
@@ -145,6 +147,7 @@ pub(super) fn ordinary(
     token: Value,
     words: Value,
     relative: bool,
+    maximum: u64,
 ) -> Option<Vec<OrdinaryRead>> {
     let distance_slot = |index, at| {
         if relative {
@@ -187,24 +190,23 @@ pub(super) fn ordinary(
                 if shape.u64(mask)? != 511 || !masked_token(shape, length, token, 0, 511, at) {
                     return None;
                 }
-                let [_, symbol, _] = packing::recipe_extent(shape, recipes)?;
+                let [_, symbol, _] = packing::recipe_extent(shape, recipes, maximum)?;
                 (0, symbol.checked_add(1)?, None)
             } else {
                 let [base, index] = binary(shape, ordinal, Op::U64WrappingAdd, at)?;
-                if shape.u64(base)? != 288 || !distance_slot(index, at) {
+                if !distance_slot(index, at) {
                     return None;
                 }
-                (1, 318, None)
+                (1, shape.u64(base)?.checked_add(packing::MAX_SLOT + 1)?, None)
             }
         } else if let Some([base, index]) = binary(shape, selector, Op::U64WrappingAdd, at)
-            && shape.u64(base) == Some(260)
             && distance_slot(index, at)
         {
-            let [_, _, size] = packing::recipe_extent(shape, row)?;
-            if size < 289 {
-                return None;
-            }
-            (2, 289, Some(size))
+            let [_, _, size] = packing::recipe_extent(shape, row, maximum)?;
+            let base = shape.u64(base)?;
+            let last = base.checked_add(packing::MAX_SLOT)?;
+            if base == 0 || size < last { return None; }
+            (2, last, Some(size))
         } else {
             // The guarded length recipe load has an independent current-length proof.
             continue;

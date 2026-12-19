@@ -134,7 +134,7 @@ pub(in super::super) fn derive(
         || !shape.true_edge_precedes(read_guard, read)
         || [nine, mask].map(|v| shape.u64(v)) != [Some(9), Some(511)]
         || budget.minimum_match < 4
-        || budget.maximum_match > 258
+        || Some(budget.maximum_match) > shape.u64(mask)
         || !active_price
         || !bounded_price(shape, id, bits, word, child.latch())
     {
@@ -249,7 +249,7 @@ fn bounded_price(shape: &Shape<'_, '_>, id: u32, price: Value, token: Value, at:
         })?;
         // Five distance bits give at most 14 extra bits. Together with
         // the length code this is at most 34, below 9*4. The sum of
-        // contributions is bounded by 9*258*floor(131072/4).
+        // contributions is bounded by the literal price times the packed width times the token count.
         (raw == token
             && [five, small_mask, nine, mask, forty_two, short, long].map(|v| shape.u64(v))
                 == [

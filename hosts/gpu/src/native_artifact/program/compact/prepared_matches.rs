@@ -15,13 +15,11 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::FunctionBuilder;
 use cranelift_module::{FuncId, Linkage, Module};
 
-const TILE: i64 = 16384;
-const HISTORY_MIN: i64 =
-    crate::native_artifact::compact_runtime::PARALLEL_HISTORY_MIN as i64;
 const PACKET_WORDS: usize = 16;
 const REPLY_WORDS: usize = 3;
 
 pub(super) struct PreparedMatches {
+    pub table: cranelift_module::DataId,
     pub scan: PreparedScan,
     pub queries: [FuncId; 2],
     seed: [usize; 12],
@@ -45,7 +43,8 @@ impl PreparedMatches {
             && scalar(layout.ty(query.output), 8)
     }
 
-    pub(super) fn new(
+    pub(super) fn new<M: Module>(
+        module: &mut M,
         layout: &Layout,
         scan: PreparedScan,
         queries: [FuncId; 2],
@@ -65,7 +64,35 @@ impl PreparedMatches {
         };
         let seed = frame(scan.seed.get())?;
         let carrier = frame(scan.carrier.get())?;
-        Ok(Self { scan, queries, seed, carrier })
+        let primary = &scan
+            .queries
+            .as_ref()
+            .ok_or_else(|| invalid("missing prepared queries"))?[0];
+        // Immutable, aligned data. The runtime binds its slices to this scope.
+        let mut bytes: Vec<u8> = [
+            scan.maximum,
+            scan.token_limit,
+            scan.overrun,
+            primary.short_limit,
+        ]
+        .into_iter()
+        .flat_map(u64::to_ne_bytes)
+        .collect();
+        bytes.extend(scan.symbols.iter().copied().flat_map(u16::to_ne_bytes));
+        let table = module
+            .declare_anonymous_data(false, false)
+            .map_err(backend)?;
+        let mut desc = cranelift_module::DataDescription::new();
+        desc.define(bytes.into_boxed_slice());
+        desc.set_align(8);
+        module.define_data(table, &desc).map_err(backend)?;
+        Ok(Self {
+            table,
+            scan,
+            queries,
+            seed,
+            carrier,
+        })
     }
 
     pub(super) fn state(&self, b: &mut FunctionBuilder<'_>) -> State {
@@ -100,7 +127,11 @@ impl PreparedMatches {
         // The optional pin still receives the full loan for identity checks.
         let extent = words.read(b, extent);
         let available = b.ins().umin(len, extent);
-        let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, available, HISTORY_MIN);
+        let enough = b.ins().icmp_imm(
+            IntCC::UnsignedGreaterThanOrEqual,
+            available,
+            self.scan.layout.minimum() as i64,
+        );
         b.ins().brif(enough, take, &[], resume, &[zero.into()]);
         b.switch_to_block(take);
         let data = words.read(b, input);
@@ -135,10 +166,12 @@ impl PreparedMatches {
         let pinned = b.ins().stack_load(types::I64, state.pin, 8);
         let through_now = words.read(b, through);
         let position_now = words.read(b, position);
-        let base = b.ins().iadd_imm(pinned, -TILE);
+        let base = b.ins().iadd_imm(pinned, -(self.scan.layout.tile as i64));
         let delta = b.ins().isub(position_now, base);
         let same = b.ins().icmp(IntCC::Equal, through_now, pinned);
-        let inside = b.ins().icmp_imm(IntCC::UnsignedLessThan, delta, TILE);
+        let inside = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThan, delta, self.scan.layout.tile as i64);
         let ready = b.ins().icmp_imm(IntCC::NotEqual, index, 0);
         let in_page = b.ins().band(same, inside);
         let ready = b.ins().band(in_page, ready);

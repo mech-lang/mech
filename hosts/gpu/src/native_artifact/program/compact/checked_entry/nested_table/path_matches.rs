@@ -93,7 +93,7 @@ impl LiveGroups {
         // peeled endpoint, so its writes preserve the unread suffix.
         //
         // The optional triangular bound uses the checked length limit N - p.
-        // At remaining length r, the lengths 3 through min(r, 258) are
+        // At remaining length r, the lengths 3 through min(r, maximum) are
         // distinct and the header is one record. A skipped group is also one
         // record. Thus each group uses at most max(1, r - 1). Summed from
         // r = 1 through N, this is 1 + N*(N-1)/2. Checkpoint and carry preserve

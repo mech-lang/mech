@@ -5,7 +5,7 @@ use super::super::{
     phases,
     shapes::{Shape, Site},
 };
-use super::{FREQUENCIES, Proof as Header, branches, effects, is_literal_test, selection};
+use super::{Proof as Header, branches, effects, selection};
 use mech_core::{DimensionExpr, SchemaBody, ValueData, snapshot::SequenceView};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -82,7 +82,7 @@ fn prove(
     };
     let permutation_lane = shape.lane(parent.carrier(), permutation)?;
     if shape.packed_source(words, init) != header.codes.selected_code
-        || shape.u64(number) != Some(FREQUENCIES)
+        || shape.u64(number) != Some(header.codes.frequencies)
         || !shape.invariant_lane(parent, permutation_lane)
     {
         return None;
@@ -98,22 +98,41 @@ fn prove(
         .get(permutation_lane as usize)?;
     // The full parser passes the same permutation through its plan loop.
     let permutation = shape.row_origin(supplied_permutation, parent.initialize(), |row, _| {
-        is_permutation(shape, row)
+        is_permutation(shape, row, header.codes.frequencies)
     })?;
 
-    check_trim(shape, id, tail, permutation, &active, header.codes.precode_width_bound.max(1))
+    check_trim(
+        shape,
+        id,
+        tail,
+        permutation,
+        &active,
+        header.codes.precode_width_bound.max(1),
+        header.codes.frequencies,
+    )
 }
 
 pub(in super::super) fn direct(
-    shape: &Shape<'_, '_>, id: u32, tail: &Tail, permutation: Value,
+    shape: &Shape<'_, '_>,
+    id: u32,
+    tail: &Tail,
+    permutation: Value,
+    frequencies: u64,
 ) -> Option<Proof> {
-    if !is_permutation(shape, permutation) { return None; }
-    check_trim(shape, id, tail, permutation, &[true], 7)
+    if !is_permutation(shape, permutation, frequencies) {
+        return None;
+    }
+    check_trim(shape, id, tail, permutation, &[true], 7, frequencies)
 }
 
 fn check_trim(
-    shape: &Shape<'_, '_>, id: u32, tail: &Tail, permutation: Value,
-    active: &[bool], maximum_code_width: u64,
+    shape: &Shape<'_, '_>,
+    id: u32,
+    tail: &Tail,
+    permutation: Value,
+    active: &[bool],
+    maximum_code_width: u64,
+    frequencies: u64,
 ) -> Option<Proof> {
     shape.tail_geometry(id, tail)?;
     let latch = tail.latch();
@@ -129,11 +148,14 @@ fn check_trim(
     {
         return None;
     }
-    let (predicate, more, zero) = branches(shape, id).find_map(|(site, test)| {
+    let (predicate, more, zero, floor) = branches(shape, id).find_map(|(site, test)| {
         let [more, zero] = binary(shape, test, Op::BoolAnd, site)?;
-        (is_literal_test(shape, more, Op::U64Gt, rank, 4, site)
+        let [source, limit] = binary(shape, more, Op::U64Gt, site)?;
+        let floor = shape.u64(limit)?;
+        (source == rank
+            && (1..=frequencies).contains(&floor)
             && shape.true_edge_precedes(site, latch))
-        .then_some((test, more, zero))
+        .then_some((test, more, zero, floor))
     })?;
     if !branches(shape, id).any(|(site, test)| {
         test == predicate && shape.branch_edge_precedes(site, false, tail.finish())
@@ -179,40 +201,43 @@ fn check_trim(
         return None;
     }
 
-    // Both reads use initialized positions whenever rank > 4. The
-    // read-free floor visit plus rank values 5..=19 bounds all paths.
+    // Each active visit decreases the rank by one. The final visit at
+    // the proved floor performs neither of the two guarded reads.
     let visits = active
         .iter()
-        .map(|&visit| if visit { FREQUENCIES - 4 + 1 } else { 0 })
+        .map(|&visit| if visit { frequencies - floor + 1 } else { 0 })
         .collect();
     Some(Proof {
         header: tail.header(),
         backedge: [latch, tail.header()],
         visits,
-        result_bounds: [4, FREQUENCIES],
+        result_bounds: [floor, frequencies],
         permutation,
         permutation_read,
         codeword_read,
-        maximum_row_reads: 2 * (FREQUENCIES - 4),
+        maximum_row_reads: 2 * (frequencies - floor),
         maximum_code_width,
     })
 }
 
-fn is_permutation(shape: &Shape<'_, '_>, row: Value) -> bool {
+fn is_permutation(shape: &Shape<'_, '_>, row: Value, frequencies: u64) -> bool {
+    if !(1..=super::SYMBOL_CAPACITY).contains(&frequencies) {
+        return false;
+    }
     let Some(constant) = shape.plan().constants().iter().find(|c| c.value() == row) else {
         return false;
     };
     let value = constant.constant();
     let schema = shape.plan().values()[row.get() as usize].definition();
     if !matches!(schema.closed_body(value.shape()), Ok(SchemaBody::Matrix { dimensions, .. })
-        if dimensions.as_ref() == [DimensionExpr::Constant(1), DimensionExpr::Constant(FREQUENCIES)])
+        if dimensions.as_ref() == [DimensionExpr::Constant(1), DimensionExpr::Constant(frequencies)])
     {
         return false;
     }
     let ValueData::Matrix(matrix) = value.data() else {
         return false;
     };
-    let add = |used, i| (i < FREQUENCIES).then(|| used | 1_u32 << i);
+    let add = |used, i| (i < frequencies).then(|| used | 1_u64 << i);
     let used = match matrix.elements() {
         SequenceView::U8(values) => values
             .iter()
@@ -223,5 +248,5 @@ fn is_permutation(shape: &Shape<'_, '_>, row: Value) -> bool {
         }),
         _ => None,
     };
-    used == Some((1_u32 << FREQUENCIES) - 1)
+    used == Some((1_u64 << frequencies) - 1)
 }

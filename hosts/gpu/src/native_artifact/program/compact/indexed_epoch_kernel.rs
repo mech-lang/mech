@@ -7,13 +7,13 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage};
 
-const HASH: i64 = 506_832_829;
+
 const LITTLE: MemFlags = MemFlags::new()
     .with_endianness(Endianness::Little)
     .with_notrap();
 
-fn hash(b: &mut FunctionBuilder<'_>, key: Value) -> Value {
-    let product = b.ins().imul_imm(key, HASH);
+fn hash(b: &mut FunctionBuilder<'_>, key: Value, factor: u32) -> Value {
+    let product = b.ins().imul_imm(key, i64::from(factor));
     let high = b.ins().ushr_imm(product, 16);
     b.ins().uextend(types::I64, high)
 }
@@ -44,6 +44,7 @@ pub(super) fn define<M: ResourceModule>(
     module: &mut M,
     name: &str,
     seed: bool,
+    factor: u32,
 ) -> Result<FuncId, NativeCompileError> {
     let mut signature = module.make_signature();
     signature.params.extend([AbiParam::new(types::I64); 6]);
@@ -80,7 +81,7 @@ pub(super) fn define<M: ResourceModule>(
     let encoded: [Value; 4] = core::array::from_fn(|lane| {
         let shifted = b.ins().ushr_imm(key, lane as i64 * 8);
         let low = b.ins().ireduce(types::I32, shifted);
-        hash(&mut b, low)
+        hash(&mut b, low, factor)
     });
     let ordinal = b.ins().iadd(position, bias);
     let mut packed = None;
@@ -105,7 +106,7 @@ pub(super) fn define<M: ResourceModule>(
     b.switch_to_block(next);
     let address = b.ins().iadd(data, position);
     let key = b.ins().load(types::I32, LITTLE, address, 0);
-    let bucket = hash(&mut b, key);
+    let bucket = hash(&mut b, key, factor);
     let pointer = slot(&mut b, heads, bucket);
     let current = b.ins().iadd(position, bias);
     if let Some(delta) = insert(&mut b, pointer, current, !seed) {

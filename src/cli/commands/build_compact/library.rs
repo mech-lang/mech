@@ -19,7 +19,7 @@ use std::{
     process::{Command, Output},
 };
 
-const ALLOCATOR_SOURCE: &str = "libraries/mechdeflate/vendor/mimalloc";
+const ALLOCATOR_SOURCE: &str = "vendor/mimalloc";
 const OWNER_RECORDS: &str = "12";
 const ALLOCATOR_FLAGS: &[&str] = &["-O3", "-DNDEBUG", "-DMI_STATIC_LIB"];
 const LINK_FLAGS: &[&str] = &["-liconv", "-lresolv"];
@@ -190,33 +190,36 @@ fn checked_module(
     })
 }
 
+type Entries = BTreeMap<u32, (CheckedModule, SavedConfig)>;
+
 fn render_binding(
     name: &str,
     default: &CheckedModule,
-    level6: Option<&CheckedModule>,
+    primary: u32,
+    entries: &Entries,
 ) -> (String, String) {
-    let mut runtime = include_str!("library_runtime.rs")
-        .replace(
-            "PACKAGE_LEVELS",
-            if level6.is_some() { "all()" } else { "any()" },
-        )
+    let mut declarations = String::new();
+    let mut cells = String::new();
+    let mut arms = String::new();
+    for (id, (module, _)) in entries {
+        let symbol = module.object.module_symbol();
+        let input = module.input_index;
+        let prefix = 1 - input;
+        declarations.push_str(&format!("static {symbol}: NativeCompactModule;\n"));
+        cells.push_str(&format!("static ENTRY_{id}: OnceLock<Option<LinkedCompactProgram>> = OnceLock::new();\n"));
+        arms.push_str(&format!("{id} => (&{symbol}, &ENTRY_{id}, [{input}, {prefix}]),\n"));
+    }
+    let runtime = include_str!("library_runtime.rs")
+        .replace("PACKAGE_LEVELS", if entries.is_empty() { "any()" } else { "all()" })
+        .replace("PACKAGE_DEFAULT_ID", &primary.to_string())
+        .replace("// PACKAGE_EXTRA_MODULE", &declarations)
+        .replace("// PACKAGE_EXTRA_CELLS", &cells)
+        .replace("// PACKAGE_LEVEL_ARM", &arms)
         .replace("MODULE_SYMBOL", default.object.module_symbol())
         .replace("INPUT_INDEX", &default.input_index.to_string())
         .replace("PREFIX_INDEX", &(1 - default.input_index).to_string());
     let mut header = include_str!("library.h").to_owned();
-    if let Some(level6) = level6 {
-        let symbol = level6.object.module_symbol();
-        let input = level6.input_index;
-        let prefix = 1 - input;
-        runtime = runtime
-            .replace(
-                "// PACKAGE_EXTRA_MODULE",
-                &format!("static {symbol}: NativeCompactModule;"),
-            )
-            .replace(
-                "// PACKAGE_LEVEL_ARM",
-                &format!("6 => (&{symbol}, &SECONDARY, [{input}, {prefix}]),"),
-            );
+    if !entries.is_empty() {
         header = header.replace("/* PACKAGE_LEVEL_CONSTRUCTOR */",
             "PACKAGE_NAME_status_v1 PACKAGE_NAME_context_create_level_v1(uint32_t level, uint64_t work_per_call,
     uint64_t live_memory_bytes, uint64_t native_stack_bytes, PACKAGE_NAME_context_v1 **out);");
@@ -256,21 +259,27 @@ pub(super) fn build(
         .as_deref()
         .expect("validated library limits");
     let default = checked_module(prepared, saved, limits_path, name)?;
-    let other = if let Some([source, config, limits]) = &options.mechdeflate_level6 {
+    let primary = options.library.default.unwrap_or_default();
+    let mut entries = Entries::new();
+    for (&id, [source, config, limits]) in &options.library.entries {
         let saved = SavedConfig::load(Path::new(config))?;
-        let mut level_options = options.clone();
-        level_options.paths = vec![source.clone()];
-        let (prepared, _) = prepare_build_input(&level_options, "mechdeflate_l6", 0, true)?;
-        let module = checked_module(&prepared, &saved, Path::new(limits), "mechdeflate_l6")?;
-        Some((module, saved))
-    } else {
-        None
-    };
-    let level6 = other.as_ref().map(|(module, _)| module);
+        let mut entry = options.clone();
+        entry.paths = vec![source.clone()];
+        entry.compiler_config = Some(config.into());
+        entry.native_compile_limits = Some(limits.into());
+        entry.library = Default::default();
+        let mut symbol = format!("entry_{id}");
+        if symbol == name {
+            symbol.insert(0, '_');
+        }
+        let (prepared, _) = prepare_build_input(&entry, &symbol, 0, true)?;
+        let module = checked_module(&prepared, &saved, Path::new(limits), &symbol)?;
+        entries.insert(id, (module, saved));
+    }
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).canonicalize()?;
     let allocator = workspace.join(ALLOCATOR_SOURCE);
     let work = tempfile::tempdir()?;
-    let (header, runtime) = render_binding(name, &default, level6);
+    let (header, runtime) = render_binding(name, &default, primary, &entries);
     let linked = archive(
         work.path(),
         &workspace,
@@ -279,16 +288,19 @@ pub(super) fn build(
         &runtime,
         &header,
         default.object.object_bytes(),
-        level6.map(|module| module.object.object_bytes()),
+        primary,
+        &entries,
     )?;
     let license = fs::read(allocator.join("LICENSE"))?;
-    let source_notices = include_bytes!("../../../../libraries/mechdeflate/SOURCE-NOTICES.md");
+    let docs = options.library.docs.as_ref().map(|[notices, guide]| {
+        Ok::<_, std::io::Error>((fs::read(notices)?, fs::read(guide)?))
+    }).transpose()?;
     let example = format!(
         "# Linking the {name} static library
 
 cc -std=c11 -Iinclude consumer.c lib/lib{name}.a {} -o consumer
 
-See the C header for the versioned entry points and the integration guide for ownership and limits.
+See the C header for the versioned entry points.
 ",
         LINK_FLAGS.join(" "),
     );
@@ -306,19 +318,18 @@ See the C header for the versioned entry points and the integration guide for ow
             default.report_bytes.as_slice(),
         ),
         ("licenses/mimalloc.txt", license.as_slice()),
-        ("licenses/source-notices.md", source_notices.as_slice()),
         ("build/Cargo.toml", linked.manifest.as_bytes()),
         ("build/Cargo.lock", linked.lockfile.as_slice()),
         ("build/src/lib.rs", runtime.as_bytes()),
         ("build/binding-link-map.txt", linked.link_map.as_slice()),
         ("README.md", example.as_bytes()),
-        (
-            "CONSUMER.md",
-            include_bytes!("../../../../libraries/mechdeflate/CONSUMER.md").as_slice(),
-        ),
     ]
     .into_iter()
     .collect();
+    if let Some((notices, guide)) = &docs {
+        files.insert("licenses/source-notices.md", notices.as_slice());
+        files.insert("CONSUMER.md", guide.as_slice());
+    }
     files.extend(
         default
             .profile_files
@@ -326,35 +337,26 @@ See the C header for the versioned entry points and the integration guide for ow
             .map(|(path, bytes)| (path.as_str(), bytes.as_slice())),
     );
 
-    let mut second_profiles = BTreeMap::new();
-    if let Some((module, config)) = &other {
-        files.extend([
-            ("build/program.o", default.object.object_bytes()),
-            ("levels/6/program.o", module.object.object_bytes()),
-            ("levels/6/source.mec", module.source.as_bytes()),
-            ("levels/6/compiler.mcfg", config.text.as_bytes()),
-            (
-                "levels/6/native-compile-limits.json",
-                module.limits.bytes.as_slice(),
-            ),
-            (
-                "levels/6/source-provenance.json",
-                module.provenance.as_slice(),
-            ),
-            (
-                "levels/6/checked-compiler-report.json",
-                module.report_bytes.as_slice(),
-            ),
-        ]);
+    let mut entry_files = BTreeMap::new();
+    if !entries.is_empty() {
+        files.insert("build/program.o", default.object.object_bytes());
+    }
+    for (id, (module, config)) in &entries {
+        for (path, bytes) in [
+            ("program.o", module.object.object_bytes()),
+            ("source.mec", module.source.as_bytes()),
+            ("compiler.mcfg", config.text.as_bytes()),
+            (LIMITS_FILE, module.limits.bytes.as_slice()),
+            ("source-provenance.json", module.provenance.as_slice()),
+            ("checked-compiler-report.json", module.report_bytes.as_slice()),
+        ] {
+            entry_files.insert(format!("levels/{id}/{path}"), bytes);
+        }
         for (path, bytes) in &module.profile_files {
-            second_profiles.insert(format!("levels/6/{path}"), bytes.as_slice());
+            entry_files.insert(format!("levels/{id}/{path}"), bytes.as_slice());
         }
     }
-    files.extend(
-        second_profiles
-            .iter()
-            .map(|(path, &bytes)| (path.as_str(), bytes)),
-    );
+    files.extend(entry_files.iter().map(|(path, &bytes)| (path.as_str(), bytes)));
     let (files, hashes) = assemble_files(files, &default.limits);
     let mut manifest = json!({
         "schema": "mech.compact-library-package.v1",
@@ -372,14 +374,21 @@ See the C header for the versioned entry points and the integration guide for ow
         "profiles": default.profiles,
         "files_sha256": hashes,
     });
-    if let Some((module, config)) = &other {
+    if !entries.is_empty() {
         manifest["schema"] = "mech.compact-library-package.v2".into();
         manifest["archive_sha256"] = package::sha256(&linked.bytes).into();
-        manifest["default_level"] = 12.into();
-        manifest["levels"] = json!({
-            "12": {"module": default.binding(), "inputs": default.inputs(saved), "object": "build/program.o"},
-            "6": {"module": module.binding(), "inputs": module.inputs(config), "object": "levels/6/program.o"},
-        });
+        manifest["default_level"] = primary.into();
+        let mut levels = serde_json::Map::new();
+        levels.insert(primary.to_string(), json!({
+            "module": default.binding(), "inputs": default.inputs(saved), "object": "build/program.o",
+        }));
+        for (id, (module, config)) in &entries {
+            levels.insert(id.to_string(), json!({
+                "module": module.binding(), "inputs": module.inputs(config),
+                "object": format!("levels/{id}/program.o"),
+            }));
+        }
+        manifest["levels"] = levels.into();
     }
     let bytes = package::serialize(
         serde_json::to_vec_pretty(&manifest),
@@ -424,7 +433,8 @@ fn archive(
     runtime: &str,
     header: &str,
     object: &[u8],
-    level6: Option<&[u8]>,
+    primary: u32,
+    entries: &Entries,
 ) -> MResult<LibraryArchive> {
     let manifest_path = work.join("Cargo.toml");
     let package_name = "mech-compact-library-host";
@@ -455,8 +465,8 @@ fn archive(
     fs::copy(workspace.join("Cargo.lock"), work.join("Cargo.lock"))?;
     fs::write(work.join("src/lib.rs"), runtime)?;
     fs::write(work.join("program.o"), object)?;
-    if let Some(object) = level6 {
-        fs::write(work.join("level6.o"), object)?;
+    for (id, (module, _)) in entries {
+        fs::write(work.join(format!("entry_{id}.o")), module.object.object_bytes())?;
     }
     fs::write(work.join(format!("{name}.h")), header)?;
     execute(
@@ -531,17 +541,19 @@ fn archive(
         "allocator.o",
         "program.o",
     ]);
-    if level6.is_some() {
-        link.arg("level6.o");
+    for id in entries.keys() {
+        link.arg(format!("entry_{id}.o"));
     }
     execute(&mut link, "assembling checked library")?;
     let mut verify = format!(
         "#include \"{name}.h\"\nint main(void) {{ {name}_context_v1 *ctx; {name}_status_v1 status = {name}_context_create_v1(1, 1, 1, &ctx); if (status.class_code) return 1; {name}_context_destroy_v1(ctx);\n"
     );
-    if level6.is_some() {
-        verify.push_str(&format!(
-            "for (uint32_t level = 6; level <= 12; level += 6) {{ status = {name}_context_create_level_v1(level, 1, 1, 1, &ctx); if (status.class_code) return 2; {name}_context_destroy_v1(ctx); }}\n"
-        ));
+    if !entries.is_empty() {
+        for id in std::iter::once(&primary).chain(entries.keys()) {
+            verify.push_str(&format!(
+                "status = {name}_context_create_level_v1({id}u, 1, 1, 1, &ctx); if (status.class_code) return 2; {name}_context_destroy_v1(ctx);\n"
+            ));
+        }
     }
     verify.push_str("return 0; }\n");
     fs::write(work.join("verify.c"), verify)?;

@@ -4,8 +4,6 @@ use cranelift_codegen::ir::{
     Block, BlockCall, Function, Inst, Opcode as Op, Value, condcodes::IntCC, types,
 };
 
-pub(crate) const START: u64 = 3;
-pub(crate) const ENDS: [u64; 3] = [259, 515, 547];
 pub(crate) const MAX_BASE: u64 = u32::MAX as u64 - 127 * 16;
 const INDEX: Word = Word::Cursor(0);
 const WEIGHT: Word = Word::Input(16);
@@ -14,6 +12,8 @@ const ENTRY_LEN: Word = Word::Input(72);
 const WEIGHT_SUM: u64 = 8;
 
 pub(crate) struct Blend {
+    pub ends: [u64; 3],
+    pub offset_price: u64,
     pub entry: Inst,
     pub original: BlockCall,
     pub prices: Value,
@@ -55,7 +55,7 @@ fn upper(word: &Word) -> Option<u64> {
     }
 }
 
-fn decision(word: Word, segment: usize) -> Option<bool> {
+fn decision(word: Word, active: bool) -> Option<bool> {
     let Word::Compare(kind, a, b) = word else {
         return match word {
             Word::Constant(n @ (0 | 1)) => Some(n != 0),
@@ -68,12 +68,8 @@ fn decision(word: Word, segment: usize) -> Option<bool> {
         (UnsignedLessThan, Word::Constant(a), Word::Constant(b)) => Some(a < b),
         (Equal, Word::Constant(a), Word::Constant(b)) => Some(a == b),
         (NotEqual, Word::Constant(a), Word::Constant(b)) => Some(a != b),
-        (UnsignedLessThan, INDEX, Word::Constant(k)) => ENDS
-            .iter()
-            .position(|&n| n == k)
-            .map(|boundary| segment <= boundary),
         (UnsignedLessThan, INDEX, limit) if limit == OUTPUT_LEN || limit == ENTRY_LEN => {
-            (segment < ENDS.len()).then_some(true)
+            active.then_some(true)
         }
         (UnsignedGreaterThanOrEqual, Word::Constant(WEIGHT_SUM), WEIGHT) => Some(true),
         (UnsignedGreaterThanOrEqual, Word::Binary(Op::Iadd, a, b), prior) if *a == prior => {
@@ -106,8 +102,7 @@ fn trace(
     path: &mut Path<'_>,
     top: Block,
     finish: bool,
-    select: impl Fn(Word) -> Option<bool>,
-    effects: &[Effect],
+    mut select: impl FnMut(Word) -> Option<bool>,
 ) -> Option<()> {
     let mut block = top;
     for _ in 0..96 {
@@ -119,11 +114,31 @@ fn trace(
         if edge.block(&path.f.dfg.value_lists) == top {
             let advanced = arith(Op::Iadd, INDEX, Word::Constant(1));
             next(path, edge, &advanced)?;
-            return (!finish && path.effects == effects).then_some(());
+            return (!finish).then_some(());
         }
         block = path.enter(edge)?;
     }
     None
+}
+
+// Take the left operand through an exactly specified arithmetic tree.
+// The caller then verifies the entire store, including all right operands.
+fn stored_base(effects: &[Effect], operators: &[Op]) -> Option<u64> {
+    let Effect::Store(_, Word::LowWord(value)) = effects.last()? else { return None };
+    let mut value = value.as_ref();
+    for op in operators {
+        let Word::Binary(actual, left, _) = value else { return None };
+        if op != actual { return None; }
+        value = left;
+    }
+    let Word::Constant(base) = value else { return None };
+    Some(*base)
+}
+
+fn partition(word: &Word, input: &Word) -> Option<u64> {
+    let Word::Compare(IntCC::UnsignedLessThan, a, b) = word else { return None };
+    let Word::Constant(bound) = **b else { return None };
+    (a.as_ref() == input).then_some(bound)
 }
 
 pub(crate) fn prove(f: &Function) -> Option<Blend> {
@@ -175,10 +190,37 @@ pub(crate) fn prove(f: &Function) -> Option<Blend> {
     let current = Word::Read(Box::new(price_at.clone()));
     let other_weight = arith(Op::Isub, Word::Constant(WEIGHT_SUM), WEIGHT);
     let prior = arith(Op::Imul, current, other_weight);
-    for (segment, base) in [Word::Input(8), Word::Input(0), Word::Constant(78)]
-        .into_iter()
-        .enumerate()
-    {
+    // An index comparison has a single transition. The first still-live
+    // upper bound on a path is precisely the end of its uniform interval.
+    let mut ends = [0; 3];
+    let mut lower = 0;
+    let mut offset_price = None;
+    for (segment, end) in ends.iter_mut().enumerate() {
+        let mut current = path.clone();
+        let mut upper = u64::MAX;
+        trace(&mut current, top, false, |word| {
+            if let Some(bound) = partition(&word, &INDEX) {
+                if lower < bound { upper = upper.min(bound); }
+                return Some(lower < bound);
+            }
+            decision(word, true)
+        })?;
+        if upper > isize::MAX as u64 / 4 || upper - lower < 4
+            || (segment > 0 && (upper - lower) % 4 != 0) {
+            return None;
+        }
+        *end = upper;
+        lower = upper;
+        let base = match segment {
+            0 => Word::Input(8),
+            1 => Word::Input(0),
+            _ => {
+                let value = stored_base(&current.effects, &[Op::Udiv, Op::Iadd, Op::Imul, Op::Iadd])?;
+                if value > MAX_BASE { return None; }
+                offset_price = Some(value);
+                Word::Constant(value)
+            }
+        };
         let default = arith(Op::Imul, arith(Op::Iadd, base, extra.clone()), WEIGHT);
         let sum = arith(Op::Iadd, default, prior.clone());
         let price = Word::LowWord(Box::new(arith(Op::Udiv, sum, Word::Constant(WEIGHT_SUM))));
@@ -187,22 +229,17 @@ pub(crate) fn prove(f: &Function) -> Option<Blend> {
             Effect::Read(price_at.clone()),
             Effect::Store(price_at.clone(), price),
         ];
-        trace(
-            &mut path.clone(),
-            top,
-            false,
-            |word| decision(word, segment),
-            &effects,
-        )?;
+        if current.effects != effects { return None; }
     }
-    trace(
-        &mut path.clone(),
-        top,
-        true,
-        |word| decision(word, ENDS.len()),
-        &[],
-    )?;
+    trace(&mut path.clone(), top, true, |word| {
+        if let Some(bound) = partition(&word, &INDEX) {
+            return Some(lower < bound);
+        }
+        decision(word, false)
+    })?;
     Some(Blend {
+        ends,
+        offset_price: offset_price?,
         entry,
         original,
         prices: path.packet_value(32)?,
@@ -217,6 +254,9 @@ pub(crate) fn prove(f: &Function) -> Option<Blend> {
 }
 
 pub(crate) struct Codes {
+    pub end: u64,
+    pub split: u64,
+    pub fallback: [u64; 2],
     pub entry: Inst,
     pub original: BlockCall,
     pub prices: Value,
@@ -228,15 +268,11 @@ pub(crate) struct Codes {
     pub at: Value,
 }
 
-fn code_price_decision(word: Word, finish: bool) -> Option<bool> {
-    match word {
-        // Code prices have one fixed endpoint. The blend's intermediate
-        // segment boundaries cannot justify pricing through its final end.
-        Word::Compare(IntCC::UnsignedLessThan, index, end) if *index == INDEX => {
-            (*end == Word::Constant(ENDS[2])).then_some(!finish)
-        }
-        other => decision(other, if finish { ENDS.len() } else { 0 }),
-    }
+// All paths, including the exit, must test the same value. An
+// addressable u32 slice bounds both scaled offsets and index increments.
+fn agree(bound: &mut Option<u64>, candidate: u64) -> Option<()> {
+    if bound.replace(candidate).is_some_and(|old| old != candidate) { return None; }
+    Some(())
 }
 
 pub(crate) fn code_prices(f: &Function) -> Option<Codes> {
@@ -286,7 +322,9 @@ pub(crate) fn code_prices(f: &Function) -> Option<Codes> {
     let sym_at = arith(Op::Iadd, Word::Input(40), sym_offset);
     let extra = arith(Op::Ushr, halfword, Word::Constant(9));
     let sym_valid = Word::comparison(UnsignedLessThan, sym.clone(), Word::Input(48));
-    let small_symbol = Word::comparison(UnsignedLessThan, sym, Word::Constant(288));
+    let mut split = None;
+    let mut end = None;
+    let mut fallback = [None; 2];
     let entry_fits = Word::comparison(UnsignedLessThan, INDEX, Word::Input(80));
     let price_fits = Word::comparison(UnsignedLessThan, INDEX, Word::Input(16));
     for (lookup, small, nonzero) in [
@@ -307,10 +345,33 @@ pub(crate) fn code_prices(f: &Function) -> Option<Codes> {
             Word::Constant(0)
         };
         let has_width = Word::comparison(NotEqual, width.clone(), Word::Constant(0));
+        let mut current = path.clone();
+        let mut saw_end = false;
+        let mut saw_split = false;
+        trace(&mut current, top, false, |word| {
+            if word == entry_fits || word == price_fits { return Some(true); }
+            if word == sym_valid { return Some(lookup); }
+            if let Some(k) = partition(&word, &sym) {
+                agree(&mut split, k)?;
+                saw_split = true;
+                return Some(small);
+            }
+            if word == has_width { return Some(nonzero); }
+            if let Some(k) = partition(&word, &INDEX) {
+                agree(&mut end, k)?;
+                saw_end = true;
+                return Some(true);
+            }
+            decision(word, false)
+        })?;
+        if !saw_end { return None; }
         let selected = if nonzero {
             width
         } else {
-            Word::Constant(if small { 13 } else { 10 })
+            let value = stored_base(&current.effects, &[Op::Imul, Op::Iadd])?;
+            if !saw_split || value > u16::MAX.into() { return None; }
+            agree(&mut fallback[usize::from(!small)], value)?;
+            Word::Constant(value)
         };
         let price = arith(
             Op::Imul,
@@ -325,36 +386,24 @@ pub(crate) fn code_prices(f: &Function) -> Option<Codes> {
             price_at.clone(),
             Word::LowWord(Box::new(price)),
         ));
-        trace(
-            &mut path.clone(),
-            top,
-            false,
-            |word| {
-                if word == entry_fits || word == price_fits {
-                    return Some(true);
-                }
-                if word == sym_valid {
-                    return Some(lookup);
-                }
-                if word == small_symbol {
-                    return Some(small);
-                }
-                if word == has_width {
-                    return Some(nonzero);
-                }
-                code_price_decision(word, false)
-            },
-            &effects,
-        )?;
+        if current.effects != effects { return None; }
     }
-    trace(
-        &mut path.clone(),
-        top,
-        true,
-        |word| code_price_decision(word, true),
-        &[],
-    )?;
+    let end = end?;
+    let split = split?;
+    if end < 4 || end > isize::MAX as u64 / 4 || split > 1 << 9 { return None; }
+    let mut saw_end = false;
+    trace(&mut path.clone(), top, true, |word| {
+        if let Some(k) = partition(&word, &INDEX) {
+            saw_end = true;
+            return (k == end).then_some(false);
+        }
+        decision(word, false)
+    })?;
+    if !saw_end { return None; }
     Some(Codes {
+        end,
+        split,
+        fallback: [fallback[0]?, fallback[1]?],
         entry,
         original,
         prices: path.packet_value(8)?,

@@ -86,6 +86,8 @@ type Arm = (Value, Site);
 
 struct Control {
     staged: Value,
+    fixed_stage: u64,
+    literal_stage: u64,
     seed: Value,
     pricing: Value,
     deferred_seed: Value,
@@ -150,8 +152,8 @@ fn control(
     let [stage, one] = binary(shape, seed_test, Op::U64Eq, latch)?;
     let stage_lane = shape.lane(carrier, stage)?;
     let optimizing_lane = shape.lane(carrier, optimizing)?;
-    if shape.u64(one) != Some(1)
-        || shape.u64(*seed.get(stage_lane as usize)?) != Some(1)
+    let seed_stage = shape.u64(one)?;
+    if shape.u64(*seed.get(stage_lane as usize)?) != Some(seed_stage)
         || shape.boolean(*seed.get(optimizing_lane as usize)?) != Some(false)
         || shape.boolean(disabled) != Some(false)
     {
@@ -180,9 +182,14 @@ fn control(
     let (replay_fixed, [(fixed, _), (otherwise, otherwise_at)]) =
         choose(shape, alternatives, alternatives_at)?;
     let (replay_lits, [(literals, _), (dynamic, _)]) = choose(shape, otherwise, otherwise_at)?;
-    if [price, fixed, literals, dynamic].map(|value| shape.u64(value))
-        != [Some(2), Some(3), Some(4), Some(0)]
-    {
+    // The stage discriminants have no intrinsic order or numeric meaning.
+    // Each edge must test the value assigned by the associated transition.
+    let price_stage = shape.u64(price)?;
+    let fixed_stage = shape.u64(fixed)?;
+    let literal_stage = shape.u64(literals)?;
+    let mut stages = [seed_stage, price_stage, fixed_stage, literal_stage, shape.u64(dynamic)?];
+    stages.sort_unstable();
+    if stages.windows(2).any(|w| w[0] == w[1]) {
         return None;
     }
 
@@ -204,8 +211,8 @@ fn control(
         || not_input(shape, price_not_final, latch)? != final_lits
         || seed_guard != seed_test
         || not_input(shape, not_priced, latch)? != price_first
-        || shape.u64(short_cap) != Some(10_000)
-        || !literal_test(shape, pricing, Op::U64Eq, stage, 2, latch)
+        || shape.u64(short_cap).is_none()
+        || !literal_test(shape, pricing, Op::U64Eq, stage, price_stage, latch)
         || !shape.invariant_lane(tail, final_lane)
         || !shape.invariant_lane(tail, length_lane)
     {
@@ -258,6 +265,8 @@ fn control(
 
     Some(Control {
         staged: stage,
+        fixed_stage,
+        literal_stage,
         seed: seed_test,
         pricing,
         deferred_seed,
@@ -332,6 +341,7 @@ pub(super) struct Rows {
     path_scope: u32,
     model: u32,
     saved: u32,
+    pub(super) price_elements: u64,
     pub(super) fixed_model: Site,
     pub(super) updated_model: u32,
     pub(super) initialized_model: u32,
@@ -339,6 +349,8 @@ pub(super) struct Rows {
     literal_counts: u32,
     pub(super) count_scope: u32,
     pub(super) count_terminal_write: Site,
+    pub(super) sentinel: u64,
+    pub(super) alphabet: u64,
     code: u32,
     header: [u32; 3],
     pub(super) code_scope: u32,
@@ -385,7 +397,7 @@ fn rows(
         choose(shape, path, shape.site(next_nodes)?)?;
     let [initial, restored] = binary(shape, path_kept, Op::BoolOr, latch)?;
     if initial != control.seed
-        || !literal_test(shape, restored, Op::U64Eq, control.staged, 4, latch)
+        || !literal_test(shape, restored, Op::U64Eq, control.staged, control.literal_stage, latch)
     {
         return None;
     }
@@ -408,8 +420,11 @@ fn rows(
     if before != old_nodes
         || !returns_current(shape, path_scan, 0)
         || shape.u64(first) != Some(0)
-        || shape.u64(count) != Some(258)
-        || const_row_len(shape, prefix, CompactPortKind::U64Row) != Some(258)
+        // The path-length proof checks every accepted length against this
+        // initialized prefix. The append must cover exactly that row.
+        || shape.u64(count)? == 0
+        || usize::try_from(shape.u64(count)?).ok()?
+            != const_row_len(shape, prefix, CompactPortKind::U64Row)?
     {
         return None;
     }
@@ -440,6 +455,7 @@ fn rows(
     let [price, replay_fixed_stage] = binary(shape, fixed, Op::BoolOr, latch)?;
     let (fixed_model, [table, extra]) =
         call(shape, reserved, Primitive::SequenceReserve, reserve_at)?;
+    let price_elements = u64::try_from(const_row_len(shape, table, CompactPortKind::U32Row)?).ok()?;
     if !old_model(model_costs)
         || price != control.pricing
         || !literal_test(
@@ -447,11 +463,11 @@ fn rows(
             replay_fixed_stage,
             Op::U64Eq,
             control.staged,
-            3,
+            control.fixed_stage,
             latch,
         )
         || shape.u64(extra) != Some(0)
-        || const_row_len(shape, table, CompactPortKind::U32Row) != Some(547)
+        || price_elements <= 3
     {
         return None;
     }
@@ -539,9 +555,10 @@ fn rows(
         counts_at,
     )?;
     let (increment, operands) = shape.primitive(selector, Op::U64WrappingAdd)?;
+    let &[zero_based, one] = operands else { return None };
+    let sentinel = shape.u64(zero_based)?;
     if !shape.definition_precedes(increment, count_terminal_write)
-        || !matches!(operands, [zero_based, one]
-            if shape.u64(*zero_based) == Some(256) && shape.u64(*one) == Some(1))
+        || sentinel <= u64::from(u8::MAX) || shape.u64(one)? != 1
     {
         return None;
     }
@@ -569,6 +586,7 @@ fn rows(
     else {
         return None;
     };
+    let alphabet = shape.u64(last_symbol)?;
     let next_valid = *next.get(valid_lane)?;
     let initializes_before_reuse = match deferred {
         None => shape.boolean(is_fixed_price) == Some(true) && next_valid == control.optimizing,
@@ -590,7 +608,7 @@ fn rows(
         || shape.boolean(*seed.get(valid_lane)?) != Some(false)
         || compared != counted_row
         || shape.u64(first_symbol) != Some(0)
-        || shape.u64(last_symbol) != Some(320)
+        || sentinel >= alphabet
     {
         return None;
     }
@@ -655,6 +673,7 @@ fn rows(
         path_scope,
         model,
         saved,
+        price_elements,
         fixed_model,
         updated_model,
         initialized_model,
@@ -662,6 +681,8 @@ fn rows(
         literal_counts,
         count_scope,
         count_terminal_write,
+        sentinel,
+        alphabet,
         code,
         header: header_lanes,
         code_scope,

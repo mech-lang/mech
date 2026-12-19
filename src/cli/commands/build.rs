@@ -109,11 +109,26 @@ pub(crate) fn command() -> Command {
                 .help("Explicit Mech compiler profile for --emit compact-artifact or --emit compact-library."),
         )
         .arg(
-            Arg::new("mechdeflate_level6")
-                .long("mechdeflate-level6")
-                .num_args(3)
-                .value_names(["SOURCE", "CONFIG", "LIMITS"])
-                .help("Add the checked Level 6 module to a MechDeflate compact library."),
+            Arg::new("library_default")
+                .long("library-default")
+                .value_name("ID")
+                .value_parser(clap::value_parser!(u32))
+                .help("Numeric ID of the primary compact library entry. Defaults to zero."),
+        )
+        .arg(
+            Arg::new("library_entry")
+                .long("library-entry")
+                .action(ArgAction::Append)
+                .num_args(4)
+                .value_names(["ID", "SOURCE", "CONFIG", "LIMITS"])
+                .help("Add an independently checked compact library entry. Repeat for more entries."),
+        )
+        .arg(
+            Arg::new("library_docs")
+                .long("library-docs")
+                .num_args(2)
+                .value_names(["NOTICES", "CONSUMER"])
+                .help("Include source notices and an integration guide in the library."),
         )
         .arg(
             Arg::new("build_name")
@@ -249,7 +264,7 @@ pub(crate) struct BuildOptions {
     pub profile: BuildProfile,
     pub config_path: Option<String>,
     pub compiler_config: Option<PathBuf>,
-    pub mechdeflate_level6: Option<[String; 3]>,
+    pub library: LibraryOptions,
     pub no_config: bool,
     pub workspace_root: Option<PathBuf>,
     pub keep_project: bool,
@@ -257,6 +272,41 @@ pub(crate) struct BuildOptions {
     pub debug: bool,
     pub trace: bool,
     pub rounds_per_step: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct LibraryOptions {
+    pub default: Option<u32>,
+    pub entries: std::collections::BTreeMap<u32, [String; 3]>,
+    pub docs: Option<[PathBuf; 2]>,
+}
+
+impl LibraryOptions {
+    fn parse(matches: &ArgMatches) -> MResult<Self> {
+        let default = matches.get_one::<u32>("library_default").copied();
+        let docs = matches.get_many::<String>("library_docs")
+            .map(|paths| paths.map(PathBuf::from).collect::<Vec<_>>().try_into().expect("two documentation paths"));
+        let mut result = Self { default, docs, ..Default::default() };
+        if let Some(entries) = matches.get_occurrences::<String>("library_entry") {
+            for group in entries {
+                let [id, source, config, limits]: [String; 4] =
+                    group.cloned().collect::<Vec<_>>().try_into().expect("four entry arguments");
+                let Ok(id) = id.parse::<u32>() else {
+                    return build_error("each library entry ID must be an unsigned 32-bit integer");
+                };
+                if Path::new(&source).extension().and_then(|ext| ext.to_str()) != Some("mec") {
+                    return build_error("each additional library entry requires a .mec source");
+                }
+                if id == default.unwrap_or_default() || result.entries.insert(id, [source, config, limits]).is_some() {
+                    return build_error(format!("duplicate library entry ID {id}"));
+                }
+            }
+        }
+        if default.is_some() && result.entries.is_empty() {
+            return build_error("--library-default requires at least one --library-entry");
+        }
+        Ok(result)
+    }
 }
 
 impl BuildOptions {
@@ -296,8 +346,7 @@ impl BuildOptions {
             compiler_config: matches
                 .get_one::<String>("compiler_config")
                 .map(PathBuf::from),
-            mechdeflate_level6: matches.get_many::<String>("mechdeflate_level6")
-                .map(|args| args.cloned().collect::<Vec<_>>().try_into().expect("three Level 6 paths")),
+            library: LibraryOptions::parse(matches)?,
             no_config: root_matches.get_flag("no_config"),
             workspace_root: matches
                 .get_one::<String>("workspace_root")
@@ -426,8 +475,8 @@ fn validate_prepared_build_config(
 }
 
 pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
-    if options.mechdeflate_level6.is_some() && options.emit != BuildEmit::CompactLibrary {
-        return build_error("`--mechdeflate-level6` requires `--emit compact-library`");
+    if options.library != LibraryOptions::default() && options.emit != BuildEmit::CompactLibrary {
+        return build_error("library entry and documentation options require --emit compact-library");
     }
     if matches!(
         options.emit,
@@ -641,13 +690,6 @@ fn validate_compact_options(options: &BuildOptions) -> MResult<()> {
         if !present {
             return build_error(format!("`--emit {emit}` requires `{name}`"));
         }
-    }
-    if let Some([source, _, _]) = &options.mechdeflate_level6
-        && (options.paths.first().and_then(|path| Path::new(path).file_name())
-            .and_then(|name| name.to_str()) != Some("mechdeflate.mec")
-            || Path::new(source).extension().and_then(|ext| ext.to_str()) != Some("mec"))
-    {
-        return build_error("combined compact library requires mechdeflate.mec and a Level 6 .mec file");
     }
     if options.paths.len() != 1
         || !Path::new(&options.paths[0])
@@ -982,6 +1024,38 @@ fn refuse_existing_project_output(destination: &Path) -> MResult<()> {
 mod tests {
     use super::*;
 
+    fn library(args: &[&str]) -> MResult<LibraryOptions> {
+        let matches = command().try_get_matches_from(["build"].into_iter().chain(args.iter().copied())).unwrap();
+        LibraryOptions::parse(&matches)
+    }
+
+    #[test]
+    fn repeated_entries_preserve_independent_settings() {
+        let options = library(&[
+            "--library-default", "17",
+            "--library-entry", "0", "first.mec", "a.mcfg", "a.json",
+            "--library-entry", "42", "second.mec", "b.mcfg", "b.json",
+        ]).unwrap();
+        assert_eq!(options.default, Some(17));
+        assert_eq!(options.entries[&0], ["first.mec", "a.mcfg", "a.json"]);
+        assert_eq!(options.entries[&42], ["second.mec", "b.mcfg", "b.json"]);
+        assert_eq!(library(&[]).unwrap(), LibraryOptions::default());
+    }
+
+    #[test]
+    fn entry_ids_must_be_unique_including_the_primary_module() {
+        assert!(library(&["--library-default", "9"]).is_err());
+        for id in ["0", "4294967296", "abc"] {
+            assert!(library(&["--library-entry", id, "a.mec", "f", "g"]).is_err());
+        }
+        assert!(library(&["--library-entry", "1", "a.txt", "f", "g"]).is_err());
+        assert!(library(&["--library-default", "1", "--library-entry", "1", "a.mec", "f", "g"]).is_err());
+        assert!(library(&[
+            "--library-entry", "7", "a.mec", "f", "g",
+            "--library-entry", "07", "b.mec", "h", "i",
+        ]).is_err());
+    }
+
     #[cfg(any(feature = "full_source", feature = "full_compiler"))]
     #[test]
     fn prepared_build_preserves_source_owners_and_labels_bytecode_source_unpaired() {
@@ -1105,7 +1179,7 @@ mod tests {
                 profile: BuildProfile::Release,
                 config_path: None,
                 compiler_config: None,
-                mechdeflate_level6: None,
+                library: Default::default(),
                 no_config: true,
                 workspace_root: Some(root.path().to_path_buf()),
                 keep_project: true,

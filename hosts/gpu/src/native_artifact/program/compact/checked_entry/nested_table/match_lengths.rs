@@ -9,7 +9,37 @@ use super::super::super::{
 };
 use serde::Serialize;
 
-const LIMIT: u64 = 258;
+// A successful probe has compared a complete word. Its length and
+// distance must fit the fields used by every downstream packed token.
+pub(in super::super) fn packed_width(n: u64) -> Option<u64> {
+    (8..(1 << 9)).contains(&n).then_some(n)
+}
+
+pub(in super::super) fn packed_distance(n: u64) -> Option<u64> {
+    // The slot computation uses two adjacent slots per significant bit.
+    (n > 0 && n <= (1 << 15)).then_some(n)
+}
+
+fn distance_guard(
+    shape: &Shape<'_, '_>,
+    test: Value,
+    distance: Value,
+    at: Site,
+    depth: u8,
+) -> Option<u64> {
+    if let Some([reduced, width]) = binary(shape, test, Op::U64Lt, at) {
+        let [passed, one] = binary(shape, reduced, Op::U64WrappingSub, at)?;
+        if passed == distance && shape.u64(one)? == 1 {
+            return packed_distance(shape.u64(width)?);
+        }
+    }
+    if depth == 8 {
+        return None;
+    }
+    binary(shape, test, Op::BoolAnd, at)?
+        .into_iter()
+        .find_map(|part| distance_guard(shape, part, distance, at, depth + 1))
+}
 
 #[derive(Serialize)]
 pub(in super::super::super) struct LengthRange {
@@ -53,15 +83,9 @@ pub(super) fn wide_on(
     input: Value,
     within: Option<Value>,
 ) -> Option<(Value, LengthRange)> {
-    let (_, window, [(tested, tested_at), (outside, _)]) =
+    let (gate, window, [(tested, tested_at), (outside, _)]) =
         selection(shape, parser, length, at, |test, at| {
-            let window = |predicate| {
-                let [reduced, width] = binary(shape, predicate, Op::U64Lt, at)?;
-                let [passed, one] = binary(shape, reduced, Op::U64WrappingSub, at)?;
-                (passed == distance && shape.u64(one) == Some(1) && shape.u64(width) == Some(32768))
-                    .then_some(())
-            };
-            (requires(shape, test, at, |predicate| window(predicate).is_some(), 0)
+            (distance_guard(shape, test, distance, at, 0).is_some()
                 && within.is_none_or(|required| {
                     requires(shape, test, at, |predicate| predicate == required, 0)
                 }))
@@ -110,7 +134,6 @@ pub(super) fn wide_on(
         || row != input
         || pos != cursor
         || shape.u64(from) != Some(8)
-        || shape.u64(maximum) != Some(LIMIT)
     {
         return None;
     }
@@ -119,8 +142,8 @@ pub(super) fn wide_on(
         window,
         LengthRange {
             minimum_accepted: 4,
-            maximum_accepted: LIMIT,
-            maximum_distance: 32768,
+            maximum_accepted: packed_width(shape.u64(maximum)?)?,
+            maximum_distance: distance_guard(shape, window, distance, gate, 0)?,
             word_extension,
             byte_extension,
             probe: window,

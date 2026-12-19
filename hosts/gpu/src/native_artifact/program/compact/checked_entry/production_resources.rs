@@ -840,7 +840,7 @@ impl Graph<'_> {
                     use crate::native_artifact::compact_runtime::{CHECKED_GAP_SORT_STACK, CHECKED_GAP_SORT_WORK};
                     path.work.fixed = add(path.work.fixed, CHECKED_GAP_SORT_WORK)?;
                     stack = stack.max(CHECKED_GAP_SORT_STACK);
-                } else if let Some((index_marker, _, kernels)) = f.production.striped_index
+                } else if let Some((index_marker, _, kernels, _)) = f.production.striped_index
                     && index_marker == call.source
                 {
                     use crate::native_artifact::compact_runtime::PREPARED_CALL_STACK;

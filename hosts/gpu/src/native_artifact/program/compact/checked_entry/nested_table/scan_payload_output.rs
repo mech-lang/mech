@@ -26,6 +26,7 @@ pub(super) fn derive(
     stored: &scan_stored_block::Proof,
     codewords: Value,
     maximum_width: u64,
+    sentinel: u64,
     entry_guard: Site,
 ) -> Option<Proof> {
     let Loop::Tail(outer) = shape.plan().iterations().get(payload.parent()? as usize)? else {
@@ -52,7 +53,7 @@ pub(super) fn derive(
         || [mask, sixteen, count_mask].map(|value| shape.u64(value))
             != [Some(65535), Some(16), Some(255)]
         || tuple_source(shape, codes, end_read) != codewords
-        || shape.u64(tuple_source(shape, symbol, end_read)) != Some(256)
+        || shape.u64(tuple_source(shape, symbol, end_read)) != Some(sentinel)
         || flushes::state_frame(shape, [flush.prefix, buf, before])? != payload.result()
         || !shape.definition_precedes(payload.exit(), flush.site)
     {

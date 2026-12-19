@@ -89,7 +89,6 @@ pub(super) fn derive(
         return None;
     }
     lengths::state_frame(shape, [prefix, bits, count])?;
-    writer::verify_extras(shape, extras)?;
     let Loop::Tail(pass_tail) = shape.plan().iterations().get(precode.pass as usize)? else {
         return None;
     };
@@ -119,7 +118,8 @@ pub(super) fn derive(
     let maximum_items = runs.logical_width_bounds[1];
     let initialized_items = runs.initializers[1].yields;
     let initialized_codes = precode.explicit_maximum();
-    if maximum_items > initialized_items {
+    let extra_bits = writer::verify_extras(shape, extras, initialized_codes)?;
+    if maximum_items > initialized_items || runs.initializers[0].yields != initialized_codes {
         return None;
     }
     let (append, operands) = find_append(shape, id)?;
@@ -153,7 +153,7 @@ pub(super) fn derive(
                 precode.initial_prefix,
             )
         })?;
-    let maximum_bits_per_item = precode.maximum_code_width.checked_add(7)?;
+    let maximum_bits_per_item = precode.maximum_code_width.checked_add(extra_bits)?;
     Some(Proof {
         backedge: [tail.latch(), tail.header()],
         run_producer,

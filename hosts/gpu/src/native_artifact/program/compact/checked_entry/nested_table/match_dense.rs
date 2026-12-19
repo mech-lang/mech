@@ -28,11 +28,13 @@ pub(in super::super::super) struct DenseWindow {
 }
 
 impl DenseWindow {
-    pub(in super::super) fn has_limits(&self) -> bool {
-        self.first_match
-            .iter()
-            .chain(&self.deferred_match)
-            .all(|arm| arm.limit.is_some())
+    pub(in super::super::super) fn bounds(&self) -> Option<(u64, u64)> {
+        let mut arms = self.first_match.iter().chain(&self.deferred_match);
+        let first = arms.next()?.limit.as_ref()?;
+        let bounds = (first.maximum, first.distance_bound);
+        arms.all(|arm| arm.limit.as_ref().is_some_and(|probe| {
+            (probe.maximum, probe.distance_bound) == bounds
+        })).then_some(bounds)
     }
 }
 

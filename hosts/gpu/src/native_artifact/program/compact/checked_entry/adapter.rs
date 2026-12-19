@@ -88,10 +88,13 @@ pub(super) fn define<M: Module>(
                 let query = m.declare_func_in_func(id, b.func);
                 args.push(b.ins().func_addr(types::I64, query));
             }
-            "mech_compact_with_prepared_matches"
+            let table = m.declare_data_in_func(prepared.table, b.func);
+            args.push(b.ins().global_value(types::I64, table));
+            "mech_compact_with_prepared_matches_v2"
         } else {
-            "mech_compact_with_sliding_history"
+            "mech_compact_with_sliding_history_v2"
         };
+        args.push(b.ins().iconst(types::I64, worker.layout.packed()));
         args.extend([data, len]);
         let mut signature = m.make_signature();
         signature.params = vec![AbiParam::new(types::I64); args.len()];

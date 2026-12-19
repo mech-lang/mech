@@ -85,16 +85,18 @@ pub(in crate::native_artifact) mod invocation_abi;
 mod indexed_history;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) use indexed_history::{
-    EPOCH_POSITIONS, INDEX_INPUT_MAX, INDEX_INPUT_MIN,
+    INDEX_BUCKETS, INDEX_INPUT_MAX, INDEX_INPUT_MIN,
 };
 mod owner_registry;
 mod owner_storage;
 #[cfg(feature = "canonical-native-program-runtime")]
 mod sliding_history;
 #[cfg(feature = "canonical-native-program")]
+pub use sliding_history::supports_history_workers;
+#[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) use sliding_history::{
-    HISTORY_TILE, HOST_SCOPE_STACK, HOST_WORK_PER_PAGE, PARALLEL_HISTORY_MIN,
-    PREPARED_APPLY_WORK, PREPARED_CALL_STACK, PREPARED_PAGE_WORK,
+    HistoryLayout, HOST_SCOPE_STACK,
+    PREPARED_APPLY_WORK, PREPARED_CALL_STACK,
 };
 mod small_scratch;
 #[cfg(feature = "canonical-native-program-runtime")]

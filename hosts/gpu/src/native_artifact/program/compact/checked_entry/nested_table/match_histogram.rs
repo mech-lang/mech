@@ -20,8 +20,7 @@ use mech_engine::native_artifact::NativeCollectionSource;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-const BUCKETS: u64 = 320;
-const END_SYMBOL: u64 = 256;
+const BYTE_COUNT: u64 = 1 << u8::BITS;
 const SEED: &str = "literal histogram must seed the exact zeroed row for the current clipped block";
 const PARSED_SEED: &str =
     "parsed histogram must seed one end symbol in the current token traversal";
@@ -133,13 +132,17 @@ pub(in super::super) fn derive(
             let NativeCollectionSource::U64Range(range) = cursor.source() else {
                 return None;
             };
-            if shape.u64(range.operands()[1]) != Some(BUCKETS) {
+            let count = shape.u64(range.operands()[1])?;
+            if count <= BYTE_COUNT {
                 return None;
             }
-            shape.zero_row(index, CompactPortKind::U32Row, parent, init, BUCKETS)
+            count.checked_mul(4)?;
+            shape.zero_row(index, CompactPortKind::U32Row, parent, init, count)
         })
         .ok_or(bad)?;
-    if initializer.yields != BUCKETS || initializer.visits != BUCKETS + 1 {
+    if initializer.yields <= BYTE_COUNT
+        || initializer.yields.checked_add(1) != Some(initializer.visits)
+    {
         return Err(bad);
     }
     let mut scopes = Vec::new();
@@ -181,10 +184,11 @@ pub(in super::super) fn derive(
         })
         .ok_or(bad)?;
     let end_symbol = increment(shape, write).ok_or((write, RESULT))?;
-    if shape.u64(end_symbol.ordinal) != Some(END_SYMBOL) {
+    let ordinal = shape.u64(end_symbol.ordinal).ok_or((write, RESULT))?;
+    if !(BYTE_COUNT..initializer.yields).contains(&ordinal) {
         return Err((write, RESULT));
     }
-    let end_symbol = fund_increment(dag, end_symbol, initial.extent, END_SYMBOL, &mut actions)?;
+    let end_symbol = fund_increment(dag, end_symbol, initial.extent, ordinal, &mut actions)?;
     let output = end_symbol.result;
     let consumer = shape
         .plan()
@@ -301,7 +305,7 @@ pub(in super::super) fn derive_parsed_seed(
     {
         return Err(bad);
     }
-    let initializer = sentinel_initializer(shape, freqs, parent, init).ok_or(bad)?;
+    let (initializer, sentinel) = sentinel_initializer(shape, freqs, parent, init).ok_or(bad)?;
     let mut scopes = Vec::new();
     let mut actions = BTreeMap::new();
     let initial = cover_initializer(
@@ -325,7 +329,7 @@ pub(in super::super) fn derive_parsed_seed(
         activation: init,
         token_row: version(tokens, init),
         token_count: version(count, measure),
-        sentinel: END_SYMBOL,
+        sentinel,
         scopes,
         actions,
     })
@@ -527,7 +531,7 @@ fn sentinel_initializer(
     row: Value,
     parent: Option<u32>,
     init: Site,
-) -> Option<Initializer> {
+) -> Option<(Initializer, u64)> {
     let plan = shape.plan();
     let (id, builder) = plan
         .collections()
@@ -556,15 +560,17 @@ fn sentinel_initializer(
     };
     let (guard, condition, [yes, no]) = shape.boolean_selection(*value, push)?;
     let [ordinal, sentinel] = binary(shape, condition, Op::U64Eq, guard)?;
+    let count = shape.u64(end)?.checked_add(1)?;
     if builder.parent() != parent
         || generator.parent() != parent
         || collection::verify_builder(plan, id).ok() != Some(CompactPortKind::U32Row)
         || *assigned != id
         || range.template().primitive() != Primitive::RangeInclusive
         || shape.u64(start) != Some(0)
-        || shape.u64(end) != Some(BUCKETS - 1)
+        || count <= BYTE_COUNT
+        || count > crate::native_artifact::program::prepare::collection_progress::range_maximum()
         || generator.element() != Some(ordinal)
-        || shape.u64(sentinel) != Some(END_SYMBOL)
+        || !(BYTE_COUNT..count).contains(&shape.u64(sentinel)?)
         || shape.u32(yes) != Some(1)
         || shape.u32(no) != Some(0)
         || shape.facts.predecessors(progress.exit).ok() != Some(&[progress.header])
@@ -577,18 +583,21 @@ fn sentinel_initializer(
     {
         return None;
     }
-    Some(Initializer {
-        collection: id,
-        cursor,
-        begin: builder.begin(),
-        header: progress.header,
-        push,
-        finish: builder.finish(),
-        yields: BUCKETS,
-        visits: BUCKETS,
-        maximum_copy_bytes_per_push: BUCKETS * 4,
-        filter_sites: [0; 2],
-    })
+    Some((
+        Initializer {
+            collection: id,
+            cursor,
+            begin: builder.begin(),
+            header: progress.header,
+            push,
+            finish: builder.finish(),
+            yields: count,
+            visits: count,
+            maximum_copy_bytes_per_push: count.checked_mul(4)?,
+            filter_sites: [0; 2],
+        },
+        shape.u64(sentinel)?,
+    ))
 }
 
 fn tally_literals(
@@ -813,7 +822,9 @@ fn fund_increment(
     fund_read(&step.previous, kind, extent, actions)?;
     let row = row_fact(step.row, step.at, kind, extent);
     let result = row_fact(step.result, step.at, kind, extent);
-    let copy_bytes = dag.constant(BUCKETS * 4);
+    let copy_bytes = dag
+        .with_constant(WorkOp::Multiply, extent.upper, 4)
+        .ok_or((step.at, COUNT))?;
     record(
         actions,
         step.at,

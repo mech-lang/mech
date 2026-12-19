@@ -28,11 +28,6 @@ pub(super) use tokens::dense::{DenseWindow, ProducerArm, direct, limits::ProbeLi
 pub(super) use tokens::wide::WideWindow;
 pub(super) use tokens::{extend_byte, extend_words};
 
-const GRID: u64 = 8192;
-const SAMPLE_BYTES: u64 = 512;
-const WIDE_CAP: u64 = 131072;
-const SMALL_CAP: u64 = 32768;
-const WIDE_CUTOFF: u64 = 65535;
 
 #[derive(Serialize)]
 pub(super) struct Geometry {
@@ -47,6 +42,7 @@ pub(super) struct Geometry {
     pub(super) large_span: LargeSpan,
     pub(super) length: Value,
     pub(super) terminal: Value,
+    pub(super) maximum_span: u64,
     pub(super) block_bytes: Expr,
     pub(super) blocks: Expr,
     pub(super) active_blocks: Expr,
@@ -215,10 +211,12 @@ fn prove(
                 return None;
             };
             let [length, begin] = binary(shape, remaining, Op::U64Sub, site)?;
-            (shape.u64(threshold) == Some(2 * GRID)).then_some((length, begin, remaining, *large))
+            shape.lane(tail.carrier(), begin)?;
+            shape.lane(tail.carrier(), length)?;
+            Some((length, begin, remaining, *large, shape.u64(threshold)?))
         })
         .ok_or(missing)?;
-    let (length, begin, remaining, large) = begin;
+    let (length, begin, remaining, large, threshold) = begin;
     let init = tail.initialize();
     let latch = tail.latch();
     let finish = tail.finish();
@@ -285,11 +283,14 @@ fn prove(
             minimum_guard,
             "match block needs the actual small and wide cap alternatives",
         ))?;
+    let small = shape.u64(small).ok_or(limit_missing)?;
+    let maximum_span = shape.u64(wide).ok_or(limit_missing)?;
     if from != begin
         || shorter != remaining
         || binary(shape, minimum_test, Op::U64Lt, minimum_guard) != Some([remaining, cap])
-        || shape.u64(small) != Some(SMALL_CAP)
-        || shape.u64(wide) != Some(WIDE_CAP)
+        || small < threshold
+        || small > maximum_span
+        || maximum_span > isize::MAX as u64
     {
         return Err(limit_missing);
     }
@@ -297,7 +298,7 @@ fn prove(
         shape.site(adjusted).unwrap_or(interior_at),
         "match block grid requires a positive narrowing cut or the original clipped end",
     );
-    let searches = cuts(
+    let (grid, searches) = cuts(
         shape,
         resolve,
         id,
@@ -307,6 +308,8 @@ fn prove(
         adjusted,
         interior_at,
         large,
+        threshold,
+        maximum_span,
     )
     .ok_or(search_missing)?;
     let finalized = branches(shape, id)
@@ -317,20 +320,29 @@ fn prove(
             .then_some(test)
         })
         .ok_or((end_site, "match block must stop at the public input length"))?;
-    // Only the short arm can cover fewer than GRID bytes without making an
+    // Only the short arm can cover fewer than one grid step without making an
     // interior cut. It uses the remaining public length and terminates.
     let last = dag
         .with_constant(WorkOp::SaturatingSubtract, n, 1)
         .ok_or(missing)?;
     let active_blocks = dag
-        .with_constant(WorkOp::FloorDivide, last, GRID)
+        .with_constant(WorkOp::FloorDivide, last, grid)
         .ok_or(missing)?;
     let one = dag.constant(1);
     let blocks = dag.binary(WorkOp::Add, active_blocks, one).ok_or(missing)?;
-    let cap = dag.constant(WIDE_CAP);
+    let cap = dag.constant(maximum_span);
     let block_bytes = dag.binary(WorkOp::Minimum, n, cap).ok_or(missing)?;
     let reset = cleared_tokens(
-        shape, dag, tail, n, clear, old_tokens, new_tokens, token_lane, finalized,
+        shape,
+        dag,
+        tail,
+        n,
+        clear,
+        old_tokens,
+        new_tokens,
+        token_lane,
+        finalized,
+        maximum_span,
     )
     .ok_or((
         clear,
@@ -346,6 +358,7 @@ fn prove(
         end,
         finalized,
         public_input,
+        maximum_span,
         block_bytes,
     );
     let mut geometry = Geometry {
@@ -371,10 +384,11 @@ fn prove(
         end,
         large_span: LargeSpan {
             frame,
-            minimum_bytes: GRID,
+            minimum_bytes: grid,
         },
         length,
         terminal: finalized,
+        maximum_span,
         block_bytes,
         blocks,
         active_blocks,
@@ -405,24 +419,37 @@ fn token_budget(
 ) -> Option<TokenBudget> {
     let paths = geometry.parser_paths.as_ref()?.as_ref().ok()?;
     let mut encoded = BTreeMap::new();
+    let mut common = None;
     for path in &paths.alternatives {
         let Some(last) = path.last else { continue };
         for &scope in path.first.iter().chain([&last]) {
-            let append = if let Some(backwards) = geometry.sampled_backwards.get(&scope) {
+            let (append, bounds) = if let Some(backwards) = geometry.sampled_backwards.get(&scope) {
                 let backwards = backwards.as_ref().ok()?;
-                backwards.forward_range.as_ref()?;
-                backwards.appended_tokens
+                let range = backwards.forward_range.as_ref()?;
+                (
+                    backwards.appended_tokens,
+                    (range.maximum_accepted, range.maximum_distance),
+                )
             } else if let Some(wide) = geometry.wide.get(&scope) {
-                wide.as_ref().ok()?.appended_tokens
+                let wide = wide.as_ref().ok()?;
+                let range = &wide.forward_range;
+                (
+                    wide.appended_tokens,
+                    (range.maximum_accepted, range.maximum_distance),
+                )
             } else {
                 let dense = geometry.dense.get(&scope)?.as_ref().ok()?;
-                if !dense.has_limits() {
-                    return None;
-                }
-                dense.appended_tokens
+                (dense.appended_tokens, dense.bounds()?)
             };
+            // A continuation can inherit any preceding producer's cut.
+            if common
+                .replace(bounds)
+                .is_some_and(|previous| previous != bounds)
+            {
+                return None;
+            }
             if let std::collections::btree_map::Entry::Vacant(entry) = encoded.entry(scope) {
-                entry.insert(packing::prove(shape, append.at, append.value)?);
+                entry.insert(packing::prove(shape, append.at, append.value, bounds)?);
             }
         }
     }
@@ -435,7 +462,7 @@ fn token_budget(
         row: paths.block,
         field: paths.token_field,
         minimum_match: 4,
-        maximum_match: 258,
+        maximum_match: common?.0,
         packing: encoded,
         per_block_tokens,
         whole_call_tokens,
@@ -454,22 +481,28 @@ fn cuts(
     end: Value,
     at: Site,
     large: Value,
-) -> Option<[Boundary; 2]> {
+    threshold: u64,
+    maximum_span: u64,
+) -> Option<(u64, [Boundary; 2])> {
     let (end_guard, test, _) = shape.boolean_selection(end, at)?;
     let (_, [(moved, moved_at), (no_change, _)]) = shape.values_selected_by(end, test, at)?;
     let [cut, upper] = binary(shape, test, Op::U64Lt, end_guard)?;
     let [from, delta] = binary(shape, moved, Op::U64Add, moved_at)?;
     let [steps, stride] = binary(shape, delta, Op::U64Mul, moved_at)?;
-    if begin != from || cut != steps || shape.u64(stride) != Some(GRID) || no_change != limit {
+    if begin != from || cut != steps || no_change != limit {
         return None;
     }
     let [quotient, one] = binary(shape, upper, Op::U64Add, end_guard)?;
     let [sampled, grid] = binary(shape, quotient, Op::U64Div, end_guard)?;
     let [span, sample] = binary(shape, sampled, Op::U64Sub, end_guard)?;
+    let grid = shape.u64(grid)?;
+    let sample = shape.u64(sample)?;
     if binary(shape, span, Op::U64Sub, end_guard)? != [limit, begin]
         || shape.u64(one) != Some(1)
-        || shape.u64(grid) != Some(GRID)
-        || shape.u64(sample) != Some(SAMPLE_BYTES)
+        || shape.u64(stride)? != grid
+        || grid == 0
+        || sample == 0
+        || threshold < sample.checked_add(grid)?
     {
         return None;
     }
@@ -489,6 +522,12 @@ fn cuts(
         let [base, divisor] = binary(shape, value, Op::U64Div, at)?;
         (base == upper && shape.u64(divisor) == Some(2)).then_some(())
     };
+    // The upper sentinel is at least two, even at the smallest
+    // clipped span. Every nonterminal cut therefore advances a full step.
+    let maximum_grid = maximum_span
+        .checked_sub(sample)?
+        .checked_div(grid)?
+        .checked_add(1)?;
     let earlier = boundary(
         shape,
         resolve,
@@ -497,17 +536,16 @@ fn cuts(
         first,
         earlier,
         earlier_at,
+        maximum_grid,
         |high, at| half(high, at).is_some(),
     )?;
-    // With lower bound 16 KiB on the clipped interval the complete upper
-    // sentinel is >= 2, so both the full search and its first half are positive.
     // The narrow activity has a bounded activation regardless of sample values.
     let checked_wide_arm = branches(shape, owner).any(|(branch, test)| {
         let Some([width, cutoff]) = binary(shape, test, Op::U64Gt, branch) else {
             return false;
         };
         binary(shape, width, Op::U64Sub, branch) == Some([limit, begin])
-            && shape.u64(cutoff) == Some(WIDE_CUTOFF)
+            && shape.u64(cutoff).is_some()
             && shape
                 .values_selected_by(middle, test, guard)
                 .is_some_and(|(_, [_, (unchanged, _)])| unchanged == first)
@@ -537,9 +575,10 @@ fn cuts(
         first,
         narrower,
         use_narrower,
+        maximum_grid,
         |high, _| high == upper,
     )?;
-    Some([earlier, later])
+    Some((grid, [earlier, later]))
 }
 
 fn boundary(
@@ -550,6 +589,7 @@ fn boundary(
     uniform: Value,
     returned: Value,
     used: Site,
+    maximum_grid: u64,
     valid_high: impl FnOnce(Value, Site) -> bool,
 ) -> Option<Boundary> {
     let place = resolve.resolve(Place::value(returned, used));
@@ -574,14 +614,13 @@ fn boundary(
         return None;
     }
     bisect(shape, iteration, tail)?;
-    let maximum_grid = (WIDE_CAP - SAMPLE_BYTES) / GRID + 1;
     Some(Boundary {
         iteration,
         initialize: init,
         header: tail.header(),
         latch: tail.latch(),
         parent: owner,
-        active_visits: maximum_grid.next_power_of_two().ilog2().into(),
+        active_visits: maximum_grid.checked_next_power_of_two()?.ilog2().into(),
         terminal_visits: 1,
         result: tail.result(),
     })
@@ -643,6 +682,7 @@ fn cleared_tokens(
     result: Value,
     lane: usize,
     last: Value,
+    maximum_span: u64,
 ) -> Option<Reset> {
     let init = tail.initialize();
     let seed = *shape.pack(tail.seed(), init)?.get(lane)?;
@@ -672,7 +712,7 @@ fn cleared_tokens(
         != shape.borrowed_row(shape.plan().inputs().first()?.value(), seed_at)?
         || shape.u64(element) != Some(0)
         || shape.u64(divisor) != Some(4)
-        || cap != WIDE_CAP
+        || cap != maximum_span
         || !branches(shape, shape.scope(at)?)
             .any(|(branch, test)| test == last && shape.branch_edge_precedes(branch, false, at))
         || !shape.definition_precedes(shape.site(old)?, at)
@@ -727,6 +767,7 @@ fn stored(
     end: Value,
     last: Value,
     loan: Value,
+    maximum_span: u64,
     bytes: Expr,
 ) -> Option<Stored> {
     let next = shape.pack(outer.next(), outer.latch())?;
@@ -765,7 +806,7 @@ fn stored(
     }
     let chunk = dag.constant(step.chunk);
     let maximum_chunk_bytes = dag.binary(WorkOp::Minimum, bytes, chunk)?;
-    let total_chunks = WIDE_CAP.div_ceil(step.chunk);
+    let total_chunks = maximum_span.div_ceil(step.chunk);
     Some(Stored {
         iteration: id,
         span,

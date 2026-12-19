@@ -26,8 +26,8 @@ pub(super) fn derive(
     members: &ResourceMembers<'_>,
 ) -> Option<Proof> {
     let rows = &pass.rows;
-    let (blend, blend_active) = price_write(shape, rows.initialized_model)?;
-    let (rebuild, more) = price_write(shape, rows.updated_model)?;
+    let (blend, blend_active) = price_write(shape, rows.initialized_model, rows.price_elements)?;
+    let (rebuild, more) = price_write(shape, rows.updated_model, rows.price_elements)?;
     let initialize = tail(shape, rows.initialized_model)?;
     let update = tail(shape, rows.updated_model)?;
     let blend_seed = shape.pack(initialize.seed(), initialize.initialize())?;
@@ -85,7 +85,7 @@ fn tail<'p>(shape: &Shape<'_, 'p>, id: u32) -> Option<&'p Tail> {
     Some(tail)
 }
 
-fn price_write(shape: &Shape<'_, '_>, id: u32) -> Option<(Site, Value)> {
+fn price_write(shape: &Shape<'_, '_>, id: u32, elements: u64) -> Option<(Site, Value)> {
     let walk = tail(shape, id)?;
     shape.tail_geometry(id, walk)?;
     let latch = walk.latch();
@@ -99,7 +99,7 @@ fn price_write(shape: &Shape<'_, '_>, id: u32) -> Option<(Site, Value)> {
     let fields = shape.pack(walk.seed(), walk.initialize())?;
     let advanced = *shape.pack(walk.next(), latch)?.get(lane)?;
     if shape.u64(*fields.get(lane)?) != Some(3)
-        || shape.u64(limit) != Some(547)
+        || shape.u64(limit) != Some(elements)
         || shape.lane(walk.carrier(), old) != Some(0)
         || idle != old
         || binary(shape, advanced, Op::U64Add, latch)

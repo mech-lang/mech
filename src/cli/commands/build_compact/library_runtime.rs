@@ -162,7 +162,7 @@ pub unsafe extern "C" fn PACKAGE_NAME_context_create_v1(
     out: *mut *mut Context,
 ) -> Status {
     // SAFETY: the caller provides the same output pointer contract.
-    unsafe { create_context(12, work, memory, stack, out) }
+    unsafe { create_context(PACKAGE_DEFAULT_ID, work, memory, stack, out) }
 }
 
 #[cfg(PACKAGE_LEVELS)]
@@ -194,15 +194,14 @@ unsafe fn create_context(
     if work == 0 || memory == 0 || stack == 0 {
         return status(1);
     }
-    // A cell belongs to one link-time symbol, even when both levels
+    // A cell belongs to one link-time symbol, even when several entries
     // accept the same argument shapes. No shared invocation state.
     static PRIMARY: OnceLock<Option<LinkedCompactProgram>> = OnceLock::new();
-    #[cfg(PACKAGE_LEVELS)]
-    static SECONDARY: OnceLock<Option<LinkedCompactProgram>> = OnceLock::new();
+    // PACKAGE_EXTRA_CELLS
     // SAFETY: the package builder linked these immutable, checked modules.
     let (module, cell, ports) = unsafe {
         match level {
-            12 => (&MODULE_SYMBOL, &PRIMARY, [INPUT_INDEX, PREFIX_INDEX]),
+            PACKAGE_DEFAULT_ID => (&MODULE_SYMBOL, &PRIMARY, [INPUT_INDEX, PREFIX_INDEX]),
             // PACKAGE_LEVEL_ARM
             _ => return status(1),
         }

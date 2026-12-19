@@ -113,7 +113,8 @@ pub(super) fn derive(
         || !phase.reaches(2, trim_tail.exit())
         || !shape.definition_precedes(trim_tail.exit(), explicit.at)
         || shape.row_origin(permutation, init, |row, _| row == order) != Some(order)
-        || explicit_bounds != [4, 19]
+        || explicit_bounds[0] == 0
+        || explicit_bounds[0] > explicit_bounds[1]
         || maximum_code_width > 7
     {
         return None;
