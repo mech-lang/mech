@@ -1,0 +1,84 @@
+"""Replay safeguards, using synthetic observations only in memory."""
+import copy
+import unittest
+from unittest.mock import patch
+
+import scale_report as report
+from scale_run import HERE, REVISION, SEED, TIMEOUT, BLOCKS, CACHE, DATASETS, LANES, mini, schedule, sha
+
+
+def fixture():
+    plan = dict(revision=REVISION, seed=SEED, timeout=TIMEOUT, blocks=BLOCKS, draws=5000, cache=CACHE,
+                scripts={k:sha(HERE/k) for k in ('scale_run.py','scale_build.py','stream_preflight.py','check_stream.rs')},
+                build={'cases':[dict(name=n,size=s,entry='a',whole='b',app='c',cells=1,shapes=[[1,1]])
+                                for s in DATASETS for n in mini]})
+    return dict(plan=plan,events=[])
+
+
+def append(data, job):
+    b, r, rec, lane, order = job
+    n, s = rec['name'], rec['size']
+    key = f'{b}/{r}/{s}/{n}/{lane}'
+    data['events'].append(dict(id=key,status='start'))
+    data['events'].append(dict(id=key,status='ok',block=b,rotation=r,size=s,name=n,lane=lane,
+         order=order,input='f',outputs={'C':'o','Mech':'m'},validation=dict(cells=1),
+         seconds={'C':1.0,'Mech':0.5+b/100 if lane=='entry' else 1.2}))
+
+
+class ScaleTests(unittest.TestCase):
+    def test_prefix_and_resumption(self):
+        data = fixture()
+        jobs = iter(schedule(data['plan']))
+        append(data, next(jobs))
+        first = copy.deepcopy(data['events'])
+        data['events'][1] = dict(id=first[0]['id'],status='interrupted')
+        data['events'].extend(first)
+        append(data,next(jobs))
+        report.replay(data)
+        self.assertIsNone(report.summary(data)['medium']['statistics'])
+        for field, value in [('id','wrong'), ('input','other'), ('order',[]),
+                             ('validation',{'cells':0}), ('seconds',{'C':0.0,'Mech':1.0})]:
+            bad = copy.deepcopy(data)
+            bad['events'][-1][field] = value
+            with self.assertRaises(ValueError):
+                report.replay(bad)
+
+    def test_failure_retained(self):
+        data = fixture()
+        jobs = iter(schedule(data['plan']))
+        append(data,next(jobs))
+        data['events'][-1].update(status='failed',error='timeout')
+        append(data,next(jobs))
+        _, errors, _ = report.replay(data)
+        self.assertEqual(list(errors.values()),['timeout'])
+
+    def test_counterbalanced(self):
+        data = fixture()
+        counts = {}
+        for b, rotation, rec, lane, order in schedule(data['plan']):
+            key = (b,rec['size'],rec['name'],lane)
+            if rotation:
+                self.assertEqual(counts.pop(key),order[::-1])
+            else:
+                self.assertNotIn(key,counts)
+                counts[key]=order
+        self.assertFalse(counts)
+
+    def test_final_analysis(self):
+        # Exercise the production bootstrap on one synthetic complete case per size.
+        data = fixture()
+        names = list(mini)[:1]
+        data['plan']['build']['cases'] = [r for r in data['plan']['build']['cases'] if r['name'] in names]
+        for job in schedule(data['plan']):
+            append(data,job)
+        with patch.object(report,'mini',names):
+            result = report.summary(data)
+        for size in DATASETS:
+            stats = result[size]['statistics']['cases'][names[0]]
+            self.assertLess(stats['entry']['simultaneous'][1],1)
+            self.assertGreater(stats['whole']['after'][1],1)
+            self.assertIsNone(stats['whole']['simultaneous'])
+
+
+if __name__=='__main__':
+    unittest.main()
