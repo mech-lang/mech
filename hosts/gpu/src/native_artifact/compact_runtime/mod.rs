@@ -52,8 +52,10 @@ pub struct Counters {
     pub live_payload_bytes: u64,
     pub peak_payload_bytes: u64,
 }
+#[cfg(test)]
 #[derive(Default, Debug)]
 pub struct ScratchAudit {
+    pub words: Option<usize>,
     pub allocations: u64,
     pub copies: u64,
     pub copied_bytes: u64,
@@ -61,10 +63,6 @@ pub struct ScratchAudit {
     pub overwritten_words: u64,
     pub last_overwritten_word: u64,
 }
-
-// Diagnostic for the pinned fixture only. Both poison values fit U32 and
-// cannot be a legal packed level-12 match/header.
-const CACHE_WORDS: usize = 1_500_513;
 
 #[cfg(all(test, feature = "canonical-native-program-runtime"))]
 #[path = "../../../tests/support/compact_backing_probe.rs"]
@@ -114,7 +112,9 @@ pub struct Heap<'storage> {
     owner_loan: PhantomData<&'storage mut OwnerStorage>,
     registry: Option<Box<OwnerRegistry>>,
     pub counters: Counters,
+    #[cfg(test)]
     pub scratch_audit: ScratchAudit,
+    #[cfg(test)]
     pub scratch_poison: Option<u32>,
 }
 impl Heap<'static> {
@@ -320,7 +320,9 @@ impl<'storage> Heap<'storage> {
         #[cfg(not(feature = "canonical-native-program-runtime"))]
         let owner = self.install_diagnostic_owner(record, small);
 
-        if stride == 4 && capacity == CACHE_WORDS && zeroed {
+        #[cfg(test)]
+        if stride == size_of::<u32>() && alignment >= align_of::<u32>()
+            && Some(capacity) == self.scratch_audit.words && zeroed {
             self.scratch_audit.allocations += 1;
             if let Some(poison) = self.scratch_poison {
                 // The original allocator and its initialization/failure
@@ -440,12 +442,14 @@ impl<'storage> Heap<'storage> {
             }
             _ => None,
         };
-        if record.stride == 4 && record.capacity == CACHE_WORDS && record.is_mapped() {
+        #[cfg(test)]
+        if record.stride == size_of::<u32>() && record.alignment() >= align_of::<u32>()
+            && Some(record.capacity) == self.scratch_audit.words && record.is_mapped() {
             self.scratch_audit.releases += 1;
             if let Some(poison) = self.scratch_poison {
                 // Every original word was initialized by the mapping and the
                 // diagnostic fill, so untouched words can be inspected here.
-                let words = unsafe { std::slice::from_raw_parts(data.cast::<u32>(), CACHE_WORDS) };
+                let words = unsafe { std::slice::from_raw_parts(data.cast::<u32>(), record.capacity) };
                 for (index, &word) in words.iter().enumerate() {
                     if word != poison {
                         self.scratch_audit.overwritten_words += 1;
@@ -560,7 +564,8 @@ impl<'storage> Heap<'storage> {
                 ptr::copy_nonoverlapping(source[0] as *const u8, result[0] as *mut u8, bytes)
             };
         }
-        if stride == 4 && capacity == CACHE_WORDS && bytes != 0 {
+        #[cfg(test)]
+        if stride == size_of::<u32>() && Some(capacity) == self.scratch_audit.words && bytes != 0 {
             self.scratch_audit.copies += 1;
             self.scratch_audit.copied_bytes += bytes as u64;
         }
@@ -1054,6 +1059,22 @@ mod tests {
         let reused = heap.writable(original, true, 2, 8, 8).unwrap();
         assert_eq!(reused, original);
         assert_eq!(heap.counters.payload_requests, before);
+    }
+    #[test]
+    fn scratch_probe_observes_only_the_explicitly_selected_word_count() {
+        for words in [13, 47, 103] {
+            let mut heap = Heap::new();
+            heap.scratch_audit.words = Some(words);
+            heap.scratch_poison = Some(17);
+            let selected = heap.allocate(words, 4, 4, true).unwrap();
+            let other = heap.allocate(words + 1, 4, 4, true).unwrap();
+            assert_eq!(heap.scratch_audit.allocations, 1);
+            // SAFETY: both live U32 arrays were fully initialized.
+            unsafe {
+                assert_eq!((selected[0] as *const u32).add(words - 1).read(), 17);
+                assert_eq!((other[0] as *const u32).add(words - 1).read(), 0);
+            }
+        }
     }
     #[test]
     fn real_cache_and_tree_are_initialized_but_path_reserve_is_not() {
