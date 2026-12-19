@@ -64,6 +64,7 @@ def run(args, folder, m, n, corrections, stages, escape=False):
     print(m, n, corrections, stages, escape, plans, flush=True)
     check(bool(plans) != escape, 'escape selection')
     rec = dict(source=sha(folder/'new/experiment.mec'), apps=list(map(sha, apps)),
+               previous=before.get('connected_outer_products', []),
                shape=[m,n], corrections=corrections, stages=stages, plans=plans, checks=[])
     if plans:
         plan, = plans
@@ -112,9 +113,32 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser()
     for key in ('before','after','out'):
         p.add_argument('--'+key,type=Path,required=True)
+    p.add_argument('--bands',action='store_true')
     args = p.parse_args()
     cases = [(15,19,3,1), (65,67,3,1), (88,61,1,3), (89,108,2,5),
              (197,179,3,2), (75,113,2,3,True)]
+    if args.bands:
+        # Rectangular, odd/even, multiple bands, and tails smaller than a
+        # panel. The same inputs exercise both signs and both product orders.
+        cases += [(347,43,4,2), (308,81,1,4), (326,68,2,3), (291,4,3,2)]
     with tempfile.TemporaryDirectory() as tmp:
         results = [run(args,Path(tmp)/str(i),*case) for i,case in enumerate(cases)]
+    if args.bands:
+        selected = set()
+        for record in results:
+            if not record['plans']:
+                continue
+            plan, = record['plans']
+            m,n = record['shape']
+            band = plan.get('contraction_band_rows')
+            if band is None:
+                check(record['apps'][0] == record['apps'][1], 'unchanged traversal')
+                selected.add('single')
+            else:
+                check(0 < band < m and band%2 == 0, 'ordered row bands')
+                check(record['apps'][0] != record['apps'][1], 'missing banded kernel')
+                selected.add('odd' if m%2 else 'even')
+                if m > 2*band:
+                    selected.add('multiple')
+        check(selected == {'single','odd','even','multiple'}, ('coverage',selected))
     h['write'](args.out,results)
