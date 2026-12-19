@@ -27,7 +27,7 @@ def control(case, dest):
     arrays = []
     definitions = []
     for name, value in case["inputs"].items():
-        if name == "steps":
+        if name == "steps" or name == "span":
             continue
         n = len(arrays)
         arrays.append(f"a{n}")
@@ -49,7 +49,19 @@ def control(case, dest):
 
 
 def prepare(args):
-    cases = runpy.run_path(str(HERE / "applications.py"))["cases"]()
+    applications = runpy.run_path(str(HERE / "applications.py"))
+    cases = applications["cases"]()
+    if args.filter_diagnostic:
+        cases = []
+        for width in (18, 34, 50, 66):
+            for runtime in (False, True):
+                case = applications["filter_bank"](random.Random(192637+width),width)
+                if runtime:
+                    case["name"] += "-span"
+                    case["inputs"]["span"] = {"u64":width}
+                    case["mech"] = case["mech"].replace(
+                        f", {width}u64, steps<u64>", ", span<u64>, steps<u64>")
+                cases.append(case)
     drivers = {"reviewed": args.reviewed, "revised": args.revised,
                "diagnostic": args.ablation, "disabled": args.ablation}
     plan = {"drivers": {k: digest(p) for k, p in drivers.items()},
@@ -216,6 +228,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("action", choices=["prepare", "measure", "verify"])
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--filter-diagnostic",action="store_true")
     for flag in ("reviewed", "revised", "ablation"):
         p.add_argument("--" + flag, type=Path)
     args = p.parse_args()

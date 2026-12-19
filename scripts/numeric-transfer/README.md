@@ -120,3 +120,14 @@ borrowed matrix layout. Comparing objects also exposed a selected suffix
 taking priority over an overlapping, longer two-product proof. Both are
 corrected in the frozen revision above. No timed comparison or new transfer
 application preceded the correction. The sampling rule is unchanged.
+
+### Separate stencil diagnostic
+
+Both preregistered directional filters missed the paired path during
+preparation. Keep those cases in the main analysis. Separately compare
+a literal and a runtime endpoint on the same signal at 8, 16, 24 and 32
+interior pairs (widths 18, 34, 50 and 66). These sizes span the AArch64
+register budget used by the proof. `compare.py prepare --filter-diagnostic`
+selects these additional cases under a separate output directory. The
+dimensions were selected after examining eligibility. This is a mechanism
+test only. There are no subsequent compiler changes for this experiment.
