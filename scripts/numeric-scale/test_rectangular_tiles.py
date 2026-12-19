@@ -37,6 +37,8 @@ def test(args, folder, n, periodic, kind, planes=4):
         source = source.replace('a[r - 1u64,c]', 'a[r - 2u64,c]')
     if kind == 'local':
         source = source.replace('0.25 * a[r,c - 1u64]', '0.25 * old[r,c]')
+    if kind == 'adjacent':
+        source = source.replace(') | r <-', ' + 0.375 * old[r,c]) | r <-')
     if kind == 'overlap':
         step = 'h' if periodic else '1u64'
         extra = (f' + 0.25 * a[r,c + 1u64] - 0.0625 * (a[r + {step},c - 1u64]'
@@ -103,6 +105,8 @@ def test(args, folder, n, periodic, kind, planes=4):
                             if kind == 'overlap':
                                 y[at] += 0.25*x[at+1]
                                 y[at] -= 0.0625*(x[at+jump*cols-1]+x[at-jump*cols+1])
+                            if kind == 'adjacent':
+                                y[at] += 0.375*previous[at]
             words = old.stdout.split()
             check(list(map(int,words[:2])) == dims and len(words) == len(a)+2 and
                   all(struct.pack('d',float(w)) == struct.pack('d',v) for w,v in zip(words[2:], a)),
@@ -124,6 +128,7 @@ if __name__ == '__main__':
     mode.add_argument('--overlap', action='store_true')
     mode.add_argument('--bands', action='store_true')
     mode.add_argument('--sequential', action='store_true')
+    mode.add_argument('--joined', action='store_true')
     args = p.parse_args()
     cases = [(n, plane, 'centered') for n in (39, 42, 47, 56) for plane in (False, True)]
     cases += [(43, True, kind) for kind in ('dependent', 'shifted', 'overflow')]
@@ -138,6 +143,11 @@ if __name__ == '__main__':
     if args.overlap:
         cases = [(n, plane, 'overlap') for n in (51, 60, 71, 94) for plane in (False, True)]
         cases += [(55, False, 'dependent'), (61, True, 'centered')]
+    if args.joined:
+        # Half-pack shifts between two reads can share a lane across
+        # consecutive pairs. At the right edge only one neighbor exists.
+        cases = [(n, plane, kind) for n in (57, 68, 78) for plane in (False, True)
+                 for kind in ('adjacent', 'overlap', 'local', 'dependent')]
     if args.bands:
         cases = [(n, False, kind) for n in (76, 91) for kind in ('centered', 'long', 'overlap')]
         cases += [(n, True, 'centered', planes) for n, planes in ((23, 7), (28, 9), (43, 5))]
@@ -168,4 +178,9 @@ if __name__ == '__main__':
         for periodic in (False,True):
             check(any(r['periodic']==periodic and 'pipelined-bands' in r['placements'] for r in results),
                   ('band schedule never selected',periodic))
+    if args.joined:
+        for r in results:
+            changed = r['apps'][0] != r['apps'][1]
+            check(changed == (r['kind'] in ('adjacent', 'overlap')),
+                  ('overlapping immutable packs', r['dims'], r['kind'], changed))
     h['write'](args.out, results)

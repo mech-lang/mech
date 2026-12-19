@@ -550,6 +550,20 @@ impl<'a> Window<'a> {
                     vector: bool|
          -> Result<(), NativeCompileError> {
             let mut loaded = BTreeMap::new();
+            // Only reuse packs the source already reads in this group.
+            // Derive the set again for a partial group so the last lane
+            // cannot require any padding beyond the admitted view.
+            let mut packs = BTreeSet::new();
+            if vector && cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+                for read in &self.reads {
+                    if read.matrix != target && read.column[1] == 8 {
+                        for pair in 0..count {
+                            let offset = i64::from(read.column[0]) + pair as i64 * 16;
+                            packs.insert((read.matrix, read.row, offset));
+                        }
+                    }
+                }
+            }
             for pair in 0..count {
                 let displacement = pair as i64 * 16;
                 let at = b.ins().iadd_imm(base, displacement);
@@ -561,6 +575,27 @@ impl<'a> Window<'a> {
                     // it across a store, even when its coordinate is invariant.
                     let epoch = if read.matrix == target { pair } else { 0 };
                     let key = (read.matrix, read.row, offset, contiguous, epoch);
+                    if let Some(&value) = loaded.get(&key) {
+                        return value;
+                    }
+                    // An intervening pack consists of one lane from each
+                    // neighbor. Use the same row and matrix, and keep the
+                    // even packs as the basis so joins never depend on joins.
+                    if contiguous && offset % 16 == 8
+                        && packs.contains(&(read.matrix, read.row, offset - 8))
+                        && packs.contains(&(read.matrix, read.row, offset + 8))
+                    {
+                        let [left, right] = [-8, 8].map(|delta| {
+                            let neighbor = (read.matrix, read.row, offset + delta, true, 0);
+                            *loaded.entry(neighbor).or_insert_with(|| {
+                                let address = b.ins().iadd(origin[index], at);
+                                b.ins().load(types::F64X2, MemFlags::new(), address, delta as i32)
+                            })
+                        });
+                        let value = fixed_line::join_neighbors(b, left, right);
+                        loaded.insert(key, value);
+                        return value;
+                    }
                     *loaded.entry(key).or_insert_with(|| {
                         let addr = if contiguous {
                             b.ins().iadd(origin[index], at)
