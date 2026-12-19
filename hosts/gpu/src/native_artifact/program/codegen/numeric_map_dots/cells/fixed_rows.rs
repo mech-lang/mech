@@ -553,13 +553,14 @@ impl<'a> Window<'a> {
             // Only reuse packs the source already reads in this group.
             // Derive the set again for a partial group so the last lane
             // cannot require any padding beyond the admitted view.
-            let mut packs = BTreeSet::new();
+            let mut packs = BTreeMap::new();
             if vector && cfg!(all(target_arch = "aarch64", target_endian = "little")) {
-                for read in &self.reads {
-                    if read.matrix != target && read.column[1] == 8 {
-                        for pair in 0..count {
-                            let offset = i64::from(read.column[0]) + pair as i64 * 16;
-                            packs.insert((read.matrix, read.row, offset));
+                for pair in 0..count {
+                    let distance = pair as i64 * 16;
+                    for (index, read) in self.reads.iter().enumerate() {
+                        if read.matrix != target && read.column[1] == 8 {
+                            let offset = i64::from(read.column[0]) + distance;
+                            packs.entry((read.matrix, read.row, offset)).or_insert((index, distance));
                         }
                     }
                 }
@@ -582,14 +583,18 @@ impl<'a> Window<'a> {
                     // neighbor. Use the same row and matrix, and keep the
                     // even packs as the basis so joins never depend on joins.
                     if contiguous && offset % 16 == 8
-                        && packs.contains(&(read.matrix, read.row, offset - 8))
-                        && packs.contains(&(read.matrix, read.row, offset + 8))
+                        && let Some(&left) = packs.get(&(read.matrix, read.row, offset - 8))
+                        && let Some(&right) = packs.get(&(read.matrix, read.row, offset + 8))
                     {
-                        let [left, right] = [-8, 8].map(|delta| {
-                            let neighbor = (read.matrix, read.row, offset + delta, true, 0);
+                        let [left, right] = [left, right].map(|(slot, distance)| {
+                            let pos = i64::from(self.reads[slot].column[0]) + distance;
+                            let neighbor = (read.matrix, read.row, pos, true, 0);
                             *loaded.entry(neighbor).or_insert_with(|| {
-                                let address = b.ins().iadd(origin[index], at);
-                                b.ins().load(types::F64X2, MemFlags::new(), address, delta as i32)
+                                // Reuse the existing stream base and byte
+                                // index, avoiding a second address adjustment.
+                                let index = b.ins().iadd_imm(base, distance);
+                                let address = b.ins().iadd(origin[slot], index);
+                                b.ins().load(types::F64X2, MemFlags::new(), address, 0)
                             })
                         });
                         let value = fixed_line::join_neighbors(b, left, right);
