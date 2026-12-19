@@ -17,18 +17,25 @@ matching input, C result and Mech result SHA-256 hashes. Reject output drift.
 Preflight all MINI inputs and C outputs against the archived corpus and both
 Mech calls against C. Exercise the verifier with incorrect, truncated and NaN data.
 
-Each dataset has one campaign with 24 matched blocks, two observations per actor
-per boundary per block. Seed 687311 shuffles programs, lanes and first actor.
-Reverse the actor order in the other half of each block. For coverage, collect
-the first half of block 1 for all three sizes before completing each size in turn.
-This first half visits smaller live-outs first with randomized ties. These are
-provisional point estimates, included in the final sample, never independent
-experiments. Report no confidence claims until the full schedule is complete.
-Keep every failure. A launch exceeding 900 seconds is censored and cannot win.
-Skip further repetitions of a failed lane, still attempting the other lane.
-Store interrupted attempts and continue from the first unfinished pair.
+## Single-pair survey
 
-Use the ratio of medians, equal-weight geometric means, the prior 5,000 matched
-block bootstrap draws and simultaneous log-ratio bands across both boundaries
-within each dataset. A confirmed win requires an unrounded 95% upper limit below
-one. Report coverage and any censored comparisons alongside the estimates.
+The evaluation scope changed during the first pass. The [initial plan](https://github.com/mech-lang/mech/blob/315cf3c6ad4d95ab2ce3d85a02076947781f69f6/hosts/gpu/tests/fixtures/polybench/qualification/full-scale/PROTOCOL.md)
+specified a coverage pass followed by balanced repetitions. Only the coverage
+pass is requested for optimization planning. The original plan remains in the
+archive for provenance. Its scope record limits execution to the first pair
+at each boundary. No repetition is used to improve a ratio.
+
+Each size receives exactly one Mech and one C launch per program and boundary.
+Keep the original ordering with seed 687311, smaller live-outs first within
+each size and randomized ties, boundary order and actor order. Keep the same
+binary, warm-up, cache walk, timers, validation and raw journal. The transition
+interrupted only input export for LARGE Seidel 2D before either timed launch.
+All earlier comparisons remain included. The coverage controller verifies that
+the jobs exactly match the first 180 pairs of the original schedule before
+it runs. A launch exceeding 900 seconds is censored. Preserve all failures,
+attempt the other lane and report the resulting coverage without estimating
+an unobserved ratio.
+
+Report single-pair Mech/C ratios and equal-weight geometric means by size
+and boundary. Counts below 1× describe these observations. They carry no
+confidence claim. Repeated measurements belong in a later qualification.

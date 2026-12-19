@@ -1,6 +1,6 @@
 # Public PolyBench evaluation beyond SMALL
 
-[Latest archived ratios](RESULTS.md) · [Frozen plan](PROTOCOL.md) · [Raw observations](observations.json.gz) · [Code identity checks](identity.json) · [Earlier MINI and SMALL results](../symbolic-scale/PUBLIC.md)
+[All input types and sizes](INPUTS.md) · [Latest archived ratios](RESULTS.md) · [Frozen plan](PROTOCOL.md) · [Raw observations](observations.json.gz) · [Code identity checks](identity.json) · [Earlier MINI and SMALL results](../symbolic-scale/PUBLIC.md)
 
 The measurement covers the 30 unmodified algorithms at the three remaining upstream sizes. Each source uses the same mechanical shape instantiation as SMALL. The numerical compiler and ordinary compact host are frozen. The benchmark runs the executable produced by `mech build --backend compact` with no changes to its object, wrapper or allocation strategy. The C entry uses the original kernel with prepared arrays. The C complete call allocates private and returned arrays inside its timer and charges their release. Mutable C arguments remain caller owned. Input creation, text I/O, cache preparation and correctness checks are outside both clocks. The Mech entry includes allocations made by the entry. The Mech complete call adds binding, destination or heap setup and cleanup.
 
@@ -8,7 +8,7 @@ The earlier larger-size sample used qualification workers. Their numerical objec
 
 ## Reading the evidence
 
-The archive stores the input and output digests, clock samples in seconds, validation receipts, actor order, seeds, build details, compiler revision and executable hashes. The public report uses only ratios. Each pair comprises one C and one Mech launch at one timing boundary. Every launch includes an untimed warm-up. The two orders of a balanced block both enter the same statistic. No fastest trial is selected. The snapshot can end in the middle of a pair. An unfinished launch contributes no ratio. For an incomplete dataset all results are provisional.
+The archive stores the input and output digests, clock samples in seconds, validation receipts, actor order, seeds, build details, compiler revision and executable hashes. The public report uses only ratios. Each pair comprises one C and one Mech launch at one timing boundary. Every launch includes an untimed warm-up. The survey uses the first paired observation only, with no additional repetitions. The scope record supersedes the original repetition count. The snapshot can end in the middle of a pair. An unfinished launch contributes no ratio. All survey ratios are descriptive point estimates.
 
 The streaming adapter avoids compiling array literals and oracles into the measuring programs. The entry adapter exports exactly the source inputs listed by the program artifact. It checks the declared integer extents against the pinned C header. C streams all result cells as binary doubles after the timed calculation. A separate checker reads ordinary Mech stdout, verifies all shapes and compares every cell to C. Subsequent identical streams must reproduce both hashes. The check covers the full backing matrix even for kernels where the upstream printer shows only a triangle. Complete-call C warm and actual outputs must match exactly.
 
@@ -51,7 +51,8 @@ for cohort in full control; do
 done
 python3 "$s/stream_preflight.py" "$w/control" "$w/verifier"
 python3 "$s/scale_identity.py" "$w/full" "$w/control" "$w/identity.json"
-python3 "$s/scale_run.py" --build "$w/full" --out "$w/campaign" --verifier "$w/verifier"
+python3 "$s/scale_inputs.py" "$SUITE" "$w/full" "$w/INPUTS.md"
+python3 "$s/scale_once.py" --build "$w/full" --out "$w/campaign" --verifier "$w/verifier"
 python3 "$s/scale_report.py" --campaign "$w/campaign" --out "$w/report"
 python3 "$s/scale_report.py" --verify "$w/report/observations.json.gz" --out "$w/report"
 ```

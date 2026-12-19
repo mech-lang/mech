@@ -15,7 +15,10 @@ from scale_run import (ACTORS, BLOCKS, CACHE, DATASETS, HERE, LANES, REVISION, S
 def snapshot(directory):
     # A reader may arrive between a write and its trailing newline.
     text = (directory/'events.jsonl').read_bytes().split(b'\n')[:-1]
-    return dict(plan=read(directory/'plan.json'), events=[json.loads(line) for line in text])
+    data = dict(plan=read(directory/'plan.json'), events=[json.loads(line) for line in text])
+    if (directory/'scope.json').exists():
+        data['scope'] = read(directory/'scope.json')
+    return data
 
 
 def replay(data):
@@ -120,7 +123,51 @@ def interval(bounds):
     return f'[{bounds[0]:.3f}, {bounds[1]:.3f}]' if bounds else 'unavailable'
 
 
+def render_coverage(data):
+    scope = data['scope']
+    check(scope == dict(mode='coverage', pairs_per_boundary=1, follow_up_blocks=0,
+                        controller=sha(HERE/'scale_once.py')), 'different coverage controller')
+    check(all(e['id'].startswith('0/0/') for e in data['events']), 'repeated measurement')
+    summary_by_size = summary(data)
+    lines = ['# PolyBench scale survey', '',
+        f"Frozen Mech [`{REVISION[:10]}`](https://github.com/mech-lang/mech/commit/{REVISION}) "
+        f"against {data['plan']['build']['clang']} on Apple M3. "
+        'Each ratio is one timed public Mech call divided by one timed C call after warm-up. '
+        'Below 1× means Mech was faster on that pair. Use the results to prioritize profiling. '
+        'No repeated trials or confidence estimates are included.', '',
+        'Each mean weights measured programs equally. Coverage excludes failed or pending calls. '
+        'Compare sizes on the same programs when coverage differs. '
+        'See the [measurement plan](PROTOCOL.md) and [reproduction instructions](README.md).', '',
+        '| Size | Entry / C | Below 1× | Complete / C | Below 1× |',
+        '|---|---:|---:|---:|---:|']
+    detail = []
+    for size, cohort in summary_by_size.items():
+        parts = [size.upper()]
+        for l in LANES:
+            t = cohort['tally'].get(l)
+            parts.extend([f"{t['ratio']:.3f}×", f"{t['below']}/{t['n']}"] if t else ['Pending','—'])
+        lines.append('| '+' | '.join(parts)+' |')
+        if not cohort['cases']:
+            continue
+        detail += ['', f"## {size.upper()}", '',
+            '| Benchmark | Compiled entry / C | Complete call / C |','|---|---:|---:|']
+        def display(v):
+            if 'error' in v:
+                return 'Timed out' if 'timed out' in v['error'] else 'Failed'
+            return f"{v['ratio']:.3f}×" if v else 'Pending'
+        for name, row in sorted(cohort['cases'].items(),
+                    key=lambda x:-x[1].get('whole',{}).get('ratio',0)):
+            detail.append('| '+' | '.join([name]+[display(row.get(l,{})) for l in LANES])+' |')
+        for name, row in cohort['cases'].items():
+            for l, value in row.items():
+                if 'error' in value:
+                    detail += ['',f"**{name} {l}** "+' '.join(value['error'].splitlines())]
+    return '\n'.join(lines+detail)+'\n'
+
+
 def render(data):
+    if 'scope' in data:
+        return render_coverage(data)
     result = summary(data)
     plan = data['plan']
     lines = ['# PolyBench public compiler measurements across larger inputs', '',

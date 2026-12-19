@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 import scale_report as report
+from scale_once import coverage
 from scale_run import HERE, REVISION, SEED, TIMEOUT, BLOCKS, CACHE, DATASETS, LANES, mini, schedule, sha
 
 
@@ -51,6 +52,13 @@ class ScaleTests(unittest.TestCase):
         append(data,next(jobs))
         _, errors, _ = report.replay(data)
         self.assertEqual(list(errors.values()),['timeout'])
+
+    def test_coverage_only(self):
+        plan = fixture()['plan']
+        jobs = list(schedule(coverage(plan)))
+        keys = {(r['size'],r['name'],lane) for b,i,r,lane,_ in jobs if b==i==0}
+        self.assertEqual(len(keys),len(DATASETS)*len(mini)*len(LANES))
+        self.assertEqual(len(keys),len(jobs))
 
     def test_counterbalanced(self):
         data = fixture()
