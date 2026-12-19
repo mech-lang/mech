@@ -508,7 +508,7 @@ pub(in crate::native_artifact::program::codegen) fn register_window(
 ) -> Option<(i32, usize)> {
     let windows = fixed_line::Window::derive(grid, views, target)?;
     let [window] = windows.as_slice() else { return None; };
-    let (first, count) = window.covers();
+    let (first, count) = window.register_span()?;
     (count % 2 == 0 && count <= 32).then_some((first, count))
 }
 

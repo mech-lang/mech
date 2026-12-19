@@ -356,7 +356,10 @@ pub(in crate::native_artifact) fn emit(
             && controls.enabled(OptimizationPass::AffineMapCells)
     });
     let bounded_fixed_maps = magnitude_phase.filter(|phase| {
-        vector_stencil.is_none() && phase.banks.iter().map(|bank| bank.elements).sum::<u64>() <= 96
+        // Closed vector maps preserve the magnitude bound for arbitrarily
+        // many steps. The scan is counted, independent of unrolling or SSA
+        // placement. Keep its final scalar displacement representable.
+        vector_stencil.is_none() && phase.banks.iter().all(|bank| bank.elements <= i32::MAX as u64 / 8)
     }).and_then(|phase| {
         let staged = phase.banks.iter().map(|bank| bank.array).collect();
         super::numeric_phase_magnitude::closed_maps(&program.metadata().plan, proof, &staged).then(|| {

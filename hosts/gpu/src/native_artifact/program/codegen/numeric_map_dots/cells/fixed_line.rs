@@ -1,4 +1,4 @@
-//! Unroll small, source-proved vector windows with exact input displacements.
+//! Unroll short vector windows and stream longer proved spans in bounded tiles.
 use super::*;
 use crate::native_artifact::program::{
     codegen::numeric_phase_reductions::AdmittedView, prepare::numeric_maps::dots::FixedCellWindows,
@@ -218,6 +218,7 @@ pub(super) struct Window<'a> {
     count: u64,
     path: &'a CellPath,
     reads: Vec<Read>,
+    group: Option<u64>,
 }
 
 pub(super) fn index_value(
@@ -264,29 +265,12 @@ impl Read {
         if rows != 1 && columns != 1 {
             return None;
         }
-        let offset = |at| {
-            let ordinal = index_value(index, [start + at, 0], binding)?.checked_sub(1)?;
-            if ordinal >= cells {
-                return None;
-            }
-            i32::try_from(ordinal.checked_mul(8)?).ok()
-        };
-        let first = offset(0)?;
-        let step = if count > 1 {
-            offset(1)?.checked_sub(first)?
-        } else {
-            0
-        };
-        if !matches!(step, 0 | 8) {
-            return None;
-        }
-        // Evaluate every checked subexpression at each reached cell. This
-        // also proves both lanes of every packed load, including the tail.
-        for at in 2..count {
-            if i64::from(offset(at)?) != i64::from(first) + i64::from(step) * at as i64 {
-                return None;
-            }
-        }
+        // The same affine endpoint proof as a rectangular row. It checks
+        // every subexpression, including the last lane of an odd span.
+        let [origin, stride] = fixed_rows::span(index, 0, [start, count], cells, binding)?;
+        i32::try_from((origin + stride * (count - 1)).checked_mul(8)?).ok()?;
+        let first = (origin * 8) as i32;
+        let step = (stride * 8) as i32;
         Some(Self {
             matrix: operand.matrix,
             first,
@@ -301,19 +285,35 @@ impl<'a> Window<'a> {
         views: &[AdmittedView],
         target: usize,
     ) -> Option<Vec<Self>> {
+        // Direct and tail stores use signed 32-bit byte displacements.
+        i32::try_from(grid.columns.checked_mul(8)?).ok()?;
         let mut cost = 0;
         let binding = grid.bindings.as_slice();
         grid.windows
             .iter()
             .map(|tile| {
                 let [width, height] = tile.count;
-                if height != 1 || width == 0 {
+                if height != 1 || width == 0 || tile.repetitions != 1 {
                     return None;
                 }
-                cost += width.div_ceil(2) * (tile.path.values.len() as u64 + 4);
-                if cost > NODE_BUDGET {
-                    return None;
-                }
+                let unit = tile.path.values.len() as u64 + 4;
+                let pairs = width / 2;
+                let group = if width.div_ceil(2).checked_mul(unit)? > NODE_BUDGET - cost {
+                    if !cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+                        return None;
+                    }
+                    // Budget the live input packs, one arithmetic result per
+                    // pair and the loop's constants and validation masks.
+                    let inputs = tile.path.reads.len() as u64;
+                    Some([8, 4, 2, 1].into_iter().find(|&n| {
+                        pairs >= n
+                            && (inputs + 1) * n + 4 <= 32
+                            && (n + pairs % n + width % 2) * unit <= NODE_BUDGET - cost
+                    })?)
+                } else {
+                    None
+                };
+                cost += (group.map_or(pairs, |n| n + pairs % n) + width % 2) * unit;
                 let reads = tile
                     .path
                     .reads
@@ -327,13 +327,134 @@ impl<'a> Window<'a> {
                     count: width,
                     path: &tile.path,
                     reads,
+                    group,
                 })
             })
             .collect()
     }
 
-    pub(super) fn covers(&self) -> (i32, usize) {
-        (((self.start - 1) * 8) as i32, self.count as usize)
+    /// The destination is disjoint from all reads. Load each reached pair
+    /// once, including shared neighbors, and schedule equal DAG levels
+    /// together. No pair load may straddle the proved span.
+    fn stream(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        context: &Context<'_>,
+        masks: Option<ResultMasks>,
+        views: &[AdmittedView],
+        destination: Value,
+        group: u64,
+    ) -> Result<(), NativeCompileError> {
+        let flags = MemFlags::new();
+        let dest = b.ins().iadd_imm(destination, ((self.start - 1) * 8) as i64);
+        let tile = |b: &mut FunctionBuilder<'_>,
+                    at: Value,
+                    pairs: u64|
+         -> Result<(), NativeCompileError> {
+            let mut loads = BTreeMap::new();
+            let mut reads = Vec::new();
+            for read in &self.reads {
+                let source = views[read.matrix].words().0;
+                let start = b.ins().iadd_imm(source, i64::from(read.first));
+                if read.step == 0 {
+                    let x = b.ins().load(types::F64, flags, start, 0);
+                    reads.push(vec![b.ins().splat(types::F64X2, x); pairs as usize]);
+                    continue;
+                }
+                let base = b.ins().iadd(start, at);
+                let mut values = Vec::new();
+                for pair in 0..pairs {
+                    let offset = (pair * 16) as i32;
+                    let key = (read.matrix, i64::from(read.first) + i64::from(offset));
+                    let next = (key.0, key.1 + 16);
+                    let value = if let Some(&v) = loads.get(&key) {
+                        v
+                    } else if pair + 1 < pairs && !loads.contains_key(&next) {
+                        let (lo, hi) = b.ins().load_f64x2_pair(types::F64X2, flags, base, offset);
+                        loads.insert(next, hi);
+                        lo
+                    } else {
+                        b.ins().load(types::F64X2, flags, base, offset)
+                    };
+                    loads.insert(key, value);
+                    values.push(value);
+                }
+                reads.push(values);
+            }
+            let mut values = Vec::<Vec<Value>>::new();
+            for node in &self.path.values {
+                let mut level = Vec::new();
+                for pair in 0..pairs as usize {
+                    let v = evaluate_node(
+                        b,
+                        context.captures,
+                        node,
+                        true,
+                        |i| values[i][pair],
+                        |_, i| reads[i][pair],
+                    )?;
+                    if pairs > 1 && matches!(node, CellValue::Unary(..) | CellValue::Binary(..)) {
+                        b.func.preserve_value_placement(v);
+                    }
+                    level.push(v);
+                }
+                values.push(level);
+            }
+            let base = b.ins().iadd(dest, at);
+            for (i, packs) in values[self.path.result].chunks(2).enumerate() {
+                if let Some(masks) = masks {
+                    for &v in packs {
+                        masks.push(b, v, true);
+                    }
+                }
+                let offset = (i * 32) as i32;
+                if let &[lo, hi] = packs {
+                    b.ins().store_f64x2_pair(flags, lo, hi, base, offset);
+                } else {
+                    b.ins().store(flags, packs[0], base, offset);
+                }
+            }
+            Ok(())
+        };
+        let pairs = self.count / 2;
+        let full = pairs - pairs % group;
+        let head = b.create_block();
+        let done = b.create_block();
+        let at = b.append_block_param(head, types::I64);
+        let zero = b.ins().iconst(types::I64, 0);
+        b.ins().jump(head, &[zero.into()]);
+        b.switch_to_block(head);
+        tile(b, at, group)?;
+        let next = b.ins().iadd_imm(at, (group * 16) as i64);
+        let more = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThan, next, (full * 16) as i64);
+        b.ins().brif(more, head, &[next.into()], done, &[]);
+        b.switch_to_block(done);
+        if full != pairs {
+            let at = b.ins().iconst(types::I64, (full * 16) as i64);
+            tile(b, at, pairs - full)?;
+        }
+        if self.count % 2 != 0 {
+            let value = evaluate(b, context.captures, self.path, false, |b, index| {
+                let read = &self.reads[index];
+                let offset = read.first + (self.count - 1) as i32 * read.step;
+                b.ins()
+                    .load(types::F64, flags, views[read.matrix].words().0, offset)
+            })?;
+            if let Some(masks) = masks {
+                masks.push(b, value, false);
+            }
+            b.ins()
+                .store(flags, value, dest, ((self.count - 1) * 8) as i32);
+        }
+        Ok(())
+    }
+
+    pub(super) fn register_span(&self) -> Option<(i32, usize)> {
+        self.group
+            .is_none()
+            .then_some((((self.start - 1) * 8) as i32, self.count as usize))
     }
 
     pub(super) fn emit(
@@ -345,6 +466,10 @@ impl<'a> Window<'a> {
         destination: Value,
         registers: Option<RegisterUse<'_>>,
     ) -> Result<(), NativeCompileError> {
+        if let Some(group) = self.group {
+            debug_assert!(registers.is_none());
+            return self.stream(b, context, masks, views, destination, group);
+        }
         let mut loaded = BTreeMap::new();
         // Within a disjoint fixed window, two already-required loads in the output packing can supply a shifted
         // pair with one contiguous register extraction.
