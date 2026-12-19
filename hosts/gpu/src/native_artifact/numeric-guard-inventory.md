@@ -196,3 +196,14 @@ The checked entry directory keeps the same module boundaries.
 The earlier decimal search missed a scratch diagnostic in `compact_runtime/mod.rs` at the original lines 67, 327, 447, 452 and 567. It compared a row capacity to 1,500,513, a fixture setting that counted allocations and optionally poisoned initialized storage. The probe is now test-only and accepts a caller-supplied word count. The production heap and its ABI fingerprint both drop these diagnostic fields. Rebuild the runtime with the generated module. A previous heap fingerprint must fail validation against the new layout.
 
 The old `compact_runtime/terminal_appends.rs` copy routine also branched on a packed width of five. The generic pair of overlapping end words covers all widths from four through eight, with identical little-endian bytes where they overlap. The existing exhaustive width and span tests cover the change.
+
+## History and output proof follow-up
+
+The decimal inventory alone missed several kinds of coupling. The checked definitions for the history worker now separate the packing format and the source algorithm.
+
+* A live distance at probe initialization carries the source's positive short width. The extension starts at a full U32 prefix. The work bound uses the least proved width over every reachable probe, including the clipped tail. The same width bounds the token scratch, block count and writer. The record still has nine bits for a length or tally symbol, and an unsigned halfword for a distance. Those field widths constrain representability.
+* The suffix read proof checks that its one-based offset fits the remaining span and that the backwards displacement covers all preceding bytes of the suffix. The short key mask must fit the U32 shared by grouped and scalar input lanes and agree across all fills. No particular byte mask is required.
+* A caller may predict the wrong floor. The private native sampler borrows a complete tile. Its cutoff, short result, mark, cap, sum interval, seed, lookup and fallback are bound to the checked program. Its stack domain follows the U8 read. The two probe functions return the original miss and defer flags. The scoring coefficient and margin enter only the checked progress proof. The caller compares the live floor again before applying a prepared group.
+* The output proof uses the largest proved header, the number of literal lanes per emitted word, the token width lower bound and the number of stored chunks. The pricing proof checks the actual arithmetic ceiling and retained mask bits. A missing term, inconsistent operand or checked overflow refuses the optimization.
+
+The history pass still requires a proof of its loop structure, induction, row ownership, read coverage and packet semantics. An unsupported sampler cannot enable speculative match preparation. The source-independent history fill and the serial scan remain available when their own proofs hold.

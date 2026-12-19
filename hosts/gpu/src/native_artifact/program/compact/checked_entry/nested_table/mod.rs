@@ -183,8 +183,10 @@ impl Planning {
         mut report: Option<&mut serde_json::Value>,
     ) -> Option<super::production_entry::ProductionEntry> {
         use serde_json::json;
+        // A writer may use independent returns with no nested stored-block
+        // loop. Let the coverage and publication proofs check those arms.
         if self.literal_prefixes.is_empty()
-            && (self.stored_writers.is_empty() || self.header_item_writers.is_empty() || self.decisions.is_empty())
+            && (self.header_item_writers.is_empty() || self.decisions.is_empty())
         {
             return None;
         }
