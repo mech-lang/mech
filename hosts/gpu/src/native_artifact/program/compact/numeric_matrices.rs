@@ -127,12 +127,14 @@ pub(super) fn product_views(
             // distinct source values do not establish the required identity.
             let other = product.inputs[usize::from(!transposed_rhs)];
             let same_source = view.inputs[0] == other;
-            if transposed_rhs && !same_source {
-                continue;
+            // A selected product may consume two independent row banks.
+            // Only the ordinary reflected product needs operand identity.
+            if transposed_rhs {
+                right_grams.push(proof.clone());
+                if !same_source { continue; }
             }
             let mut decision = serde_json::json!({"producer":producer,"consumer":consumer,"selected":true});
             let consumer_view = if transposed_rhs {
-                right_grams.push(proof.clone());
                 decision["transposed_operand"] = "right".into();
                 decision["symmetric_product"] = true.into();
                 ProductView::SameSourceRightGram

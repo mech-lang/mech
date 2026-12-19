@@ -386,6 +386,10 @@ pub(in crate::native_artifact::program) fn emit_selected_rows(
     let row_index = row_arguments[1 + inputs.len()];
     let prefix = b.ins().iadd_imm(row, i64::from(includes_diagonal));
 
+    // Two SIMD accumulators expose independent add chains and share
+    // the left loads. Stay within the AArch64 vector register file and
+    // use the original pair/scalar loop for every remainder.
+    let wide = cfg!(target_arch = "aarch64");
     let pairs = b.create_block();
     let tail = b.create_block();
     let last = b.create_block();
@@ -394,13 +398,51 @@ pub(in crate::native_artifact::program) fn emit_selected_rows(
         b.append_block_param(pairs, types::I64);
         b.append_block_param(tail, types::I64);
     }
-    let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, prefix, 2);
-    let first: Vec<_> = inputs
-        .iter()
-        .copied()
-        .chain([row_index, prefix])
-        .map(Into::into)
-        .collect();
+    let mut first: Vec<_> = inputs.iter().copied().chain([row_index, prefix]).collect();
+    if wide {
+        let group = b.create_block();
+        let remainder = b.create_block();
+        for _ in &first {
+            b.append_block_param(group, types::I64);
+            b.append_block_param(remainder, types::I64);
+        }
+        let args: Vec<_> = first.iter().copied().map(Into::into).collect();
+        let fits = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, prefix, 4);
+        b.ins().brif(fits, group, &args, remainder, &args);
+        b.switch_to_block(group);
+        let args = b.block_params(group).to_vec();
+        let (peers, rest) = args.split_at(inputs.len());
+        let [index, remaining] = <[Value; 2]>::try_from(rest).unwrap();
+        let mut packed = [Vec::new(), Vec::new()];
+        for &[left, right] in products {
+            let mut rows = [peers[right]; 4];
+            for k in 1..4 {
+                rows[k] = b.ins().iadd(rows[k - 1], input_pitch);
+            }
+            let sums = paired_terms::emit_shared_left_rows(b, rows, row_inputs[left], terms);
+            for (lane, values) in packed.iter_mut().enumerate() {
+                let low = b.ins().splat(types::F64X2, sums[2 * lane]);
+                values.push(b.ins().insertlane(low, sums[2 * lane + 1], 1));
+            }
+        }
+        for (lane, values) in packed.iter().enumerate() {
+            let at = b.ins().iadd_imm(index, (2 * lane) as i64);
+            let value = epilogue.apply_products(b, values, at, true);
+            let destination = address(b, output, at);
+            b.ins().store(MemFlags::new(), value, destination, 0);
+        }
+        let step = b.ins().ishl_imm(input_pitch, 2);
+        let index = b.ins().iadd_imm(index, 4);
+        let remaining = b.ins().iadd_imm(remaining, -4);
+        let next: Vec<_> = peers.iter().map(|&p| b.ins().iadd(p, step))
+            .chain([index, remaining]).map(Into::into).collect();
+        let fits = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 4);
+        b.ins().brif(fits, group, &next, remainder, &next);
+        b.switch_to_block(remainder);
+        first = b.block_params(remainder).to_vec();
+    }
+    let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, *first.last().unwrap(), 2);
+    let first: Vec<_> = first.into_iter().map(Into::into).collect();
     b.ins().brif(enough, pairs, &first, tail, &first);
     b.switch_to_block(pairs);
     let pair_arguments = b.block_params(pairs).to_vec();

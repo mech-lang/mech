@@ -727,7 +727,7 @@ fn discover(
                     || candidate.chain_roots().is_some()
                     || candidate.product_tree_roots().is_some())
                 && (!paired_right
-                    || candidate.nodes.iter().filter(|node| node.kind == Kind::Product).count() == 2)
+                    || candidate.nodes.iter().filter(|node| node.kind == Kind::Product).count() >= 2)
             {
                 best = Some(candidate);
             }

@@ -365,6 +365,17 @@ pub(in crate::native_artifact::program::codegen) fn emit_four_contiguous_streams
     })
 }
 
+/// Each output is a different row of the right operand. Keep the
+/// common left operand first, including the final unpaired term.
+pub(in crate::native_artifact::program::codegen) fn emit_shared_left_rows(
+    b: &mut FunctionBuilder<'_>, rows: [Value; 4], shared: Value, count: Value,
+) -> [Value; 4] {
+    let zero = b.ins().iconst(types::I64, 0);
+    four_rows(b, zero, shared, count, true, |b, offset, row| {
+        (b.ins().iadd(rows[row], offset), 0)
+    })
+}
+
 fn four_rows(
     b: &mut FunctionBuilder<'_>,
     moving: Value,

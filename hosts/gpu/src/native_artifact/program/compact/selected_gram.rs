@@ -202,10 +202,10 @@ impl<'a> SelectedGram<'a> {
             values[at] = Some(products.len());
             products.push([left, right]);
         }
-        match products.as_slice() {
-            [[left, right]] if left == right => {}
-            [_, _] => {}
-            _ => return None,
+        // The emitter never reflects a computed cell. Equal row counts
+        // and reduction extents suffice, even for distinct operands.
+        if products.is_empty() {
+            return None;
         }
         let roots: Vec<_> = products
             .iter()
@@ -288,6 +288,7 @@ impl<'a> SelectedGram<'a> {
         let mut summary = serde_json::json!({
             "entry":self.entry(), "exit":self.exit, "pointwise":self.operations.len(),
             "includes_diagonal":self.selection.includes_diagonal,
+            "output_group": if cfg!(target_arch = "aarch64") { 4 } else { 2 },
         });
         if self.products.len() > 1 {
             summary["products"] = self.products.len().into();
