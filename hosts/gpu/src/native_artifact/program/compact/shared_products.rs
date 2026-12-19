@@ -455,6 +455,9 @@ impl Plan {
         let mut entry = entry["ordinary_entry"].clone();
         if let Some(shape) = shape {
             entry["guarded_matrix_shape"] = json!(shape);
+            if let Some((packs, height)) = shared_matvec::paired_bands(shape) {
+                entry["shared_product_band"] = json!({"rows":height,"columns":packs*2});
+            }
             let cells = shape[0] + shape[1];
             if cells <= (isize::MAX / 8) as u64
                 && flow.inputs.iter().all(|&id| self.input_ports().any(|port| port.get() == id))
@@ -797,7 +800,11 @@ impl Plan {
             }
         };
         let destinations = [self.forward, reverse].map(|i| data[i]);
-        shared_matvec::ordered_pair(b, matrix_data, factors, destinations, rows, columns, true);
+        if let Some(schedule) = fixed.and_then(|m| shared_matvec::paired_bands(m.shape)) {
+            shared_matvec::ordered_bands(b, matrix_data, factors, destinations, rows, columns, schedule);
+        } else {
+            shared_matvec::ordered_pair(b, matrix_data, factors, destinations, rows, columns, true);
+        }
         for (i, f) in self.fields.iter().enumerate() {
             if let Some(bias) = f.bias {
                 let source = views[&bias.value.get()].data;

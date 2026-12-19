@@ -43,7 +43,7 @@ impl Products {
         vector: bool,
     ) {
         if cfg!(target_arch = "aarch64") && PACKS == 4 && vector {
-            self.paired_rows::<PACKS, FIRST, false>(b, column, rows);
+            self.paired_rows::<PACKS, FIRST, false>(b, column, rows, None);
             return;
         }
         let lanes = lane_type(vector);
@@ -133,12 +133,12 @@ impl Products {
         let ordinary = b.create_block();
         b.ins().brif(complete, wide, &[], ordinary, &[]);
         b.switch_to_block(wide);
-        self.paired_rows::<5, true, true>(b, zero, rows);
+        self.paired_rows::<5, true, true>(b, zero, rows, None);
         let remaining = b.ins().iadd_imm(full, -1);
         indices(b, remaining, |b, tile| {
             let tile = b.ins().iadd_imm(tile, 1);
             let column = b.ins().imul_imm(tile, 10);
-            self.paired_rows::<5, false, true>(b, column, rows);
+            self.paired_rows::<5, false, true>(b, column, rows, None);
         });
         b.ins().jump(done, &[]);
         b.switch_to_block(ordinary);
@@ -215,6 +215,37 @@ pub(in crate::native_artifact::program) fn ordered_pair(
     let [forward, reverse] = outputs;
     let wide_columns = cfg!(target_arch = "aarch64") && wide_columns;
     Products { matrix, x, y, forward, reverse, columns }.column_tiles(b, rows, wide_columns);
+}
+
+/// Choose among the existing paired vector tiles. A single-input traversal
+/// reuses one matrix and two row streams (factor and forward result).
+pub(in crate::native_artifact::program) fn paired_bands(
+    shape: [u64; 2],
+) -> Option<(usize, usize)> {
+    let [rows, columns] = shape.map(|n| n as usize);
+    if !cfg!(target_arch = "aarch64") || !rows.is_multiple_of(2) {
+        return None;
+    }
+    let packs = [5, 4].into_iter().find(|p| columns.is_multiple_of(2 * *p))?;
+    let height = super::super::numeric_schedule::panel_band([rows, columns], packs, 1, 2)?;
+    Some((packs, height))
+}
+
+pub(in crate::native_artifact::program) fn ordered_bands(
+    b: &mut FunctionBuilder<'_>,
+    matrix: Value,
+    [x, y]: [Value; 2],
+    [forward, reverse]: [Value; 2],
+    rows: Value,
+    columns: Value,
+    (packs, height): (usize, usize),
+) {
+    let panel = Products { matrix, x, y, forward, reverse, columns };
+    match packs {
+        5 => panel.bands::<5>(b, rows, height),
+        4 => panel.bands::<4>(b, rows, height),
+        _ => unreachable!("unsupported paired column panel"),
+    }
 }
 
 /// Leaves the builder in the ordinary independent-field block. Any failure

@@ -61,6 +61,17 @@ pub(in crate::native_artifact::program) fn contraction_band(
     updates: usize,
     packs: usize,
 ) -> Option<usize> {
+    panel_band([rows, columns], packs, 2, updates + 1)
+}
+
+/// A row-dependent coefficient or accumulator contributes one F64 per
+/// row. The panel traversal itself can touch one or more strided matrices.
+pub(in crate::native_artifact::program) fn panel_band(
+    [rows, columns]: [usize; 2],
+    packs: usize,
+    matrices: usize,
+    streams: usize,
+) -> Option<usize> {
     if columns <= packs * 2 {
         return None;
     }
@@ -69,8 +80,8 @@ pub(in crate::native_artifact::program) fn contraction_band(
     // rows. Only F64 alignment is guaranteed. Coefficient streams include
     // the contraction vector and one row factor per update.
     let lines = (bytes + LINE_BYTES - 8).div_ceil(LINE_BYTES);
-    let streams = (updates + 1) as u64;
-    let per_row = 2 * lines * LINE_BYTES + 8 * streams;
+    let streams = streams as u64;
+    let per_row = matrices as u64 * lines * LINE_BYTES + 8 * streams;
     let reserved = streams * lines * LINE_BYTES;
     // A band ends on a row-pair boundary even if the last band is short.
     let limit = (LOCAL_BYTES.saturating_sub(reserved) / per_row) as usize & !1;

@@ -17,12 +17,47 @@ fn split_product_lanes(b: &mut FunctionBuilder<'_>) -> [Immediate; 2] {
 }
 
 impl Products {
+    /// Each ordered forward dot is complete within one band. The reverse
+    /// dot continues in its own destination and resumes at the next row.
+    pub(super) fn bands<const PACKS: usize>(&self, b: &mut FunctionBuilder<'_>, rows: Value, height: usize) {
+        let zero = b.ins().iconst(types::I64, 0);
+        let width = (PACKS * 2) as i64;
+        let panels = b.ins().udiv_imm(self.columns, width);
+        let remaining = b.ins().iadd_imm(panels, -1);
+        let head = b.create_block();
+        let first = b.append_block_param(head, types::I64);
+        let done = b.create_block();
+        b.ins().jump(head, &[zero.into()]);
+        b.switch_to_block(head);
+        let next = b.ins().iadd_imm(first, height as i64);
+        let end = b.ins().umin(next, rows);
+        let count = b.ins().isub(end, first);
+        let resume = b.ins().icmp_imm(IntCC::NotEqual, first, 0);
+        let start = b.ins().imul(first, self.columns);
+        let band = Products {
+            matrix: address(b, self.matrix, start),
+            forward: address(b, self.forward, first),
+            y: address(b, self.y, first),
+            ..*self
+        };
+        band.paired_rows::<PACKS, true, true>(b, zero, count, Some(resume));
+        indices(b, remaining, |b, tile| {
+            let tile = b.ins().iadd_imm(tile, 1);
+            let column = b.ins().imul_imm(tile, width);
+            band.paired_rows::<PACKS, false, true>(b, column, count, Some(resume));
+        });
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, end, rows);
+        b.ins().brif(more, head, &[end.into()], done, &[]);
+        b.switch_to_block(done);
+    }
+
     /// COMPLETE_ROWS requires a positive even height from the caller's shape guard.
     pub(super) fn paired_rows<const PACKS: usize, const FIRST: bool, const COMPLETE_ROWS: bool>(
         &self,
         b: &mut FunctionBuilder<'_>,
         column: Value,
         rows: Value,
+        resume: Option<Value>,
     ) {
         let pitch = b.ins().imul_imm(self.columns, 8);
         let matrix = address(b, self.matrix, column);
@@ -50,6 +85,21 @@ impl Products {
                 b.append_block_param(tail, types::F64X2);
             }
             b.append_block_param(done, types::F64X2);
+        }
+        if let Some(resume) = resume {
+            debug_assert!(COMPLETE_ROWS);
+            let reload = b.create_block();
+            let initial = b.create_block();
+            b.ins().brif(resume, reload, &[], initial, &[]);
+            b.switch_to_block(reload);
+            let mut prior: Vec<BlockArg> = [matrix, self.forward, self.y, pair_count]
+                .map(Into::into).to_vec();
+            for i in 0..PACKS {
+                let sum = b.ins().load(types::F64X2, MemFlags::new(), reverse, i as i32 * 16);
+                prior.push(sum.into());
+            }
+            b.ins().jump(leading, &prior);
+            b.switch_to_block(initial);
         }
         let state: Vec<BlockArg> = [matrix, self.forward, self.y]
             .into_iter().map(BlockArg::from).chain([zero_pair; PACKS].map(BlockArg::from)).collect();
