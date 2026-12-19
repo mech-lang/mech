@@ -86,6 +86,7 @@ pub(super) struct Window<'a> {
     reads: Vec<Read>,
     repeat: [u64; 2],
     stream_pairs: Option<u64>,
+    packed_pairs: Option<u64>,
 }
 
 impl<'a> Window<'a> {
@@ -128,7 +129,23 @@ impl<'a> Window<'a> {
             .iter()
             .map(|operand| Read::derive(operand, start, [width, envelope], geometries, binding))
             .collect::<Option<Vec<_>>>()?;
-        *budget -= cost;
+        // Long disjoint rows can use the same packed emitter as a vector.
+        // Count the actual live input packs, allowing the right neighbor
+        // of one pair to supply the left neighbor of the next. Reserve a
+        // result pack per pair and three registers for scalar coefficients.
+        let packed_pairs = (cfg!(all(target_arch = "aarch64", target_endian = "little"))
+            && expansion > *budget && width.checked_mul(8)? <= i32::MAX as u64)
+            .then(|| [4, 2].into_iter().find(|&n| {
+                let pairs = width / 2;
+                if pairs < n || (n + pairs % n + width % 2) * unit > *budget {
+                    return false;
+                }
+                let inputs = reads.iter().flat_map(|r| {
+                    (0..n).map(move |i| (r.matrix, r.row, r.column[0] + 2 * i as i32 * r.column[1]))
+                }).collect::<BTreeSet<_>>();
+                inputs.len() as u64 + n + 3 <= 32
+            })).flatten();
+        *budget -= packed_pairs.map_or(cost, |n| cost.max((n + (width / 2) % n + width % 2) * unit));
         Some(Self {
             start,
             count,
@@ -136,6 +153,7 @@ impl<'a> Window<'a> {
             reads,
             repeat,
             stream_pairs,
+            packed_pairs,
         })
     }
 
@@ -178,7 +196,7 @@ impl<'a> Window<'a> {
         target: usize,
     ) -> Result<(), NativeCompileError> {
         if self.stream_pairs.is_some() {
-            return self.stream(b, context, masks, views, columns, destination);
+            return self.stream(b, context, masks, views, columns, destination, target);
         }
         let rows = b.create_block();
         let finished = b.create_block();
@@ -387,8 +405,10 @@ impl<'a> Window<'a> {
         views: &[AdmittedView],
         columns: u64,
         destination: Value,
+        target: usize,
     ) -> Result<(), NativeCompileError> {
         let [width, height] = self.count;
+        let packed = self.packed_pairs.filter(|_| self.reads.iter().all(|r| r.matrix != target));
         let [pitch, repeats] = self.repeat;
         let stride = columns * 8;
         let begin = (self.start[1] - 1) * stride + (self.start[0] - 1) * 8;
@@ -398,8 +418,8 @@ impl<'a> Window<'a> {
             .iter()
             .map(|read| {
                 let source = views[read.matrix].words().0;
-                b.ins()
-                    .iadd_imm(source, read.row[0] + i64::from(read.column[0]))
+                let column = if packed.is_some() { 0 } else { i64::from(read.column[0]) };
+                b.ins().iadd_imm(source, read.row[0] + column)
             })
             .collect::<Vec<_>>();
         let planes = b.create_block();
@@ -416,12 +436,13 @@ impl<'a> Window<'a> {
         b.switch_to_block(rows);
         let line_bytes = b.ins().imul_imm(line, stride as i64);
         let out = b.ins().iadd(output, line_bytes);
+        let mut row_bases = BTreeMap::new();
         let origin = self
             .reads
             .iter()
             .zip(bases)
             .map(|(r, ptr)| {
-                if r.row[1] == 0 {
+                let mut advance = || if r.row[1] == 0 {
                     ptr
                 } else {
                     let offset = if r.row[1] == stride as i64 {
@@ -430,9 +451,45 @@ impl<'a> Window<'a> {
                         b.ins().imul_imm(line, r.row[1])
                     };
                     b.ins().iadd(ptr, offset)
+                };
+                if packed.is_some() {
+                    *row_bases.entry((r.matrix, r.row)).or_insert_with(advance)
+                } else {
+                    advance()
                 }
             })
             .collect::<Vec<_>>();
+        if let Some(group) = packed {
+            fixed_line::Window::stream_row(
+                b, context, masks, self.path, &origin, self.reads.iter().map(|r| r.column),
+                out, width, group,
+            )?;
+        } else {
+            self.stream_columns(b, context, masks, &origin, out, zero)?;
+        }
+        let next = b.ins().iadd_imm(line, 1);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
+        b.ins().brif(more, rows, &[next.into()], next_plane, &[]);
+        b.switch_to_block(next_plane);
+        let next = b.ins().iadd_imm(base, pitch as i64);
+        let more = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThan, next, (repeats * pitch) as i64);
+        b.ins().brif(more, planes, &[next.into()], done, &[]);
+        b.switch_to_block(done);
+        Ok(())
+    }
+
+    fn stream_columns(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        context: &Context<'_>,
+        masks: Option<ResultMasks>,
+        origin: &[Value],
+        out: Value,
+        zero: Value,
+    ) -> Result<(), NativeCompileError> {
+        let width = self.count[0];
         let emit = |b: &mut FunctionBuilder<'_>,
                     at: Value,
                     vector: bool|
@@ -491,16 +548,6 @@ impl<'a> Window<'a> {
             let last = b.ins().iconst(types::I64, (pairs * 16) as i64);
             emit(b, last, false)?;
         }
-        let next = b.ins().iadd_imm(line, 1);
-        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
-        b.ins().brif(more, rows, &[next.into()], next_plane, &[]);
-        b.switch_to_block(next_plane);
-        let next = b.ins().iadd_imm(base, pitch as i64);
-        let more = b
-            .ins()
-            .icmp_imm(IntCC::UnsignedLessThan, next, (repeats * pitch) as i64);
-        b.ins().brif(more, planes, &[next.into()], done, &[]);
-        b.switch_to_block(done);
         Ok(())
     }
 }

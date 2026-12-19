@@ -333,6 +333,27 @@ impl<'a> Window<'a> {
             .collect()
     }
 
+    /// An already proved rectangular span, with a separate origin for
+    /// each distinct row. Equal row origins may share overlapping loads.
+    pub(super) fn stream_row(
+        b: &mut FunctionBuilder<'_>,
+        context: &Context<'_>,
+        masks: Option<ResultMasks>,
+        path: &'a CellPath,
+        origins: &[Value],
+        columns: impl Iterator<Item = [i32; 2]>,
+        destination: Value,
+        count: u64,
+        group: u64,
+    ) -> Result<(), NativeCompileError> {
+        let mut slots = BTreeMap::new();
+        let reads = origins.iter().zip(columns).enumerate().map(|(i, (&base, [first, step]))| {
+            Read { matrix: *slots.entry(base).or_insert(i), first, step }
+        }).collect();
+        let row = Self { start: 1, count, path, reads, group: Some(group) };
+        row.stream(b, context, masks, |i| origins[i], destination, group)
+    }
+
     /// The destination is disjoint from all reads. Load each reached pair
     /// once, including shared neighbors, and schedule equal DAG levels
     /// together. No pair load may straddle the proved span.
@@ -341,7 +362,7 @@ impl<'a> Window<'a> {
         b: &mut FunctionBuilder<'_>,
         context: &Context<'_>,
         masks: Option<ResultMasks>,
-        views: &[AdmittedView],
+        origin: impl Fn(usize) -> Value,
         destination: Value,
         group: u64,
     ) -> Result<(), NativeCompileError> {
@@ -354,7 +375,7 @@ impl<'a> Window<'a> {
             let mut loads = BTreeMap::new();
             let mut reads = Vec::new();
             for read in &self.reads {
-                let source = views[read.matrix].words().0;
+                let source = origin(read.matrix);
                 let start = b.ins().iadd_imm(source, i64::from(read.first));
                 if read.step == 0 {
                     let x = b.ins().load(types::F64, flags, start, 0);
@@ -440,7 +461,7 @@ impl<'a> Window<'a> {
                 let read = &self.reads[index];
                 let offset = read.first + (self.count - 1) as i32 * read.step;
                 b.ins()
-                    .load(types::F64, flags, views[read.matrix].words().0, offset)
+                    .load(types::F64, flags, origin(read.matrix), offset)
             })?;
             if let Some(masks) = masks {
                 masks.push(b, value, false);
@@ -468,7 +489,7 @@ impl<'a> Window<'a> {
     ) -> Result<(), NativeCompileError> {
         if let Some(group) = self.group {
             debug_assert!(registers.is_none());
-            return self.stream(b, context, masks, views, destination, group);
+            return self.stream(b, context, masks, |i| views[i].words().0, destination, group);
         }
         let mut loaded = BTreeMap::new();
         // Within a disjoint fixed window, two already-required loads in the output packing can supply a shifted
