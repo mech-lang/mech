@@ -47,7 +47,13 @@ impl Offsets {
             .unwrap_or(0);
         let words = (max_capture as usize).checked_add(1)?.checked_mul(8)?;
         let available = MAX_LOCAL_BYTES.checked_sub(words)?;
-        let captures = if end <= available { end } else if output <= available { output } else { scratch };
+        let captures = if end <= available {
+            end
+        } else if output <= available {
+            output
+        } else {
+            scratch
+        };
         let bytes = captures.checked_add(words)?;
         (cells > 0 && bank_cells > 0 && bytes <= MAX_LOCAL_BYTES).then_some(Self {
             scratch: (output <= available).then_some(scratch),
@@ -260,14 +266,18 @@ impl Generators {
         let bank_count = b.ins().iconst(types::I64, row.offsets.scratch_cells as i64);
         let visits = b.ins().iconst(types::I64, region.count as i64);
         for (at, value) in [
-            (offset_of!(Frame, output_elements), elements),
-            (offset_of!(Frame, scratch_elements), bank_count),
-            (offset_of!(Frame, epoch), one),
-            (offset_of!(Frame, issued), one),
-            (offset_of!(Frame, completed), zero),
-            (offset_of!(Frame, source_count), visits),
+            (offset_of!(Frame, output), local_output),
+            (offset_of!(Frame, output_elements), Some(elements)),
+            (offset_of!(Frame, scratch), local_scratch),
+            (offset_of!(Frame, scratch_elements), Some(bank_count)),
+            (offset_of!(Frame, epoch), Some(one)),
+            (offset_of!(Frame, issued), Some(one)),
+            (offset_of!(Frame, completed), Some(zero)),
+            (offset_of!(Frame, source_count), Some(visits)),
         ] {
-            b.ins().store(MemFlags::new(), value, frame, at as i32);
+            if let Some(value) = value {
+                b.ins().store(MemFlags::new(), value, frame, at as i32);
+            }
         }
         for i in 0..group.banks.loops.len() {
             b.ins().store(
@@ -307,16 +317,23 @@ impl Generators {
         // No preflight check below may branch directly to the ordinary
         // source while we still own an unpublished reservation.
         let element = layout.ty(region.output).element()?;
-        let denied = b.create_block();
-        b.append_block_param(denied, types::I64);
+        let denial = |b: &mut FunctionBuilder<'_>| {
+            let block = b.create_block();
+            b.append_block_param(block, types::I64);
+            block
+        };
+        let mut denied = None;
         let mut result_owner = None;
         let mut scratch_owner = None;
         let mut decline = ordinary;
         let staged = if let Some(address) = local_output {
             address
         } else {
-            let result = arrays.allocate(b, elements, element, false, denied)?;
+            let refused = denial(b);
+            denied = Some(refused);
+            let result = arrays.allocate(b, elements, element, false, refused)?;
             let address = result[0];
+            b.ins().store(MemFlags::new(), address, frame, offset_of!(Frame, output) as i32);
             result_owner = Some(result);
             decline = b.create_block();
             address
@@ -324,15 +341,12 @@ impl Generators {
         let scratch = if let Some(address) = local_scratch {
             address
         } else {
-            let refused = b.create_block();
-            b.append_block_param(refused, types::I64);
+            let refused = denial(b);
             let bank = arrays.allocate(b, bank_count, element, false, refused)?;
             scratch_owner = Some((bank[5], refused));
+            b.ins().store(MemFlags::new(), bank[0], frame, offset_of!(Frame, scratch) as i32);
             bank[0]
         };
-        for (offset, ptr) in [(offset_of!(Frame, output), staged), (offset_of!(Frame, scratch), scratch)] {
-            b.ins().store(MemFlags::new(), ptr, frame, offset as i32);
-        }
         // The paired proof admits only borrowed input reads and private
         // buffers initialized cell by cell before consumption. Its child
         // carriers use the completely overwritten seed banks.
@@ -382,6 +396,7 @@ impl Generators {
         b.switch_to_block(complete);
         // A local result still needs a final owner and a copy. An owned
         // result is already complete, so only its temporary banks retire.
+        let denied = denied.unwrap_or_else(|| denial(b));
         let mut output = if let Some(output) = result_owner {
             if let Some((owner, _)) = scratch_owner {
                 arrays.release(b, owner, error);
