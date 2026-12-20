@@ -258,3 +258,21 @@ fn head_updates_publish_only_valid_patches_in_both_banks() {
         }
     }
 }
+
+#[test]
+fn feedback_prefers_the_source_on_ties_and_never_crosses_calls() {
+    let mut score = 0;
+    let (first, floor) = Forecast::choose(6, 0).unwrap();
+    assert_eq!(floor, 6);
+    let next = first.observe(5, &mut score);
+    let (second, floor) = Forecast::choose(7, next).unwrap();
+    assert_eq!(floor, 7);
+    let next = second.observe(5, &mut score);
+    let (third, floor) = Forecast::choose(8, next).unwrap();
+    assert_eq!(floor, 5);
+    let next = third.observe(8, &mut score);
+    assert_eq!(score, 0);
+    assert_eq!(Forecast::choose(7, next).unwrap().1, 7);
+    assert_eq!(Forecast::choose(7, 0).unwrap().1, 7);
+    assert!(Forecast::choose(u64::MAX, 0).is_none());
+}

@@ -6,7 +6,7 @@ use cranelift_module::{FuncId, FunctionDeclaration, Linkage, ModuleDeclarations}
 
 const FILL: &str = "mech_compact_sliding_history_fill";
 const SCOPE: &str = "mech_compact_with_sliding_history_v2";
-const PREPARED_SCOPE: &str = "mech_compact_with_prepared_matches_v5";
+const PREPARED_SCOPE: &str = "mech_compact_with_prepared_matches_v6";
 
 #[derive(Clone)]
 pub(super) struct Launch {

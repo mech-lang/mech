@@ -310,7 +310,8 @@ fn define_with_pool<M: ResourceModule>(
             &shared.initial,
         )?;
         let queries = [first, second, sample];
-        shared.prepared_matches = Some(PreparedMatches::new(module, &shared.layout, scan, queries)?);
+        let feedback = compiler_inputs.var("MECH_COMPACT_HISTORY_FEEDBACK").as_deref() == Ok("1");
+        shared.prepared_matches = Some(PreparedMatches::new(module, &shared.layout, scan, queries, feedback)?);
     }
     let mut workers = Vec::new();
     for region in prepared

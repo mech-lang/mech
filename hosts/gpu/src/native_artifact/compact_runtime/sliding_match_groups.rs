@@ -381,6 +381,7 @@ pub(super) struct Queries<'a> {
     pub primary: Probe,
     pub lazy: Probe,
     pub sample: Sample,
+    pub feedback: bool,
 }
 
 fn row<T>(data: &[T]) -> View {
@@ -406,9 +407,10 @@ impl Queries<'_> {
         links: &[u16],
         begin: usize,
         through: usize,
+        history: usize,
         tokens: &mut [u64],
         page: &mut [u64],
-    ) -> Option<()> {
+    ) -> Option<super::Forecast> {
         *page.first_mut()? = 0;
         let bytes = data.get(begin..through)?;
         // Equality with the live floor is required at both pin and apply.
@@ -420,8 +422,10 @@ impl Queries<'_> {
         }
         // SAFETY: this invocation can read only the supplied page. Its
         // private row is on its own stack, with no predecessor dependence.
-        let floor = unsafe { (self.sample)(bytes.as_ptr(), bytes.len()) };
-        if !(1..self.plan.widths.len() as u64).contains(&floor) {
+        let sample = unsafe { (self.sample)(bytes.as_ptr(), bytes.len()) };
+        let (forecast, floor) = super::Forecast::choose(sample, history)?;
+        let valid = 1..self.plan.widths.len() as u64;
+        if !valid.contains(&sample) || !valid.contains(&floor) {
             return None;
         }
         let mut input = [0; 16];
@@ -482,7 +486,7 @@ impl Queries<'_> {
             }
         }
         prepare(self.plan, page, bytes, &tokens[..size], floor)?;
-        Some(())
+        Some(forecast)
     }
 }
 
@@ -557,6 +561,7 @@ mod tests {
             primary,
             lazy,
             sample,
+            feedback: false,
         };
         queries
             .prepare(
@@ -565,6 +570,7 @@ mod tests {
                 &vec![0; layout.row],
                 2 * PAGE,
                 3 * PAGE,
+                0,
                 &mut tokens,
                 &mut page,
             )

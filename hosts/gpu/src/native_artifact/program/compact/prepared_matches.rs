@@ -48,6 +48,7 @@ impl PreparedMatches {
         layout: &Layout,
         scan: PreparedScan,
         queries: [FuncId; 3],
+        feedback: bool,
     ) -> Result<Self, NativeCompileError> {
         let frame = |value| {
             let ty = layout.ty(value);
@@ -67,7 +68,7 @@ impl PreparedMatches {
         // Only the proved symbol domain and storage bounds cross
         // this boundary. All decisions run inside the private functions.
         let [distance, position] = scan.fields.shifts();
-        let mut bytes: Vec<u8> = [scan.minimum, scan.maximum, scan.token_limit, scan.overrun, distance, position]
+        let mut bytes: Vec<u8> = [scan.minimum, scan.maximum, scan.token_limit, scan.overrun, distance, position, u64::from(feedback)]
             .into_iter().flat_map(u64::to_ne_bytes).collect();
         bytes.extend(scan.symbols.iter().copied().flat_map(u16::to_ne_bytes));
         let table = module

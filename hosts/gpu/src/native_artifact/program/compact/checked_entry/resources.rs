@@ -2187,6 +2187,8 @@ fn bind_history_launch(
             .checked_mul(tile)
             .and_then(|work| work.checked_add(256 * tile))
             .and_then(|work| work.checked_add(sample))
+            // One two-way forecast at publication and at most one update per page.
+            .and_then(|work| work.checked_add(256))
             .ok_or_else(|| invalid("prepared page work overflows"))?
     } else {
         if !encoder.production.prepared_calls.is_empty() {
