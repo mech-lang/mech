@@ -6686,6 +6686,26 @@ last := fields[3]
             assert!(!run.status.success() && run.stdout.is_empty(), "{name}");
         }
     }
+    // A high bit in a vector lane, a scalar tail or the first spilled
+    // byte must still trigger UTF-8 validation, even past the requested fields.
+    for offset in [15, 16, 31, 32, 63, 64, 65, 16_382, 16_383, 16_384] {
+        let mut invalid = b"a\nb\nc\n".to_vec();
+        invalid.resize(offset, b'x');
+        invalid.push(0xff);
+        let stdin = root.join("stdin");
+        fs::write(&stdin, &invalid).unwrap();
+        let run = bounded(
+            Command::new(&output)
+                .current_dir(root)
+                .env_clear()
+                .stdin(fs::File::open(&stdin).unwrap()),
+            root,
+            &format!("invalid-utf8-{offset}"),
+            30,
+        );
+        assert!(!run.status.success() && run.stdout.is_empty(), "{offset}");
+        assert!(String::from_utf8_lossy(&run.stderr).contains("UTF-8"));
+    }
     complete(root);
 }
 
