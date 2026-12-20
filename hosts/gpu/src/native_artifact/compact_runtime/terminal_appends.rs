@@ -104,13 +104,27 @@ pub unsafe extern "C" fn mech_compact_finish_byte_appends(
     0
 }
 
+/// Copy exact, disjoint initialized ranges using overlapping end words
+/// for a short span and the platform routine for longer copies.
+#[cfg(feature = "canonical-native-program-runtime")]
+#[inline(always)]
+pub(in crate::native_artifact) fn copy_bytes(dst: &mut [u8], src: &[u8]) {
+    assert_eq!(dst.len(), src.len());
+    if src.len() < 16 {
+        // SAFETY: equal-length disjoint slices cover each selected word.
+        unsafe { copy_short_bytes(src.as_ptr(), dst.as_mut_ptr(), src.len()) };
+    } else {
+        dst.copy_from_slice(src);
+    }
+}
+
 /// Copy up to 15 bytes between disjoint ranges, touching only the exact extent.
 ///
 /// # Safety
 /// When `len` is nonzero the input must contain `len` initialized bytes, and
 /// the destination must permit writing them. For zero length neither pointer
 /// is accessed.
-#[inline]
+#[inline(always)]
 unsafe fn copy_short_bytes(src: *const u8, dst: *mut u8, len: usize) {
     debug_assert!(len < 16);
     // SAFETY: each selected word fits, and the two words cover the full range.

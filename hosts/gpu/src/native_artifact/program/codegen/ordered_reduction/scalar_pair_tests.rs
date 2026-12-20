@@ -76,12 +76,13 @@ fn paired_scalar_visits_preserve_unsigned_wrap_ties_full_items_and_odd_tails() {
                         b.ins().uextend(types::I64, low)
                     }
                 };
-                if sequential != 0 {
+                let tail_loop = if sequential != 0 {
                     super::scalar_pair::emit_sequential(
                         &mut b,
                         pair,
                         scalar,
                         finish,
+                        sequential == 2,
                         |b, index, previous, best, old| {
                             let (value, previous) = cost(b, index, previous);
                             let better = b.ins().icmp(IntCC::UnsignedLessThan, value, best);
@@ -90,7 +91,7 @@ fn paired_scalar_visits_preserve_unsigned_wrap_ties_full_items_and_odd_tails() {
                             let choice = b.ins().select(better, selected, old);
                             (minimum, choice, previous)
                         },
-                    );
+                    )
                 } else {
                     super::scalar_pair::emit(
                         &mut b,
@@ -105,7 +106,8 @@ fn paired_scalar_visits_preserve_unsigned_wrap_ties_full_items_and_odd_tails() {
                         },
                         item,
                     );
-                }
+                    scalar
+                };
                 b.switch_to_block(scalar);
                 let args = b.block_params(scalar).to_vec();
                 let (value, previous) = cost(&mut b, args[0], args[3]);
@@ -141,6 +143,14 @@ fn paired_scalar_visits_preserve_unsigned_wrap_ties_full_items_and_odd_tails() {
                 b.ins().return_(&[values[1]]);
                 b.seal_all_blocks();
                 b.finalize();
+                // The production anchor must have an actual backedge.
+                // An odd singleton is acyclic even with a paired predecessor.
+                assert_eq!(tail_loop == scalar, sequential != 2);
+                assert!(context.func.block_successors(tail_loop).any(|to| to == tail_loop));
+                assert_eq!(
+                    context.func.block_successors(scalar).any(|to| to == scalar),
+                    sequential != 2,
+                );
                 let id = module
                     .declare_function(
                         &format!("paired_scalar_{stride}_{deferred}_{sequential}"),

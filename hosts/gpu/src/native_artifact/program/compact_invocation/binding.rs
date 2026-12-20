@@ -34,7 +34,40 @@ const _: () = {
     );
     assert!(offset_of!(NativeCompactModule, entry) == 56);
 };
+pub(super) type ByteWork = extern "C" fn(u64, u64) -> u64;
+
+// Extended bindings keep the existing digest prefix and packet ABI.
+// The distinct magic prevents a reader from expecting a relocation
+// after the digest of an ordinary version-two module.
+const WORK_MAGIC: &[u8; 16] = b"MECHCOMPACTWRKV2";
+#[repr(C)]
+struct WorkBinding {
+    digest: [u8; 32],
+    evaluator: Option<ByteWork>,
+}
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    assert!(size_of::<WorkBinding>() == 40);
+    assert!(core::mem::offset_of!(WorkBinding, evaluator) == 32);
+};
+
+const APPEND_MAGIC: &[u8; 16] = b"MECHCOMPACTAPPV2";
+#[repr(C)]
+struct AppendBinding {
+    work: WorkBinding,
+    projection: Option<super::terminal::Projection>,
+    prefix: u64,
+}
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    assert!(size_of::<AppendBinding>() == 56);
+    assert!(core::mem::offset_of!(AppendBinding, projection) == 40);
+    assert!(core::mem::offset_of!(AppendBinding, prefix) == 48);
+};
+
 pub struct LinkedCompactProgram {
+    pub(super) terminal: Option<super::terminal::Admission>,
+    pub(super) byte_work: Option<ByteWork>,
     pub(super) capacity_aware: bool,
     pub(super) contract: CompactContract<'static>,
     pub(super) entry: AdapterEntry,
@@ -46,6 +79,10 @@ impl LinkedCompactProgram {
     /// # Safety
     /// The record, immutable data and executable adapter must be genuine, unchanged parts of the
     /// same checked compiler object, linked to the matching runtime and live for the process.
+    /// For a work binding this includes the complete aligned WorkBinding allocation
+    /// and its pure, total function of two initialized lengths. An append
+    /// binding also supplies the complete checked scalar projection, its
+    /// length/space argument order and the bound prefix port.
     /// The caller establishes pointer provenance, valid extents and executable identity.
     pub unsafe fn from_compiled_module(
         module: &'static NativeCompactModule,
@@ -56,7 +93,35 @@ impl LinkedCompactProgram {
         if capacity_aware && !contract.byte_pair() {
             return Err(CompactLinkError::Contract);
         }
+        let append = &module.magic == APPEND_MAGIC;
+        let byte_work = if append || &module.magic == WORK_MAGIC {
+            if contract.work_policy_version() != 9
+                || !module.binding.cast::<WorkBinding>().is_aligned()
+            {
+                return Err(CompactLinkError::Binding);
+            }
+            // SAFETY: the caller attests the complete work binding and the
+            // relocated evaluator from the same checked object.
+            let binding = unsafe { &*module.binding.cast::<WorkBinding>() };
+            Some(binding.evaluator.ok_or(CompactLinkError::Binding)?)
+        } else {
+            None
+        };
+        let terminal = if append {
+            // SAFETY: the magic and layout were checked above. The caller
+            // guarantees the full aligned allocation in the linked object.
+            let binding = unsafe { &*module.binding.cast::<AppendBinding>() };
+            if binding.prefix >= 2 {
+                return Err(CompactLinkError::Binding);
+            }
+            let projection = binding.projection.ok_or(CompactLinkError::Binding)?;
+            super::terminal::Admission::new(contract, projection, binding.prefix as usize)
+        } else {
+            None
+        };
         Ok(Self {
+            terminal,
+            byte_work,
             capacity_aware,
             contract,
             entry: module.entry,
@@ -68,6 +133,8 @@ impl LinkedCompactProgram {
     /// private work cache. No input, output or meter crosses this boundary.
     pub fn fresh_instance(&self) -> Self {
         Self {
+            terminal: self.terminal,
+            byte_work: self.byte_work,
             capacity_aware: self.capacity_aware,
             contract: self.contract,
             entry: self.entry,
@@ -87,7 +154,7 @@ impl NativeCompactModule {
     unsafe fn inspect(&self) -> Result<CompactContract<'_>, CompactLinkError> {
         if !matches!(
             (&self.magic, self.version),
-            (MODULE_MAGIC, 1) | (b"MECHCOMPACTMODV2", 2)
+            (MODULE_MAGIC, 1) | (b"MECHCOMPACTMODV2", 2) | (WORK_MAGIC, 2) | (APPEND_MAGIC, 2)
         ) || self.pointer_bits != 64
         {
             return Err(CompactLinkError::Header);

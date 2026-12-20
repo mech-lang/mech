@@ -49,6 +49,9 @@ pub(in crate::native_artifact) struct VectorContract {
     guards: Vec<(usize, bool)>,
     // The caller tests these exact fixed-view lengths before either body.
     admitted_lengths: Vec<(usize, u64)>,
+    // Hints for a locally dispatched vector alternative. Only a successful
+    // comparison with a current packet length can establish a new floor.
+    index_limits: BTreeMap<usize, u64>,
     // This caller adopts and guards additional fixed lengths from the fast body.
     extend_bounds: bool,
     // Only a refused private body can add relational guards to its caller.
@@ -74,6 +77,7 @@ impl VectorContract {
             .collect::<Vec<_>>();
         (!guards.is_empty()).then(|| Self {
             guards,
+            index_limits: BTreeMap::new(),
             extend_bounds: false,
             extend_spans: false,
             admitted_lengths: existing
@@ -82,6 +86,37 @@ impl VectorContract {
                 .collect(),
         })
     }
+    fn fixed_views(
+        &mut self,
+        prepared: &PreparedNativeProgram,
+        proof: &crate::native_artifact::program::prepare::readonly_numeric::Proof,
+    ) {
+        use mech_core::{DimensionExpr, SchemaBody};
+        use mech_engine::native_artifact::NativeIterationAction;
+        for &(array, grows) in &self.guards {
+            let view = &proof.arrays[array];
+            if grows || !view.writable {
+                continue;
+            }
+            let Some(block) = prepared.plan().blocks().get(view.witness) else {
+                continue;
+            };
+            let NativeIterationAction::LibraryCall { template, .. } = block.action() else {
+                continue;
+            };
+            let Some(SchemaBody::Matrix { dimensions, .. }) =
+                template.inputs().first().map(|input| input.body())
+            else {
+                continue;
+            };
+            if let [DimensionExpr::Constant(rows), DimensionExpr::Constant(cols)] = dimensions.as_ref()
+                && let Some(limit) = rows.checked_mul(*cols)
+            {
+                self.index_limits.insert(array, limit);
+            }
+        }
+    }
+
     pub(in crate::native_artifact) fn arrays(&self) -> impl Iterator<Item = usize> + '_ {
         self.guards.iter().map(|&(array, _)| array)
     }
@@ -89,6 +124,7 @@ impl VectorContract {
 struct VectorAlternative {
     function: FuncId,
     contract: VectorContract,
+    guarded_lengths: Vec<(usize, u64)>,
 }
 
 // Only the compact caller can construct this contract. Its current owner
@@ -376,11 +412,20 @@ impl Phase {
         &self,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
-        vector: &VectorContract,
+        vector: &VectorAlternative,
         declined: Block,
         vector_guards: &mut Option<&mut Vec<vector_guard_facts::Guard>>,
     ) {
-        for &(array, grows) in &vector.guards {
+        // Keep length tests separate from unit-dimension proofs. A short
+        // view must still execute the general body from the original start.
+        for &(array, minimum) in &vector.guarded_lengths {
+            let length = words.read(b, self.arrays[array].0 + 1);
+            let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, length, minimum as i64);
+            let next = b.create_block();
+            b.ins().brif(enough, next, &[], declined, &[]);
+            b.switch_to_block(next);
+        }
+        for &(array, grows) in &vector.contract.guards {
             let base = self.arrays[array].0;
             let rows = words.read(b, base + 3);
             let columns = words.read(b, base + 4);
@@ -540,7 +585,7 @@ impl Phase {
             // A geometry refusal enters the same checked continuation as an
             // owner refusal. The view words are available before inspecting
             // owners or preparing the phase packets.
-            self.guard_vector_geometry(b, words, &vector.contract, fallback, &mut vector_guards);
+            self.guard_vector_geometry(b, words, vector, fallback, &mut vector_guards);
         }
         for &(base, writable) in &self.arrays {
             if !writable {
@@ -841,7 +886,7 @@ impl Phase {
             b.append_block_param(returned, types::I64);
             // The local general body uses the populated call packet.
             if !self.refuse_general_vector {
-                self.guard_vector_geometry(b, words, &vector.contract, general, &mut vector_guards);
+                self.guard_vector_geometry(b, words, vector, general, &mut vector_guards);
             }
             if let Some(observe) = observe {
                 let header = b.ins().iconst(types::I64, self.header as i64);
@@ -1643,7 +1688,18 @@ pub(super) fn define<M: ResourceModule>(
                 let declaration = ready.function();
                 let bounds = ready.entry_bounds().to_vec();
                 let contract = if vector_fast {
-                    VectorContract::additional(proof, &bounds)
+                    VectorContract::additional(proof, &bounds).map(|mut contract| {
+                        // Alternate worker entry points can bypass the local
+                        // dispatch. Shared bodies may serve other callers.
+                        if !observe && !omit_general && !share_phase_bodies
+                            && !history_packets.contains_key(&region.tail.header())
+                            && compiler_inputs.var("MECH_REUSE_ADMITTED_INDEX_RANGES")
+                                .is_ok_and(|mode| mode == "fixed-views")
+                        {
+                            contract.fixed_views(prepared, proof);
+                        }
+                        contract
+                    })
                 } else {
                     None
                 };
@@ -1792,6 +1848,9 @@ pub(super) fn define<M: ResourceModule>(
             let used = general.as_ref().is_none_or(|body| fast.code != body.code);
             let mut info = fast.summary;
             info["guard_arrays"] = serde_json::json!(contract.guards);
+            if !fast.guarded_lengths.is_empty() {
+                info["guarded_lengths"] = serde_json::json!(fast.guarded_lengths);
+            }
             info["selected_by_guard"] = serde_json::json!(used);
             summary["vector_variant"] = info;
             if used {
@@ -1829,6 +1888,7 @@ pub(super) fn define<M: ResourceModule>(
                 packed_input = fast.packed_input;
                 vector = Some(VectorAlternative {
                     function: fast.function,
+                    guarded_lengths: fast.guarded_lengths,
                     contract,
                 });
             }

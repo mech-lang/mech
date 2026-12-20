@@ -1,4 +1,5 @@
 mod adapter;
+mod work_function;
 mod admission;
 mod bounded;
 mod collection;
@@ -132,6 +133,7 @@ pub(in crate::native_artifact::program) struct Root {
     pub input_words: usize,
     pub output_words: usize,
     pub(super) terminal: Option<production_terminal::SelectedTerminal>,
+    pub(super) projection: Option<super::terminal_appends::TerminalAppends>,
     pub(super) history_worker: Option<HistoryWorker>,
     pub(super) striped_index: Option<[FuncId; 2]>,
     pub(super) prepared_matches: Option<PreparedMatchWorker>,
@@ -369,10 +371,30 @@ impl CheckedDefinition {
         let production = matches!(&self.loop_plan, Some(CheckedLoop::Production(..)));
         let entry = adapter::define(m, &root, &a.inputs, self.capacity_aware, production)?;
         let n = a.inputs.len() as u64;
-        let (r, production_work) = if let Some(CheckedLoop::Production(source, _)) = &mut self.loop_plan {
-            let selected = m.production_totals(
+        let projection = if self.capacity_aware && production {
+            root.projection
+                .as_ref()
+                .map(|appends| appends.project(m))
+                .transpose()?
+                .flatten()
+        } else {
+            None
+        };
+        let (mut r, production_work) = if let Some(CheckedLoop::Production(source, _)) = &mut self.loop_plan {
+            let mut selected = m.production_totals(
                 entry, &root, source, self.capacity_aware, observation.as_deref_mut(),
             )?;
+            if let Some((function, _)) = projection {
+                // The pure append projection may also execute before fallback.
+                // Charge it on every route, including all source and destination
+                // byte touches of the bounded host copy. No calls or loads in
+                // the projection itself are needed to inspect the input bytes.
+                let cost = m.resource_totals(function, &Default::default(), None, None)?;
+                let copy = 2 * super::super::compact_invocation::TERMINAL_CAPACITY as u64;
+                selected.fixed = resources::add(selected.fixed, resources::add(cost.work, copy)?)?;
+                selected.code = resources::add(selected.code, cost.code)?;
+                selected.stack = selected.stack.max(cost.stack);
+            }
             let work = source.dag.encode(selected.dynamic, selected.fixed, n, a.uses_heap())
                 .ok_or_else(|| invalid("selected production work exceeds contract limits"))?;
             (resources::Totals { code: selected.code, stack: selected.stack, ..Default::default() }, Some(work))
@@ -382,6 +404,12 @@ impl CheckedDefinition {
                 observation.as_deref_mut(),
             )?;
             (totals, None)
+        };
+        let evaluator = match &production_work {
+            Some((fixed, records)) if self.capacity_aware => {
+                Some(work_function::define(m, *fixed, records, &mut r)?)
+            }
+            _ => None,
         };
         let loop_plan = self.loop_plan.as_ref();
         let (magic, policy) = match loop_plan {
@@ -544,6 +572,8 @@ impl CheckedDefinition {
             &contract::digest(&bytes, validated.format_version()),
             entry,
             self.capacity_aware,
+            evaluator,
+            projection,
         )?;
         m.export_record(record, &self.symbol);
         Ok(bytes)
