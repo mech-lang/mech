@@ -2,6 +2,7 @@
 //! batch proof excludes side effects, traps, and cross-lane data dependencies.
 //! Nonselected branch errors are masked. Any selected error transfers control
 //! to the same ordered scalar replay as the interleaved scalar emitter.
+use super::super::super::numeric_bounds::Scale;
 use super::super::{ValueData, backend};
 use super::{
     Action, ArithmeticArm, Batch, Field, Flow, Id, IntCC, LANES, Op, Result, S, Scalar, Step,
@@ -74,7 +75,22 @@ impl Pair {
             F64Mul => f.body.b.ins().fmul(x, y),
             F64Add => f.body.b.ins().fadd(x, y),
             F64Sub => f.body.b.ins().fsub(x, y),
-            U64Mul => f.body.b.ins().imul(x, y),
+            U64Mul => {
+                if let Some((side, scale)) = f.scalar_proofs[at as usize].scale {
+                    let (factor, value) = if side == 0 { (x, y) } else { (y, x) };
+                    match scale {
+                        Scale::Shift(0) => value,
+                        Scale::Shift(bits) => f.body.b.ins().ishl_imm(value, i64::from(bits)),
+                        Scale::Bit => {
+                            // Unsigned zero or one expands to all-zero or all-one bits.
+                            let mask = f.body.b.ins().ineg(factor);
+                            f.body.b.ins().band(value, mask)
+                        }
+                    }
+                } else {
+                    f.body.b.ins().imul(x, y)
+                }
+            }
             U64Add => {
                 let sum = f.body.b.ins().iadd(x, y);
                 if !f.scalar_proofs[at as usize].arithmetic {

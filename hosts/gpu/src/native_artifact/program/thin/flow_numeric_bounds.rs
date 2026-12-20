@@ -459,8 +459,33 @@ impl Inference<'_, '_> {
     }
 }
 
+// AArch64 has no vector multiply on two 64-bit integer lanes. Use only
+// facts proved for the operands of this instruction, in either order.
+#[derive(Clone, Copy)]
+pub(super) enum Scale {
+    Shift(u8),
+    Bit,
+}
+
+fn product_scale(operands: [Option<Bounds>; 2]) -> Option<(u8, Scale)> {
+    let mut bit = None;
+    for (i, operand) in operands.into_iter().enumerate() {
+        let Some(Bounds::Unsigned(lo, hi)) = operand else {
+            continue;
+        };
+        if lo == hi && hi.is_power_of_two() {
+            return Some((i as u8, Scale::Shift(hi.trailing_zeros() as u8)));
+        }
+        if hi <= 1 {
+            bit = Some((i as u8, Scale::Bit));
+        }
+    }
+    bit
+}
+
 #[derive(Clone, Copy, Default)]
 pub(super) struct Proof {
+    pub(super) scale: Option<(u8, Scale)>,
     pub(super) population_count: Option<Id>,
     pub(super) arithmetic: bool,
     pub(super) boolean_operands: [Option<bool>; 2],
@@ -511,6 +536,12 @@ pub(super) fn proven_operations(
                 proof.arithmetic = inference.operation(*op, operands, 32).is_some()
                     || (*op == U64Sub && ordered_operands(facts, site, operands))
                     || (in_root && root.proves_arithmetic(&mut inference, site, *op, operands));
+            }
+            if *op == U64Mul && proof.arithmetic {
+                proof.scale = product_scale([
+                    inference.value(operands[0], 31),
+                    inference.value(operands[1], 31),
+                ]);
             }
             if in_root && !root.predicates.is_empty() {
                 for ((known, &operand), &kind) in proof.boolean_operands.iter_mut()
@@ -992,4 +1023,49 @@ pub(super) fn checked_signed_offset(
         offset
     };
     b.ins().iadd_imm(input, immediate)
+}
+
+#[cfg(test)]
+mod product_scale_tests {
+    use super::{Bounds, Scale, product_scale};
+
+    #[test]
+    fn exact_binary_scale_in_either_position() {
+        for bits in 0..64 {
+            let n = 1u64 << bits;
+            for side in 0..2 {
+                let mut operands = [Some(Bounds::Unsigned(0, 1)); 2];
+                operands[side] = Some(Bounds::Unsigned(n, n));
+                assert!(matches!(
+                    product_scale(operands),
+                    Some((i, Scale::Shift(b))) if i as usize == side && b == bits
+                ));
+            }
+        }
+    }
+
+    #[test]
+    fn mask_requires_an_unsigned_bit() {
+        for side in 0..2 {
+            let mut operands = [Some(Bounds::Unsigned(0, u64::MAX)); 2];
+            for top in [0, 1] {
+                operands[side] = Some(Bounds::Unsigned(0, top));
+                assert!(matches!(
+                    product_scale(operands),
+                    Some((i, Scale::Bit)) if i as usize == side
+                ));
+            }
+            for other in [
+                None,
+                Some(Bounds::Float(0.0, 1.0)),
+                Some(Bounds::Signed(0, 1)),
+                Some(Bounds::Unsigned(0, 2)),
+                Some(Bounds::Unsigned(2, 4)),
+                Some(Bounds::Unsigned(3, 3)),
+            ] {
+                operands[side] = other;
+                assert!(product_scale(operands).is_none());
+            }
+        }
+    }
 }
