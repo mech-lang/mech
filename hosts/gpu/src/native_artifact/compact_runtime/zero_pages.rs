@@ -31,12 +31,9 @@ mod platform {
             // SAFETY: the system query has no pointer arguments.
             usize::try_from(unsafe { getpagesize() }).unwrap()
         });
-        let minimum = if layout.align() == 4 {
-            16
-        } else {
-            MINIMUM_MAPPING_PAGES
-        };
-        if layout.size() < page_bytes * minimum || layout.align() > page_bytes {
+        // A fresh mapping satisfies any alignment up to the page size.
+        // Apply the same size threshold to all eligible allocations.
+        if layout.size() < page_bytes * MINIMUM_MAPPING_PAGES || layout.align() > page_bytes {
             return Ok(None);
         }
         #[cfg(test)]
@@ -62,6 +59,28 @@ mod platform {
     #[cfg(test)]
     pub fn minimum_mapping_bytes() -> usize {
         usize::try_from(unsafe { getpagesize() }).unwrap() * MINIMUM_MAPPING_PAGES
+    }
+
+    #[test]
+    fn mapping_threshold_depends_on_bytes_for_every_supported_alignment() {
+        let minimum = minimum_mapping_bytes();
+        let page = minimum / MINIMUM_MAPPING_PAGES;
+        // Force the mapping path to fail so the test can distinguish an
+        // eligible request from one left to the ordinary allocator.
+        for shift in 0..=page.trailing_zeros() + 1 {
+            let align = 1usize << shift;
+            for bytes in [minimum / 2, minimum - 1, minimum, minimum + 1] {
+                let layout = Layout::from_size_align(bytes, align).unwrap();
+                let previous = DENY.replace(true);
+                let actual = reserve(layout);
+                DENY.set(previous);
+                if align <= page && bytes >= minimum {
+                    assert_eq!(actual, Err(super::super::ALLOCATION), "{layout:?}");
+                } else {
+                    assert_eq!(actual, Ok(None), "{layout:?}");
+                }
+            }
+        }
     }
 
     pub unsafe fn release(pointer: *mut u8, bytes: usize) -> Result<(), u64> {
