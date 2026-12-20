@@ -1316,19 +1316,8 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
                 compiler_inputs.matrix_shape(input.name())
             })
         {
-            use crate::native_artifact::compact_runtime::{
-                INLINE_F64_CELLS, INLINE_WIDE_RESULT_BYTES, INLINE_DENSE_RESULT_BYTES,
-            };
-            let tiers = [
-                (INLINE_WIDE_RESULT_BYTES, "compact-native-inline-wide"),
-                (INLINE_DENSE_RESULT_BYTES, "compact-native-inline-dense-output"),
-            ];
-            if result > INLINE_F64_CELLS * size_of::<f64>()
-                && let Some((capacity, feature)) = tiers.into_iter().find(|&(n, _)| result <= n)
-            {
-                info["result_reservation"] = json!({
-                    "result_bytes":result, "capacity_bytes":capacity, "runtime_feature":feature,
-                });
+            if let Some(request) = arrays::ResultReservation::for_bytes(result) {
+                info["result_reservation"] = request.summary();
             }
         }
         info["borrowed_f64_packet"] = borrowed;

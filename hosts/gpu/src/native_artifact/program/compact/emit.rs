@@ -1109,6 +1109,7 @@ fn define_entry<M: Module>(
         let mut output_words = 0;
         let mut direct_shadow_returns = Vec::new();
         let mut omitted_copy_owners = Vec::new();
+        let mut result_reservation = None;
         let first_rectangle_sites;
         let inverse_sites;
         {
@@ -2257,12 +2258,22 @@ fn define_entry<M: Module>(
                     }
                 }
                 if let Some(product) = triangular_products.iter().find(|p| p.entry() == site) {
-                    product.emit(
+                    let reservation = product.terminal_reservation(
+                        prepared, &flow, layout, &inputs, compiler_inputs,
+                    );
+                    let kernel_stack = product.emit(
                         module, symbol, &mut b, &words, layout,
                         arrays.as_ref().expect("triangular product owns a result"),
                         right_loan.expect("triangular product preserves source allocation modes"),
+                        input, reservation,
                         blocks[product.exit].expect("triangular product continuation"), error,
                     )?;
+                    if let Some((request, fields)) = reservation {
+                        let mut report = request.summary();
+                        report["kernel_stack_bytes"] = kernel_stack.into();
+                        report["matrix_fields"] = fields.into();
+                        result_reservation = Some(report);
+                    }
                     remaining[product.exit] -= 1;
                     if remaining[product.exit] == 0 {
                         b.seal_block(blocks[product.exit].unwrap());
@@ -3520,6 +3531,9 @@ fn define_entry<M: Module>(
                 );
             }
             if !triangular_products.is_empty() {
+                if let Some(request) = result_reservation {
+                    report["result_reservation"] = request;
+                }
                 report["triangular_products"] = serde_json::json!(
                     triangular_products.iter().map(|product| product.summary()).collect::<Vec<_>>()
                 );

@@ -13,7 +13,7 @@ use crate::native_artifact::{
     NativeCompileError,
     codegen::compilation_inputs::CompilationInputs,
     compact_runtime::INVALID,
-    compiler::{backend, guard},
+    compiler::{backend, compiled_stack_bytes, guard},
     program::{
         codegen::numeric_product_epilogues::CompactProductCell,
         prepare::{
@@ -33,7 +33,7 @@ use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeMatchAction as Scalar, NativeScalarKind,
     NativeScalarOp::{self, F64Add, F64Div, F64Mul, F64Sub},
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 enum Form {
     UnitUpper {
@@ -67,6 +67,54 @@ pub(in crate::native_artifact::program::compact) struct TriangularProduct {
 }
 
 impl TriangularProduct {
+    /// A square left operand preserves both extents of the right operand.
+    /// Require a return of the whole result with no intervening consumer.
+    /// Every matrix read by this region must come from the original packet.
+    pub(in crate::native_artifact::program::compact) fn terminal_reservation(
+        &self,
+        prepared: &PreparedNativeProgram,
+        flow: &Flow,
+        layout: &Layout,
+        offsets: &BTreeMap<usize, usize>,
+        compiler: &CompilationInputs,
+    ) -> Option<(arrays::ResultReservation, u64)> {
+        let plan = prepared.plan();
+        if !cfg!(all(target_arch = "aarch64", target_os = "macos"))
+            || flow.outputs.as_slice() != [self.output.get()]
+            || !flow.complete[self.exit]
+            || !matches!(plan.blocks().get(self.exit)?.action(), Action::Scalar(Scalar::None))
+        {
+            return None;
+        }
+        let mut matrices = [self.matrix, self.right].into_iter()
+            .chain(self.extras.iter().filter_map(|&(id, scalar)| (!scalar).then_some(id)));
+        if !matrices.all(|id| flow.inputs.contains(&id.get())
+            && !flow.defs.iter().any(|defs| defs.contains(&id.get())))
+        {
+            return None;
+        }
+        let mut fields = 0u64;
+        for &id in &flow.inputs {
+            let ty = layout.ty(id);
+            match &ty.kind {
+                LayoutKind::Scalar { .. } => continue,
+                LayoutKind::Array { element } if ty.words == 6
+                    && matches!(element.kind, LayoutKind::Scalar { float: true, bytes: 8, .. }) => {}
+                _ => return None,
+            }
+            let slot = layout.slot(id);
+            let at = *offsets.get(&slot)?;
+            if offsets.get(&(slot + 1)) != Some(&(at + 1)) {
+                return None;
+            }
+            fields |= 1u64.checked_shl(u32::try_from(at).ok()?)?;
+        }
+        let right = plan.inputs().iter().find(|p| p.value() == self.right)?;
+        let [rows, columns] = compiler.matrix_shape(right.name())?;
+        let bytes = rows.checked_mul(columns)?.checked_mul(8)?;
+        Some((arrays::ResultReservation::for_bytes(usize::try_from(bytes).ok()?)?, fields))
+    }
+
     pub(in crate::native_artifact::program::compact) fn derive_all(
         prepared: &PreparedNativeProgram,
         flow: &Flow,
@@ -342,7 +390,7 @@ impl TriangularProduct {
         &self,
         module: &mut M,
         symbol: &str,
-    ) -> Result<FuncId, NativeCompileError> {
+    ) -> Result<(FuncId, u64), NativeCompileError> {
         let mut context = module.make_context();
         let mut signature = module.make_signature();
         signature.params = vec![AbiParam::new(types::I64); 5 + self.extras.len()];
@@ -418,7 +466,8 @@ impl TriangularProduct {
             b.finalize();
         }
         module.define_function(id, &mut context).map_err(backend)?;
-        Ok(id)
+        let code = context.compiled_code().ok_or_else(|| backend("missing product kernel"))?;
+        Ok((id, compiled_stack_bytes(&code.buffer)?))
     }
 
     pub(in crate::native_artifact::program::compact) fn emit<M: Module>(
@@ -430,9 +479,11 @@ impl TriangularProduct {
         layout: &Layout,
         arrays: &Arrays,
         unbounded: Value,
+        packet: Value,
+        reservation: Option<(arrays::ResultReservation, u64)>,
         after: Block,
         error: Block,
-    ) -> Result<(), NativeCompileError> {
+    ) -> Result<u64, NativeCompileError> {
         let inspect = b.create_block();
         let ordinary = b.create_block();
         let rejected = b.create_block();
@@ -494,9 +545,19 @@ impl TriangularProduct {
         }
 
         arrays.source(self.final_site);
-        let element = layout.ty(self.output.get()).element()?;
-        let mut result = arrays.allocate(b, right.len, element, false, rejected)?;
-        let kernel = self.define_kernel(module, symbol)?;
+        // A checked output arrives with its first reference. Ordinary scratch
+        // starts with zero references and is retained only at publication.
+        let mut result = if let Some((request, fields)) = reservation {
+            let fields = b.ins().iconst(types::I64, fields as i64);
+            arrays::allocate_checked_f64_output(
+                module, b, request.allocator(), arrays.heap, right.len, rows, right.columns,
+                [packet, fields], rejected,
+            )?.to_vec()
+        } else {
+            let element = layout.ty(self.output.get()).element()?;
+            arrays.allocate(b, right.len, element, false, rejected)?
+        };
+        let (kernel, stack) = self.define_kernel(module, symbol)?;
         let kernel = module.declare_func_in_func(kernel, b.func);
         let arguments: Vec<_> = [left.data, right.data, result[0], rows, right.columns]
             .into_iter()
@@ -510,14 +571,20 @@ impl TriangularProduct {
             let valid = b.inst_results(call)[0];
             b.ins().brif(valid, ready, &[], discard, &[]);
             b.switch_to_block(discard);
-            arrays.free_private(b, result[ARRAY_OWNER], error);
+            if reservation.is_some() {
+                arrays.release(b, result[ARRAY_OWNER], error);
+            } else {
+                arrays.free_private(b, result[ARRAY_OWNER], error);
+            }
             b.ins().jump(ordinary, &[]);
             b.switch_to_block(ready);
         }
         arrays.work(b, arrays::work_events::CELLS, |_| right.len);
         result[1] = right.len;
         [result[3], result[4]] = axes;
-        arrays.retain(b, result[ARRAY_OWNER]);
+        if reservation.is_none() {
+            arrays.retain(b, result[ARRAY_OWNER]);
+        }
         arrays::write(words, b, layout.slot(self.output.get()), &result);
         arrays.retire(b, words, &self.retire, error);
         b.ins().jump(after, &[]);
@@ -525,6 +592,6 @@ impl TriangularProduct {
         b.ins().jump(ordinary, &[]);
         b.switch_to_block(ordinary);
         arrays.source(self.entry());
-        Ok(())
+        Ok(stack)
     }
 }

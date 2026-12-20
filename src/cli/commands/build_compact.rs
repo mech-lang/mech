@@ -44,14 +44,35 @@ fn outputs(ty: &Json, offset: u64, leaves: &mut Vec<String>) -> MResult<()> {
 // the largest alternative arithmetic or replay frame. As for direct results,
 // leave at least half the configured stack available to the host.
 fn result_tier(metadata: &Json, symbol: &str, limit: u64) -> Option<&'static str> {
+    let (request, stack) = if let Some(request) = metadata.get("result_reservation") {
+        if metadata["symbol"] != symbol {
+            return None;
+        }
+        let frames = metadata["stack_bytes"].as_u64()?
+            .checked_add(request["kernel_stack_bytes"].as_u64()?)?;
+        (request, frames)
+    } else {
+        product_reservation(metadata, symbol)?
+    };
+    let capacity = request["capacity_bytes"].as_u64()?;
+    if stack.checked_add(capacity)? > limit / 2 {
+        return None;
+    }
+    match request["runtime_feature"].as_str()? {
+        "compact-native-inline-wide" => Some("compact-native-inline-wide"),
+        "compact-native-inline-dense-output" => Some("compact-native-inline-dense-output"),
+        _ => None,
+    }
+}
+
+fn product_reservation<'a>(metadata: &'a Json, symbol: &str) -> Option<(&'a Json, u64)> {
     let plan = &metadata["automatic_matrix_storage"];
     let entry = &plan["borrowed_f64_packet"];
     if entry["symbol"] != symbol {
         return None;
     }
     let request = &plan["result_reservation"];
-    let capacity = request["capacity_bytes"].as_u64()?;
-    let mut stack = capacity.checked_add(entry["stack_bytes"].as_u64()?)?;
+    let mut stack = entry["stack_bytes"].as_u64()?;
     if let Some(adapter) = plan.get("generic_borrowed_product") {
         stack = stack.checked_add(adapter["stack_bytes"].as_u64()?)?;
     }
@@ -62,14 +83,7 @@ fn result_tier(metadata: &Json, symbol: &str, limit: u64) -> Option<&'static str
             body = body.max(alternative["arithmetic"]["stack_bytes"].as_u64()?);
         }
     }
-    if stack.checked_add(body)? > limit / 2 {
-        return None;
-    }
-    match request["runtime_feature"].as_str()? {
-        "compact-native-inline-wide" => Some("compact-native-inline-wide"),
-        "compact-native-inline-dense-output" => Some("compact-native-inline-dense-output"),
-        _ => None,
-    }
+    Some((request, stack.checked_add(body)?))
 }
 
 fn generate_host(

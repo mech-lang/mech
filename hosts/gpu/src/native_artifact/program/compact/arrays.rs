@@ -25,6 +25,46 @@ use mech_engine::native_artifact::{NativeCollectionPrimitive as P, NativeMatchVa
 
 pub(super) const BOUNDS: u64 = 0x19401;
 const INVALID: u64 = 0x19403;
+
+/// Capacity is a placement decision only. The allocation must still validate
+/// the actual live length, input loans, registry and owner at the point of use.
+#[derive(Clone, Copy)]
+pub(super) struct ResultReservation {
+    bytes: usize,
+    capacity: usize,
+    feature: Option<&'static str>,
+}
+
+impl ResultReservation {
+    pub(super) fn for_bytes(bytes: usize) -> Option<Self> {
+        use crate::native_artifact::compact_runtime::{
+            INLINE_DENSE_RESULT_BYTES, INLINE_F64_CELLS, INLINE_WIDE_RESULT_BYTES,
+        };
+        let tiers = [
+            (INLINE_F64_CELLS * size_of::<f64>(), None),
+            (INLINE_WIDE_RESULT_BYTES, Some("compact-native-inline-wide")),
+            (INLINE_DENSE_RESULT_BYTES, Some("compact-native-inline-dense-output")),
+        ];
+        let (capacity, feature) = tiers.into_iter().find(|&(n, _)| bytes > 0 && bytes <= n)?;
+        Some(Self { bytes, capacity, feature })
+    }
+
+    pub(super) fn allocator(self) -> &'static str {
+        if self.capacity > crate::native_artifact::compact_runtime::INLINE_WIDE_RESULT_BYTES {
+            "mech_compact_allocate_owned_dense_product_output"
+        } else {
+            "mech_compact_allocate_owned_row_product_output"
+        }
+    }
+
+    pub(super) fn summary(self) -> serde_json::Value {
+        serde_json::json!({
+            "result_bytes": self.bytes, "capacity_bytes": self.capacity,
+            "runtime_feature": self.feature,
+        })
+    }
+}
+
 pub(in crate::native_artifact) struct Arrays {
     allocate: FuncRef,
     writable: FuncRef,
