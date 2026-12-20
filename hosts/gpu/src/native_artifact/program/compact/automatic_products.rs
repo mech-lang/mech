@@ -536,7 +536,7 @@ fn body<M: Module>(
     row_tiling: Option<row_tiles::Schedule<'_>>,
     packed_edge: Option<(usize, usize, usize)>,
     dense: &BTreeMap<usize, DenseProduct>,
-    panels: &[usize],
+    panels: &[(usize, Option<u64>)],
 ) -> Result<(FuncId, Json), NativeCompileError> {
     let signature = signature(module, 2 + usize::from(row_tiling.is_some() || packed_edge.is_some()), 0);
     let symbol = if stream_column {
@@ -672,9 +672,9 @@ fn body<M: Module>(
                         inputs: &leaves,
                         transposed_left: step.transposed_left,
                     };
-                    if panels.contains(&i) {
+                    if let Some(&(_, depth)) = panels.iter().find(|&&(index, _)| index == i) {
                         emit_compact_panel(
-                            &mut b, left, right, destination, count, columns, inner, &cell, done,
+                            &mut b, left, right, destination, count, columns, inner, &cell, depth, done,
                         );
                     }
                     numeric_product::emit_epilogue(
@@ -1180,7 +1180,10 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
                 && rows >= numeric_product::PRODUCT_TILE_ROWS as u64
                 && columns >= PANEL_COLUMNS as u64
             {
-                panels.push(i);
+                let depth = crate::native_artifact::program::codegen::numeric_schedule::product_term_band(
+                    [rows, inner, columns], numeric_product::PRODUCT_TILE_ROWS as u64,
+                );
+                panels.push((i, depth));
             }
         }
     }
@@ -1324,8 +1327,15 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     }
     if !panels.is_empty() {
         info["ordered_epilogue_panels"] = json!({
-            "steps":panels, "rows":numeric_product::PRODUCT_TILE_ROWS, "columns":PANEL_COLUMNS,
+            "steps":panels.iter().map(|p| p.0).collect::<Vec<_>>(),
+            "rows":numeric_product::PRODUCT_TILE_ROWS, "columns":PANEL_COLUMNS,
         });
+        let bands: Vec<_> = panels.iter().filter_map(|&(step, d)| {
+            d.map(|terms| json!({"step": step, "maximum_terms": terms}))
+        }).collect();
+        if !bands.is_empty() {
+            info["ordered_epilogue_panels"]["term_bands"] = json!(bands);
+        }
     }
     if let Some((_, arithmetic)) = packed {
         info["packed_intermediate"] = json!({

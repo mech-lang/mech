@@ -93,10 +93,8 @@ impl RowBands {
             }
             stages.push(Stage { roots: roots.clone(), target, grid, geometry, interior });
         }
-        // Reserve half a performance core's nominal share of a 16 MiB
-        // four-core L2 for adjacent rows, other clients and associativity.
-        // Smaller working sets already fit without interchanging the loops.
-        let depth = (16 * 1024 * 1024 / 4 / 2u64).checked_div(bytes)?;
+        let depth = crate::native_artifact::program::codegen::numeric_schedule::SHARED_PANEL_BYTES
+            .checked_div(bytes)?;
         if depth == 0 || depth >= height {
             return None;
         }

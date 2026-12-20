@@ -47,6 +47,7 @@ pub(in crate::native_artifact::program) fn emit_compact_panel(
     columns: Value,
     inner: Value,
     cell: &CompactProductCell<'_>,
+    term_band: Option<u64>,
     done: Block,
 ) {
     debug_assert!(!cell.transposed_left);
@@ -55,7 +56,9 @@ pub(in crate::native_artifact::program) fn emit_compact_panel(
     let fits = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, columns, PANEL_COLUMNS as i64);
     b.ins().brif(fits, wide, &[], narrow, &[]);
     b.switch_to_block(wide);
-    epilogue_tiles::emit(b, left, right, output, count, columns, inner, cell, PANEL_COLUMNS / 2, true);
+    epilogue_tiles::emit(
+        b, left, right, output, count, columns, inner, cell, PANEL_COLUMNS / 2, true, term_band,
+    );
     b.ins().jump(done, &[]);
     b.switch_to_block(narrow);
 }
@@ -567,7 +570,7 @@ pub(super) fn emit_at(
                 let four_pairs = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, columns, 8);
                 b.ins().brif(four_pairs, wide, &[], narrow, &[]);
                 b.switch_to_block(wide);
-                epilogue_tiles::emit(b, left, right, output, count, columns, inner, &epilogue, 2, false);
+                epilogue_tiles::emit(b, left, right, output, count, columns, inner, &epilogue, 2, false, None);
                 b.ins().jump(complete, &[]);
                 b.switch_to_block(narrow);
             }

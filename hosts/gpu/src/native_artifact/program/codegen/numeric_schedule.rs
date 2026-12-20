@@ -25,6 +25,27 @@ const ARM: bool = cfg!(target_arch = "aarch64");
 const LOCAL_BYTES: u64 = 32 * 1024;
 const LINE_BYTES: u64 = 64;
 
+// Half of one performance core's nominal share of a 16 MiB four-core L2.
+// Allow other clients, set conflicts and the rest of the working set room.
+pub(in crate::native_artifact::program) const SHARED_PANEL_BYTES: u64 = 16 * 1024 * 1024 / 4 / 2;
+
+/// A row tile reuses the right matrix across successive row groups. Bound
+/// the active rows of that matrix, the corresponding left fragments and
+/// the output and epilogue rows that are live alongside it.
+pub(in crate::native_artifact::program) fn product_term_band(
+    [rows, terms, columns]: [u64; 3],
+    tile_rows: u64,
+) -> Option<u64> {
+    if !cfg!(all(target_arch = "aarch64", target_os = "macos")) || rows <= tile_rows {
+        return None;
+    }
+    let live_rows = columns.checked_mul(tile_rows)?.checked_mul(2 * 8)?;
+    let per_term = columns.checked_add(tile_rows)?.checked_mul(8)?;
+    let depth = SHARED_PANEL_BYTES.checked_sub(live_rows)?.checked_div(per_term)?;
+    let depth = depth / (LINE_BYTES / 8) * (LINE_BYTES / 8);
+    (depth > 0 && terms > depth).then_some(depth)
+}
+
 impl Estimate {
     fn finish(&mut self) {
         // Reserve the ABI/platform, frame and counter registers. Price a
