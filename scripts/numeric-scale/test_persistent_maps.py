@@ -43,11 +43,15 @@ def coupled(rows, columns, count, mode):
                 term = f'256.0 * {center} + 0.25 * {other}'
             elif mode == 'quotient':
                 term = f'{other} / (1.0 + {center} * {center})'
+        boundary = center
+        if i == 0 and mode in ('ordinal','fixed','varying','corner'):
+            boundary = dict(ordinal=f'{peer}[left]', fixed=f'{peer}[2u64,3u64]',
+                            varying=f'{peer}[2u64,c]', corner=f'{peer}[r,{columns}u64]')[mode]
         selector = names.copy()
         selector[i] = 'updated'
         advance = 'left' if i+1<count else 'left - 1u64'
         lines += [prefix+' -> {',
-                  f"      updated := [[(({edge})? | true => {center} | false => {term}) | r <- 1u64..={rows}u64]' | c <- 1u64..={columns}u64]",
+                  f"      updated := [[(({edge})? | true => {boundary} | false => {term}) | r <- 1u64..={rows}u64]' | c <- 1u64..={columns}u64]",
                   f'    }} -> :{states[(i+1)%count]}({", ".join(selector)}, {advance})']
         if i == 0:
             lines.append(f'    | * -> :Finish({args})')
@@ -58,9 +62,14 @@ def coupled(rows, columns, count, mode):
 
 
 def advance(states, rows, cols, times, mode):
-    for _ in range(times):
+    for left in range(times, 0, -1):
         for i, data in enumerate(states):
             peer = states[i-1]
+            if i == 0 and mode in ('ordinal','fixed','varying','corner'):
+                for c in range(cols):
+                    index = dict(ordinal=((left-1)%rows)*cols+(left-1)//rows,
+                                 fixed=cols+2, varying=cols+c, corner=cols-1)[mode]
+                    data[c] = peer[index]
             vertical = mode != 'aligned' and i%2 == 0
             future = mode == 'future' and i == 1
             offset = 2*cols if future else -cols if vertical else -1
@@ -89,7 +98,9 @@ def trial(args, folder, rows, cols, count, mode, admitted):
                if 'finite_banks_checked_at_publication' in p]
     placements = [w['placement'] for p in phases for w in p.get('direct_private_maps',[])]
     print(rows,cols,count,mode,admitted,checked,placements,flush=True)
-    if args.caller:
+    if args.broadcast:
+        check('fixed-windows' in placements, 'missing fixed window')
+    elif args.caller:
         direct = meta.get('shadow_entry',{}).get('ordinary_entry',{}).get('direct_results')
         check(bool(direct)==admitted, ('caller placement',source))
         if direct:
@@ -116,7 +127,7 @@ def trial(args, folder, rows, cols, count, mode, admitted):
     record['budget'] = budget
     path = folder/'data'
     scenarios = [('empty',0), ('regular',3), ('signed',2), ('malformed',1), ('large',3)]
-    if admitted and not args.bands and not args.caller:
+    if admitted and not (args.bands or args.caller or args.broadcast):
         scenarios += [('before',max(0,(budget-1)//count)), ('after',budget//count+2)]
     if admitted and mode == 'amplify':
         scenarios.append(('late-overflow',145))
@@ -169,6 +180,7 @@ if __name__=='__main__':
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument('--bands', action='store_true')
     selection.add_argument('--caller', action='store_true')
+    selection.add_argument('--broadcast', action='store_true')
     args = parser.parse_args()
     cases = [(61,47,2,'transport',True),(49,53,3,'transport',True),
              (54,41,4,'transport',True),(59,50,2,'amplify',True),
@@ -187,5 +199,10 @@ if __name__=='__main__':
                  (24,31,3,'aligned',True),(19,27,3,'amplify',True),
                  (49,59,3,'aligned',False),(21,33,2,'aligned',False),
                  (17,31,4,'transport',False)]
+    if args.broadcast:
+        cases = [(r,c,n,mode,mode!='varying') for r,c,n in
+                 ((13,17,2),(25,42,3),(18,67,4),(27,32,3))
+                 for mode in ('ordinal','fixed','corner','varying')]
+        cases += [(16,177,2,'ordinal',False),(14,59,3,'transport',False)]
     with tempfile.TemporaryDirectory() as d:
         h['write'](args.out,[trial(args,Path(d)/str(i),*case) for i,case in enumerate(cases)])
