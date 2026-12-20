@@ -54,7 +54,7 @@ def diagnostic(folder, scratch, data):
                 payload=int(payload), live=int(live), after_drop=int(released))
 
 
-def placements(args, scratch):
+def placements(args, scratch, *, same_object=True):
     def cases(root):
         return {(r['size'], r['name']):r for r in read(root/'index.json')['cases']}
     before, after = cases(args.old_build), cases(args.new_build)
@@ -64,7 +64,8 @@ def placements(args, scratch):
         old = before[key]
         if row['app'] == old['app']:
             continue
-        check(all(row[k] == old[k] for k in ('object', 'host', 'binding', 'config', 'source')),
+        check(all(row[k] == old[k] for k in ('host', 'binding', 'config', 'source'))
+              and (row['object'] == old['object']) == same_object,
               ('changed program', key))
         root = scratch/'-'.join(key)
         root.mkdir()
