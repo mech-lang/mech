@@ -252,14 +252,13 @@ impl<'a> Window<'a> {
         let width = self.count[0];
         let supports_pairs = cfg!(target_arch = "aarch64") && masks.is_none();
         let adjacent = if supports_pairs { self.adjacent_rows(target) } else { None };
-        // Carry registers between consecutive rows. An odd extent exits
-        // from the first row of its last pair, before advancing any stream.
-        let row_group = if adjacent.is_some() && self.count[1] >= 8 {
+        // Carry packs directly between two rows when the extent proves that
+        // every group is complete. The next group needs just one backedge.
+        let row_group = if adjacent.is_some() && self.count[1] >= 8 && self.count[1] % 2 == 0 {
             2
         } else {
             1
         };
-        let short_last = self.count[1] % row_group != 0;
         let pair_immediate = |offset| offset & !15;
         let shifted_origins = |prefix: i32| {
             self.reads.iter().filter_map(|read| {
@@ -279,7 +278,7 @@ impl<'a> Window<'a> {
         );
         let positions = || (0..prefix).chain((prefix..width).step_by(2));
         let packed_at = |at| at >= prefix && at + 1 < width;
-        let count = b.ins().iconst(types::I64, self.count[1].div_ceil(row_group) as i64);
+        let count = b.ins().iconst(types::I64, (self.count[1] / row_group) as i64);
         let output_start = b.ins().iadd_imm(destination, first_row + first_col + 8 * prefix as i64);
         let output = b.append_block_param(rows, types::I64);
         let mut initial = vec![count.into(), output_start.into()];
@@ -414,12 +413,6 @@ impl<'a> Window<'a> {
                 *value = loaded[&(bases[later], offset, packed)];
             }
             if pass + 1 < row_group {
-                if short_last {
-                    let pair = b.create_block();
-                    let last = b.ins().icmp_imm(IntCC::Equal, remaining, 1);
-                    b.ins().brif(last, finished, &[], pair, &[]);
-                    b.switch_to_block(pair);
-                }
                 for (address, &(_, step)) in addresses.iter_mut().zip(&advances) {
                     *address = b.ins().iadd_imm(*address, step);
                     // Later packs share this row base. Folding its adjustment
@@ -440,11 +433,7 @@ impl<'a> Window<'a> {
             BlockArg::from(b.ins().iadd_imm(address, step))
         }));
         next.extend(previous.into_iter().map(BlockArg::from));
-        if short_last {
-            b.ins().jump(rows, &next);
-        } else {
-            b.ins().brif(remaining, rows, &next, finished, &[]);
-        }
+        b.ins().brif(remaining, rows, &next, finished, &[]);
         b.switch_to_block(finished);
         Ok(())
     }

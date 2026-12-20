@@ -248,6 +248,7 @@ if __name__ == '__main__':
     mode.add_argument('--renewal', action='store_true')
     mode.add_argument('--expiry', action='store_true')
     mode.add_argument('--shifted-streams', action='store_true')
+    mode.add_argument('--carried-rows', action='store_true')
     args = p.parse_args()
     cases = [(n, plane, 'centered') for n in (39, 42, 47, 56) for plane in (False, True)]
     cases += [(43, True, kind) for kind in ('dependent', 'shifted', 'overflow')]
@@ -286,6 +287,9 @@ if __name__ == '__main__':
     if args.shifted_streams:
         cases = [(n, plane, kind) for n, plane in ((64, False), (69, True), (78, False))
                  for kind in ('curvature', 'skew', 'cross-row', 'centered', 'dependent')]
+    if args.carried_rows:
+        cases = [(n, False, kind) for n in (12, 18, 23, 28)
+                 for kind in ('centered', 'local', 'long', 'dependent')]
     if args.bands:
         cases = [(n, False, kind) for n in (76, 91) for kind in ('centered', 'long', 'overlap')]
         cases += [(n, True, 'centered', planes) for n, planes in ((23, 7), (28, 9), (43, 5))]
@@ -365,4 +369,12 @@ if __name__ == '__main__':
         for kind in ('curvature', 'skew'):
             check(any(r['kind']==kind and r['apps'][0]!=r['apps'][1] for r in results),
                   ('no shifted stream execution', kind))
+    if args.carried_rows:
+        for r in results:
+            if r['kind'] in ('dependent', 'long') or r['n'] % 2:
+                check(r['apps'][0] == r['apps'][1],
+                      ('unexpected carried rows', r['kind'], r['dims']))
+        for kind in ('centered', 'local'):
+            check(any(r['kind']==kind and r['apps'][0]!=r['apps'][1] for r in results),
+                  ('no partial row pair selected', kind))
     h['write'](args.out, results)
