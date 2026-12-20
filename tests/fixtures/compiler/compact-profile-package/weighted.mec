@@ -1,0 +1,33 @@
+// Use a caller-supplied weight vector and the upper bits of a second
+// calibration vector. Missing input elements have byte weight zero.
++> bits
++> sequence
+
+coefficients := [17u32 3u32 4294967295u32 8u32 500u32 0u32 901u32 45u32 1u32 11u32 23u32 70003u32 98u32 61u32 3u32 20u32 81u32 1u32 9u32]
+calibration := [60000u32 8191u32 4294967295u32 99999u32 7u32 0u32 10u32 65671u32 1234567u32 123u32 32u32 47000u32 7u32 31u32 127u32 1025u32 8192u32 80u32 30000u32]
+
+sample-word(values<[u32]>, at<u64>) => (out<u32>) :=
+  out := (at < sequence/length(values)? | true => values[bits/wrapping-add(at, 1u64)] | false => 0u32).
+
+sample-byte(values<[u8]>, at<u64>) => (out<u8>) :=
+  out := (at < sequence/length(values)? | true => values[bits/wrapping-add(at, 1u64)] | false => 0u8).
+
+widen(value<u32>) => (out<u64>) :=
+  out<u64> := value.
+
+weighted-sum(cal<[u32]>, weights<[u8]>, coeff<[u32]>, index<u64>, total<u64>) => (out<u64>) :=
+  more := index < 19u64
+  byte<u64> := (more? | true => sample-byte(weights, index) | false => 0u8)
+  factor := (more? | true => widen(sample-word(coeff, index)) | false => 0u64)
+  high := (more? | true => bits/shift-right-wrap(widen(sample-word(cal, index)), 13u64) | false => 0u64)
+  next := total + (byte + high) * factor
+  out := (more? | true => weighted-sum(cal, weights, coeff, index + 1u64, next) | false => total).
+
+measure(input<[u8]>, output<[u8]>) => (out<[u8]>) :=
+  seed := (sequence/length(input) == 33u64? | true => 18446744073709551615u64 | false => sequence/length(input))
+  total := weighted-sum(calibration, input, coefficients, 0u64, seed)
+  part := weighted-sum(coefficients, input, calibration, 3u64, 0u64)
+  start := sequence/append-le-bytes(sequence/reserve(output, 16u64), total, 8u8)
+  out := sequence/append-le-bytes(start, part, 8u8).
+
+measure(input<[u8]>, output<[u8]>)
