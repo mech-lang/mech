@@ -1,5 +1,5 @@
 //! Emit a context-free entry for checked byte projections with one word output.
-use super::range::ADJACENT_POSITION_LIMIT;
+use super::bounds::Bounds;
 use super::{Arg, Body, Helper, Result, Step};
 use crate::native_artifact::compiler::{backend, compiled_stack_bytes};
 use crate::native_artifact::program::thin::{AdjacentByteTable, ThinByteEntry};
@@ -10,7 +10,6 @@ use cranelift_codegen::{
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{Linkage, Module};
 use cranelift_object::ObjectModule;
-use mech_engine::native_artifact::NativeScalarOp;
 use mech_engine::resident::collection_reductions::WordComparison;
 use std::collections::BTreeMap;
 
@@ -22,50 +21,6 @@ enum Projection<'a> {
         comparison: WordComparison,
     },
     JoinedText(&'a [u8]),
-}
-
-#[derive(Clone, Copy)]
-struct Bounds {
-    low: u64,
-    high: u64,
-}
-
-impl Bounds {
-    const FULL: Self = Self {
-        low: 0,
-        high: u64::MAX,
-    };
-
-    fn of(argument: Arg, words: &[Self]) -> Self {
-        match argument {
-            Arg::Literal(n) => Self { low: n, high: n },
-            Arg::Register(index) => words[index],
-        }
-    }
-
-    fn arithmetic(self, op: NativeScalarOp, right: Self) -> Option<Self> {
-        match op {
-            NativeScalarOp::U64Add => {
-                let high = self.high.checked_add(right.high)?;
-                Some(Self {
-                    low: self.low + right.low,
-                    high,
-                })
-            }
-            NativeScalarOp::U64Sub if self.low >= right.high => Some(Self {
-                low: self.low - right.high,
-                high: self.high - right.low,
-            }),
-            NativeScalarOp::U64Mul => {
-                let high = self.high.checked_mul(right.high)?;
-                Some(Self {
-                    low: self.low * right.low,
-                    high,
-                })
-            }
-            _ => None,
-        }
-    }
 }
 
 /// Encode a 32-byte lookup window. Zero represents no probe, and the
@@ -279,31 +234,7 @@ impl<'a> WordProgram<'a> {
                 };
                 body.values.push(zero);
                 bounds.push(Bounds::FULL);
-                // Both scans bound the extent. Each mapped byte contributes
-                // at most one adjacent comparison.
-                adjacent_fields = Some([
-                    (
-                        extent,
-                        Bounds {
-                            low: 1,
-                            high: ADJACENT_POSITION_LIMIT,
-                        },
-                    ),
-                    (
-                        count,
-                        Bounds {
-                            low: 0,
-                            high: ADJACENT_POSITION_LIMIT - 1,
-                        },
-                    ),
-                    (
-                        last,
-                        Bounds {
-                            low: 0,
-                            high: u64::from(u8::MAX),
-                        },
-                    ),
-                ]);
+                adjacent_fields = Some([extent, count, last]);
             }
             Projection::JoinedText(probes) => {
                 let probes_len = probes.len();
@@ -385,7 +316,8 @@ impl<'a> WordProgram<'a> {
         for step in self.rest {
             let (word, range) = match *step {
                 Step::LoadWord { byte_offset, .. } => {
-                    adjacent_fields.expect("checked adjacent field")[(byte_offset / 8) as usize]
+                    let field = (byte_offset / 8) as usize;
+                    (adjacent_fields.expect("checked adjacent field")[field], Bounds::ADJACENT[field])
                 }
                 Step::JoinedFirstPosition { .. } => joined_fields.expect("checked joined field")[0],
                 Step::Call(Helper::JoinedTextLength, _) => {
@@ -393,20 +325,7 @@ impl<'a> WordProgram<'a> {
                 }
                 Step::Alias(argument) => (body.arg(argument), Bounds::of(argument, &bounds)),
                 Step::Arithmetic(op, left, right) => {
-                    let range =
-                        Bounds::of(left, &bounds).arithmetic(op, Bounds::of(right, &bounds));
-                    if let Some(range) = range {
-                        let (left, right) = (body.arg(left), body.arg(right));
-                        let word = match op {
-                            NativeScalarOp::U64Add => body.b.ins().iadd(left, right),
-                            NativeScalarOp::U64Sub => body.b.ins().isub(left, right),
-                            NativeScalarOp::U64Mul => body.b.ins().imul(left, right),
-                            _ => return Err(backend("unsupported thin byte arithmetic")),
-                        };
-                        (word, range)
-                    } else {
-                        (body.step(step)?, Bounds::FULL)
-                    }
+                    body.word_arithmetic(op, left, right, &bounds)?
                 }
                 _ => return Err(backend("unsupported thin byte operation")),
             };

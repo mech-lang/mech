@@ -1,6 +1,6 @@
 //! Emit the admitted collection body with direct scalar instructions and
 //! bounds-checked loads from its captured immutable rows.
-use super::{Body, Result};
+use super::{Body, Result, bounds::Bounds};
 use crate::native_artifact::compiler::primitive;
 use crate::native_artifact::program::thin::{
     Arg, Helper, LoopArg, LoopStep, RangeResult, RangeRow, TextSource, WordRange,
@@ -36,6 +36,16 @@ pub(super) const ADJACENT_POSITION_LIMIT: u64 =
     } else {
         mech_core::PORTABLE_SELECTOR_INDEX_MAX
     };
+
+// Fold the count only when all canonical range checks succeed. In
+// particular, the inclusive case must also admit the final position.
+fn static_count(range: &WordRange) -> Option<u64> {
+    let (Arg::Literal(first), Arg::Literal(last)) = (range.first, range.last) else {
+        return None;
+    };
+    let count = last.checked_sub(first)?.checked_add(u64::from(range.inclusive))?;
+    (1..=MAX_COUNT as u64).contains(&count).then_some(count)
+}
 
 pub(super) fn adjacent_condition(comparison: WordComparison) -> IntCC {
     match comparison {
@@ -159,25 +169,31 @@ impl Body<'_, '_> {
         Ok((count, previous))
     }
 
-    pub(super) fn word_range(&mut self, range: &WordRange) -> Result<Value> {
+    pub(super) fn word_range(
+        &mut self, range: &WordRange, bounds: &[Bounds],
+    ) -> Result<Value> {
         let first = self.arg(range.first);
         let last = self.arg(range.last);
-        let (distance, underflow) = self.b.ins().usub_overflow(last, first);
-        self.reject(underflow, self.failure);
-        // The canonical range admits a nonempty result whose full draft
-        // buffer and endpoint storage fit, even when lowered as a cursor.
-        let bound = MAX_COUNT as i64 - i64::from(range.inclusive);
-        let too_wide = self
-            .b
-            .ins()
-            .icmp_imm(IntCC::UnsignedGreaterThan, distance, bound);
-        self.reject(too_wide, self.failure);
-        let count = if range.inclusive {
-            self.b.ins().iadd_imm(distance, 1)
+        let count = if let Some(count) = static_count(range) {
+            self.arg(Arg::Literal(count))
         } else {
-            let empty = self.b.ins().icmp_imm(IntCC::Equal, distance, 0);
-            self.reject(empty, self.failure);
-            distance
+            let (distance, underflow) = self.b.ins().usub_overflow(last, first);
+            self.reject(underflow, self.failure);
+            // The canonical range admits a nonempty result whose full draft
+            // buffer and endpoint storage fit, even when lowered as a cursor.
+            let bound = MAX_COUNT as i64 - i64::from(range.inclusive);
+            let too_wide = self
+                .b
+                .ins()
+                .icmp_imm(IntCC::UnsignedGreaterThan, distance, bound);
+            self.reject(too_wide, self.failure);
+            if range.inclusive {
+                self.b.ins().iadd_imm(distance, 1)
+            } else {
+                let empty = self.b.ins().icmp_imm(IntCC::Equal, distance, 0);
+                self.reject(empty, self.failure);
+                distance
+            }
         };
 
         let buffer = if range.result == RangeResult::All {
@@ -252,31 +268,52 @@ impl Body<'_, '_> {
         self.b.switch_to_block(body);
         let ordinal = self.b.ins().iadd(first, index);
         let mut locals = Vec::with_capacity(range.steps.len());
+        let position_bounds = Bounds::ordinal(range, bounds);
+        let mut local_bounds = Vec::with_capacity(range.steps.len());
         for step in &range.steps {
+            let mut bound = Bounds::FULL;
             let result = match step {
-                LoopStep::Scalar(op, operands) => {
-                    let operands = operands
+                LoopStep::Scalar(op, args) => {
+                    let operands = args
                         .iter()
                         .map(|&arg| self.loop_arg(arg, ordinal, &locals))
                         .collect::<Vec<_>>();
-                    primitive(&mut self.b, *op, &operands, arithmetic_error)
+                    let fact = |arg: LoopArg| match arg {
+                        LoopArg::Ordinal => position_bounds,
+                        LoopArg::Capture(arg) => Bounds::of(arg, bounds),
+                        LoopArg::Local(i) => local_bounds[i],
+                    };
+                    if let [a, c] = args.as_slice()
+                        && let Some((word, proven)) = Bounds::proven(
+                            &mut self.b,
+                            *op,
+                            (operands[0], fact(*a)),
+                            (operands[1], fact(*c)),
+                        )
+                    {
+                        bound = proven;
+                        word
+                    } else {
+                        primitive(&mut self.b, *op, &operands, arithmetic_error)
+                    }
                 }
                 LoopStep::Read { row, index } => {
+                    let in_bounds = range.proves_read(*row, *index);
                     let row = rows[*row];
                     let length = row.length();
                     let position = self.loop_arg(*index, ordinal, &locals);
-                    let too_large = self.b.ins().icmp_imm(
-                        IntCC::UnsignedGreaterThan,
-                        position,
-                        mech_core::PORTABLE_SELECTOR_INDEX_MAX as i64,
-                    );
-                    self.reject(too_large, self.failure);
                     let offset = self.b.ins().iadd_imm(position, -1);
-                    let outside =
-                        self.b
-                            .ins()
-                            .icmp(IntCC::UnsignedGreaterThanOrEqual, offset, length);
-                    self.reject(outside, self.failure);
+                    if !in_bounds {
+                        let too_large = self.b.ins().icmp_imm(
+                            IntCC::UnsignedGreaterThan, position,
+                            mech_core::PORTABLE_SELECTOR_INDEX_MAX as i64,
+                        );
+                        self.reject(too_large, self.failure);
+                        let outside = self.b.ins().icmp(
+                            IntCC::UnsignedGreaterThanOrEqual, offset, length,
+                        );
+                        self.reject(outside, self.failure);
+                    }
                     match row {
                         CapturedRow::Words { data, .. } => {
                             let bytes = self.b.ins().ishl_imm(offset, 3);
@@ -335,6 +372,7 @@ impl Body<'_, '_> {
                     condition
                 }
             };
+            local_bounds.push(bound);
             locals.push(result);
         }
         // All body operations have run, including checked operations used by

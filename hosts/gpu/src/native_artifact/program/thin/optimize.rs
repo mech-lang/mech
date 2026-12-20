@@ -10,6 +10,25 @@ use super::{
 };
 
 impl super::WordRange {
+    /// An ordinal is safe only when every visit selects a portable
+    /// one-based position in this specific immutable capture.
+    pub(super) fn proves_read(&self, row: usize, index: LoopArg) -> bool {
+        if !matches!(index, LoopArg::Ordinal) {
+            return false;
+        }
+        let (Arg::Literal(first), Arg::Literal(last)) = (self.first, self.last) else {
+            return false;
+        };
+        let Some(RangeRow::JoinedAsciiBits { probes, .. }) = self.rows.get(row) else {
+            return false;
+        };
+        // A packed row has one bit per ordinal and fits in the
+        // portable selector domain. Reads are one-based.
+        first > 0 && first <= last && probes.len() < u64::BITS as usize
+            && last.checked_sub(u64::from(!self.inclusive))
+                .is_some_and(|end| end <= probes.len() as u64)
+    }
+
     /// A sole [1] consumer observes emptiness and the first yield, but eager
     /// comprehensions must still report failures in later visits. Captures
     /// and range admission run before the loop even when this proof succeeds.
@@ -25,20 +44,7 @@ impl super::WordRange {
                 U64Eq | U64Ne | U64Lt | U64Le | U64Gt | U64Ge
                     | BoolAnd | BoolOr | BoolXor | BoolNot | BoolEq | BoolNe
             ),
-            LoopStep::Read { row, index: LoopArg::Ordinal } => {
-                let (Arg::Literal(first), Arg::Literal(last)) = (self.first, self.last) else {
-                    return false;
-                };
-                let Some(RangeRow::JoinedAsciiBits { probes, .. }) = self.rows.get(*row) else {
-                    return false;
-                };
-                // A packed row has one bit per ordinal and fits in the
-                // portable selector domain. Reads are one-based.
-                first > 0 && probes.len() < u64::BITS as usize
-                    && last.checked_sub(u64::from(!self.inclusive))
-                        .is_some_and(|end| end <= probes.len() as u64)
-            }
-            LoopStep::Read { .. } => false,
+            LoopStep::Read { row, index } => self.proves_read(*row, *index),
         })
     }
 }

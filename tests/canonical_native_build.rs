@@ -3577,6 +3577,85 @@ distance := 5 * crossings + waypoints[-1]
 }
 
 #[test]
+#[ignore = "public CLI with checked words in and after a filtered range"]
+fn public_thin_host_respects_linear_word_bounds() {
+    use std::process::Command;
+    let directory = case_directory("thin-range-bounds-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let shared = r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+levels := {"X": 4, "Y": 7, "Z": 1}
+signal := "X" + join(lines(@input/text), "")
+samples := [levels{k} | k <- signal]
+n := samples_length
+rises := [i | i <- 1..=n, i > 1, samples[i] > samples[i - 1]]_length
+last := samples[-1]
+"#;
+    for (name, predicate, result, expected) in [
+        (
+            "safe",
+            "3u64 * i + 11 > rises * 9 + last",
+            "matches_length",
+            "4\n1\n",
+        ),
+        ("empty", "i > n", "matches[1]", "thin native entry failed\n"),
+        (
+            "late",
+            "i * 18446744073709551615u64 > rises",
+            "matches[1]",
+            "arithmetic overflow\n",
+        ),
+        (
+            "underflow",
+            "i > rises",
+            "2u64 - matches[1]",
+            "arithmetic overflow\n",
+        ),
+    ] {
+        let source = root.join(format!("{name}.mec"));
+        let text = format!(
+            "{shared}matches := [i | i <- 1..=n, {predicate}]\nvalue := {result}\n\
+             @output/line <- value<string>\n@output/line <- last<string>\n"
+        );
+        fs::write(&source, text).unwrap();
+        let output = root.join(name);
+        success(
+            &bounded(
+                &mut thin_text_build(root, &config, &source, &output),
+                root,
+                name,
+                300,
+            ),
+            "build checked ranges",
+        );
+        let stdin = root.join("stdin");
+        fs::write(&stdin, b"XYXYZ\n").unwrap();
+        let run = bounded(
+            Command::new(&output)
+                .current_dir(root)
+                .env_clear()
+                .stdin(fs::File::open(stdin).unwrap()),
+            root,
+            &format!("run-{name}"),
+            30,
+        );
+        if name == "safe" {
+            success(&run, name);
+            assert_eq!(run.stdout, expected.as_bytes());
+            assert!(run.stderr.is_empty());
+        } else {
+            assert_eq!(run.status.code(), Some(1));
+            assert!(run.stdout.is_empty());
+            assert_eq!(run.stderr, expected.as_bytes());
+        }
+    }
+    complete(root);
+}
+
+#[test]
 #[ignore = "multiple outputs from checked reductions over mapped lines"]
 fn public_thin_host_streams_joined_adjacent_results() {
     use std::process::Command;

@@ -14,6 +14,9 @@ use cranelift_module::{DataDescription, FuncId, Linkage, Module};
 use mech_engine::native_artifact::NativeScalarOp;
 use std::collections::BTreeMap;
 
+#[path = "emit_bounds.rs"]
+mod bounds;
+use bounds::Bounds;
 #[path = "emit_borrowed.rs"]
 pub(super) mod borrowed;
 #[path = "dense.rs"]
@@ -416,7 +419,7 @@ impl Body<'_, '_> {
         let hit_slots = self.value_slots;
         self.value_slots = slots;
         self.b.switch_to_block(miss);
-        let ordinary = self.emit_step(step, prior)?;
+        let ordinary = self.emit_step(step, prior, &[])?;
         self.value_slots = self.value_slots.max(hit_slots);
         self.b.ins().jump(done, &[ordinary.into()]);
         self.b.switch_to_block(done);
@@ -424,10 +427,10 @@ impl Body<'_, '_> {
     }
 
     fn step(&mut self, step: &Step) -> Result<Value> {
-        self.emit_step(step, &[])
+        self.emit_step(step, &[], &[])
     }
 
-    fn emit_step(&mut self, step: &Step, prior: &[Step]) -> Result<Value> {
+    fn emit_step(&mut self, step: &Step, prior: &[Step], bounds: &[Bounds]) -> Result<Value> {
         match step {
             Step::Call(helper, args) => {
                 let args = args.iter().map(|&a| self.arg(a)).collect::<Vec<_>>();
@@ -493,7 +496,7 @@ impl Body<'_, '_> {
             Step::MappedAdjacent { text, map, table, comparison } => {
                 self.mapped_adjacent(*text, map, table, *comparison)
             }
-            Step::FilterRange(range) => self.word_range(range),
+            Step::FilterRange(range) => self.word_range(range, bounds),
             Step::JoinedFirstPosition { text, probes } => {
                 let text = self.arg(*text);
                 let length = self.arg(Arg::Literal(probes.len() as u64));
@@ -663,6 +666,7 @@ pub(super) fn define(
         Program::Linear { steps, index_column, .. } => {
             let mut index = None;
             body.values.reserve_exact(steps.len());
+            let mut bounds = Vec::with_capacity(steps.len());
             let program = steps;
             let mut steps = program.iter().peekable();
             while let Some(step) = steps.next() {
@@ -674,17 +678,21 @@ pub(super) fn define(
                     // same joined text. Preserve their register numbers.
                     let (position, length) = body.joined_text_metrics(*text, probes)?;
                     body.values.extend([position, length]);
+                    bounds.extend([Bounds::FULL; 2]);
                     steps.next();
                 } else {
                     let prior = &program[..body.values.len()];
-                    let value = if let Some(column) = index_column
+                    let (value, bound) = if let Step::Arithmetic(op, left, right) = *step {
+                        body.word_arithmetic(op, left, right, &bounds)?
+                    } else if let Some(column) = index_column
                         && word_index::column(prior, step) == Some(column)
                     {
-                        body.indexed_step(step, prior, column, &mut index)?
+                        (body.indexed_step(step, prior, column, &mut index)?, Bounds::FULL)
                     } else {
-                        body.emit_step(step, prior)?
+                        (body.emit_step(step, prior, &bounds)?, Bounds::result(step, prior, &bounds))
                     };
                     body.values.push(value);
+                    bounds.push(bound);
                 }
             }
         }
