@@ -685,6 +685,12 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
         let binding = grid.bindings.as_slice();
         let mut row_budget = fixed_rows::NODE_BUDGET;
         for tile in &grid.windows {
+            if rectangular && tile.repetitions == 1 && fixed_rows::broadcast(
+                b, &context, masks, &tile.path, tile.start, tile.count, grid.columns,
+                views, destination, target, &mut row_budget,
+            )? {
+                continue;
+            }
             if rectangular && let Some(rows) = fixed_rows::Window::derive(
                 tile.start, tile.count, &tile.path, [tile.pitch, tile.repetitions], &geometries, binding, &mut row_budget,
             ) {

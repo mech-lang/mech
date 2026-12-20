@@ -151,7 +151,7 @@ pub(super) fn expression(
 }
 /// Returns physical cell offset and (for linear source access) logical column.
 /// Matrix banks are row-major; Mech's one-index logical traversal is column-major.
-fn position(
+pub(super) fn position(
     b: &mut FunctionBuilder<'_>,
     context: &Context<'_>,
     operand: &Operand,

@@ -15,6 +15,62 @@ type Selector<'a> = &'a [(u32, u64)];
 // (matrix, affine row, byte offset) to (input slot, group displacement).
 type PackOrigins = BTreeMap<(usize, [i64; 2], i64), (usize, i64)>;
 
+/// A constant address on a nonempty, disjoint window needs just one
+/// checked selector and one finite-result test. Keep the exact input bits
+/// in a vector for all of the stores, including a final partial group.
+pub(super) fn broadcast(
+    b: &mut FunctionBuilder<'_>,
+    context: &Context<'_>,
+    masks: ResultMasks,
+    path: &CellPath,
+    start: [u64; 2],
+    count: [u64; 2],
+    columns: u64,
+    views: &[AdmittedView],
+    destination: Value,
+    target: usize,
+    budget: &mut u64,
+) -> Result<bool, NativeCompileError> {
+    if !cfg!(target_arch = "aarch64") || count.contains(&0)
+        || (count[1] > 1 && (start[0] != 1 || count[0] != columns))
+    {
+        return Ok(false);
+    }
+    let [CellValue::Read(index)] = path.values.as_slice() else { return Ok(false) };
+    let operand = &path.reads[*index];
+    if operand.matrix == target || operand.indices.iter().any(|i| {
+        (i.dependencies[0] && count[0] != 1) || (i.dependencies[1] && count[1] != 1)
+    }) {
+        return Ok(false);
+    }
+    let cells = count[0] * count[1];
+    let stores = cells / 4 + (cells % 4).div_ceil(2);
+    if cells < 2 || stores > *budget || (cells - 1) * 8 > MAX_PAIRED_OFFSET as u64 {
+        return Ok(false);
+    }
+    *budget -= stores;
+    let (base, n, r, c) = views[operand.matrix].words();
+    let first = start.map(|x| b.ins().iconst(types::I64, x as i64));
+    let (index, _) = streams::position(b, context, operand, [base, n, r, c], first)?;
+    let bytes = b.ins().ishl_imm(index, 3);
+    let address = b.ins().iadd(base, bytes);
+    let value = b.ins().load(types::F64, MemFlags::new(), address, 0);
+    masks.push(b, value, false);
+    let pair = b.ins().splat(types::F64X2, value);
+    let offset = ((start[1] - 1) * columns + start[0] - 1) * 8;
+    let output = b.ins().iadd_imm(destination, offset as i64);
+    for group in 0..cells / 4 {
+        b.ins().store_f64x2_pair(MemFlags::new(), pair, pair, output, (group * 32) as i32);
+    }
+    if cells % 4 >= 2 {
+        b.ins().store(MemFlags::new(), pair, output, (cells / 4 * 32) as i32);
+    }
+    if cells % 2 != 0 {
+        b.ins().store(MemFlags::new(), value, output, ((cells - 1) * 8) as i32);
+    }
+    Ok(true)
+}
+
 pub(super) fn span(
     index: &Index,
     axis: usize,
