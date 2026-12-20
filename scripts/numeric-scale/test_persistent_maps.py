@@ -30,6 +30,10 @@ def coupled(rows, columns, count, mode):
         peer = names[i-1]
         edge, other = (('r == 1u64',f'{peer}[r - 1u64,c]') if i%2 == 0
                        else ('c == 1u64',f'{peer}[r,c - 1u64]'))
+        if mode == 'future' and i == 1:
+            edge, other = f'r >= {rows-1}u64', f'{peer}[r + 2u64,c]'
+        if mode == 'aligned':
+            edge, other = 'c == 1u64', f'{peer}[r,c - 1u64]'
         center = f'{bank}[r,c]'
         term = f'0.5 * {center} + 0.25 * {other}'
         if i == 0:
@@ -56,10 +60,13 @@ def advance(states, rows, cols, times, mode):
     for _ in range(times):
         for i, data in enumerate(states):
             peer = states[i-1]
-            for r in range(i%2 == 0, rows):
-                for c in range(i%2 == 1, cols):
+            vertical = mode != 'aligned' and i%2 == 0
+            future = mode == 'future' and i == 1
+            offset = 2*cols if future else -cols if vertical else -1
+            for r in range(vertical, rows - 2*future):
+                for c in range(not (vertical or future), cols):
                     at = r*cols+c
-                    old, there = data[at], peer[at - (cols if i%2 == 0 else 1)]
+                    old, there = data[at], peer[at + offset]
                     if i == 0 and mode == 'erased':
                         data[at] = 0.125*peer[at]+0.25*there
                     elif i == 0 and mode == 'quotient':
@@ -79,21 +86,31 @@ def trial(args, folder, rows, cols, count, mode, admitted):
     phases = meta.get('numeric_phases',[])
     checked = [p['finite_banks_checked_at_publication'] for p in phases
                if 'finite_banks_checked_at_publication' in p]
-    print(rows,cols,count,mode,admitted,checked,flush=True)
-    check(checked == ([count] if admitted else []), ('proof selection', source))
+    placements = [w['placement'] for p in phases for w in p.get('direct_private_maps',[])]
+    print(rows,cols,count,mode,admitted,checked,placements,flush=True)
+    if args.bands:
+        selected = (placements.count('banded-fixed-windows'),
+                    placements.count('deferred-fixed-windows'))
+        check(selected == ((1,count-1) if admitted else (0,0)), ('band selection', source))
+        if mode in ('transport', 'aligned', 'future', 'amplify'):
+            check(checked == [count], ('missing persistent group', source))
+    else:
+        check(checked == ([count] if admitted else []), ('proof selection', source))
     apps_sha = list(map(sha,apps))
     check((apps_sha[0] != apps_sha[1]) == admitted,'unexpected executable change')
     record = dict(shape=[rows,cols], count=count, mode=mode, checked=checked,
                   apps=apps_sha, source=sha(folder/'after/experiment.mec'), checks=[])
+    if args.bands:
+        record['placements'] = placements
     budget = next((p['rectangular_finite_budget'] for p in phases
                    if 'rectangular_finite_budget' in p), 0)
     record['budget'] = budget
     path = folder/'data'
     scenarios = [('empty',0), ('regular',3), ('signed',2), ('malformed',1), ('large',3)]
-    if admitted:
+    if admitted and not args.bands:
         scenarios += [('before',max(0,(budget-1)//count)), ('after',budget//count+2)]
-        if mode == 'amplify':
-            scenarios.append(('late-overflow',145))
+    if admitted and mode == 'amplify':
+        scenarios.append(('late-overflow',145))
     for variant, times in scenarios:
         states = [[((13*k+29*i)%101-50)/16 for k in range(rows*cols)] for i in range(count)]
         if variant == 'signed':
@@ -118,6 +135,10 @@ def trial(args, folder, rows, cols, count, mode, admitted):
                 check(old.stderr == new.stderr,('failure origin',variant))
         if variant == 'malformed':
             check(old.returncode != 0,'accepted malformed bank')
+        elif variant == 'late-overflow' and args.bands and old.returncode == 0:
+            # A checked replay can return IEEE infinities. Require that the
+            # input crossed the finite envelope as intended.
+            check(b'inf' in old.stdout.lower(), 'overflow was not reached')
         elif variant != 'late-overflow':
             check(old.returncode==0,(variant,old.stderr[-250:]))
             advance(states,rows,cols,times,mode)
@@ -136,10 +157,19 @@ if __name__=='__main__':
     parser = argparse.ArgumentParser()
     for field in ('before','after','out'):
         parser.add_argument('--'+field,type=Path,required=True)
+    parser.add_argument('--bands', action='store_true')
     args = parser.parse_args()
     cases = [(61,47,2,'transport',True),(49,53,3,'transport',True),
              (54,41,4,'transport',True),(59,50,2,'amplify',True),
              (51,59,2,'erased',False),(55,45,3,'quotient',False),
              (8,11,2,'transport',False)]
+    if args.bands:
+        # With an odd cycle the first transfer needs an old row that
+        # the previous band already overwrote. A forward reference in
+        # 'future' requires a new row that the next band has yet to write.
+        cases = [(343,401,2,'transport',True),(407,217,3,'aligned',True),
+                 (379,181,4,'transport',True),(381,233,3,'transport',False),
+                 (409,331,2,'future',False),(59,50,2,'transport',False),
+                 (433,311,2,'erased',False),(377,359,2,'amplify',True)]
     with tempfile.TemporaryDirectory() as d:
         h['write'](args.out,[trial(args,Path(d)/str(i),*case) for i,case in enumerate(cases)])
