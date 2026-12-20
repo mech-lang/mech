@@ -91,35 +91,46 @@ pub(super) fn accumulate(
             .step_by(2)
             .map(|lane| b.ins().load(kind, flags, destination, (8 * lane) as i32))
             .collect();
-        for (pack, &weight) in weights.iter().enumerate() {
+        // Two adjacent column packs of a private row can share one load
+        // instruction. Consume them in order before advancing to the next
+        // pair of rows. A short final pack never reads beyond the strip.
+        for (group, weights) in weights.chunks(2).enumerate() {
             for (pair, sum) in sums.iter_mut().enumerate() {
-                let offset = (pair * 2 * pitch + pack * 16) as i32;
+                let offset = (pair * 2 * pitch + group * 32) as i32;
                 if vector {
-                    let product = |b: &mut FunctionBuilder<'_>, at| {
-                        let cell = b.ins().load(types::F64X2, flags, base, at);
-                        f64_arithmetic(b, F64Mul, cell, weight)
-                    };
-                    let left = product(b, offset);
-                    if paired {
-                        let right = product(b, offset + pitch as i32);
-                        let a = b.ins().bitcast(types::I8X16, little, left);
-                        let c = b.ins().bitcast(types::I8X16, little, right);
-                        for mask in masks {
-                            let lanes = b.ins().shuffle(a, c, mask);
-                            let term = b.ins().bitcast(types::F64X2, little, lanes);
-                            *sum = f64_arithmetic(b, F64Add, *sum, term);
+                    let load = |b: &mut FunctionBuilder<'_>, at| {
+                        if weights.len() == 2 {
+                            let (a, c) = b.ins().load_f64x2_pair(types::F64X2, flags, base, at);
+                            [Some(a), Some(c)]
+                        } else {
+                            [Some(b.ins().load(types::F64X2, flags, base, at)), None]
                         }
-                        // Consume this row pair before loading the rest of
-                        // the strip so that only its running sums stay live.
-                        b.func.preserve_value_placement(*sum);
-                    } else {
-                        for lane in 0..2 {
-                            let term = b.ins().extractlane(left, lane);
-                            *sum = f64_arithmetic(b, F64Add, *sum, term);
+                    };
+                    let first = load(b, offset);
+                    let second = paired.then(|| load(b, offset + pitch as i32));
+                    for (i, &weight) in weights.iter().enumerate() {
+                        let left = f64_arithmetic(b, F64Mul, first[i].unwrap(), weight);
+                        if let Some(second) = second {
+                            let right = f64_arithmetic(b, F64Mul, second[i].unwrap(), weight);
+                            let a = b.ins().bitcast(types::I8X16, little, left);
+                            let c = b.ins().bitcast(types::I8X16, little, right);
+                            for mask in masks {
+                                let lanes = b.ins().shuffle(a, c, mask);
+                                let term = b.ins().bitcast(types::F64X2, little, lanes);
+                                *sum = f64_arithmetic(b, F64Add, *sum, term);
+                            }
+                            b.func.preserve_value_placement(*sum);
+                        } else {
+                            for lane in 0..2 {
+                                let term = b.ins().extractlane(left, lane);
+                                *sum = f64_arithmetic(b, F64Add, *sum, term);
+                            }
                         }
                     }
                 } else {
                     // The single terminal column is contiguous across rows.
+                    debug_assert_eq!(weights.len(), 1);
+                    let weight = weights[0];
                     let cell = b.ins().load(kind, flags, base, offset);
                     let w = if paired {
                         b.ins().splat(kind, weight)
