@@ -63,6 +63,7 @@ impl UpdatedColumn<'_> {
         packs: usize,
         vector: bool,
         epilogue: &CompactProductCell<'_>,
+        final_cell: Option<&CompactProductCell<'_>>,
     ) {
         let flags = MemFlags::new();
         let kind = if vector { types::F64X2 } else { types::F64 };
@@ -231,7 +232,9 @@ impl UpdatedColumn<'_> {
                 let index = b.ins().iadd_imm(column, (pack * 2) as i64);
                 epilogue.apply_products(b, &[sum], index, vector)
             }).collect();
-            panel_fold::accumulate(b, self.updated, self.output, self.rows, &weights, vector);
+            panel_fold::accumulate(
+                b, self.updated, self.output, self.rows, &weights, vector, final_cell,
+            );
             return;
         }
         let destination = address(b, self.output, column);
@@ -322,7 +325,7 @@ pub(in crate::native_artifact::program) fn emit(
         let zero = b.ins().iconst(types::I64, 0);
         b.ins().jump(head, &[zero.into()]);
         b.switch_to_block(head);
-        kernel.tile(b, column, packs_per_tile, true, epilogue);
+        kernel.tile(b, column, packs_per_tile, true, epilogue, None);
         let next = b.ins().iadd_imm(column, (packs_per_tile * 2) as i64);
         let more = b.ins().icmp_imm(
             IntCC::UnsignedLessThan,
@@ -333,22 +336,26 @@ pub(in crate::native_artifact::program) fn emit(
         b.switch_to_block(done);
     }
     let last = pairs % packs_per_tile;
+    // A separate remainder has no backedge to an earlier panel. Consume
+    // the final dot here without duplicating the full-panel loop body.
+    let mut finish = consumer;
     if last != 0 {
         let column = b
             .ins()
             .iconst(types::I64, (full * packs_per_tile * 2) as i64);
-        kernel.tile(b, column, last, true, epilogue);
+        let final_cell = if columns % 2 == 0 { finish.take() } else { None };
+        kernel.tile(b, column, last, true, epilogue, final_cell);
     }
     if columns % 2 != 0 {
         let column = b.ins().iconst(types::I64, (columns - 1) as i64);
-        kernel.tile(b, column, 1, false, epilogue);
+        kernel.tile(b, column, 1, false, epilogue, finish.take());
     }
     if let Some((header, band)) = band {
         let done = b.create_block();
         b.ins().brif(band.more, header, &[band.end.into()], done, &[]);
         b.switch_to_block(done);
     }
-    if let Some(consumer) = consumer {
+    if let Some(consumer) = finish {
         panel_fold::finish_rows(b, output, rows, Some(consumer));
     }
 }

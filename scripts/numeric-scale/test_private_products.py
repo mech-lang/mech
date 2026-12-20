@@ -124,6 +124,7 @@ if __name__ == '__main__':
     schedule = p.add_mutually_exclusive_group()
     schedule.add_argument('--bands',action='store_true')
     schedule.add_argument('--stream',action='store_true')
+    schedule.add_argument('--finish-strip', action='store_true')
     args = p.parse_args()
     cases = [(15,19,3,1), (65,67,3,1), (88,61,1,3), (89,108,2,5),
              (197,179,3,2), (75,113,2,3,True)]
@@ -131,12 +132,29 @@ if __name__ == '__main__':
         # Rectangular, odd/even, multiple bands, and tails smaller than a
         # panel. The same inputs exercise both signs and both product orders.
         cases += [(347,43,4,2), (308,81,1,4), (326,68,2,3), (291,4,3,2)]
-    if args.stream:
+    if args.stream or args.finish_strip:
         cases += [(3,25,1,2), (6,34,1,2), (35,37,2,2), (44,48,2,2),
                   (216,53,3,2), (273,87,4,2), (51,7,1,2), (713,29,1,2),
                   (64,41,3,2,True), (63,47,3,4)]
     with tempfile.TemporaryDirectory() as tmp:
         results = [run(args,Path(tmp)/str(i),*case) for i,case in enumerate(cases)]
+    if args.finish_strip:
+        coverage = set()
+        for record in results:
+            check(record['plans'] == record['previous'], 'different storage schedule')
+            plan = record['plans'][0] if record['plans'] else {}
+            width = plan.get('streamed_panel_columns')
+            m, n = record['shape']
+            changed = record['apps'][0] != record['apps'][1]
+            check(changed == bool(width and n % width), 'final strip selection')
+            if changed:
+                coverage.add('odd' if m % 2 else 'even')
+                coverage.add('scalar' if n % 2 else 'vector')
+            elif width:
+                coverage.add('exact')
+            else:
+                coverage.add('unstreamed')
+        check(len(coverage) == 6, ('strip coverage', coverage))
     if args.stream:
         coverage = set()
         for record in results:
