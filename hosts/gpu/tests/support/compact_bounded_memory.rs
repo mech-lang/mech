@@ -127,3 +127,100 @@ fn main() {
     println!("retained_after_heap_bytes=32 after_first_release=16 after_final_release=0");
 }
 "#;
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[test]
+fn linked_shifted_weights_check_all_three_views_and_the_accumulator() {
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/compiler/compact-profile-package/weighted.mec"
+    ));
+    let config = NativeCompilerConfiguration::capture([
+        ("MECH_WIDENING_REDUCTION".into(), "1".into()),
+    ]);
+    let catalog = mech_stdlib::source_catalog();
+    let mut host = Host::new("compact-weighted-sum", WEIGHTED_DRIVER, LINK);
+    // A one-bit shift fits each scalar product but allows the full sum
+    // to overflow. The general checked loop must remain in that case.
+    for (shift, selected) in [(13, true), (9, true), (1, false)] {
+        let program = source.replace("13u64", &format!("{shift}u64"));
+        host.write_driver_with_constants(WEIGHTED_DRIVER, &format!("const SHIFT: u32 = {shift};"));
+        for (kind, artifact) in ["source", "bytecode"].into_iter().zip(artifacts(&program).0) {
+            let (object, meta) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                &artifact, &catalog, &config, false, None,
+            ).unwrap();
+            assert_eq!(meta["symbol"], "mech_compact_closed_v2");
+            assert_eq!(meta["concrete_heap_context"], true);
+            assert_eq!(meta["input_words"], 12);
+            assert_eq!(meta["output_words"], 6);
+            for (i, name) in ["input", "output"].into_iter().enumerate() {
+                let port = &meta["inputs"][i];
+                assert_eq!(port["input_offset"], 6 * i);
+                let decoded = mech_engine::decode_source_input_name(port["name"].as_str().unwrap());
+                assert_eq!(decoded.as_deref(), Some(name));
+            }
+            if selected {
+                assert_eq!(meta["widening_reductions"].as_array().unwrap().len(), 2);
+            } else {
+                assert!(meta.get("widening_reductions").is_none());
+            }
+            fs::write(host.project().join("program.o"), object).unwrap();
+            host.run(kind);
+        }
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+const WEIGHTED_DRIVER: &str = r#"
+use mech_core::ManagedMemoryBudget;
+use mech_gpu::native_artifact::compact_runtime::{Heap, NativeStatus, OwnerStorage};
+use std::ffi::c_void;
+unsafe extern "C" {
+    fn mech_compact_closed_v2(heap: *mut c_void, input: *const u64, output: *mut u64)
+        -> NativeStatus;
+}
+fn main() {
+    let a: [u32; 19] = [17,3,u32::MAX,8,500,0,901,45,1,11,23,70003,98,61,3,20,81,1,9];
+    let b: [u32; 19] = [60000,8191,u32::MAX,99999,7,0,10,65671,1234567,123,32,47000,7,31,127,1025,8192,80,30000];
+    let budget = ManagedMemoryBudget::new(64 * 1024);
+    let prefix = [23u8, 41, 77];
+    for len in 0..=36 {
+        let input: Vec<u8> = (0..len).map(|i| (i * 71 + len + 3) as u8).collect();
+        let mut records = OwnerStorage::default();
+        let mut heap = Heap::try_with_owner_storage_and_budget(&mut records, &budget).unwrap();
+        let n = input.len() as u64;
+        let packet = [
+            input.as_ptr() as u64, n, n, 1, n, 0,
+            prefix.as_ptr() as u64, 3, 3, 1, 3, 0,
+        ];
+        let mut out = [0; 6];
+        // SAFETY: the two validated input rows remain live and disjoint
+        // from the exclusive heap and result words during this call.
+        let status = unsafe {
+            mech_compact_closed_v2((&mut heap as *mut Heap).cast(), packet.as_ptr(), out.as_mut_ptr())
+        };
+        if n == 33 {
+            assert_ne!(status.status, 0, "overflow in the original checked recurrence");
+        } else {
+            assert_eq!((status.status, status.origin), (0, 0));
+            // SAFETY: the successful entry returns exactly one owned byte row.
+            let row = unsafe { heap.take_u8_owned(out).unwrap() };
+            let mut expected = prefix.to_vec();
+            for (factors, cal, from, seed) in [(&a, &b, 0, n), (&b, &a, 3, 0)] {
+                let mut total = seed;
+                for i in from..factors.len() {
+                    let byte = input.get(i).copied().unwrap_or(0);
+                    let weight = u64::from(byte) + u64::from(cal[i] >> SHIFT);
+                    total += u64::from(factors[i]) * weight;
+                }
+                expected.extend_from_slice(&total.to_le_bytes());
+            }
+            assert_eq!(row.as_slice(), expected, "input length {n}");
+        }
+        heap.discard_private();
+        drop(heap);
+        assert_eq!(budget.used_bytes(), 0);
+    }
+    println!("37 input lengths including short rows, vector tails and checked overflow passed");
+}
+"#;

@@ -31,7 +31,7 @@ pub(super) struct ReadyFunction {
     allocation_counts: BTreeMap<ir::Inst, resources::AllocationCount>,
     publication: Option<Publication>,
     folded_adoptions: BTreeMap<ir::Inst, FoldedAdoption>,
-    dot_calls: Vec<super::widening_reduction::DotCall<[usize; 5]>>,
+    dot_calls: Vec<super::widening_reduction::BoundDotCall>,
     frame_relays: Option<FrameRelays>,
     phase_packet: Option<resources::PhasePacket>,
     histogram_calls: Vec<resources::HistogramCall>,
@@ -198,7 +198,7 @@ impl ReadyFunction {
         self
     }
 
-    pub(super) fn with_dot_calls(mut self, calls: Vec<super::widening_reduction::DotCall<[usize; 5]>>) -> Self {
+    pub(super) fn with_dot_calls(mut self, calls: Vec<super::widening_reduction::BoundDotCall>) -> Self {
         self.dot_calls = calls;
         self
     }

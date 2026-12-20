@@ -108,6 +108,7 @@ config := {
     { name: "MECH_PRIVATE_VECTOR_UNSIGNED_GUARDS" value: "1" }
     { name: "MECH_PRIVATE_VECTOR_WIDTHS" value: "1" }
     { name: "MECH_REDUCTION_COUNTDOWN" value: "1" }
+    { name: "MECH_WIDENING_REDUCTION" value: "1" }
     { name: "MECH_WHOLE_PHASE_CAPACITY" value: "1" }
   ]
 }

@@ -541,7 +541,7 @@ pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub publication: Option<&'a Publication>,
     pub folded_adoptions: Option<&'a BTreeMap<ir::Inst, super::super::owner_counts::FoldedAdoption>>,
     pub frame_relays: Option<&'a FrameRelays>,
-    pub dot_calls: &'a [super::super::widening_reduction::DotCall<[usize; 5]>],
+    pub dot_calls: &'a [super::super::widening_reduction::BoundDotCall],
     pub phase_packet: Option<&'a PhasePacket>,
     pub capacity_packet: Option<ir::Inst>,
     pub histogram_calls: &'a [HistogramCall],

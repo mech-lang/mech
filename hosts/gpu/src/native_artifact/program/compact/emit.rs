@@ -739,9 +739,7 @@ fn define_entry<M: ResourceModule>(
     } else {
         Vec::new()
     };
-    let reduction_function = (!reductions.is_empty())
-        .then(|| widening_reduction::declare(module))
-        .transpose()?;
+    let reduction_functions = widening_reduction::declare(module, &reductions)?;
     #[cfg(feature = "early-region-emission")]
     let early = if countdowns.is_empty()
         && let Ok(windows) = compiler_inputs.var("MECH_COMPACT_EARLY_SOURCE_REGION")
@@ -2104,7 +2102,7 @@ fn define_entry<M: ResourceModule>(
                     let binding = reduction.emit(
                         module,
                         &mut b,
-                        reduction_function.expect("declared reduction"),
+                        reduction_functions[&reduction.shift()],
                         &words,
                         arrays.as_ref().expect("reduction retains current views"),
                         &owner_flow,
@@ -3680,9 +3678,7 @@ fn define_entry<M: ResourceModule>(
                 helper: false,
             }),
         )?;
-        if let Some(function) = reduction_function {
-            widening_reduction::define(module, function)?;
-        }
+        widening_reduction::define(module, &reduction_functions)?;
         let mut summary = split.summary();
         summary["helper"] = helper;
         root["early_source_region"] = summary;
@@ -3693,9 +3689,7 @@ fn define_entry<M: ResourceModule>(
         #[cfg(feature = "early-region-emission")]
         None,
     )?;
-    if let Some(function) = reduction_function {
-        widening_reduction::define(module, function)?;
-    }
+    widening_reduction::define(module, &reduction_functions)?;
     if let Some(proofs) = seed_proofs {
         report["seeded_histogram_proofs"] = serde_json::json!(proofs);
         report["seeded_histograms"] = serde_json::json!(
