@@ -157,6 +157,20 @@ pub(in crate::native_artifact) fn required_index_floors(
     lengths: &std::collections::BTreeSet<Value>,
     bitwise: bool,
 ) -> BTreeMap<Value, u64> {
+    // This legacy route has no general numeric alternative. Preserve its
+    // conservative limit on the cost of declining to the source program.
+    let limits = lengths.iter().map(|&value| (value, 64)).collect();
+    index_floors_within(f, &limits, bitwise)
+}
+
+// Limits decide whether an added entry check can be profitable. They are
+// never evidence for removing a check. The caller must test each returned
+// floor against the very same immutable length before entering this body.
+pub(in crate::native_artifact) fn index_floors_within(
+    f: &Function,
+    limits: &BTreeMap<Value, u64>,
+    bitwise: bool,
+) -> BTreeMap<Value, u64> {
     if !within_budget(f) {
         return BTreeMap::new();
     }
@@ -185,7 +199,10 @@ pub(in crate::native_artifact) fn required_index_floors(
         };
         for (index, length, condition) in [(a, b, cond), (b, a, cond.swap_args())] {
             let length = f.dfg.resolve_aliases(length);
-            if !lengths.contains(&length) || f.dfg.value_type(index) != types::I64 {
+            let Some(&limit) = limits.get(&length) else {
+                continue;
+            };
+            if f.dfg.value_type(index) != types::I64 || f.dfg.value_type(length) != types::I64 {
                 continue;
             }
             let Some(maximum) = index_maximum(f, &mut facts, index) else {
@@ -198,9 +215,9 @@ pub(in crate::native_artifact) fn required_index_floors(
                 IntCC::UnsignedLessThanOrEqual | IntCC::UnsignedGreaterThan => Some(maximum),
                 _ => None,
             };
-            // Limit new entry requirements to small fixed tables. A missing
-            // guard must not accidentally demand a large input or workspace.
-            if let Some(minimum @ 1..=64) = minimum {
+            if let Some(minimum) = minimum
+                && minimum != 0 && minimum <= limit
+            {
                 floors
                     .entry(length)
                     .and_modify(|floor| *floor = (*floor).max(minimum))

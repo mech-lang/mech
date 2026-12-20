@@ -52,6 +52,7 @@ pub(super) struct Compiled {
     pub packed_input: Option<Vec<usize>>,
     pub entry_spans: Vec<cfg_cleanup::admitted_spans::Admission>,
     pub entry_halfwords: Vec<usize>,
+    pub guarded_lengths: Vec<(usize, u64)>,
     pub histogram: Option<Histogram>,
     pub seeded: Option<cfg_cleanup::grouped_histogram::seeded::Seeded>,
 }
@@ -118,6 +119,7 @@ struct Details {
     entry_bounds: Vec<(usize, u64, bool)>,
     entry_spans: Vec<cfg_cleanup::admitted_spans::Admission>,
     entry_halfwords: Vec<usize>,
+    guarded_lengths: Vec<(usize, u64)>,
     histogram: Option<Histogram>,
     seeded: Option<cfg_cleanup::grouped_histogram::seeded::Seeded>,
     finish_report: FinishReport,
@@ -463,6 +465,7 @@ impl Details {
             packed_input: self.packed_input,
             entry_spans: self.entry_spans,
             entry_halfwords: self.entry_halfwords,
+            guarded_lengths: self.guarded_lengths,
             histogram: self.histogram,
             seeded: self.seeded,
         })
@@ -1004,6 +1007,7 @@ fn prepare_impl<M: ResourceModule>(
             admitted_index_guards: 0,
             entry_spans: Vec::new(),
             entry_halfwords: Vec::new(),
+            guarded_lengths: Vec::new(),
             seeded: None,
         };
         return Ok(General::Deferred(DeferredGeneral {
@@ -1048,6 +1052,8 @@ fn prepare_impl<M: ResourceModule>(
     let mut paired_halfword_stores = None;
     let mut zero_store_floors = None;
     let mut admitted_index_guards = 0;
+    let mut guarded_lengths = Vec::new();
+    let private_views = private.is_some_and(|contract| contract.permits(proof));
     let mut entry_spans = Vec::new();
     if !observe
         && cleanup.enabled
@@ -1095,8 +1101,8 @@ fn prepare_impl<M: ResourceModule>(
         && !observe
         && cleanup.enabled
         && let Some(vectors) = vectors
-        && (!vectors.admitted_lengths.is_empty() || vectors.extend_bounds)
-        && private.is_some_and(|contract| contract.permits(proof))
+        && ((private_views && (!vectors.admitted_lengths.is_empty() || vectors.extend_bounds))
+            || (reuse_lengths && !vectors.index_limits.is_empty()))
         && let Some(loads) = phase_storage::input_word_loads(&context.func, input_words)
     {
         let packet = numeric_minimal::input_words(proof, region.tail.carrier().get())?;
@@ -1106,7 +1112,7 @@ fn prepare_impl<M: ResourceModule>(
             let (&value, _) = values.next()?;
             values.next().is_none().then_some(value)
         };
-        if pack_halfwords {
+        if pack_halfwords && private_views {
             let mut floors = BTreeMap::new();
             for &(array, minimum) in &vectors.admitted_lengths {
                 let view = &proof.arrays[array];
@@ -1141,7 +1147,7 @@ fn prepare_impl<M: ResourceModule>(
                 }
             }
         }
-        if pack_halfwords && pack_zero_stores {
+        if pack_halfwords && pack_zero_stores && private_views {
             let admitted = if vectors.extend_bounds {
                 &report.phase_entry_bounds
             } else {
@@ -1165,12 +1171,35 @@ fn prepare_impl<M: ResourceModule>(
             } else {
                 &vectors.admitted_lengths
             };
-            let floors: BTreeMap<_, _> = admitted_lengths
+            let mut floors: BTreeMap<_, _> = admitted_lengths
                 .iter()
+                .filter(|_| private_views)
                 .filter_map(|&(array, minimum)| {
                     input_word(proof.view(array) + 1).map(|length| (length, minimum))
                 })
                 .collect();
+            // Only exact, uniquely loaded words in this call's immutable
+            // input packet are eligible. The declared sizes merely cap the
+            // proposed checks. Derive each floor from the actual SSA indices.
+            if !vectors.index_limits.is_empty() && no_growth.is_none() {
+                let lengths: BTreeMap<_, _> = vectors.index_limits.iter()
+                    .filter_map(|(&array, &limit)| {
+                        Some((input_word(proof.view(array) + 1)?, (array, limit)))
+                    })
+                    .collect();
+                let limits = lengths.iter().map(|(&word, &(_, limit))| (word, limit)).collect();
+                let required = cfg_cleanup::admitted_lengths::index_floors_within(
+                    &context.func, &limits, bitwise_indices,
+                );
+                for (word, minimum) in required {
+                    let (array, _) = lengths[&word];
+                    guarded_lengths.push((array, minimum));
+                    floors.insert(word, minimum);
+                }
+                if !guarded_lengths.is_empty() {
+                    eprintln!("compact-stage: {symbol} guarded lengths {guarded_lengths:?}");
+                }
+            }
             if !floors.is_empty() {
                 // Keep the later dense scorer composition's default-read structure.
                 let (folded, ranged) = if no_growth.is_none()
@@ -3058,6 +3087,7 @@ fn prepare_impl<M: ResourceModule>(
             admitted_index_guards,
             entry_spans,
             entry_halfwords,
+            guarded_lengths,
             seeded,
         },
         future_write_hints,
@@ -3091,6 +3121,7 @@ struct SummaryInput {
     admitted_index_guards: usize,
     entry_spans: Vec<cfg_cleanup::admitted_spans::Admission>,
     entry_halfwords: Vec<usize>,
+    guarded_lengths: Vec<(usize, u64)>,
     seeded: Option<cfg_cleanup::grouped_histogram::seeded::Seeded>,
 }
 
@@ -3124,6 +3155,7 @@ fn finish_details(
         admitted_index_guards,
         entry_spans,
         entry_halfwords,
+        guarded_lengths,
         seeded,
     } = input;
     let PhaseCleanup {
@@ -3242,6 +3274,7 @@ fn finish_details(
         entry_bounds,
         entry_spans,
         entry_halfwords,
+        guarded_lengths,
         histogram: histogram_shape,
         seeded,
         finish_report,
@@ -3950,6 +3983,7 @@ mod lifecycle_tests {
             entry_bounds: bounds,
             entry_spans: Vec::new(),
             entry_halfwords: Vec::new(),
+            guarded_lengths: Vec::new(),
             histogram: None,
             seeded: None,
             finish_report: Box::new(move |_, bounds| {
