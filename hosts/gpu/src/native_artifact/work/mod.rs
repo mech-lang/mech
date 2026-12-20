@@ -55,6 +55,13 @@ impl NativeWorkMeter {
 
     #[inline]
     pub fn new(limit: u64) -> Result<Self, NativeExecutionError> {
+        Self::prepaid(limit, 0)
+    }
+
+    /// Create a fresh root ledger with its initial setup debit. No caller
+    /// code runs between the active-scope check and the first debit.
+    #[inline(always)]
+    fn prepaid(limit: u64, setup: u64) -> Result<Self, NativeExecutionError> {
         if NativeLibraryWorkBudget::has_active_scope() {
             return Err(NativeExecutionError::Descriptor {
                 reason: "independent native work ledger cannot replace an active invocation",
@@ -65,13 +72,28 @@ impl NativeWorkMeter {
             .map_err(|_| NativeExecutionError::Descriptor {
                 reason: "native work ledger identity exhausted",
             })?;
+        if setup > limit {
+            return Err(NativeExecutionError::WorkLimit {
+                phase: NativeExecutionPhase::Setup,
+                required: setup,
+                limit,
+            });
+        }
         Ok(Self {
             identity,
-            used: 0,
+            used: setup,
             limit,
             library: None,
             memory: None,
         })
+    }
+
+    #[cfg(feature = "canonical-native-program-runtime")]
+    /// A closed computation cannot extend the prepayment or loan the
+    /// ledger. It has no carried budget or memory account to release.
+    #[inline(always)]
+    pub(in crate::native_artifact) fn prepay_leaf(limit: u64, work: u64) -> Option<()> {
+        Self::prepaid(limit, work).ok().map(drop)
     }
     pub(in crate::native_artifact) const fn identity(&self) -> u64 {
         self.identity

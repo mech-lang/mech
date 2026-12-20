@@ -368,6 +368,21 @@ pub unsafe extern "C" fn PACKAGE_NAME_invoke_v1(
             return status(0);
         }
     }
+    // SAFETY: ranges and the result cookie were checked above. A declined
+    // terminal append leaves the old result and both loans untouched.
+    unsafe { invoke_owned(context, input, prefix, slot) }
+}
+
+// Keep the full invocation's stack frame off the terminal path.
+// SAFETY: the validated loans stay readable until the exclusive slot is
+// replaced. An old output may supply either loan.
+#[inline(never)]
+unsafe fn invoke_owned(
+    context: &Context,
+    input: Loan,
+    prefix: Loan,
+    slot: *mut ResultSlot,
+) -> Status {
     let Ok(mut meter) = NativeWorkMeter::new(context.work) else {
         return status(4);
     };
