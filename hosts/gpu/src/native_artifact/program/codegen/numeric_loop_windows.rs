@@ -362,7 +362,7 @@ impl Version {
             if let Some(reduction) = &self.reduction {
                 b.switch_to_block(selected);
                 let first = b.func.dfg.num_insts();
-                let (completed, scalar) = reduction.emit(
+                let (completed, tail_loop) = reduction.emit(
                     compiler_inputs,
                     b,
                     words,
@@ -374,7 +374,7 @@ impl Version {
                     carry_item,
                     countdown,
                 );
-                record_reduction(b.func, first, scalar);
+                record_reduction(b.func, first, tail_loop);
                 return carry_item.then_some(completed);
             }
             return None;

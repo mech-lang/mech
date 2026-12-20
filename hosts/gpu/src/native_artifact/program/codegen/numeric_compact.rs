@@ -920,10 +920,10 @@ pub(in crate::native_artifact::program) fn emit(
                 false,
                 carry_item,
                 countdown,
-                |function, first, scalar| {
+                |function, first, tail_loop| {
                     if let Some(sites) = production {
                         selected = record_ordered_reduction(
-                            function, sites, window.header, first, scalar, &mut report,
+                            function, sites, window.header, first, tail_loop, &mut report,
                         );
                     }
                 },
@@ -1041,7 +1041,7 @@ fn record_ordered_reduction(
     sites: &LoopSites,
     header: usize,
     first: usize,
-    scalar: Block,
+    tail_loop: Block,
     report: &mut Report,
 ) -> Result<(), NativeCompileError> {
     let source = sites.production_scope_at(header)
@@ -1053,8 +1053,8 @@ fn record_ordered_reduction(
     let blocks = f.layout.blocks().filter(|&block| {
         f.layout.last_inst(block).is_some_and(issued)
     }).enumerate().map(|(ordinal, block)| (block, ordinal)).collect::<BTreeMap<_, _>>();
-    let scalar_loop = blocks.contains_key(&scalar)
-        && f.block_successors(scalar).any(|target| target == scalar);
+    let has_tail_loop = blocks.contains_key(&tail_loop)
+        && f.block_successors(tail_loop).any(|target| target == tail_loop);
     let mut lane = 0;
     for block in f.layout.blocks().filter(|block| blocks.contains_key(block)) {
         if let Some(latch) = f.layout.last_inst(block) {
@@ -1063,7 +1063,7 @@ fn record_ordered_reduction(
                     && reduction_reaches(f, &blocks, *header, block)
             }) {
                 report.loop_anchors.push(LoopAnchor {
-                    source, header, latch, segment: header != scalar && scalar_loop, fixed_visits: None,
+                    source, header, latch, segment: header != tail_loop && has_tail_loop, fixed_visits: None,
                 });
             }
         }

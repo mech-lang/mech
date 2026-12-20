@@ -151,12 +151,11 @@ impl Reduction {
         let scalar_finish = b.create_block();
         b.append_block_param(scalar_finish, types::I32);
         b.append_block_param(scalar_finish, carried);
-        let pair = biased.filter(|_| {
-            cfg!(target_arch = "aarch64")
-                && compiler_inputs
-                    .var_os("MECH_ORDERED_PAIRED_CONTINUATION")
-                    .is_some()
-        });
+        let mode = compiler_inputs.var_os("MECH_ORDERED_PAIRED_CONTINUATION");
+        let pair = biased.filter(|_| cfg!(target_arch = "aarch64") && mode.is_some());
+        let single_remainder =
+            pair.is_some() && mode.as_deref() == Some(std::ffi::OsStr::new("sequential-tail"));
+        let mut tail_loop = scalar_body;
         let scalar_entry = if pair.is_some() {
             let entry = b.create_block();
             for ty in [types::I64, types::I32, types::I64, types::I64, types::I64] {
@@ -502,16 +501,13 @@ impl Reduction {
                     b.ins().uextend(types::I64, selected)
                 }
             };
-            if compiler_inputs
-                .var_os("MECH_ORDERED_PAIRED_CONTINUATION")
-                .as_deref()
-                .is_some_and(|mode| mode == "sequential" || mode == "sequential-tail")
-            {
-                super::scalar_pair::emit_sequential(
+            if single_remainder || mode.as_deref() == Some(std::ffi::OsStr::new("sequential")) {
+                tail_loop = super::scalar_pair::emit_sequential(
                     b,
                     scalar_entry,
                     scalar_body,
                     scalar_finish,
+                    single_remainder,
                     |b, index, previous, best, old_item| {
                         let stride = i64::from(proof.arrays[back.array].width);
                         let previous = b.ins().iadd_imm(previous, -stride);
@@ -634,12 +630,7 @@ impl Reduction {
             b.ins().ireduce(types::I32, params[0])
         };
         let choice = b.ins().select(less, selected, params[2]);
-        if pair.is_some()
-            && compiler_inputs
-                .var_os("MECH_ORDERED_PAIRED_CONTINUATION")
-                .as_deref()
-                == Some(std::ffi::OsStr::new("sequential-tail"))
-        {
+        if single_remainder {
             // The paired entry rejects only its nonzero count below two;
             // the paired loop exits with fewer than two visits and reaches
             // this body only on its odd edge. Both routes therefore carry
@@ -736,7 +727,7 @@ impl Reduction {
         // constructs the returned value.
         let completed = b.current_block().expect("reduction completion");
         b.ins().jump(ordinary, &[]);
-        (completed, scalar_body)
+        (completed, tail_loop)
     }
 }
 
