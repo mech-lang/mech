@@ -352,3 +352,17 @@ fn leaf_prepayment_preserves_setup_limit_and_rejects_nested_roots() {
     }).unwrap();
     assert_eq!(parent.used(), (0, 0));
 }
+
+#[test]
+#[cfg(feature = "canonical-native-program-runtime")]
+fn closed_debits_do_not_spend_extensible_ledger_identities() {
+    let next = AtomicU64::new(u64::MAX - 1);
+    for (limit, work) in [(0, 0), (0, 1), (1, 1), (u64::MAX - 1, u64::MAX), (u64::MAX, u64::MAX)] {
+        let paid = NativeWorkMeter::closed_debit(&next, limit, work);
+        assert_eq!(paid.is_some(), work <= limit);
+        assert_eq!(next.load(Ordering::Relaxed), u64::MAX - 1);
+    }
+    next.store(u64::MAX, Ordering::Relaxed);
+    assert!(NativeWorkMeter::closed_debit(&next, u64::MAX, 0).is_none());
+    assert_eq!(next.load(Ordering::Relaxed), u64::MAX);
+}

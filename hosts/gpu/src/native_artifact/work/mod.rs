@@ -89,12 +89,27 @@ impl NativeWorkMeter {
     }
 
     #[cfg(feature = "canonical-native-program-runtime")]
-    /// A closed computation cannot extend the prepayment or loan the
-    /// ledger. It has no carried budget or memory account to release.
+    /// Pay the complete bound of a closed scalar trace in one debit.
+    /// No ledger can escape this call. In particular, the result cannot
+    /// authorize a heap, a retirement, another charge or a worker loan.
     #[inline(always)]
     pub(in crate::native_artifact) fn prepay_leaf(limit: u64, work: u64) -> Option<()> {
-        Self::prepaid(limit, work).ok().map(drop)
+        Self::closed_debit(&NEXT_WORK_LEDGER, limit, work)
     }
+
+    #[cfg(feature = "canonical-native-program-runtime")]
+    #[inline(always)]
+    fn closed_debit(next: &AtomicU64, limit: u64, work: u64) -> Option<()> {
+        // As for a new root, reject nesting and a spent identity space.
+        // Identities bind mutable ledgers to resources across operations.
+        // A closed debit has no such key and cannot consume or reuse one.
+        if NativeLibraryWorkBudget::has_active_scope() || next.load(Ordering::Relaxed) == u64::MAX {
+            return None;
+        }
+        // Start with the per-call allowance. Discard all remaining fuel.
+        limit.checked_sub(work).map(drop)
+    }
+
     pub(in crate::native_artifact) const fn identity(&self) -> u64 {
         self.identity
     }
