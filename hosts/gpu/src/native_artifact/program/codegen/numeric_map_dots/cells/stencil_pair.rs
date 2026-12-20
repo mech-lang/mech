@@ -9,7 +9,7 @@ use crate::native_artifact::program::codegen::numeric_transpose::interleave;
 use crate::native_artifact::program::prepare::{
     numeric_maps::dots::FixedCellWindows,
     numeric_phase::matrix_maps::Replacement,
-    readonly_numeric::Proof,
+    readonly_numeric::{Operation, Proof},
 };
 use cranelift_codegen::ir::{
     InstBuilder, MemFlags, StackSlot, StackSlotData, StackSlotKind, Value,
@@ -131,7 +131,7 @@ struct Route<'a, 'p> {
     frames: &'a NativeBufferFrames,
     tail: &'a NativeTailLoop,
     proof: &'a Proof,
-    writers: [u32; 2],
+    writers: &'a [u32],
     terminal: u32,
 }
 
@@ -229,6 +229,40 @@ impl Route<'_, '_> {
     }
 }
 
+/// Derive a cyclic order from reachable tags and both sides of every
+/// unresolved branch. An early exit is allowed only between complete cycles.
+pub(super) fn writer_order(
+    plan: &Plan,
+    frames: &NativeBufferFrames,
+    tail: &NativeTailLoop,
+    proof: &Proof,
+    terminal: usize,
+) -> Option<Vec<usize>> {
+    let writers = proof.actions.iter().filter_map(|(site, operation)| {
+        matches!(operation, Operation::Map { .. }).then(|| u32::try_from(*site).ok())
+    }).collect::<Option<Vec<_>>>()?;
+    if writers.len() < 2 {
+        return None;
+    }
+    let entry = proof.tagged.as_ref()?.prefix.as_ref()?.longest;
+    let facts = plan.facts();
+    let terminal = u32::try_from(terminal).ok()?;
+    let route = Route { facts: &facts, frames, tail, proof, writers: &writers, terminal };
+    let mut next = route.boundaries(tail.header(), Some(entry))?;
+    next.remove(&terminal);
+    let mut order = Vec::new();
+    while order.len() < writers.len() {
+        let at = next.pop_first()? as usize;
+        if !next.is_empty() || order.contains(&at) {
+            return None;
+        }
+        let Operation::Map { replacement } = proof.action(at)? else { return None };
+        order.push(at);
+        next = route.boundaries(replacement.source.after, None)?;
+    }
+    next.is_subset(&BTreeSet::from([order[0] as u32, terminal])).then_some(order)
+}
+
 /// A phase can return before either writer. After the first writer it
 /// must reach the second before it revisits the first or returns.
 pub(in crate::native_artifact::program::codegen) fn prove_alternating(
@@ -243,7 +277,7 @@ pub(in crate::native_artifact::program::codegen) fn prove_alternating(
     let facts = plan.facts();
     let [p, c] = [u32::try_from(producer).ok()?, u32::try_from(consumer).ok()?];
     let terminal = u32::try_from(terminal).ok()?;
-    let route = Route { facts: &facts, frames, tail, proof, writers: [p, c], terminal };
+    let route = Route { facts: &facts, frames, tail, proof, writers: &[p, c], terminal };
     let start = route.boundaries(tail.header(), Some(entry_tag))?;
     let allowed = BTreeSet::from([p, terminal]);
     if !start.contains(&p) || !start.is_subset(&allowed)

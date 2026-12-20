@@ -427,6 +427,12 @@ pub(in crate::native_artifact) fn emit(
     let persistent_group = rectangular_plan.as_ref().and_then(|(phase, plan)| {
         (phase.direct_result.is_none() && plan.persistent_results).then_some(*phase)
     });
+    let row_bands = persistent_group.filter(|_| row_prefixes.is_empty()).and_then(|phase| {
+        super::numeric_map_dots::cells::RowBands::derive(
+            b, &words, shadow, &program.metadata().plan, &program.metadata().buffer_frames,
+            &region.tail, proof, phase.terminal, private_bank_views.as_ref()?,
+        )
+    });
     let copies_seed_group = cfg!(all(target_arch = "aarch64", target_endian = "little"))
         && stencil_seeds.is_none()
         && rectangular_plan.as_ref().is_some_and(|(phase, _)| {
@@ -1214,6 +1220,7 @@ pub(in crate::native_artifact) fn emit(
                         super::numeric_phase_maps::emit_fixed_windows(
                             b, &words, shadow, proof, replacement, &program.metadata().plan, banks,
                             magnitude, exact_scales.as_ref(), register_bank, stencil_source,
+                            row_bands.as_ref().map(|bands| (bands, site)),
                             phase.direct_only, target(replacement.source.after), bailout,
                         )?
                     } else {
@@ -1231,13 +1238,19 @@ pub(in crate::native_artifact) fn emit(
                         use super::numeric_phase_maps::FixedWindowEmission;
                         let name = match fixed {
                             FixedWindowEmission::Guarded => "guarded-fixed-windows",
+                            FixedWindowEmission::Exact if let Some(bands) = &row_bands => {
+                                if bands.last(site) { "banded-fixed-windows" } else { "deferred-fixed-windows" }
+                            }
                             FixedWindowEmission::Exact => "fixed-windows",
                         };
                         report.direct_private_maps.push((
                             site, replacement.target, replacement.source.elements, name,
                         ));
                         if matches!(fixed, FixedWindowEmission::Exact) {
-                            report.summary_instructions(b.func.dfg.num_insts() - before, proof, &[site])?;
+                            let current = [site];
+                            let sites = row_bands.as_ref().filter(|bands| bands.last(site))
+                                .map_or(&current[..], |bands| &bands.sites[..]);
+                            report.summary_instructions(b.func.dfg.num_insts() - before, proof, sites)?;
                             continue;
                         }
                     }

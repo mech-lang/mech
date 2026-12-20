@@ -3,6 +3,8 @@ use super::*;
 use crate::native_artifact::program::codegen::numeric_phase_reductions::AdmittedView;
 use cranelift_codegen::ir::BlockArg;
 use std::collections::BTreeSet;
+mod bands;
+pub(in crate::native_artifact::program::codegen) use bands::RowBands;
 
 // Limit expanded source nodes, stores and result checking across all rows
 // emitted once per map. The outer loop still traverses the selected height.
@@ -238,7 +240,8 @@ impl<'a> Window<'a> {
         exact: Option<&ExactScales>,
     ) -> Result<(), NativeCompileError> {
         if self.stream_pairs.is_some() {
-            return self.stream(b, context, masks, views, columns, destination, target, exact);
+            return self.stream(b, context, masks, |i| views[i].words().0,
+                columns, destination, target, exact, None);
         }
         let rows = b.create_block();
         let finished = b.create_block();
@@ -444,11 +447,12 @@ impl<'a> Window<'a> {
         b: &mut FunctionBuilder<'_>,
         context: &Context<'_>,
         masks: Option<ResultMasks>,
-        views: &[AdmittedView],
+        source: impl Fn(usize) -> Value,
         columns: u64,
         destination: Value,
         target: usize,
         exact: Option<&ExactScales>,
+        band: Option<(Value, Value)>,
     ) -> Result<(), NativeCompileError> {
         let [width, height] = self.count;
         let packed = self.packed_pairs.filter(|_| self.reads.iter().all(|r| r.matrix != target));
@@ -461,22 +465,33 @@ impl<'a> Window<'a> {
             .reads
             .iter()
             .map(|read| {
-                let source = views[read.matrix].words().0;
+                let source = source(read.matrix);
                 let column = if packed.is_some() { 0 } else { i64::from(read.column[0]) };
                 b.ins().iadd_imm(source, read.row[0] + column)
             })
             .collect::<Vec<_>>();
-        let planes = b.create_block();
+        let planes = band.is_none().then(|| b.create_block());
         let rows = b.create_block();
         let done = b.create_block();
-        let next_plane = b.create_block();
-        let base = b.append_block_param(planes, types::I64);
+        let next_plane = planes.map_or(done, |_| b.create_block());
+        let base = planes.map(|block| b.append_block_param(block, types::I64));
         let line = b.append_block_param(rows, types::I64);
         let zero = b.ins().iconst(types::I64, 0);
-        b.ins().jump(planes, &[zero.into()]);
-        b.switch_to_block(planes);
-        let end = b.ins().iadd_imm(base, height as i64);
-        b.ins().jump(rows, &[base.into()]);
+        let end = if let Some((first, limit)) = band {
+            let height = b.ins().iconst(types::I64, height as i64);
+            let end = b.ins().umin(limit, height);
+            let active = b.ins().icmp(IntCC::UnsignedLessThan, first, end);
+            b.ins().brif(active, rows, &[first.into()], done, &[]);
+            end
+        } else {
+            let planes = planes.unwrap();
+            let base = base.unwrap();
+            b.ins().jump(planes, &[zero.into()]);
+            b.switch_to_block(planes);
+            let end = b.ins().iadd_imm(base, height as i64);
+            b.ins().jump(rows, &[base.into()]);
+            end
+        };
         b.switch_to_block(rows);
         let line_bytes = b.ins().imul_imm(line, stride as i64);
         let out = b.ins().iadd(output, line_bytes);
@@ -527,12 +542,12 @@ impl<'a> Window<'a> {
         let next = b.ins().iadd_imm(line, 1);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
         b.ins().brif(more, rows, &[next.into()], next_plane, &[]);
-        b.switch_to_block(next_plane);
-        let next = b.ins().iadd_imm(base, pitch as i64);
-        let more = b
-            .ins()
-            .icmp_imm(IntCC::UnsignedLessThan, next, (repeats * pitch) as i64);
-        b.ins().brif(more, planes, &[next.into()], done, &[]);
+        if let Some(planes) = planes {
+            b.switch_to_block(next_plane);
+            let next = b.ins().iadd_imm(base.unwrap(), pitch as i64);
+            let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, (repeats * pitch) as i64);
+            b.ins().brif(more, planes, &[next.into()], done, &[]);
+        }
         b.switch_to_block(done);
         Ok(())
     }

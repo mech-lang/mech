@@ -1000,12 +1000,13 @@ pub(super) fn emit_fixed_windows(
     exact: Option<&super::numeric_phase_magnitude::ExactScales>,
     registers: Option<&RegisterBank>,
     stencil_source: Option<(usize, Value)>,
+    row_bands: Option<(&super::numeric_map_dots::cells::RowBands, usize)>,
     direct_only: bool,
     done: Block,
     miss: Block,
 ) -> Result<Option<FixedWindowEmission>, NativeCompileError> {
     let source = &replacement.source;
-    let Some((target, grid)) = fixed_grid(plan, replacement) else { return Ok(None) };
+    let Some((target, mut grid)) = fixed_grid(plan, replacement) else { return Ok(None) };
     // A read-only capture can be used by one boundary path while the
     // interior reads only staged banks. Admit the capture's current span
     // once so the numerical rows can use the exact fixed-window schedule.
@@ -1077,6 +1078,33 @@ pub(super) fn emit_fixed_windows(
         let index = replacement.arrays.iter().position(|&array| array == bank.array)?;
         Some((bank, index))
     });
+    let bounded = if let Some((bands, site)) = row_bands {
+        let admitted_group = bounded.ok_or_else(|| backend("banded rows lost group admission"))?;
+        let fast = b.create_block();
+        let checked = b.create_block();
+        b.set_cold_block(checked);
+        b.ins().brif(admitted_group, fast, &[], checked, &[]);
+        b.switch_to_block(fast);
+        let index = bands.guard(b, words, shadow, proof, site, miss)?;
+        let delayed = grid.windows.remove(index);
+        if !grid.windows.is_empty() {
+            super::numeric_map_dots::cells::emit_fixed_windows(
+                b, plan, &source.region, &captures, &admitted, target, &grid, destination,
+                None, None, None, miss,
+            )?;
+        }
+        grid.windows.insert(index, delayed);
+        if bands.last(site) {
+            bands.emit(b, plan, miss)?;
+        }
+        b.ins().jump(done, &[]);
+        // The admission bit is invariant for the whole group. A failed
+        // scan therefore uses the original checked order at every site.
+        b.switch_to_block(checked);
+        None
+    } else {
+        bounded
+    };
     super::numeric_map_dots::cells::emit_fixed_windows(
         b, plan, &source.region, &captures, &admitted, target, &grid, destination, bounded, exact, register_view, miss,
     )?;
