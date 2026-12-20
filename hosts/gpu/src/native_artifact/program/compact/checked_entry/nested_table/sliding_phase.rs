@@ -5,6 +5,7 @@
 use super::super::super::huffman_tree::scalar;
 use super::super::operands_for;
 
+use crate::native_artifact::compact_runtime::RelativeFields;
 use super::probe::Probe;
 use super::*;
 use crate::native_artifact::program::compact_invocation::production_work::Op as WorkOp;
@@ -21,6 +22,7 @@ pub(in super::super::super) struct Phase {
     pub(in super::super) count: Site,
     pub(in super::super) cap: u64,
     pub(in super::super) appends: Vec<Site>,
+    pub(super) fields: RelativeFields,
     pub(super) minimum: u64,
     pub(super) maximum: u64,
     pub(super) maximum_overrun: u64,
@@ -152,15 +154,18 @@ impl Check<'_, '_> {
         let mut appends = Vec::new();
         let mut current = first;
         let mut score = None;
+        let mut packing = None;
         loop {
             let id = current.source;
             let next = chain.next();
             let proof = probes.get(&id).and_then(|r| r.as_ref().ok()).ok_or(bad)?;
-            let (append, gain) = self.accept(id, proof, next.map(|scope|scope.source))
+            let (append, gain, fields) = self.accept(id, proof, next.map(|scope|scope.source))
                 .ok_or((current.latch,"deferral must advance once and acceptance must append its current ordered token"))?;
             // The same potential must order successive deferrals,
             // including a transition to a clipped continuation.
-            if score.replace(gain).is_some_and(|prior| prior != gain) {
+            if score.replace(gain).is_some_and(|prior| prior != gain)
+                || packing.replace(fields).is_some_and(|prior| prior != fields)
+            {
                 return Err(bad);
             }
             appends.push(append);
@@ -199,6 +204,7 @@ impl Check<'_, '_> {
             appends,
             minimum,
             maximum,
+            fields: packing.ok_or(bad)?,
             maximum_overrun,
             counts: None,
         };
@@ -276,7 +282,7 @@ impl Check<'_, '_> {
         .then_some((shape.u64(factor)?, shape.u64(margin)?))
     }
 
-    fn accept(&self, id: u32, probe: &Probe, following: Option<u32>) -> Option<(Site, (u64, u64))> {
+    fn accept(&self, id: u32, probe: &Probe, following: Option<u32>) -> Option<(Site, (u64, u64), RelativeFields)> {
         let shape = self.shape;
         let body = self.tail(id)?;
         let latch = body.latch();
@@ -354,6 +360,7 @@ impl Check<'_, '_> {
         let [current, begin] = binary(shape, relative, Op::U64Sub, append)?;
         let [offset, count] = binary(shape, low, Op::U64BitOr, append)?;
         let [gap, bits] = binary(shape, offset, Op::U64ShlWrap, append)?;
+        let fields = RelativeFields::new(shape.u64(bits)?, shape.u64(by)?)?;
         let rank = next.len().checked_sub(2)? as u32;
         (row == tokens
             && position == current
@@ -362,9 +369,8 @@ impl Check<'_, '_> {
             && shape.lane(body.carrier(), begin) == Some(8)
             && shape.lane(body.carrier(), length) == Some(rank)
             && shape.lane(body.carrier(), gap) == Some(rank + 1)
-            && shape.u64(bits)? == 9
-            && shape.u64(by)? == 25)
-            .then_some((append, gain))
+            && probe.maximum <= fields.length_mask())
+            .then_some((append, gain, fields))
     }
 }
 

@@ -15,6 +15,7 @@ use super::{
     Shape, VisitDomain, WorkDag, WorkOp, WriterEffect, WriterScope, affine, bounded, exact,
     literal_publication, matched, scope, standalone::FullSpan, tail,
 };
+use crate::native_artifact::compact_runtime::RelativeFields;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Serialize)]
@@ -87,6 +88,7 @@ pub(in super::super) fn derive(
         token_limit,
         minimum,
         certificate.maximum,
+        certificate.fields,
         None,
     )
 }
@@ -120,6 +122,7 @@ pub(in super::super) fn short_stream(
         proof.tokens,
         proof.minimum,
         proof.maximum,
+        proof.fields,
         Some(alphabet),
     )
 }
@@ -136,6 +139,7 @@ fn consume(
     token_limit: super::Expr,
     minimum: u64,
     maximum: u64,
+    fields: RelativeFields,
     direct: Option<&Alphabets>,
 ) -> Option<Report> {
     let public = shape.plan().inputs()[port].value();
@@ -146,7 +150,7 @@ fn consume(
             && result.fields == [1]
             && shape.definition_precedes(body.exit(), result.at)
     };
-    let writers = relative::writers(shape, None, port, [begin, end], maximum, current);
+    let writers = relative::writers(shape, None, port, [begin, end], maximum, fields, current);
     let missing = (
         body.exit(),
         "a direct window must return the latest stored or compressed output",
@@ -172,7 +176,7 @@ fn consume(
     }
     let bytes = dag.row_length(port, CompactPortKind::U8)?;
     let histogram = if direct.is_none() {
-        match_histogram::direct_visits(shape, dag, public, [begin, end], bytes, current)
+        match_histogram::direct_visits(shape, dag, public, [begin, end], bytes, fields, current)
     } else {
         None
     };

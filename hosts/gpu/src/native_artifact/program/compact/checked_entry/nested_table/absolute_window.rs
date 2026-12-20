@@ -20,6 +20,7 @@ use crate::native_artifact::program::compact_invocation::production_work::{
 };
 use candidate::{Probe, Reads};
 use history::Horizon;
+use crate::native_artifact::compact_runtime::RelativeFields;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -39,6 +40,7 @@ struct Check<'a, 'p> {
 
 #[derive(Serialize)]
 pub(in super::super) struct Proof {
+    pub(in super::super) fields: RelativeFields,
     pub(in super::super) minimum: u64,
     pub(in super::super) maximum: u64,
     pub(in super::super) port: usize,
@@ -271,15 +273,17 @@ impl<'a, 'p> Check<'a, 'p> {
         let [start, packed] = binary(shape, word, Op::U64BitOr, append).ok_or(bad)?;
         let [at, shift] = binary(shape, start, Op::U64ShlWrap, append).ok_or(bad)?;
         let [distance_bits, len] = binary(shape, packed, Op::U64BitOr, append).ok_or(bad)?;
-        let [distance, nine] = binary(shape, distance_bits, Op::U64ShlWrap, append).ok_or(bad)?;
+        let [distance, by] = binary(shape, distance_bits, Op::U64ShlWrap, append).ok_or(bad)?;
         let [base, low] = binary(shape, distance, Op::U64WrappingSub, append).ok_or(bad)?;
         let [data, mask] = binary(shape, low, Op::U64BitAnd, append).ok_or(bad)?;
         let [same, eleven] = binary(shape, len, Op::U64ShrWrap, append).ok_or(bad)?;
         let &[word32] = scalar(shape, data, Op::U32ToU64, append).ok_or(bad)? else {
             return Err(bad);
         };
-        if [shift, nine, base, mask, eleven].map(|v| shape.u64(v))
-            != [25, 9, 2047, 2047, 11].map(Some)
+        let fields = RelativeFields::new(shape.u64(by).ok_or(bad)?, shape.u64(shift).ok_or(bad)?)
+            .ok_or(bad)?;
+        if cap > fields.position_limit()
+            || [base, mask, eleven].map(|v| shape.u64(v)) != [2047, 2047, 11].map(Some)
             || shape.scalar_record_field(at) != Some((chosen, 1))
             || data != same
             || shape.scalar_record_field(word32) != Some((chosen, 0))
@@ -326,7 +330,8 @@ impl<'a, 'p> Check<'a, 'p> {
         // The candidate must be nonzero, and its selected byte count
         // covers both the equal low field and the clipped width.
         let minimum = probes.iter().map(|p| p.minimum).min().ok_or(bad)?;
-        if minimum == 0 || minimum > threshold {
+        let maximum = probes.iter().map(|p| p.maximum).max().ok_or(bad)?;
+        if minimum == 0 || minimum > threshold || maximum > fields.length_mask() {
             return Err(bad);
         }
         let full = dag
@@ -362,7 +367,8 @@ impl<'a, 'p> Check<'a, 'p> {
         };
         Ok(Proof {
             minimum,
-            maximum: probes.iter().map(|p| p.maximum).max().ok_or(bad)?,
+            maximum,
+            fields,
             port,
             length,
             result: RowVersion {

@@ -108,7 +108,7 @@ pub(super) fn derive(
     let [_, _, length] = *shape.pack(path_arm, path_at)? else {
         return None;
     };
-    let node_read = node_selector(shape, &body, length, path_at)?;
+    let node_read = node_selector(shape, &body, length, path_at, tally.length_mask())?;
     if !shape.true_edge_precedes(choice, path_guard)
         || !shape.branch_edge_precedes(path_guard, false, node_read)
     {
@@ -343,7 +343,7 @@ fn payload_flush(
     })
 }
 
-fn node_selector(shape: &Shape<'_, '_>, body: &Body, length: Value, at: Site) -> Option<Site> {
+fn node_selector(shape: &Shape<'_, '_>, body: &Body, length: Value, at: Site, length_mask: u64) -> Option<Site> {
     let [item, mask] = binary(shape, length, Op::U64BitAnd, at)?;
     let [wide, mask32] = binary(shape, item, Op::U64BitAnd, at)?;
     let [word, shift] = binary(shape, wide, Op::U64ShrWrap, at)?;
@@ -351,7 +351,7 @@ fn node_selector(shape: &Shape<'_, '_>, body: &Body, length: Value, at: Site) ->
     let index = tuple_source(shape, selector, read);
     if tuple_source(shape, row, read) != body.items
         || [mask, mask32, shift].map(|v| shape.u64(v))
-            != [Some(511), Some(u32::MAX as u64), Some(32)]
+            != [Some(length_mask), Some(u64::from(u32::MAX)), Some(u64::from(u32::BITS))]
         || binary(shape, index, Op::U64WrappingSub, read) != Some([body.top, body.cursor])
     {
         return None;

@@ -11,7 +11,7 @@ Both tests build a compact library in a temporary directory and compile a separa
 
 The default test uses the schema alone for both entries. The public consumer checks prefixes, decoding, result ownership and calls on both sides of the resource limits. A numeric phase that appends needs a proof of the number of writes and an entry check for enough capacity. Insufficient capacity leaves the original checked Mech path responsible for growth.
 
-The alternate test generates a separate Mech program. It uses a 130-byte maximum match, a 16 KiB window, an 8 KiB tile and a 286-symbol literal/length alphabet. It also changes the sample limit, fallback minimum, lazy scoring coefficient and margin. The program has a stored arm and a sliding parser, with independent returns. It requires neither the production dispatch tree nor any generated phase names.
+The alternate test generates a separate Mech program. It uses a 130-byte maximum match, a 16 KiB window, an 8 KiB tile and a 286-symbol literal/length alphabet. It packs the token length in eight bits and starts the position at bit 24. It also changes the sample limit, fallback minimum, lazy scoring coefficient and margin. The program has a stored arm and a sliding parser, with independent returns. It requires neither the production dispatch tree nor any generated phase names.
 
 The serial and threaded entries use identical Mech source. The test checks the prepared-match imports in the object files, counts thread starts, compares the streams byte for byte, inflates them with zlib and independently decodes their match lengths and distances. It checks the two input sizes immediately below and at worker startup. Long repeated random motifs exercise multiple epochs, including a repeat beyond the window.
 

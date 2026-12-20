@@ -22,6 +22,50 @@ const STRIPE_PAGES: usize = 8;
 const LEAD_PAGES: usize = 48;
 const MAX_WORKERS: usize = LEAD_PAGES / STRIPE_PAGES;
 
+/// The source stores a length below a distance and a block-relative position.
+/// Distances cross the query boundary as halfwords. The adjacent shifts must
+/// leave the whole halfword intact and reserve at least one bit for position.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "canonical-native-program", derive(serde::Serialize))]
+pub(in crate::native_artifact) struct RelativeFields {
+    distance: u32,
+    position: u32,
+}
+
+impl RelativeFields {
+    pub const fn new(distance: u64, position: u64) -> Option<Self> {
+        Self::bounded(distance, position, u16::MAX as u64)
+    }
+
+    pub const fn bounded(distance: u64, position: u64, max_gap: u64) -> Option<Self> {
+        if distance == 0 || distance >= position || position >= u64::BITS as u64 {
+            return None;
+        }
+        let fields = Self { distance: distance as u32, position: position as u32 };
+        if max_gap > fields.distance_mask() {
+            return None;
+        }
+        Some(fields)
+    }
+
+    pub const fn length_mask(self) -> u64 {
+        (1 << self.distance) - 1
+    }
+
+    pub const fn distance_mask(self) -> u64 {
+        (1 << (self.position - self.distance)) - 1
+    }
+
+    pub const fn position_limit(self) -> u64 {
+        u64::MAX >> self.position
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    pub const fn shifts(self) -> [u64; 2] {
+        [self.distance as u64, self.position as u64]
+    }
+}
+
 /// The schedule partitions a bounded lead ring into whole stripes.
 pub fn supports_history_workers(workers: usize) -> bool {
     (1..=MAX_WORKERS).contains(&workers) && MAX_WORKERS % workers == 0
@@ -662,10 +706,10 @@ pub unsafe extern "C" fn mech_compact_with_sliding_history_v2(
 ///
 /// # Safety
 /// The adapter binds the root, fill, sampler and both read-only queries
-/// to this invocation. The aligned table holds four bounds followed by
+/// to this invocation. The aligned table holds four bounds and two shifts followed by
 /// exactly maximum + 1 width symbols and one window of distance symbols.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mech_compact_with_prepared_matches_v4(
+pub unsafe extern "C" fn mech_compact_with_prepared_matches_v5(
     heap: *mut c_void,
     input: *const u64,
     output: *mut u64,
@@ -684,14 +728,21 @@ pub unsafe extern "C" fn mech_compact_with_prepared_matches_v4(
     };
     // SAFETY: the certified adapter provides a read-only, aligned constant.
     // The selected call binds the exact symbol rows and all three callbacks.
-    let [minimum, maximum, cap, guard] = unsafe { table.cast::<[u64; 4]>().read() };
-    if minimum == 0 || !(minimum..(1 << 9)).contains(&maximum) || cap < 2 || guard >= layout.tile as u64 {
+    let [minimum, maximum, cap, guard, distance, position] =
+        unsafe { table.cast::<[u64; 6]>().read() };
+    let Some(fields) = RelativeFields::new(distance, position) else {
+        return unsafe { entry(heap, input, output) };
+    };
+    if minimum == 0 || !(minimum..=fields.length_mask()).contains(&maximum)
+        || maximum > guard || cap < 2 || guard >= layout.tile as u64
+        || layout.tile as u64 > fields.position_limit()
+    {
         return unsafe { entry(heap, input, output) };
     }
     let n = maximum as usize + 1;
-    let symbols = unsafe { slice::from_raw_parts(table.add(4).cast::<u16>(), n + layout.window) };
+    let symbols = unsafe { slice::from_raw_parts(table.add(6).cast::<u16>(), n + layout.window) };
     let (widths, distances) = symbols.split_at(n);
-    let plan = groups::Plan { minimum: minimum as usize, widths, distances, cap: cap as usize, guard: guard as usize };
+    let plan = groups::Plan { fields, minimum: minimum as usize, widths, distances, cap: cap as usize, guard: guard as usize };
     let queries = groups::Queries { primary, lazy, plan, sample };
     unsafe { with_scope(heap, input, output, entry, fill, geometry, bytes, len, Some(queries)) }
 }

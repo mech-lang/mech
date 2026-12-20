@@ -63,6 +63,16 @@ def declaration(name, body):
         changes[65535] = 2*WINDOW-1
     if name == "level6-medium-hash":
         changes.update({16: 32-WINDOW.bit_length(), 65535: 2*WINDOW-1})
+    # Reduce the low token field independently of the code recipe and
+    # search reply. Producers and consumers must agree across all paths.
+    bits = MAX_MATCH.bit_length()
+    if name in {"level6-reference-record-match", "level6-period-token"}:
+        body = change_once(body, "shift-left-wrap(at, 25u64)", f"shift-left-wrap(at, {bits+16}u64)")
+        body = change_once(body, "shift-left-wrap(distance, 9u64)", f"shift-left-wrap(distance, {bits}u64)")
+    if name in {"level6-write-tokens", "level6-write-coded-tokens", "level6-small-frequencies"}:
+        body = change_once(body, "shift-right-wrap(token, 25u64)", f"shift-right-wrap(token, {bits+16}u64)")
+        body = change_once(body, "and(token, 511u64)", f"and(token, {(1<<bits)-1}u64)")
+        body = change_once(body, "shift-right-wrap(token, 9u64)", f"shift-right-wrap(token, {bits}u64)")
     if name == "level6-reference-prefers-next":
         body = change_once(body, "4u64 * (next-length - length)", "8u64 * (next-length - length)")
         body = change_once(body, "bits/leading-zeros(distance) + 2u64", "bits/leading-zeros(distance) + 3u64")
@@ -116,6 +126,26 @@ def stage(root):
         path.with_suffix(".mcfg").write_text(config)
         files.append(path)
     return files
+
+
+def check_mismatched_reader(compiler, root, source_file):
+    """One writer disagrees with the producer. Its token proof must fail."""
+    text = source_file.read_text()
+    shift = MAX_MATCH.bit_length() + 16
+    correct = f"shift-right-wrap(token, {shift}u64)"
+    wrong = f"shift-right-wrap(token, {shift+1}u64)"
+    if text.count(correct) < 2:
+        raise AssertionError("missing ordinary and coded readers")
+    broken = root/"mismatched.mec"
+    broken.write_text(text.replace(correct, wrong, 1))
+    command = [compiler, "--no-config", "build", broken, "--backend", "cranelift",
+               "--emit", "compact-library", "--compiler-config", source_file.with_suffix(".mcfg"),
+               "--native-compile-limits", LIB/"level6-native-compile-limits.json",
+               "--out", root/"mismatched-package"]
+    check = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if check.returncode == 0 or "InvalidPlan" not in check.stdout:
+        raise AssertionError("expected rejection of inconsistent token fields\n" + check.stdout[-1000:])
+    print("Rejected inconsistent token position shift")
 
 
 def build(compiler, root):
@@ -279,6 +309,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         package = build(args.compiler.resolve(),root)
+        check_mismatched_reader(args.compiler.resolve(), root, root/"alternate.mec")
         caller = root/"caller"
         subprocess.run(["cc","-std=c11","-O2","-Wall","-Wextra","-Werror",
                         "-I"+str(package/"include"), Path(__file__).with_name("alternate_history.c"),

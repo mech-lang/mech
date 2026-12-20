@@ -32,7 +32,7 @@ pub(super) struct Window {
     current_length: Site,
     pub(super) match_length: Site,
     minimum_match_length: u64,
-    maximum_match_length: u64,
+    pub(super) maximum_match_length: u64,
     pub(super) minimum_nodes: u64,
     pub(super) maximum_selector: u64,
 }

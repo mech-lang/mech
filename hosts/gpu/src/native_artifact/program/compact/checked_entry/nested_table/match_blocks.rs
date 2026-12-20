@@ -66,6 +66,7 @@ pub(super) struct TokenBudget {
     pub(super) field: usize,
     pub(super) minimum_match: u64,
     pub(super) maximum_match: u64,
+    pub(super) layout: packing::Layout,
     pub(super) packing: BTreeMap<u32, packing::Fields>,
     pub(super) per_block_tokens: Expr,
     pub(super) whole_call_tokens: Expr,
@@ -419,6 +420,7 @@ fn token_budget(
 ) -> Option<TokenBudget> {
     let paths = geometry.parser_paths.as_ref()?.as_ref().ok()?;
     let mut encoded = BTreeMap::new();
+    let mut layout = None;
     let mut common = None;
     for path in &paths.alternatives {
         let Some(last) = path.last else { continue };
@@ -449,7 +451,11 @@ fn token_budget(
                 return None;
             }
             if let std::collections::btree_map::Entry::Vacant(entry) = encoded.entry(scope) {
-                entry.insert(packing::prove(shape, append.at, append.value, bounds)?);
+                let proof = packing::prove(shape, append.at, append.value, bounds, geometry.maximum_span)?;
+                if layout.replace(proof.layout).is_some_and(|previous| previous != proof.layout) {
+                    return None;
+                }
+                entry.insert(proof);
             }
         }
     }
@@ -463,6 +469,7 @@ fn token_budget(
         field: paths.token_field,
         minimum_match: 4,
         maximum_match: common?.0,
+        layout: layout?,
         packing: encoded,
         per_block_tokens,
         whole_call_tokens,

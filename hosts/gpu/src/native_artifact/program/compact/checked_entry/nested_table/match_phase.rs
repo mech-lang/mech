@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 pub(in super::super) struct Phase {
     pub(in super::super) maximum_span: u64,
     pub(super) maximum: u64,
+    pub(super) maximum_start: u64,
     pub(in super::super) scope: WriterScope,
     pub(super) seek: u32,
     pub(super) lazy: u32,
@@ -83,7 +84,7 @@ impl<'a, 'p> Check<'a, 'p> {
         let shape = self.shape;
         let [masked, zero] = binary(shape, test, Op::U64Ne, at)?;
         let [word, mask] = binary(shape, masked, Op::U64BitAnd, at)?;
-        (shape.u64(zero)? == 0 && shape.u64(mask)? == 65535).then_some(word)
+        (shape.u64(zero)? == 0 && shape.u64(mask)? == u64::from(u16::MAX)).then_some(word)
     }
 
     fn packets(&self, packet: &Packet, value: Value, at: Site) -> Option<()> {
@@ -175,7 +176,7 @@ impl<'a, 'p> Check<'a, 'p> {
             g.minimum(shape, g.upper) == Some(1)
                 && g.reaches(shape, site)
                 && binary(shape, g.upper, Op::U64BitAnd, g.comparison)
-                    .is_some_and(|[v, m]| v == word && shape.u64(m) == Some(65535))
+                    .is_some_and(|[v, m]| v == word && shape.u64(m) == Some(u64::from(u16::MAX)))
         })?;
         Some(())
     }
@@ -333,7 +334,13 @@ impl<'a, 'p> Check<'a, 'p> {
         if first.maximum != lazy.maximum || first.maximum_span != lazy.maximum_span {
             return Err(bad);
         }
+        // A token records either the first hit or a deferred hit. Both
+        // require an active seek on this input, with its own clipped limit.
+        let maximum_start = first.maximum_span
+            .checked_sub(search.room.min(look.room))
+            .ok_or(bad)?;
         Ok(Phase {
+            maximum_start,
             maximum_span: first.maximum_span,
             maximum: first.maximum,
             scope,

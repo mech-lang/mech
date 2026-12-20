@@ -19,7 +19,7 @@ pub(in super::super::super) mod links;
 #[path = "sliding_updates.rs"]
 mod updates;
 use updates::Update;
-use crate::native_artifact::compact_runtime::HistoryLayout;
+use crate::native_artifact::compact_runtime::{HistoryLayout, RelativeFields};
 
 #[derive(Serialize)]
 pub(in super::super::super) struct History {
@@ -58,6 +58,7 @@ pub(in crate::native_artifact::program::compact) struct PreparedScan {
     pub seed: Value,
     pub carrier: Value,
     pub result: Value,
+    pub fields: RelativeFields,
     pub minimum: u64,
     pub maximum: u64,
     #[serde(skip)]
@@ -116,6 +117,7 @@ impl EpochHistory {
                 seed: body.seed(),
                 carrier: body.carrier(),
                 result: body.result(),
+                fields: phase.fields,
                 minimum: phase.minimum,
                 maximum: phase.maximum,
                 symbols: phase.symbols(self.layout.window)?,

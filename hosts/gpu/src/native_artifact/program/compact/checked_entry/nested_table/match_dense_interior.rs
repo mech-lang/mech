@@ -14,6 +14,7 @@ use super::{
     match_wide_resources, operands_for, record, tail, version,
 };
 use crate::native_artifact::program::compact_invocation::production_work::Op as WorkOp;
+use crate::native_artifact::compact_runtime::RelativeFields;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -31,6 +32,7 @@ const PREFIX: &str =
 
 #[derive(Serialize)]
 pub(in super::super) struct Certificate {
+    pub(in super::super) fields: RelativeFields,
     pub(in super::super) minimum: u64,
     pub(in super::super) maximum: u64,
     activation: Site,
@@ -399,6 +401,7 @@ fn prove<'p>(
         Entry::Joined(results) => (rows.row(history, init), Some(results)),
     };
     Ok(Certificate {
+        fields: window.fields,
         minimum: window.minimum().ok_or(bad)?,
         maximum,
         activation: init,

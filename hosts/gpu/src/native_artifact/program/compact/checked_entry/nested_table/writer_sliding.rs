@@ -55,6 +55,7 @@ pub(in super::super::super) fn derive(
             blocks.port,
             [blocks.begin, end],
             blocks.maximum,
+            blocks.fields,
             current,
         );
         if writers.len() != 2 {

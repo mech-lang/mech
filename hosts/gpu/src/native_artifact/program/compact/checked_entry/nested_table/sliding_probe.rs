@@ -145,7 +145,7 @@ impl Check<'_, '_> {
             || self
                 .guards
                 .ceiling(self.rows, short, init)
-                .is_none_or(|n| n > 65535)
+                .is_none_or(|n| n > u64::from(u16::MAX))
         {
             return Err(bad);
         }
@@ -159,7 +159,7 @@ impl Check<'_, '_> {
         } else {
             shape.clipped_limit(cap, Some(parent), init).ok_or(bad)?.1
         };
-        if !(prefix..(1 << 9)).contains(&maximum) {
+        if !(prefix..=(u64::MAX >> u16::BITS)).contains(&maximum) {
             return Err(bad);
         }
         let eligible = |at| {
@@ -309,7 +309,7 @@ impl Check<'_, '_> {
             return None;
         }
         let [_, mask] = binary(shape, selected, Op::U64BitAnd, where_selected)?;
-        if shape.u64(mask)? != 65535 {
+        if shape.u64(mask)? != u64::from(u16::MAX) {
             return None;
         }
         let &(extension, child) = resolver.tails.get(&extended.get())?;
@@ -345,5 +345,5 @@ pub(super) fn pair(
 ) -> Option<Value> {
     let [high, bits] = binary(shape, length, Op::U64ShrWrap, at)?;
     let [low, mask] = binary(shape, distance, Op::U64BitAnd, at)?;
-    (high == low && shape.u64(bits)? == 16 && shape.u64(mask)? == 65535).then_some(high)
+    (high == low && shape.u64(bits)? == u64::from(u16::BITS) && shape.u64(mask)? == u64::from(u16::MAX)).then_some(high)
 }

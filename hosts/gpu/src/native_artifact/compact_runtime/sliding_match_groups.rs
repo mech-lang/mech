@@ -1,10 +1,12 @@
 //! Page-local groups of complete matches and their literal/match counts.
-use super::HistoryLayout;
+use super::{HistoryLayout, RelativeFields};
 use crate::native_artifact::compact_runtime::{NativeStatus, View};
 use std::mem::MaybeUninit;
 
 // Each encoded update has a nine-bit symbol and a count in the higher bits.
 const ALPHABET: usize = 1 << 9;
+const SYMBOL_BITS: u32 = ALPHABET.ilog2();
+const SYMBOL_MASK: u32 = (ALPHABET - 1) as u32;
 pub(super) const fn words(tile: usize) -> usize {
     1 + tile / 4 + tile
 }
@@ -14,6 +16,7 @@ pub(super) const fn token_words(tile: usize, minimum: usize) -> usize {
 
 #[derive(Clone, Copy)]
 pub(super) struct Plan<'a> {
+    pub fields: RelativeFields,
     pub minimum: usize,
     pub widths: &'a [u16],
     pub distances: &'a [u16],
@@ -27,9 +30,6 @@ pub(super) type Sample = unsafe extern "C" fn(*const u8, usize) -> u64;
 // Short groups keep adjustment at a live scan boundary small.
 const GROUP_SIZE: usize = 4;
 const MIN_GROUP: usize = 4;
-const TOKEN_SHIFT: u32 = 25;
-const WIDTH_MASK: u64 = 511;
-const DISTANCE_MASK: u64 = (1 << (u16::BITS - 1)) - 1;
 
 #[derive(Clone, Copy)]
 struct Match {
@@ -46,9 +46,9 @@ impl Match {
     }
 
     fn read(plan: Plan<'_>, word: u64, position: usize, limit: usize) -> Option<Self> {
-        let at = usize::try_from(word >> TOKEN_SHIFT).ok()?;
-        let width = (word & WIDTH_MASK) as usize;
-        let distance = ((word >> 9) & DISTANCE_MASK) as usize;
+        let at = usize::try_from(word >> plan.fields.position).ok()?;
+        let width = (word & plan.fields.length_mask()) as usize;
+        let distance = ((word >> plan.fields.distance) & plan.fields.distance_mask()) as usize;
         ((position..limit).contains(&at)
             && (plan.minimum..plan.widths.len()).contains(&width)
             && distance < plan.distances.len()
@@ -91,7 +91,7 @@ impl Tally {
             let mut packed = 0;
             for (lane, &symbol) in symbols.iter().enumerate() {
                 let count = std::mem::take(&mut self.counts[symbol as usize]);
-                let update = u64::from(symbol) | (u64::from(count) << 9);
+                let update = u64::from(symbol) | (u64::from(count) << SYMBOL_BITS);
                 packed |= update << (32 * lane);
             }
             *dst = packed;
@@ -139,8 +139,8 @@ fn prepare(
 
     for tokens in tokens.chunks(GROUP_SIZE) {
         let last = *tokens.last()?;
-        let end = usize::try_from(last >> TOKEN_SHIFT).ok()?
-            .checked_add((last & WIDTH_MASK) as usize)?;
+        let end = usize::try_from(last >> plan.fields.position).ok()?
+            .checked_add((last & plan.fields.length_mask()) as usize)?;
         if tokens.len() < MIN_GROUP || end > interior {
             break;
         }
@@ -312,7 +312,7 @@ impl<'a> PageView<'a> {
         let ready = &words[skip..take];
         let size = state.tokens.checked_add(ready.len())?;
         let finish = self.base.checked_add(reached)?;
-        if finish.checked_sub(scan.begin)? > (u64::MAX >> TOKEN_SHIFT) as usize {
+        if finish.checked_sub(scan.begin)? > self.plan.fields.position_limit() as usize {
             return None;
         }
         let observations = state.observations.checked_add(added)?;
@@ -329,8 +329,8 @@ impl<'a> PageView<'a> {
         let update = |i: usize| (updates_raw[i / 2] >> ((i & 1) * 32)) as u32;
         for slot in 0..updates {
             let word = update(slot);
-            let count = word >> 9;
-            let next = frequencies.get_mut((word & 511) as usize).and_then(|cell| {
+            let count = word >> SYMBOL_BITS;
+            let next = frequencies.get_mut((word & SYMBOL_MASK) as usize).and_then(|cell| {
                 let total = cell.checked_add(count)?;
                 *cell = total;
                 Some(())
@@ -340,13 +340,13 @@ impl<'a> PageView<'a> {
                 // their additions before returning to the ordinary scan.
                 for lane in 0..slot {
                     let applied = update(lane);
-                    frequencies[(applied & 511) as usize] -= applied >> 9;
+                    frequencies[(applied & SYMBOL_MASK) as usize] -= applied >> SYMBOL_BITS;
                 }
                 return None;
             }
         }
         // Rebasing the high field by a constant leaves both match fields untouched.
-        let base = (self.base as u64).wrapping_sub(scan.begin as u64) << TOKEN_SHIFT;
+        let base = (self.base as u64).wrapping_sub(scan.begin as u64) << self.plan.fields.position;
         for (slot, &token) in tokens[state.tokens..size].iter_mut().zip(ready) {
             slot.write(token.wrapping_add(base));
         }
@@ -473,7 +473,8 @@ impl Queries<'_> {
                         break 'scan;
                     }
                     *tokens.get_mut(size)? =
-                        (((position - begin) as u64) << TOKEN_SHIFT) | (distance << 9) | width;
+                        (((position - begin) as u64) << self.plan.fields.position)
+                            | (distance << self.plan.fields.distance) | width;
                     size += 1;
                     position = end;
                     continue 'scan;
@@ -492,6 +493,7 @@ mod tests {
     const PAGE: usize = 1 << 13;
     const WORDS: usize = words(PAGE);
     const PLAN: Plan<'static> = Plan {
+        fields: RelativeFields::new(8, 24).unwrap(),
         minimum: 3,
         widths: &[305; 131],
         distances: &[351; 1 << 14],
@@ -502,7 +504,7 @@ mod tests {
     fn page() -> ([u8; PAGE], Vec<u64>) {
         let bytes = [42u8; PAGE];
         let tokens = core::array::from_fn::<_, GROUP_SIZE, _>(|i| {
-            ((4 * i as u64 + 1) << TOKEN_SHIFT) | (1 << 9) | 3
+            ((4 * i as u64 + 1) << PLAN.fields.position) | (1 << PLAN.fields.distance) | 3
         });
         let mut page = vec![0; WORDS];
         assert_eq!(prepare(PLAN, &mut page, &bytes, &tokens, 3), Some(1));
@@ -602,7 +604,7 @@ mod tests {
         let tokens = tokens.map(|word| unsafe { word.assume_init() });
         assert_eq!(tokens[0], 17);
         assert_eq!(tokens[3..], [17]);
-        assert_eq!(tokens[1..3].iter().map(|word| word >> TOKEN_SHIFT).collect::<Vec<_>>(), [4, 8]);
+        assert_eq!(tokens[1..3].iter().map(|word| word >> PLAN.fields.position).collect::<Vec<_>>(), [4, 8]);
         for (i, value) in frequencies.into_iter().enumerate() {
             assert_eq!(value, if [42, 305, 351].contains(&i) { 9 } else { 7 });
         }

@@ -187,7 +187,7 @@ impl<'a, 'p> Check<'a, 'p> {
                 let (length, reserved) =
                     super::fill::saturating_difference(shape, g.upper, g.comparison)?;
                 (g.lower == seed[9] && g.reaches(shape, entry)
-                    && length == seed[10] && (4..(1 << 9)).contains(&reserved)
+                    && length == seed[10] && (u64::from(u32::BITS / u8::BITS)..=(u64::MAX >> u16::BITS)).contains(&reserved)
                     && self.guards.within(parent.parent()).any(|room| {
                         room.reaches(shape, entry)
                             && room.minimum(shape, length).is_some_and(|n| n >= reserved)

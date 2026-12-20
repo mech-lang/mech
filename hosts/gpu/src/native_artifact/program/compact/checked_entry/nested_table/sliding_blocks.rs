@@ -8,6 +8,7 @@ use super::super::super::{
     reduced_literal_entry::{ActionProof, match_sampled_complete::bounded_append},
 };
 use super::super::{fill::Fill, indexed_blocks, operands_for};
+use crate::native_artifact::compact_runtime::RelativeFields;
 use super::phase::Phase;
 use super::*;
 use crate::native_artifact::program::compact_invocation::production_work::Op as WorkOp;
@@ -17,6 +18,7 @@ mod tokens;
 
 #[derive(Serialize)]
 pub(in super::super::super) struct Blocks {
+    pub(in super::super::super) fields: RelativeFields,
     pub(in super::super::super) minimum: u64,
     pub(in super::super::super) maximum: u64,
     pub(in super::super::super) scopes: Vec<WriterScope>,
@@ -211,6 +213,7 @@ impl Check<'_, '_> {
             || shape.pack(tail.seed(), tail.initialize()) != Some(start)
             || a.cap != b.cap
             || a.maximum != b.maximum
+            || a.fields != b.fields
             || outer.parent().is_some()
             || shape.u64(seed[9]) != Some(0)
             || seed[10] != r.extent
@@ -267,7 +270,7 @@ impl Check<'_, '_> {
             || span < width
             || span
                 .checked_add(a.maximum_overrun)
-                .is_none_or(|n| n >= 1 << 39)
+                .is_none_or(|n| n > a.fields.position_limit())
         {
             return Err(bad);
         }
@@ -397,6 +400,7 @@ impl Check<'_, '_> {
         Ok(Blocks {
             minimum,
             maximum: a.maximum,
+            fields: a.fields,
             scopes,
             reset,
             actions,

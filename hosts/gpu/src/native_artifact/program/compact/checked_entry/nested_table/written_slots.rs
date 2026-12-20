@@ -63,7 +63,15 @@ pub(in super::super::super) fn derive(
         .collect()
 }
 
-fn cache(shape: &Shape<'_, '_>, blocks: &Blocks) -> Option<u64> {
+#[derive(Clone, Copy)]
+pub(super) struct Cache {
+    pub layout: packing::Layout,
+    table: Value,
+    maximum: u64,
+    slot_maximum: u64,
+}
+
+fn cache(shape: &Shape<'_, '_>, blocks: &Blocks) -> Option<Cache> {
     let at = blocks.tokens.site;
     let [word, cache] = binary(shape, blocks.tokens.token, Op::U64BitOr, at)?;
     let [_, low] = binary(shape, word, Op::U64BitOr, at)?;
@@ -72,9 +80,15 @@ fn cache(shape: &Shape<'_, '_>, blocks: &Blocks) -> Option<u64> {
     let [length, offset] = binary(shape, cache, Op::U64BitOr, at)?;
     let [recipe, bits] = binary(shape, length, Op::U64ShlWrap, at)?;
     let [slot, by] = binary(shape, offset, Op::U64ShlWrap, at)?;
-    if shape.u64(bits)? != 40
-        || shape.u64(by)? != 57
-        || !packing::slot_formula(shape, slot, gap, at)
+    let layout = packing::Layout {
+        lower: blocks.tokens.lower,
+        recipe: blocks.tokens.cache_shift,
+        slot: shape.u64(by)?,
+    };
+    let slot_maximum = packing::slot_bound(shape, slot, gap, at, packing::HALF_RANGE)?;
+    if shape.u64(bits)? != layout.recipe || layout.recipe >= layout.slot
+        || layout.slot >= u64::from(u64::BITS)
+        || slot_maximum > u64::MAX >> layout.slot
     {
         return None;
     }
@@ -82,8 +96,9 @@ fn cache(shape: &Shape<'_, '_>, blocks: &Blocks) -> Option<u64> {
         return None;
     };
     let (table, index, _) = shape.guarded_integer(key, shape.site(recipe)?, Kind::U32)?;
-    let [max, symbol, _] = packing::recipe_extent(shape, table, blocks.maximum)?;
-    (max < 1 << 17 && index == blocks.tokens.length).then_some(symbol)
+    let [max, _, _] = packing::masked_extent(shape, table, blocks.maximum, 0)?;
+    (max <= layout.recipe_mask() && index == blocks.tokens.length)
+        .then_some(Cache { layout, table, maximum: blocks.maximum, slot_maximum })
 }
 
 pub(super) fn ordinary(
@@ -92,7 +107,7 @@ pub(super) fn ordinary(
     more: Value,
     token: Value,
     words: Value,
-    symbol: u64,
+    cache: Cache,
 ) -> Option<Vec<OrdinaryRead>> {
     let mut reads = [None, None, None];
     for (index, block) in shape.plan().blocks().iter().enumerate() {
@@ -125,20 +140,22 @@ pub(super) fn ordinary(
         let (route, maximum_selector, initialized) =
             if let Some([recipe, mask]) = binary(shape, ordinal, Op::U64BitAnd, at) {
                 if row != words
-                    || shape.u64(mask)? != 511
-                    || !masked_token(shape, recipe, token, 40, 131071, at)
+                    || !masked_token(shape, recipe, token, cache.layout.recipe, cache.layout.recipe_mask(), at)
                 {
                     return None;
                 }
+                let [_, symbol, _] = packing::masked_extent(
+                    shape, cache.table, cache.maximum, shape.u64(mask)?,
+                )?;
                 (0, symbol.checked_add(1)?, None)
             } else {
                 let [base, slot] = binary(shape, ordinal, Op::U64WrappingAdd, at)?;
                 let [packed, shift] = binary(shape, slot, Op::U64ShrWrap, at)?;
-                if packed != token || shape.u64(shift)? != 57 {
+                if packed != token || shape.u64(shift)? != cache.layout.slot {
                     return None;
                 }
                 let base = shape.u64(base)?;
-                let last = base.checked_add(packing::MAX_SLOT)?;
+                let last = base.checked_add(cache.slot_maximum)?;
                 if row == words {
                     (1, last.checked_add(1)?, None)
                 } else {

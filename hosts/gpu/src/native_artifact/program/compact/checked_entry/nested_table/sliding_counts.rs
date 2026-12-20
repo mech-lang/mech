@@ -184,7 +184,7 @@ pub(super) struct Symbols {
 
 impl Symbols {
     pub(super) fn materialize(&self, minimum: u64, maximum: u64, window: usize) -> Option<Vec<u16>> {
-        if minimum == 0 || !(minimum..(1 << 9)).contains(&maximum) || window > (1 << (u16::BITS - 1)) {
+        if minimum == 0 || !(minimum..self.lengths.len() as u64).contains(&maximum) || window > (1 << (u16::BITS - 1)) {
             return None;
         }
         let fit = |v: u64| (v < 1 << 9).then_some(v as u16);
