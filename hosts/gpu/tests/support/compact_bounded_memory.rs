@@ -224,3 +224,80 @@ fn main() {
     println!("37 input lengths including short rows, vector tails and checked overflow passed");
 }
 "#;
+
+#[test]
+fn every_successful_range_visit_must_push_before_reserving_the_whole_row() {
+    let config = NativeCompilerConfiguration::capture([("MECH_COMPACT_BRANCH_ON_ZERO".into(), "".into())]);
+    let catalog = mech_stdlib::source_catalog();
+    let mut host = Host::new("compact-range-capacity", RANGE_DRIVER, LINK);
+    for (filter, filtered) in [("", false), (", i < 9u64", true)] {
+        let program = format!(
+            "[((i == 7u64)? | true => 83u8 | false => 29u8) | i <- 3u64..=end<u64>{filter}]\n"
+        );
+        host.write_driver_with_constants(RANGE_DRIVER, &format!("const FILTERED: bool = {filtered};"));
+        for (kind, artifact) in ["source", "bytecode"].into_iter().zip(artifacts(&program).0) {
+            let (object, meta) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                &artifact, &catalog, &config, false, None,
+            ).unwrap();
+            assert_eq!(meta["input_words"], 1);
+            assert_eq!(meta["output_words"], 6);
+            assert_eq!(meta["concrete_heap_context"], true);
+            fs::write(host.project().join("program.o"), object).unwrap();
+            host.run(kind);
+        }
+    }
+}
+
+const RANGE_DRIVER: &str = r#"
+use mech_core::ManagedMemoryBudget;
+use mech_gpu::native_artifact::compact_runtime::{ALLOCATION, Heap, NativeStatus, OwnerStorage};
+use std::ffi::c_void;
+unsafe extern "C" {
+    fn mech_compact_closed_v2(heap: *mut c_void, input: *const u64, output: *mut u64)
+        -> NativeStatus;
+}
+fn main() {
+    let budget = ManagedMemoryBudget::new(64 * 1024);
+    for end in [3u64, 6, 7, 8, 9, 19, 43, 257] {
+        let mut records = OwnerStorage::default();
+        let mut heap = Heap::try_with_owner_storage_and_budget(&mut records, &budget).unwrap();
+        let base = budget.used_bytes();
+        let expected: Vec<u8> = (3..=end).filter(|&i| !FILTERED || i < 9)
+            .map(|i| if i == 7 { 83 } else { 29 }).collect();
+        let n = expected.len() as u64;
+        let mut out = [0; 6];
+        let run = |heap: &mut Heap<'_>, out: &mut [u64; 6]| {
+            // SAFETY: the linked entry accepts the live end word and
+            // publishes its owned byte row to a separate six-word slot.
+            unsafe {
+                mech_compact_closed_v2((heap as *mut Heap).cast(), &end, out.as_mut_ptr())
+            }
+        };
+        if !FILTERED {
+            let hold = budget.reserve_capacity(budget.limit_bytes() - base - n + 1).unwrap();
+            assert_eq!(run(&mut heap, &mut out).status, ALLOCATION);
+            heap.discard_private();
+            assert_eq!(budget.used_bytes(), base + hold.capacity_bytes());
+            drop(hold);
+        }
+        let available = if FILTERED { 64 } else { n };
+        let hold = budget.reserve_capacity(budget.limit_bytes() - base - available).unwrap();
+        let status = run(&mut heap, &mut out);
+        assert_eq!((status.status, status.origin), (0, 0), "end {end}");
+        // SAFETY: a successful call transfers the only live byte owner.
+        let row = unsafe { heap.take_u8_owned(out).unwrap() };
+        assert_eq!(row.as_slice(), expected);
+        if !FILTERED {
+            assert_eq!(row.capacity(), n as usize);
+            assert_eq!(heap.counters.payload_requests, 1);
+        } else {
+            assert!(row.capacity() <= 8);
+        }
+        drop(row);
+        drop(hold);
+        assert_eq!(budget.used_bytes(), base);
+    }
+    assert_eq!(budget.used_bytes(), 0);
+    println!("filtered={FILTERED}, eight range lengths, repeated budget checks passed");
+}
+"#;
