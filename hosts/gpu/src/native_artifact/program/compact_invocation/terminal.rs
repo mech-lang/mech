@@ -2,7 +2,7 @@
 //! The normal adapter handles every miss, including a retained result or
 //! concurrent call. No contents or output values are cached.
 use super::{CompactByteContext, CompactContract, LinkedCompactProgram};
-use crate::native_artifact::{NativeExecutionPhase, NativeWorkMeter};
+use crate::native_artifact::NativeWorkMeter;
 use mech_core::ManagedMemoryReservation;
 use std::{
     cell::UnsafeCell,
@@ -150,8 +150,7 @@ impl CompactTerminal {
         let room = capacity.checked_sub(initial.len())?;
         // A fresh per-call account is never reused by another invocation.
         // The work maximum covers every node, all selected code and copies.
-        let mut meter = NativeWorkMeter::new(self.limit).ok()?;
-        meter.charge(NativeExecutionPhase::Setup, work).ok()?;
+        NativeWorkMeter::prepay_leaf(self.limit, work)?;
         let append = projection(span.len() as u64, initial.len() as u64, room as u64);
         let width = append.descriptor & !TERMINAL_SPAN;
         let span = if append.descriptor & TERMINAL_SPAN == 0 {

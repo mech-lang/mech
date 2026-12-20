@@ -335,3 +335,20 @@ fn native_ceiling_and_overflow_precede_foreign_account_and_library_caps() {
     }
     assert_eq!(memory.used_bytes(), 0);
 }
+
+#[test]
+#[cfg(feature = "canonical-native-program-runtime")]
+fn leaf_prepayment_preserves_setup_limit_and_rejects_nested_roots() {
+    let mut charged = NativeWorkMeter::prepaid(37, 36).unwrap();
+    assert_eq!(charged.used(), 36);
+    charged.charge(NativeExecutionPhase::Completion, 1).unwrap();
+    assert!(charged.charge(NativeExecutionPhase::Completion, 1).is_err());
+    assert!(NativeWorkMeter::prepay_leaf(37, 37).is_some());
+    assert!(NativeWorkMeter::prepay_leaf(37, 38).is_none());
+    let memory = ManagedMemoryBudget::new(8192);
+    let parent = NativeLibraryWorkBudget::new(100, 20, &memory).unwrap();
+    parent.with_scope(|| {
+        assert!(NativeWorkMeter::prepay_leaf(37, 0).is_none());
+    }).unwrap();
+    assert_eq!(parent.used(), (0, 0));
+}
