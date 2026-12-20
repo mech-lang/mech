@@ -1,5 +1,8 @@
 //! Fuse linear operations when their intermediate buffers cannot be observed.
 
+#[path = "sort_keys.rs"]
+mod sort_keys;
+
 use super::{
     AdjacentByteLookup, AdjacentByteTable, Arg, Helper, LoopArg, LoopStep,
     RangeRow, Step,
@@ -127,6 +130,7 @@ impl Step {
 }
 
 pub(super) fn linear(steps: &mut [Step]) {
+    sort_keys::simplify(steps);
     let mut users = vec![Vec::new(); steps.len()];
     for (index, step) in steps.iter().enumerate() {
         step.visit_args(&mut |argument| {

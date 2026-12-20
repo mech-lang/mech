@@ -7002,6 +7002,74 @@ answer := step(fields[1], fields[2] > 0, fields[3])
 }
 
 #[test]
+#[ignore = "public thin build for stable ordered columns and table errors"]
+fn public_thin_host_preserves_tied_rows_with_canonical_columns() {
+    use std::process::Command;
+    let directory = case_directory("thin-stable-order-");
+    let root = directory.path();
+    let source = root.join("events.mec");
+    let config = thin_text_config(root);
+    let output = root.join("events");
+    fs::write(
+        &source,
+        r#"+> text
++> @input := cli/stdin
++> @output := cli/stdout
+
+parsed<[u64?]> := text/lines(@input/text)
+values := [x | x<u64> <- parsed]
+groups := values[1..=4]
+badges := values[5..=8]
+labels<{u64}> := badges
+serials<[u64]> := labels
+events := | serial<u64> group<u64> badge<u64> | serials groups badges |
+by-group := events_sort-indices([(.group, :desc), (.serial, :asc), (.badge, :desc)])
+by-serial := events_sort-indices([(.serial, :asc), (.badge, :asc)])
+back := events_sort-indices([(.serial, :desc), (.group, :asc)])
+ordered := badges[by-group]
+one := ordered[1]
+two := ordered[2]
+first := badges[by-serial[1]]
+last := badges[back[1]]
+@output/line <- one<string>
+@output/line <- two<string>
+@output/line <- first<string>
+@output/line <- last<string>
+"#,
+    )
+    .unwrap();
+    success(
+        &bounded(&mut thin_text_build(root, &config, &source, &output), root, "build", 300),
+        "build stable table sort",
+    );
+    for (name, input, expected) in [
+        ("ties", "2\n3\n2\n3\n8\n7\n6\n5\n", Some("7\n5\n8\n5\n")),
+        ("equal", "0\n0\n0\n0\n9\n3\n7\n4\n", Some("9\n3\n9\n4\n")),
+        ("unequal-columns", "2\n3\n2\n3\n8\n7\n6\n6\n", None),
+        ("bad-gather", "2\n3\n2\n3\n8\n", None),
+    ] {
+        let stdin = root.join("input");
+        fs::write(&stdin, input).unwrap();
+        let run = bounded(
+            Command::new(&output)
+                .current_dir(root)
+                .env_clear()
+                .stdin(fs::File::open(&stdin).unwrap()),
+            root,
+            name,
+            30,
+        );
+        if let Some(expected) = expected {
+            success(&run, name);
+            assert_eq!(run.stdout, expected.as_bytes());
+        } else {
+            assert!(!run.status.success() && run.stdout.is_empty(), "{name}");
+        }
+    }
+    complete(root);
+}
+
+#[test]
 #[ignore = "public thin build for guarded word projections and optional decimal fields"]
 fn public_thin_host_preserves_projected_word_bounds_and_counts() {
     use std::process::Command;
