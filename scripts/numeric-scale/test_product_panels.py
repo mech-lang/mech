@@ -11,7 +11,7 @@ from scale_run import check, h, read, sha
 from test_staged_reductions import build
 
 
-def trial(args, folder, m, k, n, formula, fixed, expected):
+def trial(args, folder, m, k, n, formula, fixed, expected, depth=None):
     folder.mkdir()
     def ty(r,c):
         return f'<[f64]:{r},{c}>' if fixed else '<[f64]>'
@@ -34,13 +34,24 @@ response := basis ** transform
         return meta.get('automatic_matrix_storage',{}).get('ordered_epilogue_panels')
     plans = list(map(schedule,metas))
     print(m,k,n,formula,fixed,expected,plans,flush=True)
-    check(not plans[0] and bool(plans[1])==expected, 'selection')
+    if depth is None:
+        check(not plans[0] and bool(plans[1])==expected, 'selection')
+    else:
+        check(bool(plans[0]) == bool(plans[1]) == expected, 'panel selection changed')
+        old, new = (dict(p or {}) for p in plans)
+        selected = new.pop('term_bands', [])
+        check(old == new, 'changed panel geometry')
+        check(selected == ([dict(step=old['steps'][0],maximum_terms=depth)] if depth else []),
+              'unexpected term partition')
     if expected:
         check(len(plans[1]['steps'])==1,'multiple panels')
     rec = dict(apps=list(map(sha,apps)),shape=[m,k,n],formula=formula,declared=fixed,
                plans=plans,source=sha(folder/'new/experiment.mec'),checks=[])
     path = folder/'input'
-    for mode in ('regular','negative-zero','overflow','wrong-inner'):
+    modes = ['regular','negative-zero','overflow','wrong-inner']
+    if depth and k >= depth+2:
+        modes.append('cancellation')
+    for mode in modes:
         inputs = {}
         gain = 0.625
         def encode(key):
@@ -49,7 +60,15 @@ response := basis ** transform
             r,c = shapes[key]
             if key=='channels' and mode=='wrong-inner':
                 r += 1
-            a = [((i*41+len(key)*7)%127-63)/31 for i in range(r*c)]
+            if mode == 'cancellation':
+                # Continuing the original fold gives 1. Summing each band
+                # independently and then combining them gives 0.
+                a = [1.0 if key == 'sensors' else 0.0] * (r*c)
+                if key == 'channels':
+                    for t,v in enumerate((2.0**54, -2.0**54, 1.0), depth-1):
+                        a[t*c:(t+1)*c] = [v]*c
+            else:
+                a = [((i*41+len(key)*7)%127-63)/31 for i in range(r*c)]
             if mode=='negative-zero':
                 a = [(-0.0 if i%2 else 0.0) for i in range(r*c)]
             if mode=='overflow':
@@ -66,7 +85,7 @@ response := basis ** transform
                   (mode,lane,old.stderr[-250:],new.stderr[-250:]))
         if mode=='wrong-inner':
             check(old.returncode!=0,'wrong reduction length')
-        if mode in ('regular','negative-zero'):
+        if mode in ('regular','negative-zero','cancellation'):
             check(old.returncode==0,old.stderr[-300:])
             words = iter(old.stdout.split())
             check([int(next(words)),int(next(words))]==[m,n], 'result shape')
@@ -93,11 +112,23 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser()
     for key in ('before','after','out'):
         p.add_argument('--'+key,type=Path,required=True)
+    p.add_argument('--term-bands', action='store_true',
+                   help='compare the unpartitioned and cache-bounded panel emitters on Apple silicon')
     args = p.parse_args()
     cases = [(5,9,11,'difference',False,True), (9,13,16,'scale',True,True),
              (8,1,8,'normalize',False,True), (29,39,45,'difference',True,True),
              (47,33,14,'scale',False,True), (7,5,9,'normalize',True,True),
              (3,71,34,'scale',False,False), (30,53,7,'difference',True,False)]
+    if args.term_bands:
+        # Odd edges, exact multiples, a one-term tail, and a third band.
+        # The last cases have no row reuse, fit as-is or lack a wide tile.
+        cases = [(5,555,517,'difference',False,True,488),
+                 (8,992,512,'scale',True,True,496),
+                 (9,665,384,'normalize',True,True,664),
+                 (7,1066,512,'normalize',False,True,496),
+                 (4,712,480,'difference',True,True,0),
+                 (9,241,101,'scale',False,True,0),
+                 (6,73,7,'normalize',True,False,0)]
     with tempfile.TemporaryDirectory() as tmp:
         records = [trial(args,Path(tmp)/str(i),*case) for i,case in enumerate(cases)]
     h['write'](args.out,records)
