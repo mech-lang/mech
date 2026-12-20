@@ -3530,10 +3530,17 @@ fn define_entry<M: Module>(
                     fused_columns.iter().map(|column| column.summary()).collect::<Vec<_>>()
                 );
             }
+            let phase_result = if let [phase] = phases.as_slice()
+                && worker.is_none() && !partitioned && !is_helper && checked_symbol == symbol
+            {
+                phase.result_reservation()
+            } else {
+                None
+            };
+            if let Some(request) = result_reservation.or(phase_result) {
+                report["result_reservation"] = request;
+            }
             if !triangular_products.is_empty() {
-                if let Some(request) = result_reservation {
-                    report["result_reservation"] = request;
-                }
                 report["triangular_products"] = serde_json::json!(
                     triangular_products.iter().map(|product| product.summary()).collect::<Vec<_>>()
                 );

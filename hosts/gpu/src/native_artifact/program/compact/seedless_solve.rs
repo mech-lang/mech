@@ -1,7 +1,7 @@
 //! Admit a fully overwritten ordered solve from its borrowed entry state.
 use super::{Arrays, OwnerFlow, Words, shadow_phase::require};
 use crate::native_artifact::{
-    NativeCompileError, compiler::{backend, offset},
+    NativeCompileError, compiler::{backend, compiled_stack_bytes, offset},
     program::{
         codegen::numeric_compact::CompleteSolve,
         compact::{arrays, layout::ARRAY_OWNER},
@@ -18,6 +18,7 @@ pub(super) struct SeedlessSolve {
     limit: usize,
     matrix_views: [(usize, [u64; 3]); 3],
     result: usize,
+    stack_bytes: u64,
 }
 
 impl SeedlessSolve {
@@ -60,11 +61,24 @@ impl SeedlessSolve {
             b.finalize();
         }
         module.define_function(function, &mut context).map_err(backend)?;
-        Ok(Self { source, function, row, limit, matrix_views, result })
+        let code = context.compiled_code().ok_or_else(|| backend("missing ordered prefix body"))?;
+        let stack_bytes = compiled_stack_bytes(&code.buffer)?;
+        Ok(Self { source, function, row, limit, matrix_views, result, stack_bytes })
     }
 
     pub fn cells(&self) -> u64 {
         self.matrix_views[2].1[0]
+    }
+
+    fn expanded_result(&self) -> Option<arrays::ResultReservation> {
+        let bytes = usize::try_from(self.cells()).ok()?.checked_mul(size_of::<f64>())?;
+        arrays::ResultReservation::for_bytes(bytes).filter(|r| r.expands_default())
+    }
+
+    pub fn result_reservation(&self) -> Option<serde_json::Value> {
+        let mut request = self.expanded_result()?.summary();
+        request["kernel_stack_bytes"] = self.stack_bytes.into();
+        Some(request)
     }
 
     pub fn emit<M: Module>(
@@ -126,9 +140,20 @@ impl SeedlessSolve {
         let old = b.ins().load(types::I64, MemFlags::new(), initial, 0);
         let change = b.ins().icmp(IntCC::NotEqual, bits, old);
         require(b, change, ordinary);
-        // The checked allocator refuses a caller-funded workspace before
-        // reservation and admits the output span against every retained input.
-        // Its refusal enters the original source continuation.
+        // The wider owned allocator can serve caller-funded heaps elsewhere.
+        // Here a workspace must return to the original lazy source sequence
+        // before any reservation. The small allocator does this internally.
+        let allocator = if let Some(request) = self.expanded_result() {
+            let mode = arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)?;
+            let mode = module.declare_func_in_func(mode, b.func);
+            let call = b.ins().call(mode, &[storage.heap]);
+            let bounded = b.inst_results(call)[0];
+            let automatic = b.ins().icmp_imm(IntCC::Equal, bounded, 0);
+            require(b, automatic, ordinary);
+            request.allocator()
+        } else {
+            "mech_compact_allocate_checked_inline_f64_output"
+        };
         let packet = b.create_sized_stack_slot(StackSlotData::new(
             StackSlotKind::ExplicitSlot, 6 * 8, 3,
         ));
@@ -145,7 +170,7 @@ impl SeedlessSolve {
         b.append_block_param(denied, types::I64);
         b.set_cold_block(denied);
         let result = arrays::allocate_checked_f64_output(
-            module, b, "mech_compact_allocate_checked_inline_f64_output",
+            module, b, allocator,
             storage.heap, count, rows, columns, [input, matrix_fields], denied,
         )?;
         let function = module.declare_func_in_func(self.function, b.func);

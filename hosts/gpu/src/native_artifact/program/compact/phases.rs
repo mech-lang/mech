@@ -526,6 +526,9 @@ impl Phase {
     pub fn checked_traversal_key(&self) -> Option<FuncId> {
         (self.relative_error_origins && !self.refuse_general_vector).then_some(self.function)
     }
+    pub fn result_reservation(&self) -> Option<serde_json::Value> {
+        self.seedless_solve.as_ref()?.result_reservation()
+    }
     pub fn summary(&self, owners: &OwnerFlow) -> serde_json::Value {
         let mut summary = self.summary.clone();
         if self

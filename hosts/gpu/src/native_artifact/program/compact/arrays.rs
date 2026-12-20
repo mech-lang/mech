@@ -57,6 +57,10 @@ impl ResultReservation {
         }
     }
 
+    pub(super) fn expands_default(self) -> bool {
+        self.feature.is_some()
+    }
+
     pub(super) fn summary(self) -> serde_json::Value {
         serde_json::json!({
             "result_bytes": self.bytes, "capacity_bytes": self.capacity,
