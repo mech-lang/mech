@@ -36,6 +36,7 @@ pub(in crate::native_artifact::program::compact) struct ShadowEntry<'a> {
 enum DirectResult<'a> {
     Projection(&'a ProjectionSeed),
     VectorStencil(StencilSeeds),
+    CopiedSeeds { loans: u64 },
 }
 
 impl<'a> ShadowEntry<'a> {
@@ -214,6 +215,23 @@ impl<'a> ShadowEntry<'a> {
             return None;
         }
         let shadow = self.phase.private.as_ref()?.shadow.as_ref()?;
+        if self.phase.copies_seed_group {
+            // The numerical phase copies every seed before an initialized
+            // view can escape. ShadowReturn proves a complete permutation
+            // of the banks, including on a zero-iteration return.
+            let loans = self.borrowed_f64_fields?;
+            if shadow.direct_result.is_some() || shadow.local_bytes != 0
+                || self.terminal.banks().len() != shadow.banks.len()
+            {
+                return None;
+            }
+            let cells = shadow.banks.iter().try_fold(0u64, |sum, bank| sum.checked_add(bank.elements))?;
+            // Avoid another ABI entry if the destination alone exceeds
+            // the caller budget. The public build checks the final frame
+            // plus destination against the configured stack limit.
+            return (cells.checked_mul(8)? <= u64::from(super::shadow_phase::PHASE_FRAME_BUDGET))
+                .then_some((cells, DirectResult::CopiedSeeds { loans }));
+        }
         if let Some(stencil) = self.phase.stencil_seeds.filter(|plan| plan.borrowed_vector) {
             if shadow.direct_result != Some(stencil.returned)
                 || shadow.banks.len() != 2
@@ -359,9 +377,34 @@ impl<'a> ShadowEntry<'a> {
                 }
                 let separate = caller_output::packet_disjoint(&mut b, data, end, input, self.input_words);
                 good = b.ins().band(good, separate);
+                if let DirectResult::CopiedSeeds { mut loans } = result {
+                    // Immutable captures can occur outside the returned
+                    // banks. Cover every borrowed span before any seed copy.
+                    while loans != 0 {
+                        let at = loans.trailing_zeros() as usize;
+                        loans &= loans - 1;
+                        let source = b.ins().load(types::I64, MemFlags::new(), input, offset(at)?);
+                        let count = b.ins().load(types::I64, MemFlags::new(), input, offset(at + 1)?);
+                        let capacity = b.ins().load(types::I64, MemFlags::new(), input, offset(at + 2)?);
+                        let enough = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, count, capacity);
+                        let fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, capacity, i64::MAX / 8);
+                        let bytes = b.ins().ishl_imm(capacity, 3);
+                        let (limit, overflow) = b.ins().uadd_overflow(source, bytes);
+                        let span = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+                        let separate = caller_output::disjoint(&mut b, data, end, source, limit);
+                        let valid = b.ins().band(enough, fits);
+                        let disjoint = b.ins().band(span, separate);
+                        let safe = b.ins().band(valid, disjoint);
+                        good = b.ins().band(good, safe);
+                    }
+                }
                 require(&mut b, good, fallback);
                 match result {
-                    DirectResult::Projection(seed) => {
+                    DirectResult::Projection(_) | DirectResult::CopiedSeeds { .. } => {
+                        let seed = match result {
+                            DirectResult::Projection(seed) => Some(seed),
+                            _ => None,
+                        };
                         shadow.stage_into(&mut b, read, &storage, &phase.arrays, data, self.terminal.banks(), seed)
                     }
                     DirectResult::VectorStencil(stencil) => {

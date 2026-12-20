@@ -348,8 +348,9 @@ impl ShadowPhase {
         }
     }
 
-    /// Place the three final results in their checked, unpublished destination.
-    /// Only the fully admitted traversal enters this form.
+    /// Place the final results in terminal order in the unpublished span.
+    /// Without a projection, the phase itself copies and scans all seeds
+    /// in bank order before the first possible observation.
     pub(super) fn stage_into(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -358,7 +359,7 @@ impl ShadowPhase {
         arrays: &[(usize, bool)],
         output: Value,
         terminal_banks: &[usize],
-        seed: &ProjectionSeed,
+        seed: Option<&ProjectionSeed>,
     ) -> Staged {
         let zero = b.ins().iconst(types::I64, 0);
         let complete = b.ins().iconst(types::I8, 1);
@@ -366,10 +367,12 @@ impl ShadowPhase {
             views: BTreeMap::new(),
             owners: Vec::new(),
             initial_residual: None,
-            residual_coverage: Some(complete),
+            residual_coverage: seed.map(|_| complete),
             inherited_triangle: None,
             stencil_inputs: None,
-            seed_group: None,
+            seed_group: seed.is_none().then(|| std::array::from_fn(|i| {
+                read(b, arrays[self.banks[i].array].0)
+            })),
         };
         let mut offset = 0;
         for &base in terminal_banks {
@@ -380,11 +383,11 @@ impl ShadowPhase {
             let data = b.ins().iadd_imm(output, offset);
             let len = b.ins().iconst(types::I64, bank.elements as i64);
             let [rows, columns] = bank.shape.map(|n| b.ins().iconst(types::I64, n as i64));
-            if bank.array == seed.residual {
+            if seed.is_some_and(|seed| bank.array == seed.residual) {
                 copy_first_column(b, storage, data, previous, bank);
                 staged.initial_residual = Some(previous);
             }
-            if Some(bank.array) == seed.upper && bank.shape[0] > 1 {
+            if seed.is_some_and(|seed| Some(bank.array) == seed.upper) && bank.shape[0] > 1 {
                 staged.inherited_triangle = Some(InheritedTriangle {
                     complete, source: previous, destination: data, side: bank.shape[0],
                 });

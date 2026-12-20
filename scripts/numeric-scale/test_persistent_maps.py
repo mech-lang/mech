@@ -51,7 +51,8 @@ def coupled(rows, columns, count, mode):
                   f'    }} -> :{states[(i+1)%count]}({", ".join(selector)}, {advance})']
         if i == 0:
             lines.append(f'    | * -> :Finish({args})')
-    lines += [f'  :Finish({args}) => ({args}).',
+    result = ', '.join(names[::-1]) if mode == 'reverse' else args
+    lines += [f'  :Finish({args}) => ({result}).',
               f'#Inventory({signature}, cycles<u64>)']
     return '\n'.join(lines)+'\n', names
 
@@ -88,7 +89,13 @@ def trial(args, folder, rows, cols, count, mode, admitted):
                if 'finite_banks_checked_at_publication' in p]
     placements = [w['placement'] for p in phases for w in p.get('direct_private_maps',[])]
     print(rows,cols,count,mode,admitted,checked,placements,flush=True)
-    if args.bands:
+    if args.caller:
+        direct = meta.get('shadow_entry',{}).get('ordinary_entry',{}).get('direct_results')
+        check(bool(direct)==admitted, ('caller placement',source))
+        if direct:
+            check(direct['shapes']==[[rows,cols]]*count and direct['cells']==rows*cols*count,
+                  ('caller layout',direct))
+    elif args.bands:
         selected = (placements.count('banded-fixed-windows'),
                     placements.count('deferred-fixed-windows'))
         check(selected == ((1,count-1) if admitted else (0,0)), ('band selection', source))
@@ -102,12 +109,14 @@ def trial(args, folder, rows, cols, count, mode, admitted):
                   apps=apps_sha, source=sha(folder/'after/experiment.mec'), checks=[])
     if args.bands:
         record['placements'] = placements
+    if args.caller:
+        record['direct'] = direct
     budget = next((p['rectangular_finite_budget'] for p in phases
                    if 'rectangular_finite_budget' in p), 0)
     record['budget'] = budget
     path = folder/'data'
     scenarios = [('empty',0), ('regular',3), ('signed',2), ('malformed',1), ('large',3)]
-    if admitted and not args.bands:
+    if admitted and not args.bands and not args.caller:
         scenarios += [('before',max(0,(budget-1)//count)), ('after',budget//count+2)]
     if admitted and mode == 'amplify':
         scenarios.append(('late-overflow',145))
@@ -143,7 +152,7 @@ def trial(args, folder, rows, cols, count, mode, admitted):
             check(old.returncode==0,(variant,old.stderr[-250:]))
             advance(states,rows,cols,times,mode)
             words = iter(old.stdout.split())
-            for values in states:
+            for values in (states[::-1] if mode == 'reverse' else states):
                 check([int(next(words)),int(next(words))]==[rows,cols],'shape')
                 check(all(struct.pack('d',v)==struct.pack('d',float(next(words)))
                           for v in values),(variant,'result bits'))
@@ -157,7 +166,9 @@ if __name__=='__main__':
     parser = argparse.ArgumentParser()
     for field in ('before','after','out'):
         parser.add_argument('--'+field,type=Path,required=True)
-    parser.add_argument('--bands', action='store_true')
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--bands', action='store_true')
+    selection.add_argument('--caller', action='store_true')
     args = parser.parse_args()
     cases = [(61,47,2,'transport',True),(49,53,3,'transport',True),
              (54,41,4,'transport',True),(59,50,2,'amplify',True),
@@ -171,5 +182,10 @@ if __name__=='__main__':
                  (379,181,4,'transport',True),(381,233,3,'transport',False),
                  (409,331,2,'future',False),(59,50,2,'transport',False),
                  (433,311,2,'erased',False),(377,359,2,'amplify',True)]
+    if args.caller:
+        cases = [(17,23,3,'transport',True),(15,28,3,'reverse',True),
+                 (24,31,3,'aligned',True),(19,27,3,'amplify',True),
+                 (49,59,3,'aligned',False),(21,33,2,'aligned',False),
+                 (17,31,4,'transport',False)]
     with tempfile.TemporaryDirectory() as d:
         h['write'](args.out,[trial(args,Path(d)/str(i),*case) for i,case in enumerate(cases)])
