@@ -34,6 +34,8 @@ struct Cursor {
     count: Variable,
     index: Variable,
 }
+#[path = "collection_capacity.rs"]
+mod capacity;
 #[path = "collection_groups.rs"]
 mod groups;
 
@@ -55,6 +57,7 @@ pub(super) struct Collections {
     builders: Vec<Vec<Variable>>,
     cursors: Vec<Option<Cursor>>,
     rows_set: Vec<Option<Variable>>,
+    range_counts: Vec<Option<Variable>>,
 }
 fn variable(b: &mut FunctionBuilder<'_>, zero: Value) -> Variable {
     let v = b.declare_var(types::I64);
@@ -105,7 +108,7 @@ impl Collections {
                     .collect()
             })
             .collect();
-        let cursors = plan
+        let cursors: Vec<_> = plan
             .iterations()
             .iter()
             .enumerate()
@@ -127,7 +130,18 @@ impl Collections {
             .enumerate()
             .map(|(id, _)| owns_collection(id).then(|| variable(b, zero)))
             .collect();
+        // The count belongs to the current activation. A physical unit
+        // without the full cursor retains the ordinary growth policy.
+        let facts = plan.facts();
+        let range_counts = plan.collections().iter().enumerate().map(|(id, _)| {
+            if !owns_collection(id) {
+                return None;
+            }
+            let generator = capacity::dense_range(&facts, id as u32)?;
+            Some(cursors[generator as usize].as_ref()?.count)
+        }).collect();
         Ok(Self {
+            range_counts,
             builders,
             cursors,
             rows_set,
@@ -407,10 +421,10 @@ impl Collections {
                 }
                 let view = self.view(b, *collection);
                 let values = arrays::read(words, b, layout, *value);
+                let range_count = self.range_counts[*collection as usize].map(|v| b.use_var(v));
                 if let Some(checked) = checked_push {
                     let site = checked.append.site;
-                    // Only the total one-to-one proof gives the materialized
-                    // output count here. A filtered cursor can yield fewer items.
+                    // A total pointwise map also emits one element per visit.
                     let exact_count = if let Some(region) = checked_read.as_ref().and_then(|access| {
                         access.prepared.metadata().word_collections.iter().find(|region| {
                             region.collection == *collection
@@ -421,7 +435,7 @@ impl Collections {
                     }) {
                         Some(b.use_var(self.cursor(region.iteration)?.count))
                     } else {
-                        None
+                        range_count
                     };
                     let next = arrays.append_collection(
                         b, &view, &values, element, error, Some(checked.append), exact_count,
@@ -443,7 +457,7 @@ impl Collections {
                         self.checked_group(b, words, layout, *collection, &next, access)?;
                     }
                 } else {
-                    let next = arrays.append_collection(b, &view, &values, element, error, None, None)?;
+                    let next = arrays.append_collection(b, &view, &values, element, error, None, range_count)?;
                     self.replace(b, arrays, *collection, &next, error);
                 }
             }
