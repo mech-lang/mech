@@ -22,6 +22,16 @@ pub(in crate::native_artifact::program::compact) enum Op {
 }
 
 impl Op {
+    fn output_shape(self, left: [u64; 2], right: [u64; 2]) -> Option<[u64; 2]> {
+        match self {
+            Self::Product => (left[1] == right[0]).then_some([left[0], right[1]]),
+            Self::Broadcast(_) => Some([
+                broadcast(left[0], right[0])?,
+                broadcast(left[1], right[1])?,
+            ]),
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Product => "product",
@@ -444,6 +454,48 @@ fn product_epilogues(steps: &[Step], ports: &[Port]) -> BTreeMap<usize, ProductE
 }
 
 impl Plan {
+    /// Size an optional result reservation using the same shape rules as the
+    /// storage proof. Host declarations never replace the packet's checks.
+    pub(super) fn result_reservation_bytes(
+        &self,
+        hint: impl Fn(u32) -> Option<[u64; 2]>,
+    ) -> Option<usize> {
+        let mut shapes = BTreeMap::new();
+        for port in &self.inputs {
+            let shape = if port.matrix {
+                let declared = hint(port.value);
+                if port.fixed_shape.zip(declared).is_some_and(|(a, b)| a != b) {
+                    return None;
+                }
+                port.fixed_shape.or(declared)?
+            } else {
+                [1, 1]
+            };
+            bytes(shape)?;
+            shapes.insert(port.value, shape);
+        }
+        for step in &self.steps {
+            for view in &step.transpose_checks {
+                let &[rows, columns] = shapes.get(&view.input)?;
+                if !view.operation.admits_shape([columns, rows]) {
+                    return None;
+                }
+            }
+            let [l, r] = step.operands;
+            let mut left = *shapes.get(&l)?;
+            if step.transposed_left {
+                left.swap(0, 1);
+            }
+            let shape = step.op.output_shape(left, *shapes.get(&r)?)?;
+            if !step.operation.admits_shape(shape) {
+                return None;
+            }
+            bytes(shape)?;
+            shapes.insert(step.output, shape);
+        }
+        bytes(*shapes.get(&self.result)?)
+    }
+
     pub(in crate::native_artifact::program::compact) fn derive(
         plan: &NativeProgramArtifactPlan,
         layout: &Layout,
@@ -513,16 +565,8 @@ impl Plan {
             if matches!(op, Op::Product) && !(lm && rm) {
                 return None;
             }
-            let inferred = match (left, right, op) {
-                (Some([m, k]), Some([n, p]), Op::Product) => {
-                    if k != n {
-                        return None;
-                    }
-                    Some([m, p])
-                }
-                (Some(a), Some(b), Op::Broadcast(_)) => {
-                    Some([broadcast(a[0], b[0])?, broadcast(a[1], b[1])?])
-                }
+            let inferred = match (left, right) {
+                (Some(a), Some(b)) => Some(op.output_shape(a, b)?),
                 _ => None,
             };
             let declared = match operation.shape {

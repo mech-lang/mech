@@ -1281,11 +1281,12 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         let exact = row_tiling.filter(|_| product_matrix_fields(plan).is_some())
             .and_then(|schedule| schedule.specialize(plan, source, compiler_inputs, bytes));
         let replay = if exact.is_some() {
-            let (id, _) = wrapper(
+            let (id, generic) = wrapper(
                 module, compiler_inputs, plan, layout, bytes, false,
                 GENERIC_BORROWED_PRODUCT, math, streamed_body, packed_dispatch,
                 row_tiling, false, Some(fallback), true, None, false,
             )?;
+            info["generic_borrowed_product"] = generic;
             id
         } else {
             fallback
@@ -1305,6 +1306,30 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         }
         if let Some(exact) = exact {
             info["specialized_matrix_shapes"] = exact.summary();
+        }
+        // The selected allocator can use a larger invocation-local owner.
+        // The reservation is optional. Even for an exact plan the allocator
+        // checks the actual length and falls back if the loan is occupied.
+        if product_matrix_fields(plan).is_some()
+            && let Some(result) = plan.result_reservation_bytes(|value| {
+                let input = source.inputs().iter().find(|p| p.value().get() == value)?;
+                compiler_inputs.matrix_shape(input.name())
+            })
+        {
+            use crate::native_artifact::compact_runtime::{
+                INLINE_F64_CELLS, INLINE_WIDE_RESULT_BYTES, INLINE_DENSE_RESULT_BYTES,
+            };
+            let tiers = [
+                (INLINE_WIDE_RESULT_BYTES, "compact-native-inline-wide"),
+                (INLINE_DENSE_RESULT_BYTES, "compact-native-inline-dense-output"),
+            ];
+            if result > INLINE_F64_CELLS * size_of::<f64>()
+                && let Some((capacity, feature)) = tiers.into_iter().find(|&(n, _)| result <= n)
+            {
+                info["result_reservation"] = json!({
+                    "result_bytes":result, "capacity_bytes":capacity, "runtime_feature":feature,
+                });
+            }
         }
         info["borrowed_f64_packet"] = borrowed;
     }

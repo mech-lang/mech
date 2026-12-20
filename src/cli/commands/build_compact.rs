@@ -39,13 +39,46 @@ fn outputs(ty: &Json, offset: u64, leaves: &mut Vec<String>) -> MResult<()> {
     Ok(())
 }
 
+// Reserve the smallest fitting runtime tier only for the entry that can
+// consume it. Charge both adapters (including the shape-miss adapter) and
+// the largest alternative arithmetic or replay frame. As for direct results,
+// leave at least half the configured stack available to the host.
+fn result_tier(metadata: &Json, symbol: &str, limit: u64) -> Option<&'static str> {
+    let plan = &metadata["automatic_matrix_storage"];
+    let entry = &plan["borrowed_f64_packet"];
+    if entry["symbol"] != symbol {
+        return None;
+    }
+    let request = &plan["result_reservation"];
+    let capacity = request["capacity_bytes"].as_u64()?;
+    let mut stack = capacity.checked_add(entry["stack_bytes"].as_u64()?)?;
+    if let Some(adapter) = plan.get("generic_borrowed_product") {
+        stack = stack.checked_add(adapter["stack_bytes"].as_u64()?)?;
+    }
+    let mut body = plan["arithmetic"]["stack_bytes"].as_u64()?
+        .max(plan["dynamic_fallback"]["stack_bytes"].as_u64()?);
+    for key in ["packed_intermediate", "streamed_column_product"] {
+        if let Some(alternative) = plan.get(key) {
+            body = body.max(alternative["arithmetic"]["stack_bytes"].as_u64()?);
+        }
+    }
+    if stack.checked_add(body)? > limit / 2 {
+        return None;
+    }
+    match request["runtime_feature"].as_str()? {
+        "compact-native-inline-wide" => Some("compact-native-inline-wide"),
+        "compact-native-inline-dense-output" => Some("compact-native-inline-dense-output"),
+        _ => None,
+    }
+}
+
 fn generate_host(
     artifact: &ProgramArtifact,
     catalog: &mech_core::FunctionCatalog,
     mut declared: BTreeMap<String, [u64; 2]>,
     limits: NativeCompileLimits,
     directory: &Path,
-) -> MResult<()> {
+) -> MResult<Option<&'static str>> {
     let mut shapes = BTreeMap::new();
     for input in artifact.inputs() {
         let label = mech_engine::decode_source_input_name(&input.name)
@@ -81,7 +114,7 @@ fn generate_host(
     if let Some(label) = declared.keys().next() {
         return build_error(format!("no matrix input named {label}"));
     }
-    let (object, metadata) =
+    let (object, mut metadata) =
         emit_compact_numeric_object_with_limits(artifact, catalog, shapes.clone(), limits)
             .map_err(native_error)?;
     let mut inputs = Vec::new();
@@ -206,6 +239,10 @@ fn generate_host(
     }
     fs::write(directory.join("layout.rs"), layout)?;
     fs::write(directory.join("entry.o"), object)?;
+    let tier = result_tier(&metadata, symbol, limits.max_stack_bytes);
+    if let Some(feature) = tier {
+        metadata["host_result_tier"] = Json::from(feature);
+    }
     fs::write(
         directory.join("entry.metadata.json"),
         serde_json::to_vec_pretty(&metadata).map_err(native_error)?,
@@ -219,7 +256,7 @@ fn generate_host(
     for &(file, text) in mech_gpu::native_artifact::compact_numeric_runtime_sources() {
         fs::write(runtime.join(file), text)?;
     }
-    Ok(())
+    Ok(tier)
 }
 
 pub(super) fn build(
@@ -258,7 +295,7 @@ pub(super) fn build(
     let (prepared, _) = prepare_build_input(&options, name, bytecode_count, true)?;
     let temporary = tempfile::Builder::new().prefix("mech-compact-").tempdir()?;
     let directory = temporary.path();
-    match &prepared.origin {
+    let tier = match &prepared.origin {
         PreparedBuildOrigin::CanonicalSource {
             _artifact: artifact,
             _sources: sources,
@@ -279,10 +316,13 @@ pub(super) fn build(
                 dimensions,
                 limits,
                 directory,
-            )?;
+            )?
         }
-    }
+    };
     let mut rustc = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()));
+    if let Some(feature) = tier {
+        rustc.arg("--cfg").arg(format!("feature={feature:?}"));
+    }
     if directory.join("direct-result").is_file() {
         rustc.args(["--cfg", "compact_direct_result"]);
     }
