@@ -32,7 +32,7 @@ pub(super) struct Window {
     current_length: Site,
     pub(super) match_length: Site,
     minimum_match_length: u64,
-    maximum_match_length: u64,
+    pub(super) maximum_match_length: u64,
     pub(super) minimum_nodes: u64,
     pub(super) maximum_selector: u64,
 }
@@ -96,7 +96,7 @@ pub(super) fn derive(
     let aggregates = shape.facts.scalar_aggregates();
     let [try_entry, done_entry] = cycle.routes(shape, id, tail, guard, test, aggregates)?;
     let (selection, candidate) = current_choice(shape, &cycle, tail, next_best, next_item)?;
-    let window = node_window(shape, id, guard, rank, clip.maximum_count, path)?;
+    let window = node_window(shape, id, guard, rank, clip, path)?;
     let maximum_group_records = group.maximum_records();
     // A group seeds the rank at zero. Every record passes the current
     // child's returned rank to the next call. Every active visit consumes
@@ -172,7 +172,7 @@ fn node_window(
     id: u32,
     active: Site,
     rank: Value,
-    maximum_count: u64,
+    clip: &path_matches::Lengths,
     path: &parse_path::Proof,
 ) -> Option<Window> {
     let mut node_reads = shape
@@ -222,15 +222,16 @@ fn node_window(
     let (current_length, [current]) =
         parse_passes::call(shape, extent, Primitive::SequenceLength, index)?;
     let match_length = shape.site(length)?;
-    let [position, three] = binary(shape, length, Op::U64WrappingAdd, index)?;
-    let minimum_match_length = shape.u64(three)?;
-    let maximum_match_length = maximum_count
+    let [position, base] = binary(shape, length, Op::U64WrappingAdd, index)?;
+    let minimum_match_length = shape.u64(base)?;
+    let maximum_match_length = clip
+        .maximum_count
         .checked_sub(1)?
         .checked_add(minimum_match_length)?;
     let minimum_nodes = path.nodes.prefix_elements;
     if current != nodes
         || position != rank
-        || minimum_match_length != 3
+        || minimum_match_length != clip.minimum_length
         || maximum_match_length > minimum_nodes
         || !shape.definition_precedes(index, one_based)
         || guarded_read(shape, read, row, selector).is_none()
@@ -238,7 +239,7 @@ fn node_window(
         return None;
     }
     // Before the append the active byte has at most prefix + block_cap - 1
-    // nodes. The active length is k + 3, with 3 <= length <= prefix. Thus
+    // nodes. The active length is k + base, with 0 < length <= prefix. Thus
     // the one-based selector length(nodes) - length + 1 is initialized.
     let maximum_selector = minimum_nodes
         .checked_add(path.block_cap)?

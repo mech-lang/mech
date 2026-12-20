@@ -193,7 +193,7 @@ fn token_append(
     if frame != position
         || start != first.start
         || *block != blocks.begin
-        || shape.u64(shift) != Some(25)
+        || shape.u64(shift) != Some(packing.layout.lower.shifts()[1])
         || !shape.same_row(sampled.carrier(), 2, row, at)
         || shape.lane(sampled.carrier(), origin) != Some(5)
         || !shape.invariant_lane(sampled, 5)

@@ -277,6 +277,9 @@ fn lower_legacy(value: &ConfigValue) -> MResult<BTreeMap<String, String>> {
         if !LEGACY_SETTINGS.contains(&name) {
             return build_error(format!("unsupported legacy compiler setting `{name}`"));
         }
+        if name == "MECH_COMPACT_HISTORY_FEEDBACK" && !matches!(value, "0" | "1") {
+            return build_error("history feedback must be zero or one");
+        }
         if name == "MECH_COMPACT_HISTORY_WORKERS"
             && !value.parse::<usize>().is_ok_and(|n| {
                 n == 0 || mech_gpu::native_artifact::compact_runtime::supports_history_workers(n)
@@ -457,6 +460,7 @@ const LEGACY_SETTINGS: &[&str] = &[
     "MECH_COMPACT_FIXED_PHASE_PACKET",
     "MECH_COMPACT_FIXED_TRANSFORMS",
     "MECH_COMPACT_HISTORY_WORKERS",
+    "MECH_COMPACT_HISTORY_FEEDBACK",
     "MECH_COMPACT_FOLD_CHECKED_ADDS",
     "MECH_COMPACT_FOLD_FRESH_OWNER_COUNTS",
     "MECH_COMPACT_FOLD_INVERTED_CSET",

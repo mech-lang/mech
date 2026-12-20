@@ -20,6 +20,7 @@ pub(super) struct Proof {
 
 #[derive(Serialize)]
 struct Items {
+    length_mask: u64,
     model: parse_model::Proof,
     sentinel: u64,
     maximum_literal_path_cost: u64,
@@ -29,6 +30,12 @@ struct Items {
     last_node: Site,
     match_node: Site,
     append: Site,
+}
+
+impl Proof {
+    pub(super) fn length_mask(&self) -> u64 {
+        self.items.length_mask
+    }
 }
 
 pub(super) fn derive(
@@ -110,7 +117,7 @@ pub(super) fn derive(
     if unchanged != position
         || current != position
         || same_position != position
-        || shape.u64(mask) != Some(511)
+        || shape.u64(mask) != Some(items.length_mask)
         || shape.u64(shift) != Some(32)
         || shape.lane(carrier, row) != Some(0)
         || shape.lane(carrier, top) != Some(1)
@@ -189,7 +196,7 @@ fn items(
         init,
     )?;
     let [_, literal_shift] = binary(shape, literal_bits, Op::U64ShlWrap, init)?;
-    if shape.u64(literal_length) != Some(1) || shape.u64(literal_shift) != Some(9) {
+    if shape.u64(literal_length) != Some(1) {
         return None;
     }
 
@@ -219,7 +226,16 @@ fn items(
         item_at,
     )?;
     let [_, shift] = binary(shape, offset, Op::U64ShlWrap, item_at)?;
-    if shape.site(length_bits) != Some(lengths.window.match_length) || shape.u64(shift) != Some(9) {
+    // The packed item is narrowed to a word. The low field must survive
+    // the conversion and admit every candidate as well as the unit step.
+    let bits = shape.u64(shift)?;
+    if shape.site(length_bits) != Some(lengths.window.match_length)
+        || shape.u64(literal_shift)? != bits || !(1..u64::from(u32::BITS)).contains(&bits)
+    {
+        return None;
+    }
+    let length_mask = (1u64 << bits) - 1;
+    if lengths.window.maximum_match_length > length_mask {
         return None;
     }
 
@@ -250,6 +266,7 @@ fn items(
     // improvement can never select such a match. Every new node therefore
     // retains a positive width that fits from its own position to the end.
     Some(Items {
+        length_mask,
         model,
         sentinel,
         maximum_literal_path_cost,

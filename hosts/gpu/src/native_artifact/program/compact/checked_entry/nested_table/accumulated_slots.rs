@@ -4,6 +4,10 @@
 use super::super::{Primitive, operands_for};
 use super::*;
 
+fn position_fits(start: u64, shift: u64, next: u64) -> bool {
+    shift < next && next < u64::from(u64::BITS) && start < 1 << (next - shift)
+}
+
 impl Check<'_, '_> {
     pub(super) fn tally(
         &self,
@@ -117,25 +121,33 @@ impl Check<'_, '_> {
         let [high, low] = binary(shape, word, Op::U64BitOr, site)?;
         let [distance, confirmed] = binary(shape, low, Op::U64BitOr, site)?;
         let [position, by] = binary(shape, high, Op::U64ShlWrap, site)?;
-        let [gap, nine] = binary(shape, distance, Op::U64ShlWrap, site)?;
+        let [gap, distance_shift] = binary(shape, distance, Op::U64ShlWrap, site)?;
         let [packet, mask] = binary(shape, gap, Op::U64BitAnd, site)?;
         let lazy = self.tail(proof.lazy)?;
+        // Both packet arms prove a distance below the halfword half-range.
+        let position_shift = shape.u64(by)?;
+        let lower = crate::native_artifact::compact_runtime::RelativeFields::bounded(
+            shape.u64(distance_shift)?, position_shift, u64::from(u16::MAX >> 1),
+        )?;
+        let [recipe, slot] = binary(shape, cache, Op::U64BitOr, site)?;
+        let [_, recipe_by] = binary(shape, recipe, Op::U64ShlWrap, site)?;
+        let [_, slot_by] = binary(shape, slot, Op::U64ShlWrap, site)?;
+        let cache_shift = shape.u64(recipe_by)?;
+        let slot_shift = shape.u64(slot_by)?;
         if project(shape, position) != Some((lazy.result(), 1))
             || project(shape, packet) != Some((lazy.result(), 2))
-            || shape.u64(by)? != 24
-            || shape.u64(nine)? != 9
-            || shape.u64(mask)? != 65535
+            || !position_fits(proof.maximum_start, position_shift, cache_shift)
+            || cache_shift >= slot_shift
+            || slot_shift >= u64::from(u64::BITS)
+            || proof.maximum > lower.length_mask()
+            || shape.u64(mask)? != u64::from(u16::MAX)
             || confirmed != length
         {
             return None;
         }
-        for value in binary(shape, cache, Op::U64BitOr, site)? {
-            let [_, bits] = binary(shape, value, Op::U64ShlWrap, site)?;
-            if !(40..64).contains(&shape.u64(bits)?) {
-                return None;
-            }
-        }
         Some(TokenSlots {
+            lower,
+            cache_shift,
             site,
             extent,
             token,
@@ -143,5 +155,19 @@ impl Check<'_, '_> {
             length,
             count,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::position_fits;
+
+    #[test]
+    fn position_may_fill_but_never_reach_the_next_field() {
+        assert!(position_fits(7, 5, 8));
+        assert!(!position_fits(8, 5, 8));
+        assert!(!position_fits(0, 8, 8));
+        assert!(!position_fits(0, 8, 5));
+        assert!(!position_fits(0, 0, 64));
     }
 }

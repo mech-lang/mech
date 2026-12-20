@@ -2,6 +2,7 @@
 //! cursor. A producer still has to bound each accepted probe by its window.
 use super::super::super::{Action, Kind, Loop, Missing, Op, Primitive, Scalar, Value};
 use super::{Geometry, Place, Resolver, RowVersion, Shape, Site, binary, branches, project};
+use crate::native_artifact::compact_runtime::RelativeFields;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,6 +11,7 @@ pub(in super::super::super) mod limits;
 
 #[derive(Serialize)]
 pub(in super::super::super) struct DenseWindow {
+    pub(in super::super::super) fields: RelativeFields,
     pub(in super::super::super) parser: u32,
     pub(in super::super::super) header: Site,
     pub(in super::super::super) latch: Site,
@@ -28,6 +30,14 @@ pub(in super::super::super) struct DenseWindow {
 }
 
 impl DenseWindow {
+    pub(in super::super::super) fn minimum(&self) -> Option<u64> {
+        self.first_match
+            .iter()
+            .chain(&self.deferred_match)
+            .map(|a| a.minimum)
+            .min()
+    }
+
     pub(in super::super::super) fn bounds(&self) -> Option<(u64, u64)> {
         let mut arms = self.first_match.iter().chain(&self.deferred_match);
         let first = arms.next()?.limit.as_ref()?;
@@ -40,6 +50,7 @@ impl DenseWindow {
 
 #[derive(Serialize)]
 pub(in super::super::super) struct ProducerArm {
+    pub(in super::super::super) minimum: u64,
     pub(in super::super::super) probe_length: RowVersion,
     guard: Site,
     pub(in super::super::super) floor: Value,
@@ -87,7 +98,7 @@ pub(in super::super) fn derive(
             let [relative, shift] = binary(shape, pos, Op::U64ShlWrap, at)?;
             let [start, begin] = binary(shape, relative, Op::U64Sub, at)?;
             let (guard, predicate, _) = shape.boolean_selection(start, at)?;
-            if shape.u64(shift) != Some(25) || binary(shape, predicate, Op::U64Gt, guard).is_none()
+            if binary(shape, predicate, Op::U64Gt, guard).is_none()
             {
                 return None;
             }
@@ -101,7 +112,7 @@ pub(in super::super) fn derive(
                     at,
                     old,
                     *output,
-                    [start, begin, data, predicate],
+                    [start, begin, data, predicate, shift],
                     Some(classes),
                 ),
             ))
@@ -117,7 +128,7 @@ fn prove(
     at: Site,
     old: Value,
     updated: Value,
-    [start, begin, data, defer]: [Value; 4],
+    [start, begin, data, defer, position_shift]: [Value; 5],
     classes: Option<Value>,
 ) -> Result<DenseWindow, Missing> {
     let bad = (
@@ -135,13 +146,18 @@ fn prove(
     let [length, shifted_distance] = if classes.is_some() { [a, b] } else { [b, a] };
     let [distance, distance_shift] =
         binary(shape, shifted_distance, Op::U64ShlWrap, at).ok_or(bad)?;
+    let fields = RelativeFields::new(
+        shape.u64(distance_shift).ok_or(bad)?,
+        shape.u64(position_shift).ok_or(bad)?,
+    ).ok_or(bad)?;
     if let Some(classes) = classes {
         let [recipe, slot] = binary(shape, classes, Op::U64BitOr, at).ok_or(bad)?;
         let [_, recipe_shift] = binary(shape, recipe, Op::U64ShlWrap, at).ok_or(bad)?;
         let [_, slot_shift] = binary(shape, slot, Op::U64ShlWrap, at).ok_or(bad)?;
-        if shape.u64(recipe_shift) != Some(42) || shape.u64(slot_shift) != Some(59) {
-            return Err(bad);
-        }
+        let [distance, position] = fields.shifts();
+        super::super::packing::Layout::new(
+            distance, position, shape.u64(recipe_shift).ok_or(bad)?, shape.u64(slot_shift).ok_or(bad)?,
+        ).ok_or(bad)?;
     }
     let (chosen, length_field) = project(shape, length).ok_or(bad)?;
     let (distance_frame, distance_field) = project(shape, distance).ok_or(bad)?;
@@ -150,8 +166,7 @@ fn prove(
     let (guard, [(after, after_at), (cursor, _)]) =
         shape.values_selected_by(start, defer, at).ok_or(bad)?;
     let [deferred_length, current_length] = binary(shape, defer, Op::U64Gt, guard).ok_or(bad)?;
-    if shape.u64(distance_shift) != Some(9)
-        || distance_frame != chosen
+    if distance_frame != chosen
         || distance_field == length_field
         || project(shape, deferred_length) != Some((deferred, length_field))
         || project(shape, current_length) != Some((current, length_field))
@@ -285,6 +300,7 @@ fn prove(
         return Err(bad);
     }
     let mut window = DenseWindow {
+        fields,
         parser,
         header: tail.header(),
         latch,
@@ -363,8 +379,13 @@ fn acceptance(
             if compared != prior
                 || same != observed
                 || observed != actual
-                || shape.u64(minimum) != Some(4)
             {
+                return None;
+            }
+            // A mismatch in a zero-extended narrow word can never
+            // reach the accepting arm. A stricter source guard is fine.
+            let minimum = shape.u64(minimum)?;
+            if minimum < size_of::<u32>() as u64 {
                 return None;
             }
             let fallback = match floor {
@@ -372,6 +393,7 @@ fn acceptance(
                 Some(expected) => project(shape, prior) == Some(expected),
             };
             fallback.then_some(ProducerArm {
+                minimum,
                 probe_length: RowVersion {
                     value: observed,
                     at: used,
@@ -423,11 +445,11 @@ pub(in super::super::super) fn direct(
     let [relative, shift] = binary(shape, high, Op::U64ShlWrap, site).ok_or(bad)?;
     let [start, origin] = binary(shape, relative, Op::U64Sub, site).ok_or(bad)?;
     let (_, choice, _) = shape.boolean_selection(start, site).ok_or(bad)?;
-    if shape.u64(shift) != Some(25) || shape.lane(tail.carrier(), origin) != Some(5) {
+    if shape.lane(tail.carrier(), origin) != Some(5) {
         return Err(bad);
     }
     let window = prove(shape, &Resolver::new(shape), [begin, end], parser, site,
-        row, *output, [start, origin, low, choice], None)?;
+        row, *output, [start, origin, low, choice, shift], None)?;
     if shape.lane(tail.carrier(), window.cursor) != Some(4)
         || shape.lane(tail.carrier(), window.block_end) != Some(6)
         || shape.lane(tail.carrier(), window.stop) != Some(9)

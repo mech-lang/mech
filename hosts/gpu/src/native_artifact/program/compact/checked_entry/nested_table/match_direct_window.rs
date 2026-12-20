@@ -124,7 +124,7 @@ fn prove(
     }
     let maximum = guards
         .ceiling(&Transport::new(shape), length, init)
-        .filter(|&n| n < 1 << 39)
+        .filter(|&n| n <= window.fields.position_limit())
         .ok_or((init, "relative match positions need a bounded end"))?;
     let n = dag.row_length(port, CompactPortKind::U8).ok_or(bad)?;
     let exact = |amount, minimum| RowExtent {
@@ -258,8 +258,14 @@ fn prove(
         &mut actions,
     )?;
     let backing = backing_requests(shape, &[], &actions)?;
+    let (width, distance) = window.bounds().ok_or(bad)?;
+    if width > window.fields.length_mask() || distance > window.fields.distance_mask() {
+        return Err(bad);
+    }
     Ok(Certificate {
-        maximum: window.bounds().ok_or(bad)?.0,
+        fields: window.fields,
+        minimum: window.minimum().ok_or(bad)?,
+        maximum: width,
         activation: init,
         incoming: history,
         predecessors: None,

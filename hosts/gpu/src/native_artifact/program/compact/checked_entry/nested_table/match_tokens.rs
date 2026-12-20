@@ -84,9 +84,6 @@ pub(super) fn sampled(
             let [cursor, extra] = binary(shape, position, Op::U64Sub, site)?;
             // This source shape marks the sampled extension. Ordinary and deferred
             // match locations do not have a second subtraction at the token start.
-            if shape.u64(shift) != Some(25) {
-                return None;
-            }
             Some((
                 id,
                 prove(
@@ -97,7 +94,7 @@ pub(super) fn sampled(
                     site,
                     old,
                     *output,
-                    [cursor, extra, position, begin, data, classes],
+                    [cursor, extra, position, begin, data, classes, shift],
                 ),
             ))
         })
@@ -112,7 +109,7 @@ fn prove(
     write: Site,
     old: Value,
     updated: Value,
-    [cursor, extra, position, begin, data, classes]: [Value; 6],
+    [cursor, extra, position, begin, data, classes, position_shift]: [Value; 7],
 ) -> Result<BackwardExtension, Missing> {
     let bad = (
         write,
@@ -135,8 +132,10 @@ fn prove(
     if !normalized.fields.is_empty()
         || !distance.fields.is_empty()
         || added != extra
-        || [distance_shift, recipe_shift, slot_shift].map(|v| shape.u64(v))
-            != [Some(9), Some(42), Some(59)]
+        || super::packing::Layout::new(
+            shape.u64(distance_shift).ok_or(bad)?, shape.u64(position_shift).ok_or(bad)?,
+            shape.u64(recipe_shift).ok_or(bad)?, shape.u64(slot_shift).ok_or(bad)?,
+        ).is_none()
     {
         return Err(bad);
     }

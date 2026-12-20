@@ -7,6 +7,7 @@ use super::{
     Action, Kind, Loop, Op, OrdinaryRead, Primitive, Resolver, RowVersion, Shape, Site, Value,
     Writer, add_one, binary, branches, edge, literal_quad, masked_token, operands_for,
 };
+use crate::native_artifact::compact_runtime::RelativeFields;
 use std::collections::BTreeMap;
 
 pub(in super::super::super) fn derive(
@@ -21,6 +22,7 @@ pub(in super::super::super) fn derive(
         geometry.port,
         [geometry.begin, geometry.end],
         geometry.width,
+        blocks.fields,
         |row, _| row == blocks.tokens,
     )
 }
@@ -33,6 +35,7 @@ pub(in super::super::super) fn writers(
     port: usize,
     interval: [Value; 2],
     maximum: u64,
+    fields: RelativeFields,
     current: impl Fn(Value, Site) -> bool,
 ) -> BTreeMap<u32, Result<Writer, super::Missing>> {
     let resolver = Resolver::new(shape);
@@ -69,7 +72,7 @@ pub(in super::super::super) fn writers(
                 super::prove(
                     shape,
                     &resolver,
-                    super::Encoding::Relative(interval, maximum),
+                    super::Encoding::Relative(interval, maximum, fields),
                     id,
                     tail,
                     rank,
@@ -129,15 +132,14 @@ pub(super) fn gap(
         })
 }
 
-pub(super) fn slot(shape: &Shape<'_, '_>, ordinal: Value, token: Value, at: Site) -> bool {
-    let Some((decision, test, _)) = shape.boolean_selection(ordinal, at) else {
-        return false;
-    };
-    let Some([distance, _]) = binary(shape, test, Op::U64Le, decision) else {
-        return false;
-    };
-    masked_token(shape, distance, token, 9, 65535, decision)
-        && packing::slot_formula(shape, ordinal, distance, at)
+pub(super) fn slot(
+    shape: &Shape<'_, '_>, ordinal: Value, token: Value, at: Site, fields: RelativeFields,
+) -> Option<u64> {
+    let (decision, test, _) = shape.boolean_selection(ordinal, at)?;
+    let [distance, _] = binary(shape, test, Op::U64Le, decision)?;
+    masked_token(shape, distance, token, fields.shifts()[0], fields.distance_mask(), decision)
+        .then_some(())?;
+    packing::slot_bound(shape, ordinal, distance, at, packing::HALF_RANGE)
 }
 
 pub(super) fn ordinary(
@@ -146,15 +148,18 @@ pub(super) fn ordinary(
     more: Value,
     token: Value,
     words: Value,
-    relative: bool,
-    maximum: u64,
+    encoding: super::Encoding<'_>,
 ) -> Option<Vec<OrdinaryRead>> {
-    let distance_slot = |index, at| {
-        if relative {
-            slot(shape, index, token, at)
-        } else {
-            binary(shape, index, Op::U64ShrWrap, at)
-                .is_some_and(|[word, by]| word == token && shape.u64(by) == Some(57))
+    let (maximum, fields, cached) = match encoding {
+        super::Encoding::Relative(_, maximum, fields) => (maximum, fields, None),
+        super::Encoding::Indexed(_, maximum, index) => (maximum, index.lower, Some(index)),
+        _ => return None,
+    };
+    let distance_slot = |index, at| match cached {
+        None => slot(shape, index, token, at, fields),
+        Some(cache) => {
+            let [word, by] = binary(shape, index, Op::U64ShrWrap, at)?;
+            (word == token && shape.u64(by)? == cache.slot).then_some(cache.maximum)
         }
     };
     let mut reads = [None, None, None];
@@ -187,24 +192,24 @@ pub(super) fn ordinary(
                     return None;
                 };
                 let (recipes, length, _) = shape.guarded_u32(key, shape.site(wide)?)?;
-                if shape.u64(mask)? != 511 || !masked_token(shape, length, token, 0, 511, at) {
+                let length_mask = fields.length_mask();
+                if !masked_token(shape, length, token, 0, length_mask, at) {
                     return None;
                 }
-                let [_, symbol, _] = packing::recipe_extent(shape, recipes, maximum)?;
+                // The recipe selector and token length are separate fields.
+                let [_, symbol, _] = packing::masked_extent(shape, recipes, maximum, shape.u64(mask)?)?;
                 (0, symbol.checked_add(1)?, None)
             } else {
                 let [base, index] = binary(shape, ordinal, Op::U64WrappingAdd, at)?;
-                if !distance_slot(index, at) {
-                    return None;
-                }
-                (1, shape.u64(base)?.checked_add(packing::MAX_SLOT + 1)?, None)
+                let last = shape.u64(base)?.checked_add(distance_slot(index, at)?)?;
+                (1, last.checked_add(1)?, None)
             }
         } else if let Some([base, index]) = binary(shape, selector, Op::U64WrappingAdd, at)
-            && distance_slot(index, at)
+            && let Some(bound) = distance_slot(index, at)
         {
-            let [_, _, size] = packing::recipe_extent(shape, row, maximum)?;
+            let size = packing::row_length(shape, row)?;
             let base = shape.u64(base)?;
-            let last = base.checked_add(packing::MAX_SLOT)?;
+            let last = base.checked_add(bound)?;
             if base == 0 || size < last { return None; }
             (2, last, Some(size))
         } else {

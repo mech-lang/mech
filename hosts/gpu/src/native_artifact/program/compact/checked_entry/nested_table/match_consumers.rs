@@ -12,6 +12,7 @@ use super::{Geometry, RowVersion, branches};
 use crate::native_artifact::program::prepare::collection_progress::CollectionProgress;
 use header_runs::precode::writer::{flush, state_frame};
 use mech_engine::native_artifact::NativeCollectionSource as Source;
+use crate::native_artifact::compact_runtime::RelativeFields;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -99,9 +100,9 @@ pub(super) fn derive(
 #[derive(Clone, Copy)]
 enum Encoding<'a> {
     Packed(&'a Geometry, &'a super::TokenBudget),
-    Relative([Value; 2], u64),
-    Slots([Value; 2], u64),
-    Indexed([Value; 2], u64),
+    Relative([Value; 2], u64, RelativeFields),
+    Slots([Value; 2], slots::Cache),
+    Indexed([Value; 2], u64, indexed::Index),
 }
 
 fn prove(
@@ -123,9 +124,18 @@ fn prove(
     let width = seed.len();
     let (start, stop) = match encoding {
         Encoding::Packed(blocks, _) => (blocks.begin, blocks.end),
-        Encoding::Indexed([begin, end], _) | Encoding::Relative([begin, end], _) | Encoding::Slots([begin, end], _) => (begin, end),
+        Encoding::Indexed([begin, end], ..) | Encoding::Relative([begin, end], ..) | Encoding::Slots([begin, end], _) => (begin, end),
     };
-    let relative = matches!(encoding, Encoding::Relative(..));
+    let relative = match encoding {
+        Encoding::Relative(_, _, fields) => Some(fields),
+        _ => None,
+    };
+    let length_mask = match encoding {
+        Encoding::Packed(_, budget) => budget.layout.lower.length_mask(),
+        Encoding::Relative(_, _, fields) => fields.length_mask(),
+        Encoding::Slots(_, cache) => cache.layout.lower.length_mask(),
+        Encoding::Indexed(_, _, index) => index.lower.length_mask(),
+    };
     if next.len() != width
         || seed.get(4..=6)? != [start, stop, start]
         || shape.u64(seed[width - 2]) != Some(0)
@@ -138,7 +148,7 @@ fn prove(
     {
         return None;
     }
-    let (loaded, more, token_read, tokens) = token_value(shape, id, tail, rank, count, next[7], 7)?;
+    let (loaded, more, token_read, tokens) = token_value(shape, id, tail, rank, count, next[7], 7, length_mask)?;
     let guard = branches(shape, id).find_map(|(site, test)| {
         (test == more && shape.true_edge_precedes(site, token_read)).then_some(site)
     })?;
@@ -156,7 +166,7 @@ fn prove(
     }
     let [begin, end] = [next[4], next[5]];
     let [match_at, decoded] = binary(shape, next[6], Op::U64Add, latch)?;
-    if !masked_token(shape, decoded, loaded, 0, 511, latch)
+    if !masked_token(shape, decoded, loaded, 0, length_mask, latch)
         || !binary(shape, next[width - 2], Op::U64Add, latch)
             .is_some_and(|[before, one]| before == rank && shape.u64(one) == Some(1))
     {
@@ -164,18 +174,22 @@ fn prove(
     }
     let (_, [(offset, used), (to, _)]) = shape.values_selected_by(match_at, more, latch)?;
     let position_ok = match encoding {
-        Encoding::Indexed(..) => {
+        Encoding::Indexed(_, _, index) => {
             let [base, amount] = binary(shape, offset, Op::U64Add, used)?;
-            base == begin && masked_token(shape, amount, loaded, 25, u64::from(u32::MAX), used)
+            base == begin && masked_token(shape, amount, loaded, index.lower.shifts()[1], index.position_mask, used)
         }
-        Encoding::Slots(..) => masked_token(shape, offset, loaded, 24, 65535, used),
+        Encoding::Slots(_, cache) => masked_token(
+            shape, offset, loaded, cache.layout.lower.shifts()[1], cache.layout.position_mask(), used,
+        ),
         Encoding::Relative(..) | Encoding::Packed(..) => {
             let [base, amount] = binary(shape, offset, Op::U64Add, used)?;
-            base == begin && if relative {
-                binary(shape, amount, Op::U64ShrWrap, used)
-                    .is_some_and(|[value, by]| value == loaded && shape.u64(by) == Some(25))
-            } else {
-                masked_token(shape, amount, loaded, 25, 131071, used)
+            base == begin && match encoding {
+                Encoding::Relative(_, _, fields) => binary(shape, amount, Op::U64ShrWrap, used)
+                    .is_some_and(|[value, by]| value == loaded && shape.u64(by) == Some(fields.shifts()[1])),
+                Encoding::Packed(_, budget) => masked_token(
+                    shape, amount, loaded, budget.layout.lower.shifts()[1], budget.layout.position_mask(), used,
+                ),
+                _ => return None,
             }
         }
     };
@@ -191,7 +205,7 @@ fn prove(
         return None;
     }
     let (append, body, literal_run, position, split) = if !matches!(encoding, Encoding::Packed(..)) {
-        let gap = if relative { relative::gap } else { literal_quad::pair::gap };
+        let gap = if relative.is_some() { relative::gap } else { literal_quad::pair::gap };
         let (run, position, split) = gap(shape, id, tail, next[3], next[8], match_at)?;
         if split.result != state { return None }
         let body = literal_quad::accumulation(shape, id, split.run_append, split.run_frame, split.run_use)?;
@@ -250,9 +264,9 @@ fn prove(
     };
     let ordinary_reads = match (width, encoding) {
         (11, Encoding::Packed(_, legacy)) => ordinary(shape, id, more, loaded, next[8], legacy)?,
-        (11, Encoding::Slots(_, symbol)) => slots::ordinary(shape, id, more, loaded, next[8], symbol)?,
-        (11, Encoding::Relative(_, maximum) | Encoding::Indexed(_, maximum)) => {
-            relative::ordinary(shape, id, more, loaded, next[8], relative, maximum)?
+        (11, Encoding::Slots(_, cache)) => slots::ordinary(shape, id, more, loaded, next[8], cache)?,
+        (11, Encoding::Relative(..) | Encoding::Indexed(..)) => {
+            relative::ordinary(shape, id, more, loaded, next[8], encoding)?
         }
         _ => Vec::new(),
     };
@@ -320,6 +334,7 @@ pub(in super::super) fn token_value(
     count: Value,
     expected: Value,
     lane: u32,
+    length_mask: u64,
 ) -> Option<(Value, Value, Site, Value)> {
     if shape.lane(tail.carrier(), expected) != Some(lane) {
         return None;
@@ -348,7 +363,7 @@ pub(in super::super) fn token_value(
             let &[token, mask] = operands.as_ref() else {
                 return None;
             };
-            if shape.u64(mask) != Some(511) {
+            if shape.u64(mask) != Some(length_mask) {
                 return None;
             }
             let (_, [(actual, preceding), (zero, _)]) =
@@ -436,12 +451,12 @@ fn coded(
 ) -> Option<Vec<CodedRead>> {
     let maximum = match encoding {
         Encoding::Packed(_, budget) => budget.maximum_match,
-        Encoding::Relative(_, n) | Encoding::Indexed(_, n) => n,
+        Encoding::Relative(_, n, _) | Encoding::Indexed(_, n, _) => n,
         Encoding::Slots(..) => return None,
     };
     let (lengths, initialized_lengths) = exact_collection(shape, sources[0], init)?;
     let (distances, initialized_distances) = exact_collection(shape, sources[1], init)?;
-    if initialized_lengths <= maximum || initialized_distances <= super::packing::MAX_SLOT {
+    if initialized_lengths <= maximum {
         return None;
     }
     let collection_ids = [lengths, distances];
@@ -471,12 +486,19 @@ fn coded(
         let ordinal = add_one(shape, selector, site)?;
         let exact = if slot == 0 {
             ordinal == length && shape.kind(*output) == Some(Kind::U32)
-        } else if matches!(encoding, Encoding::Relative(..)) {
-            relative::slot(shape, ordinal, token, site) && shape.kind(*output) == Some(Kind::U64)
+        } else if let Encoding::Relative(_, _, fields) = encoding {
+            relative::slot(shape, ordinal, token, site, fields)? < initialized_distances
+                && shape.kind(*output) == Some(Kind::U64)
         } else {
             let [packed, shift] = binary(shape, ordinal, Op::U64ShrWrap, site)?;
-            packed == token
-                && shape.u64(shift) == Some(if matches!(encoding, Encoding::Indexed(..)) {57} else {59})
+            let (expected, bound) = match encoding {
+                Encoding::Indexed(_, _, index) => (index.slot, index.maximum),
+                Encoding::Packed(_, budget) => (budget.layout.slot,
+                    budget.packing.values().map(|p| p.distance_slot_maximum).max()?),
+                _ => return None,
+            };
+            bound < initialized_distances && packed == token
+                && shape.u64(shift) == Some(expected)
                 && shape.kind(*output) == Some(Kind::U64)
         };
         if !exact || !edge(shape, id, more, true, site) {
@@ -511,7 +533,8 @@ fn ordinary(
     if !budget.packing.values().all(|producer| {
         producer.recipe_table == recipe.recipe_table
             && producer.recipe_initialized == recipe.recipe_initialized
-            && producer.maximum_length_symbol == recipe.maximum_length_symbol
+            && producer.layout == budget.layout
+            && producer.distance_slot_maximum == recipe.distance_slot_maximum
     }) {
         return None;
     }
@@ -538,7 +561,7 @@ fn ordinary(
         }
         let distance_slot = |ordinal| {
             let [current, shift] = binary(shape, ordinal, Op::U64ShrWrap, site)?;
-            (token == current && shape.u64(shift) == Some(59)).then_some(())
+            (token == current && shape.u64(shift) == Some(budget.layout.slot)).then_some(())
         };
         let (route, maximum_selector, initialized) = if row == words {
             if !edge(shape, id, more, true, site) {
@@ -546,12 +569,13 @@ fn ordinary(
             }
             let ordinal = add_one(shape, selector, site)?;
             if let Some([code, mask]) = binary(shape, ordinal, Op::U64BitAnd, site) {
-                if shape.u64(mask) != Some(511)
-                    || !masked_token(shape, code, token, 42, 131071, site)
-                {
+                if !masked_token(shape, code, token, budget.layout.recipe, budget.layout.recipe_mask(), site) {
                     return None;
                 }
-                (0, recipe.maximum_length_symbol.checked_add(1)?, None)
+                let [_, symbol, _] = super::packing::masked_extent(
+                    shape, recipe.recipe_table, budget.maximum_match, shape.u64(mask)?,
+                )?;
+                (0, symbol.checked_add(1)?, None)
             } else {
                 let [base, slot] = binary(shape, ordinal, Op::U64WrappingAdd, site)?;
                 distance_slot(slot)?;

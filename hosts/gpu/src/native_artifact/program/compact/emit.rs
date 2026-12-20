@@ -291,7 +291,7 @@ fn define_with_pool<M: ResourceModule>(
         && shared.phases.iter().filter_map(|phase| phase.history_worker()).any(|worker| worker.port == scan.port && scan.layout.permits(worker.layout))
         && scan.token_limit > 1 && scan.overrun < scan.layout.tile as u64
         && let Some([primary, lazy]) = &scan.queries
-        && PreparedMatches::check_query(&shared.layout, primary, 3)
+        && PreparedMatches::check_query(&shared.layout, primary, 4)
         && PreparedMatches::check_query(&shared.layout, lazy, 4)
     {
         let mut emit_query = |query| {
@@ -302,8 +302,16 @@ fn define_with_pool<M: ResourceModule>(
                 _ => Err(backend("checked match query lacks a local emitted body")),
             }
         };
-        let queries = [emit_query(primary)?, emit_query(lazy)?];
-        shared.prepared_matches = Some(PreparedMatches::new(module, &shared.layout, scan, queries)?);
+        let [first, second] = [emit_query(primary)?, emit_query(lazy)?];
+        let sample = super::prepared_matches::sample_function(
+            module,
+            &scan.sample,
+            &shared.layout,
+            &shared.initial,
+        )?;
+        let queries = [first, second, sample];
+        let feedback = compiler_inputs.var("MECH_COMPACT_HISTORY_FEEDBACK").as_deref() == Ok("1");
+        shared.prepared_matches = Some(PreparedMatches::new(module, &shared.layout, scan, queries, feedback)?);
     }
     let mut workers = Vec::new();
     for region in prepared
@@ -544,9 +552,16 @@ fn define_entry<M: ResourceModule>(
                 && flow.reachable[p.next as usize]
         })
         .map(|mut pack| {
-            // A private query starts after an outer source guard. Recheck
-            // the packed window using the actual worker packet's row.
-            if is_query {
+            // A private cut has no access to the outer guard. Checked
+            // entries without window reuse also need a local witness for
+            // both length >= end and base <= length - end.
+            if is_query
+                || (shared.checked
+                    && shared
+                        .compiler_inputs
+                        .var_os("MECH_REUSE_ADMITTED_INPUT_WINDOWS")
+                        .is_none())
+            {
                 pack.source_window = false;
             }
             pack

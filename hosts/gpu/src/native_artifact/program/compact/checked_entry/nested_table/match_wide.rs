@@ -66,8 +66,7 @@ pub(in super::super) fn derive(
             let (frame, position_field) = project(shape, start)?;
             let seek = resolve.resolve(Place::value(frame, shape.site(start)?));
             let &(seek_id, seek_tail) = resolve.tails.get(&seek.value.get())?;
-            if shape.u64(shift) != Some(25)
-                || seek_tail.parent() != Some(parser)
+            if seek_tail.parent() != Some(parser)
                 || !seek.fields.is_empty()
                 || !shape.definition_precedes(seek_tail.exit(), seek.at)
             {
@@ -83,7 +82,7 @@ pub(in super::super) fn derive(
                     at,
                     old,
                     *appended,
-                    [start, begin, frame, data, classes],
+                    [start, begin, frame, data, classes, shift],
                     position_field,
                     seek_id,
                 ),
@@ -100,7 +99,7 @@ fn prove(
     at: Site,
     old: Value,
     appended: Value,
-    [start, begin, frame, data, classes]: [Value; 5],
+    [start, begin, frame, data, classes, shift]: [Value; 6],
     position_field: usize,
     seek_id: u32,
 ) -> Result<WideWindow, Missing> {
@@ -124,7 +123,7 @@ fn prove(
     let seek_init = seek.initialize();
     let seek_latch = seek.latch();
     let seek_finish = seek.finish();
-    let [length, distance] = packed_fields(shape, data, classes, at).ok_or(bad)?;
+    let [length, distance] = packed_fields(shape, data, classes, shift, at).ok_or(bad)?;
     let (length_frame, length_field) = project(shape, length).ok_or(bad)?;
     let (distance_frame, distance_field) = project(shape, distance).ok_or(bad)?;
     if length_frame != frame || distance_frame != frame {
@@ -292,6 +291,7 @@ fn packed_fields(
     shape: &Shape<'_, '_>,
     data: Value,
     classes: Value,
+    position_shift: Value,
     at: Site,
 ) -> Option<[Value; 2]> {
     let [length, distance] = binary(shape, data, Op::U64BitOr, at)?;
@@ -299,13 +299,14 @@ fn packed_fields(
     let [recipe, slot] = binary(shape, classes, Op::U64BitOr, at)?;
     let [_, recipe_shift] = binary(shape, recipe, Op::U64ShlWrap, at)?;
     let [_, slot_shift] = binary(shape, slot, Op::U64ShlWrap, at)?;
-    let choices = [distance_shift, recipe_shift, slot_shift].map(|value| shape.u64(value));
-    (choices == [Some(9), Some(42), Some(59)]).then(|| {
-        Some([
-            scalar_place(shape, length, at)?.value,
-            scalar_place(shape, distance, at)?.value,
-        ])
-    })?
+    super::super::packing::Layout::new(
+        shape.u64(distance_shift)?, shape.u64(position_shift)?,
+        shape.u64(recipe_shift)?, shape.u64(slot_shift)?,
+    )?;
+    Some([
+        scalar_place(shape, length, at)?.value,
+        scalar_place(shape, distance, at)?.value,
+    ])
 }
 
 fn edge(shape: &Shape<'_, '_>, id: u32, predicate: Value, selected: bool, into: Site) -> bool {

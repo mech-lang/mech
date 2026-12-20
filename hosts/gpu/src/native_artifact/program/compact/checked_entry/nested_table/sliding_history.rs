@@ -13,12 +13,13 @@ mod epoch;
 #[path = "sliding_queries.rs"]
 mod queries;
 pub(in crate::native_artifact::program::compact) use queries::Query;
+pub(in crate::native_artifact::program::compact) use super::counts::Sample;
 #[path = "sliding_links.rs"]
 pub(in super::super::super) mod links;
 #[path = "sliding_updates.rs"]
 mod updates;
 use updates::Update;
-use crate::native_artifact::compact_runtime::HistoryLayout;
+use crate::native_artifact::compact_runtime::{HistoryLayout, RelativeFields};
 
 #[derive(Serialize)]
 pub(in super::super::super) struct History {
@@ -57,9 +58,12 @@ pub(in crate::native_artifact::program::compact) struct PreparedScan {
     pub seed: Value,
     pub carrier: Value,
     pub result: Value,
+    pub fields: RelativeFields,
+    pub minimum: u64,
     pub maximum: u64,
     #[serde(skip)]
     pub symbols: Vec<u16>,
+    pub sample: Sample,
     pub token_limit: u64,
     pub overrun: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -70,6 +74,7 @@ impl EpochHistory {
     pub(in super::super::super) fn bind_prepared_scan(
         &mut self,
         shape: &Shape<'_, '_>,
+        planning: &super::super::super::Planning,
         block: &Blocks,
         phases: &BTreeMap<u32, Result<Phase, Missing>>,
         routes: &BTreeMap<u32, Result<Route, Missing>>,
@@ -112,8 +117,11 @@ impl EpochHistory {
                 seed: body.seed(),
                 carrier: body.carrier(),
                 result: body.result(),
+                fields: phase.fields,
+                minimum: phase.minimum,
                 maximum: phase.maximum,
                 symbols: phase.symbols(self.layout.window)?,
+                sample: super::counts::sample(shape, planning, block.block, route.public)?,
                 token_limit: phase.cap,
                 overrun: phase.maximum_overrun,
                 queries: queries::derive(shape, phase, route, probes),

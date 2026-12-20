@@ -33,6 +33,8 @@ pub(in super::super) struct Blocks {
 
 #[derive(Serialize, Clone, Copy)]
 pub(in super::super) struct TokenSlots {
+    pub(in super::super) lower: crate::native_artifact::compact_runtime::RelativeFields,
+    pub(in super::super) cache_shift: u64,
     pub(in super::super) site: Site,
     pub(in super::super) extent: Expr,
     pub(in super::super) token: Value,

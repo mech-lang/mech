@@ -1,6 +1,6 @@
-//! A sliding query either carries a three-byte match, reports no
-//! distance, or selects a complete four-byte extension. The same
-//! length/distance pair must reach the latch and the terminal result.
+//! A sliding query either carries a short match, reports no distance,
+//! or selects a complete extension. The same length/distance pair
+//! must reach the latch and the terminal result.
 use super::super::super::{Missing, latest_write::Resolver, match_blocks};
 use super::*;
 
@@ -12,6 +12,7 @@ pub(in super::super::super) struct Probe {
     pub(in super::super) cursor: Value,
     pub(in super::super) extension: u32,
     pub(in super::super) cap: Value,
+    pub(super) minimum: u64,
     pub(super) maximum: u64,
     pub(in super::super) frame: Value,
     pub(in super::super) selected: Value,
@@ -128,17 +129,23 @@ impl Check<'_, '_> {
         };
         let bad = (
             init,
-            "short matches need a live distance, a three-byte width and the current input cap",
+            "short matches require a live distance and a positive width covered by the input guard",
         );
-        let (_, test, [(three, _), _]) = shape.conditional_copies(lanes[6], init).ok_or(bad)?;
+        let (_, test, [(short_width, _), _]) =
+            shape.conditional_copies(lanes[6], init).ok_or(bad)?;
         let [short, zero] = binary(shape, test, Op::U64Ne, init).ok_or(bad)?;
-        if shape.u64(three) != Some(3)
+        // A nonzero distance carries either this width or the result of
+        // the extension. Its initial prefix is also the minimum space
+        // guaranteed on the clipped path.
+        let minimum = shape.u64(short_width).ok_or(bad)?;
+        let prefix = u64::from(u32::BITS / u8::BITS);
+        if !(1..=prefix).contains(&minimum)
             || shape.u64(zero) != Some(0)
             || short != lanes[7]
             || self
                 .guards
                 .ceiling(self.rows, short, init)
-                .is_none_or(|n| n > 65535)
+                .is_none_or(|n| n > u64::from(u16::MAX))
         {
             return Err(bad);
         }
@@ -152,7 +159,7 @@ impl Check<'_, '_> {
         } else {
             shape.clipped_limit(cap, Some(parent), init).ok_or(bad)?.1
         };
-        if !(4..(1 << 9)).contains(&maximum) {
+        if !(prefix..=(u64::MAX >> u16::BITS)).contains(&maximum) {
             return Err(bad);
         }
         let eligible = |at| {
@@ -196,7 +203,7 @@ impl Check<'_, '_> {
             }
             self.guards
                 .within(Some(parent))
-                .any(|g| g.minimum(shape, cap).is_some_and(|n| n >= 4) && g.reaches(shape, at))
+                .any(|g| g.minimum(shape, cap).is_some_and(|n| n >= prefix) && g.reaches(shape, at))
         };
         if !eligible(init) {
             return Err((init, "match extension requires a current remaining span"));
@@ -241,6 +248,7 @@ impl Check<'_, '_> {
             return Err(bad);
         }
         Ok(Probe {
+            minimum,
             maximum,
             search,
             cursor,
@@ -301,7 +309,7 @@ impl Check<'_, '_> {
             return None;
         }
         let [_, mask] = binary(shape, selected, Op::U64BitAnd, where_selected)?;
-        if shape.u64(mask)? != 65535 {
+        if shape.u64(mask)? != u64::from(u16::MAX) {
             return None;
         }
         let &(extension, child) = resolver.tails.get(&extended.get())?;
@@ -309,7 +317,7 @@ impl Check<'_, '_> {
         let &[_, position, _, four, maximum] = shape.pack(child.seed(), init)? else {
             return None;
         };
-        if shape.u64(four)? != 4
+        if shape.u64(four)? != u64::from(u32::BITS / u8::BITS)
             || position != next[2]
             || child.parent() != Some(id)
             || !shape.definition_precedes(child.exit(), site)
@@ -329,8 +337,13 @@ impl Check<'_, '_> {
     }
 }
 
-pub(super) fn pair(shape: &Shape<'_, '_>, length: Value, distance: Value, at: Site) -> Option<Value> {
+pub(super) fn pair(
+    shape: &Shape<'_, '_>,
+    length: Value,
+    distance: Value,
+    at: Site,
+) -> Option<Value> {
     let [high, bits] = binary(shape, length, Op::U64ShrWrap, at)?;
     let [low, mask] = binary(shape, distance, Op::U64BitAnd, at)?;
-    (high == low && shape.u64(bits)? == 16 && shape.u64(mask)? == 65535).then_some(high)
+    (high == low && shape.u64(bits)? == u64::from(u16::BITS) && shape.u64(mask)? == u64::from(u16::MAX)).then_some(high)
 }

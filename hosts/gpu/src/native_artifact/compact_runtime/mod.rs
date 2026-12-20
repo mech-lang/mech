@@ -99,7 +99,7 @@ mod sliding_history;
 pub use sliding_history::supports_history_workers;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) use sliding_history::{
-    HistoryLayout, HOST_SCOPE_STACK,
+    HistoryLayout, RelativeFields, HOST_SCOPE_STACK,
     PREPARED_APPLY_WORK, PREPARED_CALL_STACK,
 };
 mod small_scratch;

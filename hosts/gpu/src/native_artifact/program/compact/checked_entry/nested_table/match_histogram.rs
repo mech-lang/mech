@@ -4,7 +4,7 @@ use super::super::{
     Initializer, Kind, Loop, Tail, collection,
     huffman_tree::{add_is, add_left, scalar},
     latest_write::{Place, Resolver},
-    match_blocks::{Geometry, consumers::token_value, project},
+    match_blocks::{Geometry, consumers::token_value, packing, project},
 };
 use super::{
     Action, ActionProof, Backing, CompactPortKind, Missing, Op, Primitive, Region, RowExtent,
@@ -343,8 +343,8 @@ pub(in super::super) struct ParsedTraversal {
 
 #[derive(Clone, Copy)]
 enum Layout {
-    Packed,
-    Relative,
+    Packed(packing::Layout),
+    Relative(crate::native_artifact::compact_runtime::RelativeFields),
 }
 
 fn intervals(
@@ -361,8 +361,8 @@ fn intervals(
     };
     let lane = |value| shape.lane(consumer.carrier(), value);
     let (begin, next_position, begin_lane, position_lane) = match layout {
-        Layout::Packed => (second, first, 4, 3),
-        Layout::Relative => (first, second, 3, 4),
+        Layout::Packed(_) => (second, first, 4, 3),
+        Layout::Relative(_) => (first, second, 3, 4),
     };
     if consumer.parent() != parent
         || lane(rank) != Some(6) || lane(count) != Some(7)
@@ -371,7 +371,11 @@ fn intervals(
     {
         return None;
     }
-    let (loaded, more, _, _) = token_value(shape, id, consumer, rank, count, row, 1)?;
+    let lower = match layout {
+        Layout::Packed(fields) => fields.lower,
+        Layout::Relative(fields) => fields,
+    };
+    let (loaded, more, _, _) = token_value(shape, id, consumer, rank, count, row, 1, lower.length_mask())?;
     for (taken, site) in [(true, latch), (false, finish)] {
         if !branches(shape, id).any(|(guard, test)| test == more
             && shape.branch_edge_precedes(guard, taken, site))
@@ -398,12 +402,12 @@ fn intervals(
     let (guard, [(matched, match_at), (terminal, _)]) = shape.values_selected_by(stop, more, init)?;
     let [base, offset] = binary(shape, matched, Op::U64Add, match_at)?;
     let shifted = match layout {
-        Layout::Packed => {
+        Layout::Packed(fields) => {
             let [shifted, mask] = binary(shape, offset, Op::U64BitAnd, match_at)?;
-            if shape.u64(mask) != Some(131_071) { return None; }
+            if shape.u64(mask) != Some(fields.position_mask()) { return None; }
             shifted
         }
-        Layout::Relative => offset,
+        Layout::Relative(_) => offset,
     };
     let [token, shift] = binary(shape, shifted, Op::U64ShrWrap, match_at)?;
     let [position, length] = binary(shape, next_position, Op::U64Add, latch)?;
@@ -412,8 +416,8 @@ fn intervals(
         || from != subtract || lane(from) != Some(position_lane)
         || base != begin || terminal != end
         || token != loaded || length_token != loaded
-        || shape.u64(shift) != Some(25)
-        || shape.u64(length_mask) != Some(511) || shape.u64(zero) != Some(0)
+        || shape.u64(shift) != Some(lower.shifts()[1])
+        || shape.u64(length_mask) != Some(lower.length_mask()) || shape.u64(zero) != Some(0)
         || shape.packed_source(position, latch) != shape.packed_source(stop, init)
         || shape.scope(guard) != Some(id)
     {
@@ -426,6 +430,7 @@ fn intervals(
 /// its final literal gap. Every child runs from zero up to that gap.
 pub(in super::super) fn direct_visits(
     shape: &Shape<'_, '_>, dag: &mut WorkDag, input: Value, [start, end]: [Value; 2], bytes: Expr,
+    fields: crate::native_artifact::compact_runtime::RelativeFields,
     current: impl Fn(Value, Site) -> bool,
 ) -> Option<[WriterScope; 2]> {
     let mut candidates = shape.plan().iterations().iter().enumerate().filter_map(|(id, cycle)| {
@@ -441,7 +446,7 @@ pub(in super::super) fn direct_visits(
     });
     let (id, body) = candidates.next()?;
     if candidates.next().is_some() { return None; }
-    let (child, _, _) = intervals(shape, id, None, Layout::Relative)?;
+    let (child, _, _) = intervals(shape, id, None, Layout::Relative(fields))?;
     let run = tail(shape, child)?;
     shape.tail_geometry(child, run)?;
     let (rank, limit) = shape.rank_guard(child, run)?;
@@ -475,7 +480,7 @@ pub(in super::super) fn parsed_visits(
 ) -> Option<ParsedTraversal> {
     let tokens = blocks.token_budget.as_ref()?;
     let id = seed.consumer;
-    let (child, loaded, more) = intervals(shape, id, Some(blocks.iteration), Layout::Packed)?;
+    let (child, loaded, more) = intervals(shape, id, Some(blocks.iteration), Layout::Packed(tokens.layout))?;
     let consumer = tail(shape, id)?;
     let latch = consumer.latch();
     let run = tail(shape, child)?;
@@ -484,7 +489,6 @@ pub(in super::super) fn parsed_visits(
     let mut scopes = Vec::new();
     let mut actions = BTreeMap::new();
     tally_literals(shape, dag, child, run, blocks, seed.initial, &mut scopes, &mut actions).ok()?;
-    let maximum_symbol = tokens.packing.values().map(|part| part.maximum_length_symbol).max()?;
     let selectors = shape.plan().blocks().iter().enumerate().filter_map(|(site, block)| {
         let site = site as Site;
         if block.iteration() != Some(id) || !branches(shape, id).any(|(guard, test)| {
@@ -497,9 +501,15 @@ pub(in super::super) fn parsed_visits(
         let [recipe, mask] = binary(shape, symbol, Op::U64BitAnd, site)?;
         let [shifted, recipe_mask] = binary(shape, recipe, Op::U64BitAnd, site)?;
         let [word, shift] = binary(shape, shifted, Op::U64ShrWrap, site)?;
-        if word != loaded || [mask, recipe_mask, shift].map(|v| shape.u64(v)) != [Some(511), Some(131071), Some(42)] {
+        if word != loaded || shape.u64(recipe_mask)? != tokens.layout.recipe_mask()
+            || shape.u64(shift)? != tokens.layout.recipe {
             return None;
         }
+        let mask = shape.u64(mask)?;
+        let maximum_symbol = tokens.packing.values().try_fold(0u64, |max, part| {
+            let [_, symbol, _] = packing::masked_extent(shape, part.recipe_table, tokens.maximum_match, mask)?;
+            Some(max.max(symbol))
+        })?;
         Some((site, maximum_symbol.checked_add(1)?))
     }).collect();
     let terminal = dag.constant(1);

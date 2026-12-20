@@ -1,6 +1,5 @@
-//! Indexed matches store a 32-bit block-relative position and the
-//! precomputed offset slot. A guarded byte table supplies at most 15,
-//! and the three-bit quotient contributes at most another 14.
+//! Bound cached indices by the actual constant table and the largest
+//! masked contribution. Prove the slot and position fields are disjoint.
 use super::super::super::{
     huffman_tree::scalar, cursor_progress::indexed_blocks::Blocks,
     scanned_cursor::induction::resources::scan_values::Transport,
@@ -9,7 +8,15 @@ use super::super::project;
 use super::*;
 use mech_core::{ValueData, snapshot::SequenceView};
 
-fn valid_slot(shape: &Shape<'_, '_>, blocks: &Blocks) -> Option<()> {
+#[derive(Clone, Copy)]
+pub(super) struct Index {
+    pub lower: RelativeFields,
+    pub position_mask: u64,
+    pub slot: u64,
+    pub maximum: u64,
+}
+
+fn valid_slot(shape: &Shape<'_, '_>, blocks: &Blocks) -> Option<Index> {
     let at = blocks.tokens.site;
     let [_, cached] = binary(shape, blocks.tokens.token, Op::U64BitOr, at)?;
     let [slot, shift] = binary(shape, cached, Op::U64ShlWrap, at)?;
@@ -21,8 +28,13 @@ fn valid_slot(shape: &Shape<'_, '_>, blocks: &Blocks) -> Option<()> {
     let [high, by] = binary(shape, extra, Op::U64ShlWrap, at)?;
     let [bits, right] = binary(shape, high, Op::U64ShrWrap, at)?;
     let [_, mask] = binary(shape, bits, Op::U64BitAnd, at)?;
-    if [shift, by, right, mask].map(|v| shape.u64(v)) != [57, 1, 29, u64::from(u32::MAX)].map(Some)
-    {
+    let lower = blocks.tokens.lower;
+    let slot = blocks.tokens.cache_shift;
+    let position_mask = (1 << (slot - lower.shifts()[1])) - 1;
+    let scale = 1u64.checked_shl(shape.u64(by)?.try_into().ok()?)?;
+    let contribution = shape.u64(mask)?.checked_shr(shape.u64(right)?.try_into().ok()?)?
+        .checked_mul(scale)?;
+    if shape.u64(shift)? != slot || blocks.maximum_span > position_mask {
         return None;
     }
     let entries = shape
@@ -34,12 +46,17 @@ fn valid_slot(shape: &Shape<'_, '_>, blocks: &Blocks) -> Option<()> {
     let ValueData::Matrix(matrix) = entries.data() else {
         return None;
     };
-    match matrix.elements() {
-        SequenceView::U8(values) => values.iter().all(|&n| n <= 15),
-        SequenceView::Values(values) => values.iter().all(|v| matches!(v, ValueData::U8(0..=15))),
-        _ => false,
-    }
-    .then_some(())
+    let largest = match matrix.elements() {
+        SequenceView::U8(values) => *values.iter().max()?,
+        SequenceView::Values(values) => values.iter().try_fold(0u8, |max, v| {
+            let ValueData::U8(n) = v else { return None };
+            Some(max.max(*n))
+        })?,
+        _ => return None,
+    };
+    let bound = u64::from(largest).checked_add(contribution)?;
+    (bound <= u64::MAX >> slot)
+        .then_some(Index { lower, position_mask, slot, maximum: bound })
 }
 
 pub(in super::super::super) fn derive(
@@ -68,8 +85,8 @@ pub(in super::super::super) fn derive(
                 || project(shape,seed[3])!=Some((producer.result(),2))
                 || !shape.definition_precedes(producer.exit(),init)
                 || !rows.sources(Place::value(seed[3],init))?.iter().all(|p|p.fields.is_empty() && p.value==public){return None;}
-            valid_slot(shape,blocks)?;
-            prove(shape,&resolver,Encoding::Indexed([blocks.begin,seed[5]], blocks.maximum),id,body,rank,count,seed[7])
+            let index = valid_slot(shape,blocks)?;
+            prove(shape,&resolver,Encoding::Indexed([blocks.begin,seed[5]], blocks.maximum, index),id,body,rank,count,seed[7])
         })().ok_or((init,"indexed writer must consume the certified count, slot, input and relative position"));
         Some((id,proof))
     }).collect()

@@ -21,12 +21,14 @@ use crate::native_artifact::program::{
     prepare::collection_progress::CollectionProgress,
 };
 use mech_engine::native_artifact::NativeCollectionSource;
+use crate::native_artifact::compact_runtime::RelativeFields;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 
 #[derive(Serialize)]
 pub(in super::super) struct Blocks {
+    pub(in super::super) fields: RelativeFields,
     pub(in super::super) geometry: Geometry,
     pub(in super::super) tokens: Value,
     append: Site,
@@ -106,7 +108,6 @@ fn geometry(rows: &Transport<'_, '_>, guards: &Guards, id: u32, tail: &Tail) -> 
         || origin != begin
         || shape.lane(tail.carrier(), begin)? as usize != rank
         || minimum_advance == 0
-        || cutoff > 1 << 39
         || !branches(shape, id).any(|(site, predicate)| {
             predicate == last
                 && shape.true_edge_precedes(site, tail.finish())
@@ -122,7 +123,7 @@ fn geometry(rows: &Transport<'_, '_>, guards: &Guards, id: u32, tail: &Tail) -> 
     let [available, divisor] = binary(shape, rounded_down, Op::U64Div, floor_at)?;
     let [rounded, by] = binary(shape, rounded_up, Op::U64Div, ceil_at)?;
     let width = shape.u64(unit)?;
-    if !(4..(1 << 9)).contains(&width)
+    if width < u64::from(u32::BITS / u8::BITS)
         || cutoff.checked_sub(minimum_advance)? < width
         || [divisor, by].map(|v| shape.u64(v)) != [Some(width); 2]
         || !add_is(shape, rounded, available, width - 1, ceil_at)
@@ -203,29 +204,29 @@ fn packed(
     geometry: &Geometry,
     value: Value,
     at: Site,
-) -> Option<(Value, Value)> {
+) -> Option<(Value, Value, RelativeFields)> {
     let [high, low] = binary(shape, value, Op::U64BitOr, at)?;
     let [position, offset] = binary(shape, high, Op::U64ShlWrap, at)?;
     let [distance, length] = binary(shape, low, Op::U64BitOr, at)?;
-    if shape.u64(offset)? != 25 {
-        return None;
-    }
-    if let Some(period) = geometry.period {
+    let shift = if let Some(period) = geometry.period {
         let [actual, shift] = binary(shape, distance, Op::U64ShlWrap, at)?;
-        if actual != period || shape.u64(shift)? != 9 {
-            return None;
-        }
-    } else if shape.u64(distance)? != 1 << 9 {
-        return None;
-    }
-    Some((position, length))
+        (actual == period).then_some(shape.u64(shift)?)?
+    } else {
+        // A constant unit distance has exactly one bit set in the field.
+        let unit = shape.u64(distance)?;
+        unit.is_power_of_two().then_some(u64::from(unit.trailing_zeros()))?
+    };
+    let fields = RelativeFields::new(shift, shape.u64(offset)?)?;
+    (geometry.width <= fields.length_mask()
+        && geometry.maximum_span <= fields.position_limit())
+        .then_some((position, length, fields))
 }
 
 fn full_tokens(
     shape: &Shape<'_, '_>,
     id: u32,
     geometry: &Geometry,
-) -> Option<(Initializer, Value)> {
+) -> Option<(Initializer, Value, RelativeFields)> {
     let (index, builder) = shape.plan().collections().iter().enumerate().find(|(_, builder)| {
         if builder.parent() != Some(id) { return false; }
         let &[cursor] = builder.generators() else { return false };
@@ -303,7 +304,7 @@ fn full_tokens(
     let Action::CollectionPush { value, .. } = shape.action(push) else {
         return None;
     };
-    let (position, length) = packed(shape, geometry, *value, push)?;
+    let (position, length, fields) = packed(shape, geometry, *value, push)?;
     let [prefix, stride] = binary(shape, position, Op::U64Add, push)?;
     let [index, width] = binary(shape, stride, Op::U64Mul, push)?;
     if index != rank
@@ -332,6 +333,7 @@ fn full_tokens(
             filter_sites: [1, 1],
         },
         builder.output(),
+        fields,
     ))
 }
 
@@ -342,7 +344,7 @@ fn tokens(
     tail: &Tail,
     geometry: Geometry,
 ) -> Option<Blocks> {
-    let (init, row) = full_tokens(shape, id, &geometry)?;
+    let (init, row, fields) = full_tokens(shape, id, &geometry)?;
     let (append, updated, token) =
         shape
             .plan()
@@ -366,8 +368,9 @@ fn tokens(
                     && prior == row)
                     .then_some((site as Site, *output, word))
             })?;
-    let (position, length) = packed(shape, &geometry, token, append)?;
-    if binary(shape, position, Op::U64Sub, append)? != [geometry.next, geometry.begin]
+    let (position, length, last_fields) = packed(shape, &geometry, token, append)?;
+    if last_fields != fields
+        || binary(shape, position, Op::U64Sub, append)? != [geometry.next, geometry.begin]
         || !shape.definition_precedes(init.finish, append)
     {
         return None;
@@ -458,6 +461,7 @@ fn tokens(
         }
     }
     Some(Blocks {
+        fields,
         geometry,
         tokens,
         append,

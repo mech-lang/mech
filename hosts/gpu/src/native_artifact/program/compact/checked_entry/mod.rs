@@ -123,7 +123,7 @@ pub(super) struct HistoryWorker {
 #[derive(Clone, Copy)]
 pub(super) struct PreparedMatchWorker {
     pub table: cranelift_module::DataId,
-    pub query_bodies: [FuncId; 2],
+    pub query_bodies: [FuncId; 3],
 }
 
 pub(in crate::native_artifact::program) struct Root {

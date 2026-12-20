@@ -22,6 +22,50 @@ const STRIPE_PAGES: usize = 8;
 const LEAD_PAGES: usize = 48;
 const MAX_WORKERS: usize = LEAD_PAGES / STRIPE_PAGES;
 
+/// The source stores a length below a distance and a block-relative position.
+/// Distances cross the query boundary as halfwords. The adjacent shifts must
+/// leave the whole halfword intact and reserve at least one bit for position.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "canonical-native-program", derive(serde::Serialize))]
+pub(in crate::native_artifact) struct RelativeFields {
+    distance: u32,
+    position: u32,
+}
+
+impl RelativeFields {
+    pub const fn new(distance: u64, position: u64) -> Option<Self> {
+        Self::bounded(distance, position, u16::MAX as u64)
+    }
+
+    pub const fn bounded(distance: u64, position: u64, max_gap: u64) -> Option<Self> {
+        if distance == 0 || distance >= position || position >= u64::BITS as u64 {
+            return None;
+        }
+        let fields = Self { distance: distance as u32, position: position as u32 };
+        if max_gap > fields.distance_mask() {
+            return None;
+        }
+        Some(fields)
+    }
+
+    pub const fn length_mask(self) -> u64 {
+        (1 << self.distance) - 1
+    }
+
+    pub const fn distance_mask(self) -> u64 {
+        (1 << (self.position - self.distance)) - 1
+    }
+
+    pub const fn position_limit(self) -> u64 {
+        u64::MAX >> self.position
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    pub const fn shifts(self) -> [u64; 2] {
+        [self.distance as u64, self.position as u64]
+    }
+}
+
 /// The schedule partitions a bounded lead ring into whole stripes.
 pub fn supports_history_workers(workers: usize) -> bool {
     (1..=MAX_WORKERS).contains(&workers) && MAX_WORKERS % workers == 0
@@ -139,15 +183,42 @@ impl Storage {
     }
 }
 
+// Keep both predictions made at issue time. Learn at most once from each
+// published page. No counts or predictions survive the synchronous call.
+#[derive(Clone, Copy)]
+struct Forecast {
+    sample: u16,
+    previous: u16,
+}
+
+impl Forecast {
+    fn choose(sample: u64, history: usize) -> Option<(Self, u64)> {
+        let previous = history as u16;
+        let use_previous = (history >> u16::BITS) != 0;
+        let issued = Self { sample: u16::try_from(sample).ok()?, previous };
+        let floor = if use_previous && previous != 0 { u64::from(previous) } else { sample };
+        Some((issued, floor))
+    }
+
+    fn observe(self, live: u16, score: &mut i64) -> usize {
+        if self.previous != 0 {
+            let change = i64::from(self.previous == live) - i64::from(self.sample == live);
+            *score = score.saturating_add(change);
+        }
+        usize::from(live) | (usize::from(*score > 0) << u16::BITS)
+    }
+}
+
 struct Slot<'a> {
+    forecast: Option<Forecast>,
     page: Option<usize>,
     words: &'a mut [u64],
 }
 struct Shared<'a> {
+    history: AtomicUsize,
     layout: HistoryLayout,
     slots: [Mutex<Slot<'a>>; LEAD_PAGES],
     frontier: AtomicUsize,
-    floor_hint: AtomicUsize,
     end: usize,
     closed: AtomicBool,
     advance: Mutex<()>,
@@ -180,6 +251,7 @@ impl Shared<'_> {
     }
 }
 struct Consumer<'s, 'a> {
+    score: i64,
     plan: Option<groups::Plan<'a>>,
     // The source may choose a different scan inside the same entry.
     // Only demand for a history page starts optional producers.
@@ -187,7 +259,6 @@ struct Consumer<'s, 'a> {
     shared: &'s Shared<'a>,
     input: &'s [u8],
     pinned: Option<MutexGuard<'s, Slot<'a>>>,
-    floor_hint: u64,
 }
 
 impl<'s, 'a> Consumer<'s, 'a> {
@@ -219,14 +290,18 @@ impl<'s, 'a> Consumer<'s, 'a> {
             self.pinned.take();
             return None;
         }
-        if floor != self.floor_hint {
-            self.floor_hint = floor;
-            self.shared.floor_hint.store(floor as usize, Ordering::Relaxed);
-        }
         // Keep the published slot pinned while this scan stays on its page.
         if self.pinned.as_ref().and_then(|slot| slot.page) != Some(page) {
             self.pinned.take();
             self.pinned = self.page(page);
+            if let Some(forecast) = self.pinned.as_mut().and_then(|slot| slot.forecast.take())
+                && let Ok(live) = u16::try_from(floor)
+                && self.plan.is_some_and(|plan| (1..plan.widths.len()).contains(&usize::from(live)))
+            {
+                // A stale hint can cost a refusal only. Both live checks are
+                // independent of this value and the slot remains pinned.
+                self.shared.history.store(forecast.observe(live, &mut self.score), Ordering::Relaxed);
+            }
         }
         let slot = self.pinned.as_ref()?;
         let records = slot.words.get(layout.words()..)?;
@@ -277,8 +352,8 @@ fn with_windows<R>(
         return None;
     }
     let end = (data.len() - INPUT_RESERVE) / layout.tile;
-    let (page_words, scratch_words) = if queries.is_some() {
-        (layout.words() + groups::words(layout.tile), layout.scratch() + groups::token_words(layout.tile))
+    let (page_words, scratch_words) = if let Some(query) = queries {
+        (layout.words() + groups::words(layout.tile), layout.scratch() + groups::token_words(layout.tile, query.plan.minimum))
     } else {
         (layout.words(), layout.scratch())
     };
@@ -290,15 +365,16 @@ fn with_windows<R>(
     // first read. Storage outlives every slot and all scoped workers.
     let mut storage = None;
     let shared = Shared {
+        history: AtomicUsize::new(0),
         layout,
         slots: std::array::from_fn(|_| {
             Mutex::new(Slot {
                 page: None,
+                forecast: None,
                 words: &mut [],
             })
         }),
         frontier: AtomicUsize::new(0),
-        floor_hint: AtomicUsize::new(0),
         end,
         closed: AtomicBool::new(false),
         advance: Mutex::new(()),
@@ -351,12 +427,12 @@ fn with_windows<R>(
             Some(&mut start as &mut dyn FnMut())
         };
         let answer = consume(&mut Consumer {
+            score: 0,
             plan: queries.map(|q| q.plan),
             start: Cell::new(pending),
             shared,
             input: data,
             pinned: None,
-            floor_hint: 0,
         });
         drop(close);
         for handle in joins.into_iter().flatten() {
@@ -624,6 +700,7 @@ fn produce(
             let Ok(mut slot) = shared.slots[index % LEAD_PAGES].lock() else {
                 return;
             };
+            let slot = &mut *slot;
             slot.page = None;
             let page = &mut *slot.words;
             let long = begin & (layout.bank - 1);
@@ -636,10 +713,13 @@ fn produce(
             };
             snapshot[layout.row..layout.row + layout.tile].copy_from_slice(&links[long..long + layout.tile]);
             snapshot[layout.row + layout.tile..layout.row + 2 * layout.tile].copy_from_slice(&links[short..short + layout.tile]);
-            if let Some(queries) = queries {
-                let recent = shared.floor_hint.load(Ordering::Relaxed) as u64;
-                queries.prepare(layout, data, links, begin, through, tokens, &mut page[layout.words()..], recent);
-            }
+            slot.forecast = queries.and_then(|queries| {
+                let history = if queries.feedback { shared.history.load(Ordering::Relaxed) } else { 0 };
+                let forecast = queries.prepare(
+                    layout, data, links, begin, through, history, tokens, &mut page[layout.words()..],
+                )?;
+                queries.feedback.then_some(forecast)
+            });
             slot.page = Some(index);
         }
     }
@@ -670,10 +750,11 @@ pub unsafe extern "C" fn mech_compact_with_sliding_history_v2(
 /// Prepare history and complete match groups from the checked byte loan.
 ///
 /// # Safety
-/// The adapter binds the root, fill and both read-only query callbacks to
-/// these packets and to this invocation's immutable byte loan.
+/// The adapter binds the root, fill, sampler and both read-only queries
+/// to this invocation. The aligned table holds four bounds, two shifts and a policy followed by
+/// exactly maximum + 1 width symbols and one window of distance symbols.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mech_compact_with_prepared_matches_v2(
+pub unsafe extern "C" fn mech_compact_with_prepared_matches_v6(
     heap: *mut c_void,
     input: *const u64,
     output: *mut u64,
@@ -681,6 +762,7 @@ pub unsafe extern "C" fn mech_compact_with_prepared_matches_v2(
     fill: Fill,
     primary: groups::Probe,
     lazy: groups::Probe,
+    sample: groups::Sample,
     table: *const u64,
     geometry: i64,
     bytes: *const u8,
@@ -690,17 +772,23 @@ pub unsafe extern "C" fn mech_compact_with_prepared_matches_v2(
         return unsafe { entry(heap, input, output) };
     };
     // SAFETY: the certified adapter provides a read-only, aligned constant.
-    // Its four-word header precedes one u16 per width and per distance.
-    // The selected call binds this exact data object to both callbacks.
-    let [maximum, cap, guard, short_limit] = unsafe { table.cast::<[u64; 4]>().read() };
-    if !(3..(1 << 9)).contains(&maximum) || cap < 2 || guard >= layout.tile as u64 {
+    // The selected call binds the exact symbol rows and all three callbacks.
+    let [minimum, maximum, cap, guard, distance, position, feedback] =
+        unsafe { table.cast::<[u64; 7]>().read() };
+    let Some(fields) = RelativeFields::new(distance, position) else {
+        return unsafe { entry(heap, input, output) };
+    };
+    if minimum == 0 || !(minimum..=fields.length_mask()).contains(&maximum)
+        || feedback > 1 || maximum > guard || cap < 2 || guard >= layout.tile as u64
+        || layout.tile as u64 > fields.position_limit()
+    {
         return unsafe { entry(heap, input, output) };
     }
     let n = maximum as usize + 1;
-    let symbols = unsafe { slice::from_raw_parts(table.add(4).cast::<u16>(), n + layout.window) };
+    let symbols = unsafe { slice::from_raw_parts(table.add(7).cast::<u16>(), n + layout.window) };
     let (widths, distances) = symbols.split_at(n);
-    let plan = groups::Plan { widths, distances, cap: cap as usize, guard: guard as usize, short_limit };
-    let queries = groups::Queries { primary, lazy, plan };
+    let plan = groups::Plan { fields, minimum: minimum as usize, widths, distances, cap: cap as usize, guard: guard as usize };
+    let queries = groups::Queries { primary, lazy, plan, sample, feedback: feedback != 0 };
     unsafe { with_scope(heap, input, output, entry, fill, geometry, bytes, len, Some(queries)) }
 }
 

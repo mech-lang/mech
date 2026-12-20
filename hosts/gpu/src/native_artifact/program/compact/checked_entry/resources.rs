@@ -1129,7 +1129,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                 || f.dfg.inst_values(inst).any(|value| f.dfg.try_resolve_aliases(value) == Some(heap)));
     }
     if let Some([input, output]) = production.phase_packet
-        && input <= 128 && output == 8 && f.dfg.block_params(entry).len() == 2
+        && input <= 16 * 8 && output == 2 * 8 && f.dfg.block_params(entry).len() == 2
     {
         production.query_leaf = blocks.iter().all(|block| block.calls.is_empty())
             && memory.values().flatten().all(|access| !access.shape.opcode.can_store());
@@ -2129,7 +2129,7 @@ fn bind_history_launch(
         .and_then(|work| work.checked_mul(3))
         .and_then(|work| work.checked_add(192 * worker.layout.row as u64))
         .ok_or_else(|| invalid("history worker cost overflows"))?;
-    let prepared = if let Some([primary, lazy]) = launch.queries {
+    let prepared = if let Some([primary, lazy, estimator]) = launch.queries {
         let scan = source.prepared_scan().ok_or_else(|| invalid("selected query lacks a prepared scan proof"))?;
         let [seek, lookahead] = scan.queries.as_ref().ok_or_else(|| invalid("prepared scan lacks both read-only queries"))?;
         if !scan.layout.permits(worker.layout) || scan.port != worker.port || primary == lazy
@@ -2147,7 +2147,48 @@ fn bind_history_launch(
             selected.code = add(selected.code, *sizes.get(&id)
                 .ok_or_else(|| invalid("prepared query was lost from the object"))?)?;
         }
-        query_work.checked_mul(tile).and_then(|work| work.checked_add(256 * tile))
+        let sample_body = definitions.get(&estimator)
+            .ok_or_else(|| invalid("missing selected page estimator"))?.as_ref().map_err(Clone::clone)?;
+        let proof = &scan.sample;
+        // The sampler has one borrowed byte load, one indexed write to
+        // its own stack row, a scalar reduction read and an immutable
+        // lookup. Require exactly those byte effects after selection.
+        let mut accesses = BTreeMap::new();
+        for fact in sample_body.memory.values().flatten() {
+            if fact.shape.bytes != 1 || fact.shape.offset != 0
+                || accesses.insert(fact.marker, fact.shape.opcode.can_store()).is_some()
+            {
+                return Err(invalid("page estimator changed a certified byte access"));
+            }
+        }
+        let expected = [false, true, false, false].into_iter().enumerate()
+            .map(|(lane, store)| (super::production_marks::prepared_match_lane(lane).bits(), store))
+            .collect::<BTreeMap<_, _>>();
+        if sample_body.unmodeled_effect.is_some() || accesses != expected {
+            return Err(invalid("page estimator did not retain the certified read and write effects"));
+        }
+        if sample_body.frame > 32 * 1024
+            || sample_body.blocks.iter().any(|b| !b.calls.is_empty())
+            || sample_body.cycles.len() != 2
+            || ![proof.tail, proof.sum].iter().all(|id| sample_body.cycles.iter()
+                .any(|cycle| cycle.id == *id && cycle.parent.is_none()))
+        {
+            return Err(invalid("page estimator lost its two bounded source traversals"));
+        }
+        // One private invocation per attempted fill. Its two serial loops
+        // visit at most the clipped input and the initialized reduction interval.
+        let visits = tile.min(proof.limit).checked_add(proof.end - proof.first)
+            .and_then(|n| n.checked_add(3)).ok_or_else(|| invalid("page sample extent overflow"))?;
+        let sample = sample_body.instructions.checked_mul(visits)
+            .ok_or_else(|| invalid("page sample work overflow"))?;
+        selected.code = add(selected.code, *sizes.get(&estimator)
+            .ok_or_else(|| invalid("page estimator was lost from the object"))?)?;
+        query_work
+            .checked_mul(tile)
+            .and_then(|work| work.checked_add(256 * tile))
+            .and_then(|work| work.checked_add(sample))
+            // One two-way forecast at publication and at most one update per page.
+            .and_then(|work| work.checked_add(256))
             .ok_or_else(|| invalid("prepared page work overflows"))?
     } else {
         if !encoder.production.prepared_calls.is_empty() {

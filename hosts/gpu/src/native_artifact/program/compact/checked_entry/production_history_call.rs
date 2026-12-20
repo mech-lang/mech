@@ -1,18 +1,18 @@
 //! Bind the scoped history provider and each ordinary fill fallback.
-use super::{Operand, fixed_replay::{callback, callback_with_params, direct_signature}};
+use super::{Operand, fixed_replay::{callback, callback_with_params, callback_with_abi, direct_signature}};
 use super::super::production_marks::{self, Role};
 use cranelift_codegen::ir;
 use cranelift_module::{FuncId, FunctionDeclaration, Linkage, ModuleDeclarations};
 
 const FILL: &str = "mech_compact_sliding_history_fill";
 const SCOPE: &str = "mech_compact_with_sliding_history_v2";
-const PREPARED_SCOPE: &str = "mech_compact_with_prepared_matches_v2";
+const PREPARED_SCOPE: &str = "mech_compact_with_prepared_matches_v6";
 
 #[derive(Clone)]
 pub(super) struct Launch {
     pub entry: FuncId,
     pub fill: FuncId,
-    pub queries: Option<[FuncId; 2]>,
+    pub queries: Option<[FuncId; 3]>,
     pub table: Option<u32>,
     pub layout: Operand,
     pub data: Operand,
@@ -54,13 +54,13 @@ pub(super) fn bind(
                 return None;
             }
             let prepared = decl.name.as_deref() == Some(PREPARED_SCOPE);
-            direct_signature(f, decl, call, if prepared { 11 } else { 8 })?;
+            direct_signature(f, decl, call, if prepared { 12 } else { 8 })?;
             let [_, _, _, entry, fill, extra @ .., layout, data, length] = f.dfg.inst_args(call) else { return None };
             let (address, entry) = callback(f, declarations, *entry, call)?;
             let (fill_address, fill) = callback(f, declarations, *fill, call)?;
             let mut worker_addresses = vec![(fill_address, fill)];
             let (queries, table) = match extra {
-                [primary, lazy, data] if prepared => {
+                [primary, lazy, sample, data] if prepared => {
                     let Operand::StaticAddress(global) = Operand::selected(f, *data)? else { return None };
                     let ir::GlobalValueData::Symbol {
                         name: ir::ExternalName::User(name), offset, tls: false, ..
@@ -71,8 +71,9 @@ pub(super) fn bind(
                     }
                     let primary = callback_with_params(f, declarations, *primary, call, 2)?;
                     let lazy = callback_with_params(f, declarations, *lazy, call, 2)?;
-                    worker_addresses.extend([primary, lazy]);
-                    (Some([primary.1, lazy.1]), Some(name.index))
+                    let sample = callback_with_abi(f, declarations, *sample, call, 2, 1)?;
+                    worker_addresses.extend([primary, lazy, sample]);
+                    (Some([primary.1, lazy.1, sample.1]), Some(name.index))
                 }
                 [] if !prepared => (None, None),
                 _ => return None,

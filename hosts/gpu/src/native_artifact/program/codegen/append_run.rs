@@ -446,9 +446,9 @@ fn optimize_inner(
     let accesses = f.layout.blocks().flat_map(|block| f.layout.block_insts(block))
         .filter(|&at| {
             let op = f.dfg.insts[at].opcode();
-            // Keep the original checked append on the fallback route as
-            // well as the accesses issued by the paired and scalar runs.
-            issued(at) && (op.can_load() || op.can_store()) || stores.contains(&at)
+            // The fallback append already has its exact scalar source
+            // binding. Only instructions created here need new markers.
+            issued(at) && (op.can_load() || op.can_store())
         }).collect();
     record(Selection { loops, returns, accesses });
     if let Some((_, hint)) = forward_previous {

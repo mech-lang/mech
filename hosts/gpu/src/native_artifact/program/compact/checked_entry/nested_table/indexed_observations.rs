@@ -127,11 +127,16 @@ impl Check<'_, '_> {
         let [rank, width] = binary(shape, high, Op::U64ShlWrap, updated)?;
         let [position, begin] = binary(shape, rank, Op::U64Sub, updated)?;
         let [offset, length] = binary(shape, low, Op::U64BitOr, updated)?;
-        let [distance, nine] = binary(shape, offset, Op::U64ShlWrap, updated)?;
+        let [distance, by] = binary(shape, offset, Op::U64ShlWrap, updated)?;
         let [_, cache] = binary(shape, slot, Op::U64ShlWrap, updated)?;
+        let lower = crate::native_artifact::compact_runtime::RelativeFields::new(
+            shape.u64(by)?, shape.u64(width)?,
+        )?;
+        let cache_shift = shape.u64(cache)?;
         if [position, length, distance] != [m.position, m.length, m.distance]
             || shape.lane(lazy.carrier(), begin) != Some(6)
-            || [width, nine, cache].map(|v| shape.u64(v)) != [25, 9, 57].map(Some)
+            || m.maximum > lower.length_mask()
+            || cache_shift <= lower.shifts()[1] || cache_shift >= u64::from(u64::BITS)
         {
             return None;
         }
@@ -142,6 +147,8 @@ impl Check<'_, '_> {
         let extent = dag.binary(WorkOp::Minimum, upper, cap)?;
         Some((
             TokenSlots {
+                lower,
+                cache_shift,
                 site: updated,
                 extent,
                 token,

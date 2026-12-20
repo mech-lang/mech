@@ -8,6 +8,7 @@ use super::{
 use crate::native_artifact::program::compact::checked_entry::{production_entry::{RowFact, RowVersion as ProductionRow}, production_spans::SourceSpan};
 use crate::native_artifact::program::compact::checked_entry::production_reads::{InitializedSelector, SourceRead};
 use mech_engine::native_artifact::{NativeMatchOrigin, NativeProgramArtifactPlan};
+use crate::native_artifact::program::compact::checked_entry::provenance::SourceAppend;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -341,6 +342,27 @@ impl Inventory {
                 maximum_bytes: span.maximum_bytes,
                 maximum_prefix_bytes: change.copied,
             })
+        })
+    }
+
+    pub fn element_appends(&self) -> impl Iterator<Item = (Site, SourceAppend)> + '_ {
+        self.effects.iter().filter_map(|effect| {
+            let Effect::Buffer(proof) = effect.bound.as_ref()? else { return None };
+            let Change::Append { elements: 1, .. } = proof.change else { return None };
+            let ActionRef::Library { operation: Primitive::SequenceAppend, operands, .. } = &effect.action
+                else { return None };
+            let &[row, element] = operands.as_slice() else { return None };
+            let before = proof.before?;
+            if before.row.value != row || before.kind != proof.after.kind {
+                return None;
+            }
+            Some((effect.site, SourceAppend {
+                scope: effect.parent,
+                row,
+                element,
+                output: proof.after.row.value,
+                width: u8::try_from(before.kind.element_bytes()?).ok()?,
+            }))
         })
     }
 

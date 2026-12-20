@@ -120,6 +120,18 @@ impl PhaseAccessAnchor {
     pub fn certified_source(
         sites: &LoopSites, site: usize, source_action: &Action, width: u8, write: bool,
     ) -> Result<Option<(u32, Option<u32>)>, Error> {
+        if write && let Ok(id) = u32::try_from(site)
+            && let Some(source) = sites.element_appends.get(&id)
+        {
+            if width != source.width || !matches!(source_action,
+                Action::LibraryCall { template, operands, output }
+                    if template.primitive() == Primitive::SequenceAppend
+                        && operands.as_ref() == [source.row, source.element] && *output == source.output)
+            {
+                return Err(invalid("numeric append changed its source row, element, result or width"));
+            }
+            return Ok(Some((id, source.scope)));
+        }
         let source = if write {
             sites.replacement(site)
         } else {
