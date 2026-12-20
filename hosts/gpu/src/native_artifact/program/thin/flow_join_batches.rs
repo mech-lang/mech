@@ -13,8 +13,11 @@ use cranelift_codegen::ir::InstBuilder;
 use mech_core::selector::PORTABLE_SELECTOR_INDEX_MAX;
 use mech_engine::native_artifact::NativeTailLoop;
 
-// Independent scalar chains overlap the latency of dependent floating operations
-// without requiring vector integer division or changing rounding.
+#[path = "flow_join_pairs.rs"]
+mod pairs;
+
+// The scalar and packed emitters use the same group size, restart cursor,
+// speculation budget and commit checks.
 const LANES: usize = 4;
 enum Step {
     Scalar(u32),
@@ -571,68 +574,7 @@ impl Batch {
             f.body.b.ins().jump(check, &words);
             f.body.b.switch_to_block(regular);
         }
-        let mut all = f.body.b.ins().iconst(types::I8, 1);
-        let mut failed = f.body.b.ins().iconst(types::I8, 0);
-        let mut indices = Vec::new();
-        let progress = self.progress_guard(f);
-        for (cursor, mut fields) in states {
-            let current = f.body.b.use_var(cursor);
-            fields[self.varying] = current;
-            let limit = self.cutoff.map(|i| fields[i]);
-            f.write(self.tail.carrier(), &fields)?;
-            for step in &self.steps {
-                match step {
-                    Step::Scalar(at) => {
-                        let block = &f.plan.blocks()[*at as usize];
-                        f.action(
-                            block.action(),
-                            block.iteration(),
-                            None,
-                            f.scalar_proofs[*at as usize],
-                        )?;
-                    }
-                    Step::Select(condition, a, b) => {
-                        let predicate = f.word(*condition)?;
-                        let (l, le) = f.arm_result(a)?;
-                        let (r, re) = f.arm_result(b)?;
-                        let value = f.body.b.ins().select(predicate, l, r);
-                        let error = f.body.b.ins().select(predicate, le, re);
-                        failed = f.body.b.ins().bor(failed, error);
-                        f.write(a.output, &[value])?;
-                    }
-                }
-            }
-            let stop = f.word(self.stop)?;
-            let next = f.word(self.advance)?;
-            let held = if let Some(other) = progress {
-                let guard = f.word(other)?;
-                let smaller = f.body.b.ins().umin(current, next);
-                f.body.b.ins().select(guard, current, smaller)
-            } else if self.on_true {
-                f.body.b.ins().select(stop, current, next)
-            } else {
-                f.body.b.ins().select(stop, next, current)
-            };
-            f.body.b.def_var(cursor, held);
-            // When every in-bounds ordinal is terminal, use the next
-            // ordinal directly. A stopped out-of-range lane stays held
-            // until the budget expires and the scalar path raises its error.
-            let done = if let Some(limit) = limit {
-                f.body
-                    .b
-                    .ins()
-                    .icmp(IntCC::UnsignedLessThanOrEqual, held, limit)
-            } else {
-                let cmp = if self.on_true {
-                    IntCC::NotEqual
-                } else {
-                    IntCC::Equal
-                };
-                f.body.b.ins().icmp_imm(cmp, stop, 0)
-            };
-            all = f.body.b.ins().band(all, done);
-            indices.push(held);
-        }
+        let (all, failed, indices) = self.advance_cursors(f, states)?;
         let remaining = f.body.b.use_var(fuel);
         let left = f.body.b.ins().iadd_imm(remaining, -1);
         f.body.b.def_var(fuel, left);
@@ -697,5 +639,78 @@ impl Batch {
         let written = f.body.b.use_var(used);
         f.body.b.def_var(indexed.written, written);
         Ok(written)
+    }
+
+    fn advance_cursors(
+        &self,
+        f: &mut Flow<'_, '_, '_>,
+        states: Vec<(Variable, Vec<Value>)>,
+    ) -> Result<(Value, Value, Vec<Value>)> {
+        if self.supports_pairs(f) {
+            return self.paired(f, &states);
+        }
+        let mut all = f.body.b.ins().iconst(types::I8, 1);
+        let mut failed = f.body.b.ins().iconst(types::I8, 0);
+        let mut indices = Vec::new();
+        let progress = self.progress_guard(f);
+        for (cursor, mut fields) in states {
+            let current = f.body.b.use_var(cursor);
+            fields[self.varying] = current;
+            let limit = self.cutoff.map(|i| fields[i]);
+            f.write(self.tail.carrier(), &fields)?;
+            for step in &self.steps {
+                match step {
+                    Step::Scalar(at) => {
+                        let block = &f.plan.blocks()[*at as usize];
+                        f.action(
+                            block.action(),
+                            block.iteration(),
+                            None,
+                            f.scalar_proofs[*at as usize],
+                        )?;
+                    }
+                    Step::Select(condition, a, b) => {
+                        let predicate = f.word(*condition)?;
+                        let (l, le) = f.arm_result(a)?;
+                        let (r, re) = f.arm_result(b)?;
+                        let value = f.body.b.ins().select(predicate, l, r);
+                        let error = f.body.b.ins().select(predicate, le, re);
+                        failed = f.body.b.ins().bor(failed, error);
+                        f.write(a.output, &[value])?;
+                    }
+                }
+            }
+            let stop = f.word(self.stop)?;
+            let next = f.word(self.advance)?;
+            let held = if let Some(other) = progress {
+                let guard = f.word(other)?;
+                let smaller = f.body.b.ins().umin(current, next);
+                f.body.b.ins().select(guard, current, smaller)
+            } else if self.on_true {
+                f.body.b.ins().select(stop, current, next)
+            } else {
+                f.body.b.ins().select(stop, next, current)
+            };
+            f.body.b.def_var(cursor, held);
+            // When every in-bounds ordinal is terminal, use the next
+            // ordinal directly. A stopped out-of-range lane stays held
+            // until the budget expires and the scalar path raises its error.
+            let done = if let Some(limit) = limit {
+                f.body
+                    .b
+                    .ins()
+                    .icmp(IntCC::UnsignedLessThanOrEqual, held, limit)
+            } else {
+                let cmp = if self.on_true {
+                    IntCC::NotEqual
+                } else {
+                    IntCC::Equal
+                };
+                f.body.b.ins().icmp_imm(cmp, stop, 0)
+            };
+            all = f.body.b.ins().band(all, done);
+            indices.push(held);
+        }
+        Ok((all, failed, indices))
     }
 }

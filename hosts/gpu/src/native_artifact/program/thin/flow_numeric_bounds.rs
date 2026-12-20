@@ -307,6 +307,14 @@ pub(super) struct ArithmeticArm {
     pub(super) join: u32,
 }
 
+impl ArithmeticArm {
+    // Let the lane emitter consume an already validated arm. Keep construction
+    // and the checks on the branch-local definitions in this module.
+    pub(super) fn expression(&self) -> (&[u32], Id) {
+        (&self.ops, self.source)
+    }
+}
+
 impl super::Flow<'_, '_, '_> {
     // A short unsigned expression on each side of a loop branch can
     // execute in parallel. Only the chosen arm can report an overflow.

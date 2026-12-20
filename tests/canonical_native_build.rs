@@ -5597,6 +5597,157 @@ fn public_thin_host_reuses_integrity_facts_only_on_the_checked_path() {
 }
 
 #[test]
+#[ignore = "public thin builds for paired cursors and source-ordered replay"]
+fn public_thin_host_checks_independent_cursor_pairs() {
+    use std::process::Command;
+
+    let directory = case_directory("thin-tier-cursors-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    for divisor in [2, 3] {
+        let source = root.join(format!("tier-{divisor}.mec"));
+        let text = r#"Assign labels to ranks
+======================
++> text/*
++> math/sqrt
++> @input := cli/stdin
++> @output := cli/stdout
+======================
+
+  tier(pos<u64>, limit<u64>, gap<u64>) => offset<u64> :=
+    distance<u64> := sqrt(pos<f64>)
+    root := distance / DIVISOR
+    parent := (root >= 4)? | true => root - gap | * => root + 1.
+    offset := (pos <= limit)? | true => pos | * => tier(parent, limit, gap).
+
+  rows := lines(@input/text)
+  labels := rows[1]
+  args := [x | x<u64> <- [rows[2] rows[3] rows[4]]]
+  start := args[1]
+  count := args[2]
+  gap := args[3]
+  result := join([labels[tier(start + i, labels_length, gap)] | i <- 0..count], "")
+  @output/line <- result + "\n" + labels
+"#;
+        fs::write(&source, text.replace("DIVISOR", &divisor.to_string())).unwrap();
+        let bytecode = source.with_extension("mecb");
+        success(
+            &bounded(
+                &mut cli(root, &source, &bytecode, false),
+                root,
+                &format!("encode-{divisor}"),
+                120,
+            ),
+            "encode tier assignment",
+        );
+        for (variant, input) in [&source, &bytecode].into_iter().enumerate() {
+            let name = format!("tiers-{divisor}-{variant}");
+            let executable = root.join(&name);
+            success(
+                &bounded(
+                    &mut thin_text_build(root, &config, input, &executable),
+                    root,
+                    &name,
+                    300,
+                ),
+                "build tier assignment",
+            );
+
+            #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+            {
+                // Check that the numerical tests actually exercise both emitters.
+                let object = project(&executable).join("program.o");
+                let disassembly = Command::new("/usr/bin/otool")
+                    .arg("-tv")
+                    .arg(object)
+                    .output()
+                    .unwrap();
+                success(&disassembly, "disassemble tier assignment");
+                let asm = String::from_utf8(disassembly.stdout).unwrap();
+                assert!(asm.contains("fsqrt"));
+                assert_eq!(
+                    asm.lines()
+                        .any(|s| s.contains("fsqrt") && s.contains(".2d")),
+                    divisor == 2
+                );
+            }
+
+            // Inactive subtractions wrap, but only a selected subtraction may fail.
+            // In the second error case the first two groups already succeeded.
+            let cases = [
+                (
+                    "mixed",
+                    if divisor == 2 {
+                        "ABCD\n62\n10\n3\n"
+                    } else {
+                        "ABCD\n142\n10\n3\n"
+                    },
+                    Some("DDAAAAAAAA\nABCD\n"),
+                ),
+                (
+                    "unselected",
+                    "ABCD\n5\n8\n6\n",
+                    Some(if divisor == 2 {
+                        "BBBBBBBB\nABCD\n"
+                    } else {
+                        "AAAABBBB\nABCD\n"
+                    }),
+                ),
+                (
+                    "tail",
+                    "αβγδ\n14\n9\n3\n",
+                    Some(if divisor == 2 {
+                        "ββγγγγγγγ\nαβγδ\n"
+                    } else {
+                        "βββββββββ\nαβγδ\n"
+                    }),
+                ),
+                (
+                    "rounding",
+                    "ABCD\n18446744073709551612\n4\n3\n",
+                    Some(if divisor == 2 {
+                        "AAAA\nABCD\n"
+                    } else {
+                        "BBBB\nABCD\n"
+                    }),
+                ),
+                ("seed-overflow", "ABCD\n18446744073709551612\n5\n3\n", None),
+                (
+                    "selected",
+                    if divisor == 2 {
+                        "ABCD\n54\n12\n6\n"
+                    } else {
+                        "ABCD\n134\n12\n6\n"
+                    },
+                    None,
+                ),
+            ];
+            for (label, payload, expected) in cases {
+                let stdin = root.join("stdin");
+                fs::write(&stdin, payload).unwrap();
+                let output = bounded(
+                    Command::new(&executable)
+                        .env_clear()
+                        .current_dir(root)
+                        .stdin(fs::File::open(&stdin).unwrap()),
+                    root,
+                    &format!("{name}-{label}"),
+                    10,
+                );
+                let (status, stdout, stderr) = match expected {
+                    Some(answer) => (0, answer, ""),
+                    None => (1, "", "arithmetic overflow\n"),
+                };
+                assert_eq!(output.status.code(), Some(status), "{name} {label}");
+                assert_eq!(output.stdout, stdout.as_bytes(), "{name} {label}");
+                assert_eq!(output.stderr, stderr.as_bytes(), "{name} {label}");
+            }
+        }
+    }
+    complete(root);
+}
+
+#[test]
 #[ignore = "explicit public CLI thin build for constant paths in scalar tail loops"]
 fn public_thin_host_preserves_nonconstant_tail_paths_and_overflow() {
     use std::process::Command;
