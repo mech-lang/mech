@@ -3806,11 +3806,13 @@ fn optimize_phase(
             }
         }
     }
-    if private
-        && vectors.is_some()
+    // These are comparisons of immutable SSA words, independent of
+    // whether the vector's backing is private. A later load has its own
+    // SSA identity even when it reads from the same address.
+    if vectors.is_some()
         && compiler_inputs
             .var_os("MECH_REUSE_DOMINATING_WINDOW_FACTS")
-            .is_some()
+            .is_some_and(|scope| private || scope == "all")
     {
         let changed = cfg_cleanup::reuse_dominating_window_facts(controls, context, isa)?;
         if changed != 0 && compiler_inputs.var_os("MECH_INSPECT_PHASE_CLIF").is_some() {
