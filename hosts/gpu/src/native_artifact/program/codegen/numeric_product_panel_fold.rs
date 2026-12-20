@@ -35,8 +35,8 @@ fn groups(
     }
 }
 
-/// Initialize the private accumulator, or finish it when the final strip
-/// shares its loop body with earlier strips.
+/// The output is private for the entire chain. Initialize it before the
+/// first strip and apply the consumer expression once after the final one.
 pub(super) fn finish_rows(
     b: &mut FunctionBuilder<'_>,
     output: Value,
@@ -73,7 +73,6 @@ pub(super) fn accumulate(
     rows: usize,
     weights: &[Value],
     vector: bool,
-    final_cell: Option<&CompactProductCell<'_>>,
 ) {
     let flags = MemFlags::new();
     let little = flags.with_endianness(Endianness::Little);
@@ -133,16 +132,7 @@ pub(super) fn accumulate(
             }
         }
         for (pair, sum) in sums.into_iter().enumerate() {
-            // At a statically final strip, each ordered dot is complete.
-            // The epilogue reads only the dot and unchanged external loans.
-            // Apply it before storing, including for an unpaired last row.
-            let value = if let Some(cell) = final_cell {
-                let index = b.ins().iadd_imm(row, (pair * 2) as i64);
-                cell.apply_products(b, &[sum], index, paired)
-            } else {
-                sum
-            };
-            b.ins().store(flags, value, destination, (pair * 16) as i32);
+            b.ins().store(flags, sum, destination, (pair * 16) as i32);
         }
     });
 }
