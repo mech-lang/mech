@@ -660,6 +660,102 @@ enum MapFunction {
     Bitmap(NativeBitmapMap),
 }
 
+/// Reduce a homogeneous tree of Boolean comparisons in vector registers.
+/// Reassociation is exact for Boolean AND/OR. Never regroup arithmetic, or
+/// introduce a comparison whose operands are absent from this control path.
+fn reduce_comparisons(
+    root: usize,
+    program: &FusedProgram,
+    emitted: &BTreeSet<usize>,
+    registers: &[Value],
+    packed: &mut PackedValues,
+    origins: &LaneOrigins,
+    builder: &mut FunctionBuilder<'_>,
+) -> Option<Value> {
+    let base = program.initial.len();
+    let operation = program.instructions[root - base].op;
+    let mut pending = vec![Operand::Register(root)];
+    let mut leaves = Vec::new();
+    // A shared subgraph can appear on both sides. AND and OR are
+    // idempotent, so visit each register at most once.
+    let mut seen = BTreeSet::new();
+    while let Some(operand) = pending.pop() {
+        let Operand::Register(register) = operand else {
+            return None;
+        };
+        if !seen.insert(register) {
+            continue;
+        }
+        let index = register.checked_sub(base)?;
+        let instruction = &program.instructions[index];
+        if instruction.op == operation {
+            pending.extend(instruction.inputs.iter().rev().copied());
+        } else {
+            comparison_condition(instruction.op)?;
+            leaves.push(index);
+        }
+    }
+    if leaves.len() < 4 || leaves.len() % 2 != 0 {
+        return None;
+    }
+    let ready = |input: &Operand| match input {
+        Operand::Register(i) if *i >= base => emitted.contains(&(*i - base)),
+        _ => true,
+    };
+    for pair in leaves.chunks_exact(2) {
+        let a = &program.instructions[pair[0]];
+        let b = &program.instructions[pair[1]];
+        if pair[1] != pair[0] + 1
+            || !program.simd_pairs.contains(&pair[0])
+            || a.op != b.op
+            || !a.inputs.iter().chain(&b.inputs).all(ready)
+        {
+            return None;
+        }
+    }
+    let mut combined = None;
+    for pair in leaves.chunks_exact(2) {
+        let a = &program.instructions[pair[0]];
+        let b = &program.instructions[pair[1]];
+        let [left, right] = [0, 1].map(|i| {
+            packed_pair(
+                a.inputs[i],
+                b.inputs[i],
+                registers,
+                packed,
+                origins,
+                builder,
+            )
+        });
+        let pair = builder.ins().fcmp(comparison_condition(a.op)?, left, right);
+        combined = Some(match combined {
+            None => pair,
+            Some(prev) if operation == Op::And => builder.ins().band(prev, pair),
+            Some(prev) => builder.ins().bor(prev, pair),
+        });
+    }
+    let lanes = combined?;
+    let left = builder.ins().extractlane(lanes, 0);
+    let right = builder.ins().extractlane(lanes, 1);
+    Some(if operation == Op::And {
+        builder.ins().band(left, right)
+    } else {
+        builder.ins().bor(left, right)
+    })
+}
+
+fn comparison_condition(op: Op) -> Option<FloatCC> {
+    Some(match op {
+        Op::Lt => FloatCC::LessThan,
+        Op::Le => FloatCC::LessThanOrEqual,
+        Op::Gt => FloatCC::GreaterThan,
+        Op::Ge => FloatCC::GreaterThanOrEqual,
+        Op::Eq => FloatCC::Equal,
+        Op::Ne => FloatCC::NotEqual,
+        _ => return None,
+    })
+}
+
 /// Keep predicates as integer masks inside a native map. The public numeric
 /// observation ABI still returns canonical 0.0/1.0 Boolean values. Rebuilding
 /// just the Boolean DAG lets Cranelift remove the unused floating-point Boolean
@@ -687,6 +783,15 @@ fn boolean_mask(
         return *mask;
     }
     let instruction = &program.instructions[register - program.initial.len()];
+    if simd
+        && matches!(instruction.op, Op::And | Op::Or)
+        && let Some(mask) = reduce_comparisons(
+            register, program, emitted, registers, packed, origins, builder,
+        )
+    {
+        masks.insert(register, mask);
+        return mask;
+    }
     let mask = match instruction.op {
         Op::And | Op::Or | Op::Not => {
             let left = boolean_mask(
@@ -722,15 +827,7 @@ fn boolean_mask(
             }
         }
         Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne => {
-            let condition = match instruction.op {
-                Op::Lt => FloatCC::LessThan,
-                Op::Le => FloatCC::LessThanOrEqual,
-                Op::Gt => FloatCC::GreaterThan,
-                Op::Ge => FloatCC::GreaterThanOrEqual,
-                Op::Eq => FloatCC::Equal,
-                Op::Ne => FloatCC::NotEqual,
-                _ => unreachable!(),
-            };
+            let condition = comparison_condition(instruction.op).unwrap();
             let index = register - program.initial.len();
             let first = if program.simd_pairs.contains(&index) {
                 Some(index)
@@ -893,7 +990,9 @@ fn define_map<M: Module>(
     // A stop expression folded to false can never observe an update. In
     // particular a function-local mutable is reinitialized on every call.
     if matches!(stop_roots[0], Operand::Constant(value) if value == 0.0) {
-        return Err("native map termination is always false; put retained state at document scope".into());
+        return Err(
+            "native map termination is always false; put retained state at document scope".into(),
+        );
     }
     let output_roots = &program
         .outputs

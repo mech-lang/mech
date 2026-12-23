@@ -479,3 +479,36 @@ fn stateless_grid_requires_a_proven_stop_before_emitting_a_loop() {
     assert!(object.is_file());
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn paired_comparison_reductions_match_scalar_masks_and_loop_exit() {
+    for lanes in [4, 5, 8] {
+        let terms = (1..=lanes).map(|i| format!("p[{i}]")).collect::<Vec<_>>();
+        let source = format!(
+            "~ticks := 0.0\np := samples<[f64]:{lanes},1> <= 2.0\n\
+             all := {}\nany := {}\nmixed := (p[1] && p[4]) || (p[2] && p[3])\n\
+             done := all || !any || ticks >= 2.0\n\
+             flags := [all, any, mixed, ticks > 1.0, p[2], p[1]]\n\
+             ticks += 1.0\n<+ done\n<+ flags\n",
+            terms.join(" && "), terms.join(" || "),
+        );
+        let (_, _, program) = compile(&source);
+        let packed = MapKernel::compile_bitmap(&program, "done", "flags", true).unwrap();
+        let scalar = MapKernel::compile_bitmap(&program, "done", "flags", false).unwrap();
+        for mask in 0..1usize << lanes {
+            let input = (0..lanes).map(|i| match (mask >> i & 1, i % 2) {
+                (1, 0) => 2.0,
+                (1, _) => -0.0,
+                (0, 0) => f64::NAN,
+                _ => f64::INFINITY,
+            }).collect::<Vec<_>>();
+            let actual = packed.evaluate(&input).unwrap();
+            assert_eq!(actual, scalar.evaluate(&input).unwrap(), "mask {mask}");
+            let all = mask == (1 << lanes) - 1;
+            let any = mask != 0;
+            assert_eq!(actual[0], f64::from(all));
+            assert_eq!(actual[1], f64::from(any));
+            assert_eq!(actual[3], f64::from(any && !all));
+        }
+    }
+}
