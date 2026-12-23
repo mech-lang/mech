@@ -1,0 +1,84 @@
+//! Exercise reference identity, capacity and failure through the native emitter.
+#![cfg(feature = "sequence-cli")]
+use mech_gpu::control::JitProgram;
+
+fn compile(definitions: &str, body: &str) -> JitProgram {
+    let source = format!(
+        r#"{definitions}
+Check(n<u64>) = (result<u64>) :=
+{body}.
+size := io/argument-u64(1)
+result := memory/with-arena(size, <node>, Check, 0)
+io/print("{{}}\n", result)
+"#
+    );
+    JitProgram::compile(&source, true).unwrap()
+}
+
+#[test]
+fn grouped_records_follow_existing_allocations_and_preserve_values() {
+    let program = compile(
+        r#"<node> := <{value<u64>, next<ref>}>
+Last() => <ref> := memory/allocate({value: 11, next: memory/null()})
+First() => <ref> := memory/allocate({value: 17, next: Last()})"#,
+        r#"  before := Last()
+  a := First()
+  node-a := memory/read(a, <node>)
+  tail := memory/read(node-a.next, <node>)
+  prior := memory/read(before, <node>)
+  result := number/bounded(prior.value + node-a.value + tail.value, 39, 39)"#,
+    );
+    program.run(&[3]).unwrap();
+    assert!(program.run(&[2]).unwrap_err().contains("error 9"));
+    program.run(&[4]).unwrap();
+}
+
+#[test]
+fn distinct_child_calls_consume_distinct_slots() {
+    let program = compile(
+        r#"<node> := <{left<ref>, right<ref>}>
+End() => <ref> := memory/allocate({left: memory/null(), right: memory/null()})
+Branch() => <ref> := memory/allocate({left: End(), right: End()})
+Root() => <ref> := memory/allocate({left: Branch(), right: Branch()})"#,
+        r#"  r := Root()
+  node-r := memory/read(r, <node>)
+  l := memory/read(node-r.left, <node>)
+  p := memory/read(node-r.right, <node>)
+  result := number/bounded((l.left == p.left ? | true => 0 | false => 1), 1, 1)"#,
+    );
+    program.run(&[7]).unwrap();
+    assert!(program.run(&[6]).unwrap_err().contains("error 9"));
+}
+
+#[test]
+fn a_shared_binding_is_only_allocated_once() {
+    let program = compile(
+        r#"<node> := <{left<ref>, right<ref>}>
+End() => <ref> := memory/allocate({left: memory/null(), right: memory/null()})
+Fork() = (out<ref>) :=
+  shared := End()
+  out := memory/allocate({left: shared, right: shared})."#,
+        r#"  r := Fork()
+  node-r := memory/read(r, <node>)
+  result := number/bounded((node-r.left == node-r.right ? | true => 1 | false => 0), 1, 1)"#,
+    );
+    program.run(&[2]).unwrap();
+    assert!(program.run(&[1]).unwrap_err().contains("error 9"));
+}
+
+#[test]
+fn extra_allocations_cannot_be_elided_by_the_planner() {
+    let program = compile(
+        r#"<node> := <{value<u64>, next<ref>}>
+End() => <ref> := memory/allocate({value: 13, next: memory/null()})
+Make() = (out<ref>) :=
+  spare := memory/allocate({value: 1, next: memory/null()})
+  out := memory/allocate({value: 7, next: End()})."#,
+        r#"  r := Make()
+  first := memory/read(r, <node>)
+  last := memory/read(first.next, <node>)
+  result := number/bounded(first.value + last.value, 20, 20)"#,
+    );
+    program.run(&[3]).unwrap();
+    assert!(program.run(&[2]).unwrap_err().contains("error 9"));
+}

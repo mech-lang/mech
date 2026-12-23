@@ -1063,6 +1063,12 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                 && (active == 0 || active <= self.recursive_inline)
                 && std::env::var("MECH_CONTROL_INLINE").as_deref() != Ok("0"))
         {
+            if active == 0
+                && params.is_empty()
+                && let Some(batch) = super::record_batch::Batch::plan(self.program, name)
+            {
+                return Ok(vec![self.allocate_batch(batch)]);
+            }
             let original_depth = self.depth;
             if active > 0 {
                 self.depth = self.b.ins().iadd_imm(original_depth, 1);
@@ -1213,6 +1219,52 @@ impl<M: Module> Emit<'_, '_, '_, M> {
             self.guard(valid, 9);
             self.context_facts.layout = Some(layout.clone());
         }
+    }
+    fn allocate_batch(&mut self, batch: super::record_batch::Batch) -> Value {
+        use super::{RefArenaContext, record_batch::Word};
+        self.check_layout(&batch.layout);
+        let base = self.arena_base();
+        let capacity = self.arena_capacity();
+        let cursor = self.b.ins().load(
+            types::I64,
+            MemFlags::new(),
+            self.arena_context,
+            RefArenaContext::CURSOR,
+        );
+        // An admitted arena's cursor never exceeds capacity. Every operation
+        // in this closed group is an allocation of the same layout, so its
+        // only possible error is exhaustion. No partial result escapes.
+        let available = self.b.ins().isub(capacity, cursor);
+        let fits = self.b.ins().icmp_imm(
+            IntCC::UnsignedGreaterThanOrEqual,
+            available,
+            batch.rows.len() as i64,
+        );
+        self.guard(fits, 9);
+        let stride = batch.rows[0].len() * 8;
+        let offset = self.b.ins().imul_imm(cursor, stride as i64);
+        let dest = self.b.ins().iadd(base, offset);
+        let mut handles = Vec::with_capacity(batch.rows.len());
+        for (i, row) in batch.rows.iter().enumerate() {
+            for (j, field) in row.iter().enumerate() {
+                let word = match *field {
+                    Word::Bits(n) => self.b.ins().iconst(types::I64, n as i64),
+                    Word::Handle(n) => handles[n - 1],
+                };
+                self.b
+                    .ins()
+                    .store(MemFlags::new(), word, dest, (i * stride + j * 8) as i32);
+            }
+            handles.push(self.b.ins().iadd_imm(cursor, (i + 1) as i64));
+        }
+        let last = *handles.last().unwrap();
+        self.b.ins().store(
+            MemFlags::new(),
+            last,
+            self.arena_context,
+            RefArenaContext::CURSOR,
+        );
+        last
     }
     fn arena_base(&mut self) -> Value {
         if let Some(value) = self.context_facts.base {
