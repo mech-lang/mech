@@ -747,6 +747,15 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                 self.b.ins().imul(a, b)
             };
             self.b.ins().uextend(types::I64, result)
+        } else if bound.is_some() {
+            // Both operations are monotone on unsigned integers. If the
+            // maximum result fits, this source node cannot overflow, even
+            // when the target prefers to keep the original register width.
+            if name == "+" {
+                self.b.ins().iadd(a, b)
+            } else {
+                self.b.ins().imul(a, b)
+            }
         } else {
             self.checked_arithmetic(name, a, b, false)
         }
@@ -838,8 +847,6 @@ impl<M: Module> Emit<'_, '_, '_, M> {
         let count = sum.terms.len() + sum.integers.len();
         let value = if self.simd && count <= 64 && (sum.terms.len() >= 4 || sum.integers.len() >= 2)
         {
-            let one = self.int(1);
-            let ones = self.b.ins().splat(types::I64X2, one);
             let zero = self.int(0);
             let mut packed_sum = self.b.ins().splat(types::I64X2, zero);
             let mut scalar_sum = self.int(0);
@@ -848,8 +855,9 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     let left = self.pair_floats(pair[0].left, pair[1].left);
                     let right = self.pair_floats(pair[0].right, pair[1].right);
                     let masks = self.b.ins().fcmp(pair[0].comparison, left, right);
-                    let counts = self.b.ins().band(masks, ones);
-                    packed_sum = self.b.ins().iadd(packed_sum, counts);
+                    // True SIMD lanes are all bits set (-1). Subtract the
+                    // masks directly to accumulate 0 or 1 per comparison.
+                    packed_sum = self.b.ins().isub(packed_sum, masks);
                 } else {
                     for term in pair {
                         scalar_sum = self.b.ins().iadd(scalar_sum, term.scalar);
@@ -860,41 +868,43 @@ impl<M: Module> Emit<'_, '_, '_, M> {
             let hi = self.b.ins().extractlane(packed_sum, 1);
             let packed = self.b.ins().iadd(lo, hi);
             let mut result = self.b.ins().iadd(packed, scalar_sum);
-            let zero32 = self.b.ins().iconst(types::I32, 0);
-            let mut masks_sum = self.b.ins().splat(types::I32X4, zero32);
-            for chunk in sum.integers.chunks(4) {
-                if chunk
-                    .iter()
-                    .all(|term| term.comparison == chunk[0].comparison)
-                {
-                    let left =
-                        self.quad_integers(&chunk.iter().map(|t| t.left).collect::<Vec<_>>());
-                    let right =
-                        self.quad_integers(&chunk.iter().map(|t| t.right).collect::<Vec<_>>());
-                    let mut masks = self.b.ins().icmp(chunk[0].comparison, left, right);
-                    if chunk.len() < 4 {
-                        let bytes = (0..4)
-                            .flat_map(|i| {
-                                (if i < chunk.len() { u32::MAX } else { 0 }).to_le_bytes()
-                            })
-                            .collect::<Vec<_>>();
-                        let data = self.b.func.dfg.constants.insert(ConstantData::from(bytes));
-                        let mask = self.b.ins().vconst(types::I32X4, data);
-                        masks = self.b.ins().band(masks, mask);
-                    }
-                    masks_sum = self.b.ins().iadd(masks_sum, masks);
-                } else {
-                    for term in chunk {
-                        result = self.b.ins().iadd(result, term.scalar);
+            if !sum.integers.is_empty() {
+                let zero32 = self.b.ins().iconst(types::I32, 0);
+                let mut masks_sum = self.b.ins().splat(types::I32X4, zero32);
+                for chunk in sum.integers.chunks(4) {
+                    if chunk
+                        .iter()
+                        .all(|term| term.comparison == chunk[0].comparison)
+                    {
+                        let left =
+                            self.quad_integers(&chunk.iter().map(|t| t.left).collect::<Vec<_>>());
+                        let right =
+                            self.quad_integers(&chunk.iter().map(|t| t.right).collect::<Vec<_>>());
+                        let mut masks = self.b.ins().icmp(chunk[0].comparison, left, right);
+                        if chunk.len() < 4 {
+                            let bytes = (0..4)
+                                .flat_map(|i| {
+                                    (if i < chunk.len() { u32::MAX } else { 0 }).to_le_bytes()
+                                })
+                                .collect::<Vec<_>>();
+                            let data = self.b.func.dfg.constants.insert(ConstantData::from(bytes));
+                            let mask = self.b.ins().vconst(types::I32X4, data);
+                            masks = self.b.ins().band(masks, mask);
+                        }
+                        masks_sum = self.b.ins().iadd(masks_sum, masks);
+                    } else {
+                        for term in chunk {
+                            result = self.b.ins().iadd(result, term.scalar);
+                        }
                     }
                 }
+                let pairs = self.b.ins().iadd_pairwise(masks_sum, masks_sum);
+                let total = self.b.ins().iadd_pairwise(pairs, pairs);
+                let negative_count = self.b.ins().extractlane(total, 0);
+                let integer_count = self.b.ins().ineg(negative_count);
+                let integer_count = self.b.ins().uextend(types::I64, integer_count);
+                result = self.b.ins().iadd(result, integer_count);
             }
-            let pairs = self.b.ins().iadd_pairwise(masks_sum, masks_sum);
-            let total = self.b.ins().iadd_pairwise(pairs, pairs);
-            let negative_count = self.b.ins().extractlane(total, 0);
-            let integer_count = self.b.ins().ineg(negative_count);
-            let integer_count = self.b.ins().uextend(types::I64, integer_count);
-            result = self.b.ins().iadd(result, integer_count);
             for other in &sum.other {
                 result = self.b.ins().iadd(result, *other);
             }
@@ -1605,6 +1615,7 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                 let initial_values = self.expression(initial, params, memo)?;
                 self.bigint_frame(40, &ControlKind::Integer, &[])?;
                 let loop_context = self.context_facts.clone();
+                let loop_facts = self.facts.clone();
                 let head = self.b.create_block();
                 let body = self.b.create_block();
                 let exit = self.b.create_block();
@@ -1658,6 +1669,10 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     &next.iter().copied().map(Into::into).collect::<Vec<_>>(),
                 );
                 self.context_facts = loop_context;
+                // Invariant fields can alias the caller's SSA values. A check
+                // in the body does not dominate an exit after zero iterations.
+                // Only the inductive bounds below may refine the loop result.
+                self.facts = loop_facts;
                 self.b.switch_to_block(exit);
                 let result = self
                     .b
