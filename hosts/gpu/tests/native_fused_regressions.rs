@@ -450,6 +450,16 @@ fn generic_multiple_states_keep_old_and_next_values_distinct() {
 }
 
 #[test]
+fn repeated_factors_use_the_correct_simd_lane() {
+    // Both lanes of each product read one shared factor, alternating
+    // between the high and low lanes of a computed pair.
+    compare(
+        "~x := [1.0; -0.0; 3.0; -4.0]\n~y := [0.25; -0.5]\nfactors := y + 0.125\nx = x * factors[[2;2;1;1]]\ny += 0.01\nx\n",
+        &[0, 1, 2, 7, 23],
+    );
+}
+
+#[test]
 fn generic_odd_state_length_keeps_simd_tail() {
     compare("~x := [1; 2; 3]\nx += 0.25\ny := x\n", &[0, 1, 7, 23]);
 }

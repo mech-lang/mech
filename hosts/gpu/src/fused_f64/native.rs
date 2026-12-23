@@ -506,7 +506,21 @@ fn emit_instructions(
                 .inputs
                 .iter()
                 .zip(&second.inputs)
-                .map(|(a, b)| packed_pair(*a, *b, registers, packed, origins, builder))
+                .enumerate()
+                .map(|(i, (a, b))| {
+                    // An explicit lane splat lets AArch64 select FMUL by element
+                    // without first duplicating the lane into another register.
+                    // Keep the source operand order, including for NaNs.
+                    if i == 1
+                        && instruction.op == Op::Mul
+                        && let (Operand::Register(left), Operand::Register(right)) = (*a, *b)
+                        && left == right
+                        && origins.contains_key(&left)
+                    {
+                        return builder.ins().splat(types::F64X2, registers[left]);
+                    }
+                    packed_pair(*a, *b, registers, packed, origins, builder)
+                })
                 .collect::<Vec<_>>();
             let vector = arithmetic(instruction.op, &inputs, builder, pow_ref);
             let first_index = program.initial.len() + index;
