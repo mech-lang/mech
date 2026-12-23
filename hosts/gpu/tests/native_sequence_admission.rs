@@ -239,3 +239,70 @@ io/write(number/format(stats/sum(map/values(h)), 0))
             .contains("legacy process IO")
     );
 }
+
+#[test]
+fn polynomial_induction_matches_scalar_on_tails_and_checked_fallbacks() {
+    for (expr, expected_error) in [
+        ("(i + j) * (i + j + 1) / 2 + i + 1", None),
+        ("(i + j + 3) * (j + 5) / 2 + 1", None),
+        ("(j + 9) * (j + 10) / 2 / 2", None),
+        ("(i + j + 3) * (j + 5) / 4 + i + 1", None),
+        ("(i + 1) * (j + 2) / 1 + j", None),
+        ("(i + 2) * (j + 8) / 3", None),
+        ("(i + 2) * (j + 8) / 2 - j", None),
+        ("(i + 1) * (j + 2) - 5", Some("overflow")),
+        ("(i + 3) * (j + 8) / j", Some("division by zero")),
+    ] {
+        for mode in ["apply", "apply-transpose"] {
+            let source = format!(
+                "weight(i<u64>, j<u64>) => <f64> := number/to-f64({expr}) + 0.5\n\
+                 x := matrix/{mode}(sequence/fill(19, 2.0), 7, weight, \"multiply\")\n\
+                 io/write(text/join(number/format(x, 1), \",\"))\n"
+            );
+            let graph = compile(&source, 256).unwrap().scheduled().unwrap();
+            let run = |simd| {
+                let jit = JitProgram::compile(&graph, 256, simd).unwrap();
+                let mut context = Context::new(&graph.constants, None, false);
+                jit.run(&mut context).map(|()| context.output)
+            };
+            let scalar = run(false);
+            if let Some(message) = expected_error {
+                assert!(scalar.as_ref().unwrap_err().contains(message), "{source}");
+            } else {
+                assert!(!scalar.as_ref().unwrap().is_empty());
+            }
+            assert_eq!(run(true), scalar, "{source}");
+        }
+    }
+}
+
+#[test]
+fn induced_quotients_preserve_integer_rounding() {
+    for columns in [1, 2, 3, 19] {
+        for offset in [1, 2] {
+            // Consecutive factors always have even product. With an offset of
+            // two the product can be odd, and truncation must remain per lane.
+            let source = format!(
+                "weight(i<u64>, j<u64>) => <f64> := number/to-f64((i + j) * (i + j + {offset}) / 2 + j)\n\
+                 x := matrix/apply(sequence/fill({columns}, 1.0), 7, weight, \"multiply\")\n\
+                 io/write(text/join(number/format(x, 0), \",\"))\n"
+            );
+            let expected = (0..7)
+                .map(|i| {
+                    (0..columns)
+                        .map(|j| (i + j) * (i + j + offset) / 2 + j)
+                        .sum::<u64>()
+                        .to_string()
+                })
+                .collect::<Vec<_>>()
+                .join(",");
+            let graph = compile(&source, 256).unwrap().scheduled().unwrap();
+            for simd in [true, false] {
+                let jit = JitProgram::compile(&graph, 256, simd).unwrap();
+                let mut context = Context::new(&graph.constants, None, false);
+                jit.run(&mut context).unwrap();
+                assert_eq!(context.output, expected.as_bytes(), "{source}");
+            }
+        }
+    }
+}

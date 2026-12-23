@@ -326,61 +326,93 @@ fn integer_ranges(b: &mut FunctionBuilder, function: &Callable, maxima: [Value; 
     valid
 }
 
-/// Select maximal varying polynomial multiplication cones (degree <= 2).
-/// Divisions, casts and floating arithmetic terminate polynomial eligibility.
+/// Model integer expressions of degree at most two in the column. Each
+/// parity bit is one of the four possible pairs of low bits of the two
+/// indices. Integer division normally breaks the polynomial, except when
+/// we prove the numerator is always even and the divisor is exactly two.
+/// A quotient loses its parity fact, so another division needs a new proof.
+#[derive(Clone, Copy)]
+struct Polynomial {
+    degree: usize,
+    parity: Option<u8>,
+    expensive: bool,
+}
 fn induction_nodes(function: &Callable, varying: usize) -> Vec<usize> {
     let graph = &function.program;
-    let base = graph.constants.len();
-    let mut degrees: Vec<Option<usize>> = graph
+    let mut polys: Vec<Option<Polynomial>> = graph
         .constants
         .iter()
-        .map(|c| match c {
-            Constant::Integer(_) => Some(0),
-            Constant::Parameter(i, SequenceKind::Integer) => Some(usize::from(*i == varying)),
-            _ => None,
+        .map(|c| {
+            let (degree, parity) = match c {
+                Constant::Integer(n) => (0, if n & 1 == 0 { 0 } else { 15 }),
+                Constant::Parameter(i, SequenceKind::Integer) => (
+                    usize::from(*i == varying),
+                    if *i == 0 { 0b1010 } else { 0b1100 },
+                ),
+                _ => return None,
+            };
+            Some(Polynomial {
+                degree,
+                parity: Some(parity),
+                expensive: false,
+            })
         })
         .collect();
     for node in &graph.nodes {
-        let degree = if matches!(node.op, 20 | 22 | 23) {
-            degrees[node.args[0]]
-                .zip(degrees[node.args[1]])
-                .and_then(|(a, c)| {
-                    let degree = if node.op == 20 { a + c } else { a.max(c) };
-                    (degree <= 2).then_some(degree)
+        let poly = if matches!(node.op, 20..=23) {
+            let (l, r) = (node.args[0], node.args[1]);
+            polys[l].zip(polys[r]).and_then(|(a, c)| {
+                let parity = a.parity.zip(c.parity);
+                let (degree, parity) = match node.op {
+                    20 => (a.degree + c.degree, parity.map(|(x, y)| x & y)),
+                    21 if a.parity == Some(0)
+                        && matches!(graph.constants.get(r), Some(Constant::Integer(2))) =>
+                    {
+                        (a.degree, None)
+                    }
+                    22 | 23 => (a.degree.max(c.degree), parity.map(|(x, y)| x ^ y)),
+                    _ => return None,
+                };
+                (degree <= 2).then_some(Polynomial {
+                    degree,
+                    parity,
+                    expensive: a.expensive || c.expensive || matches!(node.op, 20 | 21),
                 })
+            })
         } else {
             None
         };
-        degrees.push(degree);
+        polys.push(poly);
     }
     fn visit(
         id: usize,
-        base: usize,
         graph: &Program,
-        degrees: &[Option<usize>],
+        polys: &[Option<Polynomial>],
         selected: &mut std::collections::BTreeSet<usize>,
     ) {
-        if id < base {
+        if id < graph.constants.len() {
             return;
         }
-        let node = &graph.nodes[id - base];
-        if node.op == 20 && degrees[id].is_some_and(|d| d > 0) {
+        if polys[id].is_some_and(|p| p.expensive && p.degree > 0) {
             selected.insert(id);
         } else {
-            for &input in &node.args {
-                visit(input, base, graph, degrees, selected);
+            for &input in &graph.nodes[id - graph.constants.len()].args {
+                visit(input, graph, polys, selected);
             }
         }
     }
     let mut selected = std::collections::BTreeSet::new();
-    visit(function.output, base, graph, &degrees, &mut selected);
+    visit(function.output, graph, &polys, &mut selected);
     selected.into_iter().collect()
 }
 
-/// Expand a selected cone in the ring of u64 values. Its coefficients depend
-/// only on the fixed row. Auxiliary differences may wrap; the range guard
-/// proves that every observable source operation remains checked and valid.
-fn polynomial_coefficients(
+/// Evaluate f(0), f(1), f(2) in the guarded rectangle to seed finite
+/// differences. These are ordinary u64 values even for integer-valued
+/// polynomials with fractional coefficients. For fewer than three columns
+/// the unused samples may wrap but cannot affect any required value:
+/// f(0) needs no difference and f(1) needs only the first. Only division
+/// by the nonzero literal 2 is admitted. Auxiliary differences wrap mod 2^64.
+fn polynomial_samples(
     b: &mut FunctionBuilder,
     graph: &Program,
     id: usize,
@@ -391,36 +423,20 @@ fn polynomial_coefficients(
     if let Some(value) = cache.get(&id) {
         return *value;
     }
-    let zero = b.ins().iconst(types::I64, 0);
-    let one = b.ins().iconst(types::I64, 1);
     let result = if id < graph.constants.len() {
         match graph.constants[id] {
-            Constant::Integer(n) => [b.ins().iconst(types::I64, n as i64), zero, zero],
-            Constant::Parameter(i, SequenceKind::Integer) if i == varying => [zero, one, zero],
-            Constant::Parameter(_, SequenceKind::Integer) => [row, zero, zero],
+            Constant::Integer(n) => [b.ins().iconst(types::I64, n as i64); 3],
+            Constant::Parameter(i, SequenceKind::Integer) if i == varying => {
+                std::array::from_fn(|k| b.ins().iconst(types::I64, k as i64))
+            }
+            Constant::Parameter(_, SequenceKind::Integer) => [row; 3],
             _ => unreachable!("polynomial constant"),
         }
     } else {
         let node = &graph.nodes[id - graph.constants.len()];
-        let a = polynomial_coefficients(b, graph, node.args[0], varying, row, cache);
-        let c = polynomial_coefficients(b, graph, node.args[1], varying, row, cache);
-        let mut out = [zero; 3];
-        for power in 0..3 {
-            out[power] = match node.op {
-                22 => b.ins().iadd(a[power], c[power]),
-                23 => b.ins().isub(a[power], c[power]),
-                20 => {
-                    let mut value = zero;
-                    for i in 0..=power {
-                        let product = b.ins().imul(a[i], c[power - i]);
-                        value = b.ins().iadd(value, product);
-                    }
-                    value
-                }
-                _ => unreachable!("polynomial arithmetic"),
-            };
-        }
-        out
+        let a = polynomial_samples(b, graph, node.args[0], varying, row, cache);
+        let c = polynomial_samples(b, graph, node.args[1], varying, row, cache);
+        std::array::from_fn(|k| integer_arithmetic(b, node.op, a[k], c[k], None))
     };
     cache.insert(id, result);
     result
@@ -728,16 +744,11 @@ fn emit_with_rows<M: Module>(
             for &row in &row_scalars {
                 let mut cache = BTreeMap::new();
                 for &id in &induction {
-                    let [constant, linear, quadratic] = polynomial_coefficients(
-                        &mut b,
-                        &function.program,
-                        id,
-                        varying,
-                        row,
-                        &mut cache,
-                    );
-                    let first = b.ins().iadd(linear, quadratic);
-                    let second = b.ins().ishl_imm(quadratic, 1);
+                    let [constant, f1, f2] =
+                        polynomial_samples(&mut b, &function.program, id, varying, row, &mut cache);
+                    let first = b.ins().isub(f1, constant);
+                    let next = b.ins().isub(f2, f1);
+                    let second = b.ins().isub(next, first);
                     init.push(constant.into());
                     init.push(first.into());
                     seconds.push(second);
