@@ -500,23 +500,13 @@ pub unsafe extern "C" fn mech_control_scan(
             return status;
         }
         std::mem::swap(&mut state, &mut next);
-        let status = if width == 0 {
-            write_bytes(&bytes[..length])
-        } else {
-            wrapped.clear();
-            let mut position = 0;
-            while position < length {
-                let part = (width - column).min(length - position);
-                wrapped.extend_from_slice(&bytes[position..position + part]);
-                column += part;
-                position += part;
-                if column == width {
-                    wrapped.extend_from_slice(separator);
-                    column = 0;
-                }
-            }
-            write_bytes(&wrapped)
-        };
+        let status = write_scan_block(
+            &bytes[..length],
+            width,
+            separator,
+            &mut column,
+            &mut wrapped,
+        );
         if status != 0 {
             return status;
         }
@@ -534,6 +524,183 @@ pub unsafe extern "C" fn mech_control_scan(
         std::ptr::copy_nonoverlapping(state.as_ptr(), final_state, fields as usize);
     }
     0
+}
+
+/// Schedule independent blocks with compiler-proven initial states. The
+/// original scan callback still evaluates every transition and emits every
+/// byte. Ordered publication retains the first failing block and its prefix.
+///
+/// # Safety
+/// The ordinary scan ABI applies. The compiler proves the single-state step
+/// pure, finite, and affine modulo m, with (mul, add) its exact block stride.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mech_control_scan_blocks(
+    count: u64,
+    initial: *const u64,
+    fields: u64,
+    callback: u64,
+    width: u64,
+    separator: *const u8,
+    separator_length: u64,
+    buffer_size: u64,
+    final_state: *mut u64,
+    mul: u64,
+    add: u64,
+    m: u64,
+) -> u64 {
+    let fallback = || {
+        // SAFETY: forward the same admitted arguments without changing them.
+        unsafe {
+            mech_control_scan(
+                count,
+                initial,
+                fields,
+                callback,
+                width,
+                separator,
+                separator_length,
+                buffer_size,
+                final_state,
+            )
+        }
+    };
+    if fields != 1
+        || callback == 0
+        || !(1024..=1048576).contains(&buffer_size)
+        || !(2..=u32::MAX as u64).contains(&m)
+        || mul >= m
+        || add >= m
+        || separator_length > 4096
+        || count < (buffer_size * 2).max(131072)
+    {
+        return fallback();
+    }
+    // SAFETY: the admitted initial scalar belongs to the enclosing native call.
+    let mut state = unsafe { *initial };
+    if state >= m {
+        return fallback();
+    }
+    let size = buffer_size as usize;
+    let width = width as usize;
+    let cap = if width == 0 {
+        0
+    } else {
+        size + (size.div_ceil(width) + 1) * separator_length as usize
+    };
+    if cap > 67108864 {
+        return fallback();
+    }
+    let workers = rayon::current_num_threads();
+    if workers < 2 {
+        return fallback();
+    }
+    // SAFETY: the emitted object binds this callback to the Scan ABI.
+    let step = unsafe { std::mem::transmute::<usize, Scan>(callback as usize) };
+    let sep = if separator_length == 0 {
+        &[][..]
+    } else {
+        // SAFETY: nonempty separator is immutable for the entire call.
+        unsafe { std::slice::from_raw_parts(separator, separator_length as usize) }
+    };
+    struct Block {
+        seed: u64,
+        length: usize,
+        bytes: Vec<u8>,
+        next: u64,
+        status: u64,
+    }
+    // Bound total unwrapped working storage independently of the input size.
+    let window = (workers * 2)
+        .min(32)
+        .min((16 << 20) / size)
+        .min(count.div_ceil(buffer_size) as usize);
+    let mut blocks: Vec<_> = (0..window)
+        .map(|_| Block {
+            seed: 0,
+            length: 0,
+            bytes: vec![0; size],
+            next: 0,
+            status: 0,
+        })
+        .collect();
+    let mut remaining = count;
+    let mut column = 0;
+    let mut wrapped = Vec::with_capacity(cap);
+    while remaining > 0 {
+        let used = window.min(remaining.div_ceil(buffer_size) as usize);
+        let batch = &mut blocks[..used];
+        for block in batch.iter_mut() {
+            block.seed = state;
+            block.length = remaining.min(buffer_size) as usize;
+            remaining -= block.length as u64;
+            state = (mul * state + add) % m;
+        }
+        batch.par_iter_mut().for_each(|block| {
+            // SAFETY: each callback sees an independent, initialized scalar
+            // and exclusive byte and output-state buffers of the required size.
+            block.status = unsafe {
+                step(
+                    block.length as u64,
+                    &block.seed,
+                    block.bytes.as_mut_ptr(),
+                    &mut block.next,
+                )
+            };
+        });
+        for block in batch.iter() {
+            if block.status != 0 {
+                return block.status;
+            }
+            if block.length == size && block.next != (mul * block.seed + add) % m {
+                return 6;
+            }
+            let result = write_scan_block(
+                &block.bytes[..block.length],
+                width,
+                sep,
+                &mut column,
+                &mut wrapped,
+            );
+            if result != 0 {
+                return result;
+            }
+        }
+        state = batch[used - 1].next;
+    }
+    if column != 0 {
+        let status = write_bytes(sep);
+        if status != 0 {
+            return status;
+        }
+    }
+    // SAFETY: all callbacks have joined and final_state holds one exclusive scalar.
+    unsafe { *final_state = state };
+    0
+}
+
+fn write_scan_block(
+    bytes: &[u8],
+    width: usize,
+    separator: &[u8],
+    column: &mut usize,
+    wrapped: &mut Vec<u8>,
+) -> u64 {
+    if width == 0 {
+        return write_bytes(bytes);
+    }
+    wrapped.clear();
+    let mut position = 0;
+    while position < bytes.len() {
+        let part = (width - *column).min(bytes.len() - position);
+        wrapped.extend_from_slice(&bytes[position..position + part]);
+        *column += part;
+        position += part;
+        if *column == width {
+            wrapped.extend_from_slice(separator);
+            *column = 0;
+        }
+    }
+    write_bytes(wrapped)
 }
 
 /// Replay a proven literal-table cycle through bounded, preformatted storage.
@@ -1028,6 +1195,10 @@ pub(super) fn register_symbols(builder: &mut cranelift_jit::JITBuilder) {
             mech_control_print_typed as *const u8,
         ),
         ("mech_control_scan", mech_control_scan as *const u8),
+        (
+            "mech_control_scan_blocks",
+            mech_control_scan_blocks as *const u8,
+        ),
         (
             "mech_control_scan_periodic",
             mech_control_scan_periodic as *const u8,

@@ -622,6 +622,7 @@ struct Emit<'a, 'b, 'c, M: Module> {
     scan: Option<FuncId>,
     periodic_scan: Option<FuncId>,
     pipeline_scan: Option<FuncId>,
+    block_scan: Option<FuncId>,
     write: Option<FuncId>,
     scan_callbacks: &'c BTreeMap<String, FuncId>,
     pipeline_callbacks: &'c BTreeMap<String, (FuncId, FuncId)>,
@@ -1866,6 +1867,14 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                 let width = self.expression(width, params, memo)?[0];
                 let sep = self.literal_table(separator.as_bytes().to_vec())?;
                 let seplen = self.int(separator.len() as u64);
+                let stride = if std::env::var("MECH_CONTROL_SCAN_BLOCKS").as_deref() != Ok("0")
+                    && std::env::var("MECH_CONTROL_SCAN_PIPELINE").unwrap_or_else(|_| "auto".into())
+                        == "auto"
+                {
+                    super::scan_stride::plan(self.program, function, buffer)
+                } else {
+                    None
+                };
                 let buffer = self.expression(buffer, params, memo)?[0];
                 let out = self.slot(values.len() * 8);
                 let period = (std::env::var("MECH_CONTROL_SCAN_CACHE").as_deref() != Ok("0"))
@@ -1877,6 +1886,11 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                 let import = if let Some(period) = period {
                     arguments.push(self.int(period));
                     self.periodic_scan.ok_or("missing periodic scan import")?
+                } else if let Some(coefficients) = stride {
+                    for n in coefficients {
+                        arguments.push(self.int(n));
+                    }
+                    self.block_scan.ok_or("missing block scan import")?
                 } else if let Some(&(producer, mapper)) = self.pipeline_callbacks.get(function) {
                     for id in [producer, mapper] {
                         let f = self.module.declare_func_in_func(id, self.b.func);
@@ -3037,7 +3051,7 @@ fn define_program<M: Module>(
     let reduce = module
         .declare_function("mech_control_reduce", Linkage::Import, &signature)
         .map_err(|e| e.to_string())?;
-    let (scan, periodic_scan, pipeline_scan, write) = if !program.effects.is_empty() {
+    let (scan, periodic_scan, pipeline_scan, block_scan, write) = if !program.effects.is_empty() {
         let scan = module
             .declare_function("mech_control_scan", Linkage::Import, &signature)
             .map_err(|e| e.to_string())?;
@@ -3059,6 +3073,15 @@ fn define_program<M: Module>(
                 &pipeline_signature,
             )
             .map_err(|e| e.to_string())?;
+        let mut block_signature = pipeline_signature.clone();
+        block_signature.params.push(AbiParam::new(types::I64));
+        let block_scan = module
+            .declare_function(
+                "mech_control_scan_blocks",
+                Linkage::Import,
+                &block_signature,
+            )
+            .map_err(|e| e.to_string())?;
         let mut sig = module.make_signature();
         sig.params = vec![AbiParam::new(types::I64); 2];
         sig.returns.push(AbiParam::new(types::I64));
@@ -3069,10 +3092,11 @@ fn define_program<M: Module>(
             Some(scan),
             Some(periodic_scan),
             Some(pipeline_scan),
+            Some(block_scan),
             Some(write),
         )
     } else {
-        (None, None, None, None)
+        (None, None, None, None, None)
     };
     let (arena, print) = if program.native_functions {
         let mut sig = module.make_signature();
@@ -3436,6 +3460,7 @@ fn define_program<M: Module>(
             scan,
             periodic_scan,
             pipeline_scan,
+            block_scan,
             write,
             scan_callbacks: &scan_callbacks,
             pipeline_callbacks: &pipeline_callbacks,

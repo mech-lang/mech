@@ -6,6 +6,7 @@ mod runtime;
 #[cfg(feature = "sequence-cli")]
 pub use runtime::run_cli;
 mod compiler;
+mod scan_stride;
 pub use compiler::{JitProgram, emit};
 mod resident;
 pub use resident::ResidentProgram;
