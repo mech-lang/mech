@@ -35,9 +35,9 @@ fn lines(
             return Ok(());
         }
         let mut pos = 0;
-        for n in memchr::memchr2_iter(b'\r', b'\n', input) {
-            let line = &input[pos..n];
-            pos = n + 1;
+        while let Some(n) = memchr::memchr2(b'\r', b'\n', &input[pos..]) {
+            let line = &input[pos..pos + n];
+            pos += n + 1;
             let stop = if !partial.is_empty() {
                 partial.extend_from_slice(line);
                 let stop = visit(&partial)?;
@@ -124,15 +124,42 @@ pub(super) fn next(
     pending: &mut Option<Vec<u8>>,
     body: &mut Vec<u8>,
 ) -> Result<Option<Vec<u8>>, String> {
+    // lines only delivers nonempty slices. Specialize the two prefix
+    // predicates outside the per-line loop without changing framing.
+    match (marker, comment) {
+        ([m], [c]) => read_body(
+            reader,
+            pending,
+            body,
+            |line| line[0] == *m,
+            |line| line[0] == *c,
+        ),
+        _ => read_body(
+            reader,
+            pending,
+            body,
+            |line| line.starts_with(marker),
+            |line| line.starts_with(comment),
+        ),
+    }
+}
+
+fn read_body(
+    reader: &mut impl BufRead,
+    pending: &mut Option<Vec<u8>>,
+    body: &mut Vec<u8>,
+    is_marker: impl Fn(&[u8]) -> bool,
+    is_comment: impl Fn(&[u8]) -> bool,
+) -> Result<Option<Vec<u8>>, String> {
     let mut header = pending.take();
     lines(reader, |line| {
-        if line.starts_with(marker) {
+        if is_marker(line) {
             if header.is_some() {
                 *pending = Some(line.to_vec());
                 return Ok(true);
             }
             header = Some(line.to_vec());
-        } else if header.is_some() && !line.starts_with(comment) {
+        } else if header.is_some() && !is_comment(line) {
             body.extend_from_slice(line);
         }
         Ok(false)
@@ -168,6 +195,37 @@ mod tests {
                     .unwrap()
                     .is_none()
             );
+        }
+    }
+    #[test]
+    fn single_byte_prefixes_match_the_slice_path_at_all_boundaries() {
+        let input = b"\r\n;skip\rpre\n@a\rA;B\n\nC@D\r\n;skip\r@b\n@c\r\nZ";
+        for cap in 1..=input.len() + 1 {
+            let mut fast = BufReader::with_capacity(cap, Cursor::new(input));
+            let mut general = BufReader::with_capacity(cap, Cursor::new(input));
+            let (mut a, mut b) = (None, None);
+            for (header, expected) in [
+                (Some("@a"), "A;BC@D"),
+                (Some("@b"), ""),
+                (Some("@c"), "Z"),
+                (None, ""),
+            ] {
+                let mut actual = Vec::new();
+                let mut reference = Vec::new();
+                let got = next(&mut fast, b"@", b";", &mut a, &mut actual).unwrap();
+                let slow = read_body(
+                    &mut general,
+                    &mut b,
+                    &mut reference,
+                    |line| line.starts_with(b"@"),
+                    |line| line.starts_with(b";"),
+                )
+                .unwrap();
+                assert_eq!(got.as_deref(), header.map(str::as_bytes));
+                assert_eq!(actual, expected.as_bytes());
+                assert_eq!((got, actual), (slow, reference));
+                assert_eq!(a, b);
+            }
         }
     }
     #[test]
