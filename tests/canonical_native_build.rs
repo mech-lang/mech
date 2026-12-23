@@ -5287,6 +5287,74 @@ count := rows_length
 }
 
 #[test]
+#[ignore = "explicit public CLI thin build for sequential and reused line buffers"]
+fn public_thin_host_resets_line_cursor_when_a_text_slot_is_reused() {
+    use std::process::Command;
+    let directory = case_directory("thin-line-cursor-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let source = root.join("lines.mec");
+    fs::write(
+        &source,
+        r#"+> text
++> @input := cli/stdin
++> @output := cli/stdout
+
+pick(s<string>, i<u64>) => result<string> :=
+  delimiter := i? | 1u64 => "|" | * => ":".
+  fields := text/lines(text/replace(s, delimiter, "\n"))
+  result := fields[i].
+
+s := @input/text
+pieces := [pick(s, i) | i <- 1u64..=3u64]
+@output/line <- text/join(pieces, ",")
+"#,
+    )
+    .unwrap();
+    let executable = root.join("lines");
+    success(
+        &bounded(
+            &mut thin_text_build(root, &config, &source, &executable),
+            root,
+            "build",
+            300,
+        ),
+        "build transformed line reads",
+    );
+    // The replacement changes the position of the first newline without
+    // changing the owner or byte length. A stale cursor points inside row 1.
+    for (case, data, expected) in [
+        ("moved", "a|bb:c|xx:de", Some("a,c|xx,de\n")),
+        ("utf8", "x|é:👩‍🚀:z", Some("x,👩‍🚀,z\n")),
+        ("crlf", "a\r|b\r:c\r:d", Some("a,c,d\n")),
+        ("empty", "a|b::d", Some("a,,d\n")),
+        ("missing", "a|b:c:", None),
+    ] {
+        let stdin = root.join("stdin");
+        fs::write(&stdin, data).unwrap();
+        let run = bounded(
+            Command::new(&executable)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(&stdin).unwrap()),
+            root,
+            case,
+            30,
+        );
+        if let Some(expected) = expected {
+            success(&run, "read transformed lines");
+            assert_eq!(run.stdout, expected.as_bytes());
+            assert!(run.stderr.is_empty());
+        } else {
+            assert!(!run.status.success());
+            assert!(run.stdout.is_empty());
+            assert!(String::from_utf8_lossy(&run.stderr).contains("out of range"));
+        }
+    }
+    complete(root);
+}
+
+#[test]
 #[ignore = "explicit public CLI thin build for checked integrity facts"]
 fn public_thin_host_reuses_asserted_text_row_bounds() {
     use std::process::Command;

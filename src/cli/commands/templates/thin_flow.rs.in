@@ -373,6 +373,11 @@ fn update_text(
     let Some(Value::Text(buffer) | Value::AsciiText(buffer)) = ctx.values.get_mut(index) else {
         return failed(ctx, "invalid thin text buffer");
     };
+    // A reused temporary can change its newline positions while retaining
+    // the same handle and byte length. Invalidate before any such edit.
+    if ctx.line_cursor.is_some_and(|cursor| cursor.owner == target) {
+        ctx.line_cursor = None;
+    }
     let mut text = mem::take(buffer);
     let result = transform(ctx, &mut text);
     *ctx.values.get_mut(index).expect("a borrowed context does not remove text slots") = Value::Text(text);
@@ -845,13 +850,18 @@ unsafe extern "C" fn mech_thin_flow_line_at(
         return failed(ctx, "thin text row position is out of range");
     };
     let selected = if ordinal > 0 {
-        // A fold over lines asks for positions 1, 2, ... . Resume at the
-        // previous newline instead of rescanning the entire input prefix.
-        // Only stdin is immutable across reuse of temporary text slots.
-        let input = ctx.input == Some(owner) && start == 0;
-        let offset = match ctx.next_input_line {
+        // Only cache input, literals and owned text. Temporary text edits
+        // invalidate this cursor in update_text. Append-only writers retain
+        // the original prefix. Rows and raw pointers may be recycled.
+        let cacheable = ctx.input == Some(owner)
+            || matches!(ctx.get(owner), Some(Value::Text(_) | Value::AsciiText(_) | Value::LiteralText(_)));
+        let cursor = ctx.line_cursor.filter(|c| {
+            cacheable && c.owner == owner && c.start == start && c.length == length
+        });
+        let offset = match cursor {
+            Some(c) if c.ordinal == ordinal => Some(c.offset),
+            Some(c) if ordinal - c.ordinal == 1 => Some(c.next),
             _ if ordinal == 1 => Some(0),
-            Some((next, offset)) if input && next == ordinal => Some(offset),
             _ => memchr::memchr_iter(b'\n', text.as_bytes()).nth((ordinal - 2) as usize)
                 .map(|end| end + 1),
         };
@@ -863,8 +873,9 @@ unsafe extern "C" fn mech_thin_flow_line_at(
         let size = newline.map_or(bytes.len(), |end| {
             end - usize::from(end > 0 && bytes[end - 1] == b'\r')
         });
-        if input {
-            ctx.next_input_line = newline.map(|end| (ordinal + 1, offset + end + 1));
+        if cacheable {
+            let next = newline.map_or(text.len(), |end| offset + end + 1);
+            ctx.line_cursor = Some(super::LineCursor { owner, start, length, ordinal, offset, next });
         }
         start.checked_add(offset as u64).map(|at| [owner, at, size as u64])
     } else {
@@ -5266,7 +5277,7 @@ mod parallel {
             #[cfg(mech_thin_inline_input)]
             text_cursor: None,
             input_ascii: None,
-            next_input_line: None,
+            line_cursor: None,
             inline_text: inline_text.as_mut_ptr(),
             pending_lines,
             byte_scratch: Vec::new(),

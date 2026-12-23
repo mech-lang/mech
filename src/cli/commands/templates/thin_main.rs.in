@@ -192,6 +192,18 @@ impl<T, const N: usize> Drop for Slots<T, N> {
     }
 }
 
+// Byte offsets are relative to this exact span. Keeping the current
+// position as well as its successor covers repeated reads in a loop body.
+#[derive(Clone, Copy)]
+struct LineCursor {
+    owner: Handle,
+    start: u64,
+    length: u64,
+    ordinal: i64,
+    offset: usize,
+    next: usize,
+}
+
 struct Context {
     #[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
     group: flow::Group,
@@ -202,8 +214,7 @@ struct Context {
     #[cfg(mech_thin_inline_input)]
     text_cursor: Option<usize>,
     input_ascii: Option<bool>,
-    // One-based ordinal and byte offset after a newline in immutable stdin.
-    next_input_line: Option<(i64, usize)>,
+    line_cursor: Option<LineCursor>,
     inline_text: *mut InlineText,
     #[cfg(mech_thin_jit)]
     inline_text_slots: usize,
@@ -1074,7 +1085,7 @@ fn execute_context(input: Option<Vec<u8>>) -> Result<(), String> {
         #[cfg(mech_thin_inline_input)]
         text_cursor: None,
         input_ascii: None,
-        next_input_line: None,
+        line_cursor: None,
         inline_text: inline_text.as_mut_ptr(),
         pending_lines: Slots::with_capacity(layout::output_lines())
             .map_err(|_| "thin output slots are too large")?,
@@ -1246,7 +1257,7 @@ fn with_captured_text<T>(
         values: Slots::with_capacity(value_slots.max(1)).map_err(|_| "thin value slots are too large")?,
         input: None,
         input_ascii: Some(input.is_ascii()),
-        next_input_line: None,
+        line_cursor: None,
         inline_text: inline_text.cast(),
         inline_text_slots: text_slots,
         pending_lines: Slots::with_capacity(output_lines).map_err(|_| "thin output slots are too large")?,
