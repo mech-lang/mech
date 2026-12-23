@@ -8,6 +8,8 @@ use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_sequence::{Callable, Constant, Program, SequenceKind};
 use std::collections::BTreeMap;
 
+mod ordered_rows;
+
 /// Checked unsigned arithmetic agrees with Mech's ordinary math operations.
 /// Matrix range proofs may omit the checks only for the proven invocation.
 pub(super) fn integer_arithmetic(
@@ -255,11 +257,11 @@ pub(super) fn emit<M: Module>(
     callee: Option<FuncId>,
 ) -> Result<FuncId, String> {
     let rows = std::env::var("MECH_NUMERIC_ROWS")
-        .unwrap_or_else(|_| "1".into())
+        .unwrap_or_else(|_| "4".into())
         .parse()
         .map_err(|_| "invalid numeric rows")?;
-    if ![1, 2, 4].contains(&rows) {
-        return Err("numeric rows must be 1,2,4".into());
+    if ![1, 2, 4, 8].contains(&rows) {
+        return Err("numeric rows must be 1,2,4,8".into());
     }
     emit_with_rows(module, graph, node_index, name, simd, callee, rows, false)
 }
@@ -267,7 +269,12 @@ pub(super) fn emit<M: Module>(
 /// Emit conservative unsigned intervals over the coefficient DAG, once per
 /// kernel invocation. This is native eligibility code, not runtime evaluation
 /// of the coefficient graph. Failed proofs select checked arithmetic.
-fn integer_ranges(b: &mut FunctionBuilder, function: &Callable, maxima: [Value; 2]) -> Value {
+fn integer_ranges(
+    b: &mut FunctionBuilder,
+    function: &Callable,
+    maxima: [Value; 2],
+    exact: Option<usize>,
+) -> Value {
     let zero = b.ins().iconst(types::I64, 0);
     let one = b.ins().iconst(types::I64, 1);
     let mut valid = b.ins().iconst(types::I8, 1);
@@ -321,6 +328,14 @@ fn integer_ranges(b: &mut FunctionBuilder, function: &Callable, maxima: [Value; 
             _ => unreachable!("unsigned interval operation"),
         };
         valid = b.ins().band(valid, ok);
+        if exact == Some(ranges.len()) {
+            // Values in [0, 2^52] have first differences in [-2^52, 2^52]
+            // and second differences in [-2^53, 2^53]. All are exact f64.
+            let fits = b
+                .ins()
+                .icmp_imm(IntCC::UnsignedLessThanOrEqual, high, 1 << 52);
+            valid = b.ins().band(valid, fits);
+        }
         ranges.push(Some((low, high)));
     }
     valid
@@ -480,7 +495,7 @@ fn emit_with_rows<M: Module>(
                 b.ins().brif(both, nonempty, &[], success, &[]);
                 b.switch_to_block(nonempty);
                 let maxima = [b.ins().iadd_imm(dims[0], -1), b.ins().iadd_imm(dims[1], -1)];
-                let valid = integer_ranges(&mut b, function, maxima);
+                let valid = integer_ranges(&mut b, function, maxima, None);
                 let row = b.create_block();
                 let row_body = b.create_block();
                 let column = b.create_block();
@@ -544,6 +559,34 @@ fn emit_with_rows<M: Module>(
             } else {
                 Vec::new()
             };
+            // Only vectorize across rows when the *whole* output is an
+            // integer polynomial converted to f64. A polynomial subexpression
+            // inside a different coefficient is insufficient.
+            if simd
+                && rows >= 2
+                && ptr == types::I64
+                && let [id] = induction.as_slice()
+                && let Some(output) = function
+                    .output
+                    .checked_sub(function.program.constants.len())
+                    .and_then(|index| function.program.nodes.get(index))
+                && output.op == 19
+                && output.args.as_slice() == [*id]
+            {
+                let scalar = emit_with_rows(
+                    module,
+                    graph,
+                    node_index,
+                    &format!("{name}_scalar"),
+                    false,
+                    None,
+                    1,
+                    true,
+                )?;
+                return ordered_rows::emit(
+                    module, name, function, *id, varying, divide, rows, scalar,
+                );
+            }
             let slow = if integer && !checked {
                 Some(emit_with_rows(
                     module,
@@ -593,7 +636,8 @@ fn emit_with_rows<M: Module>(
             b.append_block_params_for_function_params(entry);
             b.append_block_param(row, ptr);
             let lanes = if simd { 2 } else { 1 };
-            // Independent SIMD accumulators expose ILP without changing workload.
+            // SIMD can evaluate terms together. The reduction still consumes
+            // them in increasing column order, including the unrolled terms.
             let unroll: usize = if simd {
                 std::env::var("MECH_NUMERIC_UNROLL")
                     .unwrap_or_else(|_| "2".into())
@@ -607,8 +651,8 @@ fn emit_with_rows<M: Module>(
             }
             let ty = if simd { types::F64X2 } else { types::F64 };
             b.append_block_param(loop_, ptr);
-            for _ in 0..unroll * rows {
-                b.append_block_param(loop_, ty);
+            for _ in 0..rows {
+                b.append_block_param(loop_, types::F64);
             }
             for _ in 0..rows * induction.len() * 2 {
                 b.append_block_param(loop_, types::I64);
@@ -662,7 +706,7 @@ fn emit_with_rows<M: Module>(
                 if node.op == 36 {
                     maxima.swap(0, 1);
                 }
-                let proof = integer_ranges(&mut b, function, [maxima[0], maxima[1]]);
+                let proof = integer_ranges(&mut b, function, [maxima[0], maxima[1]], None);
                 let fast = b.create_block();
                 let slow_block = b.create_block();
                 b.ins().brif(proof, fast, &[], slow_block, &[]);
@@ -735,11 +779,8 @@ fn emit_with_rows<M: Module>(
                 row_inputs.push(input);
                 row_invariants.push(invariants);
             }
-            let vector_zero = if simd { b.ins().splat(ty, zero) } else { zero };
             let mut init = vec![z.into()];
-            init.extend(
-                (0..unroll * rows).map(|_| cranelift_codegen::ir::BlockArg::from(vector_zero)),
-            );
+            init.extend((0..rows).map(|_| cranelift_codegen::ir::BlockArg::from(zero)));
             let mut seconds = Vec::new();
             for &row in &row_scalars {
                 let mut cache = BTreeMap::new();
@@ -765,6 +806,7 @@ fn emit_with_rows<M: Module>(
             b.ins().brif(fits, body, &[], reduce, &[]);
             b.switch_to_block(body);
             let mut next = vec![end.into()];
+            let mut sums = args[1..=rows].to_vec();
             for k in 0..unroll {
                 let jk = b.ins().iadd_imm(j, (k * lanes) as i64);
                 let jf = b.ins().fcvt_from_uint(types::F64, jk);
@@ -800,7 +842,7 @@ fn emit_with_rows<M: Module>(
                             let offset = (k * lanes + lane) as i64;
                             for (index, &id) in induction.iter().enumerate() {
                                 let state = row_index * induction.len() + index;
-                                let start = 1 + unroll * rows + state * 2;
+                                let start = 1 + rows + state * 2;
                                 let linear = b.ins().imul_imm(args[start + 1], offset);
                                 let quadratic =
                                     b.ins().imul_imm(seconds[state], offset * (offset - 1) / 2);
@@ -852,14 +894,21 @@ fn emit_with_rows<M: Module>(
                     } else {
                         b.ins().fmul(input, coefficient)
                     };
-                    let index = 1 + k * rows + row_index;
-                    let sum = b.ins().fadd(args[index], term);
-                    next.push(sum.into());
+                    let sum = sums[row_index];
+                    sums[row_index] = if simd {
+                        let first = b.ins().extractlane(term, 0);
+                        let second = b.ins().extractlane(term, 1);
+                        let sum = b.ins().fadd(sum, first);
+                        b.ins().fadd(sum, second)
+                    } else {
+                        b.ins().fadd(sum, term)
+                    };
                 }
             }
+            next.extend(sums.into_iter().map(cranelift_codegen::ir::BlockArg::from));
             let step = (lanes * unroll) as i64;
             for (state, &second) in seconds.iter().enumerate() {
-                let start = 1 + unroll * rows + state * 2;
+                let start = 1 + rows + state * 2;
                 let linear = b.ins().imul_imm(args[start + 1], step);
                 let quadratic = b.ins().imul_imm(second, step * (step - 1) / 2);
                 let delta = b.ins().iadd(linear, quadratic);
@@ -871,19 +920,7 @@ fn emit_with_rows<M: Module>(
             }
             b.ins().jump(loop_, &next);
             b.switch_to_block(reduce);
-            let mut sums = Vec::new();
-            for row_index in 0..rows {
-                let mut sum = args[1 + row_index];
-                for k in 1..unroll {
-                    sum = b.ins().fadd(sum, args[1 + k * rows + row_index]);
-                }
-                if simd {
-                    let a = b.ins().extractlane(sum, 0);
-                    let c = b.ins().extractlane(sum, 1);
-                    sum = b.ins().fadd(a, c);
-                }
-                sums.push(sum);
-            }
+            let sums = &args[1..=rows];
             let mut tail_args = vec![j.into()];
             tail_args.extend(
                 sums.iter()
