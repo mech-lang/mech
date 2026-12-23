@@ -15,7 +15,7 @@ static atomic_size_t next_row;
 static int argument(int argc,char **argv,size_t ordinal,size_t *out) {
   if (ordinal >= (size_t)argc) return 0;
   errno=0;char *end;unsigned long value=strtoul(argv[ordinal],&end,10);
-  if (errno || end==argv[ordinal] || *end || !value || value>1000000) return 0;
+  if (errno || end==argv[ordinal] || *end || value>1000000) return 0;
   *out=value;return 1;
 }
 static void *worker(void *unused) {
@@ -38,11 +38,12 @@ int main(int argc,char **argv) {
 #else
   height=GRID_HEIGHT_CONST;
 #endif
-  if (!width || !height || width>1000000 || height>1000000) return 2;
+  if (width>1000000 || height>1000000) return 2;
   stride=(width+7)/8;
-  if (height>SIZE_MAX/stride) return 2;
+  if (stride && height>SIZE_MAX/stride) return 2;
   size_t threads=1;
-  if ((size_t)argc>GRID_RUNTIME_THREADS_ARG && (!argument(argc,argv,GRID_RUNTIME_THREADS_ARG,&threads) || threads>256)) return 2;
+  if ((size_t)argc>GRID_RUNTIME_THREADS_ARG && (!argument(argc,argv,GRID_RUNTIME_THREADS_ARG,&threads) || !threads || threads>256)) return 2;
+  if (!width || !height) return printf("P4\n%zu %zu\n",width,height)<0 || fflush(stdout) ? 2 : 0;
   image=calloc(height*stride,1);pthread_t *workers=calloc(threads,sizeof(pthread_t));
   if (!image || !workers) return 2;
   for (size_t t=1;t<threads;t++) if (pthread_create(&workers[t],NULL,worker,NULL)) return 2;

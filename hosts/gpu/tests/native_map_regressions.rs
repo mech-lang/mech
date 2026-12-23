@@ -422,3 +422,60 @@ fn folded_false_stop_is_rejected_before_any_native_loop_runs() {
             .unwrap_err().contains("always false"));
     }
 }
+
+#[test]
+fn document_grid_uses_declared_positions_and_boolean_shapes() {
+    use mech_gpu::fused_f64::map_runner::document_grid_ports;
+    for [width, cols, row, stop, pixels] in [
+        ["size", "points", "line", "ready", "flags"],
+        ["z", "a", "m", "b", "c"],
+    ] {
+        let (_, _, program) = compile(&format!(
+            "limit := {width}<f64> + 0.0\nvalues := {cols}<[f64]:2,1> + {row}<f64>\n~tick := 0.0\n{pixels} := values + tick < limit\n{stop} := tick >= 2.0\ntick += 1.0\n<+ {pixels}\n<+ {stop}\n"
+        ));
+        let names = document_grid_ports(&program).unwrap();
+        assert_eq!(names, [stop, pixels, width, cols, row]);
+        let values = inputs(&program, &BTreeMap::from([
+            (width, vec![5.0]), (cols, vec![1.0, 2.0]), (row, vec![1.0]),
+        ]));
+        let kernel = MapKernel::compile_bitmap(&program, &names[0], &names[1], true).unwrap();
+        assert_eq!(kernel.evaluate(&values).unwrap(), vec![1.0, 0.0]);
+        assert!(program.aot_grid_object(&names[0], &names[1], true, 0, 1, 3).is_ok());
+    }
+}
+
+#[test]
+fn document_grid_rejects_ambiguous_or_mismatched_ports() {
+    use mech_gpu::fused_f64::map_runner::document_grid_ports;
+    let source = "limit := size<f64> + 0.0\nvalues := points<[f64]:2,1> + line<f64>\nflags := values < limit\nready := true\n<+ flags\n<+ ready\n";
+    for invalid in [
+        source.replace("flags := values < limit", "flags := values + limit"),
+        source.replace("flags := values < limit", "flags := values[1] < limit"),
+        source.replace("flags := values < limit", "flags := [values[1], values[2], limit] < limit"),
+        source.replace("ready := true", "ready := values < limit"),
+        source.replace("points<[f64]:2,1>", "points<[f64]:1,2>"),
+        format!("{source}again := false\n<+ again\n"),
+    ] {
+        let (_, _, program) = compile(&invalid);
+        assert!(document_grid_ports(&program).is_err(), "{invalid}");
+    }
+}
+
+#[test]
+fn stateless_grid_requires_a_proven_stop_before_emitting_a_loop() {
+    use mech_gpu::fused_f64::map_runner::emit_source_program;
+    let directory = std::env::temp_dir().join(format!("mech-grid-stop-{}", std::process::id()));
+    std::fs::create_dir(&directory).unwrap();
+    let source = directory.join("grid.mec");
+    let c = directory.join("main.c");
+    let object = directory.join("main.o");
+    let body = "pixels(w<f64>, x<f64>, y<f64>) = (result<[bool]:1,2>) :=\n  ~ticks := 0.0\n  ticks += 1.0\n  result := [x + y < w, ticks >= w].\nn := io/argument-u64(1)\nimage := grid/map-until(n, n, pixels)\nio/write(image/pbm(image))\n";
+    std::fs::write(&source, body).unwrap();
+    let error = emit_source_program(&source, &c, &object, true, false).unwrap_err();
+    assert!(error.contains("stateless grid"), "{error}");
+    assert!(!object.exists());
+    std::fs::write(&source, include_str!("fixtures/native/pair-grid.mec")).unwrap();
+    emit_source_program(&source, &c, &object, true, false).unwrap();
+    assert!(object.is_file());
+    std::fs::remove_dir_all(directory).unwrap();
+}
