@@ -890,6 +890,11 @@ fn define_map<M: Module>(
         return Err("native map termination must be a scalar Boolean output".into());
     }
     let stop_roots = &program.outputs[stop].values;
+    // A stop expression folded to false can never observe an update. In
+    // particular a function-local mutable is reinitialized on every call.
+    if matches!(stop_roots[0], Operand::Constant(value) if value == 0.0) {
+        return Err("native map termination is always false; put retained state at document scope".into());
+    }
     let output_roots = &program
         .outputs
         .get(output)

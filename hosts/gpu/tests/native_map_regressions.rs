@@ -410,3 +410,15 @@ fn source_defined_scalar_and_vector_grids_use_the_canonical_compiler() {
         }
     }
 }
+
+#[test]
+fn folded_false_stop_is_rejected_before_any_native_loop_runs() {
+    let (_, _, program) = compile(
+        "answer := x<f64> < 1.0\ndone := 0.0 >= 1.0\n<+ answer\n<+ done\n",
+    );
+    for simd in [false, true] {
+        assert!(MapKernel::compile(&program, "done", "answer", simd).is_err());
+        assert!(program.aot_bitmap_map_object("done", "answer", simd)
+            .unwrap_err().contains("always false"));
+    }
+}
