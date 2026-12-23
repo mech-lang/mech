@@ -10,13 +10,19 @@ pub(super) const ASCII_SPAN_OWNER: u64 =
 #[derive(Clone, Copy)]
 pub(super) enum Endpoints {
     Unsigned,
+    Measured(Id),
     Literal([u64; 2]),
     Reverse,
 }
 
+pub(super) struct CheckedLengths {
+    pub(super) repeated: Vec<Option<(Id, Id)>>,
+    observed: Vec<Option<(usize, Id)>>,
+}
+
 /// Reuse a checked root grapheme count when the same immutable string is
 /// measured inside a loop. The root query must run on every path to the use.
-pub(super) fn repeated_lengths(facts: &NativeProgramFacts<'_>) -> Vec<Option<(Id, Id)>> {
+pub(super) fn checked_lengths(facts: &NativeProgramFacts<'_>) -> CheckedLengths {
     let plan = facts.plan();
     let root = Scope::Immutable { iteration: None };
     let reads = plan.blocks().iter().enumerate().filter_map(|(site, block)| {
@@ -55,12 +61,14 @@ pub(super) fn repeated_lengths(facts: &NativeProgramFacts<'_>) -> Vec<Option<(Id
             reused[site] = Some((output, length));
         }
     }
-    reused
+    CheckedLengths { repeated: reused, observed }
 }
 
 /// Only private, single-definition ranges whose complete read set consists of
 /// string selections can use endpoints in place of a materialized matrix.
-pub(super) fn selector_ranges(facts: &NativeProgramFacts<'_>) -> Vec<Option<Endpoints>> {
+pub(super) fn selector_ranges(
+    facts: &NativeProgramFacts<'_>, lengths: &CheckedLengths,
+) -> Vec<Option<Endpoints>> {
     let plan = facts.plan();
     let mut ranges = vec![None; plan.values().len()];
     // Selected collection yields replace the original range and slice
@@ -68,7 +76,13 @@ pub(super) fn selector_ranges(facts: &NativeProgramFacts<'_>) -> Vec<Option<Endp
     // private, single-use, forward U64 range immediately before the slice.
     // Retain its two endpoints in SSA, never a materialized index row.
     for projection in plan.collections().iter().filter_map(|c| c.string_span_projection()) {
-        ranges[projection.selector().get() as usize] = Some(Endpoints::Unsigned);
+        let endpoints = match lengths.observed[projection.source().get() as usize] {
+            Some((site, count))
+                if facts.strictly_dominates(site as u32, projection.selection_site()) == Ok(true) =>
+                Endpoints::Measured(count),
+            _ => Endpoints::Unsigned,
+        };
+        ranges[projection.selector().get() as usize] = Some(endpoints);
     }
     let schema = |id: Id| plan.values()[id.get() as usize].definition();
     let literal_endpoint = |id: Id| {
@@ -170,7 +184,7 @@ impl Flow<'_, '_, '_> {
         };
         let (first, last) = match self.string_ranges[output.get() as usize] {
             Some(Endpoints::Literal([first, last])) => (self.iconst(first), self.iconst(last)),
-            Some(Endpoints::Unsigned | Endpoints::Reverse) => (self.word(*first)?, self.word(*last)?),
+            Some(Endpoints::Unsigned | Endpoints::Measured(_) | Endpoints::Reverse) => (self.word(*first)?, self.word(*last)?),
             None => return Err(backend("thin string range lacks endpoint provenance")),
         };
         if reverse && self.reverse_text.defers_range(output) {
@@ -259,23 +273,34 @@ impl Flow<'_, '_, '_> {
     }
 
     pub(super) fn forward_string_slice(
-        &mut self, source: Id, first: Value, last: Value, output: Id,
+        &mut self, source: Id, range: Id, first: Value, last: Value, output: Id,
     ) -> Result<()> {
-        if !self.can_borrow_ascii() {
+        let endpoints = self.string_ranges[range.get() as usize];
+        if !matches!(endpoints, Some(Endpoints::Measured(_))) && !self.can_borrow_ascii() {
             return self.string_slice(source, first, last, output);
         }
         let [owner, start, length] = self.get(source).try_into()
             .map_err(|_| backend("invalid thin forward string lanes"))?;
-        let ascii = self.body.b.ins().icmp_imm(IntCC::Equal, owner, ASCII_SPAN_OWNER as i64);
+        // Every grapheme occupies at least one byte. Equality proves byte
+        // offsets are grapheme offsets for this exact immutable span, even
+        // if the backing buffer contains other text. A CRLF pair or a
+        // multi-byte character necessarily takes the segmented path.
+        let flat = if let Some(Endpoints::Measured(count)) = endpoints {
+            let graphemes = self.word(count)?;
+            self.body.b.ins().icmp(IntCC::Equal, length, graphemes)
+        } else {
+            self.body.b.ins().icmp_imm(IntCC::Equal, owner, ASCII_SPAN_OWNER as i64)
+        };
         let direct = self.body.b.create_block();
         let ordinary = self.body.b.create_block();
         let done = self.body.b.create_block();
-        self.body.b.ins().brif(ascii, direct, &[], ordinary, &[]);
+        // Keep the host's diagnostic for invalid positions.
+        let positive = self.body.b.ins().icmp_imm(IntCC::NotEqual, first, 0);
+        let inside = self.body.b.ins().icmp(IntCC::UnsignedLessThanOrEqual, last, length);
+        let valid = self.body.b.ins().band(positive, inside);
+        let fast = self.body.b.ins().band(flat, valid);
+        self.body.b.ins().brif(fast, direct, &[], ordinary, &[]);
         self.body.b.switch_to_block(direct);
-        let zero = self.body.b.ins().icmp_imm(IntCC::Equal, first, 0);
-        let outside = self.body.b.ins().icmp(IntCC::UnsignedGreaterThan, last, length);
-        self.body.reject(zero, self.body.failure);
-        self.body.reject(outside, self.body.failure);
         // The range producer already checked the order and portable limit.
         let position = self.body.b.ins().iadd_imm(first, -1);
         let start = self.body.b.ins().iadd(start, position);

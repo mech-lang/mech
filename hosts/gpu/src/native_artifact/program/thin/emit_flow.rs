@@ -332,8 +332,8 @@ pub(super) fn emit(
     // The control emitters all read one immutable plan. Reuse its lazy
     // definition, reader, and control-flow inventories across the analyses.
     let facts = &plan.facts();
-    let repeated_lengths = strings::repeated_lengths(facts);
-    let string_ranges = strings::selector_ranges(facts);
+    let lengths = strings::checked_lengths(facts);
+    let string_ranges = strings::selector_ranges(facts, &lengths);
     let mut reverse_text = reverse_text::Concats::derive(facts, &string_ranges);
     let matrix_histograms = text_rows::matrix_histograms(facts);
     // Constant folding can leave literal inputs without runtime readers.
@@ -683,7 +683,7 @@ pub(super) fn emit(
         }
         if word_fields.emit(&mut flow, site)? || suffixes.emit(&mut flow, site)? {
             // Projected field accesses preserve their existing terminators.
-        } else if let Some((output, length)) = repeated_lengths[site] {
+        } else if let Some((output, length)) = lengths.repeated[site] {
             flow.copy(length, output)?;
         } else if !flow.indexed_join_selections[site] {
             flow.action(

@@ -634,7 +634,7 @@ impl Flow<'_, '_, '_> {
                     mech_core::selector::PORTABLE_SELECTOR_INDEX_MAX as i64,
                 );
                 self.body.reject(above_portable, self.body.failure);
-                self.forward_string_slice(*source, first, last, output)
+                self.forward_string_slice(*source, *range, first, last, output)
             }
             (op @ (P::SetContains | P::SetNotContains), [member, set], S::Bool)
                 if self.schema(*member).body() == &U64 && word_set(self.schema(*set).body()) =>
