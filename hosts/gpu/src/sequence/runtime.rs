@@ -481,6 +481,7 @@ pub struct Context {
     array_grain: usize,
     regexes: std::collections::HashMap<Vec<u8>, regex::bytes::Regex>,
     independent_tasks: bool,
+    record_read_ahead: bool,
     reuse_byte_buffers: bool,
     byte_scratch: Vec<Vec<u8>>,
 }
@@ -539,6 +540,7 @@ impl Context {
             array_grain: 16,
             regexes: std::collections::HashMap::new(),
             independent_tasks: false,
+            record_read_ahead: false,
             reuse_byte_buffers: false,
             byte_scratch: Vec::new(),
         }
@@ -699,6 +701,15 @@ impl Context {
     /// pool. This policy changes scheduling, never source arithmetic or IO order.
     pub fn with_independent_tasks(mut self, enabled: bool) -> Self {
         self.independent_tasks = enabled;
+        self
+    }
+    /// On the standalone file-to-file path, permit one record to be read
+    /// while the previous immutable result is written. This can consume
+    /// input ahead of a failing write and can keep two records in memory.
+    /// Pipes, captured output and activated contexts stay synchronous.
+    pub fn with_record_read_ahead(mut self, enabled: bool) -> Self {
+        self.record_read_ahead =
+            enabled && self.legacy_io && self.write_stdout && self.input.is_none();
         self
     }
     /// Reuse exclusively owned, dead byte allocations for subsequent text
@@ -1581,36 +1592,60 @@ impl Context {
                 }
                 let mapped = mapped.clone();
                 let mut records = mapped.records.lock().map_err(|_| "records lock poisoned")?;
-                let mut writer: Box<dyn Write> = if self.write_stdout {
-                    Box::new(std::io::BufWriter::with_capacity(65536, std::io::stdout()))
-                } else {
-                    Box::new(Vec::new())
-                };
-                // Captured-output contexts use their actual output Vec directly.
-                let writer: &mut dyn Write = if self.write_stdout {
-                    &mut *writer
-                } else {
-                    &mut self.output
-                };
-                let mut state = RecordState {
-                    records: &mut records,
-                    function: &mapped.function,
-                    captures: &mapped.captures,
-                    entry: mapped.entry,
-                    pool: self.pool.clone(),
-                    partitions: self.partitions,
-                    writer,
-                    error: None,
-                    profile: std::env::var("MECH_BYTE_PROFILE").as_deref() == Ok("1"),
-                };
-                // SAFETY: same-object loop passes this exclusive live state to
-                // its bridge; every callback uses its matching emitted entry.
+                let overlap = self.write_stdout
+                    && self.record_read_ahead
+                    && matches!(&*records, Records::Streaming(_))
+                    && super::record_output::independent_files();
+                // SAFETY: the same-object loop passes its exclusive state to
+                // the bridge. All format kernels finish before this call returns.
                 let function = unsafe { std::mem::transmute::<usize, NativeRecords>(kernel) };
-                unsafe { function(&mut state) };
-                if let Some(error) = state.error {
-                    return Err(error);
+                let mut run = |publish: &mut RecordPublisher<'_>| {
+                    let mut state = RecordState {
+                        records: &mut records,
+                        function: &mapped.function,
+                        captures: &mapped.captures,
+                        entry: mapped.entry,
+                        pool: self.pool.clone(),
+                        partitions: self.partitions,
+                        publish,
+                        overlap,
+                        error: None,
+                        profile: std::env::var("MECH_BYTE_PROFILE").as_deref() == Ok("1"),
+                    };
+                    unsafe { function(&mut state) };
+                    state.error.map_or(Ok(()), Err)
+                };
+                if self.write_stdout {
+                    let mut writer = std::io::BufWriter::with_capacity(65536, std::io::stdout());
+                    if overlap {
+                        // Return at most one uniquely owned backing allocation.
+                        // A completed handoff implies the prior write finished,
+                        // so neither side ever waits on the recycle channel.
+                        let (recycle, available) = std::sync::mpsc::sync_channel(1);
+                        super::record_output::ordered(
+                            |send| {
+                                run(&mut |value| {
+                                    send(value.clone())?;
+                                    Ok(available.try_recv().unwrap_or_default())
+                                })
+                            },
+                            |value: Value| {
+                                value.write_text(&mut writer)?;
+                                let mut spare = Vec::new();
+                                value.reclaim_byte_buffer(&mut spare);
+                                if spare.capacity() != 0 {
+                                    let _ = recycle.try_send(spare);
+                                }
+                                Ok(())
+                            },
+                        )?;
+                    } else {
+                        run(&mut |value| value.write_text(&mut writer).map(|_| Vec::new()))?;
+                    }
+                    writer.flush().map_err(|e| e.to_string())?;
+                } else {
+                    run(&mut |value| value.write_text(&mut self.output).map(|_| Vec::new()))?;
                 }
-                state.writer.flush().map_err(|e| e.to_string())?;
                 Value::Unit
             }
             27 => {
@@ -2090,6 +2125,7 @@ unsafe extern "C" fn mech_sequence_invoke(state: *mut IterationState, entry: usi
     0
 }
 
+type RecordPublisher<'a> = dyn FnMut(&Value) -> Result<Vec<u8>, String> + 'a;
 struct RecordState<'a> {
     records: &'a mut Records,
     function: &'a Callable,
@@ -2097,7 +2133,8 @@ struct RecordState<'a> {
     entry: usize,
     pool: Option<Arc<rayon::ThreadPool>>,
     partitions: usize,
-    writer: &'a mut dyn Write,
+    publish: &'a mut RecordPublisher<'a>,
+    overlap: bool,
     error: Option<String>,
     profile: bool,
 }
@@ -2126,16 +2163,16 @@ unsafe extern "C" fn mech_sequence_record_step(state: *mut RecordState<'_>) -> u
         unsafe { scope.run(entry) }?;
         let compute = start.elapsed();
         let start = std::time::Instant::now();
-        scope.values[state.function.output].write_text(state.writer)?;
+        let mut spare = (state.publish)(&scope.values[state.function.output])?;
         if state.profile {
+            let phase = if state.overlap { "submit" } else { "write" };
             eprintln!(
-                "byte-record-profile bytes={bytes} read={:.6} compute={:.6} write={:.6}",
+                "byte-record-profile bytes={bytes} read={:.6} compute={:.6} {phase}={:.6}",
                 read.as_secs_f64(),
                 compute.as_secs_f64(),
                 start.elapsed().as_secs_f64()
             );
         }
-        let mut spare = Vec::new();
         for value in std::mem::take(&mut scope.values) {
             value.reclaim_byte_buffer(&mut spare);
         }

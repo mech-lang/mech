@@ -7,8 +7,9 @@ fn main() {
     let compact = std::env::var("MECH_SEQUENCE_NARROW").as_deref() != Ok("0");
     let standard = std::env::var("MECH_SEQUENCE_STD_MAP").as_deref() != Ok("0");
     let independent = std::env::var("MECH_SEQUENCE_ASYNC").as_deref() == Ok("1");
+    let read_ahead = std::env::var("MECH_RECORD_READ_AHEAD").as_deref() == Ok("1");
     let reuse = std::env::var("MECH_SEQUENCE_BUFFER_REUSE").as_deref() == Ok("1");
-    let mut context = Context::new(&constants, None, true).with_histogram_policy(partitions, compact, false).unwrap().with_standard_map(standard).with_array_grain(grain).unwrap().with_independent_tasks(independent).with_byte_buffer_reuse(reuse);
+    let mut context = Context::new(&constants, None, true).with_histogram_policy(partitions, compact, false).unwrap().with_standard_map(standard).with_array_grain(grain).unwrap().with_independent_tasks(independent).with_byte_buffer_reuse(reuse).with_record_read_ahead(read_ahead);
     // SAFETY: this application links the source object and constant table emitted
     // together by the checked native sequence compiler; the ABI is library-owned.
     if let Err(error) = unsafe { context.run(mech_sequence_entry) } { eprintln!("{error}"); std::process::exit(1); }
