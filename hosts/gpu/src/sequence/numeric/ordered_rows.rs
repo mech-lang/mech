@@ -1,7 +1,7 @@
 //! Apply exact integer polynomial coefficients along *independent rows*.
 //! The input is broadcast once per column. No horizontal floating-point
 //! reduction, reciprocal approximation or contraction is needed.
-use super::{integer_ranges, polynomial_samples};
+use super::{constant_second_difference, integer_ranges, polynomial_samples};
 use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, condcodes::IntCC, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
@@ -89,6 +89,10 @@ pub(super) fn emit<M: Module>(
     let grouped = b.ins().band_imm(len, -(unroll as i64));
     let grouped_bytes = b.ins().ishl_imm(grouped, 3);
     let group_limit = b.ins().iadd(input, grouped_bytes);
+    let fixed_second = constant_second_difference(function, id, varying).map(|delta| {
+        let delta = b.ins().f64const(delta as f64);
+        b.ins().splat(ty, delta)
+    });
     let mut second = Vec::new();
     for i in 0..pairs {
         let samples = [0, 1].map(|lane| {
@@ -112,7 +116,7 @@ pub(super) fn emit<M: Module>(
         });
         let first = b.ins().fsub(y, x);
         let next = b.ins().fsub(z, y);
-        second.push(b.ins().fsub(next, first));
+        second.push(fixed_second.unwrap_or_else(|| b.ins().fsub(next, first)));
         args.extend([init, x, first].map(cranelift_codegen::ir::BlockArg::from));
     }
     b.ins().jump(columns, &args);
@@ -223,6 +227,7 @@ mod tests {
         for expr in [
             "(i + j + 3) * (i + j + 4) / 2 + 7",
             "11 + i * 3 + j * 5 + i * j",
+            "(i + 1) * j * j + 3",
             "9007199254740993 + i * j + j",
             "(i + j + 3) * (i + j + 5) / 2 + 1",
             "(i + j + 3) * (i + j + 5) * (j + 1)",
@@ -249,7 +254,7 @@ mod tests {
                         .iter()
                         .position(|n| matches!(n.op, 35 | 36))
                         .unwrap();
-                    for rows in [2, 4, 8, 12] {
+                    for rows in [2, 4, 8, 12, 16] {
                         let mut module =
                             JITModule::new(JITBuilder::new(default_libcall_names()).unwrap());
                         let reference = emit_with_rows(
@@ -358,7 +363,7 @@ mod unroll_tests {
                     let [id] = ids[..] else {
                         panic!("whole polynomial")
                     };
-                    for rows in [2, 8, 12] {
+                    for rows in [2, 8, 12, 16] {
                         for unroll in [1, 2, 4, 8] {
                             let mut module =
                                 JITModule::new(JITBuilder::new(default_libcall_names()).unwrap());

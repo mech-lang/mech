@@ -275,8 +275,8 @@ pub(super) fn emit<M: Module>(
         .unwrap_or_else(|_| "4".into())
         .parse()
         .map_err(|_| "invalid numeric rows")?;
-    if ![1, 2, 4, 8, 12].contains(&rows) {
-        return Err("numeric rows must be 1,2,4,8,12".into());
+    if ![1, 2, 4, 8, 12, 16].contains(&rows) {
+        return Err("numeric rows must be 1,2,4,8,12,16".into());
     }
     emit_with_rows(module, graph, node_index, name, simd, callee, rows, false)
 }
@@ -442,6 +442,71 @@ fn induction_nodes(function: &Callable, varying: usize) -> Vec<usize> {
 /// the unused samples may wrap but cannot affect any required value:
 /// f(0) needs no difference and f(1) needs only the first. Only division
 /// by the nonzero literal 2 is admitted. Auxiliary differences wrap mod 2^64.
+/// An admitted integer polynomial with total degree at most two has a
+/// constant second difference along either input. Exact division was already
+/// proved by induction_nodes; the invocation still checks every integer range.
+/// Sampling here evaluates that proven constant, rather than inferring a
+/// polynomial from sample values. Higher total degree stays on dynamic deltas.
+fn constant_second_difference(function: &Callable, id: usize, varying: usize) -> Option<i64> {
+    if !induction_nodes(function, varying).contains(&id) {
+        return None;
+    }
+    let graph = &function.program;
+    let mut known: Vec<Option<(usize, [u64; 3])>> = graph
+        .constants
+        .iter()
+        .map(|c| match c {
+            Constant::Integer(value) => Some((0, [*value; 3])),
+            Constant::Parameter(index, SequenceKind::Integer) if *index < 2 => {
+                Some((1, if *index == varying { [0, 1, 2] } else { [0; 3] }))
+            }
+            _ => None,
+        })
+        .collect();
+    for node in graph
+        .nodes
+        .iter()
+        .take(id.checked_sub(graph.constants.len())? + 1)
+    {
+        let fact = (|| {
+            let (a_degree, a) = *known.get(*node.args.first()?)?.as_ref()?;
+            let (b_degree, b) = *known.get(*node.args.get(1)?)?.as_ref()?;
+            let degree = match node.op {
+                20 => a_degree + b_degree,
+                22 | 23 => a_degree.max(b_degree),
+                21 if matches!(
+                    graph.constants.get(node.args[1]),
+                    Some(Constant::Integer(2))
+                ) =>
+                {
+                    a_degree
+                }
+                _ => return None,
+            };
+            if degree > 2 {
+                return None;
+            }
+            let mut samples = [0; 3];
+            for k in 0..3 {
+                samples[k] = match node.op {
+                    20 => a[k].checked_mul(b[k])?,
+                    21 => a[k].checked_div(b[k])?,
+                    22 => a[k].checked_add(b[k])?,
+                    23 => a[k].checked_sub(b[k])?,
+                    _ => unreachable!(),
+                };
+            }
+            Some((degree, samples))
+        })();
+        known.push(fact);
+    }
+    let (_, [x, y, z]) = *known.get(id)?.as_ref()?;
+    let delta = i128::from(z) - 2 * i128::from(y) + i128::from(x);
+    (delta.unsigned_abs() <= 1 << 53)
+        .then(|| i64::try_from(delta).ok())
+        .flatten()
+}
+
 fn polynomial_samples(
     b: &mut FunctionBuilder,
     graph: &Program,
