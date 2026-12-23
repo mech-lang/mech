@@ -1503,14 +1503,13 @@ impl Context {
                     // expansion belongs to a distinct library operation.
                     if self.reuse_byte_buffers {
                         let mut output = self.byte_scratch.pop().unwrap_or_default();
-                        output.try_reserve(input.len()).map_err(|e| e.to_string())?;
-                        let mut end = 0;
-                        for matched in regex.find_iter(&input) {
-                            output.extend_from_slice(&input[end..matched.start()]);
-                            output.extend_from_slice(&replacement);
-                            end = matched.end();
-                        }
-                        output.extend_from_slice(&input[end..]);
+                        super::byte_regex::replace(
+                            regex,
+                            &input,
+                            &replacement,
+                            &mut output,
+                            self.pool.as_deref().filter(|_| self.independent_tasks),
+                        )?;
                         Value::Text(Arc::new(output))
                     } else {
                         Value::Text(Arc::new(

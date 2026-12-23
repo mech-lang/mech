@@ -2787,6 +2787,7 @@ dependencies = [
  "pollster",
  "rayon",
  "regex",
+ "regex-syntax",
  "rug",
  "serde",
  "serde_json",

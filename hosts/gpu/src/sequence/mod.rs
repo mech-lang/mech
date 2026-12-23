@@ -5,6 +5,7 @@
 //! This is a separate admitted subset, not the general resident artifact path.
 #[cfg(feature = "native-io")]
 mod activation;
+mod byte_regex;
 mod bytes;
 mod compiler;
 mod counts;
