@@ -57,6 +57,73 @@ fn lines(
     }
 }
 
+/// The same checked ASCII projection as the thin file reader, with its
+/// lookup table prepared once for all the physical lines in a record.
+struct ByteProjection<'a> {
+    table: &'a [u16; 256],
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    ascii: [u8; 128],
+}
+
+impl<'a> ByteProjection<'a> {
+    fn new(table: &'a [u16; 256]) -> Self {
+        Self {
+            table,
+            #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+            ascii: std::array::from_fn(|i| u8::try_from(table[i]).unwrap_or(u8::MAX)),
+        }
+    }
+
+    fn extend(&self, body: &mut Vec<u8>, line: &[u8]) -> Result<(), u8> {
+        body.reserve(line.len());
+        #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+        let line = &line[self.append_ascii(body, line)..];
+        for &byte in line {
+            let value = self.table[byte as usize];
+            if value == u16::MAX {
+                return Err(byte);
+            }
+            body.push(value as u8);
+        }
+        Ok(())
+    }
+
+    /// Any non-ASCII byte, missing code or valid 255 result re-enters the
+    /// checked scalar loop at the first uncommitted byte. The final vector
+    /// overlaps the previous one only on an already validated prefix.
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    fn append_ascii(&self, body: &mut Vec<u8>, line: &[u8]) -> usize {
+        use core::arch::aarch64::*;
+        if line.len() < 16 {
+            return 0;
+        }
+        let start = body.len();
+        let dst = body.spare_capacity_mut();
+        assert!(dst.len() >= line.len());
+        let mut written = 0;
+        // SAFETY: two 64-byte tables span ascii. Each load and store covers
+        // 16 bytes within the input and reserved output, respectively. No
+        // vector leaves a gap and only initialized bytes become visible.
+        unsafe {
+            let lo = vld1q_u8_x4(self.ascii.as_ptr());
+            let hi = vld1q_u8_x4(self.ascii.as_ptr().add(64));
+            while written < line.len() {
+                let at = written.min(line.len() - 16);
+                let key = vld1q_u8(line.as_ptr().add(at));
+                let low = vqtbx4q_u8(vdupq_n_u8(u8::MAX), lo, key);
+                let values = vqtbx4q_u8(low, hi, vsubq_u8(key, vdupq_n_u8(64)));
+                if vmaxvq_u8(values) == u8::MAX {
+                    break;
+                }
+                vst1q_u8(dst.as_mut_ptr().add(at).cast(), values);
+                written = at + 16;
+            }
+            body.set_len(start + written);
+        }
+        written
+    }
+}
+
 /// Return the first matching record. A key ends at a space, horizontal tab,
 /// or the end of a header. Absent keys yield an empty body. Always drain the
 /// input, including after the selected record, to preserve read semantics.
@@ -78,6 +145,7 @@ pub(super) fn by_key(
     let mut body = Vec::new();
     let mut found = false;
     let mut finished = false;
+    let encoding = encoding.map(ByteProjection::new);
     let mut invalid = None;
     lines(&mut reader, |line| {
         if finished || line.starts_with(comment) {
@@ -92,16 +160,10 @@ pub(super) fn by_key(
                     .is_some_and(|rest| matches!(rest.first(), None | Some(b' ' | b'\t')));
             }
         } else if found {
-            if let Some(table) = encoding {
-                body.reserve(line.len());
-                for &byte in line {
-                    let value = table[byte as usize];
-                    if value == u16::MAX {
-                        invalid = Some(byte);
-                        finished = true;
-                        break;
-                    }
-                    body.push(value as u8);
+            if let Some(projection) = &encoding {
+                if let Err(byte) = projection.extend(&mut body, line) {
+                    invalid = Some(byte);
+                    finished = true;
                 }
             } else {
                 body.extend_from_slice(line);
@@ -258,5 +320,35 @@ mod tests {
         let mut input = &b"::b\nZ?\n::c\nZ"[..];
         assert!(by_key(&mut input, b"::", b"b", b";", Some(&table)).is_err());
         assert!(input.is_empty());
+    }
+    #[test]
+    fn byte_projection_preserves_all_codes_invalid_prefixes_and_tails() {
+        let mut table = std::array::from_fn(|i| (255 - i) as u16);
+        table[127] = u16::MAX;
+        let projection = ByteProjection::new(&table);
+        for len in 0..=96 {
+            let line: Vec<u8> = (0..len).map(|i| 1 + (i * 11 % 126) as u8).collect();
+            let mut mapped = vec![77];
+            projection.extend(&mut mapped, &line).unwrap();
+            assert_eq!(
+                &mapped[1..],
+                line.iter().map(|v| 255 - v).collect::<Vec<_>>()
+            );
+        }
+        for pos in 0..65 {
+            for byte in [0, 1, 126, 127, 128, 255] {
+                let mut line = [71; 65];
+                line[pos] = byte;
+                let mut actual = vec![99];
+                let status = projection.extend(&mut actual, &line);
+                let count = if byte == 127 { pos } else { line.len() };
+                assert_eq!(status, if byte == 127 { Err(byte) } else { Ok(()) });
+                assert_eq!(actual[0], 99);
+                assert_eq!(
+                    &actual[1..],
+                    line[..count].iter().map(|n| 255 - n).collect::<Vec<_>>()
+                );
+            }
+        }
     }
 }
