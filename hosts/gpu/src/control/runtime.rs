@@ -581,17 +581,32 @@ pub unsafe extern "C" fn mech_control_scan_blocks(
         return fallback();
     }
     let size = buffer_size as usize;
-    let width = width as usize;
-    let cap = if width == 0 {
-        0
-    } else {
-        size + (size.div_ceil(width) + 1) * separator_length as usize
-    };
-    if cap > 67108864 {
+    let Ok(width) = usize::try_from(width) else {
         return fallback();
-    }
+    };
+    // A block can start partway through a row. At most ceil(size / width)
+    // separators can fall in it, including the end of a preceding row.
+    let cap = if width == 0 {
+        size
+    } else {
+        let Some(cap) = size
+            .div_ceil(width)
+            .checked_mul(separator_length as usize)
+            .and_then(|extra| size.checked_add(extra))
+        else {
+            return fallback();
+        };
+        cap
+    };
+    // Leave enough work to steal as workers finish at different times.
+    // Both formatted buffers together occupy at most 16 MiB.
     let workers = rayon::current_num_threads();
-    if workers < 2 {
+    let window = workers
+        .saturating_mul(8)
+        .min(128)
+        .min((8 << 20) / cap)
+        .min(usize::try_from(count.div_ceil(buffer_size)).unwrap_or(usize::MAX));
+    if workers < 2 || window < 2 {
         return fallback();
     }
     // SAFETY: the emitted object binds this callback to the Scan ABI.
@@ -602,70 +617,111 @@ pub unsafe extern "C" fn mech_control_scan_blocks(
         // SAFETY: nonempty separator is immutable for the entire call.
         unsafe { std::slice::from_raw_parts(separator, separator_length as usize) }
     };
-    struct Block {
+    struct Block<'a> {
         seed: u64,
         length: usize,
-        bytes: Vec<u8>,
+        column: usize,
+        bytes: &'a mut [u8],
         next: u64,
         status: u64,
     }
-    // Bound total unwrapped working storage independently of the input size.
-    let window = (workers * 2)
-        .min(32)
-        .min((16 << 20) / size)
-        .min(count.div_ceil(buffer_size) as usize);
-    let mut blocks: Vec<_> = (0..window)
-        .map(|_| Block {
-            seed: 0,
-            length: 0,
-            bytes: vec![0; size],
-            next: 0,
-            status: 0,
-        })
-        .collect();
+    let mut output = vec![0; window * cap];
+    let mut ready = Vec::new();
+    let mut ready_len = 0;
     let mut remaining = count;
     let mut column = 0;
-    let mut wrapped = Vec::with_capacity(cap);
     while remaining > 0 {
-        let used = window.min(remaining.div_ceil(buffer_size) as usize);
-        let batch = &mut blocks[..used];
-        for block in batch.iter_mut() {
-            block.seed = state;
-            block.length = remaining.min(buffer_size) as usize;
-            remaining -= block.length as u64;
+        let used = (window as u64).min(remaining.div_ceil(buffer_size)) as usize;
+        let mut batch = Vec::with_capacity(used);
+        let mut rest = output.as_mut_slice();
+        for _ in 0..used {
+            let length = remaining.min(buffer_size) as usize;
+            let start = column;
+            // column + length cannot exceed the original u64 scan count.
+            let rows = if width == 0 {
+                0
+            } else {
+                let end = start as u64 + length as u64;
+                column = (end % width as u64) as usize;
+                (end / width as u64) as usize
+            };
+            let (bytes, tail) = rest.split_at_mut(length + rows * sep.len());
+            rest = tail;
+            batch.push(Block {
+                seed: state,
+                length,
+                column: start,
+                bytes,
+                next: 0,
+                status: 0,
+            });
+            remaining -= length as u64;
             state = (mul * state + add) % m;
         }
-        batch.par_iter_mut().for_each(|block| {
-            // SAFETY: each callback sees an independent, initialized scalar
-            // and exclusive byte and output-state buffers of the required size.
-            block.status = unsafe {
-                step(
-                    block.length as u64,
-                    &block.seed,
-                    block.bytes.as_mut_ptr(),
-                    &mut block.next,
-                )
-            };
+        // Keep the writer on the calling thread (it owns the output
+        // session). Workers only borrow the other, disjoint batch. Joining
+        // the scope before recycling storage also orders any errors.
+        let status = rayon::in_place_scope(|scope| {
+            scope.spawn(|_| {
+                batch.par_iter_mut().for_each(|block| {
+                    // Generate into the end of this block's exclusive output slice.
+                    // Formatting moves bytes left, never over unread input.
+                    let offset = block.bytes.len() - block.length;
+                    // SAFETY: the suffix has exactly length bytes. Each callback sees
+                    // an independent seed and exclusive byte and output-state buffers.
+                    block.status = unsafe {
+                        step(
+                            block.length as u64,
+                            &block.seed,
+                            block.bytes[offset..].as_mut_ptr(),
+                            &mut block.next,
+                        )
+                    };
+                    if block.status == 0 && offset != 0 {
+                        wrap_in_place(block.bytes, offset, block.column, width, sep);
+                    }
+                });
+            });
+            if ready_len == 0 {
+                0
+            } else {
+                write_bytes(&ready[..ready_len])
+            }
         });
-        for block in batch.iter() {
+        if status != 0 {
+            return status;
+        }
+        let mut prefix = 0;
+        let mut failure = 0;
+        for block in batch {
             if block.status != 0 {
-                return block.status;
+                failure = block.status;
+                break;
             }
             if block.length == size && block.next != (mul * block.seed + add) % m {
-                return 6;
+                failure = 6;
+                break;
             }
-            let result = write_scan_block(
-                &block.bytes[..block.length],
-                width,
-                sep,
-                &mut column,
-                &mut wrapped,
-            );
-            if result != 0 {
-                return result;
-            }
+            prefix += block.bytes.len();
+            state = block.next;
         }
-        state = batch[used - 1].next;
+        // Flush through the first failing block's predecessor, never
+        // publishing any bytes from that block or a speculative successor.
+        if failure != 0 || remaining == 0 {
+            if prefix != 0 {
+                let status = write_bytes(&output[..prefix]);
+                if status != 0 {
+                    return status;
+                }
+            }
+            if failure != 0 {
+                return failure;
+            }
+        } else {
+            ready_len = prefix;
+            std::mem::swap(&mut ready, &mut output);
+            output.resize(window * cap, 0);
+        }
     }
     if column != 0 {
         let status = write_bytes(sep);
@@ -676,6 +732,21 @@ pub unsafe extern "C" fn mech_control_scan_blocks(
     // SAFETY: all callbacks have joined and final_state holds one exclusive scalar.
     unsafe { *final_state = state };
     0
+}
+
+/// The scratch prefix holds exactly the space needed for complete rows.
+/// Once the last separator is inserted the remaining suffix is in place.
+fn wrap_in_place(bytes: &mut [u8], mut read: usize, column: usize, width: usize, sep: &[u8]) {
+    let mut write = 0;
+    let mut part = width - column;
+    while read > write {
+        bytes.copy_within(read..read + part, write);
+        read += part;
+        write += part;
+        bytes[write..write + sep.len()].copy_from_slice(sep);
+        write += sep.len();
+        part = width;
+    }
 }
 
 fn write_scan_block(
