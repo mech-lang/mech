@@ -1898,6 +1898,7 @@ pub(crate) fn accepts_u64_row_key(
 
 // The destination is a single free-width row-key set. Forgetting a known
 // row width here leaves the key contents and the set cardinality intact.
+#[cfg(any(feature = "source", all(feature = "resident-artifact", feature = "convert")))]
 pub(crate) fn widens_row_set(source: &mech_core::Schema, target: &mech_core::Schema) -> bool {
     use mech_core::{CardinalitySpec, DimensionExpr, DimensionLifetime, SchemaBody};
     let open_key = |schema: &mech_core::Schema| match schema.body() {
