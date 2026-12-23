@@ -198,7 +198,9 @@ fn write_wrapped(
         if !(1..=256).contains(&width) || separator.len() > 8 {
             return Err("native wrap shape mismatch".into());
         }
-        let lines = 262144 / (width + separator.len());
+        // Whole wrapped blocks are larger than the stream staging buffer.
+        // BufWriter can forward them without a second copy of the body.
+        let lines = (1 << 20) / (width + separator.len());
         let chunk = lines * width;
         let mut buffer = vec![0u8; lines * (width + separator.len())];
         // SAFETY: exact same-object source-constant width and separator ABI.
@@ -1580,10 +1582,7 @@ impl Context {
                 let mapped = mapped.clone();
                 let mut records = mapped.records.lock().map_err(|_| "records lock poisoned")?;
                 let mut writer: Box<dyn Write> = if self.write_stdout {
-                    Box::new(std::io::BufWriter::with_capacity(
-                        1048576,
-                        std::io::stdout(),
-                    ))
+                    Box::new(std::io::BufWriter::with_capacity(65536, std::io::stdout()))
                 } else {
                     Box::new(Vec::new())
                 };

@@ -35,9 +35,9 @@ fn lines(
             return Ok(());
         }
         let mut pos = 0;
-        while let Some(n) = memchr::memchr2(b'\r', b'\n', &input[pos..]) {
-            let line = &input[pos..pos + n];
-            pos += n + 1;
+        for n in memchr::memchr2_iter(b'\r', b'\n', input) {
+            let line = &input[pos..n];
+            pos = n + 1;
             let stop = if !partial.is_empty() {
                 partial.extend_from_slice(line);
                 let stop = visit(&partial)?;
