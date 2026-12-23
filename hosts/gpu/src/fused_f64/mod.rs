@@ -677,16 +677,36 @@ impl FusedProgram {
             .iter()
             .filter_map(|(&index, &count)| (count == 0).then_some(index))
             .collect::<BTreeSet<_>>();
+        // Constants occupy FP/vector registers after native lowering too.
+        // Count each scalar or constant lane pair once. This is a pressure
+        // estimate only; dependencies still determine every legal schedule.
+        let mut constants = BTreeSet::new();
+        for &index in &units {
+            let a = &self.instructions[index];
+            if twins.contains(&index) {
+                let b = &self.instructions[index + 1];
+                for (left, right) in a.inputs.iter().zip(&b.inputs) {
+                    if let (Operand::Constant(x), Operand::Constant(y)) = (left, right) {
+                        constants.insert((x.to_bits(), y.to_bits()));
+                    }
+                }
+            } else {
+                for input in &a.inputs {
+                    if let Operand::Constant(x) = input {
+                        constants.insert((x.to_bits(), x.to_bits()));
+                    }
+                }
+            }
+        }
+        let registers: usize = if cfg!(target_arch = "aarch64") {
+            32
+        } else {
+            16
+        };
+        let constant_slots = constants.len().min(registers / 2);
+        let budget = registers.saturating_sub(constant_slots + 4).max(4);
         let mut order = Vec::with_capacity(live.len());
         while !ready.is_empty() {
-            // Leave room for constants and packing temporaries. Native f64
-            // uses the host ISA: AArch64 has 32 FP/vector registers; x86-64
-            // has 16 without AVX-512. This is an opt-in cost heuristic.
-            let budget = if cfg!(target_arch = "aarch64") {
-                24
-            } else {
-                12
-            };
             let weight = if alive.len() >= budget { 48 } else { 8 };
             let index = *ready
                 .iter()
