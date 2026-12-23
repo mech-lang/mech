@@ -82,3 +82,27 @@ Make() = (out<ref>) :=
     program.run(&[3]).unwrap();
     assert!(program.run(&[2]).unwrap_err().contains("error 9"));
 }
+
+#[test]
+fn bounded_reference_records_round_odd_rows_up_and_restore_frames() {
+    let source = r#"<triple> := <{a<ref>, b<ref>, c<ref>}>
+Limit(n<u64>) => <u64> := number/bounded(n, 1, 4294967295)
+Empty() => <ref> := memory/allocate({a: memory/null(), b: memory/null(), c: memory/null()})
+Parent() => <ref> := memory/allocate({a: Empty(), b: Empty(), c: Empty()})
+Read(n<u64>) = (result<u64>) :=
+  p := Parent()
+  q := memory/allocate({a: memory/null(), b: memory/null(), c: p})
+  top := memory/read(q, <triple>)
+  middle := memory/read(top.c, <triple>)
+  leaf := memory/read(middle.c, <triple>)
+  result := number/bounded((leaf.c == memory/null() ? | true => 1 | false => 0), 1, 1).
+Twice(n<u64>) => <u64> := memory/with-frame(Read, n) + memory/with-frame(Read, n)
+size := io/argument-u64(1)
+total := memory/with-arena(Limit(size), <triple>, Twice, 0)
+io/print("{}\n", total)
+"#;
+    let program = JitProgram::compile(source, true).unwrap();
+    program.run(&[5]).unwrap();
+    assert!(program.run(&[4]).unwrap_err().contains("error 9"));
+    assert!(program.run(&[u64::from(u32::MAX) + 1]).is_err());
+}

@@ -606,6 +606,7 @@ struct Emit<'a, 'b, 'c, M: Module> {
     trusted_functions: &'c BTreeMap<String, FuncId>,
     function_layouts: &'c BTreeMap<String, ControlKind>,
     layouts: &'c BTreeMap<ControlKind, u64>,
+    compact_refs: &'c BTreeSet<ControlKind>,
     context_facts: ContextFacts,
     error_block: Option<Block>,
     depth: Value,
@@ -1220,6 +1221,13 @@ impl<M: Module> Emit<'_, '_, '_, M> {
             self.context_facts.layout = Some(layout.clone());
         }
     }
+    fn store_lane(&mut self, compact: bool, word: Value, dest: Value, offset: i32) {
+        if compact {
+            self.b.ins().istore32(MemFlags::new(), word, dest, offset);
+        } else {
+            self.b.ins().store(MemFlags::new(), word, dest, offset);
+        }
+    }
     fn allocate_batch(&mut self, batch: super::record_batch::Batch) -> Value {
         use super::{RefArenaContext, record_batch::Word};
         self.check_layout(&batch.layout);
@@ -1241,7 +1249,9 @@ impl<M: Module> Emit<'_, '_, '_, M> {
             batch.rows.len() as i64,
         );
         self.guard(fits, 9);
-        let stride = batch.rows[0].len() * 8;
+        let compact = self.compact_refs.contains(&batch.layout);
+        let lane = if compact { 4 } else { 8 };
+        let stride = (batch.rows[0].len() * lane).next_multiple_of(8);
         let offset = self.b.ins().imul_imm(cursor, stride as i64);
         let dest = self.b.ins().iadd(base, offset);
         let mut handles = Vec::with_capacity(batch.rows.len());
@@ -1251,9 +1261,7 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     Word::Bits(n) => self.b.ins().iconst(types::I64, n as i64),
                     Word::Handle(n) => handles[n - 1],
                 };
-                self.b
-                    .ins()
-                    .store(MemFlags::new(), word, dest, (i * stride + j * 8) as i32);
+                self.store_lane(compact, word, dest, (i * stride + j * lane) as i32);
             }
             handles.push(self.b.ins().iadd_imm(cursor, (i + 1) as i64));
         }
@@ -1404,7 +1412,11 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     for arg in arguments {
                         values.extend(self.expression(arg, params, memo)?);
                     }
-                    self.check_layout(layout.as_ref().ok_or("record layout")?);
+                    let layout = layout.as_ref().ok_or("record layout")?;
+                    self.check_layout(layout);
+                    let compact = self.compact_refs.contains(layout);
+                    let lane = if compact { 4 } else { 8 };
+                    let stride = (*arity * lane).next_multiple_of(8);
                     let base = self.arena_base();
                     let cursor = self.b.ins().load(
                         types::I64,
@@ -1419,13 +1431,11 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                         // Every Ref originates from null, an allocation, or a
                         // checked read in this live region. Scalar-only scope
                         // boundaries prevent cross-region and retired references.
-                        let offset = self.b.ins().imul_imm(cursor, (*arity * 8) as i64);
+                        let offset = self.b.ins().imul_imm(cursor, stride as i64);
                         let address = self.b.ins().iadd(base, offset);
                         for (i, value) in values.iter().enumerate() {
                             let value = self.encoded_scalar(*value);
-                            self.b
-                                .ins()
-                                .store(MemFlags::new(), value, address, (i * 8) as i32);
+                            self.store_lane(compact, value, address, (i * lane) as i32);
                         }
                         let handle = self.b.ins().iadd_imm(cursor, 1);
                         self.b.ins().store(
@@ -1440,19 +1450,24 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                         let index = self.b.ins().iadd_imm(handle, -1);
                         let valid = self.b.ins().icmp(IntCC::UnsignedLessThan, index, cursor);
                         self.guard(valid, 9);
-                        let offset = self.b.ins().imul_imm(index, (*arity * 8) as i64);
+                        let offset = self.b.ins().imul_imm(index, stride as i64);
                         let address = self.b.ins().iadd(base, offset);
                         types_for(&e.kind)
                             .into_iter()
                             .enumerate()
                             .map(|(i, kind)| {
-                                let bits = self.b.ins().load(
-                                    types::I64,
-                                    MemFlags::new(),
-                                    address,
-                                    (i * 8) as i32,
-                                );
-                                self.decoded_scalar(bits, kind)
+                                let offset = (i * lane) as i32;
+                                if compact {
+                                    self.b.ins().uload32(MemFlags::new(), address, offset)
+                                } else {
+                                    let bits = self.b.ins().load(
+                                        types::I64,
+                                        MemFlags::new(),
+                                        address,
+                                        offset,
+                                    );
+                                    self.decoded_scalar(bits, kind)
+                                }
                             })
                             .collect()
                     } else {
@@ -1484,7 +1499,21 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     }
                     let output = self.slot((types_for(&e.kind).len() * 8).max(16));
                     let layout_id = self.int(self.layouts[layout]);
-                    let arity = self.int(*arity as u64);
+                    // Handles are one-based row indices. Null is zero and the
+                    // callback boundary admits no external references. The
+                    // host reserves whole u64 words, rounding each row up.
+                    let words = if self.compact_refs.contains(layout) {
+                        let fits = self.b.ins().icmp_imm(
+                            IntCC::UnsignedLessThanOrEqual,
+                            capacity,
+                            u32::MAX as i64,
+                        );
+                        self.guard(fits, 9);
+                        arity.div_ceil(2)
+                    } else {
+                        *arity
+                    };
+                    let arity = self.int(words as u64);
                     let count = self.int(args.len() as u64);
                     let callback = self.module.declare_func_in_func(
                         self.arena_callbacks[&(function.clone(), layout.clone())],
@@ -2822,7 +2851,35 @@ fn register_result(kind: &ControlKind) -> bool {
     let kinds = types_for(kind);
     kinds.len() == 1 && matches!(kinds[0], types::I64 | types::F64 | types::I8)
 }
-fn arena_names(e: &Expr, out: &mut BTreeSet<(String, ControlKind)>) {
+/// Match only unconditional, checked upper bounds. Small helpers that
+/// return a bounded value preserve the proof even with dynamic arguments.
+fn compact_capacity(e: &Expr, program: &Program, depth: usize) -> bool {
+    if e.kind != ControlKind::Integer || depth >= 8 {
+        return false;
+    }
+    match &e.op {
+        Op::Integer(n) => u32::try_from(*n).is_ok(),
+        Op::Primitive(name, a) if name == "number/bounded" && a.len() == 3 => {
+            matches!(a[2].op, Op::Integer(n) if u32::try_from(n).is_ok())
+        }
+        Op::Invoke { name, .. } | Op::Call(name, _) => program
+            .functions
+            .get(name)
+            .is_some_and(|f| compact_capacity(&f.output, program, depth + 1)),
+        Op::Sequence { output, .. } => compact_capacity(output, program, depth + 1),
+        _ => false,
+    }
+}
+
+/// All callbacks sharing a layout must agree on the physical width of its
+/// handles, including a callback reused at several capacity expressions.
+#[derive(Default)]
+struct ArenaUses<'p> {
+    callbacks: BTreeSet<(String, ControlKind)>,
+    capacities: BTreeMap<ControlKind, Vec<&'p Expr>>,
+}
+
+fn arena_names<'p>(e: &'p Expr, out: &mut ArenaUses<'p>) {
     match &e.op {
         Op::Arena {
             capacity,
@@ -2832,7 +2889,11 @@ fn arena_names(e: &Expr, out: &mut BTreeSet<(String, ControlKind)>) {
             ..
         } => {
             if let Some(capacity) = capacity {
-                out.insert((function.clone(), layout.clone()));
+                out.callbacks.insert((function.clone(), layout.clone()));
+                out.capacities
+                    .entry(layout.clone())
+                    .or_default()
+                    .push(capacity);
                 arena_names(capacity, out);
             }
             arena_names(arguments, out);
@@ -3372,7 +3433,7 @@ fn define_program<M: Module>(
             }
         }
     }
-    let mut arena_names_set = BTreeSet::new();
+    let mut arena_names_set = ArenaUses::default();
     arena_names(&program.output, &mut arena_names_set);
     for e in &program.effects {
         arena_names(e, &mut arena_names_set);
@@ -3382,7 +3443,22 @@ fn define_program<M: Module>(
     }
     let mut arena_callbacks = BTreeMap::new();
     let mut arena_unit_layouts = BTreeMap::new();
-    for (i, (name, layout)) in arena_names_set.into_iter().enumerate() {
+    let compact_refs = arena_names_set
+        .capacities
+        .into_iter()
+        .filter_map(|(layout, capacities)| {
+            let ControlKind::Record(fields) = &layout else {
+                return None;
+            };
+            (fields.len() >= 2
+                && fields
+                    .iter()
+                    .all(|(_, kind)| *kind == ControlKind::Reference)
+                && capacities.iter().all(|e| compact_capacity(e, &program, 0)))
+            .then_some(layout)
+        })
+        .collect::<BTreeSet<_>>();
+    for (i, (name, layout)) in arena_names_set.callbacks.into_iter().enumerate() {
         let mut sig = module.make_signature();
         sig.params = vec![AbiParam::new(types::I64); 3];
         sig.returns.push(AbiParam::new(types::I64));
@@ -3472,6 +3548,7 @@ fn define_program<M: Module>(
             trusted_functions: &trusted_functions,
             function_layouts: &function_layouts,
             layouts: &layouts,
+            compact_refs: &compact_refs,
             context_facts: ContextFacts {
                 valid: is_arena || scan_stage == 6,
                 layout: if is_arena {
