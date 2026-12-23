@@ -15,6 +15,31 @@ pub(super) fn validate(marker: &[u8], comment: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+/// Find a run of equally spaced LF terminators in a borrowed input block.
+/// The first line can be a fragment, so the caller handles it separately.
+/// Counting terminators also excludes any unexpected LF inside a row.
+/// A partial last row stays on the ordinary scanner, including over CRLF.
+fn uniform_rows(bytes: &[u8]) -> Option<(usize, usize)> {
+    if bytes.len() < 512 {
+        return None;
+    }
+    let stride = memchr::memchr(b'\n', bytes)? + 1;
+    let count = bytes.len() / stride;
+    if count < 4 || stride <= 1 {
+        return None;
+    }
+    let rows = &bytes[..count * stride];
+    if memchr::memchr(b'\r', rows).is_some()
+        || memchr::memchr_iter(b'\n', rows).count() != count
+        || !rows
+            .chunks_exact(stride)
+            .all(|row| row[stride - 1] == b'\n')
+    {
+        return None;
+    }
+    Some((stride, rows.len()))
+}
+
 /// Deliver lines by borrowing the input buffer whenever possible. Stop on
 /// request *after* consuming the delimiter of the last delivered line.
 fn lines(
@@ -35,6 +60,9 @@ fn lines(
             return Ok(());
         }
         let mut pos = 0;
+        // Try once per fill. Only previously checked delimiters can bypass
+        // the search. All lines still go through the same prefix checks.
+        let mut first = true;
         while let Some(n) = memchr::memchr2(b'\r', b'\n', &input[pos..]) {
             let line = &input[pos..pos + n];
             pos += n + 1;
@@ -49,6 +77,18 @@ fn lines(
             if stop {
                 reader.consume(pos);
                 return Ok(());
+            }
+            if first {
+                first = false;
+                if let Some((stride, bytes)) = uniform_rows(&input[pos..]) {
+                    for row in input[pos..pos + bytes].chunks_exact(stride) {
+                        pos += stride;
+                        if visit(&row[..stride - 1])? {
+                            reader.consume(pos);
+                            return Ok(());
+                        }
+                    }
+                }
             }
         }
         partial.extend_from_slice(&input[pos..]);
@@ -233,6 +273,46 @@ fn read_body(
 mod tests {
     use super::*;
     use std::io::{BufReader, Cursor};
+    #[test]
+    fn uniform_rows_verify_delimiters_and_keep_prefix_semantics() {
+        let row = b"abcdefghijk\n";
+        let mut input = row.repeat(83);
+        input.extend_from_slice(b"end");
+        assert_eq!(uniform_rows(&input), Some((row.len(), 83 * row.len())));
+        for (at, byte) in [(301, b'\n'), (500, b'\r'), (731, b'q')] {
+            let mut changed = input.clone();
+            changed[at] = byte;
+            assert_eq!(uniform_rows(&changed), None);
+        }
+        for (at, line) in [(11, b";ignore-row\n"), (73, b">second-tag\n")] {
+            input[at * row.len()..(at + 1) * row.len()].copy_from_slice(line);
+        }
+        let data = [b">first\n".as_slice(), &input].concat();
+        for cap in [1, 13, 255, 512, 517, 675, 902, 4096] {
+            let mut reader = BufReader::with_capacity(cap, Cursor::new(&data));
+            let mut pending = None;
+            for (head, expected) in [
+                (b">first".as_slice(), b"abcdefghijk".repeat(72)),
+                (
+                    b">second-tag".as_slice(),
+                    [b"abcdefghijk".repeat(9), b"end".to_vec()].concat(),
+                ),
+            ] {
+                let mut body = Vec::new();
+                let header = next(&mut reader, b">", b";", &mut pending, &mut body)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(header, head);
+                assert_eq!(body, expected, "capacity {cap}");
+            }
+            assert!(
+                next(&mut reader, b">", b";", &mut pending, &mut vec![])
+                    .unwrap()
+                    .is_none()
+            );
+        }
+    }
+
     #[test]
     fn records_are_independent_of_buffer_size() {
         let data = b"pre\r\n@one\ta\rA//B\n// ignore\r\nC\r@two\n@three\n\nX\rY\n@four";
