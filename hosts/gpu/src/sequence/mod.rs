@@ -11,6 +11,7 @@ mod compiler;
 mod counts;
 mod host_io;
 mod numeric;
+mod record_lines;
 mod runtime;
 #[cfg(feature = "native-io")]
 pub use activation::{CliHostIo, NativeIoGrant, NativeIoPolicy};

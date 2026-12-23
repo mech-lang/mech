@@ -1,6 +1,7 @@
 use super::compiler::Constant;
 use super::counts::Counts;
 use super::host_io::{NativeHostIo, parse_u64};
+use super::record_lines;
 use mech_engine::native_sequence::Callable;
 use rayon::prelude::*;
 use std::{
@@ -229,6 +230,7 @@ struct RecordReader<R> {
     reader: R,
     marker: Vec<u8>,
     separator: Vec<u8>,
+    comment: Option<Vec<u8>>,
     pending: Option<Vec<u8>>,
     line: Vec<u8>,
     spare: Vec<u8>,
@@ -243,6 +245,7 @@ impl<R: BufRead> RecordReader<R> {
             reader,
             marker: marker.to_vec(),
             separator: separator.to_vec(),
+            comment: None,
             pending: None,
             line: Vec::new(),
             spare: Vec::new(),
@@ -260,6 +263,21 @@ impl<R: BufRead> RecordReader<R> {
     fn next(&mut self) -> Result<Option<Record>, String> {
         if self.ended {
             return Ok(None);
+        }
+        if let Some(comment) = &self.comment {
+            let mut body = std::mem::take(&mut self.spare);
+            let header = record_lines::next(
+                &mut self.reader,
+                &self.marker,
+                comment,
+                &mut self.pending,
+                &mut body,
+            )?;
+            self.ended = self.pending.is_none();
+            return Ok(header.map(|header| Record {
+                header: Arc::new(header),
+                body: Arc::new(body),
+            }));
         }
         let header = if let Some(header) = self.pending.take() {
             header
@@ -752,7 +770,7 @@ impl Context {
         }
         let consume = op & (1u64 << 32) != 0;
         let op = op & 0xffff_ffff;
-        if !self.legacy_io && matches!(op, 1 | 8 | 9 | 10 | 12 | 32 | 41 | 45 | 52) {
+        if !self.legacy_io && mech_engine::native_sequence::is_process_io(op) {
             return Err("legacy process IO is unavailable in an activated or pure context; use a bound host port".into());
         }
         if kernel == 0 && matches!(op, 5 | 20..=23 | 35..=39 | 73 | 42..=46) {
@@ -769,6 +787,19 @@ impl Context {
                     bytes
                 };
                 Value::Text(Arc::new(bytes))
+            }
+            55 => {
+                let input = self.text(a[0])?;
+                let marker = self.text(a[1])?;
+                let key = self.text(a[2])?;
+                let comment = self.text(a[3])?;
+                Value::Text(Arc::new(record_lines::by_key(
+                    input.as_slice(),
+                    &marker,
+                    &key,
+                    &comment,
+                    None,
+                )?))
             }
             2 | 10 => {
                 let begin = self.text(a[1])?;
@@ -797,6 +828,22 @@ impl Context {
                     }
                     bytes.push(code as u8);
                 }
+                Value::Bytes(Arc::new(bytes), alphabet.len())
+            }
+            57 => {
+                let marker = self.text(a[0])?;
+                let alphabet = self.text(a[1])?;
+                let mode = self.text(a[2])?;
+                let key = self.text(a[3])?;
+                let comment = self.text(a[4])?;
+                let table = encoding_table(&alphabet, &mode)?;
+                let bytes = if let Some(input) = self.input.take() {
+                    record_lines::by_key(input.as_slice(), &marker, &key, &comment, Some(&table))?
+                } else {
+                    let stdin = std::io::stdin();
+                    let reader = std::io::BufReader::with_capacity(65536, stdin.lock());
+                    record_lines::by_key(reader, &marker, &key, &comment, Some(&table))?
+                };
                 Value::Bytes(Arc::new(bytes), alphabet.len())
             }
             12 => {
@@ -1323,7 +1370,7 @@ impl Context {
                 }
                 Value::Records(Arc::new(Mutex::new(Records::Stored(records))))
             }
-            52 => {
+            52 | 56 => {
                 let marker = self.text(a[0])?;
                 let separator = self.text(a[1])?;
                 let reader: Box<dyn BufRead + Send> = if let Some(input) = self.input.take() {
@@ -1331,9 +1378,12 @@ impl Context {
                 } else {
                     Box::new(std::io::BufReader::with_capacity(65536, std::io::stdin()))
                 };
-                Value::Records(Arc::new(Mutex::new(Records::Streaming(RecordReader::new(
-                    reader, &marker, &separator,
-                )?))))
+                let mut stream = RecordReader::new(reader, &marker, &separator)?;
+                if op == 56 {
+                    record_lines::validate(&marker, &separator)?;
+                    stream.comment = Some(std::mem::take(&mut stream.separator));
+                }
+                Value::Records(Arc::new(Mutex::new(Records::Streaming(stream))))
             }
             42 => {
                 let Some(Value::Function(function)) = self.values.get(a[1]) else {

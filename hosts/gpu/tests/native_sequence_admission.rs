@@ -186,3 +186,56 @@ fn binary_divisors_use_exact_reciprocals_at_normal_and_subnormal_boundaries() {
         );
     }
 }
+
+#[test]
+fn keyed_record_fusion_preserves_selection_and_respects_the_host_boundary() {
+    use mech_gpu::sequence::{NativeHostIo, NativeResourceRequirement as Request};
+    struct NoResources;
+    impl NativeHostIo for NoResources {
+        fn requirements(&self) -> &[Request] {
+            &[]
+        }
+        fn read(&mut self, _: &Request) -> Result<Vec<u8>, String> {
+            panic!("unexpected read")
+        }
+        fn send(&mut self, _: &Request, _: &[u8]) -> Result<(), String> {
+            panic!("unexpected send")
+        }
+    }
+    let source = r#"b := io/read() |> text/record-by-key(_, "@", "selected", ";") |> bytes/encode(_, "AB", "exact")
+h := map/histogram(sequence/packed-windows(b, 1, 1))
+io/write(number/format(stats/sum(map/values(h)), 0))
+"#;
+    let original = compile(source, 256).unwrap().scheduled().unwrap();
+    let fused = original.clone().fuse_record_encoding();
+    assert!(fused.nodes.iter().any(|n| n.op == 57));
+    assert!(fused.clone().scheduled().is_err());
+    for program in [original, fused] {
+        let jit = JitProgram::compile(&program, 256, false).unwrap();
+        for (input, expected) in [
+            (
+                "preamble\r@selectedX\nX\n@selected a\rAB\r\n;X\rA\n@next\nX",
+                "3",
+            ),
+            ("@other\nAA", "0"),
+        ] {
+            let mut ctx = Context::new(&program.constants, Some(input.as_bytes().to_vec()), false);
+            jit.run(&mut ctx).unwrap();
+            assert_eq!(ctx.output, expected.as_bytes());
+        }
+        let mut denied = Context::activated(&program.constants, Box::new(NoResources)).unwrap();
+        assert!(
+            jit.run(&mut denied)
+                .unwrap_err()
+                .contains("legacy process IO")
+        );
+    }
+    let stream = compile("r := io/read-commented-records(\"@\", \";\")\n", 256).unwrap();
+    let mut denied = Context::activated(&stream.constants, Box::new(NoResources)).unwrap();
+    let jit = JitProgram::compile(&stream, 256, false).unwrap();
+    assert!(
+        jit.run(&mut denied)
+            .unwrap_err()
+            .contains("legacy process IO")
+    );
+}
