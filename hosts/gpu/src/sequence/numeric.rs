@@ -248,6 +248,21 @@ fn scalar_graph_integer_simd(
     floats[function.output].expect("matrix coefficient has f64 output")
 }
 
+fn numeric_unroll(simd: bool) -> Result<usize, String> {
+    let unroll = if simd {
+        std::env::var("MECH_NUMERIC_UNROLL")
+            .unwrap_or_else(|_| "2".into())
+            .parse()
+            .map_err(|_| "invalid numeric unroll")?
+    } else {
+        1
+    };
+    if ![1, 2, 4, 8].contains(&unroll) {
+        return Err("numeric unroll must be 1,2,4,8".into());
+    }
+    Ok(unroll)
+}
+
 pub(super) fn emit<M: Module>(
     module: &mut M,
     graph: &Program,
@@ -584,7 +599,15 @@ fn emit_with_rows<M: Module>(
                     true,
                 )?;
                 return ordered_rows::emit(
-                    module, name, function, *id, varying, divide, rows, scalar,
+                    module,
+                    name,
+                    function,
+                    *id,
+                    varying,
+                    divide,
+                    rows,
+                    scalar,
+                    numeric_unroll(simd)?,
                 );
             }
             let slow = if integer && !checked {
@@ -638,17 +661,7 @@ fn emit_with_rows<M: Module>(
             let lanes = if simd { 2 } else { 1 };
             // SIMD can evaluate terms together. The reduction still consumes
             // them in increasing column order, including the unrolled terms.
-            let unroll: usize = if simd {
-                std::env::var("MECH_NUMERIC_UNROLL")
-                    .unwrap_or_else(|_| "2".into())
-                    .parse()
-                    .map_err(|_| "invalid numeric unroll")?
-            } else {
-                1
-            };
-            if ![1, 2, 4, 8].contains(&unroll) {
-                return Err("numeric unroll must be 1,2,4,8".into());
-            }
+            let unroll = numeric_unroll(simd)?;
             let ty = if simd { types::F64X2 } else { types::F64 };
             b.append_block_param(loop_, ptr);
             for _ in 0..rows {

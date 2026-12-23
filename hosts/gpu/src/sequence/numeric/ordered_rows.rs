@@ -17,6 +17,7 @@ pub(super) fn emit<M: Module>(
     divide: bool,
     rows: usize,
     scalar: FuncId,
+    unroll: usize,
 ) -> Result<FuncId, String> {
     let mut ctx = module.make_context();
     let ptr = types::I64;
@@ -34,6 +35,7 @@ pub(super) fn emit<M: Module>(
     let check = b.create_block();
     let group = b.create_block();
     let columns = b.create_block();
+    let tail = (unroll > 1).then(|| b.create_block());
     let store = b.create_block();
     let remainder = b.create_block();
     let done = b.create_block();
@@ -41,18 +43,28 @@ pub(super) fn emit<M: Module>(
     b.append_block_param(check, ptr);
     b.append_block_param(remainder, ptr);
     b.append_block_param(columns, ptr);
-    for _ in 0..pairs {
-        // sum, value of the coefficient, first difference
-        for _ in 0..3 {
-            b.append_block_param(columns, ty);
+    for block in std::iter::once(columns).chain(tail) {
+        if block != columns {
+            b.append_block_param(block, ptr);
         }
+        for _ in 0..pairs {
+            // sum, value of the coefficient, first difference
+            for _ in 0..3 {
+                b.append_block_param(block, ty);
+            }
+        }
+    }
+    for _ in 0..pairs {
+        b.append_block_param(store, ty);
     }
     b.switch_to_block(entry);
     let p = b.block_params(entry).to_vec();
     let [input, len, begin, end, out] = p[..] else {
         unreachable!()
     };
-    let long = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, len, 3);
+    let long = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, len, unroll.max(3) as i64);
     let mut maxima = [b.ins().iadd_imm(end, -1), b.ins().iadd_imm(len, -1)];
     if varying == 0 {
         maxima.swap(0, 1);
@@ -74,6 +86,9 @@ pub(super) fn emit<M: Module>(
     let mut args = vec![input.into()];
     let bytes = b.ins().ishl_imm(len, 3);
     let limit = b.ins().iadd(input, bytes);
+    let grouped = b.ins().band_imm(len, -(unroll as i64));
+    let grouped_bytes = b.ins().ishl_imm(grouped, 3);
+    let group_limit = b.ins().iadd(input, grouped_bytes);
     let mut second = Vec::new();
     for i in 0..pairs {
         let samples = [0, 1].map(|lane| {
@@ -103,30 +118,46 @@ pub(super) fn emit<M: Module>(
     b.ins().jump(columns, &args);
     b.switch_to_block(columns);
     let params = b.block_params(columns).to_vec();
-    let val = b.ins().load(types::F64, MemFlags::new(), params[0], 0);
-    let val = b.ins().splat(ty, val);
-    let at = b.ins().iadd_imm(params[0], 8);
-    let mut next = vec![at.into()];
-    let mut sums = Vec::new();
-    for (state, delta) in params[1..].chunks_exact(3).zip(second) {
-        let term = if divide {
-            b.ins().fdiv(val, state[1])
-        } else {
-            b.ins().fmul(val, state[1])
-        };
-        let sum = b.ins().fadd(state[0], term);
-        let coefficient = b.ins().fadd(state[1], state[2]);
-        let diff = b.ins().fadd(state[2], delta);
-        next.extend([sum, coefficient, diff].map(cranelift_codegen::ir::BlockArg::from));
-        sums.push(sum);
+    // Unroll columns while keeping each row's additions in source order.
+    // Every row has its own accumulator; no horizontal reassociation occurs.
+    let mut next = params;
+    for _ in 0..unroll {
+        next = column(&mut b, &next, &second, divide);
     }
-    let more = b.ins().icmp(IntCC::UnsignedLessThan, at, limit);
-    b.ins().brif(more, columns, &next, store, &[]);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, next[0], group_limit);
+    let after_columns = tail.unwrap_or(store);
+    let to_end = if tail.is_some() {
+        next.clone()
+    } else {
+        next[1..].chunks_exact(3).map(|v| v[0]).collect()
+    };
+    b.ins().brif(
+        more,
+        columns,
+        &next.iter().copied().map(Into::into).collect::<Vec<_>>(),
+        after_columns,
+        &to_end.into_iter().map(Into::into).collect::<Vec<_>>(),
+    );
+    if let Some(tail) = tail {
+        b.switch_to_block(tail);
+        let remaining = b.block_params(tail).to_vec();
+        let body = b.create_block();
+        let have = b.ins().icmp(IntCC::UnsignedLessThan, remaining[0], limit);
+        let sums = remaining[1..]
+            .chunks_exact(3)
+            .map(|v| v[0].into())
+            .collect::<Vec<_>>();
+        b.ins().brif(have, body, &[], store, &sums);
+        b.switch_to_block(body);
+        let last = column(&mut b, &remaining, &second, divide);
+        b.ins()
+            .jump(tail, &last.into_iter().map(Into::into).collect::<Vec<_>>());
+    }
     b.switch_to_block(store);
     let offset = b.ins().isub(start, begin);
     let offset = b.ins().ishl_imm(offset, 3);
     let dest = b.ins().iadd(out, offset);
-    for (index, sum) in sums.into_iter().enumerate() {
+    for (index, sum) in b.block_params(store).to_vec().into_iter().enumerate() {
         b.ins()
             .store(MemFlags::new(), sum, dest, (16 * index) as i32);
     }
@@ -150,6 +181,33 @@ pub(super) fn emit<M: Module>(
         .define_function(kernel, &mut ctx)
         .map_err(|e| e.to_string())?;
     Ok(kernel)
+}
+
+/// Advance one column with the same coefficient and summation order as
+/// the scalar source. Values are exact under the invocation's range guard.
+fn column(
+    b: &mut FunctionBuilder<'_>,
+    params: &[cranelift_codegen::ir::Value],
+    second: &[cranelift_codegen::ir::Value],
+    divide: bool,
+) -> Vec<cranelift_codegen::ir::Value> {
+    let ty = types::F64X2;
+    let val = b.ins().load(types::F64, MemFlags::new(), params[0], 0);
+    let val = b.ins().splat(ty, val);
+    let at = b.ins().iadd_imm(params[0], 8);
+    let mut next = vec![at];
+    for (state, delta) in params[1..].chunks_exact(3).zip(second.iter().copied()) {
+        let term = if divide {
+            b.ins().fdiv(val, state[1])
+        } else {
+            b.ins().fmul(val, state[1])
+        };
+        let sum = b.ins().fadd(state[0], term);
+        let coefficient = b.ins().fadd(state[1], state[2]);
+        let diff = b.ins().fadd(state[2], delta);
+        next.extend([sum, coefficient, diff]);
+    }
+    next
 }
 
 #[cfg(test)]
@@ -245,6 +303,127 @@ mod tests {
                                     run(vector),
                                     "{expr}, {op}, {mode}, {rows} rows, {cols}, {begin}..{end}"
                                 );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod unroll_tests {
+    use super::super::{emit_with_rows, induction_nodes};
+    use super::*;
+    use cranelift_jit::{JITBuilder, JITModule};
+    use cranelift_module::default_libcall_names;
+    use mech_engine::native_sequence::Constant;
+
+    type Kernel = unsafe extern "C" fn(*const f64, usize, usize, usize, *mut f64) -> i32;
+
+    #[test]
+    fn unrolled_columns_preserve_order_and_partial_groups() {
+        for expression in [
+            "(i + j + 3) * (i + j + 4) / 2 + 7",
+            "11 + i * 3 + j * 5 + i * j",
+            "9007199254740993 + i * j + j",
+            "4000 - (i + j) * (i + j)",
+        ] {
+            for mode in ["apply", "apply-transpose"] {
+                for divide in [false, true] {
+                    let source = format!(
+                        "weight(i<u64>, j<u64>) => <f64> := number/to-f64({expression})\n\
+                         x := matrix/{mode}(sequence/fill(17, 1.0), 19, weight, \"{}\")\n\
+                         io/write(text/join(number/format(x, 1), \",\"))\n",
+                        if divide { "divide" } else { "multiply" },
+                    );
+                    let graph = mech_engine::native_sequence::compile(
+                        &source,
+                        256,
+                        mech_stdlib::native_sequence_catalog(),
+                    )
+                    .unwrap();
+                    let index = graph
+                        .nodes
+                        .iter()
+                        .position(|n| matches!(n.op, 35 | 36))
+                        .unwrap();
+                    let node = &graph.nodes[index];
+                    let Constant::Function(function) = &graph.constants[node.args[2]] else {
+                        panic!("callable")
+                    };
+                    let varying = usize::from(node.op == 35);
+                    let ids = induction_nodes(function, varying);
+                    let [id] = ids[..] else {
+                        panic!("whole polynomial")
+                    };
+                    for rows in [2, 8] {
+                        for unroll in [1, 2, 4, 8] {
+                            let mut module =
+                                JITModule::new(JITBuilder::new(default_libcall_names()).unwrap());
+                            let scalar = emit_with_rows(
+                                &mut module,
+                                &graph,
+                                index,
+                                "scalar",
+                                false,
+                                None,
+                                1,
+                                true,
+                            )
+                            .unwrap();
+                            let vector = emit(
+                                &mut module,
+                                "vector",
+                                function,
+                                id,
+                                varying,
+                                divide,
+                                rows,
+                                scalar,
+                                unroll,
+                            )
+                            .unwrap();
+                            module.finalize_definitions().unwrap();
+                            let input = [
+                                1e24, 2.0, -1e24, 3.0, 1.1, -2.5, 17.9, 2.0, 1e-17, -2.25, 0.0,
+                                0.0, 1e15, -1e20, 2.0, 22.3, 1e20,
+                            ];
+                            for columns in [0, 1, 2, 3, 4, 5, 7, 8, 9, 17] {
+                                for (begin, end) in [(0, 0), (0, 3), (0, 16), (3, 18)] {
+                                    let run = |id| {
+                                        let mut output = vec![-1.0f64; end - begin];
+                                        // SAFETY: both functions share the checked matrix ABI. The
+                                        // module and all input/output allocations outlive the call.
+                                        let status = unsafe {
+                                            let f = std::mem::transmute::<*const u8, Kernel>(
+                                                module.get_finalized_function(id),
+                                            );
+                                            f(
+                                                input.as_ptr(),
+                                                columns,
+                                                begin,
+                                                end,
+                                                output.as_mut_ptr(),
+                                            )
+                                        };
+                                        (
+                                            status,
+                                            (status == 0).then(|| {
+                                                output
+                                                    .into_iter()
+                                                    .map(f64::to_bits)
+                                                    .collect::<Vec<_>>()
+                                            }),
+                                        )
+                                    };
+                                    assert_eq!(
+                                        run(scalar),
+                                        run(vector),
+                                        "{expression} {mode} {divide} {rows} {unroll} {columns} {begin}..{end}"
+                                    );
+                                }
                             }
                         }
                     }
