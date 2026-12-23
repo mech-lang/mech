@@ -512,3 +512,45 @@ fn paired_comparison_reductions_match_scalar_masks_and_loop_exit() {
         }
     }
 }
+
+#[test]
+fn bitmap_first_observation_uses_initial_state_and_dynamic_inputs() {
+    // The first result is already known, but the decision to use it is not.
+    // Include an odd state width, immediately terminating inputs and later exits.
+    let (_, _, program) = compile(
+        "~x := [2.0, -1.0, 0.0]\n~tick := 0.0\n\
+         flags := x > 0.0\ndone := tick >= limit<f64> || tick >= 3.0\n\
+         x += change<[f64]:1,3>\ntick += 1.0\n<+ flags\n<+ done\n",
+    );
+    let fast = MapKernel::compile_bitmap(&program, "done", "flags", true).unwrap();
+    let scalar = MapKernel::compile_bitmap(&program, "done", "flags", false).unwrap();
+    for limit in [-1.0, 0.0, 1.0, 2.0, 3.0, f64::NAN] {
+        for delta in [[-1.0, 1.0, 2.0], [f64::NAN, f64::INFINITY, -0.0]] {
+            let args = inputs(&program, &BTreeMap::from([
+                ("limit", vec![limit]), ("change", delta.to_vec()),
+            ]));
+            let reference = scalar.evaluate(&args).unwrap();
+            if limit <= 0.0 {
+                assert_eq!(reference, [1.0, 0.0, 0.0]);
+            }
+            assert_eq!(fast.evaluate(&args).unwrap(), reference);
+        }
+    }
+}
+
+#[test]
+fn bitmap_initial_output_depending_on_input_is_never_frozen() {
+    let (_, _, program) = compile(
+        "~turn := 0.0\nready := turn >= limit<f64>\n\
+         flags := [turn > 0.0, value<f64> > turn]\nturn += 1.0\n<+ flags\n<+ ready\n",
+    );
+    let fast = MapKernel::compile_bitmap(&program, "ready", "flags", true).unwrap();
+    for limit in [0.0, 1.0, 3.0] {
+        for value in [-1.0, 0.0, 2.0, 7.0] {
+            let args = inputs(&program, &BTreeMap::from([
+                ("limit", vec![limit]), ("value", vec![value]),
+            ]));
+            assert_eq!(fast.evaluate(&args).unwrap(), [f64::from(limit > 0.0), f64::from(value > limit)]);
+        }
+    }
+}

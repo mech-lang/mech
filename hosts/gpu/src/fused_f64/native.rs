@@ -975,6 +975,159 @@ pub(super) fn compile_map_object(
     .map_err(error)
 }
 
+/// Peel the initial observation only when all its output bits can be
+/// derived from the activated state. Input slots are always dynamic even
+/// though their storage has zero placeholders in the initial frame.
+/// Keep instruction indices stable so SIMD pairs still refer to the same
+/// producers. Replaced operands simply become dead for this first turn.
+fn initial_bitmap(program: &FusedProgram, output: &str) -> Option<(FusedProgram, i64)> {
+    if program.states.is_empty() {
+        return None;
+    }
+    let mut first = program.clone();
+    let mut known = (0..program.initial.len())
+        .map(Operand::Register)
+        .collect::<Vec<_>>();
+    for &(_, offset, len) in &program.states {
+        for i in offset..offset + len {
+            known[i] = Operand::Constant(program.initial[i]);
+        }
+    }
+    let resolve = |operand: &mut Operand, known: &[Operand]| {
+        if let Operand::Register(i) = *operand {
+            *operand = known[i];
+        }
+    };
+    for inst in &mut first.instructions {
+        for input in &mut inst.inputs {
+            resolve(input, &known);
+        }
+        // Keep target-library powers in the generated program. Their last
+        // bit can differ from a compile-time evaluation on another host.
+        let folded = match inst.op {
+            Op::Pow => None,
+            op => FusedProgram::fold_constants(op, &inst.inputs),
+        };
+        known.push(folded.unwrap_or(Operand::Register(known.len())));
+    }
+    for operand in first
+        .updates
+        .iter_mut()
+        .chain(first.outputs.values_mut().flat_map(|t| t.values.iter_mut()))
+    {
+        resolve(operand, &known);
+    }
+    let bits = first.outputs[output]
+        .values
+        .iter()
+        .try_fold(0_i64, |bits, operand| {
+            let Operand::Constant(bit) = operand else {
+                return None;
+            };
+            Some((bits << 1) | i64::from(*bit != 0.0))
+        })?;
+    Some((first, bits))
+}
+
+/// Evaluate the actual initial stop predicate, before the first update.
+/// Subsequent turns still use the original, unspecialized graph.
+fn emit_initial_bitmap(
+    program: &FusedProgram,
+    bits: i64,
+    stop: &str,
+    groups: &[Vec<usize>],
+    mut registers: Vec<Value>,
+    builder: &mut FunctionBuilder<'_>,
+    pow: cranelift_codegen::ir::FuncRef,
+) -> Vec<Value> {
+    let mut packed = BTreeMap::new();
+    let mut origins = BTreeMap::new();
+    let mut emitted = BTreeSet::new();
+    let predicate = program.outputs[stop].values[0];
+    emit_instructions(
+        program,
+        &[predicate],
+        true,
+        &mut registers,
+        &mut packed,
+        &mut origins,
+        &mut emitted,
+        builder,
+        pow,
+    );
+    let mask = boolean_mask(
+        predicate,
+        program,
+        true,
+        &emitted,
+        &registers,
+        &mut packed,
+        &origins,
+        &mut BTreeMap::new(),
+        builder,
+    );
+    let done = builder.ins().icmp_imm(IntCC::NotEqual, mask, 0);
+    let exit = builder.create_block();
+    let advance = builder.create_block();
+    builder.ins().brif(done, exit, &[], advance, &[]);
+    builder.switch_to_block(exit);
+    builder.seal_block(exit);
+    let result = builder.ins().iconst(types::I64, bits);
+    builder.ins().return_(&[result]);
+    builder.switch_to_block(advance);
+    builder.seal_block(advance);
+    map_updates(
+        program, groups, true, registers, packed, origins, emitted, builder, pow,
+    )
+}
+
+/// Materialize each state update in the same lane order as the loop header.
+fn map_updates(
+    program: &FusedProgram,
+    groups: &[Vec<usize>],
+    simd: bool,
+    mut registers: Vec<Value>,
+    mut packed: PackedValues,
+    mut origins: LaneOrigins,
+    mut emitted: BTreeSet<usize>,
+    builder: &mut FunctionBuilder<'_>,
+    pow: cranelift_codegen::ir::FuncRef,
+) -> Vec<Value> {
+    let roots = groups
+        .iter()
+        .flatten()
+        .map(|i| program.updates[*i])
+        .collect::<Vec<_>>();
+    emit_instructions(
+        program,
+        &roots,
+        simd,
+        &mut registers,
+        &mut packed,
+        &mut origins,
+        &mut emitted,
+        builder,
+        pow,
+    );
+    groups
+        .iter()
+        .map(|group| {
+            if group.len() == 2 {
+                packed_pair(
+                    program.updates[group[0]],
+                    program.updates[group[1]],
+                    &registers,
+                    &mut packed,
+                    &origins,
+                    builder,
+                )
+            } else {
+                value(program.updates[group[0]], &registers, builder)
+            }
+        })
+        .collect()
+}
+
 fn define_map<M: Module>(
     program: &FusedProgram,
     module: &mut M,
@@ -1041,11 +1194,6 @@ fn define_map<M: Module>(
             })
             .collect::<Vec<_>>()
     };
-    let update_roots = state_groups
-        .iter()
-        .flatten()
-        .map(|i| program.updates[*i])
-        .collect::<Vec<_>>();
     let mut context = module.make_context();
     context.func.signature = signature;
     let mut function_context = FunctionBuilderContext::new();
@@ -1083,24 +1231,39 @@ fn define_map<M: Module>(
         }
         let mut packed = BTreeMap::new();
         let mut origins = BTreeMap::new();
-        let initial_values = state_groups
-            .iter()
-            .map(|chunk| {
-                if chunk.len() == 2 {
-                    packed_pair(
-                        Operand::Constant(program.initial[chunk[0]]),
-                        Operand::Constant(program.initial[chunk[1]]),
-                        &registers,
-                        &mut packed,
-                        &origins,
-                        &mut builder,
-                    )
-                } else {
-                    builder.ins().f64const(program.initial[chunk[0]])
-                }
-            })
-            .collect::<Vec<_>>();
         let pow_ref = module.declare_func_in_func(pow, builder.func);
+        let initial_values = if bitmap
+            && simd
+            && let Some((first, bits)) = initial_bitmap(program, output)
+        {
+            emit_initial_bitmap(
+                &first,
+                bits,
+                stop,
+                &state_groups,
+                registers.clone(),
+                &mut builder,
+                pow_ref,
+            )
+        } else {
+            state_groups
+                .iter()
+                .map(|chunk| {
+                    if chunk.len() == 2 {
+                        packed_pair(
+                            Operand::Constant(program.initial[chunk[0]]),
+                            Operand::Constant(program.initial[chunk[1]]),
+                            &registers,
+                            &mut packed,
+                            &origins,
+                            &mut builder,
+                        )
+                    } else {
+                        builder.ins().f64const(program.initial[chunk[0]])
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
         let initial_args = initial_values
             .iter()
             .copied()
@@ -1155,40 +1318,21 @@ fn define_map<M: Module>(
         );
         let done = builder.ins().icmp_imm(IntCC::NotEqual, stop_value, 0);
         builder.ins().brif(done, exit, &[], body, &[]);
-        let header_registers = registers.clone();
-        let header_packed = packed.clone();
-        let header_origins = origins.clone();
-        let header_emitted = emitted.clone();
         builder.switch_to_block(body);
         builder.seal_block(body);
-        emit_instructions(
+        // Exit is reached directly from the header. Keep the header environment
+        // intact so no body-only values can be used to materialize an output.
+        let next = map_updates(
             program,
-            &update_roots,
+            &state_groups,
             simd,
-            &mut registers,
-            &mut packed,
-            &mut origins,
-            &mut emitted,
+            registers.clone(),
+            packed.clone(),
+            origins.clone(),
+            emitted.clone(),
             &mut builder,
             pow_ref,
         );
-        let next = state_groups
-            .iter()
-            .map(|chunk| {
-                if chunk.len() == 2 {
-                    packed_pair(
-                        program.updates[chunk[0]],
-                        program.updates[chunk[1]],
-                        &registers,
-                        &mut packed,
-                        &origins,
-                        &mut builder,
-                    )
-                } else {
-                    value(program.updates[chunk[0]], &registers, &mut builder)
-                }
-            })
-            .collect::<Vec<_>>();
         builder.ins().jump(
             header,
             &next.iter().copied().map(Into::into).collect::<Vec<_>>(),
@@ -1196,12 +1340,6 @@ fn define_map<M: Module>(
         builder.seal_block(header);
         builder.switch_to_block(exit);
         builder.seal_block(exit);
-        // Exit is reached directly from the header. Body-only values do not
-        // dominate it, so continue output lowering from the header's environment.
-        registers = header_registers;
-        packed = header_packed;
-        origins = header_origins;
-        emitted = header_emitted;
         emit_instructions(
             program,
             output_roots,

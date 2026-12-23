@@ -91,6 +91,7 @@ impl Tensor {
     }
 }
 
+#[derive(Clone)]
 pub struct NativeInput {
     pub name: String,
     pub offset: usize,
@@ -98,6 +99,7 @@ pub struct NativeInput {
     pub columns: usize,
 }
 
+#[derive(Clone)]
 pub struct FusedProgram {
     pub states: Vec<(CellSlotId, usize, usize)>,
     pub initial: Vec<f64>,
@@ -1142,16 +1144,7 @@ impl FusedProgram {
         Ok(program)
     }
 
-    fn emit(&mut self, mut op: Op, mut inputs: Vec<Operand>) -> Operand {
-        // The same exact rewrite is used by dynamic array/source-callable IR.
-        if op == Op::Div
-            && let Operand::Constant(divisor) = inputs[1]
-            && let Some(bits) =
-                mech_engine::numeric_optimizations::exact_binary_reciprocal(divisor.to_bits())
-        {
-            op = Op::Mul;
-            inputs[1] = Operand::Constant(f64::from_bits(bits));
-        }
+    fn fold_constants(op: Op, inputs: &[Operand]) -> Option<Operand> {
         let constants = inputs
             .iter()
             .map(|operand| match operand {
@@ -1160,7 +1153,7 @@ impl FusedProgram {
             })
             .collect::<Option<Vec<_>>>();
         if let Some(xs) = constants {
-            return Operand::Constant(match op {
+            return Some(Operand::Constant(match op {
                 Op::Add => xs[0] + xs[1],
                 Op::Sub => xs[0] - xs[1],
                 Op::Mul => xs[0] * xs[1],
@@ -1177,8 +1170,24 @@ impl FusedProgram {
                 Op::And => f64::from(xs[0] != 0.0 && xs[1] != 0.0),
                 Op::Or => f64::from(xs[0] != 0.0 || xs[1] != 0.0),
                 Op::Not => f64::from(xs[0] == 0.0),
-                _ => unreachable!("optimization-only instructions are created after lowering"),
-            });
+                _ => return None,
+            }));
+        }
+        None
+    }
+
+    fn emit(&mut self, mut op: Op, mut inputs: Vec<Operand>) -> Operand {
+        // The same exact rewrite is used by dynamic array/source-callable IR.
+        if op == Op::Div
+            && let Operand::Constant(divisor) = inputs[1]
+            && let Some(bits) =
+                mech_engine::numeric_optimizations::exact_binary_reciprocal(divisor.to_bits())
+        {
+            op = Op::Mul;
+            inputs[1] = Operand::Constant(f64::from_bits(bits));
+        }
+        if let Some(constant) = Self::fold_constants(op, &inputs) {
+            return constant;
         }
         // Preserve arithmetic order; do not enable reassociation or FMA.
         if matches!(op, Op::Pow)
