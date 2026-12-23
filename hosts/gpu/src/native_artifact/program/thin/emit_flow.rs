@@ -1,6 +1,6 @@
 //! Lower canonical control directly to CLIF. Numeric locals are SSA words.
 //! Repeated collection builders reuse one compiler-selected buffer each.
-use super::super::{Arg, Helper};
+use super::super::Helper;
 use super::{Body, Result, Step};
 use crate::native_artifact::abi::{STATUS_ARITHMETIC, STATUS_INTEGRITY};
 use crate::native_artifact::compiler::{backend, f64_arithmetic, f64_unary, primitive};

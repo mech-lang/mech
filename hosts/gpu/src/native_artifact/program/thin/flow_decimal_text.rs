@@ -1,6 +1,6 @@
 //! Parse an admitted suffix directly and avoid constructing single-character
 //! strings when all their uses are tests against literal ASCII characters.
-use super::{Action, Flow, Id, P, Plan, Read, Result, S, Scalar, Value, ValueData, types};
+use super::{Action, Flow, Id, P, Plan, Read, Result, Scalar, Value, ValueData, types};
 use crate::native_artifact::program::prepare::collection_reductions::after;
 use cranelift_codegen::ir::{InstBuilder, MemFlags, condcodes::IntCC};
 use mech_engine::native_artifact::NativeProgramFacts;

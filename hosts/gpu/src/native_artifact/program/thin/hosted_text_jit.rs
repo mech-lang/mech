@@ -16,7 +16,7 @@ use mech_core::{FunctionCatalog, MResult, MechError, ProgramRevision, ValueData}
 use mech_engine::{
     ProgramArtifact,
     native_artifact::{
-        NativeCollectionPrimitive, NativeIterationAction, NativeMatchValue, NativeScalarKind,
+        NativeCollectionPrimitive, NativeIterationAction, NativeMatchValue,
         NativeProgramArtifactPlan, lower_native_program_artifact_with_definition_table_limit,
     },
 };

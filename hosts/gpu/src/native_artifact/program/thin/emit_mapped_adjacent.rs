@@ -8,7 +8,6 @@ use cranelift_codegen::ir::{
     condcodes::IntCC, types,
 };
 use cranelift_frontend::FunctionBuilder;
-use cranelift_module::Module;
 use mech_engine::resident::collection_reductions::WordComparison;
 
 #[path = "emit_byte_window.rs"]

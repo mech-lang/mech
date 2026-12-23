@@ -69,6 +69,22 @@
         (lsb u8)
         (width u8))
 
+       ;; Extract an unsigned bit field into the low bits of rd.
+       (Ubfx
+        (size OperandSize)
+        (rd WritableReg)
+        (rn Reg)
+        (lsb u8)
+        (width u8))
+
+       ;; Place a low unsigned field into a zeroed destination.
+       (Ubfiz
+        (size OperandSize)
+        (rd WritableReg)
+        (rn Reg)
+        (lsb u8)
+        (width u8))
+
        ;; An ALU operation with two register sources, one of which can be {zero,sign}-extended and
        ;; shifted, and a register destination.
        (AluRRRExtend
@@ -4064,6 +4080,59 @@
 (rule 7 (amode_no_more_iconst ty (iadd _ (ishl shift_ty y (iconst _ (u64_from_imm64 n))) x) offset)
         (if-let true (u64_eq (ty_bytes ty) (u64_wrapping_shl 1 (shift_masked_imm shift_ty n))))
         (amode_reg_scaled (amode_add x offset) y))
+
+;; A byte-stride multiply has the same 64-bit modular address as the
+;; element-sized index shift. Compact checked arithmetic may preserve the
+;; multiply through instruction selection to identify its original operands.
+(decl pure fold_multiplied_index (Type u64) bool)
+(extern constructor fold_multiplied_index fold_multiplied_index)
+(rule 8 (amode_no_more_iconst ty
+          (iadd _ base (imul $I64 index (iconst $I64 (u64_from_imm64 stride)))) offset)
+        (if-let true (fold_multiplied_index ty stride))
+        (amode_reg_scaled (amode_add base offset) index))
+(rule 9 (amode_no_more_iconst ty
+          (iadd _ (imul $I64 index (iconst $I64 (u64_from_imm64 stride))) base) offset)
+        (if-let true (fold_multiplied_index ty stride))
+        (amode_reg_scaled (amode_add base offset) index))
+(rule 10 (amode_no_more_iconst ty
+           (iadd _ base (imul $I64 (iconst $I64 (u64_from_imm64 stride)) index)) offset)
+         (if-let true (fold_multiplied_index ty stride))
+         (amode_reg_scaled (amode_add base offset) index))
+(rule 11 (amode_no_more_iconst ty
+           (iadd _ (imul $I64 (iconst $I64 (u64_from_imm64 stride)) index) base) offset)
+         (if-let true (fold_multiplied_index ty stride))
+         (amode_reg_scaled (amode_add base offset) index))
+
+(decl pure fold_doubled_index (Type) bool)
+(extern constructor fold_doubled_index fold_doubled_index)
+;; Instruction simplification can retain x+x or x+(x+c) as the
+;; selected form of a two-byte stride. Move the constant to the base.
+(rule 12 (amode_no_more_iconst ty (iadd _ base (iadd $I64 index index)) offset)
+         (if-let true (fold_doubled_index ty))
+         (amode_reg_scaled (amode_add base offset) index))
+(rule 13 (amode_no_more_iconst ty (iadd _ (iadd $I64 index index) base) offset)
+         (if-let true (fold_doubled_index ty))
+         (amode_reg_scaled (amode_add base offset) index))
+(rule 14 (amode_no_more_iconst ty
+           (iadd _ base (iadd $I64 index (iadd $I64 index (i32_from_iconst c)))) offset)
+         (if-let true (fold_doubled_index ty))
+         (if-let adjusted (i32_checked_add c offset))
+         (amode_reg_scaled (amode_add base adjusted) index))
+(rule 15 (amode_no_more_iconst ty
+           (iadd _ (iadd $I64 index (iadd $I64 index (i32_from_iconst c))) base) offset)
+         (if-let true (fold_doubled_index ty))
+         (if-let adjusted (i32_checked_add c offset))
+         (amode_reg_scaled (amode_add base adjusted) index))
+(rule 16 (amode_no_more_iconst ty
+           (iadd _ base (iadd $I64 (iadd $I64 index (i32_from_iconst c)) index)) offset)
+         (if-let true (fold_doubled_index ty))
+         (if-let adjusted (i32_checked_add c offset))
+         (amode_reg_scaled (amode_add base adjusted) index))
+(rule 17 (amode_no_more_iconst ty
+           (iadd _ (iadd $I64 (iadd $I64 index (i32_from_iconst c)) index) base) offset)
+         (if-let true (fold_doubled_index ty))
+         (if-let adjusted (i32_checked_add c offset))
+         (amode_reg_scaled (amode_add base adjusted) index))
 
 (decl amode_reg_scaled (Reg Value) AMode)
 (rule 0 (amode_reg_scaled base index)

@@ -85,9 +85,7 @@ pub(crate) fn lower(
         return Some(output);
     }
     #[cfg(feature = "std")]
-    if let Some(output) =
-        bit_fields::lower(lower_ctx, inst, backend.compilation_options.masked_fields)
-    {
+    if let Some(output) = bit_fields::lower(lower_ctx, inst, &backend.compilation_options) {
         return Some(output);
     }
     #[cfg(feature = "std")]
@@ -658,6 +656,16 @@ impl Context for IsleContext<'_, '_, MInst, AArch64Backend> {
 
     fn use_fp16(&mut self) -> bool {
         self.backend.isa_flags.has_fp16()
+    }
+
+    fn fold_multiplied_index(&mut self, ty: Type, stride: u64) -> bool {
+        self.backend.compilation_options.fold_multiplied_indices
+            && stride > 1
+            && u64::from(ty.bytes()) == stride
+    }
+
+    fn fold_doubled_index(&mut self, ty: Type) -> bool {
+        self.backend.compilation_options.fold_doubled_indices && ty == types::I16
     }
 
     fn use_csdb(&mut self) -> bool {

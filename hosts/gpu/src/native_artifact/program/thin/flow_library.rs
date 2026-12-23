@@ -5,7 +5,7 @@ use super::{
     pair_set, set_buffer, word_set, words, private_rows,
 };
 use cranelift_codegen::ir::InstBuilder;
-use mech_core::{DimensionExpr, DimensionLifetime};
+use mech_core::DimensionExpr;
 use crate::native_artifact::program::prepare::collection_reductions::after;
 use mech_engine::native_artifact::{NativeProgramFacts, NativeProgramReadRole};
 

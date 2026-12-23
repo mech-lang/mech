@@ -1,5 +1,5 @@
 //! Native string rows and the selected operations that materialize them.
-use super::{Action, D, End, Flow, Id, IntCC, P, Plan, Read, Result, S, Term, Value, backend, matrix};
+use super::{Action, D, End, Flow, Id, IntCC, P, Read, Result, S, Term, Value, backend, matrix};
 use cranelift_codegen::ir::InstBuilder;
 use mech_engine::native_artifact::NativeProgramFacts;
 

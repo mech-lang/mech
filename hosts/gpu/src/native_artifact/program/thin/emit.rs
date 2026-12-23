@@ -5,7 +5,7 @@ use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{
     Context,
     ir::{
-        AbiParam, Block, FuncRef, InstBuilder, MemFlags, StackSlot, StackSlotData, StackSlotKind, Value,
+        AbiParam, Block, FuncRef, InstBuilder, MemFlags, StackSlotData, StackSlotKind, Value,
         condcodes::IntCC, types,
     },
 };

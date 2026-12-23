@@ -9787,18 +9787,17 @@ fn kind_expr(
             let element = matrix
                 .element()
                 .ok_or_else(|| missing_kind_child(matrix.syntax(), "matrix element kind"))?;
-            let mut extents = matrix
-                .dimensions()
-                .iter()
-                .map(|literal| kind_dimension(literal, declarations, &BTreeSet::new()))
-                .collect::<Result<Vec<_>, _>>()?;
-            if extents.is_empty() {
-                extents.push(inferred_kind_dimension(dimensions, anchor)?);
-                extents.push(inferred_kind_dimension(dimensions, anchor)?);
-            }
+            let extents = matrix_kind_extents(
+                &matrix.dimensions(),
+                dimensions,
+                DimensionLifetime::Activation,
+                declarations,
+                &BTreeSet::new(),
+                anchor,
+            )?;
             KindExpr::Matrix {
                 element: Box::new(kind_with_option_expr(&element, dimensions, declarations)?),
-                dimensions: extents.into_boxed_slice(),
+                dimensions: extents,
             }
         }
         KindValueSyntax::Tuple(tuple) => KindExpr::Tuple(
@@ -9865,15 +9864,57 @@ fn inferred_kind_dimension(
     dimensions: &mut DimensionEnvironmentBuilder,
     anchor: SourceSemanticAnchor,
 ) -> Result<DimensionExpr, SourceSemanticError> {
+    declare_inferred_extent(dimensions, DimensionLifetime::Activation, anchor)
+}
+
+fn declare_inferred_extent(
+    dimensions: &mut DimensionEnvironmentBuilder,
+    lifetime: DimensionLifetime,
+    anchor: SourceSemanticAnchor,
+) -> Result<DimensionExpr, SourceSemanticError> {
     dimensions
         .declare(
             DimensionParameterOrigin::Inferred,
-            DimensionLifetime::Activation,
+            lifetime,
             DimensionExpr::Constant(0),
             None,
         )
         .map(DimensionExpr::Parameter)
         .map_err(|error| internal(anchor, format!("unable to declare kind extent: {error:?}")))
+}
+
+fn matrix_kind_extents(
+    literals: &[LiteralSyntax],
+    dimensions: &mut DimensionEnvironmentBuilder,
+    lifetime: DimensionLifetime,
+    declarations: &BTreeMap<String, SchemaDraft>,
+    pending: &BTreeSet<String>,
+    anchor: SourceSemanticAnchor,
+) -> Result<Box<[DimensionExpr]>, SourceSemanticError> {
+    // An omitted shape opens both matrix axes. Each explicit hole opens
+    // only its own axis, preserving the constraints on adjacent axes.
+    if literals.is_empty() {
+        return Ok(Box::new([
+            declare_inferred_extent(dimensions, lifetime, anchor)?,
+            declare_inferred_extent(dimensions, lifetime, anchor)?,
+        ]));
+    }
+    literals
+        .iter()
+        .map(|literal| {
+            if literal.annotation().is_none()
+                && matches!(literal.value(), Some(LiteralValueSyntax::Empty(_)))
+            {
+                declare_inferred_extent(
+                    dimensions,
+                    lifetime,
+                    SourceSemanticAnchor::for_node(literal.syntax()),
+                )
+            } else {
+                kind_dimension(literal, declarations, pending)
+            }
+        })
+        .collect()
 }
 
 fn annotation_schema_with_declarations(
@@ -10165,32 +10206,16 @@ fn kind_schema_body(
             {
                 element = SchemaBody::Option(Box::new(element));
             }
-            let explicit_extents = matrix.dimensions();
-            let axis_count = if explicit_extents.is_empty() { 2 } else { explicit_extents.len() };
-            // Omitted extents and explicit underscores infer independently.
-            let extents = (0..axis_count)
-                .map(|axis| {
-                    match explicit_extents.get(axis) {
-                        Some(literal) if literal.annotation().is_some()
-                            || !matches!(literal.value(), Some(LiteralValueSyntax::Empty(_))) =>
-                        {
-                            kind_dimension(literal, declarations, pending)
-                        }
-                        _ => dimensions
-                            .declare(
-                                DimensionParameterOrigin::Inferred,
-                                DimensionLifetime::Turn,
-                                DimensionExpr::Constant(0),
-                                None,
-                            )
-                            .map(DimensionExpr::Parameter)
-                            .map_err(|error| internal(anchor, format!("{error:?}"))),
-                    }
-                })
-                .collect::<Result<Vec<_>, _>>()?;
             SchemaBody::Matrix {
                 element: Box::new(element),
-                dimensions: extents.into_boxed_slice(),
+                dimensions: matrix_kind_extents(
+                    &matrix.dimensions(),
+                    dimensions,
+                    DimensionLifetime::Turn,
+                    declarations,
+                    pending,
+                    anchor,
+                )?,
             }
         }
         KindValueSyntax::Tuple(tuple) => SchemaBody::Tuple(

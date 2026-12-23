@@ -232,7 +232,7 @@ pub(super) fn literal_successor(
     facts: &NativeProgramFacts<'_>,
     site: usize,
 ) -> Option<(Vec<ThreadStep>, u32)> {
-    use Bounds::{Float, Signed, Unsigned};
+    use Bounds::{Signed, Unsigned};
     use NativeScalarOp::*;
     let plan = facts.plan();
     let block = &plan.blocks()[site];

@@ -1,7 +1,7 @@
 //! Private root tail slots can keep one map through a sequence of updates.
 //! Reads of the preceding version must finish before each selected update.
 use super::{
-    Action, Flow, Helper, Id, Loop, P, Plan, Read, Result, S, Scalar, Scope, Value, backend, maps, width,
+    Action, Flow, Helper, Id, Loop, P, Read, Result, S, Scalar, Scope, Value, backend, maps, width,
 };
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::{NativeProgramFacts, NativeStructuralStep, NativeTailLoop};

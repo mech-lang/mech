@@ -1,7 +1,7 @@
 //! A private tail-carried set can accumulate the same elements its difference
 //! rejects on the next visit. No other reader can observe the old set.
 use super::{
-    Action, Flow, Helper, Id, Loop, NativeStructuralStep, P, Plan, Read, Result, S, Scalar, Value,
+    Action, Flow, Helper, Id, Loop, NativeStructuralStep, P, Read, Result, S, Scalar, Value,
     backend, width, word_set, word_set_cardinality,
 };
 use crate::native_artifact::program::prepare::collection_reductions::after;

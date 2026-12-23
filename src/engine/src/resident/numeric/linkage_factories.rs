@@ -593,7 +593,7 @@ factory!(
     "coordinate-indices",
     CanonicalFinalize,
     super::selection_address::bind_coordinate_indices,
-    MatrixCoordinateIndices
+    NativeCollectionPrimitive::MatrixCoordinateIndices
 );
 #[cfg(any(
     feature = "native-artifact",
@@ -638,7 +638,7 @@ factory!(
     "columns",
     CanonicalFinalize,
     super::bind_semantic_columns_access,
-    MatrixColumns
+    NativeCollectionPrimitive::MatrixColumns
 );
 factory!(
     NUMERIC_ACCESS_INDEX,
@@ -669,7 +669,7 @@ factory!(
     "selector-range-inclusive",
     CanonicalFinalize,
     super::bind_selector_range_inclusive,
-    SelectorRangeInclusive
+    NativeCollectionPrimitive::SelectorRangeInclusive
 );
 factory!(
     NUMERIC_ACCESS_SELECTOR_RANGE_EXCLUSIVE,
@@ -677,7 +677,7 @@ factory!(
     "selector-range-exclusive",
     CanonicalFinalize,
     super::bind_selector_range_exclusive,
-    SelectorRangeExclusive
+    NativeCollectionPrimitive::SelectorRangeExclusive
 );
 factory!(
     NUMERIC_ACCESS_SELECTOR_RANGE_INCLUSIVE_INCREMENT,
@@ -685,7 +685,7 @@ factory!(
     "selector-range-inclusive-increment",
     CanonicalFinalize,
     super::bind_selector_range_increment_inclusive,
-    SelectorRangeIncrementInclusive
+    NativeCollectionPrimitive::SelectorRangeIncrementInclusive
 );
 factory!(
     NUMERIC_ACCESS_SELECTOR_RANGE_EXCLUSIVE_INCREMENT,
@@ -693,7 +693,7 @@ factory!(
     "selector-range-exclusive-increment",
     CanonicalFinalize,
     super::bind_selector_range_increment_exclusive,
-    SelectorRangeIncrementExclusive
+    NativeCollectionPrimitive::SelectorRangeIncrementExclusive
 );
 factory!(
     NUMERIC_ACCESS_RECTANGLE,
@@ -754,7 +754,7 @@ factory!(
     "dot",
     NoAdditionalScratch,
     super::bind_matrix_dot,
-    MatrixDot
+    NativeCollectionPrimitive::MatrixDot
 );
 factory!(
     NUMERIC_MATRIX_TRANSPOSE,
@@ -796,7 +796,7 @@ factory!(
     "add",
     CanonicalFinalize,
     super::bind_compound_selection::<0, 0>,
-    MatrixIndexedAdd
+    NativeCollectionPrimitive::MatrixIndexedAdd
 );
 factory!(
     NUMERIC_CORE_ASSIGN_INDEXED_SUB,
@@ -804,7 +804,7 @@ factory!(
     "sub",
     CanonicalFinalize,
     super::bind_compound_selection::<0, 1>,
-    MatrixIndexedSubtract
+    NativeCollectionPrimitive::MatrixIndexedSubtract
 );
 factory!(
     NUMERIC_CORE_ASSIGN_INDEXED_ROWS,
@@ -834,7 +834,7 @@ factory!(
     "collection-entry",
     CanonicalFinalize,
     super::bind_collection_entry_assign,
-    MapReplace
+    NativeCollectionPrimitive::MapReplace
 );
 factory!(
     NUMERIC_CORE_ASSIGN_SINGLE_ELEMENT,
@@ -1114,7 +1114,7 @@ factory!(
     "solve",
     MatrixSolve,
     super::bind_matrix_solve,
-    MatrixSolve
+    NativeCollectionPrimitive::MatrixSolve
 );
 
 #[cfg(any(
