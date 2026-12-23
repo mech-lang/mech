@@ -1,7 +1,7 @@
 //! Apply exact integer polynomial coefficients along *independent rows*.
 //! The input is broadcast once per column. No horizontal floating-point
 //! reduction, reciprocal approximation or contraction is needed.
-use super::{constant_second_difference, integer_ranges, polynomial_samples};
+use super::{integer_ranges, polynomial_samples, quadratic_differences};
 use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, condcodes::IntCC, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
@@ -32,7 +32,6 @@ pub(super) fn emit<M: Module>(
     let mut fbctx = FunctionBuilderContext::new();
     let mut b = FunctionBuilder::new(&mut ctx.func, &mut fbctx);
     let entry = b.create_block();
-    let check = b.create_block();
     let group = b.create_block();
     let columns = b.create_block();
     let tail = (unroll > 1).then(|| b.create_block());
@@ -40,7 +39,7 @@ pub(super) fn emit<M: Module>(
     let remainder = b.create_block();
     let done = b.create_block();
     b.append_block_params_for_function_params(entry);
-    b.append_block_param(check, ptr);
+    b.append_block_param(group, ptr);
     b.append_block_param(remainder, ptr);
     b.append_block_param(columns, ptr);
     for block in std::iter::once(columns).chain(tail) {
@@ -48,7 +47,8 @@ pub(super) fn emit<M: Module>(
             b.append_block_param(block, ptr);
         }
         for _ in 0..pairs {
-            // sum, value of the coefficient, first difference
+            // Sum, current coefficient, and either the next coefficient
+            // or the first difference for an independent recurrence.
             for _ in 0..3 {
                 b.append_block_param(block, ty);
             }
@@ -70,17 +70,21 @@ pub(super) fn emit<M: Module>(
         maxima.swap(0, 1);
     }
     let exact = integer_ranges(&mut b, function, maxima, Some(id));
-    let fast = b.ins().band(long, exact);
-    b.ins()
-        .brif(fast, check, &[begin.into()], remainder, &[begin.into()]);
-    b.switch_to_block(check);
-    let start = b.block_params(check)[0];
-    let left = b.ins().isub(end, start);
+    let count = b.ins().isub(end, begin);
     let fits = b
         .ins()
-        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, left, rows as i64);
-    b.ins().brif(fits, group, &[], remainder, &[start.into()]);
+        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, count, rows as i64);
+    let fast = b.ins().band(long, exact);
+    let fast = b.ins().band(fast, fits);
+    b.ins()
+        .brif(fast, group, &[begin.into()], remainder, &[begin.into()]);
     b.switch_to_block(group);
+    // A final short group can overlap the preceding group inside this
+    // worker's exclusive slice. These pure rows have identical inputs and
+    // accumulation order. The range check covers both evaluations.
+    let cursor = b.block_params(group)[0];
+    let last = b.ins().iadd_imm(end, -(rows as i64));
+    let start = b.ins().umin(cursor, last);
     let zero = b.ins().f64const(0.0);
     let init = b.ins().splat(ty, zero);
     let mut args = vec![input.into()];
@@ -89,8 +93,16 @@ pub(super) fn emit<M: Module>(
     let grouped = b.ins().band_imm(len, -(unroll as i64));
     let grouped_bytes = b.ins().ishl_imm(grouped, 3);
     let group_limit = b.ins().iadd(input, grouped_bytes);
-    let fixed_second = constant_second_difference(function, id, varying).map(|delta| {
-        let delta = b.ins().f64const(delta as f64);
+    let differences = quadratic_differences(function, id, varying);
+    let shift = differences
+        .and_then(|facts| facts.pair_shift)
+        .filter(|_| pairs > 1 && unroll >= 2)
+        .map(|delta| {
+            let delta = b.ins().f64const(delta as f64);
+            b.ins().splat(ty, delta)
+        });
+    let fixed_second = differences.map(|facts| {
+        let delta = b.ins().f64const(facts.second as f64);
         b.ins().splat(ty, delta)
     });
     let mut second = Vec::new();
@@ -117,7 +129,15 @@ pub(super) fn emit<M: Module>(
         let first = b.ins().fsub(y, x);
         let next = b.ins().fsub(z, y);
         second.push(fixed_second.unwrap_or_else(|| b.ins().fsub(next, first)));
-        args.extend([init, x, first].map(cranelift_codegen::ir::BlockArg::from));
+        // When a shift is proved, carry two consecutive coefficients
+        // per pair. The last pair supplies the boundary by advancing its
+        // ordinary first difference.
+        let carry = if shift.is_some() && i + 1 < pairs {
+            y
+        } else {
+            first
+        };
+        args.extend([init, x, carry].map(cranelift_codegen::ir::BlockArg::from));
     }
     b.ins().jump(columns, &args);
     b.switch_to_block(columns);
@@ -126,7 +146,7 @@ pub(super) fn emit<M: Module>(
     // Every row has its own accumulator; no horizontal reassociation occurs.
     let mut next = params;
     for _ in 0..unroll {
-        next = column(&mut b, &next, &second, divide);
+        next = column(&mut b, &next, &second, divide, shift);
     }
     let more = b.ins().icmp(IntCC::UnsignedLessThan, next[0], group_limit);
     let after_columns = tail.unwrap_or(store);
@@ -153,7 +173,7 @@ pub(super) fn emit<M: Module>(
             .collect::<Vec<_>>();
         b.ins().brif(have, body, &[], store, &sums);
         b.switch_to_block(body);
-        let last = column(&mut b, &remaining, &second, divide);
+        let last = column(&mut b, &remaining, &second, divide, shift);
         b.ins()
             .jump(tail, &last.into_iter().map(Into::into).collect::<Vec<_>>());
     }
@@ -167,7 +187,7 @@ pub(super) fn emit<M: Module>(
     }
     let row = b.ins().iadd_imm(start, rows as i64);
     let more = b.ins().icmp(IntCC::UnsignedLessThan, row, end);
-    b.ins().brif(more, check, &[row.into()], done, &[]);
+    b.ins().brif(more, group, &[row.into()], done, &[]);
     b.switch_to_block(remainder);
     let row = b.block_params(remainder)[0];
     let offset = b.ins().isub(row, begin);
@@ -194,19 +214,29 @@ fn column(
     params: &[cranelift_codegen::ir::Value],
     second: &[cranelift_codegen::ir::Value],
     divide: bool,
+    shift: Option<cranelift_codegen::ir::Value>,
 ) -> Vec<cranelift_codegen::ir::Value> {
     let ty = types::F64X2;
     let val = b.ins().load(types::F64, MemFlags::new(), params[0], 0);
     let val = b.ins().splat(ty, val);
     let at = b.ins().iadd_imm(params[0], 8);
     let mut next = vec![at];
-    for (state, delta) in params[1..].chunks_exact(3).zip(second.iter().copied()) {
+    let mut states = params[1..].chunks_exact(3).peekable();
+    for &delta in second {
+        let state = states.next().expect("one state per output pair");
         let term = if divide {
             b.ins().fdiv(val, state[1])
         } else {
             b.ins().fmul(val, state[1])
         };
         let sum = b.ins().fadd(state[0], term);
+        if let (Some(shift), Some(below)) = (shift, states.peek()) {
+            // The next pair holds P(j,r+2). Its shifted value is P(j+2,r)
+            // exactly whenever that column contributes to the result.
+            let next_coefficient = b.ins().fadd(below[1], shift);
+            next.extend([sum, state[2], next_coefficient]);
+            continue;
+        }
         let coefficient = b.ins().fadd(state[1], state[2]);
         let diff = b.ins().fadd(state[2], delta);
         next.extend([sum, coefficient, diff]);
@@ -328,9 +358,50 @@ mod unroll_tests {
     type Kernel = unsafe extern "C" fn(*const f64, usize, usize, usize, *mut f64) -> i32;
 
     #[test]
+    fn pair_shifts_require_an_exact_polynomial_with_matching_differences() {
+        for (expr, shift) in [
+            ("(i + j + 2) * (i + j + 3) / 2 + 7 * i + 5", Some(-14)),
+            ("(2 * i + 2 * j + 3) * (i + j) + 3 * j + 9", Some(6)),
+            ("5 * i + 2 * j + 7", Some(-6)),
+            ("4000 - (i + j) * (i + j)", Some(0)),
+            ("i * i + j * j + 3", None),
+            ("17 + i * j + j", None),
+            ("(i + 1) * j * j + 3", None),
+            ("(i + j + 3) * (i + j + 5) / 2 + 1", None),
+        ] {
+            let source = format!(
+                "w(i<u64>, j<u64>) => <f64> := number/to-f64({expr})\n\
+                 x := matrix/apply(sequence/fill(17, 1.0), 31, w, \"multiply\")\n\
+                 io/write(text/join(number/format(x, 1), \",\"))\n"
+            );
+            let graph = mech_engine::native_sequence::compile(
+                &source,
+                256,
+                mech_stdlib::native_sequence_catalog(),
+            )
+            .unwrap();
+            let node = graph.nodes.iter().find(|node| node.op == 35).unwrap();
+            let Constant::Function(f) = &graph.constants[node.args[2]] else {
+                panic!("expected a coefficient function");
+            };
+            let id = f.program.nodes[f.output - f.program.constants.len()].args[0];
+            for (varying, expected) in [(1, shift), (0, shift.map(|n| -n))] {
+                assert_eq!(
+                    quadratic_differences(f, id, varying).and_then(|d| d.pair_shift),
+                    expected,
+                    "{expr}, varying argument {varying}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn unrolled_columns_preserve_order_and_partial_groups() {
         for expression in [
             "(i + j + 3) * (i + j + 4) / 2 + 7",
+            "(i + j + 2) * (i + j + 3) / 2 + 7 * i + 5",
+            "(2 * i + 2 * j + 3) * (i + j) + 3 * j + 9",
+            "i * i + j * j + 3",
             "11 + i * 3 + j * 5 + i * j",
             "9007199254740993 + i * j + j",
             "4000 - (i + j) * (i + j)",
@@ -396,9 +467,11 @@ mod unroll_tests {
                                 0.0, 1e15, -1e20, 2.0, 22.3, 1e20,
                             ];
                             for columns in [0, 1, 2, 3, 4, 5, 7, 8, 9, 17] {
-                                for (begin, end) in [(0, 0), (0, 3), (0, 16), (3, 18)] {
+                                for (begin, end) in
+                                    [(0, 0), (0, 3), (0, 16), (3, 18), (5, 22), (1, 29), (16, 51)]
+                                {
                                     let run = |id| {
-                                        let mut output = vec![-1.0f64; end - begin];
+                                        let mut output = vec![-1.0f64; end - begin + 2];
                                         // SAFETY: both functions share the checked matrix ABI. The
                                         // module and all input/output allocations outlive the call.
                                         let status = unsafe {
@@ -410,9 +483,11 @@ mod unroll_tests {
                                                 columns,
                                                 begin,
                                                 end,
-                                                output.as_mut_ptr(),
+                                                output[1..].as_mut_ptr(),
                                             )
                                         };
+                                        assert_eq!(output[0], -1.0);
+                                        assert_eq!(output[end - begin + 1], -1.0);
                                         (
                                             status,
                                             (status == 0).then(|| {

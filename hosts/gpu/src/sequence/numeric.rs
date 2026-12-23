@@ -436,30 +436,39 @@ fn induction_nodes(function: &Callable, varying: usize) -> Vec<usize> {
     selected.into_iter().collect()
 }
 
-/// Evaluate f(0), f(1), f(2) in the guarded rectangle to seed finite
-/// differences. These are ordinary u64 values even for integer-valued
-/// polynomials with fractional coefficients. For fewer than three columns
-/// the unused samples may wrap but cannot affect any required value:
-/// f(0) needs no difference and f(1) needs only the first. Only division
-/// by the nonzero literal 2 is admitted. Auxiliary differences wrap mod 2^64.
-/// An admitted integer polynomial with total degree at most two has a
-/// constant second difference along either input. Exact division was already
-/// proved by induction_nodes; the invocation still checks every integer range.
-/// Sampling here evaluates that proven constant, rather than inferring a
-/// polynomial from sample values. Higher total degree stays on dynamic deltas.
-fn constant_second_difference(function: &Callable, id: usize, varying: usize) -> Option<i64> {
+#[derive(Clone, Copy)]
+struct QuadraticDifferences {
+    second: i64,
+    pair_shift: Option<i64>,
+}
+
+/// Prove total degree at most two, in addition to the column degree and
+/// exact divisions proved by induction_nodes. Only then can six evaluations
+/// determine all second differences. The runtime still guards the complete
+/// rectangle with integer_ranges before using these facts.
+fn quadratic_differences(
+    function: &Callable,
+    id: usize,
+    varying: usize,
+) -> Option<QuadraticDifferences> {
     if !induction_nodes(function, varying).contains(&id) {
         return None;
     }
     let graph = &function.program;
-    let mut known: Vec<Option<(usize, [u64; 3])>> = graph
+    // (column, row) = (0,0), (1,0), (2,0), (0,1), (1,1), (0,2).
+    let mut known: Vec<Option<(usize, [u64; 6])>> = graph
         .constants
         .iter()
         .map(|c| match c {
-            Constant::Integer(value) => Some((0, [*value; 3])),
-            Constant::Parameter(index, SequenceKind::Integer) if *index < 2 => {
-                Some((1, if *index == varying { [0, 1, 2] } else { [0; 3] }))
-            }
+            Constant::Integer(value) => Some((0, [*value; 6])),
+            Constant::Parameter(index, SequenceKind::Integer) if *index < 2 => Some((
+                1,
+                if *index == varying {
+                    [0, 1, 2, 0, 1, 0]
+                } else {
+                    [0, 0, 0, 1, 1, 2]
+                },
+            )),
             _ => None,
         })
         .collect();
@@ -486,8 +495,8 @@ fn constant_second_difference(function: &Callable, id: usize, varying: usize) ->
             if degree > 2 {
                 return None;
             }
-            let mut samples = [0; 3];
-            for k in 0..3 {
+            let mut samples = [0; 6];
+            for k in 0..6 {
                 samples[k] = match node.op {
                     20 => a[k].checked_mul(b[k])?,
                     21 => a[k].checked_div(b[k])?,
@@ -500,13 +509,27 @@ fn constant_second_difference(function: &Callable, id: usize, varying: usize) ->
         })();
         known.push(fact);
     }
-    let (_, [x, y, z]) = *known.get(id)?.as_ref()?;
-    let delta = i128::from(z) - 2 * i128::from(y) + i128::from(x);
-    (delta.unsigned_abs() <= 1 << 53)
-        .then(|| i64::try_from(delta).ok())
-        .flatten()
+    let (_, values) = *known.get(id)?.as_ref()?;
+    let [a, b, c, d, e, f] = values.map(i128::from);
+    let second = c - 2 * b + a;
+    if second.unsigned_abs() > 1 << 53 {
+        return None;
+    }
+    // For total degree <= 2, P(j+2,r) - P(j,r+2) is affine. Both
+    // slopes vanish exactly when the pure second differences equal the
+    // mixed difference. Its constant value is then P(2,0) - P(0,2).
+    let pair_shift =
+        (f - 2 * d + a == second && e - d - b + a == second && (c - f).unsigned_abs() <= 1 << 52)
+            .then_some((c - f) as i64);
+    Some(QuadraticDifferences {
+        second: second as i64,
+        pair_shift,
+    })
 }
 
+/// Evaluate f(0), f(1), f(2) to seed finite differences. For fewer than
+/// three columns only the required prefix of the samples is used. Division
+/// by the nonzero literal 2 is the only admitted division.
 fn polynomial_samples(
     b: &mut FunctionBuilder,
     graph: &Program,
