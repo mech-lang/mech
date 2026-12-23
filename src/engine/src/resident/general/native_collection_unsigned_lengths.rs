@@ -89,8 +89,7 @@ impl NativePreparedLibraryCall {
                     ));
                 }
                 let context = NativeProjectionIndexContext::new(work, limits, coexistence);
-                context.check_capacity(0, 0)?;
-                context.charge(self.lookup_work, 0)?;
+                context.charge_with_capacity_check(self.lookup_work, 0)?;
                 let mech_core::ResolvedOperationContract::Declared(contract) =
                     self.template.contract()
                 else {
@@ -118,8 +117,7 @@ impl NativePreparedLibraryCall {
                     bytes.checked_add(8).ok_or(InvokeError::InvalidInput)?,
                     nodes.checked_add(1).ok_or(InvokeError::InvalidInput)?,
                 )?;
-                context.check_capacity(0, 0)?;
-                context.charge(128, 1)?;
+                context.charge_with_capacity_check(128, 1)?;
                 let ValueData::Matrix(matrix) = source.data() else {
                     return Err(InvokeError::InvalidInput);
                 };

@@ -55,6 +55,8 @@ struct Collection<'a> {
     parent: Option<u32>,
     parent_collection: Option<u32>,
     kind: CollectionImageKind,
+    #[serde(default)]
+    block_row_source: Option<u32>,
     output: u32,
     #[serde(borrow)]
     result: BuildOwnedImageRecord<'a>,
@@ -134,6 +136,7 @@ pub(super) unsafe fn collection<'de, D: Deserializer<'de>>(
         parent: wire.parent,
         parent_collection: wire.parent_collection,
         kind,
+        block_row_source: wire.block_row_source.map(NativeMatchValue),
         output: NativeMatchValue(wire.output),
         // SAFETY: result metadata belongs to the same confined collection image.
         result: unsafe { sinks::result(&mut wire.result.reader(), templates)? },

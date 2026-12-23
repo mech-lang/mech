@@ -8,6 +8,7 @@ use serde::{Deserialize, Deserializer};
 enum Step {
     EnumPayload { ordinal: u32 },
     TupleItem { ordinal: u32 },
+    OptionPayload {},
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -15,6 +16,9 @@ enum Observation {
     EnumOrdinal { ordinal: u32 },
     U64,
     CanonicalValue,
+    OptionPresent,
+    SequenceLength { length: u32 },
+    SequenceElement { ordinal: u32 },
     StringEqual { peer: u32 },
 }
 #[derive(Deserialize)]
@@ -124,11 +128,19 @@ pub(super) unsafe fn block<'de, D: Deserializer<'de>>(
                 .map(|step| match step {
                     Step::EnumPayload { ordinal } => NativeStructuralStep::EnumPayload { ordinal },
                     Step::TupleItem { ordinal } => NativeStructuralStep::TupleItem { ordinal },
+                    Step::OptionPayload {} => NativeStructuralStep::OptionPayload {},
                 })
                 .collect(),
             observation: match observation {
                 Observation::EnumOrdinal { ordinal } => {
                     NativeStructuralObservation::EnumOrdinal { ordinal }
+                }
+                Observation::OptionPresent => NativeStructuralObservation::OptionPresent,
+                Observation::SequenceLength { length } => {
+                    NativeStructuralObservation::SequenceLength { length }
+                }
+                Observation::SequenceElement { ordinal } => {
+                    NativeStructuralObservation::SequenceElement { ordinal }
                 }
                 Observation::U64 => NativeStructuralObservation::U64,
                 Observation::CanonicalValue => NativeStructuralObservation::CanonicalValue,

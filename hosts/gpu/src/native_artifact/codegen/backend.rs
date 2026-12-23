@@ -30,6 +30,22 @@ pub(in crate::native_artifact) fn jit_with_inputs(
     options: &[(&str, &str)],
     inputs: &CompilationInputs,
 ) -> Result<JITModule, NativeCompileError> {
+    configured_jit(options, inputs, |_| {})
+}
+
+#[cfg(feature = "canonical-native-program-host")]
+pub(in crate::native_artifact) fn jit_with_symbols(
+    options: &[(&str, &str)],
+    register: impl FnOnce(&mut JITBuilder),
+) -> Result<JITModule, NativeCompileError> {
+    configured_jit(options, &CompilationInputs::legacy(), register)
+}
+
+fn configured_jit(
+    options: &[(&str, &str)],
+    inputs: &CompilationInputs,
+    register: impl FnOnce(&mut JITBuilder),
+) -> Result<JITModule, NativeCompileError> {
     let mut flags = shared_flags(options)?;
     // Match the existing JITBuilder native relocation policy.
     flags
@@ -37,7 +53,8 @@ pub(in crate::native_artifact) fn jit_with_inputs(
         .map_err(backend)?;
     flags.set("is_pic", "false").map_err(backend)?;
     let isa = native_isa(flags, inputs)?;
-    let builder = JITBuilder::with_isa(isa, default_libcall_names());
+    let mut builder = JITBuilder::with_isa(isa, default_libcall_names());
+    register(&mut builder);
     // x86 local calls and data references use signed 32-bit displacements.
     // Independent system mappings can be more than 2 GiB apart after a large
     // compilation. Reserve one address range for code and data instead. Unix
@@ -70,6 +87,13 @@ pub(in crate::native_artifact) fn object_with_isa(
         ObjectBuilder::new(isa.clone(), name, default_libcall_names()).map_err(backend)?,
     );
     Ok((module, isa))
+}
+
+#[cfg(feature = "canonical-native-program-host")]
+pub(in crate::native_artifact) fn host_control_isa(
+    options: &[(&str, &str)],
+) -> Result<cranelift_codegen::isa::OwnedTargetIsa, NativeCompileError> {
+    native_isa(shared_flags(options)?, &CompilationInputs::legacy())
 }
 
 fn shared_flags(options: &[(&str, &str)]) -> Result<settings::Builder, NativeCompileError> {

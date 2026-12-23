@@ -5,25 +5,17 @@ use mech_core::snapshot::{
 };
 use mech_core::{
     AccessMode, AliasPolicy, BoundResidentKernel, ChangeDetectionPolicy, DeliveryMode,
-    ExternalInteraction, FloatWidth, FunctionCatalogBuilder, ImplementationMemoryClass,
-    IntegerWidth, MResult, OutputConstruction, ResidentKernelBindError, ResidentKernelBindRequest,
-    ResidentKernelError, ResidentKernelExecutor, ResidentKernelInputs,
+    ExternalInteraction, FloatWidth, IntegerWidth, OutputConstruction, ResidentKernelBindError,
+    ResidentKernelBindRequest, ResidentKernelError, ResidentKernelExecutor, ResidentKernelInputs,
     ResidentKernelWorkAccounting, ResidentPortLayout, ResidentShape, ResidentSnapshotOutput,
     ResidentValueKind, ResidentValueMut, ResidentValueRef, ResolvedOperationContract, SchemaBody,
     SchemaId, SchemaKey, ShapeInstance, ShapeRule, Value, ValueData, ValueDataDraft, ValueDraft,
 };
 
 use crate::intrinsics::pure_text as primitives;
+use crate::intrinsics::text_graphemes::joined_ascii_length;
 
-pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
-    builder.insert_resident_factory(
-        ["number"],
-        "parse-u64",
-        ImplementationMemoryClass::CanonicalFinalize,
-        bind_parse_u64,
-    )?;
-    super::native_collection_semantics::register_format_and_length(builder)
-}
+pub(crate) use super::native_collection_semantics::register_pure_text as install;
 
 fn validate_full_write(
     request: &ResidentKernelBindRequest<'_>,
@@ -209,7 +201,7 @@ impl InputPlan {
 #[derive(Clone, Debug)]
 struct PureTextPlan {
     source: InputPlan,
-    precision: Option<InputPlan>,
+    second: Option<InputPlan>,
     dense_output_geometry: Option<(usize, usize)>,
 }
 
@@ -255,8 +247,28 @@ fn validate_u64_output(
     Ok(())
 }
 
-fn bind_parse_u64(
+pub(super) fn bind_parse_u64(
     request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    validate_full_write(request, 1, ShapeRule::Declared, ChangeDetectionPolicy::KernelReported)?;
+    if !primitives::is_optional_u64(schema_body(request, &request.output)?)
+        || request.output.kind != ResidentValueKind::Snapshot
+        || request.output.shape != ResidentShape::SCALAR
+    {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    }
+    bind_string_output(request, execute_parse_u64)
+}
+
+pub(super) fn bind_byte_length(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_string_count(request, execute_byte_length)
+}
+
+fn bind_string_count(
+    request: &ResidentKernelBindRequest<'_>,
+    executor: ResidentKernelExecutor,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     validate_full_write(
         request,
@@ -265,16 +277,23 @@ fn bind_parse_u64(
         ChangeDetectionPolicy::ExactScalar,
     )?;
     validate_u64_output(request)?;
+    bind_string_output(request, executor)
+}
+
+fn bind_string_output(
+    request: &ResidentKernelBindRequest<'_>,
+    executor: ResidentKernelExecutor,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     let source = InputPlan::bind(request, &request.inputs[0])?;
     if source.body != SchemaBody::String {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
     Ok(bound(
         request,
-        execute_parse_u64,
+        executor,
         PureTextPlan {
             source,
-            precision: None,
+            second: None,
             dense_output_geometry: None,
         },
     ))
@@ -283,6 +302,40 @@ fn bind_parse_u64(
 pub(super) fn bind_length(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_text_length(request, false)
+}
+
+pub(super) fn bind_joined_length(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_text_length(request, true)
+}
+
+pub(super) fn bind_joined_first_position(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    validate_full_write(request, 2, ShapeRule::Declared, ChangeDetectionPolicy::ExactScalar)?;
+    validate_u64_output(request)?;
+    let source = InputPlan::bind(request, &request.inputs[0])?;
+    let order = InputPlan::bind(request, &request.inputs[1])?;
+    if source.body != SchemaBody::String || order.body != SchemaBody::String {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    }
+    Ok(bound(
+        request,
+        execute_joined_first_position,
+        PureTextPlan {
+            source,
+            second: Some(order),
+            dense_output_geometry: None,
+        },
+    ))
+}
+
+fn bind_text_length(
+    request: &ResidentKernelBindRequest<'_>,
+    joined: bool,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     validate_full_write(
         request,
         1,
@@ -291,15 +344,15 @@ pub(super) fn bind_length(
     )?;
     validate_u64_output(request)?;
     let source = InputPlan::bind(request, &request.inputs[0])?;
-    if source.body != SchemaBody::String && source.dimensions.is_none() {
+    if source.body != SchemaBody::String && (joined || source.dimensions.is_none()) {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
     Ok(bound(
         request,
-        execute_length,
+        if joined { execute_joined_length } else { execute_length },
         PureTextPlan {
             source,
-            precision: None,
+            second: None,
             dense_output_geometry: None,
         },
     ))
@@ -368,7 +421,7 @@ pub(super) fn bind_format(
         execute_format,
         PureTextPlan {
             source,
-            precision: Some(precision),
+            second: Some(precision),
             dense_output_geometry,
         },
     ))
@@ -427,7 +480,7 @@ fn finalize(
     Ok(next)
 }
 
-fn publish_u64(
+pub(super) fn publish_u64(
     kernel: &BoundResidentKernel,
     output: ResidentValueMut<'_>,
     value: u64,
@@ -494,8 +547,47 @@ fn execute_parse_u64(
         .checked_mul(2)
         .ok_or(ResidentKernelError::InvalidShape)?;
     admit_work(work, 0)?;
-    let value = primitives::parse_u64(text).map_err(|_| ResidentKernelError::InvalidInput)?;
-    publish_u64(kernel, output, value, work)
+    let value = mech_core::parse_decimal_u64(text).ok();
+    let footprint = primitives::optional_u64_footprint();
+    let finalization = 16 * footprint.encoded_bytes;
+    let workspace = 3 * footprint.retained_bytes;
+    super::budget::PreparedKernel::new(
+        (),
+        super::budget::resident_cost! {
+            compute_work: finalization,
+            comparison_work: footprint.encoded_bytes,
+            output_elements: 1,
+            output_bytes: footprint.retained_bytes,
+            temporary_bytes: workspace,
+            cloned_bytes: workspace,
+            retained_nodes: 2 * footprint.node_count,
+            ..super::budget::KernelCostEstimate::default()
+        },
+    )
+    .admit()?
+    .into_plan();
+    super::numeric::write_snapshot_data_with_work_budget(
+        kernel,
+        output,
+        ValueDataDraft::Option(mech_core::snapshot::OptionDraft {
+            present: value.is_some(),
+            value: value.map(|word| Box::new(ValueDataDraft::U64(word))),
+        }),
+        Some(finalization),
+    )
+}
+
+fn execute_byte_length(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    let _work_scope = super::budget::ControlWorkScopeGuard::enter();
+    let text = source_text(
+        &plan(kernel)?.source,
+        inputs.get(0).ok_or(ResidentKernelError::InvalidInput)?,
+    )?;
+    publish_u64(kernel, output, super::budget::checked_u64(text.len())?, 1)
 }
 
 pub(in crate::resident) fn matrix_length(
@@ -538,6 +630,135 @@ fn execute_length(
         (matrix_length(rows, columns)?, 1)
     };
     publish_u64(kernel, output, value, work)
+}
+
+fn execute_joined_length(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    let _work_scope = super::budget::ControlWorkScopeGuard::enter();
+    let text = source_text(
+        &plan(kernel)?.source,
+        inputs.get(0).ok_or(ResidentKernelError::InvalidInput)?,
+    )?;
+    let (length, work) = joined_length(
+        text,
+        |work| admit_work(work, 0),
+        super::text_ops::admit_join_scratch,
+    )?;
+    publish_u64(kernel, output, length, work)
+}
+
+pub(in crate::resident) fn joined_length<R: Default, E: From<ResidentKernelError>>(
+    text: &str,
+    mut admit_work: impl FnMut(usize) -> Result<(), E>,
+    reserve: impl FnOnce(usize) -> Result<R, E>,
+) -> Result<(u64, usize), E> {
+    let work = text
+        .len()
+        .checked_mul(8)
+        .ok_or(ResidentKernelError::InvalidShape)?;
+    admit_work(work)?;
+    let length = if let Some(bytes) = joined_ascii_length(text) {
+        super::budget::checked_u64(bytes)?
+    } else {
+        let (_scratch, joined) = super::text_ops::joined_unicode_text_with(text, reserve)?;
+        let segmentation = joined
+            .len()
+            .checked_mul(64)
+            .ok_or(ResidentKernelError::InvalidShape)?;
+        admit_work(segmentation)?;
+        primitives::grapheme_length(&joined).map_err(|_| ResidentKernelError::InvalidInput)?
+    };
+    Ok((length, work))
+}
+
+fn execute_joined_first_position(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    let _work_scope = super::budget::ControlWorkScopeGuard::enter();
+    let plan = plan(kernel)?;
+    let get = |index| inputs.get(index).ok_or(ResidentKernelError::InvalidInput);
+    let text = source_text(&plan.source, get(0)?)?;
+    let order = source_text(
+        plan.second
+            .as_ref()
+            .ok_or(ResidentKernelError::InvalidInput)?,
+        get(1)?,
+    )?;
+    let position = joined_first_position(
+        text,
+        order,
+        |work| admit_work(work, 0),
+        super::text_ops::admit_join_scratch,
+    )?;
+    publish_u64(kernel, output, position, 0)
+}
+
+pub(in crate::resident) fn joined_first_position<R: Default, E: From<ResidentKernelError>>(
+    text: &str,
+    order: &str,
+    mut admit_work: impl FnMut(usize) -> Result<(), E>,
+    reserve: impl FnOnce(usize) -> Result<R, E>,
+) -> Result<u64, E> {
+    // Fund validation, the ASCII proof and one byte search per probe before
+    // touching their payloads. The fallback needs no search of its own.
+    let len = order.len();
+    if !(1..=8).contains(&len) {
+        return Err(ResidentKernelError::InvalidInput.into());
+    }
+    let work = text
+        .len()
+        .checked_mul(len)
+        .and_then(|n| n.checked_add(len))
+        .ok_or(ResidentKernelError::InvalidShape)?;
+    admit_work(work)?;
+    let probes = crate::intrinsics::text_graphemes::joined_position_probes(order)
+        .ok_or(ResidentKernelError::InvalidInput)?;
+    let Some((best, offset)) = probes
+        .iter()
+        .enumerate()
+        .find_map(|(index, &probe)| text.find(char::from(probe)).map(|offset| (index, offset)))
+    else {
+        return Ok(probes.len() as u64 + 1);
+    };
+    // ASCII neighbors that survive the join prove both grapheme boundaries
+    // of this ASCII probe. Missing earlier probes cannot appear by joining
+    // adjacent lines, so no whole-text representation scan is needed here.
+    let bytes = text.as_bytes();
+    let boundary = |byte: &u8| byte.is_ascii() && !matches!(*byte, b'\r' | b'\n');
+    if (offset
+        .checked_sub(1)
+        .and_then(|i| bytes.get(i))
+        .is_none_or(boundary)
+        && bytes.get(offset + 1).is_none_or(boundary))
+        || text.is_ascii()
+    {
+        return Ok(best as u64 + 1);
+    }
+    let (_scratch, joined) = super::text_ops::joined_unicode_text_with(text, reserve)?;
+    // Probes before `best` were absent as bytes even before the join.
+    let probes = &probes[best..];
+    let segmentation = joined
+        .len()
+        .checked_mul(64 + probes.len())
+        .ok_or(ResidentKernelError::InvalidShape)?;
+    admit_work(segmentation)?;
+    let mut position = probes.len();
+    for item in grapheme::Graphemes::from_usvs(&joined).iter() {
+        if let &[byte] = item.as_str().as_bytes()
+            && let Some(index) = probes[..position].iter().position(|probe| *probe == byte)
+        {
+            position = index;
+            if position == 0 {
+                break;
+            }
+        }
+    }
+    Ok((best + position) as u64 + 1)
 }
 
 fn source_text<'a>(
@@ -609,7 +830,7 @@ fn execute_format(
         .ok_or(ResidentKernelError::InvalidShape)?;
     let precision_input = inputs.get(1).ok_or(ResidentKernelError::InvalidInput)?;
     let precision_value = plan
-        .precision
+        .second
         .as_ref()
         .ok_or(ResidentKernelError::InvalidInput)?
         .snapshot(precision_input)?;
@@ -840,7 +1061,7 @@ mod tests {
                 .unwrap()
         };
         let text = add(SchemaBody::String);
-        let integer = add(SchemaBody::UnsignedInteger(IntegerWidth::W64));
+        let integer = add(SchemaBody::Option(Box::new(SchemaBody::UnsignedInteger(IntegerWidth::W64))));
         for columns in 0..512 {
             add(SchemaBody::Matrix {
                 element: Box::new(SchemaBody::Bool),
@@ -885,7 +1106,7 @@ mod tests {
                     shape: ShapeRule::Declared,
                 },
                 alias: AliasPolicy::NoAlias,
-                change_detection: ChangeDetectionPolicy::ExactScalar,
+                change_detection: ChangeDetectionPolicy::KernelReported,
             }]),
             interaction: ExternalInteraction::Pure,
         });
@@ -949,12 +1170,16 @@ mod tests {
                     ..super::super::budget::KernelCostEstimate::default()
                 }).admit().is_err());
             let mut output = [None];
-            for text in ["19", "18446744073709551615", "0"] {
+            for text in ["19", "18446744073709551615", "bad", "0"] {
                 let input = [text.to_owned()];
                 kernel.execute(&Inputs(&[ResidentValueRef::String(&input)]),
                     ResidentValueMut::Snapshot(&mut output)).unwrap();
                 let value = output[0].as_ref().unwrap();
-                assert!(matches!(value.data(), ValueData::U64(actual) if *actual == text.parse::<u64>().unwrap()));
+                let ValueData::Option(actual) = value.data() else { panic!("expected optional parse") };
+                match text.parse::<u64>() {
+                    Ok(word) => assert!(matches!(actual.as_deref(), Some(ValueData::U64(n)) if *n == word)),
+                    Err(_) => assert!(actual.is_none()),
+                }
                 assert!(Arc::ptr_eq(&owner, &value.schemas().unwrap()),
                     "each result must retain the existing owner without cloning the arena");
             }

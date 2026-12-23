@@ -18,8 +18,17 @@ name = "mech"
 path = "src/bin/mech.rs"
 required-features = ["cli_core"]
 
+[[example]]
+name = "hosted_jit"
+path = "examples/hosted_jit.rs"
+required-features = ["cranelift_build", "standard_compiler", "cli_core"]
+
 [profile.release]
 debug = false
+
+[profile.release.package.mech]
+# Reduce load-time symbol metadata for the executable package.
+strip = "symbols"
 
 # Build the compiler with cross-crate optimization without changing runtime
 # consumers of the ordinary release profile.
@@ -27,6 +36,7 @@ debug = false
 inherits = "release"
 lto = "thin"
 codegen-units = 1
+strip = "symbols"
 
 [profile.test]
 # The exhaustive native-factory matrix otherwise produces multi-gigabyte
@@ -35,6 +45,8 @@ debug = false
 strip = "symbols"
 
 [features]
+# Disable algorithm recognition in the thin host.
+thin-general = ["mech-gpu/thin-general", "mech-engine/thin-general"]
 no_std = ["mech-core/no_std", "mech-engine/no_std", "mech-stdlib/no_std", "mech-syntax/no_std"]
 
 standard_runtime = [
@@ -80,6 +92,11 @@ default = ["distribution-standard"]
 
 distribution-standard = [
       "standard_compiler", "standard-hosts", "standard-cli", "standard-language",
+      ]
+# Standard language and hosts for standalone execution and build tools.
+standard-standalone = [
+      "standard_compiler", "standard-hosts", "standard-language",
+      "build", "formatter", "bundle_web", "run",
       ]
 distribution-full = [
       "full_compiler", "full-hosts", "full-cli", "full-language",
@@ -134,7 +151,7 @@ cli_core = []
 cli-product = ["cli_core", "build", "formatter", "serve", "bundle_web", "run"]
 cli = ["cli-product"]
 formatter_core = ["serde", "mech-syntax/mika", "mech-core/mika", "mech-syntax/variable_define", "mech-core/variable_define"]
-cranelift_build = ["build", "dep:mech-gpu", "mech-gpu/canonical-native-program-host", "dep:tempfile"]
+cranelift_build = ["build", "dep:sha2", "dep:mech-gpu", "mech-gpu/canonical-native-program-host", "dep:tempfile"]
 system_gmp = ["mech-gpu/system-gmp"]
 build = [
       "cli_core", "compiler",

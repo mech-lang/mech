@@ -928,8 +928,13 @@ fn output_payload(path: &str, value: &Value, resource: &str) -> MResult<CliOutpu
     let ValueData::String(text) = value.data() else {
         unreachable!("validate_output_value validated text")
     };
-    let suffix = if path == "line" { "\n" } else { "" };
-    Ok(CliOutputPayload::Text(text.to_string() + suffix))
+    let line = path == "line";
+    let mut output = String::with_capacity(text.len() + usize::from(line));
+    output.push_str(text);
+    if line {
+        output.push('\n');
+    }
+    Ok(CliOutputPayload::Text(output))
 }
 
 #[derive(Debug)]

@@ -10,6 +10,38 @@ use crate::turn_record::{CheckedSequenceAllocator, LedgerSequence};
 
 static NEXT_LEDGER_IDENTITY: AtomicU64 = AtomicU64::new(1);
 
+#[cfg(any(test, feature = "resident-external"))]
+impl super::LedgerPermit {
+    /// Fund a captured record whose dynamic payload size was unknown at
+    /// reservation. The permit keeps its original ledger sequence.
+    pub(crate) fn cover_captured_bytes(&mut self, bytes: usize) -> MResult<()> {
+        let reservation = self
+            .reservation
+            .as_mut()
+            .ok_or_else(|| invalid_permit("permit reservation has already been consumed"))?;
+        if bytes <= reservation.bytes {
+            return Ok(());
+        }
+        let extra = bytes - reservation.bytes;
+        let mut state = self.controller.lock();
+        if !state.healthy || self.ledger_generation != state.generation.get() {
+            return Err(invalid_permit(
+                "captured input requires a current healthy ledger",
+            ));
+        }
+        ensure_capacity(
+            "bytes",
+            state.max_bytes,
+            state.retained_bytes,
+            state.reserved_bytes,
+            extra,
+        )?;
+        state.reserved_bytes += extra;
+        reservation.bytes = bytes;
+        Ok(())
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RecordEstimate {
     pub records: usize,

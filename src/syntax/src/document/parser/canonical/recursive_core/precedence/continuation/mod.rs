@@ -18,6 +18,7 @@ mod matrix_row;
 mod parenthesis;
 mod pattern;
 mod postfix;
+mod receiver;
 mod record;
 mod table;
 mod table_row;
@@ -149,6 +150,8 @@ enum Frame {
     Fsm(Box<fsm::Phase>),
     Expression(Box<expression::Phase>),
     Postfix(Box<postfix::Phase>),
+    ReceiverNext(receiver::Owner, bool),
+    Receiver(Box<receiver::Phase>),
     Primitive(Box<primitives::Continuation>),
     Closer(Box<Closer<'static>>),
     Range(bool),
@@ -177,7 +180,8 @@ enum Frame {
     FactorLiteral,
     FactorStem(ParserCheckpoint),
     FactorSelection(ParserCheckpoint, bool),
-    FactorValue(Marker),
+    FactorValue(Marker, bool),
+    FactorAnnotation(Marker),
     PostfixBase(Marker),
     PostfixSelection(Marker, bool),
     FactorSuffix(Marker, bool),
@@ -186,10 +190,7 @@ enum Frame {
     UnaryChild(Marker, bool),
     UnaryMissing(Marker, bool),
     PopNesting,
-    LeafBase(Box<base::continuation::Continuation>),
-    LeafLiteral(Box<leaf_literals::Continuation>),
-    LeafString(Box<strings::Continuation>),
-    LeafPath(Box<paths::Continuation>),
+    Leaf,
     LiteralChoice(Marker, usize),
     LiteralSelected(Marker),
     LiteralSuffix(Marker),
@@ -200,7 +201,6 @@ enum Frame {
     VariableComparison(Marker, ParserCheckpoint),
     VariableSuffix(Marker),
     Annotation(bool),
-    LeafKind(Box<kinds::KindContinuation>),
     Enter(usize),
     Exit(ParserCheckpoint),
     First(Level),
@@ -210,7 +210,6 @@ enum Frame {
     Recovered(Level, TextSize),
     Operator(usize, usize),
     OperatorNext(usize, usize),
-    LeafOperator(Box<operators::Continuation>),
     Factor,
     RecoverOperand(usize),
     Required(Box<Required<'static>>),
@@ -219,8 +218,80 @@ enum Frame {
     SeedLevel(FormulaSeed, usize, bool),
     SeedResult(FormulaSeed, usize, bool),
 }
+// The frame stack owns the parent phases. Only its top delegated phase can
+// suspend, so polling it in place avoids an allocation for each token.
+enum Leaf {
+    Base(base::continuation::Continuation),
+    Operator(operators::Continuation),
+    Literal(leaf_literals::Continuation),
+    String(strings::Continuation),
+    Path(paths::Continuation),
+    Kind(kinds::KindContinuation),
+}
+
+impl Leaf {
+    fn advance(
+        &mut self,
+        parser: &mut Parser<'_>,
+        final_input: bool,
+        allowance: &mut u64,
+    ) -> Progress {
+        match self {
+            Self::Base(child) => {
+                use base::continuation::Progress as Base;
+                match child.advance(parser, final_input, allowance) {
+                    Base::Complete(true) => Progress::Complete(Attempt::Matched),
+                    Base::Complete(false) => Progress::Complete(Attempt::NoMatch),
+                    Base::NeedInput => Progress::NeedInput,
+                    Base::NeedsProcessing => Progress::NeedsProcessing,
+                    Base::Limited => Progress::Limited,
+                }
+            }
+            Self::Operator(child) => {
+                use operators::Progress as Operator;
+                match child.advance(parser, final_input, allowance) {
+                    Operator::Complete(result) => Progress::Complete(result),
+                    Operator::NeedInput => Progress::NeedInput,
+                    Operator::NeedsProcessing => Progress::NeedsProcessing,
+                    Operator::Limited => Progress::Limited,
+                }
+            }
+            Self::Literal(child) => {
+                use leaf_literals::Progress as ChildProgress;
+                match child.advance(parser, final_input, allowance) {
+                    ChildProgress::Complete(result) => Progress::Complete(result),
+                    ChildProgress::NeedInput => Progress::NeedInput,
+                    ChildProgress::NeedsProcessing => Progress::NeedsProcessing,
+                    ChildProgress::Limited => Progress::Limited,
+                }
+            }
+            Self::String(child) => {
+                use strings::Progress as ChildProgress;
+                match child.advance(parser, final_input, allowance) {
+                    ChildProgress::Complete(result) => Progress::Complete(result),
+                    ChildProgress::NeedInput => Progress::NeedInput,
+                    ChildProgress::NeedsProcessing => Progress::NeedsProcessing,
+                    ChildProgress::Limited => Progress::Limited,
+                }
+            }
+            Self::Path(child) => {
+                use paths::Progress as ChildProgress;
+                match child.advance(parser, final_input, allowance) {
+                    ChildProgress::Complete(result) => Progress::Complete(result),
+                    ChildProgress::NeedInput => Progress::NeedInput,
+                    ChildProgress::NeedsProcessing => Progress::NeedsProcessing,
+                    ChildProgress::Limited => Progress::Limited,
+                }
+            }
+            Self::Kind(child) => child.advance(parser, final_input, allowance),
+        }
+    }
+}
+
 pub(crate) struct Continuation {
     frames: Vec<Frame>,
+    leaf: Option<Leaf>,
+    kind_range_nesting: Option<u32>,
     result: Attempt,
     facts: FactAttempt<ExpressionForm>,
     definition_operator: bool,
@@ -235,7 +306,9 @@ impl Continuation {
     pub fn new(rule: RuleId) -> Self {
         assert!(supports(rule), "canonical recursive owner");
         Self {
+            leaf: None,
             frames: alloc::vec![Frame::Call(rule)],
+            kind_range_nesting: None,
             result: Attempt::NoMatch,
             facts: FactAttempt::NoMatch,
             definition_operator: false,
@@ -247,9 +320,16 @@ impl Continuation {
             work: 0,
         }
     }
+    pub(crate) fn kind_range(nesting: u32) -> Self {
+        let mut continuation = Self::new(rules::RANGE_EXPRESSION);
+        continuation.kind_range_nesting = Some(nesting);
+        continuation
+    }
     pub(crate) fn annotation(recover: bool) -> Self {
         Self {
+            leaf: None,
             frames: alloc::vec![Frame::Annotation(recover)],
+            kind_range_nesting: None,
             result: Attempt::NoMatch,
             facts: FactAttempt::NoMatch,
             definition_operator: false,
@@ -262,9 +342,17 @@ impl Continuation {
         }
     }
     fn base(&mut self, rule: RuleId) {
-        self.push(Frame::LeafBase(Box::new(
-            base::continuation::Continuation::new(rule),
-        )));
+        self.schedule_leaf(Leaf::Base(base::continuation::Continuation::new(rule)));
+    }
+
+    fn leaf_operator(&mut self, operator: operators::Continuation) {
+        self.schedule_leaf(Leaf::Operator(operator));
+    }
+
+    fn schedule_leaf(&mut self, child: Leaf) {
+        debug_assert!(self.leaf.is_none());
+        self.leaf = Some(child);
+        self.push(Frame::Leaf);
     }
     fn transaction(&mut self, parser: &mut Parser<'_>, rule: RuleId) {
         let checkpoint = parser.checkpoint();
@@ -274,34 +362,29 @@ impl Continuation {
     fn literal_choice(&mut self, node: Marker, index: usize) {
         self.push(Frame::LiteralChoice(node, index));
         match index {
-            0 => self.push(Frame::LeafLiteral(Box::new(
-                leaf_literals::Continuation::new(rules::NUMBER),
-            ))),
-            1 => self.push(Frame::LeafString(Box::new(strings::Continuation::new(
+            0 => self.schedule_leaf(Leaf::Literal(leaf_literals::Continuation::new(rules::NUMBER))),
+            1 => self.schedule_leaf(Leaf::String(strings::Continuation::new(
                 rules::STRING,
-            )))),
-            2 => self.push(Frame::LeafLiteral(Box::new(
-                leaf_literals::Continuation::new(rules::ATOM),
             ))),
-            3 => self.push(Frame::LeafLiteral(Box::new(
-                leaf_literals::Continuation::new(rules::BOOLEAN),
-            ))),
-            4 => self.push(Frame::LeafLiteral(Box::new(
-                leaf_literals::Continuation::new(rules::EMPTY),
-            ))),
+            2 => self.schedule_leaf(Leaf::Literal(leaf_literals::Continuation::new(rules::ATOM))),
+            3 => self.schedule_leaf(Leaf::Literal(leaf_literals::Continuation::new(rules::BOOLEAN))),
+            4 => self.schedule_leaf(Leaf::Literal(leaf_literals::Continuation::new(rules::EMPTY))),
             5 => self.push(Frame::Annotation(true)),
+            6 => self.push(Frame::Primitive(Box::new(primitives::Continuation::new(
+                rules::DOT_SUBSCRIPT,
+            )))),
             _ => unreachable!("canonical literal alternatives"),
         }
     }
     fn range_second(&mut self, node: Marker, committed: bool, target: RuleId) {
         self.push(Frame::RangeSecond(node, committed, target));
-        self.push(Frame::LeafOperator(Box::new(operators::Continuation::new(
-            rules::RANGE_OPERATOR,
-        ))));
+        self.leaf_operator(operators::Continuation::new(rules::RANGE_OPERATOR));
     }
     pub(in super::super) fn operator(index: usize) -> Self {
         Self {
+            leaf: None,
             frames: alloc::vec![Frame::Operator(index, 0)],
+            kind_range_nesting: None,
             result: Attempt::NoMatch,
             facts: FactAttempt::NoMatch,
             definition_operator: false,
@@ -326,6 +409,71 @@ impl Continuation {
     }
     fn push(&mut self, frame: Frame) {
         self.frames.push(frame);
+    }
+    fn sealed_expression_headroom(parser: &Parser<'_>, allowance: u64) -> bool {
+        parser.state.tree_cache.one_shot
+            && !parser.is_halted()
+            && allowance >= super::super::super::prediction::MIN_ANALYSIS_ALLOWANCE
+            && (parser.config().limits.max_events as usize)
+                .saturating_sub(parser.state.events.len())
+                .saturating_sub(parser.state.open_markers.len())
+                >= 64
+    }
+    fn factor_transpose(&mut self, node: Marker) {
+        self.push(Frame::FactorSuffix(node, self.result == Attempt::Committed));
+        self.leaf_operator(operators::Continuation::new(rules::TRANSPOSE));
+    }
+
+    // Select the first viable operand production on a sealed ASCII prefix.
+    // Earlier alternatives (unary, structure and literal) cannot consume even
+    // one token here. All selected syntax, including paths/calls/subscripts and
+    // recovery, is still owned by the ordinary factor continuations.
+    fn dispatch_sealed_operand(&mut self, parser: &mut Parser<'_>, allowance: u64) -> bool {
+        // The rejected alternatives can hold nested speculative markers, and
+        // the resource finalizer reserves a matching finish for each one.
+        // At the event or work frontier use the complete resumable path.
+        if !Self::sealed_expression_headroom(parser, allowance) {
+            return false;
+        }
+        let cursor = parser.cursor();
+        let possible_literal = match cursor.byte() {
+            Some(b'0'..=b'9' | b'"') => true,
+            Some(b't') => cursor.starts_with("true"),
+            Some(b'f') => cursor.starts_with("false"),
+            Some(b'a'..=b'z' | b'A'..=b'Z' | b'@' | b')' | b']' | b'}' | b',') => false,
+            _ => return false,
+        };
+        if !cursor.context_byte_at(1).is_some_and(|b| b.is_ascii()) {
+            return false;
+        }
+        if possible_literal {
+            self.push(Frame::FactorLiteral);
+            self.push(Frame::Call(rules::LITERAL));
+        } else {
+            self.push(Frame::FactorStem(parser.checkpoint()));
+            self.base(rules::IDENTIFIER);
+        }
+        true
+    }
+    // None of the infix productions can start at an immediate list terminator.
+    // Comparisons have angle-token alternatives that probe across newlines.
+    // Preserve their normal lookahead, including any speculative fuel charges.
+    fn sealed_delimiter(
+        parser: &Parser<'_>,
+        index: usize,
+        final_input: bool,
+        allowance: u64,
+    ) -> bool {
+        if !final_input || !Self::sealed_expression_headroom(parser, allowance) {
+            return false;
+        }
+        match parser.cursor().byte() {
+            Some(b')' | b']' | b'}' | b',') | None => true,
+            Some(b'\n') => !LEVELS[index]
+                .operators
+                .contains(&rules::COMPARISON_OPERATOR),
+            _ => false,
+        }
     }
     fn operand(&mut self, index: usize) {
         self.push(if index + 1 < LEVELS.len() {
@@ -369,9 +517,7 @@ impl Continuation {
                         require_range,
                         result == Attempt::Committed,
                     ));
-                    self.push(Frame::LeafOperator(Box::new(operators::Continuation::new(
-                        rules::RANGE_OPERATOR,
-                    ))));
+                    self.leaf_operator(operators::Continuation::new(rules::RANGE_OPERATOR));
                 }
             },
             Frame::RangeOperator(node, checkpoint, require_range, committed) => match self.result {
@@ -566,102 +712,27 @@ impl Continuation {
                     | Frame::Closer(_)
                     | Frame::Structure(_)
                     | Frame::Nesting(_)
-                    | Frame::LeafKind(_)
                     | Frame::Required(_)
-                    | Frame::LeafOperator(_)
-                    | Frame::LeafBase(_)
-                    | Frame::LeafLiteral(_)
-                    | Frame::LeafString(_)
-                    | Frame::LeafPath(_)
+                    | Frame::Leaf
             ) {
                 *allowance -= 1;
                 self.work += 1;
             }
             match frame {
-                Frame::LeafBase(mut child) => {
+                Frame::Leaf => {
                     let before = *allowance;
-                    let progress = child.advance(parser, final_input, allowance);
+                    let progress = self
+                        .leaf
+                        .as_mut()
+                        .expect("pending leaf phase")
+                        .advance(parser, final_input, allowance);
                     self.work += before - *allowance;
-                    match progress {
-                        base::continuation::Progress::Complete(result) => {
-                            self.result = if result {
-                                Attempt::Matched
-                            } else {
-                                Attempt::NoMatch
-                            }
-                        }
-                        base::continuation::Progress::NeedInput => {
-                            self.push(Frame::LeafBase(child));
-                            return Progress::NeedInput;
-                        }
-                        base::continuation::Progress::NeedsProcessing => {
-                            self.push(Frame::LeafBase(child));
-                            return Progress::NeedsProcessing;
-                        }
-                        base::continuation::Progress::Limited => {
-                            self.push(Frame::LeafBase(child));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::LeafLiteral(mut child) => {
-                    let before = *allowance;
-                    let progress = child.advance(parser, final_input, allowance);
-                    self.work += before - *allowance;
-                    match progress {
-                        leaf_literals::Progress::Complete(result) => self.result = result,
-                        leaf_literals::Progress::NeedInput => {
-                            self.push(Frame::LeafLiteral(child));
-                            return Progress::NeedInput;
-                        }
-                        leaf_literals::Progress::NeedsProcessing => {
-                            self.push(Frame::LeafLiteral(child));
-                            return Progress::NeedsProcessing;
-                        }
-                        leaf_literals::Progress::Limited => {
-                            self.push(Frame::LeafLiteral(child));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::LeafString(mut child) => {
-                    let before = *allowance;
-                    let progress = child.advance(parser, final_input, allowance);
-                    self.work += before - *allowance;
-                    match progress {
-                        strings::Progress::Complete(result) => self.result = result,
-                        strings::Progress::NeedInput => {
-                            self.push(Frame::LeafString(child));
-                            return Progress::NeedInput;
-                        }
-                        strings::Progress::NeedsProcessing => {
-                            self.push(Frame::LeafString(child));
-                            return Progress::NeedsProcessing;
-                        }
-                        strings::Progress::Limited => {
-                            self.push(Frame::LeafString(child));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::LeafPath(mut child) => {
-                    let before = *allowance;
-                    let progress = child.advance(parser, final_input, allowance);
-                    self.work += before - *allowance;
-                    match progress {
-                        paths::Progress::Complete(result) => self.result = result,
-                        paths::Progress::NeedInput => {
-                            self.push(Frame::LeafPath(child));
-                            return Progress::NeedInput;
-                        }
-                        paths::Progress::NeedsProcessing => {
-                            self.push(Frame::LeafPath(child));
-                            return Progress::NeedsProcessing;
-                        }
-                        paths::Progress::Limited => {
-                            self.push(Frame::LeafPath(child));
-                            return Progress::Limited;
-                        }
+                    if let Progress::Complete(result) = progress {
+                        self.result = result;
+                        self.leaf = None;
+                    } else {
+                        self.push(Frame::Leaf);
+                        return progress;
                     }
                 }
                 Frame::Call(rule) => {
@@ -719,9 +790,9 @@ impl Continuation {
                             structures::StructureContinuation::new(rule),
                         )));
                     } else if kinds::continuation_supports(rule) {
-                        self.push(Frame::LeafKind(Box::new(kinds::KindContinuation::new(
+                        self.schedule_leaf(Leaf::Kind(kinds::KindContinuation::new(
                             rule,
-                        ))));
+                        )));
                     } else {
                         match rule {
                             rules::FORMULA => {
@@ -731,7 +802,17 @@ impl Continuation {
                             rules::LITERAL => {
                                 self.transaction(parser, rule);
                                 let node = parser.start();
-                                self.literal_choice(node, 0);
+                                // A quote cannot start a number. Start at the string
+                                // production, which still owns raw, escaped and
+                                // unfinished strings and their ordinary recovery.
+                                let string_head = final_input
+                                    && parser.cursor().byte() == Some(b'"')
+                                    && parser
+                                        .cursor()
+                                        .context_byte_at(1)
+                                        .is_some_and(|b| b.is_ascii())
+                                    && Self::sealed_expression_headroom(parser, *allowance);
+                                self.literal_choice(node, usize::from(string_head));
                             }
                             rules::RANGE_EXPRESSION => {
                                 self.transaction(parser, rule);
@@ -748,7 +829,7 @@ impl Continuation {
                     }
                 }
                 Frame::LiteralChoice(node, index) => {
-                    if self.result == Attempt::NoMatch && index < 5 {
+                    if self.result == Attempt::NoMatch && index < 6 {
                         self.literal_choice(node, index + 1);
                     } else {
                         self.push(Frame::LiteralSelected(node));
@@ -774,9 +855,9 @@ impl Continuation {
                     self.transaction(parser, rules::VAR);
                     let node = parser.start();
                     self.push(Frame::VariablePath(node, allow_comparison));
-                    self.push(Frame::LeafPath(Box::new(paths::Continuation::new(
+                    self.schedule_leaf(Leaf::Path(paths::Continuation::new(
                         rules::PREFIXED_CONTEXT_PATH,
-                    ))));
+                    )));
                 }
                 Frame::VariablePath(node, allow_comparison) => {
                     self.push(Frame::VariableStem(node, allow_comparison));
@@ -810,9 +891,7 @@ impl Continuation {
                         node.complete(parser, SyntaxKind::Variable);
                     } else {
                         self.push(Frame::VariableComparison(node, parser.checkpoint()));
-                        self.push(Frame::LeafOperator(Box::new(operators::Continuation::new(
-                            rules::COMPARISON_OPERATOR,
-                        ))));
+                        self.leaf_operator(operators::Continuation::new(rules::COMPARISON_OPERATOR));
                     }
                 }
                 Frame::VariableComparison(node, suffix) => {
@@ -832,29 +911,9 @@ impl Continuation {
                         self.result = Attempt::Matched;
                     }
                 }
-                Frame::Annotation(recover) => self.push(Frame::LeafKind(Box::new(
+                Frame::Annotation(recover) => self.schedule_leaf(Leaf::Kind(
                     kinds::KindContinuation::annotation(recover),
-                ))),
-                Frame::LeafKind(mut child) => {
-                    let before = *allowance;
-                    let progress = child.advance(parser, final_input, allowance);
-                    self.work += before - *allowance;
-                    match progress {
-                        Progress::Complete(result) => self.result = result,
-                        Progress::NeedInput => {
-                            self.push(Frame::LeafKind(child));
-                            return Progress::NeedInput;
-                        }
-                        Progress::NeedsProcessing => {
-                            self.push(Frame::LeafKind(child));
-                            return Progress::NeedsProcessing;
-                        }
-                        Progress::Limited => {
-                            self.push(Frame::LeafKind(child));
-                            return Progress::Limited;
-                        }
-                    }
-                }
+                )),
                 Frame::Enter(index) => {
                     let checkpoint = parser.checkpoint();
                     parser.state.rules.push_canonical(LEVELS[index].rule);
@@ -884,7 +943,9 @@ impl Continuation {
                     }
                 }
                 Frame::Loop(level) => {
-                    if parser.is_halted() {
+                    if parser.is_halted()
+                        || Self::sealed_delimiter(parser, level.index, final_input, *allowance)
+                    {
                         self.finish_level(parser, level);
                     } else {
                         self.push(Frame::OperatorResult(level, parser.offset()));
@@ -927,35 +988,22 @@ impl Continuation {
                     }
                 }
                 Frame::Operator(index, choice) => {
+                    let rule = LEVELS[index].operators[choice];
+                    let mut operator = operators::Continuation::new(rule);
+                    if rule == rules::COMPARISON_OPERATOR
+                        && self
+                            .kind_range_nesting
+                            .is_some_and(|depth| depth == parser.nesting())
+                    {
+                        operator = operator.before_kind_closer();
+                    }
                     self.push(Frame::OperatorNext(index, choice));
-                    self.push(Frame::LeafOperator(Box::new(operators::Continuation::new(
-                        LEVELS[index].operators[choice],
-                    ))));
+                    self.leaf_operator(operator);
                 }
                 Frame::OperatorNext(index, choice) => {
                     if self.result == Attempt::NoMatch && choice + 1 < LEVELS[index].operators.len()
                     {
                         self.push(Frame::Operator(index, choice + 1));
-                    }
-                }
-                Frame::LeafOperator(mut continuation) => {
-                    let before = *allowance;
-                    let progress = continuation.advance(parser, final_input, allowance);
-                    self.work += before - *allowance;
-                    match progress {
-                        operators::Progress::Complete(result) => self.result = result,
-                        operators::Progress::NeedInput => {
-                            self.push(Frame::LeafOperator(continuation));
-                            return Progress::NeedInput;
-                        }
-                        operators::Progress::NeedsProcessing => {
-                            self.push(Frame::LeafOperator(continuation));
-                            return Progress::NeedsProcessing;
-                        }
-                        operators::Progress::Limited => {
-                            self.push(Frame::LeafOperator(continuation));
-                            return Progress::Limited;
-                        }
                     }
                 }
                 frame @ (Frame::Range(_)
@@ -995,15 +1043,18 @@ impl Continuation {
                     }
                 }
                 Frame::Factor => {
+                    if !final_input && parser.is_eof() {
+                        self.push(Frame::Factor);
+                        return Progress::NeedInput;
+                    }
                     self.transaction(parser, rules::FACTOR);
                     let node = parser.start();
-                    self.push(Frame::FactorValue(node));
+                    self.push(Frame::FactorValue(node, parser.cursor().starts_with("(")));
                     self.push(Frame::FactorBody);
                 }
                 Frame::FactorBody => {
-                    if !final_input && parser.is_eof() {
-                        self.push(Frame::FactorBody);
-                        return Progress::NeedInput;
+                    if final_input && self.dispatch_sealed_operand(parser, *allowance) {
+                        continue;
                     }
                     if parser.cursor().starts_with("(") {
                         let base = parser.start();
@@ -1058,9 +1109,9 @@ impl Continuation {
                     let local = self.result == Attempt::Matched;
                     self.push(Frame::FactorSelection(stem, local));
                     if !local {
-                        self.push(Frame::LeafPath(Box::new(paths::Continuation::new(
+                        self.schedule_leaf(Leaf::Path(paths::Continuation::new(
                             rules::PREFIXED_CONTEXT_PATH,
-                        ))));
+                        )));
                     }
                 }
                 Frame::FactorSelection(stem, local) => {
@@ -1153,23 +1204,39 @@ impl Continuation {
                         Attempt::Matched
                     };
                 }
-                Frame::FactorValue(node) => {
+                Frame::FactorValue(node, grouped) => {
                     if self.result == Attempt::NoMatch {
                         node.abandon(parser);
+                    } else if grouped
+                        && self.result == Attempt::Matched
+                        && (parser.cursor().starts_with("<") || parser.cursor().starts_with("⟨"))
+                        && !parser.cursor().starts_with("<-")
+                    {
+                        // Only a complete attached annotation wins over comparison.
+                        self.push(Frame::FactorAnnotation(node));
+                        self.push(Frame::Annotation(false));
                     } else {
-                        self.push(Frame::FactorSuffix(node, self.result == Attempt::Committed));
-                        self.push(Frame::LeafOperator(Box::new(operators::Continuation::new(
-                            rules::TRANSPOSE,
-                        ))));
+                        self.factor_transpose(node);
                     }
                 }
+                Frame::FactorAnnotation(node) => self.factor_transpose(node),
                 Frame::FactorSuffix(node, committed) => {
-                    node.complete(parser, SyntaxKind::Factor);
-                    self.result = if committed || self.result == Attempt::Committed {
-                        Attempt::Committed
-                    } else {
-                        Attempt::Matched
-                    };
+                    self.push(Frame::ReceiverNext(
+                        receiver::Owner::Factor(node),
+                        committed || self.result == Attempt::Committed,
+                    ));
+                }
+                Frame::ReceiverNext(owner, committed) => {
+                    if let Some(progress) =
+                        self.receiver_next(parser, owner, committed, final_input)
+                    {
+                        return progress;
+                    }
+                }
+                Frame::Receiver(phase) => {
+                    if let Some(progress) = self.receiver_frame(parser, phase, final_input) {
+                        return progress;
+                    }
                 }
                 Frame::Unary(not) => {
                     self.transaction(
@@ -1183,9 +1250,7 @@ impl Continuation {
                     let node = parser.start();
                     self.push(Frame::UnaryOperator(node, not));
                     if not {
-                        self.push(Frame::LeafOperator(Box::new(operators::Continuation::new(
-                            rules::NOT,
-                        ))));
+                        self.leaf_operator(operators::Continuation::new(rules::NOT));
                     } else {
                         self.base(rules::DASH);
                     }
@@ -1439,8 +1504,7 @@ impl Continuation {
                     if self.result == Attempt::Committed {
                         self.result = seed.commit(parser);
                     } else {
-                        seed.factor.complete(parser, SyntaxKind::Factor);
-                        self.push(Frame::SeedLevel(seed, 6, committed));
+                        self.push(Frame::ReceiverNext(receiver::Owner::Seed(seed), committed));
                     }
                 }
                 Frame::SeedLevel(seed, index, committed) => {
@@ -1695,6 +1759,9 @@ mod tests {
             (rules::FACTOR, "()"),
             (rules::FACTOR, "(1)"),
             (rules::FACTOR, "(1,2)"),
+            (rules::FACTOR, "(data.first,second)<[string]:1,_>"),
+            (rules::FACTOR, "([1 2], [3])⟨[f64]:1,_⟩"),
+            (rules::EXPRESSION, "(1)<2"),
             (rules::FACTOR, "(1,)"),
             (rules::FACTOR, "(1+)"),
             (rules::FACTOR, "(1+"),
@@ -2127,6 +2194,8 @@ mod tests {
             (rules::LITERAL, "\"é\u{301}\""),
             (rules::LITERAL, "`raw`"),
             (rules::LITERAL, ":atom"),
+            (rules::LITERAL, ".count"),
+            (rules::LITERAL, ".5"),
             (rules::LITERAL, "true"),
             (rules::LITERAL, "_"),
             (rules::LITERAL, "<u8>"),

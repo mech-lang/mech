@@ -395,6 +395,8 @@ pub struct NativeProgramCollection {
     pub(crate) parent: Option<u32>,
     pub(crate) parent_collection: Option<u32>,
     pub(crate) kind: crate::ComprehensionKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) block_row_source: Option<NativeMatchValue>,
     pub(crate) output: NativeMatchValue,
     pub(crate) result: NativeCollectionResult,
     pub(crate) string_span_projection: Option<NativeStringSpanProjection>,
@@ -421,6 +423,7 @@ impl NativeProgramCollection {
         parent -> Option<u32>,
         parent_collection -> Option<u32>,
         kind -> crate::ComprehensionKind,
+        block_row_source -> Option<NativeMatchValue>,
         output -> NativeMatchValue,
         begin -> u32,
         push -> u32,

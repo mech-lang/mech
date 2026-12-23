@@ -155,6 +155,36 @@ impl<'l> LiteralScan<'l> {
     }
 }
 
+/// A sealed scan with a different first byte only spends its prefix check.
+/// Incomplete or metered source retains the normal scanner and its accounting.
+pub(super) fn sealed_prefix_misses<S: ScanSource + ?Sized>(
+    source: &S,
+    literal: &str,
+    start: TextSize,
+    consume_end: TextSize,
+    context_end: TextSize,
+) -> bool {
+    let (start, end, context) = (
+        start.to_usize(),
+        consume_end.to_usize(),
+        context_end.to_usize(),
+    );
+    if start >= end || end > context {
+        return false;
+    }
+    let Some(text) = source
+        .contiguous_without_lookup_work()
+        .and_then(|text| text.get(..context))
+    else {
+        return false;
+    };
+    literal.as_bytes().first().is_some_and(|&expected| {
+        text.as_bytes()[start] != expected
+            && text.is_char_boundary(start)
+            && text.is_char_boundary(end)
+    })
+}
+
 // This cache belongs to one ParserState. Source appends preserve its prefix;
 // bounds participate in every key. An edit discards the owning state, just as
 // it discards retained Unicode cursors. Only sealed, complete scans are cached.
@@ -201,61 +231,6 @@ impl LiteralCache {
         let work = entry.work;
         Some((result, work))
     }
-    /// Complete a fresh, sealed single-grapheme ASCII mismatch. The normal
-    /// scan rejects a different head after charging one prefix byte.
-    pub fn sealed_ascii_miss<S: ScanSource + ?Sized>(
-        &mut self,
-        source: &S,
-        literal: &'static str,
-        start: TextSize,
-        consume_end: TextSize,
-        context_end: TextSize,
-        allowance: u64,
-    ) -> Option<(Option<TextSize>, u64)> {
-        const SCAN_WORK: u64 = 1;
-        if allowance < SCAN_WORK + 3 {
-            return None;
-        }
-        let [wanted] = literal.as_bytes() else {
-            return None;
-        };
-        if !(b' '..=b'~').contains(wanted) {
-            return None;
-        }
-        let text = source
-            .contiguous_without_lookup_work()?
-            .get(..context_end.to_usize())?;
-        if !text.is_char_boundary(consume_end.to_usize()) {
-            return None;
-        }
-        let bytes = text.as_bytes();
-        let at = start.to_usize();
-        let next = at.checked_add(1)?;
-        if next > consume_end.to_usize() {
-            return None;
-        }
-        let actual = *bytes.get(at)?;
-        if actual == *wanted
-            || !(b' '..=b'~').contains(&actual)
-            || !bytes.get(next)?.is_ascii()
-            || (at > 0 && !bytes[at - 1].is_ascii())
-        {
-            return None;
-        }
-        self.remember(
-            Self::slot(literal, start),
-            CacheEntry {
-                literal,
-                start,
-                consume_end,
-                context_end,
-                result: None,
-                work: SCAN_WORK,
-            },
-        );
-        Some((None, SCAN_WORK))
-    }
-
     fn remember(&mut self, index: usize, entry: CacheEntry) {
         if self.slots.is_empty() {
             self.slots.resize(CACHE_CAPACITY, None);
@@ -381,42 +356,50 @@ mod tests {
     }
 
     #[test]
-    fn sealed_ascii_miss_matches_the_scan_and_cache_work() {
-        for (text, start, expected, accepts) in [
-            ("a+b", 1, "-", true),
-            ("a+b", 1, "+", false),
-            ("a+b", 1, "--", false),
-            ("a+\u{0301}b", 1, "-", false),
-            ("é+b", 2, "-", false),
-            ("a+", 1, "-", false),
-            ("x+", 0, "-", true),
+    fn sealed_prefix_miss_spends_the_original_prefix_work() {
+        for (text, literal) in [
+            ("a+b", "-"),
+            ("a+b", "--"),
+            ("a+b", "+"),
+            ("a+\u{0301}b", "--"),
+            ("é+b", "≠"),
+            ("a+", "-"),
+            ("\r\n", "\n"),
+            ("β", "é"),
         ] {
-            let start = TextSize(start);
-            let end = TextSize(text.len() as u32);
-            for budget in 0..=10 {
-                let mut candidate = LiteralCache::default();
-                let admitted = candidate.sealed_ascii_miss(text, expected, start, end, end, budget);
-                assert_eq!(
-                    admitted.is_some(),
-                    accepts && budget >= 4,
-                    "{text:?} {budget}"
-                );
-                if let Some((result, charged)) = admitted {
-                    let mut ordinary = LiteralCache::default();
-                    let mut scan = LiteralScan::new(expected, start, Some(end)).unwrap();
-                    let mut remaining = budget;
+            for start in (0..=text.len()).filter(|&i| text.is_char_boundary(i)) {
+                for end in (start..=text.len()).filter(|&i| text.is_char_boundary(i)) {
+                    let start = TextSize(start as u32);
+                    let end = TextSize(end as u32);
+                    let context = TextSize(text.len() as u32);
+                    let Some(mut scan) = LiteralScan::new(literal, start, Some(context)) else {
+                        unreachable!();
+                    };
+                    let mut allowance = 1;
+                    let ordinary = scan.advance(text, end, context, true, &mut allowance);
+                    let rejected = sealed_prefix_misses(text, literal, start, end, context);
                     assert_eq!(
-                        scan.advance_cached(text, end, end, true, &mut remaining, &mut ordinary),
-                        LiteralProgress::Complete(result),
+                        rejected,
+                        scan.prefix_bytes == 1 && ordinary == LiteralProgress::Complete(None),
+                        "{text:?}, {literal:?}, {start:?}, {end:?}",
                     );
-                    assert_eq!(budget - remaining, charged);
-                    assert_eq!(
-                        ordinary.replay(expected, start, end, end, budget),
-                        candidate.replay(expected, start, end, end, budget),
-                    );
+                    if rejected {
+                        assert_eq!(allowance, 0);
+                        assert_eq!(scan.expected.work.calls + scan.actual.work.calls, 0);
+                    }
                 }
             }
         }
+
+        let source = TextSnapshot::new(DocumentId(1), Revision(0), "é+").unwrap();
+        let end = source.byte_len();
+        assert!(!sealed_prefix_misses(&source, "-", TextSize(1), end, end));
+        assert!(!sealed_prefix_misses(&source, "-", TextSize::ZERO, TextSize(1), end));
+        assert!(!sealed_prefix_misses(&source, "-", TextSize::ZERO, end, end + TextSize(1)));
+        let counter = alloc::sync::Arc::new(core::sync::atomic::AtomicU64::new(0));
+        let source = source.with_lookup_work(counter.clone());
+        assert!(!sealed_prefix_misses(&source, "-", TextSize::ZERO, end, end));
+        assert_eq!(counter.load(core::sync::atomic::Ordering::Relaxed), 0);
     }
 
     #[test]

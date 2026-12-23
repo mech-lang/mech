@@ -179,6 +179,12 @@ fn sequence_drafts(values: SequenceView<'_>, schema: &SchemaBody) -> Option<Vec<
         SequenceView::Id(values) => primitive!(values, Id),
         SequenceView::Index(values) => primitive!(values, Index),
         SequenceView::Unit(count) => (0..count).map(|_| ValueDataDraft::Atom).collect(),
+        SequenceView::OptionalU64(values) => values
+            .iter()
+            .map(|&word| {
+                ValueDataDraft::Option(mech_core::snapshot::OptionDraft::from_optional_u64(word))
+            })
+            .collect(),
         SequenceView::Values(values) => values
             .iter()
             .map(|value| data_draft(value, schema))

@@ -1,0 +1,42 @@
+// Per-program reservation counts for the prebuilt Darwin runtime.
+// Only the private link step creates this read-only section. It holds
+// three native-endian words and never contains pointers or input data.
+use super::{InlineText, TryReserveError, Vec};
+
+unsafe extern "C" {
+    #[link_name = "\x01section$start$__TEXT$__mech_layout"]
+    static WORDS: [u8; 3 * size_of::<usize>()];
+}
+
+#[inline]
+fn counts() -> [usize; 3] {
+    // SAFETY: the driver writes exactly three words for this target.
+    // A synthesized Mach-O section does not guarantee word alignment.
+    unsafe { (&raw const WORDS).cast::<[usize; 3]>().read_unaligned() }
+}
+
+pub(super) fn value_slots() -> usize {
+    counts()[0]
+}
+// A pair of plain outputs needs no text allocator or runtime-sized queue.
+pub(super) fn output_lines() -> usize {
+    if cfg!(mech_thin_pair) { 2 } else { counts()[1] }
+}
+pub(super) fn text_slots() -> usize {
+    if cfg!(mech_thin_pair) { 0 } else { counts()[2] }
+}
+
+// The entry writes initialized spans into disjoint buffers. Each dispatch
+// worker owns its storage and no pointer survives the invocation. As in
+// the JIT host, an empty reservation does not allocate.
+#[cfg(mech_thin_pair)]
+pub(super) fn text_storage() -> Result<[InlineText; 0], TryReserveError> {
+    Ok([])
+}
+
+#[cfg(not(mech_thin_pair))]
+pub(super) fn text_storage() -> Result<Vec<InlineText>, TryReserveError> {
+    let mut slots = Vec::new();
+    slots.try_reserve_exact(text_slots())?;
+    Ok(slots)
+}

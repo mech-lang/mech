@@ -475,6 +475,10 @@
       "id_hex": "0077cd3ee203dbc2"
     },
     {
+      "name": "stats/sum",
+      "id_hex": "0038afd7239f5160"
+    },
+    {
       "name": "stats/sum/column",
       "id_hex": "004439aa0edd0827"
     },
@@ -509,6 +513,10 @@
     {
       "name": "table/right-outer-join",
       "id_hex": "0075a7a07bcfd366"
+    },
+    {
+      "name": "table/sort-indices",
+      "id_hex": "00684c3ccaffa166"
     },
     {
       "name": "text/join",
@@ -669,6 +677,14 @@
       "id_hex": "0012cc1a3bd2d7e8"
     },
     {
+      "name": "sequence/length",
+      "id_hex": "005230d27927cb75"
+    },
+    {
+      "name": "sequence/sort-indices",
+      "id_hex": "0042124eb130c9e5"
+    },
+    {
       "name": "set/comprehension",
       "id_hex": "0064c0b449898be0"
     },
@@ -727,6 +743,10 @@
     {
       "name": "set/union",
       "id_hex": "0077cd3ee203dbc2"
+    },
+    {
+      "name": "table/sort-indices",
+      "id_hex": "00684c3ccaffa166"
     }
   ],
   "module_exports": [
@@ -1062,6 +1082,12 @@
     },
     {
       "module": "stats",
+      "item": "sum",
+      "canonical_name": "stats/sum",
+      "id_hex": "0038afd7239f5160"
+    },
+    {
+      "module": "stats",
       "item": "sum/column",
       "canonical_name": "stats/sum/column",
       "id_hex": "004439aa0edd0827"
@@ -1077,6 +1103,12 @@
       "item": "concat",
       "canonical_name": "string/concat",
       "id_hex": "0017216086cc0361"
+    },
+    {
+      "module": "table",
+      "item": "sort-indices",
+      "canonical_name": "table/sort-indices",
+      "id_hex": "00684c3ccaffa166"
     },
     {
       "module": "text",

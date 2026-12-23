@@ -9,8 +9,15 @@ type Entry = unsafe extern "C" fn(*mut c_void) -> u64;
 type Catalog = fn() -> Result<FunctionCatalog, String>;
 pub(in crate::native_artifact::launch) struct ProgramCode {
     image: ProgramImage,
-    pub(in crate::native_artifact::launch) catalog: Catalog,
+    catalog: ProgramCatalog,
 }
+
+enum ProgramCatalog {
+    Worker(Catalog),
+    #[cfg(feature = "canonical-native-program-host-runtime")]
+    Linked(&'static [&'static mech_engine::linked_factories::NativeLinkedFactory]),
+}
+
 #[derive(Clone, Copy)]
 enum ProgramImage {
     Compiled(&'static crate::native_artifact::NativeProgramModule),
@@ -22,6 +29,27 @@ enum ProgramImage {
     },
 }
 impl ProgramCode {
+    pub(in crate::native_artifact::launch) fn build_catalog(
+        &self,
+    ) -> Result<FunctionCatalog, String> {
+        match &self.catalog {
+            ProgramCatalog::Worker(factory) => super::scalar::metadata_catalog(*factory),
+            #[cfg(feature = "canonical-native-program-host-runtime")]
+            ProgramCatalog::Linked(factories) => std::panic::catch_unwind(|| {
+                // A linked registration inserts its maintained factory entry.
+                // Kernel construction still belongs to the ordinary call path.
+                let mut builder = mech_core::FunctionCatalogBuilder::new();
+                for factory in *factories {
+                    factory
+                        .install(&mut builder)
+                        .map_err(|error| format!("{error:?}"))?;
+                }
+                builder.build().map_err(|error| format!("{error:?}"))
+            })
+            .map_err(|_| "canonical metadata catalog construction panicked")?,
+        }
+    }
+
     pub(in crate::native_artifact::launch) fn bind(
         &self,
         catalog: &FunctionCatalog,
@@ -62,7 +90,7 @@ impl BuildOwnedProgramBinding {
     ) -> Self {
         Self(ProgramCode {
             image: ProgramImage::Compiled(module),
-            catalog,
+            catalog: ProgramCatalog::Worker(catalog),
         })
     }
 
@@ -84,7 +112,7 @@ impl BuildOwnedProgramBinding {
                 image_binding: Some(image_binding),
                 entry,
             },
-            catalog,
+            catalog: ProgramCatalog::Worker(catalog),
         })
     }
     /// # Safety
@@ -105,7 +133,7 @@ impl BuildOwnedProgramBinding {
                 image_binding: None,
                 entry,
             },
-            catalog,
+            catalog: ProgramCatalog::Worker(catalog),
         })
     }
 }
@@ -126,6 +154,30 @@ impl BuildOwnedHostedBinding {
         module: &'static crate::native_artifact::NativeProgramModule,
         resources: &'static [u8],
         catalog: Catalog,
+        route: &'static str,
+    ) -> Self {
+        Self::compiled(module, resources, ProgramCatalog::Worker(catalog), route)
+    }
+
+    /// Bind a generated host with the exact maintained factories selected for
+    /// this native image. Register those entries on the launcher thread.
+    ///
+    /// # Safety
+    /// All from_compiled_module provenance requirements apply. The factory
+    /// list must come from this build's checked selection and pinned launcher.
+    pub unsafe fn from_compiled_module_with_factories(
+        module: &'static crate::native_artifact::NativeProgramModule,
+        resources: &'static [u8],
+        factories: &'static [&'static mech_engine::linked_factories::NativeLinkedFactory],
+        route: &'static str,
+    ) -> Self {
+        Self::compiled(module, resources, ProgramCatalog::Linked(factories), route)
+    }
+
+    fn compiled(
+        module: &'static crate::native_artifact::NativeProgramModule,
+        resources: &'static [u8],
+        catalog: ProgramCatalog,
         route: &'static str,
     ) -> Self {
         Self {
@@ -159,7 +211,7 @@ impl BuildOwnedHostedBinding {
                     image_binding: Some(image_binding),
                     entry,
                 },
-                catalog,
+                catalog: ProgramCatalog::Worker(catalog),
             },
             resource_image: resources,
             route,
@@ -186,7 +238,7 @@ impl BuildOwnedHostedBinding {
                     image_binding: None,
                     entry,
                 },
-                catalog,
+                catalog: ProgramCatalog::Worker(catalog),
             },
             resource_image: resources,
             route,

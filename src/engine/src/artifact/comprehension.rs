@@ -495,15 +495,19 @@ pub(super) fn validate_comprehension_inner(
                             }
                         }
                         let port = &contract.outputs[0];
+                        let construction_supported = match port.construction {
+                            OutputConstruction::FullWrite { .. }
+                            | OutputConstruction::Build { .. } => {
+                                port.access == AccessMode::Write && port.alias == AliasPolicy::NoAlias
+                            }
+                            OutputConstruction::ReadModifyWrite { base_input, .. } => {
+                                super::control::lexical_rmw_has_explicit_base(contract, port, base_input)
+                            }
+                            OutputConstruction::Replace { .. } => false,
+                        };
                         if port.schema != operation.schema
-                            || port.alias != AliasPolicy::NoAlias
                             || port.delivery != DeliveryMode::Signal
-                            || port.access != AccessMode::Write
-                            || !matches!(
-                                port.construction,
-                                OutputConstruction::FullWrite { .. }
-                                    | OutputConstruction::Build { .. }
-                            )
+                            || !construction_supported
                         {
                             return Err(invalid("invalid collection operation output"));
                         }
@@ -687,7 +691,10 @@ pub(super) fn validate_comprehension_inner(
         SchemaBody::Dynamic if matches!(yielded.body(), SchemaBody::Dynamic) => return Ok(()),
         _ => return Err(invalid("collection result requires a matrix or set schema")),
     };
-    if declaration.kind == ComprehensionKind::Set && element_parameter_count != 0 {
+    if declaration.kind == ComprehensionKind::Set && element_parameter_count != 0
+        && !(crate::artifact::is_u64_row_key(yielded.body())
+            && yielded.dimension_parameters().iter().all(|p| p.lifetime() == mech_core::DimensionLifetime::Turn))
+    {
         return Err(invalid("set collection elements require a closed shape"));
     }
     if output.dimension_parameters().len() != element_parameter_count + cardinality_parameters {
@@ -868,7 +875,9 @@ fn validate_pattern(
         CollectionPattern::Wildcard => {}
         CollectionPattern::Bind { local, schema } => {
             let definition = draft.schemas.get(*schema)?;
-            if *local as usize != locals.len() || !compatible(definition) {
+            let present_payload = matches!(expected.body(), SchemaBody::Option(inner)
+                if component_schema(expected, inner).as_ref() == Some(definition));
+            if *local as usize != locals.len() || !(compatible(definition) || present_payload) {
                 return None;
             }
             locals.push(*schema);
@@ -929,6 +938,8 @@ fn validate_pattern(
         } => {
             let element = match expected.body() {
                 SchemaBody::Matrix { element, .. } => element.as_ref(),
+                SchemaBody::Set { element, .. }
+                    if prefix.len() == 1 && rest.is_none() && suffix.is_empty() => element.as_ref(),
                 SchemaBody::Dynamic => expected.body(),
                 _ => return None,
             };

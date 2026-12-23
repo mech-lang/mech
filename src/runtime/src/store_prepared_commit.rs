@@ -292,15 +292,41 @@ fn reserve_store_capacity(
             .count(),
         "module_versions",
     )?;
-    reserve_hash_map(
-        &mut store.active_module_versions,
-        0,
-        "active_module_versions",
-    )?;
     reserve_hash_map(&mut store.objects, commit.object_puts.len(), "objects")?;
-    reserve_hash_map(&mut store.tasks, 0, "tasks")?;
-    reserve_hash_map(&mut store.actors, 0, "actors")?;
+    let mailbox_creates = reserve_mailboxes(store, commit)?;
 
+    reserve_hash_map(
+        &mut store.capabilities,
+        commit.capability_grants.len(),
+        "capabilities",
+    )?;
+    reserve_capability_subjects(store, &validated.capability_subjects)?;
+    reserve_hash_map(
+        &mut store.revoked_capabilities,
+        commit.capability_grants.len(),
+        "revoked_capabilities",
+    )?;
+    reserve_hash_map(&mut store.events, commit.events.len(), "events")?;
+    store
+        .event_order
+        .try_reserve(commit.events.len())
+        .map_err(|_| reservation_error("event_order"))?;
+    reserve_hash_map(&mut store.transactions, 1, "transactions")?;
+    store
+        .transaction_order
+        .try_reserve(1)
+        .map_err(|_| reservation_error("transaction_order"))?;
+
+    Ok(mailbox_creates)
+}
+
+fn reserve_mailboxes(
+    store: &mut InMemoryStore,
+    commit: &RuntimeStoreCommit,
+) -> MResult<Vec<PreparedMailboxCreate>> {
+    if commit.actor_updates.is_empty() && commit.message_enqueues.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut enqueue_counts = HashMap::<ActorId, usize>::new();
     enqueue_counts
         .try_reserve(commit.message_enqueues.len())
@@ -341,14 +367,14 @@ fn reserve_store_capacity(
             .map_err(|_| reservation_error("prepared_mailbox"))?;
         mailbox_creates.push(PreparedMailboxCreate { actor, mailbox });
     }
+    Ok(mailbox_creates)
+}
 
-    reserve_hash_map(
-        &mut store.capabilities,
-        commit.capability_grants.len(),
-        "capabilities",
-    )?;
-    let unique_new_subjects = validated
-        .capability_subjects
+fn reserve_capability_subjects(store: &mut InMemoryStore, subjects: &[String]) -> MResult<()> {
+    if subjects.is_empty() {
+        return Ok(());
+    }
+    let unique_new_subjects = subjects
         .iter()
         .filter(|subject| !store.capabilities_by_subject.contains_key(subject.as_str()))
         .collect::<HashSet<_>>()
@@ -360,9 +386,9 @@ fn reserve_store_capacity(
     )?;
     let mut existing_subject_counts = HashMap::<&str, usize>::new();
     existing_subject_counts
-        .try_reserve(validated.capability_subjects.len())
+        .try_reserve(subjects.len())
         .map_err(|_| reservation_error("capability_subject_counts"))?;
-    for subject in &validated.capability_subjects {
+    for subject in subjects {
         if store.capabilities_by_subject.contains_key(subject) {
             *existing_subject_counts.entry(subject.as_str()).or_default() += 1;
         }
@@ -375,29 +401,16 @@ fn reserve_store_capacity(
             .try_reserve(count)
             .map_err(|_| reservation_error("capability_subject_ids"))?;
     }
-    reserve_hash_map(
-        &mut store.revoked_capabilities,
-        commit.capability_grants.len(),
-        "revoked_capabilities",
-    )?;
-    reserve_hash_map(&mut store.events, commit.events.len(), "events")?;
-    store
-        .event_order
-        .try_reserve(commit.events.len())
-        .map_err(|_| reservation_error("event_order"))?;
-    reserve_hash_map(&mut store.transactions, 1, "transactions")?;
-    store
-        .transaction_order
-        .try_reserve(1)
-        .map_err(|_| reservation_error("transaction_order"))?;
-
-    Ok(mailbox_creates)
+    Ok(())
 }
 
 fn prepare_message_acks(
     store: &InMemoryStore,
     acks: &[(ActorId, MessageId)],
 ) -> MResult<Vec<PreparedMessageAck>> {
+    if acks.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut mailbox_ids = HashMap::<ActorId, Vec<MessageId>>::new();
     mailbox_ids
         .try_reserve(acks.len())
@@ -443,6 +456,9 @@ fn prepare_capability_subject_updates(
     grants: &[(CapabilityId, Arc<dyn Capability>)],
     subjects: &[String],
 ) -> MResult<Vec<PreparedCapabilitySubjectUpdate>> {
+    if subjects.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut update_indexes = HashMap::<&str, usize>::new();
     update_indexes
         .try_reserve(subjects.len())
@@ -479,6 +495,9 @@ fn reserve_hash_map<K, V>(
 where
     K: Eq + std::hash::Hash,
 {
+    if additional == 0 {
+        return Ok(());
+    }
     map.try_reserve(additional)
         .map_err(|_| reservation_error(structure))
 }

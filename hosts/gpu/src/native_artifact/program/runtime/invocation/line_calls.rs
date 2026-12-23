@@ -1,5 +1,6 @@
 //! Synchronous invocation orchestration for this owner.
 use super::*;
+use mech_engine::native_artifact::NativeIterationAction;
 impl State {
     pub(in crate::native_artifact::program::runtime) fn coexistence(
         &self,
@@ -65,7 +66,7 @@ impl Invocation<'_, '_, '_> {
             .work
             .charge(NativeExecutionPhase::Setup, 512)?;
         let ordinal = match role {
-            Site::Produce(index) | Site::Length(index) => index,
+            Site::Produce(index) | Site::Length(index) | Site::ParseOptionalU64(index) => index,
         };
         if let Some(captured) = &mut self.state.line_matrices.captured
             && captured.ordinal == ordinal
@@ -101,12 +102,21 @@ impl Invocation<'_, '_, '_> {
                     .state
                     .arena
                     .copy_current(region.source().get(), &mut self.state.control.work)?;
-                match call
-                    .text_line_matrix_or_canonical(&source, self.limits, &self.state.library, prior)
-                    .map_err(failure)?
-                {
+                let parsed = region.optional_u64_parse().is_some();
+                let choice = if parsed {
+                    call.text_line_matrix_for_conversion(
+                        &source,
+                        self.limits,
+                        &self.state.library,
+                        prior,
+                    )
+                    .map(NativeTextLineMatrixChoice::View)
+                } else {
+                    call.text_line_matrix_or_canonical(&source, self.limits, &self.state.library, prior)
+                };
+                match choice.map_err(failure)? {
                     NativeTextLineMatrixChoice::View(view) => {
-                        if !view.is_ascii() {
+                        if !parsed && !view.is_ascii() {
                             return Err(invalid("native line view lacks byte identity"));
                         }
                         self.state
@@ -134,6 +144,25 @@ impl Invocation<'_, '_, '_> {
                     .text_line_matrix_length(view, self.limits, &self.state.library, prior)
                     .map_err(failure)?;
                 Ok(Some(Some(count)))
+            }
+            Site::ParseOptionalU64(_) => {
+                if region.optional_u64_parse().map(|site| site as usize) != Some(site) {
+                    return Err(invalid("line conversion differs from its selected site"));
+                }
+                let Some(lines) = self.state.line_matrices.views[ordinal].as_ref() else {
+                    return Err(invalid("missing line owner for optional integer conversion"));
+                };
+                let NativeIterationAction::LibraryCall { output, .. } =
+                    descriptor.metadata().plan.blocks()[site].action()
+                else {
+                    return Err(invalid("line conversion outside library call"));
+                };
+                let result = call
+                    .text_line_matrix_parse_u64(lines, self.limits, &self.state.library, prior)
+                    .map_err(failure)?;
+                self.state.line_matrices.views[ordinal] = None;
+                self.state.arena.put(output.get(), &result, &mut self.state.control.work)?;
+                Ok(Some(None))
             }
         }
     }

@@ -1,0 +1,13 @@
+Integer limits
+===============================================================================
+section: Standard library
+kicker: number/limits
+===============================================================================
+
+Unsigned 64-bit values
+----------------------
+
+u64-max is the largest value representable as a u64.
+
+  u64-max<u64> := 18_446_744_073_709_551_615u64
+  <+ u64-max

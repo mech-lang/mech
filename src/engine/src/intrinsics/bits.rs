@@ -19,8 +19,9 @@ pub(crate) enum Operation {
     WrappingAdd,
     WrappingSub,
     WrappingMul,
+    CountOnes,
 }
-pub(crate) const OPERATIONS: [Operation; 11] = [
+pub(crate) const OPERATIONS: [Operation; 12] = [
     Operation::And,
     Operation::Or,
     Operation::Xor,
@@ -32,6 +33,7 @@ pub(crate) const OPERATIONS: [Operation; 11] = [
     Operation::WrappingAdd,
     Operation::WrappingSub,
     Operation::WrappingMul,
+    Operation::CountOnes,
 ];
 impl Operation {
     #[cfg(any(feature = "semantic-compiler", feature = "resident-artifact"))]
@@ -45,6 +47,7 @@ impl Operation {
             Self::ShiftRight => "shift-right-wrap",
             Self::LeadingZeros => "leading-zeros",
             Self::TrailingZeros => "trailing-zeros",
+            Self::CountOnes => "count-ones",
             Self::WrappingAdd => "wrapping-add",
             Self::WrappingSub => "wrapping-sub",
             Self::WrappingMul => "wrapping-mul",
@@ -60,6 +63,7 @@ impl Operation {
             Self::ShiftRight => "bits/shift-right-wrap",
             Self::LeadingZeros => "bits/leading-zeros",
             Self::TrailingZeros => "bits/trailing-zeros",
+            Self::CountOnes => "bits/count-ones",
             Self::WrappingAdd => "bits/wrapping-add",
             Self::WrappingSub => "bits/wrapping-sub",
             Self::WrappingMul => "bits/wrapping-mul",
@@ -67,7 +71,7 @@ impl Operation {
     }
     pub(crate) const fn arity(self) -> usize {
         match self {
-            Self::Not | Self::LeadingZeros | Self::TrailingZeros => 1,
+            Self::Not | Self::LeadingZeros | Self::TrailingZeros | Self::CountOnes => 1,
             _ => 2,
         }
     }
@@ -81,6 +85,7 @@ impl Operation {
             Self::ShiftRight => lhs.wrapping_shr((rhs & 63) as u32),
             Self::LeadingZeros => u64::from(lhs.leading_zeros()),
             Self::TrailingZeros => u64::from(lhs.trailing_zeros()),
+            Self::CountOnes => u64::from(lhs.count_ones()),
             Self::WrappingAdd => lhs.wrapping_add(rhs),
             Self::WrappingSub => lhs.wrapping_sub(rhs),
             Self::WrappingMul => lhs.wrapping_mul(rhs),
@@ -310,6 +315,7 @@ registration!(register_ctz, install_bits_ctz, 7, "bits/trailing-zeros");
 registration!(register_add, install_bits_add, 8, "bits/wrapping-add");
 registration!(register_sub, install_bits_sub, 9, "bits/wrapping-sub");
 registration!(register_mul, install_bits_mul, 10, "bits/wrapping-mul");
+registration!(register_popcnt, install_bits_popcnt, 11, "bits/count-ones");
 pub(crate) fn install_runtime(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     for install in [
         register_and,
@@ -323,6 +329,7 @@ pub(crate) fn install_runtime(builder: &mut FunctionCatalogBuilder) -> MResult<(
         register_add,
         register_sub,
         register_mul,
+        register_popcnt,
     ] {
         install(builder)?;
     }
@@ -353,9 +360,8 @@ impl CanonicalFunctionSpecializer for SourceOperation {
 pub(crate) fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     for operation in OPERATIONS {
         let name = operation.name();
-        let id = builder.insert_canonical_specializer_with_contracts(
+        let id = builder.insert_maintained_specializer_with_contracts(
             name,
-            mech_core::maintained_source_type_declaration(name)?,
             vec![operation.contract().clone()],
             Arc::new(SourceOperation(operation)),
         )?;

@@ -144,7 +144,18 @@ impl SemanticBuilder {
         let mut raw = BTreeMap::new();
         collect(units, &mut raw)?;
         let mut pending = raw.keys().cloned().collect::<BTreeSet<_>>();
-        let mut resolved = BTreeMap::new();
+        let mut resolved = std::mem::take(&mut self.declared_kinds);
+        for (name, declaration) in &raw {
+            if resolved.contains_key(name) {
+                let (RawTypeDeclaration::Alias { syntax, .. }
+                | RawTypeDeclaration::Enum { syntax, .. }) = declaration;
+                return Err(SourceSemanticError {
+                    code: "source-semantics/duplicate-kind-declaration",
+                    message: format!("kind {name} conflicts with an imported kind"),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
+        }
         while !pending.is_empty() {
             let mut progressed = false;
             for name in pending.iter().cloned().collect::<Vec<_>>() {

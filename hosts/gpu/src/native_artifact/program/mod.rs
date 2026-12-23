@@ -27,3 +27,5 @@ pub(in crate::native_artifact) mod codegen;
 
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod compact;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod thin;

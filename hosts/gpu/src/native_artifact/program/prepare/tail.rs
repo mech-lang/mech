@@ -86,7 +86,7 @@ impl Layout {
         private_banks: bool,
     ) -> Result<Self, &'static str> {
         let plan = facts.plan();
-        let discovery = super::numeric_tree::Discovery::new(plan)?;
+        let discovery = super::numeric_tree::Discovery::new(facts)?;
         let mut layout = Self {
             sites: vec![None; plan.blocks().len()],
             initializers: vec![None; plan.blocks().len()],

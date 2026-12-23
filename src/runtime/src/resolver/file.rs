@@ -70,6 +70,8 @@ pub struct FileSourceResolver {
     capability_kernel: Option<SharedCapabilityKernel>,
     capability_subject: Option<String>,
     #[cfg(feature = "source")]
+    bundled_modules: &'static [(&'static str, &'static str)],
+    #[cfg(feature = "source")]
     source_revisions: Arc<Mutex<HashMap<String, RetainedFileSource>>>,
 }
 
@@ -109,6 +111,8 @@ impl FileSourceResolver {
             capability_kernel: None,
             capability_subject: None,
             #[cfg(feature = "source")]
+            bundled_modules: &[],
+            #[cfg(feature = "source")]
             source_revisions: Arc::new(Mutex::new(HashMap::new())),
         }
     }
@@ -119,6 +123,8 @@ impl FileSourceResolver {
             nominal_origins: HashMap::new(),
             capability_kernel: None,
             capability_subject: None,
+            #[cfg(feature = "source")]
+            bundled_modules: &[],
             #[cfg(feature = "source")]
             source_revisions: Arc::new(Mutex::new(HashMap::new())),
         }
@@ -148,6 +154,13 @@ impl FileSourceResolver {
 
     pub fn add_root(&mut self, root: impl Into<PathBuf>) {
         self.roots.push(root.into());
+    }
+
+    /// Configure immutable module sources shipped with the compiler.
+    #[cfg(feature = "source")]
+    pub fn with_bundled_modules(mut self, modules: &'static [(&'static str, &'static str)]) -> Self {
+        self.bundled_modules = modules;
+        self
     }
 
     pub fn roots(&self) -> &[PathBuf] {
@@ -280,6 +293,14 @@ impl FileSourceResolver {
     #[cfg(feature = "source")]
     pub fn resolve_canonical(&self, request: &SourceRequest) -> MResult<Option<ResolvedSource>> {
         request.validate()?;
+        if request.referrer.is_some()
+            && let Some((name, body)) = self.bundled_modules.iter().find(|(name, _)| *name == request.specifier)
+        {
+            let uri = format!("mech:std/{name}");
+            let resolved = ResolvedSource::new(*name, uri, MechSourceCode::String((*body).to_owned()))
+                .with_kind(SourceKind::Mech);
+            return self.with_source_revision(resolved, ResolvedSource::admit_canonical_document).map(Some);
+        }
         let Some(path) = self.resolve_filesystem_path(request)? else {
             return Ok(None);
         };

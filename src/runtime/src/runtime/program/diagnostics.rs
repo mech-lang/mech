@@ -49,7 +49,8 @@ pub(crate) fn activation_failure(error: ResidentActivationError) -> mech_core::M
         | InvalidStateMigration
         | SuspendedContinuationMigration
         | PlanGenerationExhausted
-        | LayoutGenerationExhausted => ResidentRouteFailureClass::ActivationFailure,
+        | LayoutGenerationExhausted
+        | PreparedActivationLimitsChanged => ResidentRouteFailureClass::ActivationFailure,
     };
     route_failure(class, format!("resident activation failed: {error:?}"))
 }

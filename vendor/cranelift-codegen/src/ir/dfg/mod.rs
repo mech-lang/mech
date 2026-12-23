@@ -376,7 +376,7 @@ fn maybe_resolve_aliases(
 
     // Note that values may be empty here.
     for _ in 0..=values.len() {
-        if let ValueData::Alias { original, .. } = ValueData::from(values[v]) {
+        if let Some(original) = values[v].aliased_original() {
             v = original;
         } else {
             return Some(v);
@@ -484,16 +484,34 @@ impl DataFlowGraph {
     /// This is either the instruction that defined it or the Block that has the value as an
     /// parameter.
     pub fn value_def(&self, v: Value) -> ValueDef {
-        match ValueData::from(self.values[v]) {
-            ValueData::Inst { inst, num, .. } => ValueDef::Result(inst, num as usize),
-            ValueData::Param { block, num, .. } => ValueDef::Param(block, num as usize),
-            ValueData::Alias { original, .. } => {
-                // Make sure we only recurse one level. `resolve_aliases` has safeguards to
-                // detect alias loops without overrunning the stack.
-                self.value_def(self.resolve_aliases(original))
+        self.resolve_value_def(v).1
+    }
+
+    /// Recover the original SSA value and its definition from the same entry.
+    #[inline]
+    pub(crate) fn resolve_value_def(&self, value: Value) -> (Value, ValueDef) {
+        let data = self.values[value];
+        let (original, data) = if let Some(alias) = data.aliased_original() {
+            let original = self.resolve_aliases(alias);
+            (original, self.values[original])
+        } else {
+            (value, data)
+        };
+        let definition = match data.tag() {
+            ValueDataPacked::TAG_INST => ValueDef::Result(
+                Inst::from_bits(data.y),
+                u16::try_from(data.x).expect("Inst result num should fit in u16") as usize,
+            ),
+            ValueDataPacked::TAG_PARAM => ValueDef::Param(
+                Block::from_bits(data.y),
+                u16::try_from(data.x).expect("Blockparam index should fit in u16") as usize,
+            ),
+            ValueDataPacked::TAG_UNION => {
+                ValueDef::Union(Value::from_bits(data.x), Value::from_bits(data.y))
             }
-            ValueData::Union { x, y, .. } => ValueDef::Union(x, y),
-        }
+            _ => unreachable!("alias resolution returned an alias"),
+        };
+        (original, definition)
     }
 
     /// Determine if `v` is an attached instruction result / block parameter.
@@ -852,6 +870,20 @@ impl ValueDataPacked {
         (self.flags_and_type >> shift) & ((1 << bits) - 1)
     }
 
+    #[inline]
+    fn tag(self) -> u16 {
+        self.field(Self::TAG_SHIFT, Self::TAG_BITS)
+    }
+
+    #[inline]
+    fn aliased_original(self) -> Option<Value> {
+        if self.tag() == Self::TAG_ALIAS {
+            Some(Value::from_bits(self.y))
+        } else {
+            None
+        }
+    }
+
     #[inline(always)]
     fn ty(self) -> Type {
         let ty = self.field(ValueDataPacked::TYPE_SHIFT, ValueDataPacked::TYPE_BITS);
@@ -886,7 +918,7 @@ impl From<ValueData> for ValueDataPacked {
 
 impl From<ValueDataPacked> for ValueData {
     fn from(data: ValueDataPacked) -> Self {
-        let tag = data.field(ValueDataPacked::TAG_SHIFT, ValueDataPacked::TAG_BITS);
+        let tag = data.tag();
         let ty = data.field(ValueDataPacked::TYPE_SHIFT, ValueDataPacked::TYPE_BITS);
 
         let ty = Type::from_repr(ty);
@@ -1904,6 +1936,8 @@ mod tests {
         dfg.change_to_alias(middle, right);
         assert_eq!(dfg.resolve_aliases(first), left);
         assert_eq!(dfg.resolve_aliases(middle), right);
+        assert_eq!(dfg.resolve_value_def(first), (left, ValueDef::Param(block, 0)));
+        assert_eq!(dfg.resolve_value_def(middle), (right, ValueDef::Param(block, 1)));
 
         dfg.retain_block_params(block, |_| true);
         assert_eq!(dfg.block_params(block), &[left, right]);

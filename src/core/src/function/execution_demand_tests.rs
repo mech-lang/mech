@@ -803,6 +803,89 @@ fn assert_canonical_output_envelope(function: &FunctionInstance, output: &ValueC
 }
 
 #[test]
+fn packed_matrix_publication_keeps_finalization_and_transaction_without_generic_drafts() {
+    use crate::memory_plan::resolve_current_call_memory;
+    for (element, value, packed) in [
+        (SchemaBody::String, ValueDataDraft::String("é".into()), true),
+        (
+            SchemaBody::UnsignedInteger(IntegerWidth::W64),
+            ValueDataDraft::U64(5),
+            true,
+        ),
+        (SchemaBody::Index, ValueDataDraft::Index(5), false),
+    ] {
+        let row = || {
+            ValueCell::from_schema_data(
+                SchemaBody::Matrix {
+                    element: Box::new(element.clone()),
+                    dimensions: Box::new([DimensionExpr::Constant(1), DimensionExpr::Constant(32)]),
+                },
+                ValueDataDraft::Matrix(vec![value.clone(); 32].into_boxed_slice()),
+            )
+            .unwrap()
+        };
+        let domain = MemoryDomain::new().unwrap();
+        let input = ValueCell::from_snapshot_in(&domain, row().snapshot().unwrap()).unwrap();
+        let output = ValueCell::from_snapshot_in(&domain, row().snapshot().unwrap()).unwrap();
+        let footprint = output.current_memory_footprint().unwrap();
+        let facts = [
+            ((PortDirection::Input, 0), footprint),
+            ((PortDirection::Output, 0), footprint),
+        ]
+        .into_iter()
+        .collect();
+        let function = instance(
+            &input,
+            &output,
+            Box::new(CanonicalWorkspaceFunction {
+                output: output.clone(),
+                footprint,
+                observed_remaining: Rc::new(Cell::new((0, 0))),
+            }),
+            ImplementationMemoryClass::CanonicalFinalize,
+            MemoryBudgetLimits::default(),
+        );
+        let resolve = |class| {
+            let mut template = function.memory_plan().clone();
+            template.implementation_memory = class;
+            resolve_current_call_memory(&template, &template.bound_call, &facts, Some(&[footprint]))
+                .unwrap()
+        };
+        let generic = resolve(ImplementationMemoryClass::CanonicalFinalize);
+        let direct = resolve(ImplementationMemoryClass::PackedMatrixFinalize);
+        assert_eq!(
+            direct.output_storage[0].slot,
+            PlannedSlotKind::CanonicalValueHandle
+        );
+        let workspace = |plan: &CallMemoryPlan| {
+            plan.allocations
+                .iter()
+                .filter(|a| a.role == AllocationRole::ConstructionWorkspace)
+                .map(|a| (a.owner.clone(), a.capacity_bytes))
+                .collect::<Vec<_>>()
+        };
+        let (generic_space, direct_space) = (workspace(&generic), workspace(&direct));
+        assert_eq!(generic_space.len(), 2);
+        assert_eq!(generic_space.len(), direct_space.len());
+        assert_eq!(generic_space[0].0, direct_space[0].0);
+        assert!(generic_space[0].1 > 0);
+        assert_eq!(
+            direct_space[0].1,
+            if packed { 0 } else { generic_space[0].1 },
+            "{element:?}"
+        );
+        assert!(direct_space[1].1 > 0);
+        assert_eq!(direct_space[1], generic_space[1]);
+        assert_eq!(direct.transactions, generic.transactions);
+        assert_eq!(
+            direct.demand.transaction_peak_bytes,
+            generic.demand.transaction_peak_bytes
+        );
+        assert_eq!(direct.demand.retained_nodes, generic.demand.retained_nodes);
+    }
+}
+
+#[test]
 fn canonical_numeric_outputs_keep_factory_construction_authority() {
     for class in [
         ImplementationMemoryClass::CanonicalFinalize,

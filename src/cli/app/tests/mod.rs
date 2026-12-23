@@ -239,6 +239,7 @@ mod build_input_tests {
             emit: BuildEmit::Bytecode,
             cranelift: false,
             compact: false,
+            thin_host: false,
             native_compile_limits: None,
             native_scalar: false,
             native_loop_fma: false,
@@ -402,6 +403,7 @@ mod build_input_tests {
 #[cfg(all(test, feature = "build"))]
 mod build_argument_tests {
     use super::*;
+    use mech_core::MResult;
 
     fn options(arguments: &[&str]) -> MResult<BuildOptions> {
         let matches = super::super::build_cli()
@@ -891,19 +893,16 @@ fn run_rounds_per_step_overrides_root_value() {
     feature = "build",
     feature = "formatter",
     feature = "bundle_web",
-    feature = "run",
-    feature = "serve"
+    feature = "run"
 ))]
 mod filesystem_flag_dispatch_tests {
-    const MESSAGE: &str = "filesystem capability flags are only supported by `mech run`, bare run inputs, and `mech serve`";
+    use super::super::{build_cli, dispatch};
+
+    const MESSAGE: &str = "filesystem capability flags are only supported by `mech run`";
 
     fn dispatch_error(args: &[&str]) -> String {
-        let matches = super::build_cli().try_get_matches_from(args).unwrap();
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        let error = match runtime.block_on(super::dispatch(matches)) {
+        let matches = build_cli().try_get_matches_from(args).unwrap();
+        let error = match dispatch(matches) {
             Ok(_) => panic!("dispatch unexpectedly succeeded"),
             Err(error) => error,
         };
@@ -938,21 +937,22 @@ mod filesystem_flag_dispatch_tests {
 
     #[test]
     fn filesystem_flags_accepted_for_run() {
-        super::build_cli()
+        build_cli()
             .try_get_matches_from(["mech", "run", "--allow-read", "."])
             .unwrap();
     }
 
     #[test]
     fn filesystem_flags_accepted_for_bare_run() {
-        super::build_cli()
+        build_cli()
             .try_get_matches_from(["mech", "--allow-read", "."])
             .unwrap();
     }
 
+    #[cfg(feature = "serve")]
     #[test]
     fn filesystem_flags_accepted_for_serve() {
-        super::build_cli()
+        build_cli()
             .try_get_matches_from(["mech", "serve", "--allow-read", "."])
             .unwrap();
     }

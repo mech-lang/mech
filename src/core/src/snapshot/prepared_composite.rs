@@ -88,7 +88,11 @@ impl CompositeSnapshotRecipe {
                         });
                     }
                 }
-                _ if expected == actual.schema().body() && closed(expected) => {}
+                _ if closed(expected)
+                    && (expected == actual.schema().body()
+                        || crate::type_system::resolved_value::accepts_unbounded_set_component(
+                            expected, actual.schema().body(),
+                        )) => {}
                 _ => return None,
             }
             children.push((id, actual.key(), matches!(expected, SchemaBody::Dynamic)));

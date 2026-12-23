@@ -143,6 +143,28 @@ mod tests {
     }
 
     #[test]
+    fn two_span_projections_share_the_owner_but_keep_distinct_selectors() {
+        for plan in plans(concat!(
+            "left := text/join([(alphabet<string>)[i..=i] | i <- 1u64..=limit<u64>], separator<string>)\n",
+            "right := text/join([alphabet[j..=j] | j <- 1u64..=limit], other-separator<string>)\n",
+            "left + right\n",
+        )) {
+            let projections = plan
+                .collections()
+                .iter()
+                .filter_map(|c| c.string_span_projection())
+                .collect::<Vec<_>>();
+            let [left, right] = projections.as_slice() else {
+                panic!("expected two span projections");
+            };
+            assert_eq!(left.source(), right.source());
+            assert_ne!(left.range_site(), right.range_site());
+            assert_ne!(left.selection_site(), right.selection_site());
+            plan.validate_current_visits().unwrap();
+        }
+    }
+
+    #[test]
     fn string_span_projection_rejects_missing_replayed_wrong_scope_and_fake_values() {
         for plan in plans(
             "text/join([(alphabet<string>)[i..=i] | i <- 1u64..=limit<u64>], separator<string>)\n",
@@ -381,12 +403,19 @@ fn candidate(
 }
 
 pub(crate) fn lower(plan: &mut Plan) -> Result<(), &'static str> {
-    let actions = super::fusion_semantics::semantic_actions(plan)?.into_owned();
-    let counts = super::fusion_semantics::semantic_use_counts(plan)?;
-    for collection in 0..plan.collections.len() {
-        let Some(projection) = candidate(plan, collection, &counts, &actions) else {
-            continue;
-        };
+    // The sole-reader proofs give each edit its own range and selection sites.
+    // Apply the edits after discovery so ordinary actions can stay borrowed.
+    let projections = {
+        let actions = super::fusion_semantics::semantic_actions(plan)?;
+        let counts = super::fusion_semantics::semantic_use_counts(plan)?;
+        (0..plan.collections.len())
+            .filter_map(|collection| {
+                candidate(plan, collection, &counts, &actions)
+                    .map(|projection| (collection, projection))
+            })
+            .collect::<Vec<_>>()
+    };
+    for (collection, projection) in projections {
         let collection_id = u32::try_from(collection).map_err(|_| BAD)?;
         plan.blocks[projection.range_site as usize].action = Action::PrepareStringSpanSelector {
             collection: collection_id,

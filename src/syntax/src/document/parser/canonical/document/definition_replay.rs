@@ -5,11 +5,10 @@ use crate::document::parser::{
     DefinitionRawOrigin, Event, ParserCheckpoint,
     cursor::CursorCheckpoint,
     grapheme_scan::GraphemeScan,
-    tree_cache::{CacheWork, CachedNode},
+    tree_cache::CacheWork,
 };
 use crate::document::{
-    GreenChildren, GreenElement, GreenNode, GreenToken, IdGenerator, NodeId, ParseStats,
-    SyntaxKind, TextRange, TextSize, TokenId,
+    GreenNode, IdGenerator, NodeId, ParseStats, SyntaxKind, TextRange, TextSize, TokenId,
 };
 use alloc::{boxed::Box, sync::Arc, vec, vec::Vec};
 
@@ -176,7 +175,7 @@ impl Origin {
         let end = parser.checkpoint();
         let start = self.checkpoint;
         let offset = start.cursor.offset;
-        let events = end.events.checked_sub(start.events)?;
+        let events = end.events().checked_sub(start.events())?;
         // Completed one-shot statements can contain several nested blocks.
         // Bound their transcript separately from single-definition choices.
         let scale = if self.kind == SyntaxKind::Statement {
@@ -191,7 +190,7 @@ impl Origin {
             || (end.cursor.offset - offset).0 > MAX_BYTES * scale as u32
             || events == 0
             || events > MAX_EVENTS * scale
-            || end.open_markers != start.open_markers
+            || end.open_markers() != start.open_markers()
             || end.rule_depth != start.rule_depth
             || end.nesting != start.nesting
             || parser.consuming_recovery_allowed() != self.recovery_allowed
@@ -239,11 +238,11 @@ impl Origin {
             kind,
             cached: Some(root),
             ..
-        } = state.events.get(start.events)?
+        } = state.events.get(start.events())?
         else {
             return None;
         };
-        if *kind != self.kind || root.end_event != end.events || root.range != range {
+        if *kind != self.kind || root.end_event != end.events() || root.range != range {
             return None;
         }
         let cache = state.tree_cache.work;
@@ -268,7 +267,7 @@ impl Origin {
             raw,
             events: state
                 .events
-                .iter_range(start.events..end.events)
+                .iter_range(start.events()..end.events())
                 .cloned()
                 .collect(),
         })
@@ -287,7 +286,7 @@ fn event_headroom(parser: &Parser<'_>) -> bool {
 }
 
 impl Summary {
-    fn apply(self, parser: &mut Parser<'_>, at: Position) -> Option<(u64, u64)> {
+    fn apply(mut self, parser: &mut Parser<'_>, at: Position) -> Option<(u64, u64)> {
         if matches!(parser.state.definition_raw, DefinitionRawOrigin::Waiting)
             || !sealed(parser, at)
             || self.origin.position.poll != at.poll
@@ -322,12 +321,12 @@ impl Summary {
             core::hint::black_box(self);
             return None;
         }
-        let events = self.fresh_events(parser.ids)?;
+        self.rebase_events(parser.ids)?;
 
         // The trial's transients already raised the historical peaks. No cache
         // request survives the branch. Install precisely its live publications
         // and consume the allocation ordinals, including those of stale work.
-        parser.state.events.extend(events.into_iter().rev());
+        parser.state.events.extend(self.events);
         parser.cursor.rewind(CursorCheckpoint {
             offset: self.end.cursor.offset,
         });
@@ -345,46 +344,34 @@ impl Summary {
         Some((self.steps, self.child_work))
     }
 
-    fn fresh_events(&self, ids: &IdGenerator) -> Option<Vec<Event>> {
-        let mut mapped = vec![None; self.nodes as usize];
-        let mut events = Vec::with_capacity(self.events.len());
-        for event in self.events.iter().rev() {
-            let event = match event {
+    fn rebase_events(&mut self, ids: &IdGenerator) -> Option<()> {
+        let before_nodes = self.origin.ids.next_node();
+        let before_tokens = self.origin.ids.next_token();
+        let mut mapped: Vec<Option<(Arc<GreenNode>, Arc<GreenNode>)>> =
+            vec![None; self.nodes as usize];
+        for event in self.events.iter_mut().rev() {
+            match event {
                 Event::Start {
                     identity: Some(identity),
                     cached: Some(cached),
-                    kind,
-                    flags,
+                    ..
                 } => {
                     let old = &cached.node;
                     if old.id != *identity {
                         return None;
                     }
-                    let before_nodes = self.origin.ids.next_node();
-                    let before_tokens = self.origin.ids.next_token();
                     let node_offset = ordinal(old.id.0, before_nodes, self.nodes)? as usize;
-                    let mut children = GreenChildren::for_kind(old.kind);
-                    for child in old.children.iter() {
-                        let element = match child {
-                            GreenElement::Node(node) => {
-                                let index = ordinal(node.id.0, before_nodes, self.nodes)? as usize;
-                                let (original, fresh): &(&Arc<GreenNode>, Arc<GreenNode>) =
-                                    mapped.get(index)?.as_ref()?;
-                                if !Arc::ptr_eq(original, node) {
-                                    return None;
-                                }
-                                GreenElement::Node(fresh.clone())
-                            }
-                            GreenElement::Token(token) => {
-                                let token_offset = ordinal(token.id.0, before_tokens, self.tokens)?;
-                                GreenElement::Token(GreenToken {
-                                    id: TokenId(ids.next_token() + token_offset),
-                                    ..*token
-                                })
-                            }
-                        };
-                        children.append(element);
-                    }
+                    let children = old.children.try_rebase_ids(
+                        |node| {
+                            let index = ordinal(node.id.0, before_nodes, self.nodes)? as usize;
+                            let (original, fresh) = mapped.get(index)?.as_ref()?;
+                            Arc::ptr_eq(original, node).then(|| fresh.clone())
+                        },
+                        |token| {
+                            let offset = ordinal(token.0, before_tokens, self.tokens)?;
+                            Some(TokenId(ids.next_token() + offset))
+                        },
+                    )?;
                     let id = NodeId(ids.next_node() + node_offset as u64);
                     let fresh = Arc::new(GreenNode {
                         id,
@@ -394,26 +381,18 @@ impl Summary {
                         structural_hash: old.structural_hash,
                         flags: old.flags,
                     });
-                    if mapped[node_offset].replace((old, fresh.clone())).is_some() {
+                    if mapped[node_offset].is_some() {
                         return None;
                     }
-                    Event::Start {
-                        identity: Some(id),
-                        cached: Some(CachedNode {
-                            node: fresh,
-                            range: cached.range,
-                            end_event: cached.end_event,
-                        }),
-                        kind: *kind,
-                        flags: *flags,
-                    }
+                    *identity = id;
+                    let original = core::mem::replace(&mut cached.node, fresh.clone());
+                    mapped[node_offset] = Some((original, fresh));
                 }
                 Event::Start { .. } | Event::Reuse { .. } => return None,
-                Event::Token { .. } | Event::Finish | Event::Tombstone => event.clone(),
-            };
-            events.push(event);
+                Event::Token { .. } | Event::Finish | Event::Tombstone => {}
+            }
         }
-        Some(events)
+        Some(())
     }
 }
 

@@ -31,13 +31,28 @@ pub(super) fn validate(
     inputs: &super::fusion_semantics::ValidationInputs<'_, impl ControlPlan>,
 ) -> Result<(), &'static str> {
     let plan = inputs.plan();
+    let mut queries = plan
+        .collections()
+        .iter()
+        .enumerate()
+        .filter_map(|(id, data)| match data.result() {
+            ResultKind::GuardedHistogramQuery(sink) => Some((id, sink)),
+            _ => None,
+        })
+        .peekable();
+    if queries.peek().is_none() {
+        // A private query step still needs its owning certificate.
+        if plan.blocks().iter().any(|block| {
+            matches!(block.action(), Action::HistogramQueryStep { .. })
+        }) {
+            return Err(BAD);
+        }
+        return Ok(());
+    }
     let actions = inputs.actions()?;
     let uses = reads(plan, actions)?;
     let mut sites = vec![false; actions.len()];
-    for (id, data) in plan.collections().iter().enumerate() {
-        let ResultKind::GuardedHistogramQuery(sink) = data.result() else {
-            continue;
-        };
+    for (id, sink) in queries {
         if candidate(plan, actions, &uses, id).as_ref() != Some(sink) {
             return Err(BAD);
         }
@@ -58,6 +73,18 @@ pub(super) fn validate(
     Ok(())
 }
 pub(crate) fn lower(plan: &mut Plan) -> Result<(), &'static str> {
+    // A candidate needs a selected string histogram. It can also be present
+    // behind a private histogram action in an already lowered plan.
+    #[cfg(feature = "map_ops")]
+    if !plan.blocks().iter().any(|block| match block.action() {
+        Action::LibraryCall { template, .. } => {
+            template.primitive() == super::NativeCollectionPrimitive::StringHistogram
+        }
+        Action::HistogramFinish { .. } | Action::HistogramQueryStep { .. } => true,
+        _ => false,
+    }) {
+        return Ok(());
+    }
     let actions = semantic_actions(plan)?.into_owned();
     let uses = reads(plan, &actions)?;
     for id in 0..plan.collections.len() {

@@ -1,0 +1,192 @@
+//! Runtime storage for repeated split-once searches anchored at a newline.
+use super::small_table::SmallTable;
+use super::{Context, Handle, Value, flow};
+use alloc::vec::Vec;
+use core::hash::BuildHasher;
+use hashbrown::DefaultHashBuilder;
+
+const MISSING: u64 = u64::MAX - 1;
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct Span(Handle, u64, u64);
+impl Span {
+    fn text(self, ctx: &Context) -> Option<&str> {
+        flow::span(ctx, self.0, self.1, self.2)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Entry {
+    delimiter: usize,
+    length: usize,
+    hash: u64,
+    small: Option<u64>,
+}
+
+pub(super) struct Index {
+    input: Span,
+    suffix: Span,
+    hasher: DefaultHashBuilder,
+    keys: SmallTable<Entry>,
+}
+
+impl Index {
+    fn build(input: Span, suffix: Span, ctx: &Context) -> Result<Self, &'static str> {
+        let text = input.text(ctx).ok_or("invalid prefix search source")?;
+        let separator = suffix.text(ctx).ok_or("invalid prefix search suffix")?;
+        let marker = separator.as_bytes()[0];
+        let hasher = DefaultHashBuilder::default();
+        let mut keys: SmallTable<Entry> = SmallTable::default();
+        let bytes = text.as_bytes();
+        if bytes.len() > 256 {
+            let lines = memchr::memchr_iter(b'\n', bytes).count().min(65536);
+            if lines > 8 {
+                keys.try_reserve(lines, |entry| entry.hash)
+                    .map_err(|_| "thin line prefix index is too large")?;
+            }
+        }
+        let mut delimiters = memchr::memchr_iter(b'\n', bytes).peekable();
+        while let Some(delimiter) = delimiters.next() {
+            let start = delimiter + 1;
+            let stop = delimiters.peek().copied().unwrap_or(bytes.len());
+            let Some(end) = memchr::memchr(marker, &bytes[start..stop]) else {
+                continue;
+            };
+            let length = end;
+            let line = &text[start..stop];
+            let bytes = line.as_bytes();
+            if bytes[length..].starts_with(separator.as_bytes()) {
+                let key = &line[..length];
+                let small = flow::small_text_key(&bytes[..length]);
+                let hash = key_hash(key, small, &hasher);
+                let span =
+                    |entry: &Entry| &text[entry.delimiter + 1..entry.delimiter + 1 + entry.length];
+                if keys.find(hash, |entry| span(entry) == key).is_none() {
+                    keys.try_reserve(1, |entry| entry.hash)
+                        .map_err(|_| "thin line prefix index is too large")?;
+                    keys.insert_unique(
+                        hash,
+                        Entry {
+                            delimiter,
+                            length,
+                            hash,
+                            small,
+                        },
+                        |entry| entry.hash,
+                    );
+                }
+            }
+        }
+        Ok(Self {
+            input,
+            suffix,
+            hasher,
+            keys,
+        })
+    }
+
+    fn find(&self, text: &str, key: &str) -> u64 {
+        let small = flow::small_text_key(key.as_bytes());
+        self.keys
+            .find(key_hash(key, small, &self.hasher), |entry| {
+                if small.is_some() || entry.small.is_some() {
+                    return small == entry.small;
+                }
+                &text[entry.delimiter + 1..entry.delimiter + 1 + entry.length] == key
+            })
+            .map_or(MISSING, |entry| entry.delimiter as u64)
+    }
+}
+
+fn key_hash(key: &str, small: Option<u64>, hasher: &DefaultHashBuilder) -> u64 {
+    match small {
+        Some(bits) => bits.wrapping_mul(0xa0761d6478bd642f).rotate_right(27),
+        None => hasher.hash_one(key),
+    }
+}
+
+fn search_lines(text: &str, key: &str, suffix: &str) -> u64 {
+    memchr::memchr_iter(b'\n', text.as_bytes())
+        .find(|&i| {
+            text[i + 1..]
+                .strip_prefix(key)
+                .is_some_and(|rest| rest.starts_with(suffix))
+        })
+        .map_or(MISSING, |i| i as u64)
+}
+
+fn find(
+    ctx: &mut Context,
+    index: Handle,
+    input: Span,
+    key: Span,
+    suffix: Span,
+) -> Result<(u64, u64), &'static str> {
+    let text = input.text(ctx).ok_or("invalid prefix search source")?;
+    let address = text.as_ptr() as u64;
+    let needle = key.text(ctx).ok_or("invalid prefix search key")?;
+    let ending = suffix.text(ctx).ok_or("invalid prefix search suffix")?;
+    // A key containing the suffix's first byte may start an earlier suffix
+    // in the same line. Embedded newlines can span several indexed lines.
+    if text.len() <= 32
+        || needle.as_bytes().contains(&ending.as_bytes()[0])
+        || needle.contains('\n')
+    {
+        return Ok((search_lines(text, needle, ending), address));
+    }
+    if let Some(Value::LinePrefixIndex(index)) = ctx.get(index)
+        && index[0].input == input
+        && index[0].suffix == suffix
+    {
+        return Ok((index[0].find(text, needle), address));
+    }
+    let built = Index::build(input, suffix, ctx)?;
+    let found = built.find(text, needle);
+    let mut storage = Vec::new();
+    storage
+        .try_reserve_exact(1)
+        .map_err(|_| "thin line prefix index is too large")?;
+    storage.push(built);
+    let slot = Context::index(index)
+        .and_then(|slot| ctx.values.get_mut(slot))
+        .ok_or("invalid thin prefix index slot")?;
+    *slot = Value::LinePrefixIndex(storage);
+    Ok((found, address))
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_find_line_prefix(
+    ctx: &mut Context,
+    index: Handle,
+    owner: Handle,
+    start: u64,
+    length: u64,
+    key: Handle,
+    key_start: u64,
+    key_length: u64,
+    suffix: Handle,
+    suffix_start: u64,
+    suffix_length: u64,
+    pointer: *mut u64,
+) -> u64 {
+    match find(
+        ctx,
+        index,
+        Span(owner, start, length),
+        Span(key, key_start, key_length),
+        Span(suffix, suffix_start, suffix_length),
+    ) {
+        Ok((found, address)) => {
+            // SAFETY: The caller provides one aligned word. The source is
+            // immutable root text, retained until the native entry returns.
+            unsafe { pointer.write(address) };
+            found
+        }
+        Err(error) => {
+            // The emitter reads the scratch word before testing the status.
+            unsafe { pointer.write(0) };
+            ctx.fail(error);
+            u64::MAX
+        }
+    }
+}

@@ -28,6 +28,7 @@ const PLANNING_WRITE_BASE_URI: &str = "counting://sink";
 #[cfg(feature = "semantic-compiler")]
 #[derive(Debug, Default)]
 struct PlanningWriteCounters {
+    contract_resolutions: AtomicUsize,
     schema_preflights: AtomicUsize,
     send_preflights: AtomicUsize,
     payload_plans: AtomicUsize,
@@ -59,6 +60,7 @@ impl RuntimeResourceProvider for PlanningWriteProvider {
         &self,
         intent: RuntimeResourceWriteIntent,
     ) -> Option<&'static mech_core::OperationContractDeclaration> {
+        self.counters.contract_resolutions.fetch_add(1, Ordering::SeqCst);
         (intent == RuntimeResourceWriteIntent::Send).then(crate::prepare_commit_compensate_contract)
     }
 
@@ -307,6 +309,46 @@ fn provider_transaction_contract_reaches_the_source_program_artifact() {
     assert_eq!(counters.schema_preflights.load(Ordering::SeqCst), 1);
     assert_eq!(counters.prepares.load(Ordering::SeqCst), 0);
     assert_eq!(counters.deliveries.load(Ordering::SeqCst), 0);
+}
+
+#[cfg(feature = "semantic-compiler")]
+#[test]
+fn live_artifact_reuses_planned_read_schema_at_write_preflight() {
+    let source = "@live := mode-read://input{:read(value)}\n\
+                  @sink := counting://sink{:write(sent)}\n\
+                  @sink/sent <- @live/value\n";
+    for rooted in [false, true] {
+        let read = Arc::new(ExecutionModeCounters::default());
+        let write = Arc::new(PlanningWriteCounters::default());
+        let mut resolver = crate::InMemorySourceResolver::new();
+        resolver.insert_string("main.mec", source).unwrap();
+        let mut compiler = test_runtime_builder()
+            .function_catalog(mech_stdlib::source_catalog())
+            .source_resolver(resolver)
+            .resource_provider(Box::new(ExecutionModeReadProvider {
+                counters: Arc::clone(&read),
+            }))
+            .resource_provider(Box::new(PlanningWriteProvider {
+                counters: Arc::clone(&write),
+            }))
+            .build_compiler()
+            .unwrap();
+        if rooted {
+            compiler
+                .compile_canonical_root(crate::SourceRequest::new("main.mec"))
+                .unwrap();
+        } else {
+            compiler.compile_canonical_source_artifact(source).unwrap();
+        }
+        assert_eq!(read.resource_plans.load(Ordering::SeqCst), 1);
+        assert_eq!(read.resource_reads.load(Ordering::SeqCst), 0);
+        // One resolution during lowering and one during schema preflight.
+        assert_eq!(write.contract_resolutions.load(Ordering::SeqCst), 2);
+        assert_eq!(write.schema_preflights.load(Ordering::SeqCst), 1);
+        assert_eq!(write.payload_plans.load(Ordering::SeqCst), 0);
+        assert_eq!(write.prepares.load(Ordering::SeqCst), 0);
+        assert_eq!(write.deliveries.load(Ordering::SeqCst), 0);
+    }
 }
 
 #[cfg(feature = "semantic-compiler")]

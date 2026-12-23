@@ -87,7 +87,7 @@ proper_superset = ["runtime", "relations"]
 subset = ["runtime", "relations"]
 superset = ["runtime", "relations"]
 
-size = ["runtime", "setdata"]
+size = ["runtime", "setdata", "u64"]
 
 bool = ["mech-core/bool"]
 string = ["mech-core/string"]

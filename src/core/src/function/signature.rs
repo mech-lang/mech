@@ -317,32 +317,38 @@ impl RuntimeFunctionSignature {
 
     pub fn required_native_features(self) -> BTreeSet<NativeValueFeature> {
         let mut features = BTreeSet::new();
-        collect_representation_features(self.output, &mut features);
+        self.visit_native_features(|feature| {
+            features.insert(feature);
+        });
+        features
+    }
+
+    pub(crate) fn visit_native_features(self, mut visit: impl FnMut(NativeValueFeature)) {
+        visit_representation_features(self.output, &mut visit);
         match self.inputs {
             RuntimeFunctionInputs::Nullary => {}
             RuntimeFunctionInputs::Unary(argument) => {
-                collect_representation_features(argument, &mut features);
+                visit_representation_features(argument, &mut visit);
             }
             RuntimeFunctionInputs::Binary(lhs, rhs) => {
-                collect_representation_features(lhs, &mut features);
-                collect_representation_features(rhs, &mut features);
+                visit_representation_features(lhs, &mut visit);
+                visit_representation_features(rhs, &mut visit);
             }
             RuntimeFunctionInputs::Ternary(first, second, third) => {
-                collect_representation_features(first, &mut features);
-                collect_representation_features(second, &mut features);
-                collect_representation_features(third, &mut features);
+                visit_representation_features(first, &mut visit);
+                visit_representation_features(second, &mut visit);
+                visit_representation_features(third, &mut visit);
             }
             RuntimeFunctionInputs::Quaternary(first, second, third, fourth) => {
-                collect_representation_features(first, &mut features);
-                collect_representation_features(second, &mut features);
-                collect_representation_features(third, &mut features);
-                collect_representation_features(fourth, &mut features);
+                visit_representation_features(first, &mut visit);
+                visit_representation_features(second, &mut visit);
+                visit_representation_features(third, &mut visit);
+                visit_representation_features(fourth, &mut visit);
             }
             RuntimeFunctionInputs::Variadic { element } => {
-                collect_representation_features(element, &mut features);
+                visit_representation_features(element, &mut visit);
             }
         }
-        features
     }
 }
 
@@ -464,208 +470,108 @@ pub(crate) const fn matrix_element_for_representation(
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum NativeValueFeature {
-    Bool,
-    String,
-    U8,
-    U16,
-    U32,
-    U64,
-    U128,
-    I8,
-    I16,
-    I32,
-    I64,
-    I128,
-    F32,
-    F64,
-    C64,
-    R64,
-    Matrix,
-    Matrix1,
-    Matrix2,
-    Matrix3,
-    Matrix4,
-    Matrix2x3,
-    Matrix3x2,
-    RowVector2,
-    RowVector3,
-    RowVector4,
-    RowVectorD,
-    Vector2,
-    Vector3,
-    Vector4,
-    VectorD,
-    MatrixD,
-    Atom,
-    Enum,
-    Record,
-    Map,
-    Set,
-    Table,
-    Tuple,
-    KindAnnotation,
-}
-
-impl NativeValueFeature {
-    pub const fn cargo_feature(self) -> &'static str {
-        match self {
-            Self::Bool => "bool",
-            Self::String => "string",
-            Self::U8 => "u8",
-            Self::U16 => "u16",
-            Self::U32 => "u32",
-            Self::U64 => "u64",
-            Self::U128 => "u128",
-            Self::I8 => "i8",
-            Self::I16 => "i16",
-            Self::I32 => "i32",
-            Self::I64 => "i64",
-            Self::I128 => "i128",
-            Self::F32 => "f32",
-            Self::F64 => "f64",
-            Self::C64 => "c64",
-            Self::R64 => "r64",
-            Self::Matrix => "matrix",
-            Self::Matrix1 => "matrix1",
-            Self::Matrix2 => "matrix2",
-            Self::Matrix3 => "matrix3",
-            Self::Matrix4 => "matrix4",
-            Self::Matrix2x3 => "matrix2x3",
-            Self::Matrix3x2 => "matrix3x2",
-            Self::RowVector2 => "row_vector2",
-            Self::RowVector3 => "row_vector3",
-            Self::RowVector4 => "row_vector4",
-            Self::RowVectorD => "row_vectord",
-            Self::Vector2 => "vector2",
-            Self::Vector3 => "vector3",
-            Self::Vector4 => "vector4",
-            Self::VectorD => "vectord",
-            Self::MatrixD => "matrixd",
-            Self::Atom => "atom",
-            Self::Enum => "enum",
-            Self::Record => "record",
-            Self::Map => "map",
-            Self::Set => "set",
-            Self::Table => "table",
-            Self::Tuple => "tuple",
-            Self::KindAnnotation => "kind_annotation",
+// Derive the reverse lookup and inventory from the canonical Cargo names.
+macro_rules! native_value_features {
+    ($($variant:ident => $feature:literal,)+) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        pub enum NativeValueFeature {
+            $($variant,)+
         }
-    }
 
-    pub fn from_cargo_feature(feature: &str) -> Option<Self> {
-        ALL_NATIVE_VALUE_FEATURES
-            .iter()
-            .copied()
-            .find(|candidate| candidate.cargo_feature() == feature)
-    }
+        impl NativeValueFeature {
+            pub const fn cargo_feature(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $feature,)+
+                }
+            }
+
+            pub fn from_cargo_feature(feature: &str) -> Option<Self> {
+                match feature {
+                    $($feature => Some(Self::$variant),)+
+                    _ => None,
+                }
+            }
+        }
+
+        pub const ALL_NATIVE_VALUE_FEATURES: &[NativeValueFeature] =
+            &[$(NativeValueFeature::$variant,)+];
+    };
 }
 
-pub const ALL_NATIVE_VALUE_FEATURES: &[NativeValueFeature] = &[
-    NativeValueFeature::Bool,
-    NativeValueFeature::String,
-    NativeValueFeature::U8,
-    NativeValueFeature::U16,
-    NativeValueFeature::U32,
-    NativeValueFeature::U64,
-    NativeValueFeature::U128,
-    NativeValueFeature::I8,
-    NativeValueFeature::I16,
-    NativeValueFeature::I32,
-    NativeValueFeature::I64,
-    NativeValueFeature::I128,
-    NativeValueFeature::F32,
-    NativeValueFeature::F64,
-    NativeValueFeature::C64,
-    NativeValueFeature::R64,
-    NativeValueFeature::Matrix,
-    NativeValueFeature::Matrix1,
-    NativeValueFeature::Matrix2,
-    NativeValueFeature::Matrix3,
-    NativeValueFeature::Matrix4,
-    NativeValueFeature::Matrix2x3,
-    NativeValueFeature::Matrix3x2,
-    NativeValueFeature::RowVector2,
-    NativeValueFeature::RowVector3,
-    NativeValueFeature::RowVector4,
-    NativeValueFeature::RowVectorD,
-    NativeValueFeature::Vector2,
-    NativeValueFeature::Vector3,
-    NativeValueFeature::Vector4,
-    NativeValueFeature::VectorD,
-    NativeValueFeature::MatrixD,
-    NativeValueFeature::Atom,
-    NativeValueFeature::Enum,
-    NativeValueFeature::Record,
-    NativeValueFeature::Map,
-    NativeValueFeature::Set,
-    NativeValueFeature::Table,
-    NativeValueFeature::Tuple,
-    NativeValueFeature::KindAnnotation,
-];
+native_value_features! {
+    Bool => "bool",
+    String => "string",
+    U8 => "u8",
+    U16 => "u16",
+    U32 => "u32",
+    U64 => "u64",
+    U128 => "u128",
+    I8 => "i8",
+    I16 => "i16",
+    I32 => "i32",
+    I64 => "i64",
+    I128 => "i128",
+    F32 => "f32",
+    F64 => "f64",
+    C64 => "c64",
+    R64 => "r64",
+    Matrix => "matrix",
+    Matrix1 => "matrix1",
+    Matrix2 => "matrix2",
+    Matrix3 => "matrix3",
+    Matrix4 => "matrix4",
+    Matrix2x3 => "matrix2x3",
+    Matrix3x2 => "matrix3x2",
+    RowVector2 => "row_vector2",
+    RowVector3 => "row_vector3",
+    RowVector4 => "row_vector4",
+    RowVectorD => "row_vectord",
+    Vector2 => "vector2",
+    Vector3 => "vector3",
+    Vector4 => "vector4",
+    VectorD => "vectord",
+    MatrixD => "matrixd",
+    Atom => "atom",
+    Enum => "enum",
+    Record => "record",
+    Map => "map",
+    Set => "set",
+    Table => "table",
+    Tuple => "tuple",
+    KindAnnotation => "kind_annotation",
+}
 
-fn collect_representation_features(
+fn visit_representation_features(
     representation: FunctionValueRepresentation,
-    features: &mut BTreeSet<NativeValueFeature>,
+    visit: &mut impl FnMut(NativeValueFeature),
 ) {
     use FunctionMatrixRepresentation as Storage;
     use FunctionMatrixStoragePattern as Pattern;
     use FunctionValueRepresentation as Representation;
     use NativeValueFeature as Feature;
 
-    match representation {
-        Representation::Bool => {
-            features.insert(Feature::Bool);
-        }
-        Representation::String => {
-            features.insert(Feature::String);
-        }
-        Representation::U8 => {
-            features.insert(Feature::U8);
-        }
-        Representation::U16 => {
-            features.insert(Feature::U16);
-        }
-        Representation::U32 => {
-            features.insert(Feature::U32);
-        }
-        Representation::U64 => {
-            features.insert(Feature::U64);
-        }
-        Representation::U128 => {
-            features.insert(Feature::U128);
-        }
-        Representation::I8 => {
-            features.insert(Feature::I8);
-        }
-        Representation::I16 => {
-            features.insert(Feature::I16);
-        }
-        Representation::I32 => {
-            features.insert(Feature::I32);
-        }
-        Representation::I64 => {
-            features.insert(Feature::I64);
-        }
-        Representation::I128 => {
-            features.insert(Feature::I128);
-        }
-        Representation::F32 => {
-            features.insert(Feature::F32);
-        }
-        Representation::F64 => {
-            features.insert(Feature::F64);
-        }
-        Representation::C64 => {
-            features.insert(Feature::C64);
-        }
-        Representation::R64 => {
-            features.insert(Feature::R64);
-        }
+    let feature = match representation {
+        Representation::Bool => Feature::Bool,
+        Representation::String => Feature::String,
+        Representation::U8 => Feature::U8,
+        Representation::U16 => Feature::U16,
+        Representation::U32 => Feature::U32,
+        Representation::U64 => Feature::U64,
+        Representation::U128 => Feature::U128,
+        Representation::I8 => Feature::I8,
+        Representation::I16 => Feature::I16,
+        Representation::I32 => Feature::I32,
+        Representation::I64 => Feature::I64,
+        Representation::I128 => Feature::I128,
+        Representation::F32 => Feature::F32,
+        Representation::F64 => Feature::F64,
+        Representation::C64 => Feature::C64,
+        Representation::R64 => Feature::R64,
         Representation::Matrix { element, storage } => {
-            collect_matrix_element_feature(element, features);
-            features.insert(match storage {
+            if let Some(feature) = matrix_element_feature(element) {
+                visit(feature);
+            }
+            match storage {
                 Pattern::AnyStorage => Feature::Matrix,
                 Pattern::Exact(Storage::Matrix1) => Feature::Matrix1,
                 Pattern::Exact(Storage::Matrix2) => Feature::Matrix2,
@@ -682,47 +588,29 @@ fn collect_representation_features(
                 Pattern::Exact(Storage::RowVectorD) => Feature::RowVectorD,
                 Pattern::Exact(Storage::VectorD) => Feature::VectorD,
                 Pattern::Exact(Storage::MatrixD) => Feature::MatrixD,
-            });
+            }
         }
-        Representation::Atom => {
-            features.insert(Feature::Atom);
-        }
-        Representation::Enum => {
-            features.insert(Feature::Enum);
-        }
-        Representation::Record => {
-            features.insert(Feature::Record);
-        }
-        Representation::Map => {
-            features.insert(Feature::Map);
-        }
-        Representation::Set => {
-            features.insert(Feature::Set);
-        }
-        Representation::Table => {
-            features.insert(Feature::Table);
-        }
-        Representation::Tuple => {
-            features.insert(Feature::Tuple);
-        }
-        Representation::Kind => {
-            features.insert(Feature::KindAnnotation);
-        }
+        Representation::Atom => Feature::Atom,
+        Representation::Enum => Feature::Enum,
+        Representation::Record => Feature::Record,
+        Representation::Map => Feature::Map,
+        Representation::Set => Feature::Set,
+        Representation::Table => Feature::Table,
+        Representation::Tuple => Feature::Tuple,
+        Representation::Kind => Feature::KindAnnotation,
         Representation::Id
         | Representation::Index
         | Representation::Empty
         | Representation::MutableValueCell
-        | Representation::AnyValue => {}
-    }
+        | Representation::AnyValue => return,
+    };
+    visit(feature);
 }
 
-fn collect_matrix_element_feature(
-    element: FunctionMatrixElement,
-    features: &mut BTreeSet<NativeValueFeature>,
-) {
+fn matrix_element_feature(element: FunctionMatrixElement) -> Option<NativeValueFeature> {
     use FunctionMatrixElement as Element;
     use NativeValueFeature as Feature;
-    let feature = match element {
+    match element {
         Element::Bool => Some(Feature::Bool),
         Element::String => Some(Feature::String),
         Element::U8 => Some(Feature::U8),
@@ -740,9 +628,6 @@ fn collect_matrix_element_feature(
         Element::C64 => Some(Feature::C64),
         Element::R64 => Some(Feature::R64),
         Element::Index | Element::Value => None,
-    };
-    if let Some(feature) = feature {
-        features.insert(feature);
     }
 }
 

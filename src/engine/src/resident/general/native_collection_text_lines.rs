@@ -37,7 +37,7 @@ pub struct NativeTextLineMatrix {
 enum Backing {
     Snapshot {
         source: Value,
-        rows: Box<[[u64; 2]]>,
+        rows: Option<Box<[[u64; 2]]>>,
     },
     Captured(NativeTextLineChunks),
 }
@@ -56,7 +56,7 @@ impl NativeTextLineMatrix {
     }
     pub fn rows(&self) -> Option<&[[u64; 2]]> {
         match &self.backing {
-            Backing::Snapshot { rows, .. } => Some(rows),
+            Backing::Snapshot { rows, .. } => rows.as_deref(),
             Backing::Captured(_) => None,
         }
     }
@@ -127,6 +127,12 @@ impl NativeTextLineMatrix {
     pub fn count(&self) -> usize {
         self.count
     }
+    pub fn retained_nodes(&self) -> u64 {
+        match &self.backing {
+            Backing::Snapshot { rows: None, .. } => 2,
+            _ => self.count as u64 + 2,
+        }
+    }
     pub fn metadata_bytes(&self) -> u64 {
         self.reservation.capacity_bytes()
     }
@@ -150,7 +156,7 @@ impl NativeTextLineMatrix {
                 .captured_chunks()?
                 .line((ordinal as u64).checked_add(1)?);
         };
-        let [pointer, length] = *rows.get(ordinal)?;
+        let [pointer, length] = *rows.as_deref()?.get(ordinal)?;
         let ValueData::String(text) = source.data() else {
             return None;
         };
@@ -310,7 +316,31 @@ impl NativePreparedLibraryCall {
         source: &Value,
         limits: MemoryBudgetLimits,
         work: &NativeLibraryWorkBudget,
+        coexistence: ResourceDemand,
+    ) -> Result<NativeTextLineMatrix, InvokeError> {
+        self.prepare_text_line_matrix(source, limits, work, coexistence, true)
+    }
+
+    /// The backend proves the sole consumer iterates sequentially over the
+    /// original text. Validate the complete line shape without a row index.
+    #[cfg(feature = "convert")]
+    pub fn text_line_matrix_for_conversion(
+        &self,
+        source: &Value,
+        limits: MemoryBudgetLimits,
+        work: &NativeLibraryWorkBudget,
+        coexistence: ResourceDemand,
+    ) -> Result<NativeTextLineMatrix, InvokeError> {
+        self.prepare_text_line_matrix(source, limits, work, coexistence, false)
+    }
+
+    fn prepare_text_line_matrix(
+        &self,
+        source: &Value,
+        limits: MemoryBudgetLimits,
+        work: &NativeLibraryWorkBudget,
         mut coexistence: ResourceDemand,
+        indexed: bool,
     ) -> Result<NativeTextLineMatrix, InvokeError> {
         use crate::native_artifact::NativeCollectionPrimitive as Primitive;
         finite_limits(self.template.origin().node(), limits).map_err(InvokeError::Binding)?;
@@ -354,7 +384,8 @@ impl NativePreparedLibraryCall {
                 let _binding = memory.reserve_capacity(binding_bytes)?;
                 let call = self.bind_values(&inputs, &None, limits)?;
                 let (count, shape) = crate::resident::text_ops::line_shape(&call.kernel, text)?;
-                let rows_bytes = mul(count as u64, core::mem::size_of::<[u64; 2]>() as u64)?;
+                let indexed_rows = if indexed { count as u64 } else { 0 };
+                let rows_bytes = mul(indexed_rows, core::mem::size_of::<[u64; 2]>() as u64)?;
                 let metadata = add(
                     add(
                         rows_bytes,
@@ -371,30 +402,35 @@ impl NativePreparedLibraryCall {
                 require(Dimension::OutputBytes, retained, limits.max_output_bytes)?;
                 require(Dimension::ClonedBytes, 0, limits.max_cloned_bytes)?;
                 let held = context.with_added_capacity(binding_bytes, self.binding_nodes)?;
-                held.check_capacity(metadata, add(count as u64, 1)?)?;
+                held.check_capacity(metadata, add(indexed_rows, 1)?)?;
                 // Fund all construction, ASCII inspection and eventual retirement
                 // before allocating or scanning. There is no per-line debit loop.
                 held.charge(
                     add(
                         mul(text.len() as u64, 4)?,
-                        add(mul(count as u64, 128)?, mul(metadata, 8)?)?,
+                        add(mul(indexed_rows, 128)?, mul(metadata, 8)?)?,
                     )?,
                     0,
                 )?;
                 let reservation = memory.reserve_capacity(metadata)?;
-                let mut rows = Vec::new();
-                rows.try_reserve_exact(count)
-                    .map_err(|_| InvokeError::InvalidInput)?;
-                if rows.capacity() != count {
-                    return Err(InvokeError::InvalidInput);
-                }
+                let rows = if indexed {
+                    let mut rows = Vec::new();
+                    rows.try_reserve_exact(count)
+                        .map_err(|_| InvokeError::InvalidInput)?;
+                    if rows.capacity() != count {
+                        return Err(InvokeError::InvalidInput);
+                    }
+                    for line in text.lines() {
+                        rows.push([line.as_ptr() as u64, line.len() as u64]);
+                    }
+                    if rows.len() != count {
+                        return Err(InvokeError::InvalidInput);
+                    }
+                    Some(rows.into_boxed_slice())
+                } else {
+                    None
+                };
                 let ascii = text.is_ascii();
-                for line in text.lines() {
-                    rows.push([line.as_ptr() as u64, line.len() as u64]);
-                }
-                if rows.len() != count {
-                    return Err(InvokeError::InvalidInput);
-                }
                 let mech_core::ResolvedOperationContract::Declared(contract) =
                     self.template.contract()
                 else {
@@ -403,7 +439,7 @@ impl NativePreparedLibraryCall {
                 Ok(NativeTextLineMatrix {
                     backing: Backing::Snapshot {
                         source: source.clone(),
-                        rows: rows.into_boxed_slice(),
+                        rows,
                     },
                     count,
                     shape,

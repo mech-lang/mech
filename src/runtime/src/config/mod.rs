@@ -101,6 +101,27 @@ impl RuntimeConfig {
         if let Some(value) = patch.limits.max_steps_per_turn {
             self.limits.max_steps_per_turn = Some(value);
         }
+        if let Some(value) = patch.limits.max_output_elements {
+            self.limits.max_output_elements = Some(value);
+        }
+        if let Some(value) = patch.limits.max_retained_nodes {
+            self.limits.max_retained_nodes = Some(value);
+        }
+        if let Some(value) = patch.limits.max_output_bytes {
+            self.limits.max_output_bytes = Some(value);
+        }
+        if let Some(value) = patch.limits.max_cloned_bytes {
+            self.limits.max_cloned_bytes = Some(value);
+        }
+        if let Some(value) = patch.limits.max_temporary_bytes {
+            self.limits.max_temporary_bytes = Some(value);
+        }
+        if let Some(value) = patch.limits.max_compute_work {
+            self.limits.max_compute_work = Some(value);
+        }
+        if let Some(value) = patch.limits.max_comparison_work {
+            self.limits.max_comparison_work = Some(value);
+        }
         if let Some(value) = patch.limits.max_turn_duration_ms {
             self.limits.max_turn_duration_ms = Some(value);
         }
@@ -176,6 +197,49 @@ pub struct RuntimeLimits {
     /// None means no explicit step limit.
     pub max_steps_per_turn: Option<u64>,
 
+    /// Maximum logical elements in a resident operation's output.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub max_output_elements: Option<u64>,
+    /// Maximum simultaneously live nodes admitted by a resident operation.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub max_retained_nodes: Option<u64>,
+    /// Maximum size of a resident operation's output, in bytes.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub max_output_bytes: Option<u64>,
+    /// Maximum bytes a resident operation may clone.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub max_cloned_bytes: Option<u64>,
+    /// Maximum temporary workspace admitted by a resident operation, in bytes.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub max_temporary_bytes: Option<u64>,
+
+    /// Resident work policy. Omitted entries use the resident target defaults.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub max_compute_work: Option<u64>,
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub max_comparison_work: Option<u64>,
+
     /// Default maximum wall-clock time per task or actor turn, in milliseconds.
     ///
     /// None means no explicit wall-clock limit.
@@ -220,6 +284,13 @@ impl Default for RuntimeLimits {
     fn default() -> Self {
         Self {
             max_steps_per_turn: Some(10_000),
+            max_output_elements: None,
+            max_retained_nodes: None,
+            max_output_bytes: None,
+            max_cloned_bytes: None,
+            max_temporary_bytes: None,
+            max_compute_work: None,
+            max_comparison_work: None,
             max_turn_duration_ms: Some(1_000),
             max_memory_bytes: None,
             max_tasks: Some(10_000),
@@ -232,6 +303,23 @@ impl Default for RuntimeLimits {
 }
 
 impl RuntimeLimits {
+    #[cfg(feature = "resident-routing")]
+    pub(crate) fn resident_limits(&self) -> mech_engine::resident::ResidentExecutionLimits {
+        use mech_engine::resident::{ResidentExecutionLimits, ResidentWorkLimits};
+        let defaults = ResidentExecutionLimits::DEFAULT;
+        ResidentExecutionLimits {
+            work: ResidentWorkLimits {
+                compute: self.max_compute_work.unwrap_or(defaults.work.compute),
+                comparison: self.max_comparison_work.unwrap_or(defaults.work.comparison),
+            },
+            output_elements: self.max_output_elements.unwrap_or(defaults.output_elements),
+            retained_nodes: self.max_retained_nodes.unwrap_or(defaults.retained_nodes),
+            output_bytes: self.max_output_bytes.unwrap_or(defaults.output_bytes),
+            cloned_bytes: self.max_cloned_bytes.unwrap_or(defaults.cloned_bytes),
+            temporary_bytes: self.max_temporary_bytes.unwrap_or(defaults.temporary_bytes),
+        }
+    }
+
     /// Unbounded limits for trusted local use.
     ///
     /// This is not suitable for untrusted plugins, network-loaded code,
@@ -239,6 +327,13 @@ impl RuntimeLimits {
     pub fn trusted() -> Self {
         Self {
             max_steps_per_turn: None,
+            max_output_elements: Some(u64::MAX),
+            max_retained_nodes: Some(u64::MAX),
+            max_output_bytes: Some(u64::MAX),
+            max_cloned_bytes: Some(u64::MAX),
+            max_temporary_bytes: Some(u64::MAX),
+            max_compute_work: Some(u64::MAX),
+            max_comparison_work: Some(u64::MAX),
             max_turn_duration_ms: None,
             max_memory_bytes: None,
             max_tasks: None,
@@ -264,9 +359,11 @@ impl RuntimeLimits {
 
     /// Returns the interpreter step limit in its native counter type.
     ///
-    /// A missing limit preserves the existing 10,000-round fallback.
+    /// A missing limit uses the 10,000-round fallback. An explicitly unlimited
+    /// policy uses the largest counter supported by the execution target.
     pub fn max_steps_per_turn_as_usize(&self) -> MResult<usize> {
         match self.max_steps_per_turn {
+            Some(u64::MAX) => Ok(usize::MAX),
             Some(value) => usize::try_from(value).map_err(|_| {
                 MechError::new(
                     InvalidRuntimeConfigValue {
@@ -386,6 +483,36 @@ mod tests {
         assert_eq!(limits.max_steps_per_turn, None);
         assert_eq!(limits.max_turn_duration_ms, None);
         assert_eq!(limits.max_memory_bytes, None);
+    }
+
+    #[cfg(all(feature = "source", feature = "resident-routing"))]
+    #[test]
+    fn resident_work_policy_accepts_unlimited_and_independent_finite_values() {
+        let parsed = crate::parse_config_document(
+            "limits",
+            r#"config := {runtime: {limits: {max-steps-per-turn: "unlimited" max-compute-work: "unlimited" max-comparison-work: 7 max-output-elements: "unlimited" max-retained-nodes: 37 max-output-bytes: 23 max-cloned-bytes: "unlimited" max-temporary-bytes: 64 max-turn-duration-ms: "unlimited"}}}"#,
+            Default::default(),
+        )
+        .unwrap();
+        let config = RuntimeConfig::default()
+            .apply_patch(&parsed.runtime)
+            .unwrap();
+        assert_eq!(
+            config.limits.max_steps_per_turn_as_usize().unwrap(),
+            usize::MAX
+        );
+        assert_eq!(config.limits.resident_limits().work.compute, u64::MAX);
+        assert_eq!(config.limits.resident_limits().work.comparison, 7);
+        assert_eq!(config.limits.resident_limits().output_elements, u64::MAX);
+        assert_eq!(config.limits.resident_limits().retained_nodes, 37);
+        assert_eq!(config.limits.resident_limits().output_bytes, 23);
+        assert_eq!(config.limits.resident_limits().cloned_bytes, u64::MAX);
+        assert_eq!(config.limits.resident_limits().temporary_bytes, 64);
+        assert_eq!(config.limits.max_turn_duration_ms, Some(u64::MAX));
+        assert_eq!(
+            RuntimeLimits::default().resident_limits(),
+            mech_engine::resident::ResidentExecutionLimits::DEFAULT
+        );
     }
 
     #[test]

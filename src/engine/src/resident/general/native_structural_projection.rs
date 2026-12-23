@@ -30,12 +30,17 @@ pub fn native_project_structural_value(
     let NativeIterationAction::Structural {
         source: input,
         path,
-        observation: NativeStructuralObservation::CanonicalValue,
+        observation,
         output,
     } = block.action()
     else {
         return Err(Error::InvalidInput);
     };
+    if !matches!(observation,
+        NativeStructuralObservation::CanonicalValue | NativeStructuralObservation::SequenceElement { .. })
+    {
+        return Err(Error::InvalidInput);
+    }
     super::native_collection_calls::finite_limits(block.origin().node(), limits)
         .map_err(Error::Binding)?;
     let input_type = plan
@@ -102,6 +107,7 @@ pub fn native_project_structural_value(
         for step in path {
             meter.charge_compute_work(32)?;
             (body, data) = match (step, body, data) {
+                (NativeStructuralStep::OptionPayload {}, SchemaBody::Option(inner), ValueData::Option(Some(value))) => (inner.as_ref(), value.as_ref()),
                 (
                     NativeStructuralStep::EnumPayload { ordinal },
                     SchemaBody::Enum { variants, .. },
@@ -123,6 +129,32 @@ pub fn native_project_structural_value(
                 ),
                 _ => return Err(Error::InvalidInput),
             };
+        }
+        let scalar_item;
+        if let NativeStructuralObservation::SequenceElement { ordinal } = observation {
+            use mech_core::snapshot::SequenceView;
+            body = crate::native_artifact::structural_values::sequence_pattern_element(body)
+                .ok_or(Error::InvalidInput)?;
+            let index = *ordinal as usize;
+            data = match data {
+                ValueData::Matrix(matrix) => match matrix.elements() {
+                    SequenceView::U64(values) => {
+                        scalar_item = ValueData::U64(*values.get(index).ok_or(Error::InvalidInput)?);
+                        &scalar_item
+                    }
+                    SequenceView::I64(values) => {
+                        scalar_item = ValueData::I64(*values.get(index).ok_or(Error::InvalidInput)?);
+                        &scalar_item
+                    }
+                    SequenceView::Values(values) => values.get(index).ok_or(Error::InvalidInput)?,
+                    _ => return Err(Error::InvalidInput),
+                },
+                ValueData::Set(set) => set.elements().get(index).ok_or(Error::InvalidInput)?.data(),
+                _ => return Err(Error::InvalidInput),
+            };
+            if target.body() != body || !target.dimension_parameters().is_empty() {
+                return Err(Error::InvalidInput);
+            }
         }
         if !crate::native_artifact::structural_values::carrier_component_matches(
             target.body(),
@@ -192,6 +224,7 @@ pub fn native_project_structural_value(
             let mut selected = &source_body;
             for step in path {
                 selected = match (step, selected) {
+                    (NativeStructuralStep::OptionPayload {}, SchemaBody::Option(inner)) => inner,
                     (
                         NativeStructuralStep::EnumPayload { ordinal },
                         SchemaBody::Enum { variants, .. },

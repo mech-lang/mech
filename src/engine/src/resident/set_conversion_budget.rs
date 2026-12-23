@@ -141,7 +141,8 @@ pub(super) fn prepare(
         mul(&[stats.compound_comparison_units, payload])?,
     ])?;
     // The unchanged 3*N*(log2(N)+1) bound already includes the flat
-    // heapsort/dedup/publication comparisons. Only real ancestor rebuilds
+    // set heapsort/dedup/publication comparisons. Map insertion has its own
+    // bound for unsorted keys. Only real ancestor rebuilds
     // repeat it; already-canonical source keys have their own round-trip cost.
     let canonicalization_work = sum(&[
         mul(&[comparisons, plan.phases])?,
@@ -161,7 +162,7 @@ pub(super) fn prepare(
     let publication = sum(&[old_bytes, payload])?;
     let output_elements = if matches!(
         target.body(),
-        SchemaBody::Set { .. } | SchemaBody::Matrix { .. }
+        SchemaBody::Set { .. } | SchemaBody::Map { .. } | SchemaBody::Matrix { .. }
     ) {
         root_count
     } else {

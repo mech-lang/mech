@@ -3,11 +3,12 @@ use super::{
     CanonicalNativeResourceAdmission, CanonicalNativeResourceCompletion,
     CanonicalNativeResourceLimits, CanonicalNativeResourcePlan, CanonicalNativeResourcePrepared,
     CanonicalNativeResourceRunError, CanonicalNativeResourceTextChunk, CanonicalNativeResourceTurn,
-    ResourceMetadataView,
+    ResourceMetadataView, invalid,
 };
 use crate::runtime::MechRuntime;
 use mech_core::{MResult, SchemaTable};
 use mech_engine::{ApplicationRequirementTable, ProgramArtifact};
+use std::sync::Arc;
 
 #[path = "prepared_metadata_image.rs"]
 #[cfg(feature = "canonical-native-images")]
@@ -22,7 +23,7 @@ mod image;
 pub struct CanonicalNativeResourceMetadata {
     plan: CanonicalNativeResourcePlan,
     requirements: ApplicationRequirementTable,
-    schemas: SchemaTable,
+    schemas: Arc<SchemaTable>,
 }
 
 impl CanonicalNativeResourceMetadata {
@@ -30,16 +31,46 @@ impl CanonicalNativeResourceMetadata {
         Ok(Self {
             plan: CanonicalNativeResourcePlan::select(artifact, max_ports)?,
             requirements: artifact.requirements().clone(),
-            schemas: artifact.schemas().clone(),
+            schemas: Arc::new(artifact.schemas().clone()),
         })
     }
 
     pub fn plan(&self) -> &CanonicalNativeResourcePlan {
         &self.plan
     }
+
+    fn view(&self) -> ResourceMetadataView<'_> {
+        ResourceMetadataView {
+            plan: &self.plan,
+            requirements: &self.requirements,
+            schemas: &self.schemas,
+        }
+    }
 }
 
 impl MechRuntime {
+    /// Run a prepared resource program with complete String snapshots.
+    /// Admission and delivery use the shared runtime transaction.
+    pub fn with_prepared_canonical_native_resources_phased<S, R>(
+        &mut self,
+        metadata: &CanonicalNativeResourceMetadata,
+        limits: CanonicalNativeResourceLimits,
+        prepare: impl FnOnce(CanonicalNativeResourceAdmission<'_>) -> MResult<S>,
+        invoke: impl FnOnce(
+            S,
+            CanonicalNativeResourceTurn<'_>,
+        ) -> MResult<CanonicalNativeResourceCompletion<R>>,
+    ) -> Result<R, CanonicalNativeResourceRunError> {
+        self.with_selected_native_resources_delivery(
+            metadata.view(),
+            limits,
+            false,
+            |admission| prepare(admission).map(CanonicalNativeResourcePrepared::snapshot),
+            |_, _| invalid("snapshot delivery cannot receive native text chunks"),
+            invoke,
+        )
+    }
+
     /// Use already-selected resource metadata through the SAME phased resource
     /// pipeline. Every invocation rechecks port caps and fresh runtime authority;
     /// preparing or reusing metadata cannot retain a grant from another runtime.
@@ -59,11 +90,7 @@ impl MechRuntime {
         ) -> MResult<CanonicalNativeResourceCompletion<R>>,
     ) -> Result<R, CanonicalNativeResourceRunError> {
         self.with_selected_native_resources_delivery(
-            ResourceMetadataView {
-                plan: &metadata.plan,
-                requirements: &metadata.requirements,
-                schemas: &metadata.schemas,
-            },
+            metadata.view(),
             limits,
             true,
             prepare,

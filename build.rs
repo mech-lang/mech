@@ -1,7 +1,27 @@
-use std::{error::Error, path::Path};
+use std::{env, error::Error, path::Path};
 extern crate winres;
 
+#[cfg(all(feature = "cranelift_build", target_os = "macos", target_arch = "aarch64"))]
+#[path = "src/cli/commands/prebuild_thin.rs"]
+mod prebuild_thin;
+
 fn main() -> Result<(), Box<dyn Error>> {
+    println!("cargo::rustc-check-cfg=cfg(mech_prebuilt_thin)");
+    #[cfg(all(feature = "cranelift_build", target_os = "macos", target_arch = "aarch64"))]
+    if env::var("HOST") == env::var("TARGET") && env::var("PROFILE").as_deref() == Ok("release") {
+        println!("cargo::rerun-if-changed=Cargo.lock");
+        prebuild_thin::build()?;
+        println!("cargo::rustc-cfg=mech_prebuilt_thin");
+    }
+
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos")
+        && env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("aarch64")
+    {
+        // Apple Silicon targets macOS 11 or later. Chained fixups let dyld
+        // relocate the compiler's static pointers directly from its pages.
+        println!("cargo::rustc-link-arg=-Wl,-fixup_chains");
+    }
+
     if cfg!(target_os = "windows") {
         let mut res = winres::WindowsResource::new();
         res.set_icon("mech.ico");

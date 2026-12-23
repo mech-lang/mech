@@ -712,7 +712,9 @@ impl<'plan> CfgDefinition<'plan> {
         #[cfg(feature = "canonical-native-program")]
         let hooks = {
             use crate::native_artifact::codegen::options::OptimizationPass;
-            if self.controls.enabled(OptimizationPass::NumericMatrixArithmetic)
+            if self
+                .controls
+                .enabled(OptimizationPass::NumericMatrixArithmetic)
                 && self.controls.enabled(OptimizationPass::ProductEpilogues)
                 && let plan::CodePlan::Program(program) = plan
                 && program.metadata().numeric_binary.has_product_tree()
@@ -1318,6 +1320,40 @@ impl<'plan> CfgDefinition<'plan> {
                     )?;
             }
             #[cfg(feature = "canonical-native-program")]
+            if let crate::native_artifact::codegen::control::plan::CodePlan::Program(prepared) =
+                plan
+                && let NativeIterationTerminator::Header {
+                    iteration, exit, ..
+                } = block.terminator()
+                && controls.enabled(
+                    crate::native_artifact::codegen::options::OptimizationPass::ScalarLoops,
+                )
+                && prepared
+                    .metadata()
+                    .collection_reductions
+                    .iter()
+                    .any(|r| r.header as usize == index)
+            {
+                let hook = hooks
+                    .as_ref()
+                    .ok_or_else(|| backend("collection reduction requires collection hooks"))?;
+                let slot = offset(plan.value_count() + iteration as usize)?;
+                let remaining = b.ins().load(types::I64, MemFlags::new(), locals, slot);
+                let zero = b.ins().iconst(types::I64, 0);
+                hook.collection(b, index, [remaining, zero], error)?;
+                let processed = b.ins().load(types::I64, MemFlags::new(), hook.result, 0);
+                let done = b.create_block();
+                let ordinary = b.create_block();
+                b.ins().brif(processed, done, &[], ordinary, &[]);
+                b.switch_to_block(done);
+                b.ins().store(MemFlags::new(), zero, locals, slot);
+                b.ins().jump(
+                    blocks[exit as usize].expect("reachable counted collection exit"),
+                    &[],
+                );
+                b.switch_to_block(ordinary);
+            }
+            #[cfg(feature = "canonical-native-program")]
             let generator_ir = if let crate::native_artifact::codegen::control::plan::CodePlan::Program(prepared) =
                 plan
                 && let NativeIterationTerminator::Header {
@@ -1478,6 +1514,9 @@ impl<'plan> CfgDefinition<'plan> {
                 return Err(backend("composed helper overlaps a native action"));
             }
             match block.action() {
+                NativeIterationAction::RecursiveScalar { .. } => {
+                    return Err(backend("managed scalar recursion requires call admission"));
+                }
                 _ if owner_handled => {}
                 _ if aggregate
                     && !matches!(
@@ -2234,7 +2273,10 @@ impl<'plan> CfgDefinition<'plan> {
             );
         }
         #[cfg(feature = "canonical-native-program")]
-        if controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::BitCounts) {
+        if report.cfg_cleanup.as_ref().is_some_and(|cleanup| cleanup.enabled)
+            && controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::BitCounts)
+        {
+            // Look again only if cleanup could expose a new pattern.
             crate::native_artifact::codegen::common::bit_counts::optimize(&mut context.func);
         }
         #[cfg(feature = "canonical-native-program")]
@@ -2245,8 +2287,9 @@ impl<'plan> CfgDefinition<'plan> {
                 &mut context.func,
             );
             report.scalar_selects += selected;
-            if selected > 0 {
-                // Raw CFG edits invalidate cached predecessor/dominance facts.
+            if selected > 0 && (context.cfg.is_valid() || context.domtree.is_valid()) {
+                // Refresh existing graphs for verification after raw CFG
+                // edits. Cranelift builds missing graphs during compilation.
                 context.compute_cfg();
                 context.compute_domtree();
             }

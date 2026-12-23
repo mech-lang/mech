@@ -4,7 +4,7 @@ use mech_core::{IntegerWidth, SchemaBody, ValueData};
 use mech_engine::native_artifact::{
     NativeCollectionPrimitive as P, NativeIterationAction as A, NativeIterationTerminator as T,
     NativeIterationValueScope as Scope, NativeMapOwnerWords, NativeMatchTerminator as S,
-    NativeProgramArtifactPlan as Plan, NativeProgramReadRole as Read,
+    NativeProgramFacts as Facts, NativeProgramReadRole as Read,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -35,8 +35,12 @@ fn string_u64_map(body: &SchemaBody) -> bool {
 }
 
 impl Layout {
-    pub fn derive(plan: &Plan, owners: &NativeMapOwnerWords) -> Result<Self, &'static str> {
-        plan.validate_current_visits()?;
+    pub fn derive(
+        facts: &Facts<'_>,
+        owners: &NativeMapOwnerWords,
+    ) -> Result<Self, &'static str> {
+        let plan = facts.plan();
+        facts.validate_current_visits()?;
         if plan.blocks().len() > 16_384 || plan.values().len() > 65_536 {
             return Ok(Self::default());
         }
@@ -45,7 +49,6 @@ impl Layout {
             reads: vec![None; plan.blocks().len()],
             ..Self::default()
         };
-        let facts = plan.facts();
         for (project, block) in plan.blocks().iter().enumerate() {
             if out.regions.len() == 256 {
                 break;

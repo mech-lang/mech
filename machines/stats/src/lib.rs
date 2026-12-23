@@ -192,6 +192,8 @@ pub mod catalog;
 pub use self::catalog::*;
 
 #[cfg(feature = "sum")]
+mod sum;
+#[cfg(feature = "sum")]
 pub mod sum_column;
 #[cfg(feature = "sum")]
 pub mod sum_row;

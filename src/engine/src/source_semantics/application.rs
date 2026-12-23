@@ -90,6 +90,9 @@ impl SemanticBuilder {
         name: &str,
         syntax: &SyntaxNode,
     ) -> Result<ApplicationCallable, SourceSemanticError> {
+        if self.has_document_callable(name) {
+            return Ok(ApplicationCallable::Document(name.to_owned()));
+        }
         if self.resolved_source_modules.iter().any(|module| {
             name.strip_prefix(module)
                 .is_some_and(|suffix| suffix.starts_with('/'))
@@ -102,12 +105,8 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             });
         }
-        if self.local_functions.contains_key(name) {
-            Ok(ApplicationCallable::Document(name.to_owned()))
-        } else {
-            let (name, declaration) = self.named_call_declaration(name, syntax)?;
-            Ok(ApplicationCallable::Catalog { name, declaration })
-        }
+        let (name, declaration) = self.named_call_declaration(name, syntax)?;
+        Ok(ApplicationCallable::Catalog { name, declaration })
     }
 
     fn apply_callable(

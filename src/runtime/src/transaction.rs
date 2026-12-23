@@ -366,6 +366,36 @@ impl RuntimeTransaction {
             .with_events(self.events))
     }
 
+    // Retain the live transaction for a possible store failure. Only the
+    // record's metadata needs a snapshot; staged payloads are copied by the
+    // store commit separately.
+    pub(crate) fn record_for_commit(&self, event: EventId) -> MResult<TransactionRecord> {
+        self.ensure_open()?;
+        if event.is_zero() {
+            return invalid_runtime_transaction("event", "must not be zero");
+        }
+        self.validate()?;
+
+        let append_event = !self.events.contains(&event);
+        let mut events = Vec::with_capacity(self.events.len() + usize::from(append_event));
+        events.extend_from_slice(&self.events);
+        if append_event {
+            events.push(event);
+        }
+        Ok(TransactionRecord {
+            id: self.id,
+            subject: self.subject.clone(),
+            read_set: self.read_set.clone(),
+            write_set: self.write_set.clone(),
+            message_acks: self.message_acks.clone(),
+            message_sends: self.message_sends.clone(),
+            task_updates: self.task_updates.clone(),
+            actor_updates: self.actor_updates.clone(),
+            events,
+            effects: Vec::new(),
+        })
+    }
+
     pub fn abort(mut self, reason: impl Into<String>) -> MResult<Self> {
         self.validate()?;
         self.ensure_open()?;

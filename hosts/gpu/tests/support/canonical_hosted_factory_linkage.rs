@@ -253,14 +253,15 @@ fn generated_launcher_references_individual_factories_and_pins_profile() {
             "run_hosted_program_application(binding,",
         );
         assert!(binding.contains("LinkedProgramArtifact::from_compiled_module(module, catalog)"));
-        assert!(launcher.find("binding.code.bind(&catalog)").unwrap() < capture);
+        let construct = launcher.find("binding.code.build_catalog()").unwrap();
+        let bind = launcher.find("binding.code.bind(&catalog)").unwrap();
+        assert!(construct < bind && bind < capture);
         assert!(
             launcher
-                .find("CanonicalNativeResourceMetadata::decode_build_owned_image(")
+                .find("CanonicalNativeResourceMetadata::decode_build_owned_image_with_shared_schemas(")
                 .unwrap()
                 < capture
         );
-        assert!(launcher.find("drop(catalog);").unwrap() < capture);
         assert!(launcher.contains("hex(program_revision.as_bytes())"));
         assert!(!launcher.contains("decode_program_artifact"));
         assert!(!launcher.contains("let artifact ="));
@@ -270,7 +271,7 @@ fn generated_launcher_references_individual_factories_and_pins_profile() {
         let profile =
             NativeFactoryLinkageProfile::derive_native_image(object.descriptor().plan(), &full);
         for factory in profile.factories().unwrap() {
-            assert!(main.contains(&format!("{}.install(&mut builder)", factory.rust_path())));
+            assert!(main.contains(&format!("&{},", factory.rust_path())));
         }
         let bytes = std::fs::read(generated.root().join("factory-profile.json")).unwrap();
         assert_eq!(
@@ -293,7 +294,7 @@ fn generated_launcher_references_individual_factories_and_pins_profile() {
             "NUMERIC_COMPARE_LT",
             "NUMERIC_COMPARE_LTE",
         ] {
-            assert!(!main.contains(&format!("::{unused}.install(")), "{unused}");
+            assert!(!main.contains(&format!("::{unused},")), "{unused}");
         }
         let manifest = std::fs::read_to_string(generated.manifest_path())
             .unwrap()

@@ -455,6 +455,17 @@ pub fn check_port_storage_compatibility(
     requirement: &PortMemoryRequirement,
     storage: &StorageCapabilityDescriptor,
 ) -> Result<(), PortStorageCompatibilityError> {
+    checked_port_memory_contract(schema, shape, requirement, storage).map(drop)
+}
+
+/// Performs the complete port check and returns the same resolved contract
+/// for physical layout planning at this shape.
+pub(crate) fn checked_port_memory_contract(
+    schema: &Schema,
+    shape: &ShapeInstance,
+    requirement: &PortMemoryRequirement,
+    storage: &StorageCapabilityDescriptor,
+) -> Result<ResolvedTypeMemoryContract, PortStorageCompatibilityError> {
     let contract = schema
         .resolved_type_memory_contract(shape)
         .map_err(|error| {
@@ -475,7 +486,8 @@ pub fn check_port_storage_compatibility(
     check_construction(requirement.construction.as_ref(), storage)?;
     check_storage_addressing(requirement.addressing, storage)?;
     check_publication(requirement.publication, storage)?;
-    check_change_detection(&contract, requirement.change_detection, storage)
+    check_change_detection(&contract, requirement.change_detection, storage)?;
+    Ok(contract)
 }
 
 impl OperationContractDeclaration {

@@ -59,6 +59,7 @@ fn selected_template(
         M::CanonicalSortUnique => (7, 0, 0),
         M::PackedStringMatrixOrCanonicalFinalize => (8, 0, 0),
         M::PackedUnsignedMatrixUpdateOrCanonicalFinalize => (9, 0, 0),
+        M::PackedMatrixFinalize => (10, 0, 0),
     };
     for number in [tag as u64, a as u64, b as u64] {
         word(hash, number);
@@ -940,7 +941,7 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
     utf8_reads: &crate::native_artifact::program::prepare::utf8_reads::Layout,
     numeric_maps: &crate::native_artifact::program::prepare::numeric_maps::Layout,
     string_maps: &[mech_engine::native_artifact::NativeStringMapRegion],
-) -> [u8; 32] {
+) -> [u8; 32]{
     let mut hash = Sha256::new();
     hash.update(b"mech.canonical-managed-program-cfg\0");
     word(&mut hash, NATIVE_PROGRAM_TYPED_IR_VERSION); // Separate control IR version.
@@ -1128,6 +1129,44 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
         origin(&mut hash, block.origin());
         optional_index(&mut hash, block.iteration());
         match block.action() {
+            NativeIterationAction::RecursiveScalar { function, operands, output } => {
+                hash.update([17]);
+                word(&mut hash, output.get() as u64);
+                word(&mut hash, operands.len() as u64);
+                for v in operands {
+                    word(&mut hash, v.get() as u64);
+                }
+                word(&mut hash, function.scrutinee() as u64);
+                word(&mut hash, function.entry() as u64);
+                word(&mut hash, function.result().get() as u64);
+                word(&mut hash, function.recursion_limit() as u64);
+                word(&mut hash, function.arguments().len() as u64);
+                for v in function.arguments() {
+                    word(&mut hash, v.get() as u64);
+                }
+                word(&mut hash, function.kinds().len() as u64);
+                for &kind in function.kinds() {
+                    hash.update([scalar_kind(kind)]);
+                }
+                word(&mut hash, function.constants().len() as u64);
+                for constant in function.constants() {
+                    word(&mut hash, constant.value().get() as u64);
+                    word(&mut hash, constant.scalar().to_bits());
+                }
+                word(&mut hash, function.blocks().len() as u64);
+                for (site, block) in function.blocks().iter().enumerate() {
+                    origin(&mut hash, block.origin());
+                    scalar_action(&mut hash, block.action());
+                    scalar_terminator(&mut hash, block.terminator());
+                    if let Some(call) = function.call(site) {
+                        hash.update([1]);
+                        word(&mut hash, call.argument.get() as u64);
+                        word(&mut hash, call.result.get() as u64);
+                    } else {
+                        hash.update([0]);
+                    }
+                }
+            }
             NativeIterationAction::PrepareStringSpanSelector { collection } => {
                 hash.update([14]);
                 word(&mut hash, u64::from(*collection));
@@ -1169,6 +1208,9 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
                 word(&mut hash, path.len() as u64);
                 for step in path {
                     match step {
+                        mech_engine::native_artifact::NativeStructuralStep::OptionPayload {} => {
+                            hash.update([2]);
+                        }
                         mech_engine::native_artifact::NativeStructuralStep::EnumPayload {
                             ordinal,
                         } => {
@@ -1184,6 +1226,9 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
                     }
                 }
                 match observation {
+                    mech_engine::native_artifact::NativeStructuralObservation::OptionPresent => {
+                        hash.update([4]);
+                    }
                     mech_engine::native_artifact::NativeStructuralObservation::CanonicalValue => {
                         hash.update([3]);
                     }
@@ -1195,6 +1240,14 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
                     } => {
                         hash.update([1]);
                         word(&mut hash, *ordinal as u64);
+                    }
+                    mech_engine::native_artifact::NativeStructuralObservation::SequenceLength { length } => {
+                        hash.update([5]);
+                        word(&mut hash, u64::from(*length));
+                    }
+                    mech_engine::native_artifact::NativeStructuralObservation::SequenceElement { ordinal } => {
+                        hash.update([6]);
+                        word(&mut hash, u64::from(*ordinal));
                     }
                     mech_engine::native_artifact::NativeStructuralObservation::StringEqual {
                         peer,
@@ -1235,6 +1288,7 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
                     M::CanonicalSortUnique => (7, 0, 0),
                     M::PackedStringMatrixOrCanonicalFinalize => (8, 0, 0),
                     M::PackedUnsignedMatrixUpdateOrCanonicalFinalize => (9, 0, 0),
+                    M::PackedMatrixFinalize => (10, 0, 0),
                 };
                 for n in [tag, a as u64, b as u64] {
                     word(&mut hash, n);
@@ -1427,7 +1481,12 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
                         word(&mut hash, n);
                     }
                     mech_engine::MatrixBlockRows::InputMatrixElements { input } => {
-                        hash.update([2]);
+                        if let Some(source) = collection.block_row_source() {
+                            hash.update([3]);
+                            word(&mut hash, source.get() as u64);
+                        } else {
+                            hash.update([2]);
+                        }
                         word(&mut hash, input as u64);
                     }
                 }
@@ -1639,6 +1698,13 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
             for &site in sites {
                 word(&mut hash, u64::from(site));
             }
+        }
+    }
+    for line in lines {
+        if let Some(site) = line.optional_u64_parse() {
+            bytes(&mut hash, b"mech.text-line-optional-u64.v1");
+            word(&mut hash, u64::from(line.producer()));
+            word(&mut hash, u64::from(site));
         }
     }
     hash.finalize().into()

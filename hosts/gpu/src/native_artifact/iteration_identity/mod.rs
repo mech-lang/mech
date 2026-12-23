@@ -130,6 +130,7 @@ pub(in crate::native_artifact) fn typed_ir_sha256(plan: &NativeIterationArtifact
             // Such a plan is rejected by both engine proof and scalar emitter.
             // Keep it disjoint from every valid frozen scalar action encoding.
             NativeIterationAction::LibraryCall { .. }
+            | NativeIterationAction::RecursiveScalar { .. }
             | NativeIterationAction::PrepareU64Range { .. }
             | NativeIterationAction::PrepareStringSpanSelector { .. }
             | NativeIterationAction::ProjectStringSpan { .. }

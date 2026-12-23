@@ -75,9 +75,6 @@ impl ResolvedValueDescriptor {
         schema: Schema,
         shape: ShapeInstance,
     ) -> Result<Self, TypeResolutionError> {
-        let shape = schema
-            .instantiate_shape(shape.parameter_values().to_vec().into_boxed_slice())
-            .map_err(TypeResolutionError::semantic)?;
         let derived = ResolvedType::from_schema(&schema, &shape)?;
         if !exact_type_equal(&resolved_type, &derived) {
             return Err(descriptor_mismatch(&resolved_type, &derived));
@@ -90,12 +87,8 @@ impl ResolvedValueDescriptor {
     }
 
     pub fn from_schema(schema: Schema, shape: ShapeInstance) -> Result<Self, TypeResolutionError> {
-        // The schema is this constructor's sole type authority. Canonicalize
-        // the supplied shape and derive its type once; `new` must instead
-        // rederive and compare because it also accepts an independent type.
-        let shape = schema
-            .instantiate_shape(shape.parameter_values().to_vec().into_boxed_slice())
-            .map_err(TypeResolutionError::semantic)?;
+        // from_schema validates all shape parameters against this schema.
+        // Only new also needs to compare an independently supplied type.
         let resolved_type = ResolvedType::from_schema(&schema, &shape)?;
         Ok(Self {
             resolved_type,
@@ -109,9 +102,8 @@ impl ResolvedValueDescriptor {
     /// on current parameter values. Bounds and all body extents are checked
     /// again; this retains no value or execution admission.
     pub fn with_current_shape(&self, shape: ShapeInstance) -> Result<Self, TypeResolutionError> {
-        let shape = self
-            .schema
-            .instantiate_shape(shape.parameter_values().to_vec().into_boxed_slice())
+        self.schema
+            .validate_shape(&shape)
             .map_err(TypeResolutionError::semantic)?;
         Ok(Self {
             resolved_type: self.resolved_type.clone(),
@@ -852,17 +844,31 @@ pub fn shape_for_schema_components(
         dimension_witness_mismatch(dimension, extent, shape.parameter_values())?;
     }
     for (expected, actual) in components {
-        if !matches!(expected, SchemaBody::Dynamic)
-            && crate::cell_binding::close_schema_body(expected, &shape)
-                .map_err(|_| invalid_rule("invalid component shape"))?
-                != *actual
-        {
+        if matches!(expected, SchemaBody::Dynamic) {
+            continue;
+        }
+        let expected = crate::cell_binding::close_schema_body(expected, &shape)
+            .map_err(|_| invalid_rule("invalid component shape"))?;
+        if expected != *actual && !accepts_unbounded_set_component(&expected, actual) {
             return Err(invalid_rule(
                 "component schema does not match its declared output",
             ));
         }
     }
     Ok(shape)
+}
+
+// An unbounded Set field retains the canonical elements of a compatible
+// child. The child's particular cardinality or upper bound is not a field
+// constraint, and it cannot stand in for an extent elsewhere in the tuple.
+pub(crate) fn accepts_unbounded_set_component(expected: &SchemaBody, actual: &SchemaBody) -> bool {
+    matches!((expected, actual), (
+        SchemaBody::Set {
+            element: expected,
+            cardinality: CardinalitySpec::Dynamic { upper_bound: None },
+        },
+        SchemaBody::Set { element: actual, .. },
+    ) if expected == actual)
 }
 
 fn collect_schema_extent_witnesses<'a>(
@@ -946,7 +952,9 @@ fn collect_schema_extent_witnesses<'a>(
                 cardinality: actual_cardinality,
             },
         ) => {
-            extent(cardinality, actual_cardinality, witnesses)?;
+            if !matches!(cardinality, CardinalitySpec::Dynamic { upper_bound: None }) {
+                extent(cardinality, actual_cardinality, witnesses)?;
+            }
             collect_schema_extent_witnesses(expected, actual, witnesses)?;
         }
         (
@@ -1047,10 +1055,59 @@ pub fn shape_for_value_data(
             .parameter_values()
             .to_vec(),
     };
-    assign_data_extent_witness(schema.body(), data, &mut values)?;
-    schema
-        .instantiate_shape(values.into_boxed_slice())
-        .map_err(TypeResolutionError::semantic)
+    let shape = assign_data_extent_witness(schema.body(), data, &mut values)
+        .and_then(|()| {
+            schema
+                .instantiate_shape(values.into_boxed_slice())
+                .map_err(TypeResolutionError::semantic)
+        });
+    match shape {
+        Err(error) if seed.is_none() => unseeded_set_capacity(schema, data).ok_or(error),
+        result => result,
+    }
+}
+
+/// A chained set operation can bound its output by the capacities of earlier
+/// sets. Assigning the entire size to one term of that expression can exceed
+/// that term's bound. Reconstruct capacities in declaration order, respecting
+/// their dependencies. Only turn dimensions of a closed-key set are
+/// eligible here, so a key shape or a supplied witness cannot change.
+fn unseeded_set_capacity(
+    schema: &Schema,
+    data: &crate::snapshot::ValueDataDraft,
+) -> Option<ShapeInstance> {
+    let (
+        SchemaBody::Set {
+            element,
+            cardinality: CardinalitySpec::Dynamic { upper_bound: Some(bound) },
+        },
+        crate::snapshot::ValueDataDraft::Set(elements),
+    ) = (schema.body(), data) else {
+        return None;
+    };
+    if !(SchemaDraft {
+        dimension_parameters: Box::new([]),
+        body: element.as_ref().clone(),
+    }).finalize().is_ok() {
+        return None;
+    }
+    let cardinality = u64::try_from(elements.len()).ok()?;
+    let mut values = Vec::with_capacity(schema.dimension_parameters().len());
+    for parameter in schema.dimension_parameters() {
+        if parameter.lifetime() != crate::DimensionLifetime::Turn {
+            return None;
+        }
+        let lower = crate::evaluate_dimension(parameter.lower_bound(), &values).ok()?;
+        let upper = parameter.upper_bound()
+            .map(|bound| crate::evaluate_dimension(bound, &values))
+            .transpose().ok()?.unwrap_or(u64::MAX);
+        values.push(cardinality.max(lower).min(upper));
+    }
+    let capacity = crate::evaluate_dimension(bound, &values).ok()?;
+    if capacity < cardinality {
+        return None;
+    }
+    schema.instantiate_shape(values.into_boxed_slice()).ok()
 }
 
 /// Refreshes data-dependent extents of actual declared components while keeping

@@ -130,6 +130,7 @@ super::program_image_proofs::image_struct!(NativeBufferFrames {
 super::program_image_proofs::image_enum!(Step {
     EnumPayload { ordinal: u32 },
     TupleItem { ordinal: u32 },
+    OptionPayload {},
 });
 impl super::program_image_proofs::ImageRead for Observation {
     fn read<'de, D: serde::Deserializer<'de>>(image: D) -> Result<Self, D::Error> {
@@ -139,10 +140,12 @@ impl super::program_image_proofs::ImageRead for Observation {
             EnumOrdinal { ordinal: u32 },
             U64,
             CanonicalValue,
+            OptionPresent,
             StringEqual { peer: u32 },
         }
         Ok(match <Wire as serde::Deserialize>::deserialize(image)? {
             Wire::EnumOrdinal { ordinal } => Self::EnumOrdinal { ordinal },
+            Wire::OptionPresent => Self::OptionPresent,
             Wire::U64 => Self::U64,
             Wire::CanonicalValue => Self::CanonicalValue,
             Wire::StringEqual { peer } => Self::StringEqual { peer: Value(peer) },

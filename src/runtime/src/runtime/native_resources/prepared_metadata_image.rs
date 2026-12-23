@@ -11,6 +11,7 @@ use mech_core::{
 };
 use mech_engine::{ApplicationRequirementTable, ArtifactSource};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -128,6 +129,20 @@ impl CanonicalNativeResourceMetadata {
         bytes: &[u8],
         expected_revision: ProgramRevision,
         schemas: SchemaTable,
+    ) -> MResult<Self> {
+        // SAFETY: exact same-Object source, schemas and resource image proof
+        // is unchanged by transferring the supplied table to a shared owner.
+        unsafe { Self::decode_build_owned_image_with_shared_schemas(bytes, expected_revision, Arc::new(schemas)) }
+    }
+
+    /// Restore the same metadata using the native descriptor's immutable types.
+    ///
+    /// # Safety
+    /// All provenance and admission requirements of decode_build_owned_image apply.
+    pub unsafe fn decode_build_owned_image_with_shared_schemas(
+        bytes: &[u8],
+        expected_revision: ProgramRevision,
+        schemas: Arc<SchemaTable>,
     ) -> MResult<Self> {
         let image: Image = serde_json::from_slice(bytes).map_err(|e| error(e.to_string()))?;
         if image.format != "mech.build-owned-native-resources"

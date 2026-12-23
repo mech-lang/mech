@@ -2189,7 +2189,7 @@ impl<'a> BatchCompiler<'a> {
                 mode,
                 source,
                 result,
-                self.constant_indices(inputs[1], source.elements(), "linear")?,
+                self.constant_matrix_indices(inputs[1], source.elements(), "linear")?,
             )?;
             self.reserve_scalar_instructions(selector.len(), 1, 1)?;
             for (canonical_output, source_component) in selector.into_iter().enumerate() {
@@ -2207,8 +2207,8 @@ impl<'a> BatchCompiler<'a> {
             matrix_selector_access_axes(
                 mode,
                 source,
-                self.constant_indices(inputs[1], source.rows, "row")?,
-                Some(self.constant_indices(inputs[2], source.columns, "column")?),
+                self.constant_matrix_indices(inputs[1], source.rows, "row")?,
+                Some(self.constant_matrix_indices(inputs[2], source.columns, "column")?),
             )?
         } else {
             let upper = match mode {
@@ -2216,7 +2216,7 @@ impl<'a> BatchCompiler<'a> {
                 ResolvedSelectionMode::Columns => source.columns,
                 _ => return Err(format!("{operation_name} does not declare a matrix axis")),
             };
-            let selector = self.constant_indices(inputs[1], upper, "matrix")?;
+            let selector = self.constant_matrix_indices(inputs[1], upper, "matrix")?;
             matrix_selector_access_axes(mode, source, selector, None)?
         };
         if result.rows != rows.len() || result.columns != columns.len() {
@@ -2790,7 +2790,7 @@ impl<'a> BatchCompiler<'a> {
         }
     }
 
-    fn constant_indices(
+    fn constant_matrix_indices(
         &self,
         source: ArtifactSource,
         upper: usize,
@@ -2799,6 +2799,48 @@ impl<'a> BatchCompiler<'a> {
         // Selector cardinality is independent of the indexed axis: repeated
         // positions can legitimately produce more outputs than `upper`.
         // Bound planning by the target-wide static-selector limit instead.
+        if let ArtifactSource::Constant(id) = source {
+            let value = self
+                .artifact
+                .constants()
+                .get(id)
+                .ok_or_else(|| format!("constant {} does not exist", id.get()))?;
+            let schema = self
+                .artifact
+                .schemas()
+                .get(value.schema())
+                .ok_or_else(|| format!("constant {} has no schema", id.get()))?;
+            let count = match value.data() {
+                ValueData::Matrix(matrix) => matrix.elements().len(),
+                _ => 1,
+            };
+            if count > MAX_STATIC_SELECTOR_ELEMENTS {
+                return Err(format!(
+                    "static selector cardinality {count} exceeds the GPU planning limit {MAX_STATIC_SELECTOR_ELEMENTS}"
+                ));
+            }
+            let mut indices = Vec::with_capacity(count);
+            mech_core::visit_canonical_positional_indices(
+                schema.body(),
+                value.data(),
+                upper,
+                |index| {
+                    indices.push(index);
+                    Ok::<(), core::convert::Infallible>(())
+                },
+            )
+            .map_err(|error| format!("invalid static matrix {role} selector: {error:?}"))?;
+            return Ok(indices);
+        }
+        self.constant_indices(source, upper, role)
+    }
+
+    fn constant_indices(
+        &self,
+        source: ArtifactSource,
+        upper: usize,
+        role: &str,
+    ) -> Result<Vec<usize>, String> {
         let Some(one_based) = self.static_selector_indices(source, MAX_STATIC_SELECTOR_ELEMENTS)?
         else {
             return Err(format!(
@@ -2931,6 +2973,23 @@ impl<'a> BatchCompiler<'a> {
                             };
                             source = *input;
                         }
+                        operation @ ("access/selector-range-exclusive"
+                        | "access/selector-range-inclusive"
+                        | "access/selector-range-exclusive-increment"
+                        | "access/selector-range-inclusive-increment") => {
+                            let resolved = self.static_relative_range(
+                                operation,
+                                &inputs,
+                                declaration.schema,
+                                maximum_elements,
+                            );
+                            self.cache_static_selector_sources(
+                                &traversed,
+                                maximum_elements,
+                                &resolved,
+                            );
+                            return resolved;
+                        }
                         operation @ ("range/exclusive"
                         | "range/exclusive-increment"
                         | "range/inclusive"
@@ -2987,6 +3046,104 @@ impl<'a> BatchCompiler<'a> {
                 }
             }
         }
+    }
+
+    fn static_relative_range(
+        &self,
+        operation: &str,
+        inputs: &[ArtifactSource],
+        output_schema: mech_core::SchemaId,
+        maximum_elements: usize,
+    ) -> Result<Option<Arc<[u64]>>, String> {
+        let (inclusive, incremented) = match operation {
+            "access/selector-range-inclusive" => (true, false),
+            "access/selector-range-exclusive" => (false, false),
+            "access/selector-range-inclusive-increment" => (true, true),
+            "access/selector-range-exclusive-increment" => (false, true),
+            _ => return Err(format!("unknown static selector operation {operation}")),
+        };
+        if inputs.len() != if incremented { 5 } else { 4 } {
+            return Err(format!("static {operation} has incorrect arity"));
+        }
+        let Some(ValueData::U64(axis)) = self.static_range_endpoint(inputs[1])? else {
+            return Ok(None);
+        };
+        let (schema, dimensions) = match inputs[0] {
+            ArtifactSource::Constant(id) => {
+                let value = self
+                    .artifact
+                    .constants()
+                    .get(id)
+                    .ok_or("unknown selector base constant")?;
+                (value.schema(), None)
+            }
+            ArtifactSource::Slot(slot) => {
+                let schema = self
+                    .artifact
+                    .slots()
+                    .get(slot.get() as usize)
+                    .ok_or("unknown selector base slot")?
+                    .schema;
+                (schema, self.resolved_dimensions.get(&slot))
+            }
+        };
+        if !self.artifact.schemas().get(schema).is_some_and(
+            |s| matches!(s.body(), SchemaBody::Matrix { dimensions, .. } if dimensions.len() == 2),
+        ) {
+            return Err("relative selector base must be a matrix".into());
+        }
+        let shape = dimensions
+            .map(|d| fixed_shape_with_dimensions(self.artifact, schema, d))
+            .unwrap_or_else(|| fixed_shape(self.artifact, schema))?;
+        let upper = match axis {
+            0 => shape
+                .rows
+                .checked_mul(shape.columns)
+                .ok_or("matrix extent overflow")?,
+            1 => shape.rows,
+            2 => shape.columns,
+            _ => return Err(format!("unknown matrix selector axis {axis}")),
+        };
+        let mut ordinals = Vec::with_capacity(inputs.len() - 2);
+        for &source in &inputs[2..] {
+            let Some(value) = self.static_range_endpoint(source)? else {
+                return Ok(None);
+            };
+            ordinals.push(
+                mech_core::selector::signed_positional_ordinal(&value)
+                    .map_err(|e| format!("invalid static selector: {e:?}"))?,
+            );
+        }
+        let first = ordinals[0];
+        let last = ordinals[ordinals.len() - 1];
+        if first > 0 && last > 0 {
+            // The ordinary positive range is typed numeric arithmetic. The
+            // frontend retains that factory for statically positive endpoints.
+            return Ok(None);
+        }
+        let step = incremented.then(|| ordinals[1]);
+        let range =
+            mech_core::selector::canonical_selector_range(upper, first, step, last, inclusive)
+                .map_err(|e| format!("invalid static {operation}: {e:?}"))?;
+        if range.len() > maximum_elements.min(MAX_STATIC_SELECTOR_ELEMENTS) {
+            return Err(format!(
+                "static selector cardinality {} exceeds the GPU planning limit",
+                range.len()
+            ));
+        }
+        let output = self
+            .artifact
+            .schemas()
+            .get(output_schema)
+            .ok_or("unknown selector output schema")?;
+        if !matches!(output.body(), SchemaBody::Matrix { element, dimensions }
+            if element.as_ref() == &SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64)
+                && dimensions.len() == 2 && dimensions[0] == DimensionExpr::Constant(1))
+            || mech_core::shape_for_resolved_extents(output, &[1, range.len() as u64]).is_err()
+        {
+            return Err("static selector range differs from its declared shape".into());
+        }
+        Ok(Some(range.one_based_positions().collect()))
     }
 
     fn static_range_endpoint(&self, source: ArtifactSource) -> Result<Option<ValueData>, String> {
@@ -3397,12 +3554,14 @@ fn static_numeric_indices(data: &ValueData, maximum_elements: usize) -> Result<V
                     maximum_elements.min(MAX_STATIC_SELECTOR_ELEMENTS),
                 ));
             }
+            // This cache is also used to publish numeric values and follow
+            // conversions to Index. It has no indexed matrix or axis extent.
             let mut indices = Vec::with_capacity(elements.len());
-            mech_core::visit_canonical_positional_sequence(elements, u32::MAX as usize, |index| {
-                indices.push(index as u64 + 1);
-                Ok::<(), core::convert::Infallible>(())
-            })
-            .map_err(|error| format!("invalid static selector: {error:?}"))?;
+            for index in 0..elements.len() {
+                let ordinal = mech_core::canonical_positional_ordinal_at(elements, index)
+                    .map_err(|error| format!("invalid static selector: {error:?}"))?;
+                indices.push(ordinal);
+            }
             Ok(indices)
         }
         value => {
@@ -4241,6 +4400,55 @@ mod axis_tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn batched_relative_constants_use_the_consuming_matrix_extent() {
+        let negative = mech_core::snapshot::F64Bits::from_f64(-1.0);
+        let unbound = mech_core::snapshot::MatrixValue::from_f64_elements(Box::new([negative]));
+        assert!(static_numeric_indices(&ValueData::Matrix(unbound), 1).is_err());
+        let mut compiler = mech_runtime::RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_native_plan_catalog())
+            .build_compiler()
+            .unwrap();
+        let source = "~result := 0f32\na := [1f32 2f32]\nb := [3f32 4f32 5f32]\nresult = a[-1] + b[-1]\nresult";
+        let artifact = compiler
+            .compile_source_artifact(source)
+            .unwrap()
+            .into_artifact();
+        let kernel = crate::ComputeLowerer.compile_batched(&artifact, 1).unwrap();
+        let mut session = kernel.prepare_cpu(&BTreeMap::new()).unwrap();
+        session.dispatch_turns(1).unwrap();
+        assert!(session.state().values().any(|v| v.as_slice() == [7.0]));
+    }
+
+    #[test]
+    fn batched_relative_ranges_preserve_direction_and_increment() {
+        let mut compiler = mech_runtime::RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_native_plan_catalog())
+            .build_compiler()
+            .unwrap();
+        for selector in ["-1..=-3", "-1..-4", "-1..-1..=-3", "-1..-1..-4"] {
+            let source = format!(
+                "~picked := [0f32;0f32;0f32]\na := [1f32 2f32 3f32 4f32]\npicked = a[{selector}]\npicked"
+            );
+            let artifact = compiler
+                .compile_source_artifact(&source)
+                .unwrap()
+                .into_artifact();
+            let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+            let artifact = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+            let kernel = crate::ComputeLowerer.compile_batched(&artifact, 1).unwrap();
+            let mut session = kernel.prepare_cpu(&BTreeMap::new()).unwrap();
+            session.dispatch_turns(1).unwrap();
+            assert!(
+                session
+                    .state()
+                    .values()
+                    .any(|v| v.as_slice() == [4.0, 3.0, 2.0]),
+                "{selector}"
+            );
+        }
     }
 
     #[test]

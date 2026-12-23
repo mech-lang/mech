@@ -321,6 +321,7 @@ fn canonical_dependency_regressions_cover_recursive_core_edges() {
             "string",
             "atom",
             "boolean",
+            "dot-subscript",
             "empty",
             "kind-annotation",
         ],

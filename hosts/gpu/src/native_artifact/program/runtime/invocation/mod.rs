@@ -371,18 +371,17 @@ impl Invocation<'_, '_, '_> {
         &self,
         site: usize,
     ) -> Option<(NativeMatchValue, NativeMatchValue)> {
-        if self.borrowed_action(site).is_some() || self.retained_native_action(site) {
-            return None;
-        }
-        if self
-            .descriptor
-            .metadata()
-            .scalar_aggregates
-            .action(site)
-            .is_some()
-        {
-            return None;
-        }
+        self.managed_move_operands(site)
+            .filter(|_| !self.generated_action(site))
+    }
+
+    fn generated_action(&self, site: usize) -> bool {
+        self.borrowed_action(site).is_some()
+            || self.retained_native_action(site)
+            || self.descriptor.metadata().scalar_aggregates.action(site).is_some()
+    }
+
+    fn managed_move_operands(&self, site: usize) -> Option<(NativeMatchValue, NativeMatchValue)> {
         let plan = &self.descriptor.metadata().plan;
         let pair = match plan.blocks()[site].action() {
             NativeIterationAction::Scalar(NativeMatchAction::Copy { source, output }) => {
@@ -421,37 +420,33 @@ impl Invocation<'_, '_, '_> {
         &self,
         site: usize,
     ) -> bool {
-        if self.borrowed_action(site).is_some() || self.retained_native_action(site) {
-            return false;
-        }
-        if self
-            .descriptor
-            .metadata()
-            .scalar_aggregates
-            .action(site)
-            .is_some()
-        {
-            return false;
-        }
-        matches!(
-            self.descriptor.metadata().plan.blocks()[site].action(),
+        let plan = &self.descriptor.metadata().plan;
+        let required = match plan.blocks()[site].action() {
             NativeIterationAction::LibraryCall { .. }
-                | NativeIterationAction::PrepareU64Range { .. }
-                | NativeIterationAction::PrepareStringSpanSelector { .. }
-                | NativeIterationAction::ProjectStringSpan { .. }
-                | NativeIterationAction::ProjectStringMapEntry { .. }
-                | NativeIterationAction::Structural { .. }
-                | NativeIterationAction::CollectionBegin { .. }
-                | NativeIterationAction::CollectionElement { .. }
-                | NativeIterationAction::CollectionPush { .. }
-                | NativeIterationAction::CollectionFinish { .. }
-                | NativeIterationAction::TextJoinFinish { .. }
-                | NativeIterationAction::HistogramQueryStep { .. }
-                | NativeIterationAction::HistogramFinish { .. }
-        ) || self.needs_move(site).is_some()
-            || matches!(self.descriptor.metadata().plan.blocks()[site].action(),
-                NativeIterationAction::Initialize { iteration }
-                if matches!(self.descriptor.metadata().plan.iterations()[*iteration as usize], mech_engine::native_artifact::NativeControlLoop::Collection(_)))
+            | NativeIterationAction::PrepareU64Range { .. }
+            | NativeIterationAction::PrepareStringSpanSelector { .. }
+            | NativeIterationAction::ProjectStringSpan { .. }
+            | NativeIterationAction::ProjectStringMapEntry { .. }
+            | NativeIterationAction::Structural { .. }
+            | NativeIterationAction::CollectionBegin { .. }
+            | NativeIterationAction::CollectionElement { .. }
+            | NativeIterationAction::CollectionPush { .. }
+            | NativeIterationAction::CollectionFinish { .. }
+            | NativeIterationAction::TextJoinFinish { .. }
+            | NativeIterationAction::HistogramQueryStep { .. }
+            | NativeIterationAction::HistogramFinish { .. } => true,
+            NativeIterationAction::Initialize { iteration } if matches!(
+                plan.iterations()[*iteration as usize],
+                mech_engine::native_artifact::NativeControlLoop::Collection(_)
+            ) => true,
+            NativeIterationAction::Initialize { .. }
+            | NativeIterationAction::Latch { .. }
+            | NativeIterationAction::Scalar(NativeMatchAction::Copy { .. }) => {
+                self.managed_move_operands(site).is_some()
+            }
+            _ => false,
+        };
+        required && !self.generated_action(site)
     }
     pub(in crate::native_artifact::program::runtime) fn scalar(
         &mut self,
@@ -863,10 +858,8 @@ impl Invocation<'_, '_, '_> {
             self.typed_output_helper(site, tag, args)
         }
     }
-    pub(in crate::native_artifact::program::runtime) fn visit(
-        &mut self,
-        site: u64,
-    ) -> Result<(), NativeProgramExecutionError> {
+    #[cold]
+    fn check_source_visit_loans(&self) -> Result<(), NativeProgramExecutionError> {
         if self
             .state
             .collections
@@ -936,6 +929,29 @@ impl Invocation<'_, '_, '_> {
         if self.window_region.is_some() {
             return Err(invalid("compiled String loans escaped their region"));
         }
+        Ok(())
+    }
+
+    pub(in crate::native_artifact::program::runtime) fn visit(
+        &mut self,
+        site: u64,
+    ) -> Result<(), NativeProgramExecutionError> {
+        let collection_loan = self.state.collections.as_ref().is_some_and(|state| {
+            state.has_numeric_generator()
+                | state.has_utf8_read()
+                | state.has_uniform_fill()
+                | state.has_numeric_map()
+        });
+        if collection_loan
+            | self.numeric_product.is_some()
+            | self.numeric_binary.is_some()
+            | self.histogram.is_some()
+            | self.prefix.as_ref().is_some_and(|prefix| prefix.paused.is_some())
+            | self.closed_tail.is_some()
+            | self.window_region.is_some()
+        {
+            self.check_source_visit_loans()?;
+        }
         if self.activation_phase
             && self
                 .descriptor
@@ -949,9 +965,9 @@ impl Invocation<'_, '_, '_> {
                 "activation checkpoint must return before its fresh visit",
             ));
         }
-        if let Some(previous) = self.state.control.previous
+        if !self.state.consumed
+            && let Some(previous) = self.state.control.previous
             && self.action_required(previous as usize)
-            && !self.state.consumed
         {
             return Err(invalid("entry omitted current required helper"));
         }
@@ -1108,40 +1124,32 @@ impl Invocation<'_, '_, '_> {
         }
         if let crate::native_artifact::iteration_abi::Progress::Exit(iteration) =
             descriptor.metadata().visits[index].progress
-            && self.borrowed_strings.as_ref().is_some_and(|state| {
+        {
+            if self.borrowed_strings.as_ref().is_some_and(|state| {
                 descriptor.metadata().borrowed_strings.regions[state.region]
                     .proof
                     .iteration()
                     == iteration
-            })
-        {
-            self.borrowed_strings = None;
-        }
-        if let crate::native_artifact::iteration_abi::Progress::Exit(iteration) =
-            descriptor.metadata().visits[site as usize].progress
-            && matches!(
-                descriptor.metadata().plan.iterations()[iteration as usize],
-                mech_engine::native_artifact::NativeControlLoop::Tail(_)
-            )
-        {
-            // Keep only the final return until the following generated copy.
-            self.retire_tail_locals(iteration, RetirementKind::TailExit)?;
-        }
-        if let crate::native_artifact::iteration_abi::Progress::Exit(iteration) =
-            descriptor.metadata().visits[site as usize].progress
-            && matches!(
-                descriptor.metadata().plan.iterations()[iteration as usize],
-                mech_engine::native_artifact::NativeControlLoop::Collection(_)
-            )
-        {
-            let mut state = self
-                .state
-                .collections
-                .take()
-                .ok_or_else(|| invalid("collection exit without state"))?;
-            let result = state.release_source(&mut CollectionExecution::new(self), iteration);
-            self.state.collections = Some(state);
-            result?;
+            }) {
+                self.borrowed_strings = None;
+            }
+            match descriptor.metadata().plan.iterations()[iteration as usize] {
+                mech_engine::native_artifact::NativeControlLoop::Tail(_) => {
+                    // Retain the final return for the following generated copy.
+                    self.retire_tail_locals(iteration, RetirementKind::TailExit)?;
+                }
+                mech_engine::native_artifact::NativeControlLoop::Collection(_) => {
+                    let mut state = self
+                        .state
+                        .collections
+                        .take()
+                        .ok_or_else(|| invalid("collection exit without state"))?;
+                    let result = state.release_source(&mut CollectionExecution::new(self), iteration);
+                    self.state.collections = Some(state);
+                    result?;
+                }
+                _ => {}
+            }
         }
         if self.state.control.completed
             && self

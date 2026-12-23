@@ -1,0 +1,91 @@
+A* shortest path
+===============================================================================
+section: Standard library
+kicker: graph/search/a-star
+===============================================================================
+
+%% Find the least cost of reaching a goal in a weighted graph. Supply a
+function that lists the outgoing edges and another that estimates the
+remaining cost. The graph can be generated as the search visits it.
+
+1. Finding a shortest path
+-------------------------------------------------------------------------------
+
+(1.1) A cheaper route
+
+The direct edge from vertex 1 to vertex 3 costs 9. Going through vertex 2
+costs just **5**. Each row in `arcs` gives a source, a destination and a cost.
+
+```mech:disabled
++> graph/search/*
+
+arcs<[(u64,u64,u64)]> := [(1, 2, 2) (1, 3, 9) (2, 3, 3)]
+outgoing(p<node>) => <edges> :=
+  {(cost, [b]) | (a, b, cost) <- arcs, a == p[1]}.
+estimate(p<node>) => <u64> := 3 - p[1].
+
+(found, cost) := a-star([1], [3], outgoing, estimate)
+```
+
+Here `found` is `true` and `cost` is `5`. A start already at the goal returns
+`(true, 0)`. An unreachable goal returns `(false, 0)`.
+
+(1.2) Nodes and edges
+
+A node is a row of unsigned integers. All nodes in a search have the same
+width. A single vertex can be `[3]` and a position can be `[3 5]`.
+The `neighbors` function returns a set of `(cost, destination)` pairs.
+
+  <node> := <[u64]:1,_>
+  <nodes> := <{node}>
+  <edges> := <{(u64,node)}>
+
+(1.3) Choosing a heuristic
+
+Use a **consistent** estimate. At the goal it must be zero. For each edge
+from `p` to `q` with cost `c`, require `h(p) ≤ c + h(q)`. Then the first
+time a node leaves the frontier its cost is final.
+
+(i)> Returning zero for every node gives Dijkstra’s algorithm. This is a
+useful starting point when you have no estimate of the remaining cost.
+
+2. How the search works
+-------------------------------------------------------------------------------
+
+(2.1) Expand the lowest priority
+
+The frontier holds `(cost so far + estimate, node)` pairs in lexicographic
+order. Take all entries with the smallest priority, discard nodes already
+closed and expand the rest. Subtracting the estimate recovers the cost so
+far. At the goal the priority itself is the answer.
+
+  explore(open<edges>, closed<nodes>, goal<node>, neighbors<(node) => edges>, heuristic<(node) => u64>) => result<(bool,u64)> :=
+    priorities := [item.1 | item <- open]
+    priority := priorities[1]
+    batch<edges> := {item | item <- open, item.1 == priority}
+    ready<nodes> := {item.2 | item <- batch} ∖ closed
+    reached := goal ∈ ready
+    visited<nodes> := closed ∪ ready
+    later<edges> := open ∖ batch
+    added<edges> := {(cost + edge.1 + heuristic(edge.2),edge.2) |
+      position <- ready, ¬reached, cost := priority - heuristic(position)
+      edge <- neighbors(position), edge.2 ∉ visited}
+    pending<edges> := later ∪ added
+    result := (reached, pending_size == 0)?
+      | (true,*) => (true,priority)
+      | (*,true) => (false,0u64)
+      | * => explore(pending,visited,goal,neighbors,heuristic).
+
+(2.2) Start the search
+
+The start has cost zero, so its initial priority is just its estimate.
+The first batch contains only that node.
+
+  a-star(start<node>, goal<node>, neighbors<(node) => edges>, heuristic<(node) => u64>) => result<(bool,u64)> :=
+    open<edges> := {(heuristic(start),start)}
+    closed<nodes> := {}
+    result := explore(open,closed,goal,neighbors,heuristic).
+
+  <+ node
+  <+ edges
+  <+ a-star

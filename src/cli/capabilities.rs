@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{LoadedMechConfig, resolve_config_path};
 #[cfg(all(
-    feature = "serve",
+    any(feature = "serve", feature = "run"),
     any(feature = "build", feature = "bundle_web", feature = "formatter")
 ))]
 use clap::parser::ValueSource;
@@ -64,7 +64,7 @@ pub fn add_filesystem_capability_args(command: Command) -> Command {
 }
 
 #[cfg(all(
-    feature = "serve",
+    any(feature = "serve", feature = "run"),
     any(feature = "build", feature = "bundle_web", feature = "formatter")
 ))]
 pub(crate) fn filesystem_capability_args_present(matches: &clap::ArgMatches) -> bool {

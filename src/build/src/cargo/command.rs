@@ -14,7 +14,7 @@ use crate::project::{
     validate_project_target_triple,
 };
 
-pub const NATIVE_RUST_TOOLCHAIN: &str = "nightly-2026-03-03";
+include!("toolchain.rs");
 
 /// A direct, shell-free Cargo invocation.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -323,6 +323,19 @@ pub fn generate_cargo_project_lockfile(
     generate_project_lockfile_with(project, resolution_seed, offline, || {
         project.materialize_lockfile_seed(resolution_seed)
     })
+}
+
+/// Install the standalone library's compiler-resolved lock without starting Cargo.
+/// Keep the same registry and checksum admission as a freshly resolved project.
+pub fn install_frozen_project_lockfile(
+    project: &CargoProjectPaths<'_>,
+    resolution_seed: &[u8],
+    resolved: &[u8],
+) -> MResult<()> {
+    require_regular_generated_file(&project.manifest_path(), "Cargo manifest")?;
+    validate_frozen_registry_resolution(&frozen_resolution_packages(resolution_seed)?, resolved)?;
+    project.materialize_lockfile_seed(resolved)?;
+    require_regular_generated_file(&project.lockfile_path(), "generated Cargo lockfile")
 }
 
 fn generate_project_lockfile_with(

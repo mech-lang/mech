@@ -26,17 +26,19 @@ pub(super) fn validate_runtime_commit(
         &module_inserts,
     )?;
 
-    let mut object_puts = HashSet::with_capacity(commit.object_puts.len());
-    for object in &commit.object_puts {
-        object.validate()?;
-        if store.objects.contains_key(&object.id) || !object_puts.insert(object.id) {
-            return already_exists("object", object.id.to_string());
+    if !commit.object_puts.is_empty() || !commit.object_updates.is_empty() {
+        let mut object_puts = HashSet::with_capacity(commit.object_puts.len());
+        for object in &commit.object_puts {
+            object.validate()?;
+            if store.objects.contains_key(&object.id) || !object_puts.insert(object.id) {
+                return already_exists("object", object.id.to_string());
+            }
         }
-    }
-    for object in &commit.object_updates {
-        object.validate()?;
-        if !store.objects.contains_key(&object.id) && !object_puts.contains(&object.id) {
-            return not_found("object", object.id.to_string());
+        for object in &commit.object_updates {
+            object.validate()?;
+            if !store.objects.contains_key(&object.id) && !object_puts.contains(&object.id) {
+                return not_found("object", object.id.to_string());
+            }
         }
     }
 
@@ -75,6 +77,28 @@ pub(super) fn validate_runtime_commit(
         }
     }
 
+    let capability_subjects = validate_capabilities(store, commit)?;
+    validate_events(store, &commit.events)?;
+
+    commit.transaction.validate()?;
+    if store.transactions.contains_key(&commit.transaction.id) {
+        return already_exists("transaction", commit.transaction.id.to_string());
+    }
+
+    Ok(RuntimeCommitValidation {
+        module_inserts,
+        module_version_inserts,
+        capability_subjects,
+    })
+}
+
+fn validate_capabilities(
+    store: &InMemoryStore,
+    commit: &RuntimeStoreCommit,
+) -> MResult<Vec<String>> {
+    if commit.capability_grants.is_empty() && commit.capability_revocations.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut staged_capabilities = HashMap::with_capacity(commit.capability_grants.len());
     let mut capability_subjects = Vec::with_capacity(commit.capability_grants.len());
     for (id, capability) in &commit.capability_grants {
@@ -113,21 +137,38 @@ pub(super) fn validate_runtime_commit(
         }
     }
 
-    validate_events(store, &commit.events)?;
-
-    commit.transaction.validate()?;
-    if store.transactions.contains_key(&commit.transaction.id) {
-        return already_exists("transaction", commit.transaction.id.to_string());
-    }
-
-    Ok(RuntimeCommitValidation {
-        module_inserts,
-        module_version_inserts,
-        capability_subjects,
-    })
+    Ok(capability_subjects)
 }
 
 fn validate_events(store: &InMemoryStore, events: &[super::RuntimeEvent]) -> MResult<()> {
+    // The retained IDs are a suffix of the old event order and the events
+    // already staged in this batch. For short batches, check that suffix
+    // directly instead of allocating indexes to simulate each append.
+    if events.len() <= 16 {
+        let retained_before = store.event_order.len();
+        for (index, event) in events.iter().enumerate() {
+            event.validate()?;
+            let pruned = store.max_events.map_or(0, |limit| {
+                retained_before.saturating_add(index).saturating_sub(limit)
+            });
+            let retained_in_store = store.events.contains_key(&event.id)
+                && !store
+                    .event_order
+                    .iter()
+                    .take(pruned)
+                    .any(|id| *id == event.id);
+            let first_staged = pruned.saturating_sub(retained_before);
+            if retained_in_store
+                || events[first_staged..index]
+                    .iter()
+                    .any(|staged| staged.id == event.id)
+            {
+                return already_exists("event", event.id.to_string());
+            }
+        }
+        return Ok(());
+    }
+
     let mut pruned_store_ids = HashSet::with_capacity(events.len());
     let mut staged_ids = HashSet::with_capacity(events.len());
     let mut staged_order = VecDeque::with_capacity(events.len());
@@ -166,6 +207,9 @@ fn validate_events(store: &InMemoryStore, events: &[super::RuntimeEvent]) -> MRe
 }
 
 fn validate_modules(store: &InMemoryStore, modules: &[ModuleRecord]) -> MResult<Vec<bool>> {
+    if modules.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut staged_by_id = HashMap::<ModuleId, &str>::with_capacity(modules.len());
     let mut staged_by_name = HashMap::<&str, ModuleId>::with_capacity(modules.len());
     let mut inserts = Vec::with_capacity(modules.len());
@@ -229,6 +273,9 @@ fn validate_module_versions(
     versions: &[ModuleVersionRecord],
     module_inserts: &[bool],
 ) -> MResult<Vec<bool>> {
+    if versions.is_empty() {
+        return Ok(Vec::new());
+    }
     let staged_modules = modules
         .iter()
         .zip(module_inserts)

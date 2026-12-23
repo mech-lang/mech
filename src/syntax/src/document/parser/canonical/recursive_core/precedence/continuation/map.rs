@@ -5,25 +5,27 @@ pub(super) enum Phase {
     Open(Marker),
     Finish(Marker),
     Space,
-    Entries,
+    Comprehension(bool),
     Trailing(bool),
     Close(bool),
-    Loop(bool, bool),
-    Item(bool, bool, TextSize),
-    Missing(Marker, TextSize),
-    Comma(Marker, TextSize),
-    MissingFinish(Marker, TextSize),
+    Loop(bool, bool, bool),
+    Item(bool, bool, bool, TextSize),
+    Missing(Marker, bool, TextSize),
+    Comma(Marker, bool, TextSize),
+    MissingFinish(Marker, bool, TextSize),
 }
 impl Continuation {
     fn map(&mut self, phase: Phase) {
         self.push(Frame::Map(Box::new(phase)));
     }
-    fn map_result(&mut self, parser: &Parser<'_>, committed: bool) {
-        self.result = if committed || parser.is_halted() {
-            Attempt::Committed
+    fn map_result(&mut self, parser: &Parser<'_>, committed: bool, standalone: bool) {
+        let committed = committed || parser.is_halted();
+        if standalone {
+            self.map(Phase::Trailing(committed));
+            self.base(rules::WHITESPACE0);
         } else {
-            Attempt::Matched
-        };
+            self.result = if committed { Attempt::Committed } else { Attempt::Matched };
+        }
     }
     #[inline(never)]
     pub(super) fn map_frame(&mut self, parser: &mut Parser<'_>, phase: Box<Phase>) {
@@ -52,16 +54,14 @@ impl Continuation {
             }
             Phase::Space => {
                 if self.result == Attempt::Matched {
-                    self.map(Phase::Entries);
-                    self.map(Phase::Loop(false, false));
+                    self.map(Phase::Loop(false, false, true));
                 } else {
                     self.result = Attempt::NoMatch;
                 }
             }
-            Phase::Entries => {
-                if self.result != Attempt::NoMatch {
-                    self.map(Phase::Trailing(self.result == Attempt::Committed));
-                    self.base(rules::WHITESPACE0);
+            Phase::Comprehension(committed) => {
+                if self.result == Attempt::Matched {
+                    self.map_comprehension_tail(committed);
                 }
             }
             Phase::Trailing(committed) => {
@@ -84,25 +84,32 @@ impl Continuation {
                     ))));
                 }
             }
-            Phase::Loop(parsed_any, committed) => {
+            Phase::Loop(parsed_any, committed, standalone) => {
                 if parser.is_halted() {
-                    self.map_result(parser, committed);
+                    self.map_result(parser, committed, standalone);
                 } else {
-                    self.map(Phase::Item(parsed_any, committed, parser.offset()));
+                    self.map(Phase::Item(parsed_any, committed, standalone, parser.offset()));
                     self.push(Frame::Call(rules::MAPPING));
                 }
             }
-            Phase::Item(mut parsed_any, mut committed, before) => {
+            Phase::Item(mut parsed_any, mut committed, standalone, before) => {
+                if standalone && !parsed_any && self.result.accepted() && !parser.is_halted()
+                    && parser.cursor().starts_with("|")
+                {
+                    self.map(Phase::Comprehension(self.result == Attempt::Committed));
+                    self.base(rules::BAR);
+                    return;
+                }
                 match self.result {
                     Attempt::Matched if parser.offset() > before => parsed_any = true,
                     Attempt::Matched => {
-                        self.map_result(parser, committed);
+                        self.map_result(parser, committed, standalone);
                         return;
                     }
                     Attempt::NoMatch if !parsed_any => return,
                     Attempt::NoMatch if parser.cursor().starts_with(",") => {
                         let node = parser.start();
-                        self.map(Phase::Missing(node, before));
+                        self.map(Phase::Missing(node, standalone, before));
                         self.push(Frame::Required(Box::new(Required::new(
                             rules::MAP,
                             "syntax/missing-map-entry",
@@ -115,7 +122,7 @@ impl Continuation {
                         return;
                     }
                     Attempt::NoMatch => {
-                        self.map_result(parser, committed);
+                        self.map_result(parser, committed, standalone);
                         return;
                     }
                     Attempt::Committed => {
@@ -124,25 +131,25 @@ impl Continuation {
                     }
                 }
                 if parser.offset() == before {
-                    self.map_result(parser, committed);
+                    self.map_result(parser, committed, standalone);
                 } else {
-                    self.map(Phase::Loop(parsed_any, committed));
+                    self.map(Phase::Loop(parsed_any, committed, standalone));
                 }
             }
-            Phase::Missing(node, before) => {
-                self.map(Phase::Comma(node, before));
+            Phase::Missing(node, standalone, before) => {
+                self.map(Phase::Comma(node, standalone, before));
                 self.base(rules::COMMA);
             }
-            Phase::Comma(node, before) => {
-                self.map(Phase::MissingFinish(node, before));
+            Phase::Comma(node, standalone, before) => {
+                self.map(Phase::MissingFinish(node, standalone, before));
                 self.base(rules::WHITESPACE0);
             }
-            Phase::MissingFinish(node, before) => {
+            Phase::MissingFinish(node, standalone, before) => {
                 node.complete(parser, SyntaxKind::MapEntry);
                 if parser.offset() == before {
-                    self.map_result(parser, true);
+                    self.map_result(parser, true, standalone);
                 } else {
-                    self.map(Phase::Loop(true, true));
+                    self.map(Phase::Loop(true, true, standalone));
                 }
             }
         }

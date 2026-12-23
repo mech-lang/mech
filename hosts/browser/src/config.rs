@@ -192,6 +192,41 @@ pub struct BrowserHostRuntimeConfig {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BrowserHostRuntimeLimits {
     pub max_steps_per_turn: Option<u64>,
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub max_output_elements: Option<u64>,
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub max_retained_nodes: Option<u64>,
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub max_output_bytes: Option<u64>,
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub max_cloned_bytes: Option<u64>,
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub max_temporary_bytes: Option<u64>,
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub max_compute_work: Option<u64>,
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub max_comparison_work: Option<u64>,
     pub max_turn_duration_ms: Option<u64>,
     pub max_memory_bytes: Option<u64>,
     pub max_tasks: Option<u64>,
@@ -309,6 +344,13 @@ impl BrowserHostConfig {
             resident_durability: self.runtime.resident_durability,
             limits: RuntimeLimits {
                 max_steps_per_turn: self.runtime.limits.max_steps_per_turn,
+                max_output_elements: self.runtime.limits.max_output_elements,
+                max_retained_nodes: self.runtime.limits.max_retained_nodes,
+                max_output_bytes: self.runtime.limits.max_output_bytes,
+                max_cloned_bytes: self.runtime.limits.max_cloned_bytes,
+                max_temporary_bytes: self.runtime.limits.max_temporary_bytes,
+                max_compute_work: self.runtime.limits.max_compute_work,
+                max_comparison_work: self.runtime.limits.max_comparison_work,
                 max_turn_duration_ms: self.runtime.limits.max_turn_duration_ms,
                 max_memory_bytes: self.runtime.limits.max_memory_bytes,
                 max_tasks: self.runtime.limits.max_tasks,
@@ -410,6 +452,13 @@ impl From<&RuntimeConfig> for BrowserHostRuntimeConfig {
             resident_durability: config.resident_durability,
             limits: BrowserHostRuntimeLimits {
                 max_steps_per_turn: config.limits.max_steps_per_turn,
+                max_output_elements: config.limits.max_output_elements,
+                max_retained_nodes: config.limits.max_retained_nodes,
+                max_output_bytes: config.limits.max_output_bytes,
+                max_cloned_bytes: config.limits.max_cloned_bytes,
+                max_temporary_bytes: config.limits.max_temporary_bytes,
+                max_compute_work: config.limits.max_compute_work,
+                max_comparison_work: config.limits.max_comparison_work,
                 max_turn_duration_ms: config.limits.max_turn_duration_ms,
                 max_memory_bytes: config.limits.max_memory_bytes,
                 max_tasks: config.limits.max_tasks,

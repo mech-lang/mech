@@ -34,7 +34,7 @@ impl Invocation<'_, '_, '_> {
             .state
             .arena
             .copy_current(source.get(), &mut self.state.control.work)?;
-        if *observation == Observation::CanonicalValue {
+        if matches!(observation, Observation::CanonicalValue | Observation::SequenceElement { .. }) {
             let NativeIterationAction::Structural { output, .. } =
                 descriptor.metadata().plan.blocks()[site].action()
             else {
@@ -86,6 +86,7 @@ impl Invocation<'_, '_, '_> {
                         .payload()
                         .ok_or_else(|| invalid("structural enum has no payload"))?
                 }
+                (Step::OptionPayload {}, ValueData::Option(Some(value))) => value,
                 (Step::TupleItem { ordinal }, ValueData::Tuple(values)) => values
                     .get(*ordinal as usize)
                     .ok_or_else(|| invalid("structural tuple index"))?,
@@ -97,7 +98,14 @@ impl Invocation<'_, '_, '_> {
             };
         }
         let word = match (observation, data) {
+            (Observation::OptionPresent, ValueData::Option(value)) => u64::from(value.is_some()),
             (Observation::U64, ValueData::U64(value)) => *value,
+            (Observation::SequenceLength { length }, ValueData::Matrix(matrix)) => {
+                u64::from(matrix.elements().len() == *length as usize)
+            }
+            (Observation::SequenceLength { length }, ValueData::Set(set)) => {
+                u64::from(set.elements().len() == *length as usize)
+            }
             (Observation::EnumOrdinal { ordinal }, ValueData::Enum(value)) => {
                 u64::from(value.ordinal() == *ordinal)
             }
@@ -167,6 +175,28 @@ impl Invocation<'_, '_, '_> {
             self.state.consumed = true;
             return bits(&result, NativeScalarKind::F64).map(Some);
         }
+        if call.supports_scalar_u64_text_word()
+            && let ([operand], [word]) = (operands, words)
+            && descriptor.metadata().plan.values()[operand.get() as usize].scalar_kind()
+                == Some(NativeScalarKind::U64)
+            && matches!(
+                self.state.call_caches.entry(site),
+                Some(crate::native_artifact::program::runtime::session::CallCacheEntry::Once)
+            )
+            && let Some(result) = call.try_scalar_u64_text_word(
+                *word,
+                descriptor.metadata().scalar_bytes,
+                self.state.control.work.limit(),
+                self.limits,
+                &self.state.library,
+            )
+        {
+            self.state
+                .arena
+                .put(output.get(), &result, &mut self.state.control.work)?;
+            self.state.consumed = true;
+            return Ok(None);
+        }
         for (index, &operand) in operands.iter().enumerate() {
             let value = if descriptor.metadata().plan.values()[operand.get() as usize]
                 .scalar_kind()
@@ -227,7 +257,22 @@ impl Invocation<'_, '_, '_> {
             NativeIterationTerminator::Header { iteration, .. } => Some(iteration),
             _ => None,
         };
-        let result = if uniform_iteration.is_some() {
+        let counted = uniform_iteration.and_then(|_| {
+            descriptor
+                .metadata()
+                .collection_reductions
+                .iter()
+                .find(|r| r.header as usize == site)
+        });
+        let result = if let Some(region) = counted {
+            if args[1] != 0 {
+                Err(invalid("invalid collection reduction header arguments"))
+            } else {
+                state
+                    .reduce_collection(&mut CollectionExecution::new(self), *region, args[0])
+                    .map(|done| Some(u64::from(done)))
+            }
+        } else if uniform_iteration.is_some() {
             state
                 .fill_uniform_words(&mut CollectionExecution::new(self), site, args[0], args[1])
                 .map(|filled| Some(u64::from(filled)))

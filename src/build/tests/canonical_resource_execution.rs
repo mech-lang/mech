@@ -123,7 +123,7 @@ fn failed_value_computation_does_not_deliver_earlier_sends() {
         argument: "not-a-decimal".into(),
         trace: Default::default(),
     };
-    let source = "+> number\n+> @args := cli/args\n+> @out := cli/stdout\n@out/text <- \"A\"\n@out/text <- \"A\"\n@out/text <- number/format(number/parse-u64(@args/1), 0u64)\n";
+    let source = "+> number\n+> @args := cli/args\n+> @out := cli/stdout\n@out/text <- \"A\"\n@out/text <- \"A\"\nparsed := number/parse-u64(@args/1)\nvalid! := parsed? | _ => false | * => true.\nn := parsed? | _ => 0 | x => x.\n@out/text <- number/format(n, 0u64)\n";
     for artifact in artifacts(source, backend.clone()) {
         *backend.trace.lock().unwrap() = Trace::default();
         let mut runtime = builder(backend.clone()).build().unwrap();

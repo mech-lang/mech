@@ -1,7 +1,7 @@
 //! Static per-site strategy; current owners, shapes and loans remain runtime checks.
 use mech_engine::native_artifact::{
-    NativeBufferFrames, NativeIterationAction, NativePreparedLibraryCall,
-    NativeProgramArtifactPlan, NativeUnsignedBufferCall,
+    NativeBufferFrames, NativeCollectionPrimitive, NativeIterationAction,
+    NativePreparedLibraryCall, NativeProgramArtifactPlan, NativeUnsignedBufferCall,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -20,6 +20,8 @@ pub(in crate::native_artifact) enum LibraryCallRoute {
     StringMatrixElement,
     UnsignedMatrixReplace,
     ScalarMatrixReplace,
+    StringComparison,
+    JoinedTextWord,
 }
 
 pub(in crate::native_artifact) fn derive(
@@ -69,10 +71,17 @@ pub(in crate::native_artifact) fn derive(
                 LibraryCallRoute::MatrixLength
             } else if call.supports_unsigned_matrix_element() {
                 LibraryCallRoute::UnsignedMatrixElement
-            } else if call.scalar_matrix_element_kind().is_some() {
+            } else if call.scalar_matrix_access_kinds().is_some() {
                 LibraryCallRoute::ScalarMatrixElement
             } else if call.supports_string_matrix_element() {
                 LibraryCallRoute::StringMatrixElement
+            } else if call.supports_joined_text_word() {
+                LibraryCallRoute::JoinedTextWord
+            } else if matches!(
+                call.template().primitive(),
+                NativeCollectionPrimitive::StringEqual | NativeCollectionPrimitive::StringNotEqual
+            ) {
+                LibraryCallRoute::StringComparison
             } else if call.supports_canonical_numeric_pack() {
                 LibraryCallRoute::NumericComposite
             } else {

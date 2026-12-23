@@ -836,7 +836,7 @@ mod tests {
                 .insert((node, PortDirection::Output, 0), prior);
             facts.published_footprints.insert((node, 0), prior);
             let turn =
-                crate::memory_planner::plan_current_resident_turn(&program, node, &facts).unwrap();
+                crate::memory_planner::plan_current_resident_turn(&program, node, facts).unwrap();
             assert!(
                 turn.call.is_some(),
                 "every owned invocation needs its actual bound call"
