@@ -191,51 +191,61 @@ mod tests {
                         .iter()
                         .position(|n| matches!(n.op, 35 | 36))
                         .unwrap();
-                    let mut module =
-                        JITModule::new(JITBuilder::new(default_libcall_names()).unwrap());
-                    let reference =
-                        emit_with_rows(&mut module, &program, index, "plain", false, None, 1, true)
-                            .unwrap();
-                    let vector = emit_with_rows(
-                        &mut module,
-                        &program,
-                        index,
-                        "vector",
-                        true,
-                        None,
-                        4,
-                        false,
-                    )
-                    .unwrap();
-                    module.finalize_definitions().unwrap();
-                    let input = [
-                        1e24, 2.0, -1e24, 3.0, 1.1, -2.5, 17.9, 2.0, 1e-17, -2.25, 0.0, 0.0, 1e15,
-                        -1e20, 2.0, 22.3, 1e20,
-                    ];
-                    for cols in [0, 1, 2, 3, 8, 17] {
-                        for (begin, end) in [(0, 0), (0, 3), (0, 16), (3, 18)] {
-                            let run = |id| {
-                                let mut output = vec![-1.0f64; end - begin];
-                                // SAFETY: both native functions share the matrix ABI. The
-                                // module owns the executable code for the duration of the call.
-                                let status = unsafe {
-                                    let f = std::mem::transmute::<*const u8, Kernel>(
-                                        module.get_finalized_function(id),
-                                    );
-                                    f(input.as_ptr(), cols, begin, end, output.as_mut_ptr())
+                    for rows in [2, 4, 8] {
+                        let mut module =
+                            JITModule::new(JITBuilder::new(default_libcall_names()).unwrap());
+                        let reference = emit_with_rows(
+                            &mut module,
+                            &program,
+                            index,
+                            "plain",
+                            false,
+                            None,
+                            1,
+                            true,
+                        )
+                        .unwrap();
+                        let vector = emit_with_rows(
+                            &mut module,
+                            &program,
+                            index,
+                            "vector",
+                            true,
+                            None,
+                            rows,
+                            false,
+                        )
+                        .unwrap();
+                        module.finalize_definitions().unwrap();
+                        let input = [
+                            1e24, 2.0, -1e24, 3.0, 1.1, -2.5, 17.9, 2.0, 1e-17, -2.25, 0.0, 0.0,
+                            1e15, -1e20, 2.0, 22.3, 1e20,
+                        ];
+                        for cols in [0, 1, 2, 3, 8, 17] {
+                            for (begin, end) in [(0, 0), (0, 3), (0, 16), (3, 18)] {
+                                let run = |id| {
+                                    let mut output = vec![-1.0f64; end - begin];
+                                    // SAFETY: both native functions share the matrix ABI. The
+                                    // module owns the executable code for the duration of the call.
+                                    let status = unsafe {
+                                        let f = std::mem::transmute::<*const u8, Kernel>(
+                                            module.get_finalized_function(id),
+                                        );
+                                        f(input.as_ptr(), cols, begin, end, output.as_mut_ptr())
+                                    };
+                                    (
+                                        status,
+                                        (status == 0).then(|| {
+                                            output.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+                                        }),
+                                    )
                                 };
-                                (
-                                    status,
-                                    (status == 0).then(|| {
-                                        output.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
-                                    }),
-                                )
-                            };
-                            assert_eq!(
-                                run(reference),
-                                run(vector),
-                                "{expr}, {op}, {mode}, {cols}, {begin}..{end}"
-                            );
+                                assert_eq!(
+                                    run(reference),
+                                    run(vector),
+                                    "{expr}, {op}, {mode}, {rows} rows, {cols}, {begin}..{end}"
+                                );
+                            }
                         }
                     }
                 }

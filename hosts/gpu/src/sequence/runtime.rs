@@ -1199,14 +1199,13 @@ impl Context {
                 // two-index scalar function. Each call receives all input columns
                 // and an exclusive disjoint output slice for the supplied rows.
                 let function = unsafe { std::mem::transmute::<usize, NativeMatrix>(kernel) };
-                // Keep groups of eight f64 values and complete SIMD rows together.
-                // Only the last worker then needs a scalar tail for large grids.
-                let target = rows.div_ceil(self.partitions * self.array_grain).max(1);
-                let chunk = if target >= 8 {
-                    target.next_multiple_of(8)
-                } else {
-                    target
-                };
+                // Cover full groups even when the requested grain is finer
+                // than a single vector group. All supported widths divide eight.
+                // Only the final slice can require a partial group.
+                let chunk = rows
+                    .div_ceil(self.partitions * self.array_grain)
+                    .max(1)
+                    .next_multiple_of(8);
                 let run = |output: &mut [f64]| {
                     output
                         .par_chunks_mut(chunk)
@@ -1293,7 +1292,14 @@ impl Context {
                 // callable in the same object. The state lives exclusively for
                 // this invocation; invoke() checks the closed function scope.
                 let function = unsafe { std::mem::transmute::<usize, NativeIteration>(kernel) };
-                unsafe { function(&mut state, iterations) };
+                // Install a pure iteration once. Its nested parallel operations can
+                // then reuse a worker instead of waking the caller on every turn.
+                // The same-object loop has joined before the state is inspected.
+                if let Some(pool) = &self.pool {
+                    pool.install(|| unsafe { function(&mut state, iterations) });
+                } else {
+                    unsafe { function(&mut state, iterations) };
+                }
                 if let Some(error) = state.error {
                     return Err(error);
                 }

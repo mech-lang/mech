@@ -332,3 +332,28 @@ fn matrix_row_scheduling_preserves_partial_chunks_and_offsets() {
         }
     }
 }
+
+#[test]
+fn nested_parallel_reductions_keep_iteration_values_and_errors() {
+    for expr in ["(i + 1) * (j + 3)", "i + (100 / j)"] {
+        for turns in [0, 1, 5] {
+            let source = format!(
+                "weight(i<u64>, j<u64>) => <f64> := number/to-f64({expr})\n\
+                 evolve(y<[f64]>) => <[f64]> := matrix/apply(y, 75, weight, \"divide\")\n\
+                 x := sequence/iterate(sequence/fill(75, 3.1), {turns}, evolve)\n\
+                 io/write(text/join(number/format(x, 12), \",\"))\n"
+            );
+            let graph = compile(&source, 256).unwrap().scheduled().unwrap();
+            let run = |simd, parts| {
+                let jit = JitProgram::compile(&graph, 256, simd).unwrap();
+                let mut context = Context::new(&graph.constants, None, false)
+                    .with_histogram_policy(parts, true, false)
+                    .unwrap();
+                jit.run(&mut context).map(|_| context.output)
+            };
+            let reference = run(false, 1);
+            assert_eq!(reference.is_err(), turns > 0 && expr.contains('/'));
+            assert_eq!(run(true, 4), reference);
+        }
+    }
+}
