@@ -63,6 +63,13 @@ pub(super) fn repeated_lengths(facts: &NativeProgramFacts<'_>) -> Vec<Option<(Id
 pub(super) fn selector_ranges(facts: &NativeProgramFacts<'_>) -> Vec<Option<Endpoints>> {
     let plan = facts.plan();
     let mut ranges = vec![None; plan.values().len()];
+    // Selected collection yields replace the original range and slice
+    // calls with two actions. The validated projection already proves a
+    // private, single-use, forward U64 range immediately before the slice.
+    // Retain its two endpoints in SSA, never a materialized index row.
+    for projection in plan.collections().iter().filter_map(|c| c.string_span_projection()) {
+        ranges[projection.selector().get() as usize] = Some(Endpoints::Unsigned);
+    }
     let schema = |id: Id| plan.values()[id.get() as usize].definition();
     let literal_endpoint = |id: Id| {
         let constant = plan.constants().iter().find(|entry| entry.value() == id)?;

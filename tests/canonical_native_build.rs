@@ -3265,6 +3265,93 @@ high := [word | word <- 0..=limit, 18446744073709551615u64 ∈ keys]_length
 
 #[test]
 #[ignore = "explicit public CLI thin source and bytecode builds with standalone execution"]
+fn public_thin_host_projects_overlapping_string_windows() {
+    use std::process::Command;
+
+    let directory = case_directory("thin-projected-windows-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let source = root.join("windows.mec");
+    let valid = r#"+> map
++> sequence
++> text
++> @input := cli/stdin
++> @output := cli/stdout
+s := @input/text
+n := sequence/length(s)
+words := [s[(i + 1u64)..=(i + 2u64)] | i <- 0u64..=n, 2u64 <= n - i]
+counts := map/histogram(words)
+total := sequence/length(map/keys(counts))
+pieces := [s[(i + 1u64)..(i + 3u64)] | i <- 0u64..=n, 2u64 <= n - i]
+line := text/join(pieces, "|")
+@output/line <- total<string>
+@output/line <- line
+"#;
+    // Force a failure after some valid windows. The unfinished join must
+    // never be published, even though the histogram was populated.
+    let invalid = valid.replace("(i + 3u64)", "(i + 4u64)");
+    for (name, program) in [("valid", valid), ("invalid", invalid.as_str())] {
+        fs::write(&source, program).unwrap();
+        let bytecode = root.join(format!("{name}.mecb"));
+        success(
+            &bounded(
+                &mut cli(root, &source, &bytecode, false),
+                root,
+                &format!("encode-{name}"),
+                120,
+            ),
+            "encode string windows",
+        );
+        let mut objects = Vec::new();
+        for (variant, file) in [&source, &bytecode].into_iter().enumerate() {
+            let label = format!("{name}-{variant}");
+            let executable = root.join(&label);
+            success(
+                &bounded(
+                    &mut thin_text_build(root, &config, file, &executable),
+                    root,
+                    &format!("build-{label}"),
+                    300,
+                ),
+                "build projected string windows",
+            );
+            objects.push(fs::read(project(&executable).join("program.o")).unwrap());
+            for (case, input, expected) in [
+                ("empty", "", "0\n\n"),
+                ("short", "é", "0\n\n"),
+                ("ascii", "ATATAG", "3\nAT|TA|AT|TA|AG\n"),
+                ("graphemes", "👩‍🚀é👩‍🚀é", "2\n👩‍🚀é|é👩‍🚀|👩‍🚀é\n"),
+                ("crlf", "a\r\nb", "2\na\r\n|\r\nb\n"),
+            ] {
+                let stdin = root.join("stdin");
+                fs::write(&stdin, input).unwrap();
+                let run = bounded(
+                    Command::new(&executable)
+                        .env_clear()
+                        .current_dir(root)
+                        .stdin(fs::File::open(&stdin).unwrap()),
+                    root,
+                    &format!("run-{label}-{case}"),
+                    30,
+                );
+                if name == "invalid" && !matches!(case, "empty" | "short") {
+                    assert!(!run.status.success());
+                    assert!(run.stdout.is_empty());
+                    assert!(String::from_utf8_lossy(&run.stderr).contains("out of range"));
+                } else {
+                    success(&run, "run projected string windows");
+                    assert_eq!(run.stdout, expected.as_bytes());
+                    assert!(run.stderr.is_empty());
+                }
+            }
+        }
+        assert_eq!(objects[0], objects[1]);
+    }
+    complete(root);
+}
+
+#[test]
+#[ignore = "explicit public CLI thin source and bytecode builds with standalone execution"]
 fn public_thin_host_checks_indexed_grapheme_membership() {
     use std::process::Command;
 

@@ -2238,6 +2238,23 @@ impl Flow<'_, '_, '_> {
                 };
                 self.write(sink.output(), &text)
             }
+            Action::PrepareStringSpanSelector { collection }
+            | Action::ProjectStringSpan { collection } => {
+                // Emit the retained calls at their original sites, after
+                // filtering the candidate. The following push consumes the
+                // checked owner/start/length before the next iteration.
+                let span = self.plan.collections().get(*collection as usize)
+                    .and_then(|c| c.string_span_projection())
+                    .ok_or_else(|| backend("missing thin string span projection"))?;
+                if matches!(action, Action::PrepareStringSpanSelector { .. }) {
+                    self.library(span.range_template(), span.operands(), span.selector(), iteration)
+                } else {
+                    self.library(
+                        span.selection_template(), &[span.source(), span.selector()],
+                        span.output(), iteration,
+                    )
+                }
+            }
             Action::PrepareU64Range { iteration } => self.prepare_range(*iteration),
             Action::Initialize { iteration } => self.initialize(*iteration),
             Action::CollectionElement { iteration } => self.element(*iteration),
