@@ -1493,6 +1493,20 @@ impl FusedProgram {
                     values: vec![selected],
                 })
             }
+            "access/rectangle" if inputs.len() == 3 => {
+                let source = &inputs[0];
+                let rows = inputs[1].indices(source.rows)?;
+                let columns = inputs[2].indices(source.columns)?;
+                let values = columns
+                    .iter()
+                    .flat_map(|column| rows.iter().map(move |row| source.at(*row, *column)))
+                    .collect();
+                Ok(Tensor {
+                    rows: rows.len(),
+                    columns: columns.len(),
+                    values,
+                })
+            }
             "access/columns" if inputs.len() == 2 => {
                 let source = &inputs[0];
                 let indices = inputs[1].indices(source.columns)?;

@@ -586,3 +586,19 @@ fn shared_scaled_products_match_unrelated_complete_state() {
         );
     }
 }
+
+#[test]
+fn rectangular_gathers_keep_axis_order_and_repeated_indices() {
+    compare(
+        "~x := [1.0 2.0 3.0 4.0; 5.0 6.0 7.0 8.0; 9.0 10.0 11.0 12.0]\nx += 0.125\nx[[3;1;3],[4;2]]\n",
+        &[0, 1, 3, 9],
+    );
+    compare(
+        "~x := [1.0 2.0 3.0; 4.0 5.0 6.0; 7.0 8.0 9.0]\nx = x * 0.75\nx[2..=3,[3;1]]\n",
+        &[0, 1, 2, 7],
+    );
+    compare(
+        "~x := [1.0 2.0 3.0; 4.0 5.0 6.0]\nx += 0.25\nx[1,[3;1;3]]\n",
+        &[0, 1, 4],
+    );
+}
