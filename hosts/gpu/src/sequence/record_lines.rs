@@ -40,12 +40,21 @@ fn uniform_rows(bytes: &[u8]) -> Option<(usize, usize)> {
     Some((stride, rows.len()))
 }
 
+trait LineVisitor {
+    fn line(&mut self, line: &[u8]) -> Result<bool, String>;
+    fn body_rows(&mut self, _: &[u8]) -> usize {
+        0
+    }
+}
+impl<F: FnMut(&[u8]) -> Result<bool, String>> LineVisitor for F {
+    fn line(&mut self, line: &[u8]) -> Result<bool, String> {
+        self(line)
+    }
+}
+
 /// Deliver lines by borrowing the input buffer whenever possible. Stop on
 /// request *after* consuming the delimiter of the last delivered line.
-fn lines(
-    reader: &mut impl BufRead,
-    mut visit: impl FnMut(&[u8]) -> Result<bool, String>,
-) -> Result<(), String> {
+fn lines(reader: &mut impl BufRead, visit: &mut impl LineVisitor) -> Result<(), String> {
     let mut partial = Vec::new();
     loop {
         let input = match reader.fill_buf() {
@@ -55,7 +64,7 @@ fn lines(
         };
         if input.is_empty() {
             if !partial.is_empty() {
-                visit(&partial)?;
+                visit.line(&partial)?;
             }
             return Ok(());
         }
@@ -68,11 +77,11 @@ fn lines(
             pos += n + 1;
             let stop = if !partial.is_empty() {
                 partial.extend_from_slice(line);
-                let stop = visit(&partial)?;
+                let stop = visit.line(&partial)?;
                 partial.clear();
                 stop
             } else {
-                !line.is_empty() && visit(line)?
+                !line.is_empty() && visit.line(line)?
             };
             if stop {
                 reader.consume(pos);
@@ -80,10 +89,11 @@ fn lines(
             }
             if first {
                 first = false;
+                pos += visit.body_rows(&input[pos..]);
                 if let Some((stride, bytes)) = uniform_rows(&input[pos..]) {
                     for row in input[pos..pos + bytes].chunks_exact(stride) {
                         pos += stride;
-                        if visit(&row[..stride - 1])? {
+                        if visit.line(&row[..stride - 1])? {
                             reader.consume(pos);
                             return Ok(());
                         }
@@ -94,6 +104,124 @@ fn lines(
         partial.extend_from_slice(&input[pos..]);
         let len = input.len();
         reader.consume(len);
+    }
+}
+
+/// Batch only actual LF rows whose payload cannot contain either prefix or
+/// either line delimiter. A failed check leaves that row for the ordinary
+/// visitor. The distinguishing bits are derived from the supplied prefixes.
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+fn append_body_rows(input: &[u8], marker: u8, comment: u8, body: &mut Vec<u8>) -> usize {
+    let mask = !(marker | comment | b'\r' | b'\n');
+    if input.len() < 512 || mask == 0 || input[0] & mask == 0 {
+        return 0;
+    }
+    let Some(width) = memchr::memchr(b'\n', input) else {
+        return 0;
+    };
+    if !(16..=256).contains(&width) {
+        return 0;
+    }
+    let stride = width + 1;
+    let rows = input.len() / stride;
+    body.reserve(rows * width);
+    let copied = match width.div_ceil(16) {
+        1 => copy_body_rows::<1>(input, width, mask, body),
+        2 => copy_body_rows::<2>(input, width, mask, body),
+        3 => copy_body_rows::<3>(input, width, mask, body),
+        4 => copy_body_rows::<4>(input, width, mask, body),
+        5 => copy_body_rows::<5>(input, width, mask, body),
+        6 => copy_body_rows::<6>(input, width, mask, body),
+        7 => copy_body_rows::<7>(input, width, mask, body),
+        8 => copy_body_rows::<8>(input, width, mask, body),
+        9 => copy_body_rows::<9>(input, width, mask, body),
+        10 => copy_body_rows::<10>(input, width, mask, body),
+        11 => copy_body_rows::<11>(input, width, mask, body),
+        12 => copy_body_rows::<12>(input, width, mask, body),
+        13 => copy_body_rows::<13>(input, width, mask, body),
+        14 => copy_body_rows::<14>(input, width, mask, body),
+        15 => copy_body_rows::<15>(input, width, mask, body),
+        16 => copy_body_rows::<16>(input, width, mask, body),
+        _ => unreachable!(),
+    };
+    copied * stride
+}
+
+#[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
+fn append_body_rows(_: &[u8], _: u8, _: u8, _: &mut Vec<u8>) -> usize {
+    0
+}
+
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+fn copy_body_rows<const N: usize>(
+    input: &[u8],
+    width: usize,
+    mask: u8,
+    body: &mut Vec<u8>,
+) -> usize {
+    use core::arch::aarch64::*;
+    let start = body.len();
+    let stride = width + 1;
+    let rows = input.len() / stride;
+    let mut copied = 0;
+    // SAFETY: N is ceil(width/16), width >= 16, and every input row includes
+    // its terminator. Earlier vectors and the overlapping last vector cover
+    // exactly the payload. Output has reserved rows*width bytes. Failed rows
+    // stay outside Vec's initialized length and are handled by the visitor.
+    unsafe {
+        let wanted = vdupq_n_u8(mask);
+        let destination = body.as_mut_ptr().add(start);
+        for row in 0..rows {
+            let source = input.as_ptr().add(row * stride);
+            if *source.add(width) != b'\n' {
+                break;
+            }
+            let out = destination.add(row * width);
+            let mut common = vdupq_n_u8(255);
+            for column in 0..N - 1 {
+                let value = vld1q_u8(source.add(column * 16));
+                vst1q_u8(out.add(column * 16), value);
+                common = vandq_u8(common, value);
+            }
+            let value = vld1q_u8(source.add(width - 16));
+            vst1q_u8(out.add(width - 16), value);
+            common = vandq_u8(common, value);
+            if vminvq_u8(vandq_u8(common, wanted)) == 0 {
+                break;
+            }
+            copied += 1;
+        }
+        body.set_len(start + copied * width);
+    }
+    copied
+}
+
+struct BodyLines<'a> {
+    marker: u8,
+    comment: u8,
+    header: Option<Vec<u8>>,
+    pending: &'a mut Option<Vec<u8>>,
+    body: &'a mut Vec<u8>,
+}
+impl LineVisitor for BodyLines<'_> {
+    fn line(&mut self, line: &[u8]) -> Result<bool, String> {
+        if line[0] == self.marker {
+            if self.header.is_some() {
+                *self.pending = Some(line.to_vec());
+                return Ok(true);
+            }
+            self.header = Some(line.to_vec());
+        } else if self.header.is_some() && line[0] != self.comment {
+            self.body.extend_from_slice(line);
+        }
+        Ok(false)
+    }
+    fn body_rows(&mut self, input: &[u8]) -> usize {
+        if self.header.is_some() {
+            append_body_rows(input, self.marker, self.comment, self.body)
+        } else {
+            0
+        }
     }
 }
 
@@ -187,7 +315,7 @@ pub(super) fn by_key(
     let mut finished = false;
     let encoding = encoding.map(ByteProjection::new);
     let mut invalid = None;
-    lines(&mut reader, |line| {
+    lines(&mut reader, &mut |line: &[u8]| {
         if finished || line.starts_with(comment) {
             return Ok(false);
         }
@@ -229,13 +357,17 @@ pub(super) fn next(
     // lines only delivers nonempty slices. Specialize the two prefix
     // predicates outside the per-line loop without changing framing.
     match (marker, comment) {
-        ([m], [c]) => read_body(
-            reader,
-            pending,
-            body,
-            |line| line[0] == *m,
-            |line| line[0] == *c,
-        ),
+        ([m], [c]) => {
+            let mut visitor = BodyLines {
+                marker: *m,
+                comment: *c,
+                header: pending.take(),
+                pending,
+                body,
+            };
+            lines(reader, &mut visitor)?;
+            Ok(visitor.header)
+        }
         _ => read_body(
             reader,
             pending,
@@ -254,7 +386,7 @@ fn read_body(
     is_comment: impl Fn(&[u8]) -> bool,
 ) -> Result<Option<Vec<u8>>, String> {
     let mut header = pending.take();
-    lines(reader, |line| {
+    lines(reader, &mut |line: &[u8]| {
         if is_marker(line) {
             if header.is_some() {
                 *pending = Some(line.to_vec());
@@ -273,6 +405,113 @@ fn read_body(
 mod tests {
     use super::*;
     use std::io::{BufReader, Cursor};
+
+    fn collected(
+        input: &[u8],
+        capacity: usize,
+        marker: u8,
+        comment: u8,
+        fast: bool,
+    ) -> Vec<(Vec<u8>, Vec<u8>)> {
+        let mut reader = BufReader::with_capacity(capacity, Cursor::new(input));
+        let mut pending = None;
+        let mut result = Vec::new();
+        loop {
+            let mut body = Vec::new();
+            let header = if fast {
+                next(&mut reader, &[marker], &[comment], &mut pending, &mut body)
+            } else {
+                read_body(
+                    &mut reader,
+                    &mut pending,
+                    &mut body,
+                    |line| line[0] == marker,
+                    |line| line[0] == comment,
+                )
+            }
+            .unwrap();
+            let Some(header) = header else {
+                break;
+            };
+            result.push((header, body));
+            assert!(result.len() <= input.len() + 1);
+        }
+        result
+    }
+
+    #[test]
+    fn batched_rows_match_general_framing_at_vector_and_buffer_boundaries() {
+        for (marker, comment) in [(b'>', b';'), (b'!', b'?'), (0x80, 0x81)] {
+            for width in [
+                16, 17, 31, 32, 33, 47, 48, 49, 60, 63, 64, 65, 127, 128, 129, 255, 256, 257,
+            ] {
+                let mut input = vec![marker, b'f', b'\r', b'\n'];
+                for row in 0..83 {
+                    let mut payload: Vec<_> = (0..width).map(|i| b'A' + (i % 26) as u8).collect();
+                    if row == 11 {
+                        payload[0] = comment;
+                    }
+                    if row == 55 {
+                        payload[0] = marker;
+                    }
+                    input.extend(payload);
+                    input.push(b'\n');
+                }
+                input.extend_from_slice(b"last\r\n\n");
+                for capacity in [1, 2, 15, 61, 511, 512, 517, 4096, 65536] {
+                    assert_eq!(
+                        collected(&input, capacity, marker, comment, true),
+                        collected(&input, capacity, marker, comment, false),
+                        "width={width} capacity={capacity} marker={marker}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_payload_byte_preserves_headers_comments_and_line_terminators() {
+        let row = [vec![b'A'; 60], vec![b'\n']].concat();
+        let ordinary = [
+            b">first\n".to_vec(),
+            row.repeat(30),
+            b">last\r\nend".to_vec(),
+        ]
+        .concat();
+        for byte in 0..=255u8 {
+            for offset in [0, 15, 31, 59] {
+                let mut input = ordinary.clone();
+                input[7 + 10 * row.len() + offset] = byte;
+                for capacity in [1, 17, 512, 65536] {
+                    assert_eq!(
+                        collected(&input, capacity, b'>', b';', true),
+                        collected(&input, capacity, b'>', b';', false),
+                        "byte={byte} offset={offset} capacity={capacity}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    #[test]
+    fn checked_batch_stops_before_the_first_unproved_row() {
+        for width in [16, 17, 31, 32, 33, 60, 63, 64, 65, 255, 256] {
+            let payload: Vec<_> = (0..width).map(|i| b'A' + (i % 26) as u8).collect();
+            let row = [payload.clone(), vec![b'\n']].concat();
+            let mut input = row.repeat(41);
+            let mut body = vec![7, 8, 9];
+            assert_eq!(append_body_rows(&input, b'>', b';', &mut body), input.len());
+            assert_eq!(body, [vec![7, 8, 9], payload.repeat(41)].concat());
+            input[5 * row.len() + width / 2] = b'\r';
+            let mut body = vec![7, 8, 9];
+            assert_eq!(
+                append_body_rows(&input, b'>', b';', &mut body),
+                5 * row.len()
+            );
+            assert_eq!(body, [vec![7, 8, 9], payload.repeat(5)].concat());
+        }
+    }
     #[test]
     fn uniform_rows_verify_delimiters_and_keep_prefix_semantics() {
         let row = b"abcdefghijk\n";
