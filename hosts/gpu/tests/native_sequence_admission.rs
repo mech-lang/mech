@@ -306,3 +306,29 @@ fn induced_quotients_preserve_integer_rounding() {
         }
     }
 }
+
+#[test]
+fn matrix_row_scheduling_preserves_partial_chunks_and_offsets() {
+    for mode in ["apply", "apply-transpose"] {
+        let source = format!(
+            "weight(i<u64>, j<u64>) => <f64> := number/to-f64((i + 5) * (j + 3) + i)\n\
+             x := matrix/{mode}(sequence/fill(41, 1.25), 139, weight, \"divide\")\n\
+             io/write(text/join(number/format(x, 12), \",\"))\n"
+        );
+        let graph = compile(&source, 256).unwrap().scheduled().unwrap();
+        let run = |simd, partitions, grain| {
+            let jit = JitProgram::compile(&graph, 256, simd).unwrap();
+            let mut context = Context::new(&graph.constants, None, false)
+                .with_histogram_policy(partitions, true, false)
+                .unwrap()
+                .with_array_grain(grain)
+                .unwrap();
+            jit.run(&mut context).unwrap();
+            context.output
+        };
+        let reference = run(false, 1, 1);
+        for (parts, grain) in [(2, 1), (3, 2), (4, 4), (4, 9), (8, 64)] {
+            assert_eq!(run(true, parts, grain), reference, "{mode} {parts} {grain}");
+        }
+    }
+}

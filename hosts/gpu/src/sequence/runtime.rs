@@ -1199,7 +1199,14 @@ impl Context {
                 // two-index scalar function. Each call receives all input columns
                 // and an exclusive disjoint output slice for the supplied rows.
                 let function = unsafe { std::mem::transmute::<usize, NativeMatrix>(kernel) };
-                let chunk = rows.div_ceil(self.partitions * self.array_grain).max(1);
+                // Keep groups of eight f64 values and complete SIMD rows together.
+                // Only the last worker then needs a scalar tail for large grids.
+                let target = rows.div_ceil(self.partitions * self.array_grain).max(1);
+                let chunk = if target >= 8 {
+                    target.next_multiple_of(8)
+                } else {
+                    target
+                };
                 let run = |output: &mut [f64]| {
                     output
                         .par_chunks_mut(chunk)
