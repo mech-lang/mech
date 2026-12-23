@@ -249,7 +249,7 @@ mod tests {
                         .iter()
                         .position(|n| matches!(n.op, 35 | 36))
                         .unwrap();
-                    for rows in [2, 4, 8] {
+                    for rows in [2, 4, 8, 12] {
                         let mut module =
                             JITModule::new(JITBuilder::new(default_libcall_names()).unwrap());
                         let reference = emit_with_rows(
@@ -358,7 +358,7 @@ mod unroll_tests {
                     let [id] = ids[..] else {
                         panic!("whole polynomial")
                     };
-                    for rows in [2, 8] {
+                    for rows in [2, 8, 12] {
                         for unroll in [1, 2, 4, 8] {
                             let mut module =
                                 JITModule::new(JITBuilder::new(default_libcall_names()).unwrap());

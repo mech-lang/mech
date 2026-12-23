@@ -275,8 +275,8 @@ pub(super) fn emit<M: Module>(
         .unwrap_or_else(|_| "4".into())
         .parse()
         .map_err(|_| "invalid numeric rows")?;
-    if ![1, 2, 4, 8].contains(&rows) {
-        return Err("numeric rows must be 1,2,4,8".into());
+    if ![1, 2, 4, 8, 12].contains(&rows) {
+        return Err("numeric rows must be 1,2,4,8,12".into());
     }
     emit_with_rows(module, graph, node_index, name, simd, callee, rows, false)
 }
@@ -607,7 +607,11 @@ fn emit_with_rows<M: Module>(
                     divide,
                     rows,
                     scalar,
-                    numeric_unroll(simd)?,
+                    if std::env::var_os("MECH_NUMERIC_UNROLL").is_some() {
+                        numeric_unroll(simd)?
+                    } else {
+                        1
+                    },
                 );
             }
             let slow = if integer && !checked {

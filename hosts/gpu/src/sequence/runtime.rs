@@ -1199,13 +1199,13 @@ impl Context {
                 // two-index scalar function. Each call receives all input columns
                 // and an exclusive disjoint output slice for the supplied rows.
                 let function = unsafe { std::mem::transmute::<usize, NativeMatrix>(kernel) };
-                // Cover full groups even when the requested grain is finer
-                // than a single vector group. All supported widths divide eight.
-                // Only the final slice can require a partial group.
+                // Twenty-four is the least common multiple of every supported
+                // row group width (1, 2, 4, 8, 12). A complete worker chunk then
+                // uses complete groups. Only the final slice can be partial.
                 let chunk = rows
                     .div_ceil(self.partitions * self.array_grain)
                     .max(1)
-                    .next_multiple_of(8);
+                    .next_multiple_of(24);
                 let run = |output: &mut [f64]| {
                     output
                         .par_chunks_mut(chunk)
