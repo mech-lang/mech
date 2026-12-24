@@ -738,6 +738,7 @@ struct Emit<'a, 'b, 'c, M: Module> {
     tables: &'a mut BTreeMap<String, DataId>,
     facts: BTreeMap<Value, u64>,
     constants: BTreeMap<Value, u64>,
+    sum_parts: BTreeMap<Value, (u64, Value)>,
     float_constants: BTreeMap<Value, u64>,
     float_tables: BTreeMap<Value, Vec<u64>>,
     float_conditions: BTreeMap<Value, (FloatCC, Value, Value)>,
@@ -850,7 +851,39 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     a.checked_mul(b)
                 }
             });
-        if self.narrow_arithmetic && bound.is_some_and(|max| max <= u32::MAX as u64) {
+        // Only split an addition once its *original* unsigned partial sum
+        // is proved to fit. The constant and residual parts are nonnegative,
+        // so neither partial sum can exceed that original bound. A dynamic
+        // checked operand remains an indivisible SSA value.
+        if self.program.native_functions
+            && name == "+"
+            && let Some(maximum) = bound
+        {
+            let split = |v| {
+                self.constants
+                    .get(&v)
+                    .map(|&n| (n, None))
+                    .or_else(|| self.sum_parts.get(&v).map(|&(n, x)| (n, Some(x))))
+                    .unwrap_or((0, Some(v)))
+            };
+            let (x, left) = split(a);
+            let (y, right) = split(b);
+            let c = x + y;
+            let sum = match (left, right) {
+                (None, None) => return self.int(c),
+                (Some(x), None) | (None, Some(x)) => x,
+                (Some(x), Some(y)) => self.b.ins().iadd(x, y),
+            };
+            if c == 0 {
+                self.facts.insert(sum, maximum);
+                return sum;
+            }
+            let result = self.b.ins().iadd_imm(sum, c as i64);
+            self.facts.insert(result, maximum);
+            self.sum_parts.insert(result, (c, sum));
+            return result;
+        }
+        let value = if self.narrow_arithmetic && bound.is_some_and(|max| max <= u32::MAX as u64) {
             let a = self.b.ins().ireduce(types::I32, a);
             let b = self.b.ins().ireduce(types::I32, b);
             let result = if name == "+" {
@@ -870,7 +903,11 @@ impl<M: Module> Emit<'_, '_, '_, M> {
             }
         } else {
             self.checked_arithmetic(name, a, b, false)
+        };
+        if let Some(b) = bound {
+            self.facts.insert(value, b);
         }
+        value
     }
     fn checked_arithmetic(&mut self, name: &str, a: Value, b: Value, signed: bool) -> Value {
         let (result, overflow) = match (name, signed) {
@@ -1360,6 +1397,80 @@ impl<M: Module> Emit<'_, '_, '_, M> {
             self.b.ins().store(MemFlags::new(), word, dest, offset);
         }
     }
+    /// Batch::plan already proved each reference is null or an earlier
+    /// row. For each 32-bit field store either a literal or cursor + index.
+    /// The capacity guard dominates all stores and compact_capacity proves
+    /// the last handle fits u32. Keep the same eight-byte row alignment.
+    fn store_compact_batch(
+        &mut self,
+        batch: &super::record_batch::Batch,
+        cursor: Value,
+        dest: Value,
+    ) {
+        use super::record_batch::Word;
+        let word_cursor = self.b.ins().ireduce(types::I32, cursor);
+        let cursors = self.b.ins().splat(types::I32X4, word_cursor);
+        let mut words = Vec::new();
+        for row in &batch.rows {
+            words.extend(row.iter().copied());
+            words.resize(words.len().next_multiple_of(2), Word::Bits(0));
+        }
+        let mut chunks = words.chunks_exact(4);
+        for (i, chunk) in chunks.by_ref().enumerate() {
+            let mut add = [0_u8; 16];
+            let mut mask = [0_u8; 16];
+            for (lane, word) in chunk.iter().enumerate() {
+                let n = match word {
+                    Word::Bits(v) => *v as u32,
+                    Word::Handle(index) => {
+                        mask[lane * 4..lane * 4 + 4].fill(255);
+                        *index as u32
+                    }
+                };
+                add[lane * 4..lane * 4 + 4].copy_from_slice(&n.to_le_bytes());
+            }
+            let c = self
+                .b
+                .func
+                .dfg
+                .constants
+                .insert(ConstantData::from(mask.to_vec()));
+            let m = self.b.ins().vconst(types::I32X4, c);
+            let base = if mask == [255u8; 16] {
+                cursors
+            } else {
+                self.b.ins().band(cursors, m)
+            };
+            let c = self
+                .b
+                .func
+                .dfg
+                .constants
+                .insert(ConstantData::from(add.to_vec()));
+            let add = self.b.ins().vconst(types::I32X4, c);
+            let packed = if mask == [0u8; 16] {
+                add
+            } else {
+                self.b.ins().iadd(base, add)
+            };
+            self.b
+                .ins()
+                .store(MemFlags::new(), packed, dest, (16 * i) as i32);
+        }
+        for (i, word) in chunks.remainder().iter().enumerate() {
+            let n = match word {
+                Word::Bits(n) => self.int(*n),
+                Word::Handle(n) => self.b.ins().iadd_imm(cursor, *n as i64),
+            };
+            self.store_lane(
+                true,
+                n,
+                dest,
+                ((words.len() - chunks.remainder().len() + i) * 4) as i32,
+            );
+        }
+    }
+
     fn allocate_batch(&mut self, batch: super::record_batch::Batch) -> Value {
         use super::{RefArenaContext, record_batch::Word};
         self.check_layout(&batch.layout);
@@ -1386,18 +1497,22 @@ impl<M: Module> Emit<'_, '_, '_, M> {
         let stride = (batch.rows[0].len() * lane).next_multiple_of(8);
         let offset = self.b.ins().imul_imm(cursor, stride as i64);
         let dest = self.b.ins().iadd(base, offset);
-        let mut handles = Vec::with_capacity(batch.rows.len());
-        for (i, row) in batch.rows.iter().enumerate() {
-            for (j, field) in row.iter().enumerate() {
-                let word = match *field {
-                    Word::Bits(n) => self.b.ins().iconst(types::I64, n as i64),
-                    Word::Handle(n) => handles[n - 1],
-                };
-                self.store_lane(compact, word, dest, (i * stride + j * lane) as i32);
+        if compact && self.simd && cfg!(target_endian = "little") {
+            self.store_compact_batch(&batch, cursor, dest);
+        } else {
+            let mut handles = Vec::with_capacity(batch.rows.len());
+            for (i, row) in batch.rows.iter().enumerate() {
+                for (j, field) in row.iter().enumerate() {
+                    let word = match *field {
+                        Word::Bits(n) => self.b.ins().iconst(types::I64, n as i64),
+                        Word::Handle(n) => handles[n - 1],
+                    };
+                    self.store_lane(compact, word, dest, (i * stride + j * lane) as i32);
+                }
+                handles.push(self.b.ins().iadd_imm(cursor, (i + 1) as i64));
             }
-            handles.push(self.b.ins().iadd_imm(cursor, (i + 1) as i64));
         }
-        let last = *handles.last().unwrap();
+        let last = self.b.ins().iadd_imm(cursor, batch.rows.len() as i64);
         self.b.ins().store(
             MemFlags::new(),
             last,
@@ -1708,24 +1823,52 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                         self.guard(valid, 9);
                         let offset = self.b.ins().imul_imm(index, stride as i64);
                         let address = self.b.ins().iadd(base, offset);
-                        types_for(&e.kind)
-                            .into_iter()
-                            .enumerate()
-                            .map(|(i, kind)| {
-                                let offset = (i * lane) as i32;
-                                if compact {
-                                    self.b.ins().uload32(MemFlags::new(), address, offset)
-                                } else {
-                                    let bits = self.b.ins().load(
-                                        types::I64,
-                                        MemFlags::new(),
-                                        address,
-                                        offset,
-                                    );
-                                    self.decoded_scalar(bits, kind)
-                                }
-                            })
-                            .collect()
+                        if compact && cfg!(target_endian = "little") {
+                            // The guarded address points to an initialized record.
+                            // Combine adjacent fields only. An odd last field
+                            // has four bytes of padding which may be uninitialized.
+                            let mut fields = Vec::with_capacity(*arity);
+                            for i in 0..arity / 2 {
+                                let bits = self.b.ins().load(
+                                    types::I64,
+                                    MemFlags::new(),
+                                    address,
+                                    (i * 8) as i32,
+                                );
+                                fields.push(self.b.ins().band_imm(bits, u32::MAX as i64));
+                                fields.push(self.b.ins().ushr_imm(bits, 32));
+                            }
+                            if arity % 2 != 0 {
+                                fields.push(self.b.ins().uload32(
+                                    MemFlags::new(),
+                                    address,
+                                    ((*arity - 1) * 4) as i32,
+                                ));
+                            }
+                            for &v in &fields {
+                                self.facts.insert(v, u32::MAX as u64);
+                            }
+                            fields
+                        } else {
+                            types_for(&e.kind)
+                                .into_iter()
+                                .enumerate()
+                                .map(|(i, kind)| {
+                                    let offset = (i * lane) as i32;
+                                    if compact {
+                                        self.b.ins().uload32(MemFlags::new(), address, offset)
+                                    } else {
+                                        let bits = self.b.ins().load(
+                                            types::I64,
+                                            MemFlags::new(),
+                                            address,
+                                            offset,
+                                        );
+                                        self.decoded_scalar(bits, kind)
+                                    }
+                                })
+                                .collect()
+                        }
                     } else {
                         return Err("unsupported reference record action".into());
                     }
@@ -2093,6 +2236,32 @@ impl<M: Module> Emit<'_, '_, '_, M> {
             } => {
                 // Evaluate once, even when the first arm is a wildcard.
                 self.expression(scrutinee, params, memo)?;
+                // Only an exhaustive pair of unsigned literals can be
+                // selected eagerly. The scrutinee and first test still run
+                // once, in order. No unused arm can fail or perform effects.
+                if let [(cond, a), (otherwise, b)] = arms.as_slice()
+                    && matches!(otherwise.op, Op::Boolean(true))
+                    && let (Op::Integer(x), Op::Integer(y)) = (&a.op, &b.op)
+                    && e.kind == ControlKind::Integer
+                    && !matches!(cond.op, Op::Boolean(true))
+                {
+                    let test = self.expression(cond, params, memo)?[0];
+                    let result = match (x, y) {
+                        (1, 0) => self.b.ins().uextend(types::I64, test),
+                        (0, 1) => {
+                            let inv = self.b.ins().bxor_imm(test, 1);
+                            self.b.ins().uextend(types::I64, inv)
+                        }
+                        _ => {
+                            let a = self.int(*x);
+                            let b = self.int(*y);
+                            self.b.ins().select(test, a, b)
+                        }
+                    };
+                    self.facts.insert(result, (*x).max(*y));
+                    memo.insert(e.clone(), vec![result]);
+                    return Ok(vec![result]);
+                }
                 let before_memo = memo.clone();
                 let before_facts = self.facts.clone();
                 let before_context = self.context_facts.clone();
@@ -2612,7 +2781,20 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                             _ => IntCC::UnsignedGreaterThanOrEqual,
                         };
                         let a = x.unwrap();
-                        let result = self.b.ins().icmp(cc, a, v[1][0]);
+                        let result = if matches!(cc, IntCC::Equal | IntCC::NotEqual)
+                            && self.constants.get(&v[1][0]) == Some(&0)
+                            && self
+                                .facts
+                                .get(&a)
+                                .is_some_and(|&max| max <= u32::MAX as u64)
+                            && self.b.func.dfg.value_type(a) == types::I64
+                        {
+                            // All discarded bits are known zero.
+                            let low = self.b.ins().ireduce(types::I32, a);
+                            self.b.ins().icmp_imm(cc, low, 0)
+                        } else {
+                            self.b.ins().icmp(cc, a, v[1][0])
+                        };
                         if cc == IntCC::NotEqual
                             && self.constants.get(&v[1][0]) == Some(&0)
                             && self.b.func.dfg.value_type(a) == types::I64
@@ -3987,6 +4169,7 @@ fn define_program<M: Module>(
             tables: &mut tables,
             facts: BTreeMap::new(),
             constants: BTreeMap::new(),
+            sum_parts: BTreeMap::new(),
             float_constants: BTreeMap::new(),
             float_tables: BTreeMap::new(),
             float_conditions: BTreeMap::new(),

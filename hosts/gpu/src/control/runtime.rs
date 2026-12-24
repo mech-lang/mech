@@ -223,12 +223,18 @@ pub unsafe extern "C" fn mech_control_ref_arena(
     let Ok(realized) = domain.materialize(reservation) else {
         return 9;
     };
-    let Ok(mut storage) = domain.project_host_arena::<u64>(&realized, arena, (bytes / 8) as usize)
-    else {
+    // Each generated allocation stores all fields before publishing the new
+    // cursor. Readers validate the handle against that cursor, and frame exit
+    // retires the suffix. Empty slots and padding must never be read.
+    let Ok(mut storage) = domain.project_host_arena::<mech_core::UninitArenaWord>(
+        &realized,
+        arena,
+        (bytes / 8) as usize,
+    ) else {
         return 9;
     };
     let mut context = super::RefArenaContext {
-        base: storage.as_mut_ptr(),
+        base: storage.as_mut_ptr().cast::<u64>(),
         capacity,
         cursor: 0,
         arity,

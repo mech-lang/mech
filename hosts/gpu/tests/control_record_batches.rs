@@ -106,3 +106,50 @@ io/print("{}\n", total)
     assert!(program.run(&[4]).unwrap_err().contains("error 9"));
     assert!(program.run(&[u64::from(u32::MAX) + 1]).is_err());
 }
+
+#[test]
+fn compact_batches_rebase_after_a_scalar_row_and_keep_null_invalid() {
+    let source = r#"<row> := <{next<ref>, other<ref>}>
+Empty() => <ref> := memory/allocate({next: memory/null(), other: memory/null()})
+Pair() => <ref> := memory/allocate({next: Empty(), other: Empty()})
+Read(n<u64>) = (result<u64>) :=
+  prior := Empty()
+  r := Pair()
+  pair := memory/read(r, <row>)
+  child := memory/read(pair.next, <row>)
+  h := (n ? | 0 => child.next | * => pair.other)
+  last := memory/read(h, <row>)
+  a := (pair.next == prior ? | true => 0 | false => 1)
+  b := (pair.next == pair.other ? | true => 0 | false => 1)
+  c := (last.other ? | memory/null() => 7 | * => 11)
+  result := number/bounded((1 + a) + (2 + b) + c, 12, 12).
+size := number/bounded(io/argument-u64(1), 1, 4294967295)
+total := memory/with-arena(size, <row>, Read, io/argument-u64(2))
+io/print("{}\n", total)
+"#;
+    for simd in [false, true] {
+        let program = JitProgram::compile(source, simd).unwrap();
+        program.run(&[4, 1]).unwrap();
+        assert!(program.run(&[3, 1]).unwrap_err().contains("error 9"));
+        assert!(program.run(&[4, 0]).unwrap_err().contains("error 9"));
+        program.run(&[4, 2]).unwrap();
+    }
+}
+
+#[test]
+fn folding_unsigned_literals_preserves_intermediate_overflow_and_high_bits() {
+    let source = r#"Check(x<u64>, y<u64>) = (result<u64>) :=
+  a := (x ? | 0 => 0 | * => 1)
+  b := (x ? | 0 => 5 | * => 4)
+  c := number/bounded(a, 1, 1)
+  result := (c + 3) + (b + 7) + y.
+total := Check(io/argument-u64(1), io/argument-u64(2))
+io/print("{}\n", total)
+"#;
+    for simd in [false, true] {
+        let program = JitProgram::compile(source, simd).unwrap();
+        program.run(&[1 << 32, u64::MAX - 15]).unwrap();
+        assert!(program.run(&[0, 0]).is_err());
+        assert!(program.run(&[1, u64::MAX - 14]).is_err());
+    }
+}
