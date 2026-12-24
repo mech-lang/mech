@@ -257,3 +257,64 @@ fn complete_fannkuch_uses_machines_matches_and_indexing_with_same_small_outputs(
         }
     }
 }
+
+#[test]
+fn guarded_exit_preserves_reordered_fields_and_checked_statements() {
+    let source = r#"
+#Count(n<u64>) => <(u64,u64)>
+  | :Running(n<u64>, total<u64>, k<u64>)
+  | :Done(x<u64>, y<u64>).
+#Count(n) -> :Running(n, 11, 0)
+  :Running(n, total, k)
+    | n > 0 -> {
+        -- This check belongs to the live transition.
+        unused := 1 / (n - 3)
+        next := total + n
+      } -> :Running(n - 1, next, k + 1)
+    | * -> :Done(k, total)
+  :Done(x, y) => (x, y).
+n := io/argument-u64(1)
+(k, total) := #Count(n)
+io/write(text/format("{}", number/bounded(k, n, n) + number/bounded(total, 11, 11)))
+"#;
+    let p = program(source);
+    assert!(p.functions.values().all(|f| f.inputs.len() == 3));
+    check(source, &[0]);
+    fails(source, &[4]);
+    let ok = source
+        .replace("1 / (n - 3)", "1 / n")
+        .replace("total, 11, 11", "total, 21, 21");
+    check(&ok, &[4]);
+    // A non-projection exit must keep its own computation.
+    let computed = ok
+        .replace(":Done(k, total)", ":Done(k, total + 9)")
+        .replace("total, 21, 21", "total, 30, 30");
+    check(&computed, &[4]);
+}
+
+#[test]
+fn fixed_byte_projections_follow_each_new_vector_and_checked_exit() {
+    let source = r#"
+#Rotate(v<[u8]:4,1>, n<u64>) => <(u64,u64)>
+  | :Run(v<[u8]:4,1>, n<u64>, a<u64>, b<u64>)
+  | :Done(a<u64>, b<u64>).
+#Rotate(v, n) -> :Run(v, n, 0, 0)
+  :Run(v, n, a, b)
+    | n > 0 && (v[1] != 0 || v[3] != 0) -> {
+        x := a + (v[1] != 0 ? | true => 1 | false => 0)
+        y := b + (v[3] != 0 ? | false => 0 | * => 1)
+      } -> :Run(sequence/rotate-prefix(v, 4, 1), n - 1, x, y)
+    | * -> :Done(a, b)
+  :Done(a, b) => (a, b).
+(a, b) := #Rotate(sequence/iota-bytes(4), io/argument-u64(1))
+x := io/argument-u64(2)
+y := io/argument-u64(3)
+io/write(text/format("{}", number/bounded(a, x, x) + number/bounded(b, y, y)))
+"#;
+    let p = program(source);
+    assert!(p.functions.values().all(|f| f.inputs.len() == 6));
+    for inputs in [[0, 0, 0], [1, 0, 1], [4, 3, 3], [400, 300, 300]] {
+        check(source, &inputs);
+    }
+    fails(&source.replace("v[1]", "v[5]"), &[1, 0, 1]);
+}

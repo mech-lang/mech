@@ -107,7 +107,12 @@ fn types_for(k: &ControlKind) -> Vec<Type> {
 // Conservative value domains: a proof over source operations, never input names.
 fn abstract_bounds(e: &Expr, params: &[Option<u64>], program: &Program) -> Vec<Option<u64>> {
     let count = types_for(&e.kind).len();
-    if program.native_functions {
+    // Analyze local arithmetic even in programs with recursive functions.
+    // Never follow an edge into that call graph while computing bounds.
+    if program.native_functions
+        && (matches!(e.op, Op::Call(..) | Op::Invoke { .. } | Op::Branch { .. })
+            || matches!(&e.op, Op::Loop {step,..} if !program.functions[step].native_inline))
+    {
         return vec![None; count];
     }
     match &e.op {
@@ -153,14 +158,25 @@ fn abstract_bounds(e: &Expr, params: &[Option<u64>], program: &Program) -> Vec<O
                 .map(|(a, b)| a.zip(b).map(|(a, b)| a.max(b)))
                 .collect()
         }
+        Op::Sequence { output, .. } => abstract_bounds(output, params, program),
+        Op::Match { arms, .. } => {
+            // Only a selected arm can reach the join. A missing match fails.
+            arms.iter()
+                .map(|(_, value)| abstract_bounds(value, params, program))
+                .reduce(|a, b| {
+                    a.into_iter()
+                        .zip(b)
+                        .map(|(x, y)| x.zip(y).map(|(x, y)| x.max(y)))
+                        .collect()
+                })
+                .unwrap_or_else(|| vec![None; count])
+        }
         Op::Invoke { .. }
         | Op::Local(_)
         | Op::Reduce { .. }
-        | Op::Match { .. }
         | Op::Heap { .. }
         | Op::Arena { .. }
         | Op::Print { .. }
-        | Op::Sequence { .. }
         | Op::Parallel { .. } => vec![None; count],
         Op::Write { .. } => vec![Some(0)],
         Op::Scan {
@@ -204,7 +220,7 @@ fn abstract_bounds(e: &Expr, params: &[Option<u64>], program: &Program) -> Vec<O
                 )],
                 "+" => vec![x.zip(y).and_then(|(a, b)| a.checked_add(b))],
                 "*" => vec![x.zip(y).and_then(|(a, b)| a.checked_mul(b))],
-                "number/mod" => vec![y.and_then(|v| v.checked_sub(1))],
+                "number/mod" | "%" => vec![y.and_then(|v| v.checked_sub(1))],
                 "number/max" => vec![x.zip(y).map(|(a, b)| a.max(b))],
                 "number/bounded" => vec![bounds[2][0]],
                 "control/select" => bounds[1]
@@ -296,7 +312,11 @@ fn nested_loop(
     visited: &mut std::collections::BTreeSet<String>,
 ) -> bool {
     match &e.op {
-        Op::Loop { .. } | Op::Reduce { .. } => true,
+        Op::Loop { .. } | Op::Reduce { .. } | Op::Invoke { .. } => true,
+        Op::Sequence { effects, output } => effects
+            .iter()
+            .chain(std::iter::once(output.as_ref()))
+            .any(|e| nested_loop(e, program, visited)),
         Op::Call(name, items) => {
             items.iter().any(|e| nested_loop(e, program, visited))
                 || (visited.insert(name.clone())
@@ -393,6 +413,15 @@ struct PackedCounters {
     tests_inputs: bool,
 }
 
+// Inspect only the returned values for facts about a loop edge. The call
+// still evaluates *all* sequenced statements in source order.
+fn returned(e: &Expr) -> &Expr {
+    match &e.op {
+        Op::Sequence { output, .. } => output,
+        _ => e,
+    }
+}
+
 impl PackedCounters {
     fn plan(
         step: &Expr,
@@ -400,7 +429,7 @@ impl PackedCounters {
         initial: &[Option<u64>],
         bounds: &[Option<u64>],
     ) -> Option<Self> {
-        let Op::Tuple(items) = &step.op else {
+        let Op::Tuple(items) = &returned(step).op else {
             return None;
         };
         if items.len() != initial.len() || items.iter().any(|e| types_for(&e.kind).len() != 1) {
@@ -512,16 +541,24 @@ fn scan_period(function: &mech_engine::native_sequence::control::Function) -> Op
     if function.inputs != [ControlKind::Integer] {
         return None;
     }
-    let Op::Tuple(items) = &function.output.op else {
+    let Op::Tuple(items) = &returned(&function.output).op else {
         return None;
     };
+    // Cached periods skip callbacks. No extra checked statement may be lost.
+    if let Op::Sequence { effects, .. } = &function.output.op
+        && !effects
+            .iter()
+            .all(|e| matches!(e.op, Op::ReadBytes(_) | Op::Integer(_)) || items.contains(e))
+    {
+        return None;
+    }
     if items.len() != 2 || items.iter().any(|e| e.kind != ControlKind::Integer) {
         return None;
     }
     let Op::Primitive(name, next) = &items[0].op else {
         return None;
     };
-    if name != "number/mod" || next.len() != 2 {
+    if !matches!(name.as_str(), "number/mod" | "%") || next.len() != 2 {
         return None;
     }
     let Op::Primitive(name, byte) = &items[1].op else {
@@ -1552,7 +1589,9 @@ impl<M: Module> Emit<'_, '_, '_, M> {
     // and the corresponding expressions returned by the step. The step
     // expression memo shares each repeated value within one invocation.
     fn loop_projections(&mut self, initial: &[Value], state: &[Value], step: &Expr) {
-        let Op::Tuple(next) = &step.op else { return };
+        let Op::Tuple(next) = &returned(step).op else {
+            return;
+        };
         if next.len() != state.len() || next.iter().any(|e| types_for(&e.kind).len() != 1) {
             return;
         }
@@ -1671,6 +1710,66 @@ impl<M: Module> Emit<'_, '_, '_, M> {
         Ok(())
     }
 
+    /// A single, short, unit-stride generator with a Boolean count.
+    /// Require exact bounds, never an upper estimate. More involved folds,
+    /// unknown lengths and effectful predicates retain the ordinary loop.
+    fn fixed_counts<'e>(
+        &self,
+        fold: usize,
+        body: &'e Expr,
+        params: &[Value],
+    ) -> Option<(usize, u64, u64, &'e Expr)> {
+        let Op::Reduce {
+            fold: generator,
+            index,
+            start,
+            step,
+            end,
+            inclusive,
+            body,
+            ..
+        } = &body.op
+        else {
+            return None;
+        };
+        let Op::Accumulate {
+            fold: target,
+            value,
+        } = &body.op
+        else {
+            return None;
+        };
+        let Op::Primitive(op, args) = &value.op else {
+            return None;
+        };
+        if *generator != fold
+            || *target != fold
+            || !matches!(step.op, Op::Integer(1))
+            || op != "control/select"
+            || !matches!(args[1].op, Op::Integer(1))
+            || !matches!(args[2].op, Op::Integer(0))
+            || !super::scan_stride::straight_line(&args[0])
+        {
+            return None;
+        }
+        let bound = |e: &Expr| match &e.op {
+            Op::Integer(n) => Some(*n),
+            Op::Primitive(op, args) if op == "sequence/length" => match &args[0].op {
+                Op::Floats(v) => Some(v.len() as u64),
+                Op::ReadBytes(v) => Some(v.len() as u64),
+                Op::Parameter(i) => self.constants.get(params.get(*i + 1)?).copied(),
+                _ => None,
+            },
+            _ => None,
+        };
+        let from = bound(start)?;
+        let count = bound(end)?
+            .checked_sub(from)?
+            .checked_add(u64::from(*inclusive))?;
+        (1..=32)
+            .contains(&count)
+            .then_some((*index, from, count, value))
+    }
     fn expression(
         &mut self,
         e: &Expr,
@@ -2019,7 +2118,13 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     .map(|v| self.facts.get(v).copied())
                     .collect();
                 let bounds = loop_bounds(initial_bounds.clone(), step, &e.kind, self.program);
-                if !self.program.native_functions
+                if (!self.program.native_functions
+                    || [step, predicate].iter().all(|name| {
+                        let summary = &self.program.computation.functions[*name];
+                        self.program.functions[*name].native_inline
+                            && summary.independent_worker()
+                            && !summary.uses_managed_memory
+                    }))
                     && !nested_loop(step_expr, self.program, &mut BTreeSet::new())
                     && let Some(plan) = PackedCounters::plan(
                         step_expr,
@@ -2147,6 +2252,26 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     ControlKind::Float => types::F64,
                     _ => return Err("unsupported comprehension accumulator kind".into()),
                 };
+                if let Some((index, from, count, value)) = self.fixed_counts(*fold, body, params) {
+                    // The accumulator starts at zero and each selected row
+                    // contributes at most one, so all partial sums fit u64.
+                    // Evaluate the original predicate once per index, in order.
+                    let mut sum = self.int(0);
+                    let local = Expr {
+                        kind: ControlKind::Integer,
+                        op: Op::Local(index),
+                    };
+                    for offset in 0..count {
+                        let mut row = memo.clone();
+                        row.insert(local.clone(), vec![self.int(from + offset)]);
+                        let term = self.expression(value, params, &mut row)?[0];
+                        let scalar = self.b.ins().iadd(sum, term);
+                        sum = self.add_counts(sum, term, scalar);
+                        self.facts.insert(sum, offset + 1);
+                    }
+                    memo.insert(e.clone(), vec![sum]);
+                    return Ok(vec![sum]);
+                }
                 let variable = self.b.declare_var(kind);
                 let zero = self.zero(kind);
                 self.b.def_var(variable, zero);
@@ -2629,14 +2754,15 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                         if matches!(args[0].kind, ControlKind::ReadBytes | ControlKind::Floats) =>
                     {
                         let index = v[1][0];
-                        let lower_proved = positive(
-                            &args[1],
-                            &params
-                                .iter()
-                                .map(|v| self.facts.get(v).copied())
-                                .collect::<Vec<_>>(),
-                            self.program,
-                        );
+                        let lower_proved = self.constants.get(&index).is_some_and(|n| *n > 0)
+                            || positive(
+                                &args[1],
+                                &params
+                                    .iter()
+                                    .map(|v| self.facts.get(v).copied())
+                                    .collect::<Vec<_>>(),
+                                self.program,
+                            );
                         // A length's upper bound is insufficient here: only an
                         // exact length can establish that every index fits.
                         let upper_proved = self

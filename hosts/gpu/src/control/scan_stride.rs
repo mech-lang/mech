@@ -30,11 +30,29 @@ fn coefficients(e: &Expr, largest: u64) -> Option<(u64, u64)> {
     Some((a, b))
 }
 
+/// This subset has no calls, effects or unbounded iteration. Checked
+/// operations are permitted only when their order is preserved.
+pub(super) fn straight_line(e: &Expr) -> bool {
+    match &e.op {
+        Op::Integer(_)
+        | Op::SignedInteger(_)
+        | Op::Float(_)
+        | Op::Boolean(_)
+        | Op::Local(_)
+        | Op::Parameter(_)
+        | Op::Floats(_)
+        | Op::ReadBytes(_) => true,
+        Op::Primitive(op, args) => !op.starts_with("io/") && args.iter().all(straight_line),
+        _ => false,
+    }
+}
+
 /// Speculative blocks may finish before a failure in an earlier block. In
 /// addition to the worker purity check, exclude unbounded loops and recursion.
 fn finite(e: &Expr, p: &Program, active: &mut BTreeSet<String>) -> bool {
     match &e.op {
         Op::Integer(_)
+        | Op::Local(_)
         | Op::SignedInteger(_)
         | Op::Boolean(_)
         | Op::Float(_)
@@ -47,7 +65,27 @@ fn finite(e: &Expr, p: &Program, active: &mut BTreeSet<String>) -> bool {
         Op::Tuple(items) | Op::Primitive(_, items) => {
             items.iter().all(|item| finite(item, p, active))
         }
-        Op::Call(name, items) => {
+        Op::Sequence { effects, output } => {
+            effects.iter().all(|v| finite(v, p, active)) && finite(output, p, active)
+        }
+        Op::Fold { body, .. } | Op::Accumulate { value: body, .. } => finite(body, p, active),
+        // The range reduction checks its positive increment and exits before
+        // wrapping. Nested calls and all computed bounds must also terminate.
+        Op::Reduce {
+            start,
+            step,
+            end,
+            body,
+            ..
+        } => [start, step, end, body]
+            .iter()
+            .all(|v| finite(v, p, active)),
+        Op::Call(name, items)
+        | Op::Invoke {
+            name,
+            arguments: items,
+            ..
+        } => {
             if !items.iter().all(|item| finite(item, p, active)) || !active.insert(name.clone()) {
                 return false;
             }
@@ -84,7 +122,13 @@ pub(super) fn plan(p: &Program, function: &str, buffer: &Expr) -> Option<[u64; 3
     if step.inputs != [ControlKind::Integer] {
         return None;
     }
-    let Op::Tuple(outputs) = &step.output.op else {
+    // Workers execute the complete callback, including its local statements.
+    // Only the state projection is used to compute block boundaries.
+    let output = match &step.output.op {
+        Op::Sequence { output, .. } => output.as_ref(),
+        _ => &step.output,
+    };
+    let Op::Tuple(outputs) = &output.op else {
         return None;
     };
     let [state, byte] = outputs.as_slice() else {
@@ -106,7 +150,7 @@ pub(super) fn plan(p: &Program, function: &str, buffer: &Expr) -> Option<[u64; 3
         return None;
     }
     let update = coefficients(&args[0], m - 1)?;
-    if !finite(byte, p, &mut BTreeSet::new()) {
+    if !finite(&step.output, p, &mut BTreeSet::new()) {
         return None;
     }
     let (mul, add) = power(update, m, block);
