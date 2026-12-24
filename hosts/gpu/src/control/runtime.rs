@@ -1223,23 +1223,44 @@ pub unsafe extern "C" fn mech_control_reduce(
     let result = (|| {
         let mut result = reduction_identity(&codes);
         let mut first = 0;
-        let window = reduction_window();
+        let window = reduction_window().saturating_mul(4);
         while first < tasks {
             let last = first.saturating_add(window as u64).min(tasks);
-            let results = (0..(last - first) as usize)
+            // Workers claim complete source ranges on demand. Each range
+            // retains its own input bounds and private result. Joining the
+            // bounded window before the ordered fold keeps both checked
+            // arithmetic and the first reported range failure in source order.
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            let count = (last - first) as usize;
+            let next = AtomicUsize::new(0);
+            let workers = count.min(rayon::current_num_threads());
+            let groups = (0..workers)
                 .into_par_iter()
-                .map(|offset| {
-                    let task = first + offset as u64;
-                    let begin = start + task * grain;
-                    let last = begin.saturating_add(grain).min(end);
-                    let mut result = vec![0; fields as usize];
-                    // SAFETY: private task output and immutable captures stay live
-                    // until every callback in this bounded indexed window joins.
-                    let status =
-                        unsafe { callback(begin, last, args.as_ptr(), result.as_mut_ptr()) };
-                    if status == 0 { Ok(result) } else { Err(status) }
+                .with_max_len(1)
+                .map(|_| {
+                    let mut group = Vec::new();
+                    loop {
+                        let offset = next.fetch_add(1, Ordering::Relaxed);
+                        if offset >= count {
+                            break;
+                        }
+                        let task = first + offset as u64;
+                        let begin = start + task * grain;
+                        let last = begin.saturating_add(grain).min(end);
+                        let mut result = vec![0; fields as usize];
+                        // SAFETY: private task output and immutable captures stay live
+                        // until every callback in this bounded indexed window joins.
+                        let status =
+                            unsafe { callback(begin, last, args.as_ptr(), result.as_mut_ptr()) };
+                        group.push((offset, if status == 0 { Ok(result) } else { Err(status) }));
+                    }
+                    group
                 })
                 .collect::<Vec<_>>();
+            let mut results = vec![Err(5u64); count];
+            for (index, result) in groups.into_iter().flatten() {
+                results[index] = result;
+            }
             for item in results {
                 reduce_values(&mut result, &item?, &codes).map_err(|_| 2u64)?;
             }
@@ -1296,6 +1317,59 @@ pub(super) fn register_symbols(builder: &mut cranelift_jit::JITBuilder) {
 #[cfg(test)]
 mod signed_tests {
     use super::*;
+    #[test]
+    fn range_dispatch_preserves_boundaries_prefixes_and_first_failure() {
+        unsafe extern "C" fn range(start: u64, end: u64, args: *const u64, out: *mut u64) -> u64 {
+            // SAFETY: invoke supplies exactly one mode and a private output word.
+            let mode = unsafe { *args };
+            if end != start.saturating_add(3).min(1004) || start % 3 != 1 {
+                return 9;
+            }
+            if mode == 1 && start == 4 {
+                return 7;
+            }
+            if mode == 1 && start == 7 {
+                return 8;
+            }
+            let value = match (mode, start) {
+                (2, 1) => i64::MAX as u64,
+                (2, 4) => 1,
+                (2, 7) => u64::MAX,
+                _ => end - start,
+            };
+            unsafe { *out = value };
+            0
+        }
+        let invoke = |mode: u64| {
+            let mut out = 0u64;
+            let reducer = u8::from(mode == 2) * 2;
+            // SAFETY: the typed synchronous callback receives a valid input
+            // and one result per range. No pointer escapes the invocation.
+            let status = unsafe {
+                mech_control_reduce(
+                    1,
+                    1004,
+                    3,
+                    &mode,
+                    1,
+                    range as Range as usize as u64,
+                    &reducer,
+                    1,
+                    &mut out,
+                )
+            };
+            (status, out)
+        };
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(3)
+            .build()
+            .unwrap();
+        pool.install(|| {
+            assert_eq!(invoke(0), (0, 1003));
+            assert_eq!(invoke(1), (7, 0));
+            assert_eq!(invoke(2), (2, 0));
+        });
+    }
 
     #[test]
     fn typed_formatting_displays_signed_values_and_preserves_retained_descriptors() {
