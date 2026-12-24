@@ -662,19 +662,14 @@ fn emit_with_rows<M: Module>(
             } else {
                 Vec::new()
             };
-            // Only vectorize across rows when the *whole* output is an
-            // integer polynomial converted to f64. A polynomial subexpression
-            // inside a different coefficient is insufficient.
+            // The entire coefficient must have an ordered row implementation.
+            // Matching an integer polynomial inside an arbitrary formula would
+            // discard the enclosing floating-point operations.
             if simd
                 && rows >= 2
                 && ptr == types::I64
                 && let [id] = induction.as_slice()
-                && let Some(output) = function
-                    .output
-                    .checked_sub(function.program.constants.len())
-                    .and_then(|index| function.program.nodes.get(index))
-                && output.op == 19
-                && output.args.as_slice() == [*id]
+                && let Some(weight) = ordered_rows::Weight::from_graph(function, *id, divide)
             {
                 let scalar = emit_with_rows(
                     module,
@@ -692,7 +687,7 @@ fn emit_with_rows<M: Module>(
                     function,
                     *id,
                     varying,
-                    divide,
+                    weight,
                     rows,
                     scalar,
                     if std::env::var_os("MECH_NUMERIC_UNROLL").is_some() {

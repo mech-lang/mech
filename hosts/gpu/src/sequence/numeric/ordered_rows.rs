@@ -5,8 +5,37 @@ use super::{integer_ranges, polynomial_samples, quadratic_differences};
 use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, condcodes::IntCC, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
-use mech_engine::native_sequence::Callable;
+use mech_engine::native_sequence::{Callable, Constant};
 use std::collections::BTreeMap;
+
+#[derive(Clone, Copy)]
+pub(super) enum Weight {
+    Multiply,
+    Divide,
+    ReciprocalProduct,
+}
+
+impl Weight {
+    pub(super) fn from_graph(function: &Callable, polynomial: usize, divide: bool) -> Option<Self> {
+        let graph = &function.program;
+        let node = |id: usize| graph.nodes.get(id.checked_sub(graph.constants.len())?);
+        let converted =
+            |id| node(id).is_some_and(|n| n.op == 19 && n.args.as_slice() == [polynomial]);
+        if converted(function.output) {
+            return Some(if divide { Self::Divide } else { Self::Multiply });
+        }
+        let output = node(function.output)?;
+        if !divide
+            && output.op == 21
+            && let [lhs, rhs] = output.args.as_slice()
+            && matches!(graph.constants.get(*lhs), Some(Constant::Float(bits)) if *bits == 1.0_f64.to_bits())
+            && converted(*rhs)
+        {
+            return Some(Self::ReciprocalProduct);
+        }
+        None
+    }
+}
 
 pub(super) fn emit<M: Module>(
     module: &mut M,
@@ -14,7 +43,7 @@ pub(super) fn emit<M: Module>(
     function: &Callable,
     id: usize,
     varying: usize,
-    divide: bool,
+    weight: Weight,
     rows: usize,
     scalar: FuncId,
     unroll: usize,
@@ -146,7 +175,7 @@ pub(super) fn emit<M: Module>(
     // Every row has its own accumulator; no horizontal reassociation occurs.
     let mut next = params;
     for _ in 0..unroll {
-        next = column(&mut b, &next, &second, divide, shift);
+        next = column(&mut b, &next, &second, weight, shift);
     }
     let more = b.ins().icmp(IntCC::UnsignedLessThan, next[0], group_limit);
     let after_columns = tail.unwrap_or(store);
@@ -173,7 +202,7 @@ pub(super) fn emit<M: Module>(
             .collect::<Vec<_>>();
         b.ins().brif(have, body, &[], store, &sums);
         b.switch_to_block(body);
-        let last = column(&mut b, &remaining, &second, divide, shift);
+        let last = column(&mut b, &remaining, &second, weight, shift);
         b.ins()
             .jump(tail, &last.into_iter().map(Into::into).collect::<Vec<_>>());
     }
@@ -213,7 +242,7 @@ fn column(
     b: &mut FunctionBuilder<'_>,
     params: &[cranelift_codegen::ir::Value],
     second: &[cranelift_codegen::ir::Value],
-    divide: bool,
+    weight: Weight,
     shift: Option<cranelift_codegen::ir::Value>,
 ) -> Vec<cranelift_codegen::ir::Value> {
     let ty = types::F64X2;
@@ -224,10 +253,16 @@ fn column(
     let mut states = params[1..].chunks_exact(3).peekable();
     for &delta in second {
         let state = states.next().expect("one state per output pair");
-        let term = if divide {
-            b.ins().fdiv(val, state[1])
-        } else {
-            b.ins().fmul(val, state[1])
+        let term = match weight {
+            Weight::Divide => b.ins().fdiv(val, state[1]),
+            Weight::Multiply => b.ins().fmul(val, state[1]),
+            Weight::ReciprocalProduct => {
+                // x * (1 / d) rounds twice. Never contract it into x / d.
+                let one = b.ins().f64const(1.0);
+                let one = b.ins().splat(ty, one);
+                let coefficient = b.ins().fdiv(one, state[1]);
+                b.ins().fmul(val, coefficient)
+            }
         };
         let sum = b.ins().fadd(state[0], term);
         if let (Some(shift), Some(below)) = (shift, states.peek()) {
@@ -267,9 +302,14 @@ mod tests {
             "(i + 3) * (j + 1) / j",
         ] {
             for op in ["apply", "apply-transpose"] {
-                for mode in ["divide", "multiply"] {
+                for (mode, prefix) in [
+                    ("divide", ""),
+                    ("multiply", ""),
+                    ("multiply", "1.0 / "),
+                    ("multiply", "2.0 / "),
+                ] {
                     let source = format!(
-                        "w(i<u64>, j<u64>) => <f64> := number/to-f64({expr})\n\
+                        "w(i<u64>, j<u64>) => <f64> := {prefix}number/to-f64({expr})\n\
                         x := matrix/{op}(sequence/fill(17, 1.0), 19, w, \"{mode}\")\n\
                         io/write(text/join(number/format(x, 1), \",\"))\n"
                     );
@@ -336,7 +376,7 @@ mod tests {
                                 assert_eq!(
                                     run(reference),
                                     run(vector),
-                                    "{expr}, {op}, {mode}, {rows} rows, {cols}, {begin}..{end}"
+                                    "{prefix}{expr}, {op}, {mode}, {rows} rows, {cols}, {begin}..{end}"
                                 );
                             }
                         }
@@ -455,7 +495,11 @@ mod unroll_tests {
                                 function,
                                 id,
                                 varying,
-                                divide,
+                                if divide {
+                                    Weight::Divide
+                                } else {
+                                    Weight::Multiply
+                                },
                                 rows,
                                 scalar,
                                 unroll,
