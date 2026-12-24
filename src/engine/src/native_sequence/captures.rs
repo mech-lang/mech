@@ -49,6 +49,14 @@ pub(super) fn free_globals(
                     }
                 }
             }
+            if let Some(SliceStemSyntax::Identifier(base)) =
+                SliceSyntax::cast(node.clone()).and_then(|slice| slice.stem())
+            {
+                let name = text(base.syntax())?;
+                if !locals.contains(&name) && globals.contains_key(&name) {
+                    out.insert(name);
+                }
+            }
             if let Some(call) = FunctionCallSyntax::cast(node.clone()) {
                 let name = text(call.function().ok_or("capture callee")?.syntax())?;
                 if let Some(callee) = functions.get(&name) {

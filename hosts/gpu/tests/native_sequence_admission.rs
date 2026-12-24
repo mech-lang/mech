@@ -357,3 +357,75 @@ fn nested_parallel_reductions_keep_iteration_values_and_errors() {
         }
     }
 }
+
+#[test]
+fn sort_permutations_select_typed_vectors_like_explicit_gathers() {
+    let input = r#"codes := bytes/encode("BCCCCAAA", "ABC", "exact")
+h := map/histogram(sequence/packed-windows(codes, 2, 1))
+labels := sequence/decode(map/keys(h), 2, 1, "ABC")
+counts := map/values(h)
+weights := number/to-f64(counts)
+order := sequence/sort-indices(counts, "desc", labels, "asc")
+"#;
+    let select = r#"io/write(text/join(labels[order], ",") + "|")
+io/write(text/join(number/format(counts[order], 0), ",") + "|")
+io/write(text/join(number/format(weights[order], 1), ","))
+"#;
+    let brackets = compile(&format!("{input}{select}"), 256)
+        .unwrap()
+        .scheduled()
+        .unwrap();
+    let explicit = select
+        .replace("labels[order]", "sequence/select(labels, order)")
+        .replace("counts[order]", "sequence/select(counts, order)")
+        .replace("weights[order]", "sequence/select(weights, order)");
+    let calls = compile(&format!("{input}{explicit}"), 256)
+        .unwrap()
+        .scheduled()
+        .unwrap();
+    assert_eq!(brackets.nodes, calls.nodes);
+    assert_eq!(brackets.constants, calls.constants);
+    for simd in [false, true] {
+        let run = JitProgram::compile(&brackets, 256, simd).unwrap();
+        let mut context = Context::new(&brackets.constants, None, false);
+        run.run(&mut context).unwrap();
+        assert_eq!(context.output, b"C,A,B|4,3,1|4.0,3.0,1.0");
+    }
+    for invalid in [
+        "counts[1]",
+        "counts[counts]",
+        "counts[order,order]",
+        "h[order]",
+        "counts[missing]",
+    ] {
+        assert!(
+            compile(&format!("{input}bad := {invalid}\n"), 256).is_err(),
+            "{invalid}"
+        );
+    }
+    // Both the slice base and its permutation are captured lexically. A
+    // caller binding of the same name must not replace the captured base.
+    let captured = format!(
+        r#"{input}
+ranked(n<u64>) => <[f64]> := weights[order]
+show(weights<[f64]>) => <string> := text/join(number/format(ranked(1), 1), ",")
+io/write(show(sequence/fill(3, 9.0)))
+"#
+    );
+    let graph = compile(&captured, 256).unwrap().scheduled().unwrap();
+    let run = JitProgram::compile(&graph, 256, true).unwrap();
+    let mut context = Context::new(&graph.constants, None, false);
+    run.run(&mut context).unwrap();
+    assert_eq!(context.output, b"4.0,3.0,1.0");
+    let short = format!(
+        "{input}short := sequence/fill(2, 1.0)\nio/write(text/join(number/format(short[order], 0), \",\"))\n"
+    );
+    let graph = compile(&short, 256).unwrap().scheduled().unwrap();
+    let run = JitProgram::compile(&graph, 256, true).unwrap();
+    let mut context = Context::new(&graph.constants, None, false);
+    assert!(
+        run.run(&mut context)
+            .unwrap_err()
+            .contains("selection index outside vector")
+    );
+}

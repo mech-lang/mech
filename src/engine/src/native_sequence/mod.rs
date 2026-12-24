@@ -20,8 +20,9 @@ pub use ports::{
 
 use mech_syntax::document::{
     AnyCallArgumentSyntax, AstNode, CanonicalOperator, DocumentId, FunctionCallSyntax,
-    IntegerLiteralSyntax, NumberSyntax, OperatorSyntax, ParseConfig, Revision, StringLiteralSyntax,
-    SyntaxKind, SyntaxNode, TextSnapshot, VariableDefineSyntax, parse_canonical_document,
+    IntegerLiteralSyntax, NumberSyntax, OperatorSyntax, ParseConfig, Revision, SliceStemSyntax,
+    SliceSyntax, StringLiteralSyntax, SubscriptItemSyntax, SubscriptValueSyntax, SyntaxKind,
+    SyntaxNode, TextSnapshot, VariableDefineSyntax, parse_canonical_document,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -485,6 +486,78 @@ pub fn compile_parsed(
     ) -> Result<usize, String> {
         if let Some(id) = literals.get(&(node.range().start.0, node.range().end.0)) {
             return Ok(*id);
+        }
+        if let Some(slice) = SliceSyntax::cast(node.clone()) {
+            // A permutation is an opaque, typed result of sort-indices. It
+            // already uses the backend's index convention. Never reinterpret
+            // a scalar or a plain integer vector as an internal permutation.
+            let signature = catalog
+                .iter()
+                .find(|s| s.name == "sequence/select")
+                .ok_or("native gather requires sequence/select")?;
+            let mut value = match slice.stem().ok_or("missing selection base")? {
+                SliceStemSyntax::Identifier(base) => {
+                    let name = text(base.syntax())?;
+                    *vars
+                        .get(&name)
+                        .or_else(|| vars.get(&captures::global_key(&name)))
+                        .ok_or_else(|| format!("undefined variable {name}"))?
+                }
+                SliceStemSyntax::Value(base) => lower(
+                    base.syntax().clone(),
+                    p,
+                    vars,
+                    literals,
+                    functions,
+                    catalog,
+                    bindings,
+                    active,
+                )?,
+                SliceStemSyntax::Context(_) => {
+                    return Err("cannot gather directly from a port".into());
+                }
+            };
+            let items = slice.subscripts().ok_or("missing selectors")?.items();
+            if items.is_empty() {
+                return Err("missing selectors".into());
+            }
+            for item in items {
+                let SubscriptItemSyntax::Bracket(bracket) = item else {
+                    return Err("expected a permutation in brackets".into());
+                };
+                let indices = bracket.values();
+                let [SubscriptValueSyntax::Formula(formula)] = indices.as_slice() else {
+                    return Err("expected a single permutation".into());
+                };
+                let index = lower(
+                    formula
+                        .formula()
+                        .ok_or("missing selection index")?
+                        .syntax()
+                        .clone(),
+                    p,
+                    vars,
+                    literals,
+                    functions,
+                    catalog,
+                    bindings,
+                    active,
+                )?;
+                let kind = p.kinds[value];
+                if !matches!(signature.inputs, [values, indices] if values.contains(&kind) && indices.contains(&p.kinds[index]))
+                    || p.kinds[index] != SequenceKind::Indices
+                {
+                    return Err("native gather requires a vector and a sort permutation".into());
+                }
+                p.nodes.push(Node {
+                    op: signature.op,
+                    args: vec![value, index],
+                    kernel: None,
+                });
+                value = p.kinds.len();
+                p.kinds.push(kind);
+            }
+            return Ok(value);
         }
         if node.kind() == SyntaxKind::FunctionCall {
             let call = FunctionCallSyntax::cast(node).ok_or("invalid call")?;
