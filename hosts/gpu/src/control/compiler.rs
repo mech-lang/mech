@@ -385,6 +385,112 @@ fn loop_bounds(
     }
     vec![None; bounds.len()]
 }
+/// Independent counts of nonzero unsigned values can share a word. Each
+/// (destination, input) denotes c' = c + select(x != 0, 1, 0). The input
+/// may change on every step, and the predicate may read any of the counts.
+struct PackedCounters {
+    lanes: Vec<(usize, usize)>,
+    tests_inputs: bool,
+}
+
+impl PackedCounters {
+    fn plan(
+        step: &Expr,
+        predicate: &Expr,
+        initial: &[Option<u64>],
+        bounds: &[Option<u64>],
+    ) -> Option<Self> {
+        let Op::Tuple(items) = &step.op else {
+            return None;
+        };
+        if items.len() != initial.len() || items.iter().any(|e| types_for(&e.kind).len() != 1) {
+            return None;
+        }
+        let mut lanes = Vec::new();
+        for (i, item) in items.iter().enumerate() {
+            if initial[i] != Some(0) || item.kind != ControlKind::Integer {
+                continue;
+            }
+            let Op::Primitive(op, args) = &item.op else {
+                continue;
+            };
+            let [a, b] = args.as_slice() else { continue };
+            if op != "+" {
+                continue;
+            }
+            let delta = match (&a.op, &b.op) {
+                (Op::Parameter(j), _) if *j == i => b,
+                (_, Op::Parameter(j)) if *j == i => a,
+                _ => continue,
+            };
+            if let Op::Primitive(op, args) = &delta.op
+                && op == "control/select"
+                && let [condition, yes, no] = args.as_slice()
+                && matches!(yes.op, Op::Integer(1))
+                && matches!(no.op, Op::Integer(0))
+                && let Some(input) = nonzero_input(condition)
+                && bounds[input].is_some_and(|n| n <= 127)
+            {
+                lanes.push((i, input));
+            }
+        }
+        if !(2..=8).contains(&lanes.len())
+            || lanes
+                .iter()
+                .any(|&(_, input)| lanes.iter().any(|&(slot, _)| slot == input))
+        {
+            return None;
+        }
+        // Reuse the packed test only for a pure OR of exactly these inputs.
+        // Otherwise the original predicate still runs at every loop head.
+        let mut inputs = Vec::new();
+        let tests_inputs = collect_nonzero_inputs(predicate, &mut inputs)
+            && inputs.into_iter().eq(lanes.iter().map(|&(_, input)| input));
+        Some(Self {
+            lanes,
+            tests_inputs,
+        })
+    }
+
+    fn pack_state(&self, state: &[Value], word: Value, fuel: Value) -> Values {
+        let mut out = state.to_vec();
+        for &(i, _) in self.lanes.iter().rev() {
+            out.remove(i);
+        }
+        out.extend([word, fuel]);
+        out
+    }
+
+    fn unpack(&self, b: &mut FunctionBuilder<'_>, state: &mut Values, word: Value) {
+        for (lane, &(slot, _)) in self.lanes.iter().enumerate() {
+            let shifted = b.ins().ushr_imm(word, (lane * 8) as i64);
+            state[slot] = b.ins().band_imm(shifted, 255);
+        }
+    }
+}
+
+fn nonzero_input(e: &Expr) -> Option<usize> {
+    let Op::Primitive(op, args) = &e.op else {
+        return None;
+    };
+    let [a, b] = args.as_slice() else { return None };
+    if op != "!=" || a.kind != ControlKind::Integer {
+        return None;
+    }
+    match (&a.op, &b.op) {
+        (Op::Parameter(i), Op::Integer(0)) | (Op::Integer(0), Op::Parameter(i)) => Some(*i),
+        _ => None,
+    }
+}
+
+fn collect_nonzero_inputs(e: &Expr, inputs: &mut Vec<usize>) -> bool {
+    if let Some(i) = nonzero_input(e) {
+        inputs.push(i);
+        return true;
+    }
+    matches!(&e.op, Op::Primitive(op,args) if op=="||" && args.iter().all(|e|collect_nonzero_inputs(e,inputs)))
+}
+
 /// Source fields returned unchanged by a loop step remain the initial SSA value.
 /// Keeping that value also retains literal-table and exact-conversion facts.
 fn identity_fields(e: &Expr) -> Vec<Option<usize>> {
@@ -609,6 +715,7 @@ struct Emit<'a, 'b, 'c, M: Module> {
     compact_refs: &'c BTreeSet<ControlKind>,
     context_facts: ContextFacts,
     error_block: Option<Block>,
+    bails: BTreeMap<i64, Block>,
     depth: Value,
     arena: Option<FuncId>,
     arena_callbacks: &'c BTreeMap<(String, ControlKind), FuncId>,
@@ -640,6 +747,11 @@ struct Emit<'a, 'b, 'c, M: Module> {
     exact_float_compare: bool,
     indexed_float_tables: BTreeMap<Value, (Value, Vec<u64>)>,
     integer_conditions: BTreeMap<Value, (IntCC, Value, Value)>,
+    nonzero: BTreeMap<Value, Value>,
+    plus_one: BTreeMap<Value, Value>,
+    byte_lanes: BTreeMap<Value, (Value, u8)>,
+    reversed_heads: BTreeMap<Value, (Value, Value, u8)>,
+    table_pointers: BTreeMap<DataId, Value>,
 }
 impl<M: Module> Emit<'_, '_, '_, M> {
     fn bigint_frame(
@@ -1005,21 +1117,20 @@ impl<M: Module> Emit<'_, '_, '_, M> {
         block
     }
     fn guard(&mut self, valid: Value, status: i64) {
-        if self.program.native_functions {
-            let good = self.b.create_block();
-            let bad = self.error_target();
-            let error = self.b.ins().iconst(types::I64, status);
-            self.b.ins().brif(valid, good, &[], bad, &[error.into()]);
-            self.b.switch_to_block(good);
-            return;
-        }
-
         let good = self.b.create_block();
-        let bad = self.b.create_block();
-        self.b.ins().brif(valid, good, &[], bad, &[]);
-        self.b.switch_to_block(bad);
-        let error = self.b.ins().iconst(types::I64, status);
-        self.failure(error);
+        // Share one cold return per failure code. Successful paths never
+        // materialize a status register or cross a failure continuation.
+        if let Some(&bad) = self.bails.get(&status) {
+            self.b.ins().brif(valid, good, &[], bad, &[]);
+        } else {
+            let cold = self.b.create_block();
+            self.b.set_cold_block(cold);
+            self.bails.insert(status, cold);
+            self.b.ins().brif(valid, good, &[], cold, &[]);
+            self.b.switch_to_block(cold);
+            let error = self.b.ins().iconst(types::I64, status);
+            self.failure(error);
+        }
         self.b.switch_to_block(good);
     }
     fn vector(&mut self, data: [u8; 16]) -> Value {
@@ -1201,8 +1312,19 @@ impl<M: Module> Emit<'_, '_, '_, M> {
             self.tables.insert(name, id);
             id
         };
+        if let Some(&value) = self.table_pointers.get(&id) {
+            return Ok(value);
+        }
+        // A local immutable table has one address for the entire function.
+        // Place its definition in the entry block to dominate all uses.
+        use cranelift_codegen::cursor::{Cursor, FuncCursor};
         let gv = self.module.declare_data_in_func(id, self.b.func);
-        Ok(self.b.ins().global_value(types::I64, gv))
+        let entry = self.b.func.layout.entry_block().unwrap();
+        let mut cursor = FuncCursor::new(self.b.func);
+        cursor.goto_first_inst(entry);
+        let value = cursor.ins().global_value(types::I64, gv);
+        self.table_pointers.insert(id, value);
+        Ok(value)
     }
     fn check_context(&mut self) {
         if !self.context_facts.valid {
@@ -1310,6 +1432,130 @@ impl<M: Module> Emit<'_, '_, '_, M> {
         self.context_facts.capacity = Some(value);
         value
     }
+    // A scalar is a particular byte of a vector at the join only when both
+    // incoming edges establish that relation. Check the initial SSA values
+    // and the corresponding expressions returned by the step. The step
+    // expression memo shares each repeated value within one invocation.
+    fn loop_projections(&mut self, initial: &[Value], state: &[Value], step: &Expr) {
+        let Op::Tuple(next) = &step.op else { return };
+        if next.len() != state.len() || next.iter().any(|e| types_for(&e.kind).len() != 1) {
+            return;
+        }
+        for (i, e) in next.iter().enumerate() {
+            if let Some(&(vector, lane)) = self.byte_lanes.get(&initial[i])
+                && let Op::Primitive(op, args) = &e.op
+                && op == "sequence/get"
+                && let [data, index] = args.as_slice()
+                && matches!(data.kind, ControlKind::Bytes(1..=16))
+                && matches!(index.op, Op::Integer(k) if k==u64::from(lane)+1)
+                && let Some(j) = initial
+                    .iter()
+                    .zip(next)
+                    .position(|(&v, x)| v == vector && x == data)
+            {
+                self.byte_lanes.insert(state[i], (state[j], lane));
+            }
+        }
+    }
+
+    /// Start at zero and execute at most 255 steps before returning to the
+    /// ordinary checked loop. The predicate is tested before each step.
+    /// On exhaustion, resume at the next head with *all* fields restored.
+    fn emit_counter_prefix(
+        &mut self,
+        plan: PackedCounters,
+        initial: &[Value],
+        bounds: &[Option<u64>],
+        step: &str,
+        predicate: &str,
+        exit: Block,
+        head: Block,
+    ) -> Result<(), String> {
+        let fast = self.b.create_block();
+        let advance = self.b.create_block();
+        let done = self.b.create_block();
+        let resume = self.b.create_block();
+        self.b.set_cold_block(resume);
+        let zero = self.int(0);
+        let entry = plan.pack_state(initial, zero, self.int(255));
+        for &v in &entry {
+            self.b
+                .append_block_param(fast, self.b.func.dfg.value_type(v));
+        }
+        self.b
+            .ins()
+            .jump(fast, &entry.into_iter().map(Into::into).collect::<Vec<_>>());
+        self.b.switch_to_block(fast);
+        let mut state = self.b.block_params(fast).to_vec();
+        let fuel = state.pop().unwrap();
+        let word = state.pop().unwrap();
+        for &(i, _) in &plan.lanes {
+            state.insert(i, zero);
+        }
+        for (&v, &bound) in state.iter().zip(bounds) {
+            if let Some(max) = bound {
+                self.facts.insert(v, max);
+            }
+        }
+        let out = &self.program.functions[step].output;
+        self.loop_projections(initial, &state, out);
+        // Independent OR chains avoid serializing all shifts behind one another.
+        let mut parts = [zero; 2];
+        for (k, &(_, input)) in plan.lanes.iter().enumerate() {
+            let shifted = self.b.ins().ishl_imm(state[input], (k * 8) as i64);
+            parts[k % 2] = self.b.ins().bor(parts[k % 2], shifted);
+        }
+        let digits = self.b.ins().bor(parts[0], parts[1]);
+        if plan.tests_inputs {
+            let end = self.b.ins().icmp_imm(IntCC::Equal, digits, 0);
+            self.b.ins().brif(end, done, &[], advance, &[]);
+        } else {
+            plan.unpack(self.b, &mut state, word);
+            let test = self.call(predicate, &state)?[0];
+            self.b.ins().brif(test, advance, &[], done, &[]);
+        }
+        self.b.switch_to_block(done);
+        let mut result = state.clone();
+        if plan.tests_inputs {
+            plan.unpack(self.b, &mut result, word);
+        }
+        self.b.ins().jump(
+            exit,
+            &result.into_iter().map(Into::into).collect::<Vec<_>>(),
+        );
+        self.b.switch_to_block(advance);
+        if plan.tests_inputs {
+            plan.unpack(self.b, &mut state, word);
+        }
+        for &(i, _) in &plan.lanes {
+            self.facts.insert(state[i], 254);
+        }
+        let mut next = self.call(step, &state)?;
+        self.bigint_frame(42, &out.kind, &next)?;
+        // Each input x is in 0..=127. Adding 127 cannot carry into another
+        // byte and sets bit 7 iff x != 0. Each counter is at most 254 before
+        // this update, so adding its extracted bit cannot carry either.
+        let high = self.b.ins().iadd_imm(digits, 0x7f7f_7f7f_7f7f_7f7f);
+        let bits = self.b.ins().ushr_imm(high, 7);
+        let increments = self.b.ins().band_imm(bits, 0x0101_0101_0101_0101);
+        let updated = self.b.ins().iadd(word, increments);
+        let remaining = self.b.ins().iadd_imm(fuel, -1);
+        let again = plan.pack_state(&next, updated, remaining);
+        self.b.ins().brif(
+            remaining,
+            fast,
+            &again.into_iter().map(Into::into).collect::<Vec<_>>(),
+            resume,
+            &[],
+        );
+        self.b.switch_to_block(resume);
+        plan.unpack(self.b, &mut next, updated);
+        self.b
+            .ins()
+            .jump(head, &next.into_iter().map(Into::into).collect::<Vec<_>>());
+        Ok(())
+    }
+
     fn expression(
         &mut self,
         e: &Expr,
@@ -1329,7 +1575,7 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                         let valid =
                             self.b
                                 .ins()
-                                .icmp_imm(IntCC::UnsignedLessThanOrEqual, value, i64::MAX);
+                                .icmp_imm(IntCC::SignedGreaterThanOrEqual, value, 0);
                         self.guard(valid, 2);
                         value
                     }
@@ -1623,31 +1869,53 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     self.b.append_block_param(head, t);
                     self.b.append_block_param(exit, t);
                 }
-                self.b.ins().jump(
-                    head,
-                    &initial_values
-                        .iter()
-                        .copied()
-                        .map(Into::into)
-                        .collect::<Vec<_>>(),
-                );
+                let step_expr = &self.program.functions[step].output;
+                let invariant = identity_fields(step_expr);
+                let initial_bounds: Vec<_> = initial_values
+                    .iter()
+                    .map(|v| self.facts.get(v).copied())
+                    .collect();
+                let bounds = loop_bounds(initial_bounds.clone(), step, &e.kind, self.program);
+                if !self.program.native_functions
+                    && !nested_loop(step_expr, self.program, &mut BTreeSet::new())
+                    && let Some(plan) = PackedCounters::plan(
+                        step_expr,
+                        &self.program.functions[predicate].output,
+                        &initial_bounds,
+                        &bounds,
+                    )
+                {
+                    self.emit_counter_prefix(
+                        plan,
+                        &initial_values,
+                        &bounds,
+                        step,
+                        predicate,
+                        exit,
+                        head,
+                    )?;
+                    self.facts = loop_facts.clone();
+                    self.context_facts = loop_context.clone();
+                    self.b.set_cold_block(head);
+                    self.b.set_cold_block(body);
+                } else {
+                    self.b.ins().jump(
+                        head,
+                        &initial_values
+                            .iter()
+                            .copied()
+                            .map(Into::into)
+                            .collect::<Vec<_>>(),
+                    );
+                }
                 self.b.switch_to_block(head);
-                let invariant = identity_fields(&self.program.functions[step].output);
                 let mut state = self.b.block_params(head).to_vec();
                 for (i, value) in state.iter_mut().enumerate() {
                     if invariant[i] == Some(i) {
                         *value = initial_values[i];
                     }
                 }
-                let bounds = loop_bounds(
-                    initial_values
-                        .iter()
-                        .map(|v| self.facts.get(v).copied())
-                        .collect(),
-                    step,
-                    &e.kind,
-                    self.program,
-                );
+                self.loop_projections(&initial_values, &state, step_expr);
                 for (v, bound) in state.iter().zip(bounds) {
                     if let Some(bound) = bound {
                         self.facts.insert(*v, bound);
@@ -2025,6 +2293,28 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                 {
                     let a = x.ok_or("signed operand required")?;
                     let value = match name.as_str() {
+                        // The checked conversion proves a nonnegative addend.
+                        // Signed overflow is then equivalent to reversing the
+                        // expected ordering of the wrapped result and the LHS.
+                        "+" | "-"
+                            if v.len() == 2
+                                && matches!(&args[1].op,Op::Convert(inner) if inner.kind==ControlKind::Integer) =>
+                        {
+                            let addition = name == "+";
+                            let result = if addition {
+                                self.b.ins().iadd(a, v[1][0])
+                            } else {
+                                self.b.ins().isub(a, v[1][0])
+                            };
+                            let cc = if addition {
+                                IntCC::SignedGreaterThanOrEqual
+                            } else {
+                                IntCC::SignedLessThanOrEqual
+                            };
+                            let valid = self.b.ins().icmp(cc, result, a);
+                            self.guard(valid, 2);
+                            result
+                        }
                         "+" | "*" => self.checked_arithmetic(name, a, v[1][0], true),
                         "-" if v.len() == 1 => {
                             let zero = self.b.ins().iconst(types::I64, 0);
@@ -2275,7 +2565,11 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                         // Preserve every source-node overflow check before a
                         // count-packing optimization changes its value tree.
                         let checked = self.integer_arithmetic("+", a, b);
-                        vec![self.add_counts(a, b, checked)]
+                        let result = self.add_counts(a, b, checked);
+                        if self.constants.get(&b) == Some(&1) {
+                            self.plus_one.insert(result, a);
+                        }
+                        vec![result]
                     }
                     "-" if v.len() == 1 => {
                         return Err("unsigned negation is unsupported".into());
@@ -2317,10 +2611,30 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                             ">" => IntCC::UnsignedGreaterThan,
                             _ => IntCC::UnsignedGreaterThanOrEqual,
                         };
-                        vec![self.b.ins().icmp(cc, x.unwrap(), v[1][0])]
+                        let a = x.unwrap();
+                        let result = self.b.ins().icmp(cc, a, v[1][0]);
+                        if cc == IntCC::NotEqual
+                            && self.constants.get(&v[1][0]) == Some(&0)
+                            && self.b.func.dfg.value_type(a) == types::I64
+                        {
+                            self.nonzero.insert(result, a);
+                        }
+                        vec![result]
                     }
                     "&&" => vec![self.b.ins().band(x.unwrap(), v[1][0])],
-                    "||" => vec![self.b.ins().bor(x.unwrap(), v[1][0])],
+                    "||" => {
+                        let (a, b) = (x.unwrap(), v[1][0]);
+                        if let (Some(&x), Some(&y)) = (self.nonzero.get(&a), self.nonzero.get(&b)) {
+                            // (x != 0) || (y != 0) iff (x | y) != 0. Both
+                            // operands have already been evaluated in order.
+                            let union = self.b.ins().bor(x, y);
+                            let cond = self.b.ins().icmp_imm(IntCC::NotEqual, union, 0);
+                            self.nonzero.insert(cond, union);
+                            vec![cond]
+                        } else {
+                            vec![self.b.ins().bor(a, b)]
+                        }
+                    }
                     "number/max" => {
                         let a = x.unwrap();
                         let b = v[1][0];
@@ -2328,15 +2642,18 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                         vec![self.b.ins().select(greater, a, b)]
                     }
                     "control/select" => {
-                        let values: Values = v[1]
-                            .iter()
-                            .zip(&v[2])
-                            .map(|(a, b)| self.b.ins().select(x.unwrap(), *a, *b))
-                            .collect();
-                        if v[1].len() == 1
+                        let count = v[1].len() == 1
                             && self.constants.get(&v[1][0]) == Some(&1)
-                            && self.constants.get(&v[2][0]) == Some(&0)
-                        {
+                            && self.constants.get(&v[2][0]) == Some(&0);
+                        let values: Values = if count {
+                            vec![self.b.ins().uextend(types::I64, x.unwrap())]
+                        } else {
+                            v[1].iter()
+                                .zip(&v[2])
+                                .map(|(a, b)| self.b.ins().select(x.unwrap(), *a, *b))
+                                .collect()
+                        };
+                        if count {
                             if let Some(&(comparison, left, right)) =
                                 self.float_conditions.get(&x.unwrap())
                             {
@@ -2494,11 +2811,23 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     // a lazy source branch can still leave this read untaken.
                     return Ok(vec![self.int(0)]);
                 }
-                let lane = self
-                    .b
-                    .ins()
-                    .extractlane(v[0][(i as usize - 1) / 16], ((i - 1) % 16) as u8);
-                return Ok(vec![self.b.ins().uextend(types::I64, lane)]);
+                let lane = ((i - 1) % 16) as u8;
+                let vector = v[0][(i as usize - 1) / 16];
+                let byte = if i == 1
+                    && let Some(&(data, indices, k)) = self.reversed_heads.get(&vector)
+                {
+                    // If q = reverse_prefix(p, x+1) and x = t[k], then
+                    // q[0] = p[x] = swizzle(p,t)[k]. The original length
+                    // guard proves x is in range. The full reversal and the
+                    // projection are now independent operations.
+                    let projected = self.b.ins().swizzle(data, indices);
+                    self.b.ins().extractlane(projected, k)
+                } else {
+                    self.b.ins().extractlane(vector, lane)
+                };
+                let value = self.b.ins().uextend(types::I64, byte);
+                self.byte_lanes.insert(value, (vector, lane));
+                return Ok(vec![value]);
             }
             if !self.simd || self.stack_index {
                 let temp = self.slot(n.div_ceil(16) * 16);
@@ -2545,6 +2874,34 @@ impl<M: Module> Emit<'_, '_, '_, M> {
             // Exhaustively precompute each legal byte permutation; only shape and
             // operation semantics determine this immutable shuffle table.
             let rotate = name == "sequence/rotate-prefix";
+            if let Op::Integer(length) = args[1].op
+                && length <= n as u64
+                && let Some(shift) = if rotate {
+                    match args[2].op {
+                        Op::Integer(shift) => Some(shift),
+                        _ => None,
+                    }
+                } else {
+                    Some(0)
+                }
+            {
+                let length = length as usize;
+                let shift = if rotate && length > 0 {
+                    shift % length as u64
+                } else {
+                    0
+                };
+                let mask = self.vector(std::array::from_fn(|i| {
+                    if i >= length {
+                        i as u8
+                    } else if rotate {
+                        ((i + shift as usize) % length) as u8
+                    } else {
+                        (length - 1 - i) as u8
+                    }
+                }));
+                return Ok(vec![self.b.ins().swizzle(v[0][0], mask)]);
+            }
             let one = rotate && matches!(args[2].op, Op::Integer(1));
             let rows = if one || !rotate { 1 } else { 16 };
             let shift = if rows == 1 {
@@ -2575,7 +2932,17 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                 n,
                 rows
             );
-            let table = self.table(key, data)?;
+            let mut table = self.table(key, data)?;
+            // For a checked x+1 length, bias the single-row table base by
+            // one vector and use x directly as the scaled index.
+            let index = if rows == 1
+                && let Some(&x) = self.plus_one.get(&index)
+            {
+                table = self.b.ins().iadd_imm(table, 16);
+                x
+            } else {
+                index
+            };
             let offset = if rows == 1 {
                 self.b.ins().ishl_imm(index, 4)
             } else {
@@ -2585,7 +2952,14 @@ impl<M: Module> Emit<'_, '_, '_, M> {
             };
             let address = self.b.ins().iadd(table, offset);
             let mask = self.b.ins().load(types::I8X16, MemFlags::new(), address, 0);
-            return Ok(vec![self.b.ins().swizzle(v[0][0], mask)]);
+            let result = self.b.ins().swizzle(v[0][0], mask);
+            if !rotate
+                && let Some(&x) = self.plus_one.get(&v[1][0])
+                && let Some(&(indices, lane)) = self.byte_lanes.get(&x)
+            {
+                self.reversed_heads.insert(result, (v[0][0], indices, lane));
+            }
+            return Ok(vec![result]);
         }
         let source = self.slot(n.div_ceil(16) * 16);
         let out = self.slot(n.div_ceil(16) * 16);
@@ -3576,6 +3950,7 @@ fn define_program<M: Module>(
                 ..ContextFacts::default()
             },
             error_block: None,
+            bails: BTreeMap::new(),
             depth,
             arena,
             arena_callbacks: &arena_callbacks,
@@ -3622,6 +3997,11 @@ fn define_program<M: Module>(
                 != Ok("0"),
             indexed_float_tables: BTreeMap::new(),
             integer_conditions: BTreeMap::new(),
+            nonzero: BTreeMap::new(),
+            plus_one: BTreeMap::new(),
+            byte_lanes: BTreeMap::new(),
+            reversed_heads: BTreeMap::new(),
+            table_pointers: BTreeMap::new(),
         };
         emit.bigint_frame(40, &ControlKind::Integer, &[])?;
         let values = if is_function {
