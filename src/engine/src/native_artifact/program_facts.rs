@@ -82,6 +82,7 @@ struct Graph {
 /// getter, persistent validated flag, or cross-rewrite cache is exposed.
 pub struct NativeProgramFacts<'p> {
     inputs: SemanticInputs<'p, Plan>,
+    current_visits: OnceCell<Result<(), &'static str>>,
     graph: OnceCell<Result<Graph, &'static str>>,
     reads: OnceCell<Result<Vec<Vec<NativeProgramReadRole>>, &'static str>>,
     definitions: OnceCell<Result<Vec<Vec<NativeProgramDefinition>>, &'static str>>,
@@ -103,6 +104,7 @@ impl Plan {
     pub fn facts(&self) -> NativeProgramFacts<'_> {
         NativeProgramFacts {
             inputs: SemanticInputs::new(self),
+            current_visits: OnceCell::new(),
             graph: OnceCell::new(),
             reads: OnceCell::new(),
             definitions: OnceCell::new(),
@@ -123,6 +125,15 @@ impl Plan {
     }
 }
 impl<'p> NativeProgramFacts<'p> {
+    /// Share the full current-visit check only while this plan is immutably
+    /// borrowed. A rewritten plan or a new definition-table limit is checked
+    /// independently when its own facts are requested.
+    pub fn validate_current_visits(&self) -> Result<(), &'static str> {
+        *self
+            .current_visits
+            .get_or_init(|| self.plan().validate_current_visits())
+    }
+
     #[cfg(any(
         feature = "pure_text",
         feature = "map_ops",
@@ -231,7 +242,8 @@ impl<'p> NativeProgramFacts<'p> {
                         Scalar::Copy { output, .. } | Scalar::Primitive { output, .. },
                     )
                     | Action::Structural { output, .. }
-                    | Action::LibraryCall { output, .. } => *output,
+                    | Action::LibraryCall { output, .. }
+                    | Action::RecursiveScalar { output, .. } => *output,
                     _ => continue,
                 };
                 outputs.insert(output.get(), output);
@@ -393,7 +405,8 @@ fn definitions(plan: &Plan) -> Result<Vec<Vec<NativeProgramDefinition>>, &'stati
             Action::Scalar(Scalar::Primitive { output, .. } | Scalar::Copy { output, .. }) => {
                 add(*output, site, scope, Role::Scalar)?
             }
-            Action::LibraryCall { output, .. } => add(*output, site, scope, Role::Library)?,
+            Action::LibraryCall { output, .. }
+            | Action::RecursiveScalar { output, .. } => add(*output, site, scope, Role::Library)?,
             Action::Structural { output, .. } => add(*output, site, scope, Role::Structural)?,
             Action::CollectionBegin { collection } => add(
                 plan.collections()[*collection as usize].output(),
@@ -461,6 +474,7 @@ fn parallel_reads(
     read: &mut impl FnMut(Value) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
     match action {
+        Action::RecursiveScalar { .. } => return Err("parallel body contains scalar recursion"),
         Action::LibraryCall {
             template, operands, ..
         } => {
@@ -521,6 +535,11 @@ fn parallel_reads(
             }
         }
         Action::CollectionBegin { collection } | Action::TextJoinFinish { collection } => {
+            if matches!(action, Action::CollectionBegin { .. })
+                && let Some(source) = plan.block_row_source(*collection)
+            {
+                read(source)?;
+            }
             if let ResultKind::TextJoin(sink) = plan.collections()[*collection as usize].result() {
                 pure(sink.template())?;
                 read(sink.separator())?;

@@ -10,6 +10,20 @@ macro_rules! operation {
 const OPERATIONS: Catalog = &[
     operation!("io/read", 1, [], Fixed(Text)),
     operation!("text/record", 2, [[Text], [Text], [Text]], Fixed(Text)),
+    // input, header prefix, exact key, comment prefix. Missing keys are empty.
+    operation!(
+        "text/record-by-key",
+        55,
+        [[Text], [Text], [Text], [Text]],
+        Fixed(Text)
+    ),
+    // header prefix, comment prefix. Accept CR, LF and CRLF and skip preambles.
+    operation!(
+        "io/read-commented-records",
+        56,
+        [[Text], [Text]],
+        Fixed(Records)
+    ),
     operation!("bytes/encode", 3, [[Text], [Text], [Text]], Fixed(Bytes)),
     operation!(
         "sequence/packed-windows",

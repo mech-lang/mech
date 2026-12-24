@@ -1,6 +1,7 @@
 use super::compiler::Constant;
 use super::counts::Counts;
 use super::host_io::{NativeHostIo, parse_u64};
+use super::record_lines;
 use mech_engine::native_sequence::Callable;
 use rayon::prelude::*;
 use std::{
@@ -197,7 +198,9 @@ fn write_wrapped(
         if !(1..=256).contains(&width) || separator.len() > 8 {
             return Err("native wrap shape mismatch".into());
         }
-        let lines = 262144 / (width + separator.len());
+        // Whole wrapped blocks are larger than the stream staging buffer.
+        // BufWriter can forward them without a second copy of the body.
+        let lines = (1 << 20) / (width + separator.len());
         let chunk = lines * width;
         let mut buffer = vec![0u8; lines * (width + separator.len())];
         // SAFETY: exact same-object source-constant width and separator ABI.
@@ -229,6 +232,7 @@ struct RecordReader<R> {
     reader: R,
     marker: Vec<u8>,
     separator: Vec<u8>,
+    comment: Option<Vec<u8>>,
     pending: Option<Vec<u8>>,
     line: Vec<u8>,
     spare: Vec<u8>,
@@ -243,6 +247,7 @@ impl<R: BufRead> RecordReader<R> {
             reader,
             marker: marker.to_vec(),
             separator: separator.to_vec(),
+            comment: None,
             pending: None,
             line: Vec::new(),
             spare: Vec::new(),
@@ -260,6 +265,21 @@ impl<R: BufRead> RecordReader<R> {
     fn next(&mut self) -> Result<Option<Record>, String> {
         if self.ended {
             return Ok(None);
+        }
+        if let Some(comment) = &self.comment {
+            let mut body = std::mem::take(&mut self.spare);
+            let header = record_lines::next(
+                &mut self.reader,
+                &self.marker,
+                comment,
+                &mut self.pending,
+                &mut body,
+            )?;
+            self.ended = self.pending.is_none();
+            return Ok(header.map(|header| Record {
+                header: Arc::new(header),
+                body: Arc::new(body),
+            }));
         }
         let header = if let Some(header) = self.pending.take() {
             header
@@ -461,6 +481,7 @@ pub struct Context {
     array_grain: usize,
     regexes: std::collections::HashMap<Vec<u8>, regex::bytes::Regex>,
     independent_tasks: bool,
+    record_read_ahead: bool,
     reuse_byte_buffers: bool,
     byte_scratch: Vec<Vec<u8>>,
 }
@@ -519,6 +540,7 @@ impl Context {
             array_grain: 16,
             regexes: std::collections::HashMap::new(),
             independent_tasks: false,
+            record_read_ahead: false,
             reuse_byte_buffers: false,
             byte_scratch: Vec::new(),
         }
@@ -681,6 +703,15 @@ impl Context {
         self.independent_tasks = enabled;
         self
     }
+    /// On the standalone file-to-file path, permit one record to be read
+    /// while the previous immutable result is written. This can consume
+    /// input ahead of a failing write and can keep two records in memory.
+    /// Pipes, captured output and activated contexts stay synchronous.
+    pub fn with_record_read_ahead(mut self, enabled: bool) -> Self {
+        self.record_read_ahead =
+            enabled && self.legacy_io && self.write_stdout && self.input.is_none();
+        self
+    }
     /// Reuse exclusively owned, dead byte allocations for subsequent text
     /// outputs. Live aliases and independent readers retain their own storage.
     pub fn with_byte_buffer_reuse(mut self, enabled: bool) -> Self {
@@ -752,7 +783,7 @@ impl Context {
         }
         let consume = op & (1u64 << 32) != 0;
         let op = op & 0xffff_ffff;
-        if !self.legacy_io && matches!(op, 1 | 8 | 9 | 10 | 12 | 32 | 41 | 45 | 52) {
+        if !self.legacy_io && mech_engine::native_sequence::is_process_io(op) {
             return Err("legacy process IO is unavailable in an activated or pure context; use a bound host port".into());
         }
         if kernel == 0 && matches!(op, 5 | 20..=23 | 35..=39 | 73 | 42..=46) {
@@ -769,6 +800,19 @@ impl Context {
                     bytes
                 };
                 Value::Text(Arc::new(bytes))
+            }
+            55 => {
+                let input = self.text(a[0])?;
+                let marker = self.text(a[1])?;
+                let key = self.text(a[2])?;
+                let comment = self.text(a[3])?;
+                Value::Text(Arc::new(record_lines::by_key(
+                    input.as_slice(),
+                    &marker,
+                    &key,
+                    &comment,
+                    None,
+                )?))
             }
             2 | 10 => {
                 let begin = self.text(a[1])?;
@@ -797,6 +841,22 @@ impl Context {
                     }
                     bytes.push(code as u8);
                 }
+                Value::Bytes(Arc::new(bytes), alphabet.len())
+            }
+            57 => {
+                let marker = self.text(a[0])?;
+                let alphabet = self.text(a[1])?;
+                let mode = self.text(a[2])?;
+                let key = self.text(a[3])?;
+                let comment = self.text(a[4])?;
+                let table = encoding_table(&alphabet, &mode)?;
+                let bytes = if let Some(input) = self.input.take() {
+                    record_lines::by_key(input.as_slice(), &marker, &key, &comment, Some(&table))?
+                } else {
+                    let stdin = std::io::stdin();
+                    let reader = std::io::BufReader::with_capacity(65536, stdin.lock());
+                    record_lines::by_key(reader, &marker, &key, &comment, Some(&table))?
+                };
                 Value::Bytes(Arc::new(bytes), alphabet.len())
             }
             12 => {
@@ -1139,7 +1199,13 @@ impl Context {
                 // two-index scalar function. Each call receives all input columns
                 // and an exclusive disjoint output slice for the supplied rows.
                 let function = unsafe { std::mem::transmute::<usize, NativeMatrix>(kernel) };
-                let chunk = rows.div_ceil(self.partitions * self.array_grain).max(1);
+                // Forty-eight is the least common multiple of every supported
+                // row group width (1, 2, 4, 8, 12, 16). A complete worker chunk then
+                // uses complete groups. Only the final slice can be partial.
+                let chunk = rows
+                    .div_ceil(self.partitions * self.array_grain)
+                    .max(1)
+                    .next_multiple_of(48);
                 let run = |output: &mut [f64]| {
                     output
                         .par_chunks_mut(chunk)
@@ -1226,7 +1292,14 @@ impl Context {
                 // callable in the same object. The state lives exclusively for
                 // this invocation; invoke() checks the closed function scope.
                 let function = unsafe { std::mem::transmute::<usize, NativeIteration>(kernel) };
-                unsafe { function(&mut state, iterations) };
+                // Install a pure iteration once. Its nested parallel operations can
+                // then reuse a worker instead of waking the caller on every turn.
+                // The same-object loop has joined before the state is inspected.
+                if let Some(pool) = &self.pool {
+                    pool.install(|| unsafe { function(&mut state, iterations) });
+                } else {
+                    unsafe { function(&mut state, iterations) };
+                }
                 if let Some(error) = state.error {
                     return Err(error);
                 }
@@ -1323,7 +1396,7 @@ impl Context {
                 }
                 Value::Records(Arc::new(Mutex::new(Records::Stored(records))))
             }
-            52 => {
+            52 | 56 => {
                 let marker = self.text(a[0])?;
                 let separator = self.text(a[1])?;
                 let reader: Box<dyn BufRead + Send> = if let Some(input) = self.input.take() {
@@ -1331,9 +1404,12 @@ impl Context {
                 } else {
                     Box::new(std::io::BufReader::with_capacity(65536, std::io::stdin()))
                 };
-                Value::Records(Arc::new(Mutex::new(Records::Streaming(RecordReader::new(
-                    reader, &marker, &separator,
-                )?))))
+                let mut stream = RecordReader::new(reader, &marker, &separator)?;
+                if op == 56 {
+                    record_lines::validate(&marker, &separator)?;
+                    stream.comment = Some(std::mem::take(&mut stream.separator));
+                }
+                Value::Records(Arc::new(Mutex::new(Records::Streaming(stream))))
             }
             42 => {
                 let Some(Value::Function(function)) = self.values.get(a[1]) else {
@@ -1503,14 +1579,13 @@ impl Context {
                     // expansion belongs to a distinct library operation.
                     if self.reuse_byte_buffers {
                         let mut output = self.byte_scratch.pop().unwrap_or_default();
-                        output.try_reserve(input.len()).map_err(|e| e.to_string())?;
-                        let mut end = 0;
-                        for matched in regex.find_iter(&input) {
-                            output.extend_from_slice(&input[end..matched.start()]);
-                            output.extend_from_slice(&replacement);
-                            end = matched.end();
-                        }
-                        output.extend_from_slice(&input[end..]);
+                        super::byte_regex::replace(
+                            regex,
+                            &input,
+                            &replacement,
+                            &mut output,
+                            self.pool.as_deref().filter(|_| self.independent_tasks),
+                        )?;
                         Value::Text(Arc::new(output))
                     } else {
                         Value::Text(Arc::new(
@@ -1530,39 +1605,60 @@ impl Context {
                 }
                 let mapped = mapped.clone();
                 let mut records = mapped.records.lock().map_err(|_| "records lock poisoned")?;
-                let mut writer: Box<dyn Write> = if self.write_stdout {
-                    Box::new(std::io::BufWriter::with_capacity(
-                        1048576,
-                        std::io::stdout(),
-                    ))
-                } else {
-                    Box::new(Vec::new())
-                };
-                // Captured-output contexts use their actual output Vec directly.
-                let writer: &mut dyn Write = if self.write_stdout {
-                    &mut *writer
-                } else {
-                    &mut self.output
-                };
-                let mut state = RecordState {
-                    records: &mut records,
-                    function: &mapped.function,
-                    captures: &mapped.captures,
-                    entry: mapped.entry,
-                    pool: self.pool.clone(),
-                    partitions: self.partitions,
-                    writer,
-                    error: None,
-                    profile: std::env::var("MECH_BYTE_PROFILE").as_deref() == Ok("1"),
-                };
-                // SAFETY: same-object loop passes this exclusive live state to
-                // its bridge; every callback uses its matching emitted entry.
+                let overlap = self.write_stdout
+                    && self.record_read_ahead
+                    && matches!(&*records, Records::Streaming(_))
+                    && super::record_output::independent_files();
+                // SAFETY: the same-object loop passes its exclusive state to
+                // the bridge. All format kernels finish before this call returns.
                 let function = unsafe { std::mem::transmute::<usize, NativeRecords>(kernel) };
-                unsafe { function(&mut state) };
-                if let Some(error) = state.error {
-                    return Err(error);
+                let mut run = |publish: &mut RecordPublisher<'_>| {
+                    let mut state = RecordState {
+                        records: &mut records,
+                        function: &mapped.function,
+                        captures: &mapped.captures,
+                        entry: mapped.entry,
+                        pool: self.pool.clone(),
+                        partitions: self.partitions,
+                        publish,
+                        overlap,
+                        error: None,
+                        profile: std::env::var("MECH_BYTE_PROFILE").as_deref() == Ok("1"),
+                    };
+                    unsafe { function(&mut state) };
+                    state.error.map_or(Ok(()), Err)
+                };
+                if self.write_stdout {
+                    let mut writer = std::io::BufWriter::with_capacity(65536, std::io::stdout());
+                    if overlap {
+                        // Return at most one uniquely owned backing allocation.
+                        // A completed handoff implies the prior write finished,
+                        // so neither side ever waits on the recycle channel.
+                        let (recycle, available) = std::sync::mpsc::sync_channel(1);
+                        super::record_output::ordered(
+                            |send| {
+                                run(&mut |value| {
+                                    send(value.clone())?;
+                                    Ok(available.try_recv().unwrap_or_default())
+                                })
+                            },
+                            |value: Value| {
+                                value.write_text(&mut writer)?;
+                                let mut spare = Vec::new();
+                                value.reclaim_byte_buffer(&mut spare);
+                                if spare.capacity() != 0 {
+                                    let _ = recycle.try_send(spare);
+                                }
+                                Ok(())
+                            },
+                        )?;
+                    } else {
+                        run(&mut |value| value.write_text(&mut writer).map(|_| Vec::new()))?;
+                    }
+                    writer.flush().map_err(|e| e.to_string())?;
+                } else {
+                    run(&mut |value| value.write_text(&mut self.output).map(|_| Vec::new()))?;
                 }
-                state.writer.flush().map_err(|e| e.to_string())?;
                 Value::Unit
             }
             27 => {
@@ -2042,6 +2138,7 @@ unsafe extern "C" fn mech_sequence_invoke(state: *mut IterationState, entry: usi
     0
 }
 
+type RecordPublisher<'a> = dyn FnMut(&Value) -> Result<Vec<u8>, String> + 'a;
 struct RecordState<'a> {
     records: &'a mut Records,
     function: &'a Callable,
@@ -2049,7 +2146,8 @@ struct RecordState<'a> {
     entry: usize,
     pool: Option<Arc<rayon::ThreadPool>>,
     partitions: usize,
-    writer: &'a mut dyn Write,
+    publish: &'a mut RecordPublisher<'a>,
+    overlap: bool,
     error: Option<String>,
     profile: bool,
 }
@@ -2078,16 +2176,16 @@ unsafe extern "C" fn mech_sequence_record_step(state: *mut RecordState<'_>) -> u
         unsafe { scope.run(entry) }?;
         let compute = start.elapsed();
         let start = std::time::Instant::now();
-        scope.values[state.function.output].write_text(state.writer)?;
+        let mut spare = (state.publish)(&scope.values[state.function.output])?;
         if state.profile {
+            let phase = if state.overlap { "submit" } else { "write" };
             eprintln!(
-                "byte-record-profile bytes={bytes} read={:.6} compute={:.6} write={:.6}",
+                "byte-record-profile bytes={bytes} read={:.6} compute={:.6} {phase}={:.6}",
                 read.as_secs_f64(),
                 compute.as_secs_f64(),
                 start.elapsed().as_secs_f64()
             );
         }
-        let mut spare = Vec::new();
         for value in std::mem::take(&mut scope.values) {
             value.reclaim_byte_buffer(&mut spare);
         }

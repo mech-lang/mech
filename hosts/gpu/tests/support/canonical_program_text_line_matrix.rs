@@ -1,5 +1,5 @@
 //! Private line geometry, not a canonical Matrix or a second text evaluator.
-use super::{artifacts, inputs, limits};
+use super::{artifacts, equal, inputs, limits, reference};
 use mech_core::{
     ManagedMemoryBudget, MemoryBudgetDimension, ResourceDemand, ValueData,
     snapshot::{SequenceView, StringMatrixSnapshotConstructor, ValueDataDraft as Data},
@@ -118,6 +118,48 @@ fn text_line_matrix_view_matches_canonical_utf8_crlf_empty_shape_and_bytes() {
             drop(view);
             drop(ordinary);
             drop(work);
+            assert_eq!(memory.used_bytes(), 0);
+        }
+    }
+}
+
+#[test]
+fn line_to_optional_u64_uses_private_owner_and_preserves_canonical_results() {
+    let source = "+> text\nlines := text/lines(input<string>)\nkeys<[u64?]> := lines\nkeys\n";
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in artifacts(&format!("{source}lines\n")).0 {
+        let plan = lower_native_program_artifact(&artifact, &catalog).unwrap();
+        assert!(plan.text_line_matrix_regions().is_empty());
+    }
+    for artifact in artifacts(source).0 {
+        let jit =
+            mech_gpu::native_artifact::JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let plan = jit.descriptor().plan();
+        let regions = plan.text_line_matrix_regions();
+        assert_eq!(regions.len(), 1);
+        assert!(regions[0].optional_u64_parse().is_some());
+        for text in [
+            "",
+            "\n",
+            "0001\r\n18446744073709551615\n🦀\r\n18446744073709551616\n0",
+        ] {
+            let memory = ManagedMemoryBudget::new(256 * 1024 * 1024);
+            let args = inputs(&artifact, &[("input", Data::String(text.into()))], &memory);
+            let expected = reference(&artifact, &args);
+            let mut outputs = vec![None; artifact.outputs().len()];
+            jit.evaluate_into(&args, &mut outputs, limits(), &memory)
+                .unwrap();
+            equal(&artifact, &outputs, &expected);
+
+            if text.lines().count() > 1 {
+                let mut denied = limits();
+                denied.library.max_output_elements = Some(1);
+                let before = memory.used_bytes();
+                assert!(jit.evaluate_into(&args, &mut outputs, denied, &memory).is_err());
+                equal(&artifact, &outputs, &expected);
+                assert_eq!(memory.used_bytes(), before);
+            }
+            drop((outputs, args));
             assert_eq!(memory.used_bytes(), 0);
         }
     }

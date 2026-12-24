@@ -13,7 +13,8 @@ use crate::native_artifact::{
     NativeMatchInput, NativeMatchOrigin, NativeMatchOutput, NativeMatchTerminator,
     NativeMatchValue, NativeProgramArtifactPlan, NativeProgramConstant, NativeProgramEffect,
     NativeProgramInput, NativeProgramObservation, NativeProgramOutput, NativeProgramType,
-    NativeScalarKind, NativeScalarType, NativeScalarValue,
+    NativeScalarKind, NativeScalarRecursion, NativeScalarSelfCall, NativeScalarType,
+    NativeScalarValue,
 };
 use crate::resident::native_semantics;
 use crate::{
@@ -297,6 +298,13 @@ fn scalar_plan(plan: NativeProgramArtifactPlan) -> Result<NativeIterationArtifac
     })
 }
 
+struct OutlinedRecursion {
+    depth: u8,
+    input: NativeMatchValue,
+    result: NativeMatchValue,
+    calls: BTreeMap<u32, NativeScalarSelfCall>,
+}
+
 pub(super) struct Builder<'a> {
     pub(super) artifact: &'a ProgramArtifact,
     pub(super) catalog: &'a FunctionCatalog,
@@ -311,8 +319,34 @@ pub(super) struct Builder<'a> {
     pub(super) loop_depth: usize,
     pub(super) allow_iteration: bool,
     pub(super) allow_collections: bool,
+    outlined_recursion: Option<OutlinedRecursion>,
 }
-impl Builder<'_> {
+impl<'a> Builder<'a> {
+    fn new(
+        artifact: &'a ProgramArtifact,
+        catalog: &'a FunctionCatalog,
+        allow_iteration: bool,
+        allow_collections: bool,
+    ) -> Self {
+        Self {
+            artifact,
+            catalog,
+            values: Vec::new(),
+            constants: BTreeMap::new(),
+            blocks: Vec::new(),
+            value_scopes: Vec::new(),
+            iterations: Vec::new(),
+            collections: Vec::new(),
+            current_iteration: None,
+            current_collection: None,
+            loop_depth: 0,
+            allow_iteration,
+            allow_collections,
+            outlined_recursion: None,
+        }
+    }
+
+
     pub(super) fn value(&mut self, ty: NativeProgramType) -> Result<NativeMatchValue, Error> {
         // scalar_type validates exact Bool/U64/I64/F64 schema evidence. The
         // control transport, constants and literal emitter support all four;
@@ -731,6 +765,24 @@ impl Builder<'_> {
                 ControlOperationBody::Comprehension(nested) if self.allow_collections => {
                     self.comprehension(at, nested, &args, result)?
                 }
+                ControlOperationBody::Recur(ancestor) if self.outlined_recursion.is_some() => {
+                    let context = self.outlined_recursion.as_ref().unwrap();
+                    let [argument] = args.as_slice() else {
+                        return Err(Error::InvalidBinding { node: Some(owner) });
+                    };
+                    if *ancestor != context.depth
+                        || self.ty(*argument) != self.ty(context.input)
+                        || self.ty(result) != self.ty(context.result)
+                    {
+                        return Err(unsupported(owner, "nonlocal or ill-typed scalar recursion"));
+                    }
+                    let id = self.block(at, NativeMatchAction::None)?;
+                    self.outlined_recursion.as_mut().unwrap().calls.insert(
+                        id,
+                        NativeScalarSelfCall { argument: *argument, result },
+                    );
+                    (id, id)
+                }
                 _ => return Err(unsupported(owner, "non-Match scalar control operation")),
             };
             self.link(tail, start);
@@ -868,10 +920,100 @@ impl Builder<'_> {
         arguments: &[NativeMatchValue],
         output: NativeMatchValue,
     ) -> Result<(u32, u32), Error> {
+        if let Some(context) = &mut self.outlined_recursion {
+            context.depth = context.depth.checked_add(1)
+                .ok_or_else(|| unsupported(at.node(), "scalar recursion lexical depth"))?;
+            let result = self.matched_body(at, declaration, arguments, output, None);
+            self.outlined_recursion.as_mut().unwrap().depth -= 1;
+            return result;
+        }
         if self.allow_collections && super::native_tail_lowering::has_own_recur(declaration) {
+            if super::native_tail_lowering::needs_return_frame(declaration) {
+                return self.outline_recursion(at, declaration, arguments, output);
+            }
             return self.tail_match(at, declaration, arguments, output);
         }
         self.matched_body(at, declaration, arguments, output, None)
+    }
+
+    fn outline_recursion(
+        &mut self,
+        at: NativeMatchOrigin,
+        declaration: &MatchDeclaration,
+        arguments: &[NativeMatchValue],
+        output: NativeMatchValue,
+    ) -> Result<(u32, u32), Error> {
+        let owner = at.node();
+        let mut body = Self::new(self.artifact, self.catalog, false, false);
+        let inputs = arguments.iter().map(|&value| {
+            let ty = self.ty(value);
+            if ty.scalar().is_none() {
+                return Err(unsupported(owner, "scalar recursive function needs scalar arguments"));
+            }
+            body.value(ty.clone())
+        }).collect::<Result<Vec<_>, Error>>()?;
+        if self.ty(output).scalar().is_none() {
+            return Err(unsupported(owner, "scalar recursive function needs a scalar result"));
+        }
+        let result = body.value(self.ty(output).clone())?;
+        let scrutinee = declaration.scrutinee as usize;
+        let input = *inputs.get(scrutinee).ok_or(Error::InvalidBinding { node: Some(owner) })?;
+        let mut constants = Vec::new();
+        for &id in &super::native_tail_lowering::recursive_scalar_constants(declaration) {
+            let constant = self.artifact.constants().get(id)
+                .ok_or(Error::InvalidBinding { node: Some(owner) })?;
+            let ty = body.type_for_schema(constant.schema())?;
+            let scalar = scalar_constant(ty.scalar().ok_or(Error::UnsupportedSchema {
+                schema: constant.schema(),
+            })?, constant)?;
+            let value = body.value(ty)?;
+            body.constants.insert(id, value);
+            constants.push(NativeMatchConstant { value, scalar });
+        }
+        body.outlined_recursion = Some(OutlinedRecursion {
+            depth: 0,
+            input,
+            result,
+            calls: BTreeMap::new(),
+        });
+        let (entry, exit) = body.matched_body(at, declaration, &inputs, result, None)?;
+        body.blocks[exit as usize].terminator = NativeMatchTerminator::Complete.into();
+        let mut call_sites = body.outlined_recursion.take().unwrap().calls;
+        if call_sites.is_empty() {
+            return Err(Error::InvalidBinding { node: Some(owner) });
+        }
+        let mut blocks = Vec::with_capacity(body.blocks.len());
+        let mut calls = Vec::with_capacity(body.blocks.len());
+        for (site, block) in body.blocks.into_iter().enumerate() {
+            let NativeIterationAction::Scalar(action) = block.action else {
+                return Err(unsupported(owner, "non-scalar recursive function operation"));
+            };
+            let NativeIterationTerminator::Scalar(terminator) = block.terminator else {
+                return Err(unsupported(owner, "loop inside a scalar recursive function"));
+            };
+            blocks.push(NativeMatchBlock { origin: block.origin, action, terminator });
+            calls.push(call_sites.remove(&(site as u32)));
+        }
+        let kinds = body.values.iter().map(|value| {
+            value.scalar_kind().ok_or(Error::UnsupportedSchema { schema: value.schema() })
+        }).collect::<Result<Box<[_]>, _>>()?;
+        let function = Box::new(NativeScalarRecursion {
+            scrutinee,
+            arguments: inputs.into(),
+            result,
+            kinds,
+            constants: constants.into(),
+            blocks: blocks.into(),
+            calls: calls.into(),
+            entry,
+        });
+        let call = self.block(at, NativeMatchAction::None)?;
+        self.blocks[call as usize].action = NativeIterationAction::RecursiveScalar {
+            function,
+            operands: arguments.into(),
+            output,
+        };
+        Ok((call, call))
     }
 
     pub(super) fn matched_body(
@@ -900,12 +1042,15 @@ impl Builder<'_> {
         // scrutinee type. Such a partial declaration cannot read a previous
         // result, so it uses ordinary total CFG lowering. Genuinely partial
         // (sticky) Match still requires persistent-state support and rejects.
+        let scrutinee = *arguments
+            .get(declaration.scrutinee as usize)
+            .ok_or(Error::InvalidBinding { node: Some(owner) })?;
         let exhaustive = declaration.arms.iter().any(|arm| {
             arm.guard.is_none()
                 && match &arm.pattern {
                     MatchPattern::Wildcard | MatchPattern::Bind => true,
                     MatchPattern::Structural(pattern) => {
-                        super::native_tail_lowering::irrefutable_pattern(pattern)
+                        crate::artifact::structurally_irrefutable_for_schema(self.artifact.schemas(), pattern, self.ty(scrutinee).definition())
                     }
                     _ => false,
                 }
@@ -916,9 +1061,6 @@ impl Builder<'_> {
         if declaration.partial && !exhaustive && !tail.is_some_and(|target| target.ancestor == 0) {
             return Err(unsupported(owner, "partial or sticky Match"));
         }
-        let scrutinee = *arguments
-            .get(declaration.scrutinee as usize)
-            .ok_or(Error::InvalidBinding { node: Some(owner) })?;
         for capture in &declaration.captures {
             let value = arguments
                 .get(capture.input as usize)
@@ -943,10 +1085,9 @@ impl Builder<'_> {
                         .ok_or(Error::InvalidBinding { node: Some(owner) })?,
                 ),
                 MatchPattern::Structural(crate::CollectionPattern::Wildcard) => None,
-                MatchPattern::Structural(crate::CollectionPattern::Bind { local, schema }) => {
-                    if *schema != self.ty(scrutinee).schema() {
-                        return Err(Error::InvalidBinding { node: Some(owner) });
-                    }
+                MatchPattern::Structural(crate::CollectionPattern::Bind { local, schema })
+                    if *schema == self.ty(scrutinee).schema() =>
+                {
                     bindings.insert(*local, scrutinee);
                     None
                 }
@@ -1201,9 +1342,9 @@ fn lower_control_artifact(
             feature: "resource ports in a scalar plan",
         });
     }
-    if !artifact.constraints().is_empty() || !artifact.compute_regions().is_empty() {
+    if !artifact.compute_regions().is_empty() {
         return Err(Error::UnsupportedProgram {
-            feature: "constraints or compute regions",
+            feature: "compute regions",
         });
     }
     let resource_requirements = resource::requirements(artifact)?;
@@ -1252,21 +1393,7 @@ fn lower_control_artifact(
                 })
         })
         .collect::<Result<BTreeMap<_, _>, _>>()?;
-    let mut builder = Builder {
-        artifact,
-        catalog,
-        values: Vec::new(),
-        constants: BTreeMap::new(),
-        blocks: Vec::new(),
-        value_scopes: Vec::new(),
-        iterations: Vec::new(),
-        collections: Vec::new(),
-        current_iteration: None,
-        current_collection: None,
-        loop_depth: 0,
-        allow_iteration,
-        allow_collections,
-    };
+    let mut builder = Builder::new(artifact, catalog, allow_iteration, allow_collections);
     let mut sources = BTreeMap::new();
     let mut inputs = Vec::new();
     for input in artifact.inputs() {
@@ -1436,6 +1563,26 @@ fn lower_control_artifact(
         builder.link(tail, boundary);
         tail = boundary;
         activation_boundary = Some(boundary);
+    }
+    for constraint in artifact.constraints() {
+        let [predicate] = constraint.inputs.as_ref() else {
+            return Err(Error::InvalidBinding { node: None });
+        };
+        if constraint.operation.module_path.as_ref() != ["integrity"]
+            || constraint.operation.operation_name != "assert"
+        {
+            return Err(Error::UnsupportedProgram {
+                feature: "integrity constraint other than an assertion",
+            });
+        }
+        let predicate = forwarded_output_source(artifact, *predicate)?;
+        let condition = *sources
+            .get(&predicate)
+            .ok_or(Error::InvalidBinding { node: None })?;
+        let checked = builder.value(builder.ty(condition).clone())?;
+        let (start, end) = builder.assertion(root_origin, &[condition], checked)?;
+        builder.link(tail, start);
+        tail = end;
     }
     let completion = builder.block(root_origin, NativeMatchAction::None)?;
     builder.link(tail, completion);

@@ -44,6 +44,38 @@ fn prepare_binds_actual_bytes_and_returns_overestimate() {
 }
 
 #[test]
+fn dynamic_input_can_grow_its_own_permit_within_the_ledger_quota() {
+    let controller = capacity(2, 16);
+    let mut input = reserve(
+        &controller,
+        RecordEstimate {
+            records: 1,
+            bytes: 4,
+        },
+    )
+    .unwrap();
+    let other = reserve(
+        &controller,
+        RecordEstimate {
+            records: 1,
+            bytes: 8,
+        },
+    )
+    .unwrap();
+    let sequence = input.sequence();
+    assert!(input.cover_captured_bytes(9).is_err());
+    assert_eq!(controller.reserved().bytes, 12);
+    input.cover_captured_bytes(8).unwrap();
+    assert_eq!(controller.reserved().bytes, 16);
+    assert_eq!(input.sequence(), sequence);
+    drop(other);
+    let prepared = prepare(&controller, input, vec![0u8; 8]).unwrap();
+    assert_eq!(prepared.retained_bytes(), 8);
+    drop(prepared);
+    assert_eq!(controller.reserved(), RecordEstimate::default());
+}
+
+#[test]
 fn underestimated_and_wrong_ledger_permits_release_capacity() {
     let first = capacity(1, 8);
     let second = capacity(1, 8);
@@ -541,4 +573,28 @@ fn pool_fill_never_grows_a_segment_implicitly() {
         "RecordBufferCapacityExceeded"
     );
     assert_eq!(segment.capacity(), 4);
+}
+
+#[cfg(feature = "resident-external")]
+#[test]
+fn discarded_record_preserves_append_order_and_releases_capacity() {
+    let mut ledger = RetainedTurnLedger::<Vec<u8>>::new(1, 8).unwrap();
+    let small = RecordEstimate { records: 1, bytes: 4 };
+    let too_small = ledger.reserve(small).unwrap();
+    assert!(ledger.prepare_discard(too_small, 8).is_err());
+
+    let mut permit = ledger.reserve(small).unwrap();
+    permit.cover_captured_bytes(8).unwrap();
+    let prepared = ledger.prepare_discard(permit, 8).unwrap();
+    assert_eq!(prepared.retained_bytes(), 8);
+    assert!(ledger.reserve(small).is_err());
+
+    assert_eq!(ledger.append_discarded(prepared).get(), 2);
+    assert!(ledger.is_empty());
+    assert_eq!(ledger.retained_bytes(), 0);
+
+    let permit = ledger.reserve(small).unwrap();
+    let record = ledger.prepare_append(permit, vec![0u8; 4]).unwrap();
+    assert_eq!(ledger.append(record).get(), 3);
+    assert_eq!(ledger.pop_front().unwrap().1, vec![0u8; 4]);
 }

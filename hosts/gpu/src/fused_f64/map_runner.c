@@ -63,16 +63,17 @@ int main(int argc, char **argv) {
   char *end;
   errno = 0;
   unsigned long n = strtoul(argv[1], &end, 10);
-  if (errno || *end || !n || n > 1000000) return 2;
+  if (errno || end == argv[1] || *end || n > 1000000) return 2;
   width = (size_t)n;
   stride = (width + 7) / 8;
-  if (width > SIZE_MAX / stride) return 2;
+  if (stride && width > SIZE_MAX / stride) return 2;
   unsigned long threads = 1;
   if (argc == 3) {
     errno = 0;
     threads = strtoul(argv[2], &end, 10);
     if (errno || *end || !threads || threads > 256) return 2;
   }
+  if (!width) return printf("P4\n%zu %zu\n", width, width) < 0 || fflush(stdout) ? 2 : 0;
   image = calloc(width * stride, 1);
   pthread_t *workers = calloc(threads, sizeof(pthread_t));
   if (!image || !workers) return 2;

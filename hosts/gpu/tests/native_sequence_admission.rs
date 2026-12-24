@@ -186,3 +186,246 @@ fn binary_divisors_use_exact_reciprocals_at_normal_and_subnormal_boundaries() {
         );
     }
 }
+
+#[test]
+fn keyed_record_fusion_preserves_selection_and_respects_the_host_boundary() {
+    use mech_gpu::sequence::{NativeHostIo, NativeResourceRequirement as Request};
+    struct NoResources;
+    impl NativeHostIo for NoResources {
+        fn requirements(&self) -> &[Request] {
+            &[]
+        }
+        fn read(&mut self, _: &Request) -> Result<Vec<u8>, String> {
+            panic!("unexpected read")
+        }
+        fn send(&mut self, _: &Request, _: &[u8]) -> Result<(), String> {
+            panic!("unexpected send")
+        }
+    }
+    let source = r#"b := io/read() |> text/record-by-key(_, "@", "selected", ";") |> bytes/encode(_, "AB", "exact")
+h := map/histogram(sequence/packed-windows(b, 1, 1))
+io/write(number/format(stats/sum(map/values(h)), 0))
+"#;
+    let original = compile(source, 256).unwrap().scheduled().unwrap();
+    let fused = original.clone().fuse_record_encoding();
+    assert!(fused.nodes.iter().any(|n| n.op == 57));
+    assert!(fused.clone().scheduled().is_err());
+    for program in [original, fused] {
+        let jit = JitProgram::compile(&program, 256, false).unwrap();
+        for (input, expected) in [
+            (
+                "preamble\r@selectedX\nX\n@selected a\rAB\r\n;X\rA\n@next\nX",
+                "3",
+            ),
+            ("@other\nAA", "0"),
+        ] {
+            let mut ctx = Context::new(&program.constants, Some(input.as_bytes().to_vec()), false);
+            jit.run(&mut ctx).unwrap();
+            assert_eq!(ctx.output, expected.as_bytes());
+        }
+        let mut denied = Context::activated(&program.constants, Box::new(NoResources)).unwrap();
+        assert!(
+            jit.run(&mut denied)
+                .unwrap_err()
+                .contains("legacy process IO")
+        );
+    }
+    let stream = compile("r := io/read-commented-records(\"@\", \";\")\n", 256).unwrap();
+    let mut denied = Context::activated(&stream.constants, Box::new(NoResources)).unwrap();
+    let jit = JitProgram::compile(&stream, 256, false).unwrap();
+    assert!(
+        jit.run(&mut denied)
+            .unwrap_err()
+            .contains("legacy process IO")
+    );
+}
+
+#[test]
+fn polynomial_induction_matches_scalar_on_tails_and_checked_fallbacks() {
+    for (expr, expected_error) in [
+        ("(i + j) * (i + j + 1) / 2 + i + 1", None),
+        ("(i + j + 3) * (j + 5) / 2 + 1", None),
+        ("(j + 9) * (j + 10) / 2 / 2", None),
+        ("(i + j + 3) * (j + 5) / 4 + i + 1", None),
+        ("(i + 1) * (j + 2) / 1 + j", None),
+        ("(i + 2) * (j + 8) / 3", None),
+        ("(i + 2) * (j + 8) / 2 - j", None),
+        ("(i + 1) * (j + 2) - 5", Some("overflow")),
+        ("(i + 3) * (j + 8) / j", Some("division by zero")),
+    ] {
+        for mode in ["apply", "apply-transpose"] {
+            let source = format!(
+                "weight(i<u64>, j<u64>) => <f64> := number/to-f64({expr}) + 0.5\n\
+                 x := matrix/{mode}(sequence/fill(19, 2.0), 7, weight, \"multiply\")\n\
+                 io/write(text/join(number/format(x, 1), \",\"))\n"
+            );
+            let graph = compile(&source, 256).unwrap().scheduled().unwrap();
+            let run = |simd| {
+                let jit = JitProgram::compile(&graph, 256, simd).unwrap();
+                let mut context = Context::new(&graph.constants, None, false);
+                jit.run(&mut context).map(|()| context.output)
+            };
+            let scalar = run(false);
+            if let Some(message) = expected_error {
+                assert!(scalar.as_ref().unwrap_err().contains(message), "{source}");
+            } else {
+                assert!(!scalar.as_ref().unwrap().is_empty());
+            }
+            assert_eq!(run(true), scalar, "{source}");
+        }
+    }
+}
+
+#[test]
+fn induced_quotients_preserve_integer_rounding() {
+    for columns in [1, 2, 3, 19] {
+        for offset in [1, 2] {
+            // Consecutive factors always have even product. With an offset of
+            // two the product can be odd, and truncation must remain per lane.
+            let source = format!(
+                "weight(i<u64>, j<u64>) => <f64> := number/to-f64((i + j) * (i + j + {offset}) / 2 + j)\n\
+                 x := matrix/apply(sequence/fill({columns}, 1.0), 7, weight, \"multiply\")\n\
+                 io/write(text/join(number/format(x, 0), \",\"))\n"
+            );
+            let expected = (0..7)
+                .map(|i| {
+                    (0..columns)
+                        .map(|j| (i + j) * (i + j + offset) / 2 + j)
+                        .sum::<u64>()
+                        .to_string()
+                })
+                .collect::<Vec<_>>()
+                .join(",");
+            let graph = compile(&source, 256).unwrap().scheduled().unwrap();
+            for simd in [true, false] {
+                let jit = JitProgram::compile(&graph, 256, simd).unwrap();
+                let mut context = Context::new(&graph.constants, None, false);
+                jit.run(&mut context).unwrap();
+                assert_eq!(context.output, expected.as_bytes(), "{source}");
+            }
+        }
+    }
+}
+
+#[test]
+fn matrix_row_scheduling_preserves_partial_chunks_and_offsets() {
+    for mode in ["apply", "apply-transpose"] {
+        let source = format!(
+            "weight(i<u64>, j<u64>) => <f64> := number/to-f64((i + 5) * (j + 3) + i)\n\
+             x := matrix/{mode}(sequence/fill(41, 1.25), 139, weight, \"divide\")\n\
+             io/write(text/join(number/format(x, 12), \",\"))\n"
+        );
+        let graph = compile(&source, 256).unwrap().scheduled().unwrap();
+        let run = |simd, partitions, grain| {
+            let jit = JitProgram::compile(&graph, 256, simd).unwrap();
+            let mut context = Context::new(&graph.constants, None, false)
+                .with_histogram_policy(partitions, true, false)
+                .unwrap()
+                .with_array_grain(grain)
+                .unwrap();
+            jit.run(&mut context).unwrap();
+            context.output
+        };
+        let reference = run(false, 1, 1);
+        for (parts, grain) in [(2, 1), (3, 2), (4, 4), (4, 9), (8, 64)] {
+            assert_eq!(run(true, parts, grain), reference, "{mode} {parts} {grain}");
+        }
+    }
+}
+
+#[test]
+fn nested_parallel_reductions_keep_iteration_values_and_errors() {
+    for expr in ["(i + 1) * (j + 3)", "i + (100 / j)"] {
+        for turns in [0, 1, 5] {
+            let source = format!(
+                "weight(i<u64>, j<u64>) => <f64> := number/to-f64({expr})\n\
+                 evolve(y<[f64]>) => <[f64]> := matrix/apply(y, 75, weight, \"divide\")\n\
+                 x := sequence/iterate(sequence/fill(75, 3.1), {turns}, evolve)\n\
+                 io/write(text/join(number/format(x, 12), \",\"))\n"
+            );
+            let graph = compile(&source, 256).unwrap().scheduled().unwrap();
+            let run = |simd, parts| {
+                let jit = JitProgram::compile(&graph, 256, simd).unwrap();
+                let mut context = Context::new(&graph.constants, None, false)
+                    .with_histogram_policy(parts, true, false)
+                    .unwrap();
+                jit.run(&mut context).map(|_| context.output)
+            };
+            let reference = run(false, 1);
+            assert_eq!(reference.is_err(), turns > 0 && expr.contains('/'));
+            assert_eq!(run(true, 4), reference);
+        }
+    }
+}
+
+#[test]
+fn sort_permutations_select_typed_vectors_like_explicit_gathers() {
+    let input = r#"codes := bytes/encode("BCCCCAAA", "ABC", "exact")
+h := map/histogram(sequence/packed-windows(codes, 2, 1))
+labels := sequence/decode(map/keys(h), 2, 1, "ABC")
+counts := map/values(h)
+weights := number/to-f64(counts)
+order := sequence/sort-indices(counts, "desc", labels, "asc")
+"#;
+    let select = r#"io/write(text/join(labels[order], ",") + "|")
+io/write(text/join(number/format(counts[order], 0), ",") + "|")
+io/write(text/join(number/format(weights[order], 1), ","))
+"#;
+    let brackets = compile(&format!("{input}{select}"), 256)
+        .unwrap()
+        .scheduled()
+        .unwrap();
+    let explicit = select
+        .replace("labels[order]", "sequence/select(labels, order)")
+        .replace("counts[order]", "sequence/select(counts, order)")
+        .replace("weights[order]", "sequence/select(weights, order)");
+    let calls = compile(&format!("{input}{explicit}"), 256)
+        .unwrap()
+        .scheduled()
+        .unwrap();
+    assert_eq!(brackets.nodes, calls.nodes);
+    assert_eq!(brackets.constants, calls.constants);
+    for simd in [false, true] {
+        let run = JitProgram::compile(&brackets, 256, simd).unwrap();
+        let mut context = Context::new(&brackets.constants, None, false);
+        run.run(&mut context).unwrap();
+        assert_eq!(context.output, b"C,A,B|4,3,1|4.0,3.0,1.0");
+    }
+    for invalid in [
+        "counts[1]",
+        "counts[counts]",
+        "counts[order,order]",
+        "h[order]",
+        "counts[missing]",
+    ] {
+        assert!(
+            compile(&format!("{input}bad := {invalid}\n"), 256).is_err(),
+            "{invalid}"
+        );
+    }
+    // Both the slice base and its permutation are captured lexically. A
+    // caller binding of the same name must not replace the captured base.
+    let captured = format!(
+        r#"{input}
+ranked(n<u64>) => <[f64]> := weights[order]
+show(weights<[f64]>) => <string> := text/join(number/format(ranked(1), 1), ",")
+io/write(show(sequence/fill(3, 9.0)))
+"#
+    );
+    let graph = compile(&captured, 256).unwrap().scheduled().unwrap();
+    let run = JitProgram::compile(&graph, 256, true).unwrap();
+    let mut context = Context::new(&graph.constants, None, false);
+    run.run(&mut context).unwrap();
+    assert_eq!(context.output, b"4.0,3.0,1.0");
+    let short = format!(
+        "{input}short := sequence/fill(2, 1.0)\nio/write(text/join(number/format(short[order], 0), \",\"))\n"
+    );
+    let graph = compile(&short, 256).unwrap().scheduled().unwrap();
+    let run = JitProgram::compile(&graph, 256, true).unwrap();
+    let mut context = Context::new(&graph.constants, None, false);
+    assert!(
+        run.run(&mut context)
+            .unwrap_err()
+            .contains("selection index outside vector")
+    );
+}

@@ -178,8 +178,12 @@ fn expression(
             }
             19..=33 => {
                 result.coeffects.big_integers = true;
-                result.big_integer_values = true;
-                result.allocates |= matches!(action, 19..=25 | 33);
+                // Comparisons and checked narrowing only borrow their input
+                // handles. Operands that construct values propagate their own
+                // frame requirements through the join above.
+                let creates_value = matches!(action, 19..=25 | 33);
+                result.big_integer_values |= creates_value;
+                result.allocates |= creates_value;
             }
             _ => return Err("computation analysis: unknown managed action".into()),
         },

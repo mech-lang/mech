@@ -70,6 +70,13 @@ pub(crate) fn command() -> Command {
                 ),
         )
         .arg(
+            Arg::new("native_host")
+                .long("host")
+                .value_parser(["managed", "thin"])
+                .default_value("managed")
+                .help("Cranelift native host. Thin binds run grants from --config at build time."),
+        )
+        .arg(
             Arg::new("native_compile_limits")
                 .long("native-compile-limits")
                 .value_name("JSON")
@@ -220,6 +227,7 @@ pub(crate) struct BuildOptions {
     pub emit: BuildEmit,
     pub cranelift: bool,
     pub compact: bool,
+    pub thin_host: bool,
     pub native_compile_limits: Option<PathBuf>,
     pub native_scalar: bool,
     pub native_loop_fma: bool,
@@ -262,6 +270,9 @@ impl BuildOptions {
             cranelift: matches
                 .get_one::<String>("build_backend")
                 .is_some_and(|b| b == "cranelift"),
+            thin_host: matches
+                .get_one::<String>("native_host")
+                .is_some_and(|host| host == "thin"),
             native_compile_limits: matches
                 .get_one::<String>("native_compile_limits")
                 .map(PathBuf::from),
@@ -298,7 +309,7 @@ impl BuildOptions {
 }
 
 // Both resident packaging and canonical AOT consume the SAME one-pass input.
-// Native planning has no launch authority; its grants never enter an executable.
+// The thin host binds explicit grants after compilation against the retained artifact.
 fn prepare_build_input(
     options: &BuildOptions,
     binary_name: &str,
@@ -309,14 +320,22 @@ fn prepare_build_input(
         let path = PathBuf::from(&options.paths[0]);
         let bytecode = fs::read(&path)?;
         let config = load_build_config(options, Some(&path))?;
-        validate_prepared_build_config(config.as_ref(), binary_name, native_planning)?;
+        validate_prepared_build_config(
+            config.as_ref(),
+            binary_name,
+            native_planning && !options.thin_host,
+        )?;
         (
             PreparedBuildInput::source_unpaired_bytecode(bytecode),
             config,
         )
     } else {
         let loaded_config = load_build_config(options, None)?;
-        validate_prepared_build_config(loaded_config.as_ref(), binary_name, native_planning)?;
+        validate_prepared_build_config(
+            loaded_config.as_ref(),
+            binary_name,
+            native_planning && !options.thin_host,
+        )?;
         let source_roots = discover_source_roots(&options.paths)?;
         if source_roots.is_empty() {
             return Err(MechError::new(
@@ -379,9 +398,9 @@ fn prepare_build_input(
 fn validate_prepared_build_config(
     config: Option<&crate::LoadedMechConfig>,
     binary_name: &str,
-    native_planning: bool,
+    managed_native_host: bool,
 ) -> MResult<()> {
-    if native_planning && config.is_some() {
+    if managed_native_host && config.is_some() {
         return build_error(
             "canonical Cranelift builds do not accept runtime configuration; use --no-config and supply the executable's explicit launch JSON",
         );
@@ -390,8 +409,14 @@ fn validate_prepared_build_config(
 }
 
 pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
+    if options.compact && options.thin_host {
+        return build_error("the thin host requires the cranelift backend");
+    }
     if options.cranelift || options.compact {
         return run_cranelift(options);
+    }
+    if options.thin_host {
+        return build_error("`--host thin` requires `--backend cranelift`");
     }
     if options.native_compile_limits.is_some() {
         return build_error("`--native-compile-limits` requires the cranelift or compact backend");
@@ -973,6 +998,7 @@ mod tests {
                 emit: BuildEmit::Native,
                 cranelift: true,
                 compact: false,
+                thin_host: false,
                 native_compile_limits: None,
                 native_scalar: false,
                 native_loop_fma: false,

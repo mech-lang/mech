@@ -1,7 +1,7 @@
 use crate::function::extensions::ExtensionFunctionId;
 #[cfg(all(feature = "no_std", not(feature = "std")))]
 use alloc::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, btree_map::Entry},
     string::String,
 };
 use mech_core::{
@@ -9,7 +9,7 @@ use mech_core::{
     MechError, MechErrorKind, OperationId, hash_str,
 };
 #[cfg(any(not(feature = "no_std"), feature = "std"))]
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 #[cfg(any(not(feature = "no_std"), feature = "std"))]
 use std::string::String;
 
@@ -19,11 +19,16 @@ pub enum FunctionBinding {
     Extension(ExtensionFunctionId),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct NamedFunctionBinding {
+    name: String,
+    binding: FunctionBinding,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FunctionEnvironment {
     enabled_operations: BTreeSet<OperationId>,
-    bindings: BTreeMap<u64, FunctionBinding>,
-    dictionary: BTreeMap<u64, String>,
+    bindings: BTreeMap<u64, NamedFunctionBinding>,
 }
 
 impl FunctionEnvironment {
@@ -73,11 +78,10 @@ impl FunctionEnvironment {
     }
 
     pub fn resolve_name(&self, name: &str) -> Option<FunctionBinding> {
-        let name_id = hash_str(name);
-        match (self.dictionary.get(&name_id), self.bindings.get(&name_id)) {
-            (Some(stored_name), Some(binding)) if stored_name == name => Some(*binding),
-            _ => None,
-        }
+        self.bindings
+            .get(&hash_str(name))
+            .filter(|entry| entry.name == name)
+            .map(|entry| entry.binding)
     }
 
     /// Current exact source spellings for one registered operation. Import
@@ -86,10 +90,10 @@ impl FunctionEnvironment {
         &self,
         operation: OperationId,
     ) -> impl Iterator<Item = &str> + '_ {
-        self.dictionary.values().filter_map(move |name| {
-            (self.resolve_name(name) == Some(FunctionBinding::CatalogOperation(operation)))
-                .then_some(name.as_str())
-        })
+        self.bindings
+            .values()
+            .filter(move |entry| entry.binding == FunctionBinding::CatalogOperation(operation))
+            .map(|entry| entry.name.as_str())
     }
 
     pub fn bind_catalog_export(
@@ -153,24 +157,30 @@ impl FunctionEnvironment {
 
     fn bind_name(&mut self, visible_name: &str, binding: FunctionBinding) -> MResult<()> {
         let name_id = hash_str(visible_name);
-        if let Some(existing_name) = self.dictionary.get(&name_id)
-            && existing_name != visible_name
-        {
-            return Err(MechError::new(
-                FunctionEnvironmentNameCollision {
-                    id: name_id,
-                    existing_name: existing_name.clone(),
-                    incoming_name: String::from(visible_name),
-                },
-                None,
-            )
-            .with_compiler_loc());
+        match self.bindings.entry(name_id) {
+            Entry::Occupied(mut occupied) => {
+                let entry = occupied.get_mut();
+                if entry.name != visible_name {
+                    return Err(MechError::new(
+                        FunctionEnvironmentNameCollision {
+                            id: name_id,
+                            existing_name: entry.name.clone(),
+                            incoming_name: String::from(visible_name),
+                        },
+                        None,
+                    )
+                    .with_compiler_loc());
+                }
+                // The latest exact import wins and keeps its original spelling.
+                entry.binding = binding;
+            }
+            Entry::Vacant(vacant) => {
+                vacant.insert(NamedFunctionBinding {
+                    name: String::from(visible_name),
+                    binding,
+                });
+            }
         }
-
-        // Exact-name replacement is deliberate: the latest explicit import or
-        // program-local registration controls named non-user dispatch.
-        self.bindings.insert(name_id, binding);
-        self.dictionary.insert(name_id, String::from(visible_name));
         Ok(())
     }
 }
@@ -457,12 +467,13 @@ mod tests {
         let id = hash_str(requested);
         let old_operation = OperationId::from_name("math/add");
         let mut environment = FunctionEnvironment::default();
-        environment
-            .bindings
-            .insert(id, FunctionBinding::CatalogOperation(old_operation));
-        environment
-            .dictionary
-            .insert(id, String::from("a different colliding name"));
+        environment.bindings.insert(
+            id,
+            NamedFunctionBinding {
+                name: String::from("a different colliding name"),
+                binding: FunctionBinding::CatalogOperation(old_operation),
+            },
+        );
 
         let error = environment
             .bind_extension(
@@ -474,8 +485,8 @@ mod tests {
 
         assert_eq!(error.kind_name(), "FunctionEnvironmentNameCollision");
         assert_eq!(
-            environment.bindings.get(&id),
-            Some(&FunctionBinding::CatalogOperation(old_operation)),
+            environment.bindings.get(&id).map(|entry| entry.binding),
+            Some(FunctionBinding::CatalogOperation(old_operation)),
         );
     }
 

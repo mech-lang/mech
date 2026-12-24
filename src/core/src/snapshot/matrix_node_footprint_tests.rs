@@ -5,6 +5,7 @@ use crate::{DimensionExpr, FloatWidth, IntegerWidth, SchemaBody, SchemaDraft, Sc
 fn prospective_packed_matrix_nodes_equal_actual_canonical_footprints() {
     for (element, item) in [
         (SchemaBody::Bool, ValueDataDraft::Bool(true)),
+        (SchemaBody::Index, ValueDataDraft::Index(7)),
         (
             SchemaBody::UnsignedInteger(IntegerWidth::W64),
             ValueDataDraft::U64(7),
@@ -48,10 +49,20 @@ fn prospective_packed_matrix_nodes_equal_actual_canonical_footprints() {
             }
             .finalize(&SnapshotValidationContext::new(&schemas))
             .unwrap();
+            let actual = value.retained_footprint(&schemas).unwrap();
             assert_eq!(
                 prospective_packed_matrix_node_count(&element, count as u64),
-                Some(value.retained_footprint(&schemas).unwrap().node_count)
+                Some(actual.node_count)
             );
+            if matches!(
+                element,
+                SchemaBody::Index | SchemaBody::UnsignedInteger(IntegerWidth::W64)
+            ) {
+                assert_eq!(
+                    prospective_u64_matrix_footprint(count as u64, 0).unwrap(),
+                    actual
+                );
+            }
         }
     }
     assert_eq!(
@@ -62,4 +73,5 @@ fn prospective_packed_matrix_nodes_equal_actual_canonical_footprints() {
         prospective_packed_matrix_node_count(&SchemaBody::Tuple(Box::new([])), 3),
         None
     );
+    assert!(prospective_u64_matrix_footprint(u64::MAX, 0).is_err());
 }

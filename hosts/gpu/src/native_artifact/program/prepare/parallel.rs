@@ -47,7 +47,16 @@ impl Layout {
         aggregates: &mech_engine::native_artifact::NativeScalarAggregates,
     ) -> Result<Self, &'static str> {
         let plan = facts.plan();
-        plan.validate_current_visits()?;
+        facts.validate_current_visits()?;
+        // A worker body must initialize a nested fold or tail loop. A plan
+        // containing only collection cursors cannot have such a body.
+        if !plan
+            .iterations()
+            .iter()
+            .any(|control| matches!(control, Loop::Iteration(_) | Loop::Tail(_)))
+        {
+            return Ok(Self::default());
+        }
         facts.is_reachable(plan.entry())?;
         let mut regions = Vec::new();
         for (id, collection) in plan.collections().iter().enumerate() {

@@ -57,7 +57,7 @@ fn diagnose_numeric_child_composition() {
         "blocks":blocks,"values":values,"tails":tails,"collections":collections,
         "iterations":m.plan.iterations().iter().map(|v|format!("{v:?}")).collect::<Vec<_>>(),
         "numeric_maps":numeric_maps::Layout::derive(&m.plan).unwrap(),
-        "numeric_generators":crate::native_artifact::program::prepare::numeric_generators::Layout::derive(&m.plan,&m.buffer_frames,&m.scalar_aggregates,&m.closed_tails).unwrap(),
+        "numeric_generators":crate::native_artifact::program::prepare::numeric_generators::Layout::derive(&m.plan.facts(),&m.buffer_frames,&m.scalar_aggregates,&m.closed_tails,&m.numeric_binary).unwrap(),
         "funded_numeric_generators": &m.numeric_generators,
         "phase_maps":matrix_maps::inventory(&m.plan).unwrap(),
         "selected_numeric_regions":m.closed_tails.regions.iter().filter(|r|r.numeric.is_some()).map(|r|r.iteration).collect::<Vec<_>>()});

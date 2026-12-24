@@ -17,6 +17,10 @@ mod document_assignment;
 pub(super) mod document_fsms;
 #[path = "document_functions.rs"]
 pub(super) mod document_functions;
+#[path = "linked_source_functions.rs"]
+pub(super) mod linked_source_functions;
+use linked_source_functions::{LinkedSourceFunction, LinkedSourceScope};
+
 #[path = "document_imports.rs"]
 mod document_imports;
 #[path = "document_types.rs"]
@@ -1111,6 +1115,17 @@ pub(super) fn declared_nominal_keys(
     document: &DocumentSyntax,
     origin: &CanonicalNominalPath,
 ) -> Result<Vec<(Box<[String]>, NominalKey)>, SourceSemanticError> {
+    let mut units = Vec::new();
+    collect_document_units(document.syntax(), &mut units, &mut Vec::new())?;
+    let enums = document_types::enum_declarations(&units)?;
+    nominal_keys_for_units(&units, &enums, origin)
+}
+
+fn nominal_keys_for_units(
+    units: &[DocumentUnit],
+    enums: &[(String, SyntaxNode)],
+    origin: &CanonicalNominalPath,
+) -> Result<Vec<(Box<[String]>, NominalKey)>, SourceSemanticError> {
     fn fsms(
         units: &[DocumentUnit],
         origin: &CanonicalNominalPath,
@@ -1135,21 +1150,19 @@ pub(super) fn declared_nominal_keys(
         }
         Ok(())
     }
-    let mut units = Vec::new();
-    collect_document_units(document.syntax(), &mut units, &mut Vec::new())?;
-    let mut keys = document_types::enum_declarations(&units)?
-        .into_iter()
+    let mut keys = enums
+        .iter()
         .map(|(name, syntax)| {
-            let key = document_types::enum_nominal_key(origin, &name).map_err(|error| {
+            let key = document_types::enum_nominal_key(origin, name).map_err(|error| {
                 internal(
-                    SourceSemanticAnchor::for_node(&syntax),
+                    SourceSemanticAnchor::for_node(syntax),
                     format!("invalid enum path: {error:?}"),
                 )
             })?;
-            Ok((vec![name].into_boxed_slice(), key))
+            Ok((vec![name.clone()].into_boxed_slice(), key))
         })
         .collect::<Result<Vec<_>, SourceSemanticError>>()?;
-    fsms(&units, origin, &mut keys)?;
+    fsms(units, origin, &mut keys)?;
     Ok(keys)
 }
 
@@ -2312,6 +2325,44 @@ impl SemanticBuilder {
     }
 }
 
+pub(super) fn has_linked_exports(
+    document: &DocumentSyntax,
+    include_kinds: bool,
+) -> Result<bool, SourceSemanticError> {
+    let mut units = Vec::new();
+    let mut exports = Vec::new();
+    collect_document_units(document.syntax(), &mut units, &mut exports)?;
+    if exports.is_empty() {
+        return Ok(false);
+    }
+    let names = exports.iter().filter_map(ExportDeclarationSyntax::name)
+        .map(|name| node_text(name.syntax())).collect::<Result<BTreeSet<_>, _>>()?;
+    let mut pending = units.iter().collect::<Vec<_>>();
+    while let Some(unit) = pending.pop() {
+        match unit {
+            DocumentUnit::Function(function)
+                if names.contains(&document_functions::source_function_name(function)?) =>
+            {
+                return Ok(true);
+            }
+            DocumentUnit::Kind(kind) if include_kinds => {
+                if let Some(name) = kind.name() && names.contains(&node_text(name.syntax())?) {
+                    return Ok(true);
+                }
+            }
+            DocumentUnit::Fence(_, _, children) => pending.extend(children),
+            _ => {}
+        }
+    }
+    Ok(false)
+}
+
+enum OrderedRootExport {
+    Value(PendingBinding),
+    Kind(SchemaDraft),
+    Function(LinkedSourceFunction),
+}
+
 #[derive(Clone, Default)]
 struct OrderedDocumentScope {
     input_by_name: BTreeMap<String, u32>,
@@ -2369,7 +2420,7 @@ pub(super) fn compile_ordered_documents(
     let anchor = SourceSemanticAnchor::for_node(first.document.syntax());
     let mut builder = SemanticBuilder::with_function_catalog(anchor, catalog)?;
     builder.imported_enum_qualifiers = imported_enum_qualifiers.clone();
-    let mut exports_by_root = BTreeMap::<usize, BTreeMap<String, PendingBinding>>::new();
+    let mut exports_by_root = BTreeMap::<usize, BTreeMap<String, OrderedRootExport>>::new();
     let mut constants = BTreeMap::new();
     let mut results = BTreeMap::new();
     let mut seen_identities = BTreeSet::new();
@@ -2377,7 +2428,7 @@ pub(super) fn compile_ordered_documents(
     let mut ordered_root_scope = OrderedDocumentScope::default();
     let mut nominal_owners =
         BTreeMap::<Vec<String>, (Option<String>, mech_syntax::document::DocumentId)>::new();
-    for root in documents {
+    for (index, root) in documents.iter().enumerate() {
         let anchor = SourceSemanticAnchor::for_node(root.document.syntax());
         if !seen_identities.insert(root.identity) {
             return Err(internal(
@@ -2397,23 +2448,27 @@ pub(super) fn compile_ordered_documents(
             OrderedDocumentScope::default().activate(&mut builder);
         }
         builder.active_functions.clear();
+        builder.callable_bindings.clear();
         builder.document_bindings.clone_from(&builder.bindings);
         builder.active_recursive_outputs.clear();
         builder.retained_result_boundary = None;
         builder.retained_result = None;
         // Each retained root owns its callable imports and local definitions.
         // Shared graph values do not grant another root's function visibility.
-        builder.function_environment = Some(
-            crate::FunctionEnvironment::from_catalog_defaults(
-                builder
-                    .function_catalog
-                    .as_ref()
-                    .expect("ordered roots have a catalog"),
-            )
-            .map_err(|error| internal(anchor, error.display_message()))?,
-        );
+        if index != 0 {
+            builder.function_environment = Some(
+                crate::FunctionEnvironment::from_catalog_defaults(
+                    builder
+                        .function_catalog
+                        .as_ref()
+                        .expect("ordered roots have a catalog"),
+                )
+                .map_err(|error| internal(anchor, error.display_message()))?,
+            );
+        }
         builder.function_imports.clear();
         builder.local_functions.clear();
+        builder.linked_source_functions.clear();
         builder.local_fsms.clear();
         builder.declared_kinds.clear();
         builder.declared_variants.clear();
@@ -2427,15 +2482,32 @@ pub(super) fn compile_ordered_documents(
         builder.input_schema_overrides = root.input_schemas.clone();
         for (name, imported) in &root.imports {
             let binding = match imported {
-                CanonicalOrderedImport::RootExport { root, name: export } => *exports_by_root
-                    .get(root)
-                    .and_then(|exports| exports.get(export))
-                    .ok_or_else(|| {
-                        internal(
-                            anchor,
-                            format!("linked root {root} has no preceding export {export}"),
-                        )
-                    })?,
+                CanonicalOrderedImport::RootExport { root, name: export } => {
+                    match exports_by_root.get(root).and_then(|exports| exports.get(export)) {
+                        Some(OrderedRootExport::Value(binding)) => *binding,
+                        Some(OrderedRootExport::Kind(schema)) => {
+                            if builtin_kind_named(name).is_some()
+                                || matches!(name.as_str(), "ix" | "index" | "id")
+                            {
+                                return Err(SourceSemanticError {
+                                    code: "source-semantics/builtin-kind-declaration",
+                                    message: format!("imported kind {name} collides with a builtin kind"),
+                                    anchor,
+                                });
+                            }
+                            // Carry the defining schema, including its dimension binders.
+                            // Each annotation instantiates fresh dimensions in the caller.
+                            builder.declared_kinds.insert(name.clone(), schema.clone());
+                            continue;
+                        }
+                        Some(OrderedRootExport::Function(function)) => {
+                            builder.linked_source_functions.insert(name.clone(), function.clone());
+                            continue;
+                        }
+                        None => return Err(internal(anchor,
+                            format!("linked root {root} has no preceding export {export}"))),
+                    }
+                }
                 CanonicalOrderedImport::Value(value) => {
                     let schemas = value
                         .schemas()
@@ -2467,7 +2539,7 @@ pub(super) fn compile_ordered_documents(
         collect_document_units(root.document.syntax(), &mut units, &mut exports)?;
         if let Some(origin) = root.nominal_origin.as_ref() {
             let enum_declarations = document_types::enum_declarations(&units)?;
-            for (relative_path, _) in declared_nominal_keys(&root.document, origin)? {
+            for (relative_path, _) in nominal_keys_for_units(&units, &enum_declarations, origin)? {
                 let path = origin
                     .segments()
                     .iter()
@@ -2528,48 +2600,53 @@ pub(super) fn compile_ordered_documents(
             &bindings,
             &mut root_presentation,
             false,
-        )?
-        .ok_or_else(|| {
-            internal(
-                anchor,
-                "ordered root has no executable source unit".to_owned(),
-            )
-        })?;
-        // Keep the source binding's name where the last expression names it;
-        // otherwise each root has its own unambiguous result identity.
-        let text = node_text(&last.syntax)?;
-        let definition_name = VariableDefineSyntax::cast(last.syntax.clone())
-            .and_then(|definition| definition.variable())
-            .and_then(|variable| variable.stem())
-            .map(|stem| node_text(stem.syntax()))
-            .transpose()?;
-        let name = if let Some(name) = definition_name {
-            name
-        } else if builder.bindings.contains_key(text.trim()) {
-            text.trim().to_owned()
-        } else {
-            format!("root:{}:result", root.identity)
-        };
-        if root.publish_result {
-            results.insert(root.identity, (name, last));
-            presentation.push((root.identity, root_presentation));
-        }
+        )?;
         let mut root_exports = BTreeMap::new();
+        let mut function_scope = None;
         for export in exports {
             let name = builder.required(export.name(), export.syntax(), "an exported name")?;
             let name = node_text(name.syntax())?;
-            let binding = builder.bindings.get(&name).copied().ok_or_else(|| {
-                internal(
-                    anchor,
-                    format!("ordered root exports undefined binding {name}"),
-                )
-            })?;
+            let binding = if let Some(binding) = builder.bindings.get(&name).copied() {
+                OrderedRootExport::Value(binding)
+            } else if builder.local_functions.contains_key(&name) {
+                let scope = function_scope.get_or_insert_with(|| {
+                    Arc::new(LinkedSourceScope::capture(&builder, root.identity))
+                });
+                OrderedRootExport::Function(LinkedSourceFunction {
+                    name: name.clone(),
+                    scope: Arc::clone(scope),
+                })
+            } else if let Some(function) = builder.linked_source_functions.get(&name) {
+                OrderedRootExport::Function(function.clone())
+            } else if let Some(schema) = builder.declared_kinds.get(&name) {
+                OrderedRootExport::Kind(schema.clone())
+            } else {
+                return Err(internal(anchor, format!("ordered root exports undefined binding {name}")));
+            };
             if root_exports.insert(name.clone(), binding).is_some() {
-                return Err(internal(
-                    anchor,
-                    format!("ordered root exports {name} more than once"),
-                ));
+                return Err(internal(anchor, format!("ordered root exports {name} more than once")));
             }
+        }
+        if root.publish_result {
+            let last = last.ok_or_else(|| internal(anchor, "ordered root has no executable source unit".to_owned()))?;
+            let name = match VariableDefineSyntax::cast(last.syntax.clone())
+                .and_then(|definition| definition.variable())
+                .and_then(|variable| variable.stem())
+            {
+                Some(stem) => node_text(stem.syntax())?,
+                None => {
+                    let text = node_text(&last.syntax)?;
+                    if builder.bindings.contains_key(text.trim()) {
+                        text.trim().to_owned()
+                    } else {
+                        format!("root:{}:result", root.identity)
+                    }
+                }
+            };
+            results.insert(root.identity, (name, last));
+            presentation.push((root.identity, root_presentation));
+        } else if last.is_none() && root_exports.is_empty() {
+            return Err(internal(anchor, "ordered root has no executable source unit".to_owned()));
         }
         exports_by_root.insert(root.identity, root_exports);
         // Resource spellings are local to a document. Their graph input names

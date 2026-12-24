@@ -91,6 +91,7 @@ impl Tensor {
     }
 }
 
+#[derive(Clone)]
 pub struct NativeInput {
     pub name: String,
     pub offset: usize,
@@ -98,6 +99,7 @@ pub struct NativeInput {
     pub columns: usize,
 }
 
+#[derive(Clone)]
 pub struct FusedProgram {
     pub states: Vec<(CellSlotId, usize, usize)>,
     pub initial: Vec<f64>,
@@ -675,16 +677,36 @@ impl FusedProgram {
             .iter()
             .filter_map(|(&index, &count)| (count == 0).then_some(index))
             .collect::<BTreeSet<_>>();
+        // Constants occupy FP/vector registers after native lowering too.
+        // Count each scalar or constant lane pair once. This is a pressure
+        // estimate only; dependencies still determine every legal schedule.
+        let mut constants = BTreeSet::new();
+        for &index in &units {
+            let a = &self.instructions[index];
+            if twins.contains(&index) {
+                let b = &self.instructions[index + 1];
+                for (left, right) in a.inputs.iter().zip(&b.inputs) {
+                    if let (Operand::Constant(x), Operand::Constant(y)) = (left, right) {
+                        constants.insert((x.to_bits(), y.to_bits()));
+                    }
+                }
+            } else {
+                for input in &a.inputs {
+                    if let Operand::Constant(x) = input {
+                        constants.insert((x.to_bits(), x.to_bits()));
+                    }
+                }
+            }
+        }
+        let registers: usize = if cfg!(target_arch = "aarch64") {
+            32
+        } else {
+            16
+        };
+        let constant_slots = constants.len().min(registers / 2);
+        let budget = registers.saturating_sub(constant_slots + 4).max(4);
         let mut order = Vec::with_capacity(live.len());
         while !ready.is_empty() {
-            // Leave room for constants and packing temporaries. Native f64
-            // uses the host ISA: AArch64 has 32 FP/vector registers; x86-64
-            // has 16 without AVX-512. This is an opt-in cost heuristic.
-            let budget = if cfg!(target_arch = "aarch64") {
-                24
-            } else {
-                12
-            };
             let weight = if alive.len() >= budget { 48 } else { 8 };
             let index = *ready
                 .iter()
@@ -1142,16 +1164,7 @@ impl FusedProgram {
         Ok(program)
     }
 
-    fn emit(&mut self, mut op: Op, mut inputs: Vec<Operand>) -> Operand {
-        // The same exact rewrite is used by dynamic array/source-callable IR.
-        if op == Op::Div
-            && let Operand::Constant(divisor) = inputs[1]
-            && let Some(bits) =
-                mech_engine::numeric_optimizations::exact_binary_reciprocal(divisor.to_bits())
-        {
-            op = Op::Mul;
-            inputs[1] = Operand::Constant(f64::from_bits(bits));
-        }
+    fn fold_constants(op: Op, inputs: &[Operand]) -> Option<Operand> {
         let constants = inputs
             .iter()
             .map(|operand| match operand {
@@ -1160,7 +1173,7 @@ impl FusedProgram {
             })
             .collect::<Option<Vec<_>>>();
         if let Some(xs) = constants {
-            return Operand::Constant(match op {
+            return Some(Operand::Constant(match op {
                 Op::Add => xs[0] + xs[1],
                 Op::Sub => xs[0] - xs[1],
                 Op::Mul => xs[0] * xs[1],
@@ -1177,8 +1190,24 @@ impl FusedProgram {
                 Op::And => f64::from(xs[0] != 0.0 && xs[1] != 0.0),
                 Op::Or => f64::from(xs[0] != 0.0 || xs[1] != 0.0),
                 Op::Not => f64::from(xs[0] == 0.0),
-                _ => unreachable!("optimization-only instructions are created after lowering"),
-            });
+                _ => return None,
+            }));
+        }
+        None
+    }
+
+    fn emit(&mut self, mut op: Op, mut inputs: Vec<Operand>) -> Operand {
+        // The same exact rewrite is used by dynamic array/source-callable IR.
+        if op == Op::Div
+            && let Operand::Constant(divisor) = inputs[1]
+            && let Some(bits) =
+                mech_engine::numeric_optimizations::exact_binary_reciprocal(divisor.to_bits())
+        {
+            op = Op::Mul;
+            inputs[1] = Operand::Constant(f64::from_bits(bits));
+        }
+        if let Some(constant) = Self::fold_constants(op, &inputs) {
+            return constant;
         }
         // Preserve arithmetic order; do not enable reassociation or FMA.
         if matches!(op, Op::Pow)
@@ -1462,6 +1491,20 @@ impl FusedProgram {
                     rows: 1,
                     columns: 1,
                     values: vec![selected],
+                })
+            }
+            "access/rectangle" if inputs.len() == 3 => {
+                let source = &inputs[0];
+                let rows = inputs[1].indices(source.rows)?;
+                let columns = inputs[2].indices(source.columns)?;
+                let values = columns
+                    .iter()
+                    .flat_map(|column| rows.iter().map(move |row| source.at(*row, *column)))
+                    .collect();
+                Ok(Tensor {
+                    rows: rows.len(),
+                    columns: columns.len(),
+                    values,
                 })
             }
             "access/columns" if inputs.len() == 2 => {

@@ -26,6 +26,7 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     install!(8);
     install!(9);
     install!(10);
+    install!(11);
     Ok(())
 }
 fn bind(
@@ -70,6 +71,7 @@ fn bind(
         Operation::ShiftRight => NativeScalarOp::U64ShrWrap,
         Operation::LeadingZeros => NativeScalarOp::U64Clz,
         Operation::TrailingZeros => NativeScalarOp::U64Ctz,
+        Operation::CountOnes => NativeScalarOp::U64Popcnt,
         Operation::WrappingAdd => NativeScalarOp::U64WrappingAdd,
         Operation::WrappingSub => NativeScalarOp::U64WrappingSub,
         Operation::WrappingMul => NativeScalarOp::U64WrappingMul,

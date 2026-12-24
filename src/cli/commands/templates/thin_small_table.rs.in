@@ -1,0 +1,149 @@
+//! Small dictionaries hold their first entries without allocating buckets.
+use hashbrown::HashTable;
+
+pub(super) struct SmallTable<T, const N: usize = 8> {
+    inline: [Option<T>; N],
+    used: usize,
+    table: Option<HashTable<T>>,
+}
+
+impl<T, const N: usize> Default for SmallTable<T, N> {
+    fn default() -> Self {
+        Self {
+            inline: core::array::from_fn(|_| None),
+            used: 0,
+            table: None,
+        }
+    }
+}
+
+impl<T, const N: usize> SmallTable<T, N> {
+    pub(super) fn len(&self) -> usize {
+        self.table.as_ref().map_or(self.used, HashTable::len)
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub(super) fn clear(&mut self) {
+        match &mut self.table {
+            Some(table) => table.clear(),
+            None => {
+                for entry in &mut self.inline[..self.used] {
+                    *entry = None;
+                }
+                self.used = 0;
+            }
+        }
+    }
+
+    pub(super) fn iter(&self) -> impl Iterator<Item = &T> {
+        self.inline[..self.used]
+            .iter()
+            .flatten()
+            .chain(self.table.iter().flat_map(|table| table.iter()))
+    }
+
+    pub(super) fn find(&self, hash: u64, mut equals: impl FnMut(&T) -> bool) -> Option<&T> {
+        match &self.table {
+            Some(table) => table.find(hash, equals),
+            None => self.inline[..self.used]
+                .iter()
+                .flatten()
+                .find(|entry| equals(entry)),
+        }
+    }
+
+    pub(super) fn find_mut(
+        &mut self,
+        hash: u64,
+        mut equals: impl FnMut(&T) -> bool,
+    ) -> Option<&mut T> {
+        match &mut self.table {
+            Some(table) => table.find_mut(hash, equals),
+            None => self.inline[..self.used]
+                .iter_mut()
+                .flatten()
+                .find(|entry| equals(entry)),
+        }
+    }
+
+    pub(super) fn try_reserve(
+        &mut self,
+        amount: usize,
+        hash: impl Fn(&T) -> u64,
+    ) -> Result<(), hashbrown::TryReserveError> {
+        if let Some(table) = &mut self.table {
+            return table.try_reserve(amount, hash);
+        }
+        let needed = self
+            .used
+            .checked_add(amount)
+            .ok_or(hashbrown::TryReserveError::CapacityOverflow)?;
+        if needed <= N {
+            return Ok(());
+        }
+        let mut table = HashTable::new();
+        table.try_reserve(needed, &hash)?;
+        for entry in self.inline[..self.used].iter_mut().filter_map(Option::take) {
+            let key = hash(&entry);
+            table.insert_unique(key, entry, &hash);
+        }
+        self.used = 0;
+        self.table = Some(table);
+        Ok(())
+    }
+
+    pub(super) fn try_replace(
+        &mut self,
+        hash: u64,
+        mut equals: impl FnMut(&T) -> bool,
+        entry: T,
+        entry_hash: impl Fn(&T) -> u64,
+    ) -> Result<(), hashbrown::TryReserveError> {
+        if self.table.is_none() {
+            if let Some(previous) = self.inline[..self.used]
+                .iter_mut()
+                .flatten()
+                .find(|row| equals(row))
+            {
+                *previous = entry;
+                return Ok(());
+            }
+            if self.used < N {
+                self.inline[self.used] = Some(entry);
+                self.used += 1;
+                return Ok(());
+            }
+        }
+        if let Some(table) = &mut self.table
+            && table.len() == table.capacity()
+            && let Some(previous) = table.find_mut(hash, &mut equals)
+        {
+            *previous = entry;
+            return Ok(());
+        }
+        self.try_reserve(1, &entry_hash)?;
+        let table = self.table.as_mut().expect("reserved hash table");
+        match table.entry(hash, equals, entry_hash) {
+            hashbrown::hash_table::Entry::Occupied(mut previous) => *previous.get_mut() = entry,
+            hashbrown::hash_table::Entry::Vacant(slot) => {
+                slot.insert(entry);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn insert_unique(&mut self, hash: u64, entry: T, entry_hash: impl Fn(&T) -> u64) {
+        match &mut self.table {
+            Some(table) => {
+                table.insert_unique(hash, entry, entry_hash);
+            }
+            None => {
+                self.inline[self.used] = Some(entry);
+                self.used += 1;
+            }
+        }
+    }
+}

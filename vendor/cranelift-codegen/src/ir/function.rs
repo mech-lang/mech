@@ -228,10 +228,16 @@ pub struct FunctionStencil {
     /// Fold an adjacent CSET inversion into its sole user's register on AArch64.
     #[cfg_attr(feature = "enable-serde", serde(default))]
     pub aarch64_fold_single_use_cset: bool,
+
+    /// Retain an already computed AArch64 bit field into a sole successor.
+    pub aarch64_reuse_branch_bit_fields: bool,
     /// Share and hoist pure prefetch base additions after egraph rematerialization.
     pub aarch64_hoist_prefetch_bases: bool,
     /// Share biased bases used by indexed loads after egraph rematerialization.
     pub aarch64_hoist_indexed_load_bases: bool,
+    /// Keep invariant wide-load address bases before the selected loop.
+    #[cfg_attr(feature = "enable-serde", serde(default))]
+    pub aarch64_hoist_wide_load_bases: bool,
     /// Maximum private integer spill cells kept in unused caller-saved FP registers.
     pub aarch64_fp_spill_slots: u8,
     /// Retain paired spill reloads and mirror their cached cells to memory.
@@ -247,6 +253,11 @@ pub struct FunctionStencil {
     /// Let a measured AArch64 layout bypass blocks that only jump.
     #[cfg_attr(feature = "enable-serde", serde(skip))]
     pub aarch64_block_layout_thread_jumps: bool,
+
+    /// A checked caller with Apple pointer authentication may retry a saved
+    /// layout with the one-word authenticated return after full validation.
+    #[cfg_attr(feature = "enable-serde", serde(skip))]
+    pub aarch64_block_layout_retry_auth_return: bool,
 
     /// Source locations.
     ///
@@ -304,13 +315,16 @@ impl FunctionStencil {
         self.aarch64_ccmp_literal_constants = false;
         self.aarch64_ccmp_immediates = false;
         self.aarch64_fold_single_use_cset = false;
+        self.aarch64_reuse_branch_bit_fields = false;
         self.aarch64_hoist_prefetch_bases = false;
         self.aarch64_hoist_indexed_load_bases = false;
+        self.aarch64_hoist_wide_load_bases = false;
         self.aarch64_fp_spill_slots = 0;
         self.aarch64_fp_spill_keep_pairs = false;
         self.aarch64_block_layout.clear();
         self.aarch64_block_layout_literal_start = None;
         self.aarch64_block_layout_thread_jumps = false;
+        self.aarch64_block_layout_retry_auth_return = false;
         self.srclocs.clear();
         self.debug_tags.clear();
         self.stack_limit = None;
@@ -526,13 +540,16 @@ impl Function {
                 aarch64_ccmp_literal_constants: false,
                 aarch64_ccmp_immediates: false,
                 aarch64_fold_single_use_cset: false,
+                aarch64_reuse_branch_bit_fields: false,
                 aarch64_hoist_prefetch_bases: false,
                 aarch64_hoist_indexed_load_bases: false,
+                aarch64_hoist_wide_load_bases: false,
                 aarch64_fp_spill_slots: 0,
                 aarch64_fp_spill_keep_pairs: false,
                 aarch64_block_layout: Vec::new(),
                 aarch64_block_layout_literal_start: None,
                 aarch64_block_layout_thread_jumps: false,
+                aarch64_block_layout_retry_auth_return: false,
                 srclocs: SecondaryMap::new(),
                 stack_limit: None,
                 source_placed_insts: BTreeSet::new(),

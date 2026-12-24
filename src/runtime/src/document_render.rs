@@ -299,10 +299,8 @@ impl CanonicalDocumentRenderer {
         let mut section_html = String::new();
         if let Some(body) = document.body() {
             for section in body.sections() {
-                for child in section.syntax().children() {
-                    let value = SectionElementSyntax::cast(child.clone())
-                        .and_then(|element| element.value())
-                        .unwrap_or(child);
+                let mut values = html_section_values(&section).peekable();
+                while let Some(value) = values.next() {
                     if value.kind() == SyntaxKind::UlSubtitle {
                         if numbered > 0 && !section_html.is_empty() {
                             let wrapped = wrap_titled_section(&section_html);
@@ -352,7 +350,7 @@ impl CanonicalDocumentRenderer {
                         _ if numbered == 0 => &mut intro,
                         _ => &mut section_html,
                     };
-                    render_document_node_html(&value, owner, &lookup, target)?;
+                    render_flow_html(value, &mut values, owner, &lookup, target)?;
                 }
             }
         }
@@ -1194,6 +1192,42 @@ fn render_title_front_matter_html(
     Ok(())
 }
 
+fn html_section_values(section: &SectionSyntax) -> impl Iterator<Item = SyntaxNode> + '_ {
+    section.syntax().children().map(|child| {
+        SectionElementSyntax::cast(child.clone())
+            .and_then(|element| element.value())
+            .unwrap_or(child)
+    })
+}
+
+fn render_flow_html(
+    value: SyntaxNode,
+    rest: &mut std::iter::Peekable<impl Iterator<Item = SyntaxNode>>,
+    owner: DocumentScopeId,
+    lookup: &ResultLookup<'_>,
+    output: &mut String,
+) -> Result<(), CanonicalDocumentRenderError> {
+    let kind = value.kind();
+    if !matches!(kind, SyntaxKind::Paragraph | SyntaxKind::ParagraphNewline) {
+        return render_document_node_html(&value, owner, lookup, output);
+    }
+
+    // Sections retain each line ending as a BlankLine. Consume at most one so
+    // an empty line still ends the paragraph. Callouts retain it in the line.
+    let continuation = std::iter::from_fn(|| {
+        if kind == SyntaxKind::Paragraph {
+            rest.next_if(|node| node.kind() == SyntaxKind::BlankLine)?;
+        }
+        rest.next_if(|node| node.kind() == kind)
+    });
+    render_paragraph_lines_html(
+        std::iter::once(value).chain(continuation),
+        owner,
+        lookup,
+        output,
+    )
+}
+
 fn render_section_html(
     section: &SectionSyntax,
     owner: DocumentScopeId,
@@ -1201,11 +1235,9 @@ fn render_section_html(
     output: &mut String,
 ) -> Result<(), CanonicalDocumentRenderError> {
     output.push_str("<section class='mech-section'>");
-    for child in section.syntax().children() {
-        let value = SectionElementSyntax::cast(child.clone())
-            .and_then(|element| element.value())
-            .unwrap_or(child);
-        render_document_node_html(&value, owner, lookup, output)?;
+    let mut values = html_section_values(section).peekable();
+    while let Some(value) = values.next() {
+        render_flow_html(value, &mut values, owner, lookup, output)?;
     }
     output.push_str("</section>");
     Ok(())
@@ -1217,10 +1249,8 @@ fn render_document_node_html(
     lookup: &ResultLookup<'_>,
     output: &mut String,
 ) -> Result<(), CanonicalDocumentRenderError> {
-    if let Some(paragraph) = ParagraphSyntax::cast(value.clone()) {
-        output.push_str("<p>");
-        render_paragraph_html(&paragraph, owner, lookup, output)?;
-        output.push_str("</p>");
+    if value.kind() == SyntaxKind::Paragraph {
+        render_paragraph_lines_html([value.clone()], owner, lookup, output)?;
     } else if let Some(fence) = CodeBlockSyntax::cast(value.clone()) {
         render_fence_html(&fence, owner, lookup, output)?;
     } else if let Some(mika) = find::<MikaSectionSyntax>(value) {
@@ -1594,9 +1624,10 @@ fn render_callout_html(
         _ => return Err(range_error(node.range())),
     };
     output.push_str(&format!("<{tag} class='{class}'>"));
-    for child in node.children() {
+    let mut children = node.children().peekable();
+    while let Some(child) = children.next() {
         if child.kind() == SyntaxKind::ParagraphNewline {
-            render_retained_paragraph_html(&child, owner, lookup, output)?;
+            render_flow_html(child, &mut children, owner, lookup, output)?;
         } else if child.kind() == SyntaxKind::SectionElement {
             let value = SectionElementSyntax::cast(child.clone())
                 .and_then(|element| element.value())
@@ -1610,17 +1641,22 @@ fn render_callout_html(
     Ok(())
 }
 
-fn render_retained_paragraph_html(
-    node: &SyntaxNode,
+fn render_paragraph_lines_html(
+    lines: impl IntoIterator<Item = SyntaxNode>,
     owner: DocumentScopeId,
     lookup: &ResultLookup<'_>,
     output: &mut String,
 ) -> Result<(), CanonicalDocumentRenderError> {
-    let paragraph = ParagraphSyntax::cast(node.clone())
-        .or_else(|| find::<ParagraphSyntax>(node))
-        .ok_or_else(|| range_error(node.range()))?;
     output.push_str("<p>");
-    render_paragraph_html(&paragraph, owner, lookup, output)?;
+    for (index, node) in lines.into_iter().enumerate() {
+        if index > 0 {
+            output.push(' ');
+        }
+        let paragraph = ParagraphSyntax::cast(node.clone())
+            .or_else(|| find::<ParagraphSyntax>(&node))
+            .ok_or_else(|| range_error(node.range()))?;
+        render_paragraph_html(&paragraph, owner, lookup, output)?;
+    }
     output.push_str("</p>");
     Ok(())
 }
@@ -1978,7 +2014,7 @@ fn render_note_definition_html(
         if ParagraphSyntax::cast(child.clone()).is_some()
             || child.kind() == SyntaxKind::ParagraphNewline
         {
-            render_retained_paragraph_html(&child, owner, lookup, output)?;
+            render_paragraph_lines_html([child], owner, lookup, output)?;
         }
     }
     output.push_str("</aside>");
@@ -2256,9 +2292,7 @@ fn render_inline_html(
         ),
         SyntaxKind::Reference => render_citation_reference_html(node, lookup, output),
         SyntaxKind::FootnoteReference => render_footnote_reference_html(node, lookup, output),
-        SyntaxKind::SectionReference => {
-            render_reference_html(node, "mech-section-reference-link", "", "§", "", output)
-        }
+        SyntaxKind::SectionReference => render_section_reference_html(node, output),
         SyntaxKind::Img => render_image_html(node, owner, lookup, output),
         _ => render_inline_children_html(node, owner, lookup, output, &[]),
     }
@@ -2491,31 +2525,20 @@ fn render_delimited_inline_html(
     Ok(())
 }
 
-fn render_reference_html(
+fn render_section_reference_html(
     node: &SyntaxNode,
-    class: &str,
-    target_prefix: &str,
-    source_prefix: &str,
-    source_suffix: &str,
     output: &mut String,
 ) -> Result<(), CanonicalDocumentRenderError> {
     let source = node_text(node)?;
-    let label = source
-        .strip_prefix(source_prefix)
-        .and_then(|source| source.strip_suffix(source_suffix))
-        .unwrap_or(&source);
-    let target = if target_prefix.is_empty() {
-        label.to_owned()
-    } else {
-        format!("{target_prefix}-{label}")
-    };
-    output.push_str("<a class='");
-    output.push_str(class);
-    output.push_str("' href='#");
-    output.push_str(&escape_attribute(&target));
+    // A sentence-ending period can be retained with the dotted section number.
+    let reference = source.trim_end_matches('.');
+    let target = reference.strip_prefix('§').unwrap_or(reference);
+    output.push_str("<a class='mech-section-reference-link' href='#");
+    output.push_str(&escape_attribute(target));
     output.push_str("'>");
-    output.push_str(&escape_html(&source));
+    output.push_str(&escape_html(reference));
     output.push_str("</a>");
+    output.push_str(&source[reference.len()..]);
     Ok(())
 }
 

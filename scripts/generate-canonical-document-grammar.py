@@ -490,7 +490,21 @@ def render_grammar(names: list[str], parsed: dict[str, Expression]) -> str:
                 "    },",
             ]
         )
-    lines.extend(["];"])
+    lines.extend(
+        [
+            "];",
+            "",
+            "pub(crate) fn document_rule(rule: RuleId) -> Option<&'static DocumentRule> {",
+            "    match rule {",
+            *(
+                f"        rules::{rust_constant(name)} => Some(&DOCUMENT_RULES[{index}]),"
+                for index, name in enumerate(names)
+            ),
+            "        _ => None,",
+            "    }",
+            "}",
+        ]
+    )
     return "\n".join(lines) + "\n"
 
 

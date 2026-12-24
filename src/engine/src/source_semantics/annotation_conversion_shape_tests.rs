@@ -240,3 +240,27 @@ fn fresh_source_axis_variables_preserve_dependent_target_bounds() {
         "{error:?}"
     );
 }
+
+#[test]
+fn declared_tuple_row_result_can_concatenate_computed_widths() {
+    let source = r#"
+<pairs> := <[(u64,u64)]:1,_>
+join-rows(a<pairs>, b<pairs>) => joined<pairs> :=
+  joined := [a b].
+a<pairs> := [(1u64,2u64) | i <- 1u64..=count<u64>]
+b<pairs> := [(3u64,4u64) | i <- 1u64..=other<u64>]
+result := join-rows([a b], b)
+result
+"#;
+    for artifact in artifacts(source) {
+        let result = artifact.schemas().get(artifact.outputs().last().unwrap().schema).unwrap();
+        let SchemaBody::Matrix { element, dimensions } = result.body() else {
+            panic!("tuple row");
+        };
+        assert!(matches!(element.as_ref(), SchemaBody::Tuple(fields) if fields.len() == 2));
+        assert_eq!(dimensions[0], DimensionExpr::Constant(1));
+        assert!(!matches!(dimensions[1], DimensionExpr::Constant(_)));
+    }
+    let closed_result = source.replace("joined<pairs>", "joined<[(u64,u64)]:1,2>");
+    assert!(compile(&closed_result).is_err());
+}

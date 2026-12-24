@@ -11,10 +11,10 @@
 
 use crate::alias_analysis::AliasAnalysis;
 use crate::dominator_tree::DominatorTree;
-use crate::egraph::EgraphPass;
+use crate::egraph::{EgraphPass, ObservedUses, OperandObservers};
 use crate::flowgraph::ControlFlowGraph;
 use crate::inline::{Inline, do_inlining};
-use crate::ir::Function;
+use crate::ir::{Function, Inst, InstructionData, Value};
 use crate::isa::TargetIsa;
 use crate::legalizer::simple_legalize;
 use crate::loop_analysis::LoopAnalysis;
@@ -32,12 +32,21 @@ use crate::verifier::{
 use crate::{CompileError, timing};
 #[cfg(feature = "souper-harvest")]
 use alloc::string::String;
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 use cranelift_control::ControlPlane;
 use target_lexicon::Architecture;
 
 #[cfg(feature = "souper-harvest")]
 use crate::souper_harvest::do_souper_harvest;
+
+/// Proofs available at the entry to unreachable-block pruning.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CleanupInput {
+    CachedGraphs,
+    FreshGraphs,
+    VerifiedIrAndGraphs,
+}
 
 /// Persistent data structures and compilation pipeline.
 pub struct Context {
@@ -58,6 +67,15 @@ pub struct Context {
 
     /// Flag: do we want a disassembly with the CompiledCode?
     pub want_disasm: bool,
+
+    // Read-only observations used by clients that validate the retained IR.
+    observed_values: Vec<Value>,
+    observed_uses: ObservedUses,
+    observed_pruning: BTreeMap<Inst, bool>,
+    observed_forwarding: BTreeMap<Inst, bool>,
+    observed_scopes: BTreeMap<Inst, Vec<usize>>,
+    observed_load_origins: BTreeMap<Inst, Inst>,
+    observed_load_addresses: BTreeMap<Inst, Value>,
 }
 
 impl Context {
@@ -81,6 +99,13 @@ impl Context {
             loop_analysis: LoopAnalysis::new(),
             compiled_code: None,
             want_disasm: false,
+            observed_values: Vec::new(),
+            observed_uses: ObservedUses::default(),
+            observed_pruning: BTreeMap::new(),
+            observed_forwarding: BTreeMap::new(),
+            observed_scopes: BTreeMap::new(),
+            observed_load_origins: BTreeMap::new(),
+            observed_load_addresses: BTreeMap::new(),
         }
     }
 
@@ -92,6 +117,13 @@ impl Context {
         self.loop_analysis.clear();
         self.compiled_code = None;
         self.want_disasm = false;
+        self.observed_values.clear();
+        self.observed_uses.clear();
+        self.observed_pruning.clear();
+        self.observed_forwarding.clear();
+        self.observed_scopes.clear();
+        self.observed_load_origins.clear();
+        self.observed_load_addresses.clear();
     }
 
     /// Returns the compilation result for this function, available after any `compile` function
@@ -110,6 +142,135 @@ impl Context {
     /// `MachBackend` backend.
     pub fn set_disasm(&mut self, val: bool) {
         self.want_disasm = val;
+    }
+
+    /// Observe a value's identity through optimization without keeping it live.
+    /// Register observations after any caller-controlled SSA renumbering.
+    pub fn observe_value(&mut self, value: Value) -> usize {
+        let index = self.observed_values.len();
+        self.observed_values.push(value);
+        index
+    }
+
+    /// Observe an independently known value at one side-effecting instruction's operand.
+    /// The egraph follows its scoped rewrites at that use without keeping any value live.
+    pub fn observe_operand(&mut self, inst: Inst, operand: usize, expected: Value) -> usize {
+        let index = self.observe_scoped_value(inst, expected);
+        self.observed_uses.entry(inst).or_default().push((operand, index));
+        index
+    }
+
+    /// Get the final alias target for a previously registered observation.
+    pub fn observed_value(&self, index: usize) -> Option<Value> {
+        self.func.dfg.try_resolve_aliases(*self.observed_values.get(index)?)
+    }
+
+    /// Observe a current SSA word at an effect without adding a physical use.
+    /// Scoped control rewrites can replace the word at this effect only.
+    pub fn observe_scoped_value(&mut self, inst: Inst, value: Value) -> usize {
+        let index = self.observe_value(value);
+        self.observed_scopes.entry(inst).or_default().push(index);
+        index
+    }
+
+    /// Instructions carrying one or more scoped observations.
+    pub fn scoped_observation_sites(&self) -> impl Iterator<Item = Inst> + '_ {
+        self.observed_scopes.keys().copied()
+    }
+
+    /// Apply independently verified SSA replacements at their original effects.
+    pub fn repair_scoped_observations(&mut self, repairs: &BTreeMap<Inst, BTreeMap<Value, Value>>) {
+        for (inst, words) in repairs {
+            let Some(indices) = self.observed_scopes.get(inst) else { continue };
+            for &index in indices {
+                if let Some(value) = self.func.dfg.try_resolve_aliases(self.observed_values[index])
+                    && let Some(&replacement) = words.get(&value)
+                {
+                    self.observed_values[index] = replacement;
+                }
+            }
+        }
+    }
+
+    /// Observe whether a particular instruction is pruned by CFG reachability.
+    /// Register after caller-controlled instruction numbering is complete.
+    pub fn observe_pruning(&mut self, inst: Inst) {
+        self.observed_pruning.entry(inst).or_insert(false);
+    }
+
+    /// Whether a tracked instruction was in a block proved unreachable before
+    /// the normal CFG pass removed it from the function.
+    pub fn was_pruned_unreachable(&self, inst: Inst) -> bool {
+        self.observed_pruning.get(&inst) == Some(&true) && self.func.layout.inst_block(inst).is_none()
+    }
+
+    /// Observe whether ordinary alias analysis removes this load by forwarding
+    /// the value from an equal, dominating memory location.
+    pub fn observe_load_forwarding(&mut self, inst: Inst) {
+        self.observed_forwarding.entry(inst).or_insert(false);
+    }
+
+    /// Query a registered load after optimization. A removed instruction
+    /// without a forwarding witness does not satisfy this observation.
+    pub fn was_load_forwarded(&self, inst: Inst) -> bool {
+        self.observed_forwarding.get(&inst) == Some(&true) && self.func.layout.inst_block(inst).is_none()
+    }
+
+    /// Follow this load when the egraph materializes or duplicates it.
+    /// Observing a load does not keep it live or change its placement.
+    pub fn observe_movable_load(&mut self, inst: Inst) {
+        if let InstructionData::Load { arg, .. } = self.func.dfg.insts[inst] {
+            self.observed_load_origins.insert(inst, inst);
+            self.observed_load_addresses.insert(inst, arg);
+        }
+    }
+
+    /// Return the retained instances of an observed load and the exact
+    /// address each instance used after the egraph's operand rewrites.
+    pub fn observed_load_instances(&self, source: Inst) -> impl Iterator<Item = (Inst, Value)> + '_ {
+        self.observed_load_origins.iter().filter_map(move |(&inst, &origin)| {
+            (source == origin && self.func.layout.inst_block(inst).is_some())
+                .then(|| (inst, *self.observed_load_addresses.get(&inst).expect("observed selected load")))
+        })
+    }
+
+    fn record_unreachable(&mut self) {
+        for (&inst, pruned) in &mut self.observed_pruning {
+            if let Some(block) = self.func.layout.inst_block(inst) {
+                *pruned |= !self.domtree.is_reachable(block);
+            }
+        }
+    }
+
+    /// Rewrite all SSA aliases while preserving the observed value identities.
+    pub fn resolve_all_aliases(&mut self) {
+        self.func.dfg.resolve_aliases_with_observers(&mut self.observed_values);
+    }
+
+    /// Fork the function and its observations, with fresh analysis and code storage.
+    pub fn clone_for_recompile(&self) -> Self {
+        let mut context = Self::for_function(self.func.clone());
+        context.observed_values.clone_from(&self.observed_values);
+        context.observed_uses.clone_from(&self.observed_uses);
+        context.observed_pruning.clone_from(&self.observed_pruning);
+        context.observed_forwarding.clone_from(&self.observed_forwarding);
+        context.observed_scopes.clone_from(&self.observed_scopes);
+        context.observed_load_origins.clone_from(&self.observed_load_origins);
+        context.observed_load_addresses.clone_from(&self.observed_load_addresses);
+        context
+    }
+
+    /// Move the function and its observations into a fresh compilation context.
+    pub fn into_recompile(self) -> Self {
+        let mut context = Self::for_function(self.func);
+        context.observed_values = self.observed_values;
+        context.observed_uses = self.observed_uses;
+        context.observed_pruning = self.observed_pruning;
+        context.observed_forwarding = self.observed_forwarding;
+        context.observed_scopes = self.observed_scopes;
+        context.observed_load_origins = self.observed_load_origins;
+        context.observed_load_addresses = self.observed_load_addresses;
+        context
     }
 
     /// Compile the function, and emit machine code into a `Vec<u8>`.
@@ -177,16 +338,18 @@ impl Context {
         }
 
         self.legalize_ir(isa);
-        if isa.flags().enable_verifier() {
+        let input = if isa.flags().enable_verifier() {
             // The verifier builds both graphs from the legalized function.
             // Keep those graphs for the next pass instead of rebuilding them.
             (self.cfg, self.domtree) = verify_function_and_flowgraph(&self.func, isa)?;
+            CleanupInput::VerifiedIrAndGraphs
         } else {
             self.flowgraph();
-        }
-        self.prune_and_remove_constant_phis(isa, true)?;
+            CleanupInput::FreshGraphs
+        };
+        self.prune_and_remove_constant_phis(isa, input)?;
 
-        self.func.dfg.resolve_all_aliases();
+        self.resolve_all_aliases();
 
         if opt_level != OptLevel::None {
             self.egraph_pass(isa, ctrl_plane)?;
@@ -201,18 +364,24 @@ impl Context {
 
         let prefetches = self.func.aarch64_hoist_prefetch_bases;
         let indexed_loads = self.func.aarch64_hoist_indexed_load_bases;
-        if (prefetches || indexed_loads) && isa.name() == "aarch64" {
+        let wide_loads = self.func.aarch64_hoist_wide_load_bases;
+        if (prefetches || indexed_loads || wide_loads) && isa.name() == "aarch64" {
             let reuse_dominating_bases = cfg!(feature = "std")
                 && isa
                     .aarch64_compilation_options()
                     .is_some_and(|options| options.reuse_prefetch_bases);
-            crate::prefetch_bases::hoist(
-                &mut self.func,
-                reuse_dominating_bases,
-                prefetches,
-                indexed_loads,
-            );
-            self.func.dfg.resolve_all_aliases();
+            if prefetches || indexed_loads {
+                crate::prefetch_bases::hoist(
+                    &mut self.func,
+                    reuse_dominating_bases,
+                    prefetches,
+                    indexed_loads,
+                );
+            }
+            if wide_loads {
+                crate::prefetch_bases::hoist_wide(&mut self.func);
+            }
+            self.resolve_all_aliases();
             self.verify_if(isa)?;
         }
 
@@ -367,6 +536,7 @@ impl Context {
     where
         FOI: Into<FlagsOrIsa<'a>>,
     {
+        self.record_unreachable();
         eliminate_unreachable_code(&mut self.func, &mut self.cfg, &self.domtree);
         self.verify_if(fisa)
     }
@@ -380,13 +550,13 @@ impl Context {
         &mut self,
         isa: &dyn TargetIsa,
     ) -> CodegenResult<()> {
-        self.prune_and_remove_constant_phis(isa, false)
+        self.prune_and_remove_constant_phis(isa, CleanupInput::CachedGraphs)
     }
 
     /// Build the flowgraph, prune unreachable blocks, and remove constant phis.
     pub fn compute_flowgraph_and_cleanup(&mut self, isa: &dyn TargetIsa) -> CodegenResult<()> {
         self.flowgraph();
-        self.prune_and_remove_constant_phis(isa, true)
+        self.prune_and_remove_constant_phis(isa, CleanupInput::FreshGraphs)
     }
 
     /// Clean the function and unconditionally validate its IR and cached graphs.
@@ -421,9 +591,10 @@ impl Context {
     fn prune_and_remove_constant_phis(
         &mut self,
         isa: &dyn TargetIsa,
-        fresh_flowgraph: bool,
+        input: CleanupInput,
     ) -> CodegenResult<()> {
-        let pruned = eliminate_unreachable_code(&mut self.func, &mut self.cfg, &self.domtree);
+        self.record_unreachable();
+        let changes = eliminate_unreachable_code(&mut self.func, &mut self.cfg, &self.domtree);
         let fisa = FlagsOrIsa::from(isa);
         if !fisa.flags.enable_verifier() {
             do_remove_constant_phis(&mut self.func, &self.domtree);
@@ -431,11 +602,13 @@ impl Context {
         }
 
         let verified;
-        let dominators = if fresh_flowgraph && !pruned {
-            // The caller built both graphs immediately before pruning. With
-            // no removed blocks, only unused jump and exception tables can
-            // have changed, so the complete control-flow layout still matches.
-            verify_ir_with_dominators(&self.func, &self.domtree, fisa)?;
+        let dominators = if input != CleanupInput::CachedGraphs && !changes.blocks_removed {
+            // Clearing an unused table preserves the freshly computed graphs.
+            // A verifier run that preceded pruning also covers the current IR
+            // precisely when pruning left both blocks and tables untouched.
+            if input != CleanupInput::VerifiedIrAndGraphs || changes.tables_cleared {
+                verify_ir_with_dominators(&self.func, &self.domtree, fisa)?;
+            }
             &self.domtree
         } else {
             let mut errors = VerifierErrors::default();
@@ -503,8 +676,18 @@ impl Context {
             &mut alias_analysis,
             ctrl_plane,
         );
-        pass.run();
+        pass.run(&mut OperandObservers {
+            uses: &self.observed_uses,
+            values: &mut self.observed_values,
+            forwarded_loads: &mut self.observed_forwarding,
+            load_origins: &mut self.observed_load_origins,
+        });
         log::debug!("egraph stats: {:?}", pass.stats);
+        for &inst in self.observed_load_origins.keys() {
+            if let InstructionData::Load { arg, .. } = self.func.dfg.insts[inst] {
+                self.observed_load_addresses.insert(inst, arg);
+            }
+        }
         trace!("After egraph optimization:\n{}", self.func.display());
 
         self.verify_if(fisa)

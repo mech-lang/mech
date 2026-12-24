@@ -69,32 +69,6 @@ struct Entry {
     tail: GraphemeScan,
 }
 
-// Retain prediction and recognition state behind the existing storage pointer.
-// Active continuations and the outer parser frame enums keep their old sizes.
-pub(in super::super) struct Storage {
-    plans: [Option<super::super::prediction::Plan>; super::NON_FIXED_RULES.len()],
-    pub(super) memo: Cache,
-}
-impl Default for Storage {
-    fn default() -> Self {
-        Self {
-            plans: [None; super::NON_FIXED_RULES.len()],
-            memo: Cache::default(),
-        }
-    }
-}
-impl core::ops::Deref for Storage {
-    type Target = [Option<super::super::prediction::Plan>; super::NON_FIXED_RULES.len()];
-    fn deref(&self) -> &Self::Target {
-        &self.plans
-    }
-}
-impl core::ops::DerefMut for Storage {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.plans
-    }
-}
-
 #[derive(Default)]
 pub(super) struct Cache {
     plans: Vec<(RuleId, Option<SyntaxKind>)>,
@@ -314,8 +288,8 @@ impl Capture {
             || p.cursor().context_end() != self.key.context_end
             || end <= self.key.start
             || (end - self.key.start).0 > MAX_BYTES
-            || p.state.diagnostics.len() != start.diagnostics
-            || p.state.open_markers.len() != start.open_markers
+            || p.state.diagnostics.len() != start.diagnostics()
+            || p.state.open_markers.len() != start.open_markers()
             || p.state.rules.len() != start.rule_depth
             || p.state.nesting != start.nesting
             || self.next_node.checked_add(1) != Some(p.ids.next_node())
@@ -339,14 +313,14 @@ impl Capture {
             return;
         };
         let count = (end - self.key.start).0 as usize;
-        if p.state.events.len() - start.events != count + 2 {
+        if p.state.events.len() - start.events() != count + 2 {
             return;
         }
         let mut tokens = SmallVec::new();
         for (index, event) in p
             .state
             .events
-            .iter_range(start.events..p.state.events.len())
+            .iter_range(start.events()..p.state.events.len())
             .enumerate()
         {
             match (index, event) {
@@ -387,9 +361,9 @@ impl Capture {
             charges,
             rewinds: p.state.rewinds - self.rewinds,
             rewound_bytes: p.state.rewound_bytes - self.rewound_bytes,
-            events: Peak::observed(start.events, self.peak_events, p.state.peak_events),
+            events: Peak::observed(start.events(), self.peak_events, p.state.peak_events),
             markers: Peak::observed(
-                start.open_markers,
+                start.open_markers(),
                 self.peak_markers,
                 p.state.peak_open_markers,
             ),
@@ -482,9 +456,8 @@ mod tests {
         }
         p.state
             .base_storage
-            .prediction
-            .get_or_insert_with(|| alloc::boxed::Box::new(Storage::default()))
-            .memo
+            .recognition
+            .get_or_insert_with(|| alloc::boxed::Box::new(Cache::default()))
             .disabled = disabled;
         let wrapper = p.start();
         let checkpoint = p.checkpoint();
@@ -528,9 +501,9 @@ mod tests {
         let hits = p
             .state
             .base_storage
-            .prediction
+            .recognition
             .as_ref()
-            .map_or(0, |state| state.memo.hits);
+            .map_or(0, |state| state.hits);
         wrapper.complete(&mut p, SyntaxKind::Document);
         let output = p.finish();
         let parsed =

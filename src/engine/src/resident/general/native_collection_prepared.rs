@@ -32,7 +32,7 @@ fn composite_shape_from_children(template: &NativeProgramLibraryTemplate) -> boo
     ) && !template.output().dimension_parameters().is_empty()
         && matches!(
             template.output().body(),
-            mech_core::SchemaBody::Tuple(_) | mech_core::SchemaBody::Record(_)
+            mech_core::SchemaBody::Tuple(_) | mech_core::SchemaBody::Record(_) | mech_core::SchemaBody::Table {..}
         )
 }
 
@@ -50,6 +50,14 @@ fn buffer_shape_follows_input(template: &NativeProgramLibraryTemplate) -> bool {
         let _ = template;
         false
     }
+}
+
+fn projects_table_column(template: &NativeProgramLibraryTemplate) -> bool {
+    template.primitive() == crate::native_artifact::NativeCollectionPrimitive::RecordFieldAccess
+        && matches!(
+            template.inputs().first().map(|input| input.body()),
+            Some(mech_core::SchemaBody::Table { .. })
+        )
 }
 
 fn record_selector(
@@ -452,6 +460,9 @@ mod record_words;
 #[cfg(feature = "sequence_buffers")]
 #[path = "native_collection_scalar_power.rs"]
 mod scalar_power;
+#[cfg(feature = "convert")]
+#[path = "native_collection_scalar_text.rs"]
+mod scalar_text;
 #[path = "native_collection_string_map_entry.rs"]
 mod string_map_entry;
 #[cfg(feature = "sequence_buffers")]
@@ -465,6 +476,9 @@ mod unsigned_buffers;
 #[cfg(feature = "pure_text")]
 #[path = "native_collection_unsigned_lengths.rs"]
 mod unsigned_lengths;
+#[cfg(feature = "pure_text")]
+#[path = "native_collection_text_words.rs"]
+mod text_words;
 #[path = "native_collection_word_reads.rs"]
 mod word_reads;
 #[cfg(feature = "sequence_buffers")]
@@ -515,10 +529,15 @@ pub struct NativePreparedLibraryCall {
     lookup_work: u64,
     output_follows_input: bool,
     #[serde(skip)]
+    matrix_word_access: Option<word_reads::MatrixWordAccess>,
+    #[serde(skip)]
     cache_identity: Arc<()>,
     #[cfg(feature = "sequence_buffers")]
     #[serde(skip)]
     scalar_power: Option<Box<scalar_power::SourceCost>>,
+    #[cfg(feature = "convert")]
+    #[serde(skip)]
+    scalar_u64_text: Option<Box<scalar_text::SourceCost>>,
     #[cfg(feature = "sequence_buffers")]
     #[serde(skip)]
     frame_geometry: Option<Box<buffer_frames::FrameGeometry>>,
@@ -695,7 +714,7 @@ pub fn prepare_native_program_library_call_with_descriptors(
         .and_then(|n| n.checked_add(parameters.checked_mul(16)?))
         .and_then(|n| n.checked_add(256))
         .ok_or_else(|| super::invalid(node))?;
-    let output_follows_input = composite_shape_from_children(&template)
+    let output_follows_input = projects_table_column(&template) || composite_shape_from_children(&template)
         || buffer_shape_follows_input(&template)
         || matches!(
             template.contract(),
@@ -742,6 +761,7 @@ pub fn prepare_native_program_library_call_with_descriptors(
     let constructor_normalization =
         map_owner_constructors::normalization(&template, artifact.schemas());
     let call = NativePreparedLibraryCall {
+        matrix_word_access: word_reads::MatrixWordAccess::derive(&template),
         template,
         schemas,
         factory,
@@ -758,6 +778,8 @@ pub fn prepare_native_program_library_call_with_descriptors(
         cache_identity: Arc::new(()),
         #[cfg(feature = "sequence_buffers")]
         scalar_power: None,
+        #[cfg(feature = "convert")]
+        scalar_u64_text: None,
         #[cfg(feature = "sequence_buffers")]
         frame_geometry,
         #[cfg(feature = "sequence_buffers")]
@@ -773,10 +795,17 @@ pub fn prepare_native_program_library_call_with_descriptors(
     };
     #[cfg(feature = "sequence_buffers")]
     let call = call.with_scalar_power_cost();
+    #[cfg(feature = "convert")]
+    let call = call.with_scalar_u64_text_cost();
     Ok(call)
 }
 
 impl NativePreparedLibraryCall {
+    /// Work to create, validate, import and retire one native scalar argument.
+    pub fn scalar_argument_setup_work(scalar_bytes: u64) -> Option<u64> {
+        scalar_bytes.checked_mul(8)?.checked_add(128)
+    }
+
     pub fn template(&self) -> &NativeProgramLibraryTemplate {
         &self.template
     }
@@ -1027,7 +1056,15 @@ impl NativePreparedLibraryCall {
             mech_core::OutputConstruction::ReadModifyWrite { base_input, .. } => Some(*base_input),
             _ => None,
         };
-        let output_parameters = if buffer_shape_follows_input(&self.template) {
+        let output_parameters = if projects_table_column(&self.template) {
+            let Some(value) = inputs.first().and_then(Option::as_ref) else { return Err(InvokeError::InvalidInput); };
+            let mech_core::SchemaBody::Table { rows: mech_core::CardinalitySpec::Exact(rows), .. } =
+                self.template.inputs()[0].body() else { return Err(InvokeError::InvalidInput); };
+            let count = value.shape().resolve_dimension(rows).map_err(|_| InvokeError::InvalidInput)?;
+            current_shape = mech_core::shape_for_resolved_extents(self.template.output(), &[count, 1])
+                .map_err(|_| InvokeError::InvalidInput)?;
+            current_shape.parameter_values()
+        } else if buffer_shape_follows_input(&self.template) {
             let source = inputs
                 .first()
                 .and_then(Option::as_ref)
@@ -1350,7 +1387,20 @@ impl NativePreparedLibraryCall {
                     .as_ref()
                     .and_then(|binding| binding.call.as_ref())
                     .is_some_and(|call| self.geometry_matches(call, inputs, output));
-                if !bounded && !hit && cache.binding.is_none() {
+                // In an uncapped invocation only the real binding needs a
+                // reservation. Probing the theoretical maximum nested call
+                // size plus bookkeeping always overflows in that mode.
+                if !bounded
+                    && !hit
+                    && cache.binding.is_none()
+                    && (limits.max_temporary_bytes != Some(u64::MAX)
+                        || limits.max_retained_nodes != Some(u64::MAX)
+                        || limits.max_compute_work != Some(u64::MAX)
+                        || limits.max_comparison_work != Some(u64::MAX)
+                        || memory.limit_bytes() != u64::MAX
+                        || memory.limit_nodes() != u64::MAX
+                        || !work.has_unlimited_call_work())
+                {
                     work.charge(512, 0)?;
                     // Binding capacity is already subtracted from the nested
                     // temporary allowance below. Their complete coexistence

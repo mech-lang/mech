@@ -23,40 +23,47 @@ pub enum InputPortLayout {
 }
 
 impl InputPortLayout {
+    pub fn accepts_arity(&self, input_count: usize) -> bool {
+        self.validate_arity(input_count).is_ok()
+    }
+
+    fn validate_arity(&self, input_count: usize) -> Result<(), OperationContractError> {
+        match self {
+            Self::Fixed(inputs) if inputs.len() != input_count => {
+                Err(OperationContractError::PortCountMismatch {
+                    direction: PortDirection::Input,
+                    expected: inputs.len() as u64,
+                    actual: input_count as u64,
+                })
+            }
+            Self::Variadic {
+                prefix,
+                min_repetitions,
+                ..
+            } if input_count
+                .checked_sub(prefix.len())
+                .is_none_or(|repetitions| repetitions < *min_repetitions as usize) =>
+            {
+                Err(OperationContractError::VariadicInputCount {
+                    prefix: prefix.len() as u64,
+                    minimum_repetitions: *min_repetitions,
+                    actual: input_count as u64,
+                })
+            }
+            _ => Ok(()),
+        }
+    }
+
     pub fn resolve(
         &self,
         input_count: usize,
     ) -> Result<Box<[InputPortPolicy]>, OperationContractError> {
+        self.validate_arity(input_count)?;
         match self {
-            Self::Fixed(inputs) => {
-                if inputs.len() != input_count {
-                    return Err(OperationContractError::PortCountMismatch {
-                        direction: PortDirection::Input,
-                        expected: inputs.len() as u64,
-                        actual: input_count as u64,
-                    });
-                }
-                Ok(inputs.clone())
-            }
+            Self::Fixed(inputs) => Ok(inputs.clone()),
             Self::Variadic {
-                prefix,
-                repeated,
-                min_repetitions,
+                prefix, repeated, ..
             } => {
-                let repetitions = input_count.checked_sub(prefix.len()).ok_or(
-                    OperationContractError::VariadicInputCount {
-                        prefix: prefix.len() as u64,
-                        minimum_repetitions: *min_repetitions,
-                        actual: input_count as u64,
-                    },
-                )?;
-                if repetitions < *min_repetitions as usize {
-                    return Err(OperationContractError::VariadicInputCount {
-                        prefix: prefix.len() as u64,
-                        minimum_repetitions: *min_repetitions,
-                        actual: input_count as u64,
-                    });
-                }
                 let mut resolved = prefix.to_vec();
                 resolved.resize(input_count, *repeated);
                 Ok(resolved.into_boxed_slice())

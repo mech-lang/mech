@@ -32,6 +32,12 @@ pub enum NativeIterationAction {
         operands: Box<[NativeMatchValue]>,
         output: NativeMatchValue,
     },
+    /// A scalar recursive function with the original checked lexical body.
+    RecursiveScalar {
+        function: Box<super::NativeScalarRecursion>,
+        operands: Box<[NativeMatchValue]>,
+        output: NativeMatchValue,
+    },
     /// Initialize an admitted non-Value source at its ORIGINAL range call.
     /// The selected template and operands live on the exact generator.
     PrepareU64Range {
@@ -104,6 +110,7 @@ pub enum NativeIterationTerminator {
 pub enum NativeStructuralStep {
     EnumPayload { ordinal: u32 },
     TupleItem { ordinal: u32 },
+    OptionPayload {},
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
@@ -111,6 +118,9 @@ pub enum NativeStructuralObservation {
     EnumOrdinal {
         ordinal: u32,
     },
+    OptionPresent,
+    SequenceLength { length: u32 },
+    SequenceElement { ordinal: u32 },
     U64,
     /// Schema-checked canonical child binding, with funded copy/publication.
     CanonicalValue,

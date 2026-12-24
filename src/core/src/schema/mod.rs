@@ -84,10 +84,8 @@ impl Schema {
     /// validated shape instance, producing the concrete schema body carried by
     /// the current value without changing its durable schema identity.
     pub fn closed_body(&self, shape: &crate::ShapeInstance) -> crate::MResult<SchemaBody> {
-        let shape = self
-            .instantiate_shape(shape.parameter_values().to_vec().into_boxed_slice())
-            .map_err(crate::MechError::from)?;
-        crate::cell_binding::close_schema_body(&self.body, &shape)
+        self.validate_shape(shape).map_err(crate::MechError::from)?;
+        crate::cell_binding::close_schema_body(&self.body, shape)
     }
 
     pub fn type_memory_contract(&self) -> Result<crate::TypeMemoryContract, SemanticModelError> {
@@ -98,12 +96,11 @@ impl Schema {
         &self,
         shape: &crate::ShapeInstance,
     ) -> Result<crate::ResolvedTypeMemoryContract, SemanticModelError> {
-        let validated_shape =
-            self.instantiate_shape(shape.parameter_values().to_vec().into_boxed_slice())?;
+        self.validate_shape(shape)?;
         crate::memory_contract::resolve_type_memory_contract(
             self.type_memory_contract()?,
             &self.dimension_parameters,
-            &validated_shape,
+            shape,
         )
     }
 }
@@ -270,4 +267,27 @@ pub struct SchemaField {
 pub struct EnumVariantSchema {
     pub name: String,
     pub payload: Option<SchemaBody>,
+}
+
+/// A table column vector may be a row or a column. The other axis is its length.
+pub fn table_vector_axis(dimensions: &[DimensionExpr]) -> Option<&DimensionExpr> {
+    match dimensions {
+        [DimensionExpr::Constant(1), n] | [n, DimensionExpr::Constant(1)] => Some(n),
+        _ => None,
+    }
+}
+
+pub fn is_table_vector_element(body: &SchemaBody) -> bool {
+    matches!(
+        body,
+        SchemaBody::UnsignedInteger(_)
+            | SchemaBody::SignedInteger(_)
+            | SchemaBody::FloatingPoint(_)
+            | SchemaBody::Bool
+            | SchemaBody::Index
+            | SchemaBody::Id
+            | SchemaBody::String
+            | SchemaBody::Rational64
+            | SchemaBody::IntegerInterval(_)
+    )
 }

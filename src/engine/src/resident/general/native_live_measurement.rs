@@ -1,7 +1,7 @@
 //! Same native live-facts checks, with optional fixed-count metadata admission.
 use super::*;
 use live::MeasurementCheck;
-use mech_core::{ManagedMemoryBudget, SchemaBody, ValueData, snapshot::SequenceView};
+use mech_core::{ManagedMemoryBudget, SchemaBody};
 
 pub(super) struct NativeMeasurementCheck<'a> {
     call: &'a NativeCollectionCall,
@@ -56,21 +56,10 @@ impl MeasurementCheck for NativeMeasurementCheck<'_> {
         value: &Value,
         body: &SchemaBody,
         footprint: CurrentMemoryFootprint,
-        mut observed: ResourceDemand,
+        observed: ResourceDemand,
     ) -> Result<bool, MemoryPlanError> {
-        let (SchemaBody::Matrix { element, .. }, ValueData::Matrix(matrix)) = (body, value.data())
-        else {
-            return Ok(false);
-        };
-        if !matches!(element.as_ref(), SchemaBody::String) {
-            return Ok(false);
-        }
-        let SequenceView::String(strings) = matrix.elements() else {
-            return Ok(false);
-        };
-        let Some(nodes) = u64::try_from(strings.len())
-            .ok()
-            .and_then(|count| count.checked_add(2))
+        let Some((upper, observed)) =
+            live::packed_string_scan_end(value, body, footprint, observed)
         else {
             return Ok(false);
         };
@@ -87,17 +76,6 @@ impl MeasurementCheck for NativeMeasurementCheck<'_> {
         {
             return Ok(false);
         }
-        let Some(retained_nodes) = footprint.retained_nodes.checked_add(nodes) else {
-            return Ok(false);
-        };
-        let Some(compute) = observed.work.compute.checked_add(nodes) else {
-            return Ok(false);
-        };
-        observed.work.compute = compute;
-        let upper = CurrentMemoryFootprint {
-            retained_nodes,
-            ..footprint
-        };
         // A packed String matrix contributes exactly N+2 one-node chunks.
         // Work and retained-node guards are monotone throughout this walk.
         // Preview BOTH existing authorities without changing their high-water

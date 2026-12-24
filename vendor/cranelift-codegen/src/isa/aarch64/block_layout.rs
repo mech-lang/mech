@@ -2,6 +2,7 @@
 
 use crate::binemit::Reloc;
 use crate::machinst::{FinalizedRelocTarget, MachBufferFinalized, Stencil};
+use crate::{CodegenError, CodegenResult};
 use alloc::{vec, vec::Vec};
 
 const WORD_BYTES: usize = 4;
@@ -80,6 +81,135 @@ fn control(word: u32, at: usize) -> Option<Control> {
     Some(Control::Next)
 }
 
+/// Replace an unchanged extract on a branch edge with a no-op. The instruction
+/// keeps its original extent, so branch, frame and source offsets stay valid.
+pub(super) fn reuse_branch_bit_fields(buffer: &mut MachBufferFinalized<Stencil>, body_len: u32) {
+    if buffer.data().len() != body_len as usize
+        || body_len % WORD_BYTES as u32 != 0
+        || !buffer.relocs.is_empty()
+        || !buffer.call_sites.is_empty()
+        || !buffer.patchable_call_sites.is_empty()
+        || !buffer.exception_handlers.is_empty()
+        || !buffer.user_stack_maps.is_empty()
+    {
+        return;
+    }
+    let words = buffer
+        .data()
+        .chunks_exact(WORD_BYTES)
+        .map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap()))
+        .collect::<Vec<_>>();
+    let Some(redundant) = redundant_bit_fields(&words) else {
+        return;
+    };
+    for at in redundant {
+        let offset = at * WORD_BYTES;
+        buffer.data_mut()[offset..offset + WORD_BYTES]
+            .copy_from_slice(&0xd503_201fu32.to_le_bytes());
+    }
+}
+
+fn redundant_bit_fields(words: &[u32]) -> Option<Vec<usize>> {
+    const CMP_IMMEDIATE: u32 = 0x7100_001f;
+    const CMP_REGISTER: u32 = 0x6b00_001f;
+    let controls = words
+        .iter()
+        .enumerate()
+        .map(|(at, &word)| control(word, at))
+        .collect::<Option<Vec<_>>>()?;
+    let mut incoming = vec![0usize; words.len()];
+    if let Some(entry) = incoming.first_mut() {
+        *entry = 1;
+    }
+    for (at, &flow) in controls.iter().enumerate() {
+        if let Control::Branch(branch) = flow {
+            *incoming.get_mut(branch.target)? += 1;
+        }
+        if !matches!(
+            flow,
+            Control::End | Control::Branch(Branch { bits: 26, .. })
+        ) && let Some(next) = incoming.get_mut(at + 1)
+        {
+            *next += 1;
+        }
+    }
+    let mut redundant = Vec::new();
+    for (at, triple) in words.windows(3).enumerate() {
+        let &[extract, compare, _] = triple else {
+            unreachable!()
+        };
+        let destination = extract & 31;
+        let source = (extract >> 5) & 31;
+        let start = (extract >> 16) & 63;
+        let end = (extract >> 10) & 63;
+        // UBFM without wrapping is UBFX. If the destination is also the
+        // source, a second application can change the value.
+        if !matches!(extract & 0xffc0_0000, 0x5300_0000 | 0xd340_0000)
+            || start > end
+            || source == destination
+            || destination == 31
+            || (compare & 0x7f00_001f != CMP_IMMEDIATE && compare & 0x7f20_001f != CMP_REGISTER)
+            || (compare >> 5) & 31 != destination
+            || incoming[at + 1] != 1
+            || incoming[at + 2] != 1
+        {
+            continue;
+        }
+        let Control::Branch(branch) = controls[at + 2] else {
+            continue;
+        };
+        if branch.bits == 26 {
+            continue;
+        }
+        // CMP changes only flags. Neither conditional edge changes the
+        // extracted register or its source. Require the whole path into the
+        // candidate to be unique, including the compare and branch.
+        for to in [at + 3, branch.target] {
+            if to != at && words.get(to) == Some(&extract) && incoming[to] == 1 {
+                redundant.push(to);
+            }
+        }
+    }
+    Some(redundant)
+}
+
+#[cfg(test)]
+#[test]
+fn reuses_branch_bit_fields_only_along_sole_paths() {
+    let ubfx = 0xd360_a181;
+    let original = [
+        ubfx,
+        0xf100_043f, // CMP x1, #1
+        0x5400_00e0, // B.EQ to RET
+        ubfx,
+        0xeb09_003f, // CMP x1, x9
+        0x5400_0063, // B.LO to the third UBFX
+        0xd280_000d, // MOV x13, #0
+        0x1400_0002, // B to RET
+        ubfx,
+        0xd65f_03c0, // RET
+    ];
+    assert_eq!(redundant_bit_fields(&original), Some(vec![3, 8]));
+
+    let mut second_incoming = original;
+    second_incoming[7] = 0x1400_0001;
+    assert_eq!(redundant_bit_fields(&second_incoming), Some(vec![3]));
+
+    let mut enters_at_compare = original;
+    enters_at_compare[7] = 0x17ff_fffa;
+    assert_eq!(redundant_bit_fields(&enters_at_compare), Some(vec![8]));
+
+    let mut changed_source = original;
+    for at in [0, 3, 8] {
+        changed_source[at] = (ubfx & !(31 << 5)) | (1 << 5);
+    }
+    assert_eq!(redundant_bit_fields(&changed_source), Some(vec![]));
+
+    let mut indirect = original;
+    indirect[7] = 0xd61f_0000; // BR x0
+    assert_eq!(redundant_bit_fields(&indirect), None);
+}
+
 fn add_branch(code: &mut Vec<u32>, pending: &mut Vec<(usize, Branch)>, word: u32, branch: Branch) {
     pending.push((code.len(), branch));
     code.push(word);
@@ -103,27 +233,69 @@ pub(super) fn apply(
     layout: &[u32],
     literal_start: Option<u32>,
     thread_jumps: bool,
-) -> Option<()> {
-    if buffer.data.len() % WORD_BYTES != 0
-        || !buffer.call_sites.is_empty()
-        || !buffer.patchable_call_sites.is_empty()
-        || !buffer.exception_handlers.is_empty()
+) -> CodegenResult<()> {
+    apply_with_body(buffer, layout, literal_start, None, thread_jumps)
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct BodyBoundary {
+    pub end: u32,
+    pub previous_literal: Option<u32>,
+}
+
+pub(super) fn apply_with_body(
+    buffer: &mut MachBufferFinalized<Stencil>,
+    layout: &[u32],
+    literal_start: Option<u32>,
+    body: Option<BodyBoundary>,
+    thread_jumps: bool,
+) -> CodegenResult<()> {
+    let unsupported = |reason| {
+        CodegenError::Unsupported(alloc::format!("AArch64 block layout profile: {reason}"))
+    };
+    if buffer.data.len() % WORD_BYTES != 0 {
+        return Err(unsupported("unaligned machine buffer"));
+    }
+    if !buffer.call_sites.is_empty() || !buffer.patchable_call_sites.is_empty() {
+        return Err(unsupported("call-site metadata"));
+    }
+    if !buffer.exception_handlers.is_empty()
         || !buffer.debug_tags.is_empty()
         || !buffer.user_stack_maps.is_empty()
-        || buffer
-            .srclocs
-            .iter()
-            .any(|location| !location.loc.is_default())
     {
-        return None;
+        return Err(unsupported("exception, debug or stack-map metadata"));
     }
-    let code_end = literal_start.map_or(Some(buffer.data.len()), |offset| {
+    if buffer
+        .srclocs
+        .iter()
+        .any(|location| !location.loc.is_default())
+    {
+        return Err(unsupported("nondefault source locations"));
+    }
+    let pool_start = literal_start.map_or(Some(buffer.data.len()), |offset| {
         let offset = usize::try_from(offset).ok()?;
         (offset > 0 && offset % WORD_BYTES == 0 && offset < buffer.data.len()).then_some(offset)
-    })?;
-    let mut original: Vec<_> = buffer
-        .data
-        .get(..code_end)?
+    }).ok_or_else(|| CodegenError::Unsupported(alloc::format!(
+        "AArch64 block layout profile: literal pool at {literal_start:?} in {} emitted bytes",
+        buffer.data.len(),
+    )))?;
+    let code_end = body.map_or(pool_start, |body| body.end as usize);
+    if code_end % WORD_BYTES != 0
+        || code_end > pool_start
+        || buffer.data[code_end..pool_start]
+            .chunks_exact(WORD_BYTES)
+            .any(|word| {
+                !matches!(
+                    u32::from_le_bytes(word.try_into().unwrap()),
+                    0 | 0xd503_201f
+                )
+            })
+    {
+        return Err(unsupported(
+            "executable words between the body and literal pool",
+        ));
+    }
+    let mut original: Vec<_> = buffer.data[..code_end]
         .chunks_exact(WORD_BYTES)
         .map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap()))
         .collect();
@@ -136,16 +308,19 @@ pub(super) fn apply(
         }
     }
     if original.is_empty() {
-        return None;
+        return Err(unsupported("empty code"));
     }
     let mut external = vec![false; original.len()];
     for reloc in &buffer.relocs {
         if !matches!(reloc.target, FinalizedRelocTarget::ExternalName(_)) {
-            return None;
+            return Err(unsupported("non-external relocation"));
         }
-        let at = usize::try_from(reloc.offset).ok()?;
-        if at % WORD_BYTES != 0 || core::mem::replace(external.get_mut(at / WORD_BYTES)?, true) {
-            return None;
+        let at = reloc.offset as usize;
+        let slot = external
+            .get_mut(at / WORD_BYTES)
+            .ok_or_else(|| unsupported("relocation outside code"))?;
+        if at % WORD_BYTES != 0 || core::mem::replace(slot, true) {
+            return Err(unsupported("duplicate or unaligned relocation"));
         }
         let word = original[at / WORD_BYTES];
         // External page/offset relocations remain owned by the linker. Only
@@ -158,7 +333,7 @@ pub(super) fn apply(
             && !matches!(reloc.kind,
                 Reloc::Aarch64AddAbsLo12Nc if word & 0xffc0_0000 == 0x9100_0000)
         {
-            return None;
+            return Err(unsupported("unsupported external relocation"));
         }
     }
     let mut literals = Vec::new();
@@ -180,7 +355,7 @@ pub(super) fn apply(
                 let displacement = (((word >> 5) << 13) as i32) >> 13;
                 let target = index.checked_add_signed(displacement as isize)?;
                 let byte = target.checked_mul(WORD_BYTES)?;
-                if byte < code_end || byte.checked_add(width)? > buffer.data.len() {
+                if byte < pool_start || byte.checked_add(width)? > buffer.data.len() {
                     return None;
                 }
                 literals.push((index, target));
@@ -188,19 +363,22 @@ pub(super) fn apply(
             }
             control(word, index)
         })
-        .collect::<Option<_>>()?;
+        .collect::<Option<_>>()
+        .ok_or_else(|| unsupported("unrecognized control transfer or literal reference"))?;
     if matches!(
-        flow.last()?,
-        Control::Next | Control::Branch(Branch { bits: 14 | 19, .. })
+        flow.last(),
+        Some(Control::Next | Control::Branch(Branch { bits: 14 | 19, .. }))
     ) {
-        return None;
+        return Err(unsupported("code ends in fallthrough"));
     }
 
     let mut heads = vec![false; original.len()];
     heads[0] = true;
     for (at, &entry) in flow.iter().enumerate() {
         if let Control::Branch(branch) = entry {
-            *heads.get_mut(branch.target)? = true;
+            *heads
+                .get_mut(branch.target)
+                .ok_or_else(|| unsupported("branch outside code"))? = true;
         }
         if !matches!(entry, Control::Next) && at + 1 < original.len() {
             heads[at + 1] = true;
@@ -215,24 +393,46 @@ pub(super) fn apply(
         }
     }
     ends[head] = original.len();
+    let relocated = body
+        .and_then(|body| body.previous_literal)
+        .zip(literal_start)
+        .and_then(|(previous, current)| relocate_suffix(layout, &heads, previous, current));
+    let layout = relocated.as_deref().unwrap_or(layout);
+    let head_count = heads.iter().filter(|&&head| head).count();
     let mut order = Vec::with_capacity(layout.len());
     for &byte in layout {
-        let byte = usize::try_from(byte).ok()?;
-        if byte % WORD_BYTES != 0 || !core::mem::take(heads.get_mut(byte / WORD_BYTES)?) {
-            return None;
+        let offset = byte as usize;
+        if offset % WORD_BYTES != 0
+            || !heads
+                .get_mut(offset / WORD_BYTES)
+                .is_some_and(core::mem::take)
+        {
+            let nearby: Vec<_> = ends.iter().enumerate().filter_map(|(word, &end)| {
+                let at = word * WORD_BYTES;
+                (end != 0 && at.abs_diff(offset) <= 32).then_some(at)
+            }).collect();
+            return Err(CodegenError::Unsupported(alloc::format!(
+                "AArch64 block layout profile: {byte} is not a distinct emitted block head ({} emitted words, {} emitted heads, {} saved heads, nearby {nearby:?})",
+                original.len(),
+                head_count,
+                layout.len(),
+            )));
         }
-        order.push(byte / WORD_BYTES);
+        order.push(offset / WORD_BYTES);
+    }
+    if order.first() != Some(&0) || heads.into_iter().any(|unlisted| unlisted) {
+        return Err(unsupported(
+            "order omits emitted block heads or moves the entry",
+        ));
     }
     // Prologue unwind instructions must remain attached to their original
     // positions in the entry block. Other offset-bearing metadata is handled below.
-    if order.first() != Some(&0)
-        || heads.into_iter().any(|unlisted| unlisted)
-        || buffer
-            .unwind_info
-            .iter()
-            .any(|&(offset, _)| offset as usize > WORD_BYTES * (ends[0] - 1))
+    if buffer
+        .unwind_info
+        .iter()
+        .any(|&(offset, _)| offset as usize > WORD_BYTES * (ends[0] - 1))
     {
-        return None;
+        return Err(unsupported("unwind record outside entry prologue"));
     }
 
     // The validated leaf has no indirect transfers or interior code
@@ -301,7 +501,9 @@ pub(super) fn apply(
                     add_branch(
                         &mut code,
                         &mut branches,
-                        branch.invert(original[last])?,
+                        branch
+                            .invert(original[last])
+                            .ok_or_else(|| unsupported("condition cannot be reversed"))?,
                         branch,
                     );
                 } else {
@@ -314,50 +516,60 @@ pub(super) fn apply(
         }
     }
     for (at, branch) in branches {
-        code[at] = branch.with_target(code[at], at, *targets.get(branch.target)?)?;
+        let target = *targets
+            .get(branch.target)
+            .ok_or_else(|| unsupported("unknown target"))?;
+        code[at] = branch
+            .with_target(code[at], at, target)
+            .ok_or_else(|| unsupported("reordered branch outside instruction range"))?;
     }
     if literal_start.is_some() {
         // Preserve the trailing pool's position modulo 16, so all aligned
         // 4/8/16-byte entries remain aligned when the pool moves together.
         let alignment = 16 / WORD_BYTES;
-        let original_residue = (code_end / WORD_BYTES) % alignment;
+        let original_residue = (pool_start / WORD_BYTES) % alignment;
         while code.len() % alignment != original_residue {
             code.push(0xd503_201f);
         }
         let pool = code.len();
         for (old, target) in literals {
-            let at = copied.get(old).copied().flatten()?;
-            let target = pool.checked_add(target.checked_sub(code_end / WORD_BYTES)?)?;
+            let at =
+                copied[old].ok_or_else(|| unsupported("missing instruction for literal load"))?;
+            let target = pool
+                .checked_add(target - pool_start / WORD_BYTES)
+                .ok_or_else(|| unsupported("literal offset overflow"))?;
             code[at] = Branch {
                 target,
                 shift: 5,
                 bits: 19,
             }
-            .with_target(code[at], at, target)?;
+            .with_target(code[at], at, target)
+            .ok_or_else(|| unsupported("reordered literal outside instruction range"))?;
         }
         code.extend(
-            buffer.data[code_end..]
+            buffer.data[pool_start..]
                 .chunks_exact(WORD_BYTES)
                 .map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap())),
         );
     }
     let mut relocs = buffer.relocs.clone();
     for reloc in &mut relocs {
-        let old = usize::try_from(reloc.offset).ok()? / WORD_BYTES;
-        reloc.offset = u32::try_from(WORD_BYTES * copied.get(old).copied().flatten()?).ok()?;
+        let old = reloc.offset as usize / WORD_BYTES;
+        reloc.offset = moved_offset(&copied, old).ok_or_else(|| unsupported("lost relocation"))?;
     }
     relocs.sort_by_key(|reloc| reloc.offset);
     let mut traps = buffer.traps.clone();
     for trap in &mut traps {
         let offset = trap.offset as usize;
         if offset % WORD_BYTES != 0 {
-            return None;
+            return Err(unsupported("unaligned trap"));
         }
         trap.offset =
-            u32::try_from(WORD_BYTES * copied.get(offset / WORD_BYTES).copied().flatten()?).ok()?;
+            moved_offset(&copied, offset / WORD_BYTES).ok_or_else(|| unsupported("lost trap"))?;
     }
     traps.sort_by_key(|trap| trap.offset);
-    let end = u32::try_from(code.len().checked_mul(WORD_BYTES)?).ok()?;
+    let end = u32::try_from(code.len().saturating_mul(WORD_BYTES))
+        .map_err(|_| unsupported("reordered code exceeds offset range"))?;
     buffer.relocs = relocs;
     buffer.traps = traps;
     buffer.srclocs.truncate(1);
@@ -366,16 +578,108 @@ pub(super) fn apply(
         location.end = end;
     }
     buffer.data = code.into_iter().flat_map(u32::to_le_bytes).collect();
-    Some(())
+    Ok(())
+}
+
+fn moved_offset(copied: &[Option<usize>], old: usize) -> Option<u32> {
+    let new_word = copied.get(old).copied().flatten()?;
+    u32::try_from(WORD_BYTES.checked_mul(new_word)?).ok()
+}
+
+/// A matched pre-allocation profile can retain its block permutation when
+/// final emission changes the extent of blocks in the direction of the pool
+/// displacement. It may also remove one old head. Every current head must
+/// still match in order, with a unique correspondence to the saved order.
+fn relocate_suffix(
+    layout: &[u32],
+    heads: &[bool],
+    previous: u32,
+    current: u32,
+) -> Option<Vec<u32>> {
+    let extra = layout.len().checked_sub(heads.iter().filter(|&&head| head).count())?;
+    let mut original = layout.to_vec();
+    original.sort_unstable();
+    if extra > 1
+        || original.first() != Some(&0)
+        || original.windows(2).any(|pair| pair[0] == pair[1])
+        || original
+            .iter()
+            .any(|&offset| offset >= previous || offset % WORD_BYTES as u32 != 0)
+    {
+        return None;
+    }
+    let delta = i64::from(current) - i64::from(previous);
+    if delta == 0 || delta % WORD_BYTES as i64 != 0 {
+        return None;
+    }
+    let emitted = heads.iter().enumerate().filter_map(|(word, &head)| {
+        head.then(|| u32::try_from(word * WORD_BYTES).ok()).flatten()
+    }).collect::<Vec<_>>();
+    let pairs = |skip| {
+        original.iter().copied().filter(move |&old| Some(old) != skip)
+            .zip(emitted.iter().copied())
+    };
+    let matches = |skip| {
+        pairs(skip).try_fold(0, |previous, (old, new)| {
+            let displacement = (i64::from(new) - i64::from(old)) * delta.signum();
+            (previous..=delta.abs()).contains(&displacement).then_some(displacement)
+        }) == Some(delta.abs())
+    };
+    let skip = if extra == 0 {
+        if !matches(None) {
+            return None;
+        }
+        None
+    } else {
+        let mut removed = original.iter().copied().skip(1).filter(|&old| matches(Some(old)));
+        let only = removed.next()?;
+        if removed.next().is_some() {
+            return None;
+        }
+        Some(only)
+    };
+    let mapped = pairs(skip).collect::<Vec<_>>();
+    layout.iter().copied().filter(|&old| Some(old) != skip).map(|old| {
+        let position = mapped.binary_search_by_key(&old, |&(saved, _)| saved).ok()?;
+        Some(mapped[position].1)
+    }).collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::apply;
+    use super::{BodyBoundary, apply, apply_with_body, relocate_suffix};
     use crate::isa::aarch64::inst::Inst;
     use crate::machinst::{MachBuffer, VCodeConstants};
     use alloc::vec::Vec;
     use cranelift_control::ControlPlane;
+
+    #[test]
+    fn saved_order_can_omit_one_head_removed_by_final_emission() {
+        let old = [0, 20, 8, 12];
+        let heads = |middle| {
+            let mut heads = [false; 8];
+            for word in [0, middle, 6] {
+                heads[word] = true;
+            }
+            heads
+        };
+        assert_eq!(relocate_suffix(&old, &heads(2), 28, 32), Some(vec![0, 24, 8]));
+        // With a different head, two old blocks can plausibly be the one
+        // that disappeared. The profile must not choose between them.
+        assert_eq!(relocate_suffix(&old, &heads(3), 28, 32), None);
+    }
+
+    #[test]
+    fn saved_order_maps_multiple_changed_block_extents_without_guessing() {
+        let mut heads = [false; 10];
+        for word in [0, 3, 6, 8] {
+            heads[word] = true;
+        }
+        assert_eq!(relocate_suffix(&[0, 24, 8, 16], &heads, 32, 40), Some(vec![0, 32, 12, 24]));
+        heads[6] = false;
+        heads[4] = true;
+        assert_eq!(relocate_suffix(&[0, 24, 8, 16], &heads, 32, 40), None);
+    }
 
     #[test]
     fn preserves_alignment_of_an_eight_byte_literal_pool_after_reordering() {
@@ -401,7 +705,7 @@ mod tests {
             buffer.put4(word);
         }
         let mut buffer = buffer.finish(&VCodeConstants::default(), &mut ControlPlane::default());
-        assert_eq!(apply(&mut buffer, &[0, 16, 8], Some(40), true), Some(()));
+        apply(&mut buffer, &[0, 16, 8], Some(40), true).unwrap();
         let expected = [0x5800_00c0, ret, 0xd280_0000, ret, nop, nop]
             .into_iter()
             .chain(literal)
@@ -420,12 +724,55 @@ mod tests {
         let mut buffer = buffer.finish(&VCodeConstants::default(), &mut ControlPlane::default());
         // Place the return next to the conditional. The continuing edge
         // points directly to the loop header and the return falls through.
-        assert_eq!(apply(&mut buffer, &[0, 12, 8], None, true), Some(()));
+        apply(&mut buffer, &[0, 12, 8], None, true).unwrap();
         let expected: Vec<_> = [instructions[0], 0x54ff_ffe1, instructions[3]]
             .into_iter()
             .flat_map(u32::to_le_bytes)
             .collect();
         assert_eq!(buffer.data(), expected);
+    }
+
+    #[test]
+    fn emitted_literal_start_requires_the_complete_original_block_order() {
+        let mut buffer = MachBuffer::<Inst>::new();
+        let ret = 0xd65f_03c0;
+        for word in [
+            0x5800_0140,
+            0x1400_0003,
+            0xd280_0000,
+            ret,
+            ret,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x89ab_cdef,
+            0x0123_4567,
+        ] {
+            buffer.put4(word);
+        }
+        let mut buffer = buffer.finish(&VCodeConstants::default(), &mut ControlPlane::default());
+        let original = buffer.data().to_vec();
+        assert!(apply(&mut buffer, &[0, 16, 8], Some(8), true).is_err());
+        let body = BodyBoundary {
+            end: 20,
+            previous_literal: None,
+        };
+        assert!(apply_with_body(&mut buffer, &[0, 12, 8], Some(40), Some(body), true).is_err());
+        assert_eq!(buffer.data(), original);
+        let invalid = BodyBoundary {
+            previous_literal: Some(32),
+            ..body
+        };
+        assert!(apply_with_body(&mut buffer, &[0, 12, 8], Some(40), Some(invalid), true).is_err());
+        assert_eq!(buffer.data(), original);
+        let shifted = BodyBoundary {
+            previous_literal: Some(36),
+            ..body
+        };
+        apply_with_body(&mut buffer, &[0, 12, 8], Some(40), Some(shifted), true).unwrap();
+        assert_eq!(&buffer.data()[buffer.data().len() - 8..], &original[40..]);
     }
 
     #[test]
@@ -435,7 +782,7 @@ mod tests {
             buffer.put4(word);
         }
         let mut buffer = buffer.finish(&VCodeConstants::default(), &mut ControlPlane::default());
-        assert_eq!(apply(&mut buffer, &[0, 4, 8], None, true), Some(()));
+        apply(&mut buffer, &[0, 4, 8], None, true).unwrap();
         assert_eq!(buffer.data(), 0x1400_0000u32.to_le_bytes());
     }
 }

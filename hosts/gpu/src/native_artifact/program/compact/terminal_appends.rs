@@ -173,7 +173,7 @@ impl Trace<'_> {
         let checked = |n: Option<u64>| n.ok_or(TraceFailure::Unsupported);
         Ok(match (op, z) {
             (U64BitNot, None) => Range(!a.1, !a.0),
-            (U64ToU8, None) if a.1 <= u8::MAX.into() => a,
+            (U64ToU8, None) if a.1 <= u64::from(u8::MAX) => a,
             (U64Add, Some(z)) => Range(
                 checked(a.0.checked_add(z.0))?,
                 checked(a.1.checked_add(z.1))?,

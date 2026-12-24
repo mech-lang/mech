@@ -31,7 +31,7 @@ macro_rules! fixed_terminal_specs {
       )+
     ];
     #[inline]
-    pub fn fixed_terminal_spec(rule: RuleId) -> Option<&'static FixedTerminalSpec> {
+    pub const fn fixed_terminal_spec(rule: RuleId) -> Option<&'static FixedTerminalSpec> {
         match rule {
             $(rules::$rule => Some(
                 &FIXED_TERMINALS[const { fixed_terminal_index(rules::$rule) }]

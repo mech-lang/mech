@@ -251,6 +251,11 @@ pub enum NativeScalarOp {
     U32Gt,
     #[cfg(any(feature = "convert", feature = "native-artifact"))]
     U32Ge,
+    #[cfg(any(feature = "convert", feature = "native-artifact"))]
+    BoolToF64,
+    U64Power,
+    #[cfg(any(feature = "integer_bits", feature = "native-artifact"))]
+    U64Popcnt,
 }
 
 impl NativeScalarOp {
@@ -283,7 +288,7 @@ impl NativeScalarOp {
             #[cfg(any(feature = "convert", feature = "native-artifact"))]
             U64ToU32 => (&[U64], U32),
             #[cfg(any(feature = "integer_bits", feature = "native-artifact"))]
-            U64BitNot | U64Clz | U64Ctz => (&[U64], U64),
+            U64BitNot | U64Clz | U64Ctz | U64Popcnt => (&[U64], U64),
             #[cfg(any(feature = "integer_bits", feature = "native-artifact"))]
             U64BitAnd | U64BitOr | U64BitXor | U64ShlWrap | U64ShrWrap | U64WrappingAdd
             | U64WrappingSub | U64WrappingMul => (&[U64, U64], U64),
@@ -293,7 +298,7 @@ impl NativeScalarOp {
             U32Add | U32Sub | U32Mul | U32Div | U32Rem => (&[U32, U32], U32),
             #[cfg(any(feature = "convert", feature = "native-artifact"))]
             U8Add => (&[U8, U8], U8),
-            U64Add | U64Sub | U64Mul | U64Div | U64Rem => (&[U64, U64], U64),
+            U64Add | U64Sub | U64Mul | U64Div | U64Rem | U64Power => (&[U64, U64], U64),
             #[cfg(any(feature = "convert", feature = "native-artifact"))]
             U8Eq | U8Ne | U8Lt | U8Le | U8Gt | U8Ge => (&[U8, U8], Bool),
             #[cfg(any(feature = "convert", feature = "native-artifact"))]
@@ -317,6 +322,8 @@ impl NativeScalarOp {
             F64ToU64 => (&[F64], U64),
             #[cfg(any(feature = "convert", feature = "native-artifact"))]
             F64ToI64 => (&[F64], I64),
+            #[cfg(any(feature = "convert", feature = "native-artifact"))]
+            BoolToF64 => (&[Bool], F64),
             F64Neg | F64Sqrt => (&[F64], F64),
             F64Eq | F64Ne | F64Lt | F64Le | F64Gt | F64Ge => (&[F64, F64], Bool),
             BoolNot => (&[Bool], Bool),

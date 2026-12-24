@@ -335,6 +335,42 @@ fn direct_parameter_keeps_index_errors_and_nonmatching_parameter_fallback() {
 }
 
 #[test]
+fn dynamic_set_can_recover_a_capacity_with_dependent_bounds() {
+    use crate::{CardinalitySpec, ValueDataDraft};
+
+    let zero = DimensionExpr::Constant(0);
+    let bound = DimensionExpr::Add(vec![parameter(1), parameter(2)].into_boxed_slice());
+    let schema = SchemaDraft {
+        dimension_parameters: vec![
+            declaration(0, zero.clone(), Some(DimensionExpr::Constant(2))),
+            declaration(1, zero.clone(), Some(parameter(0))),
+            declaration(2, zero, Some(DimensionExpr::Constant(1))),
+        ]
+        .into_boxed_slice(),
+        body: SchemaBody::Set {
+            element: Box::new(SchemaBody::UnsignedInteger(IntegerWidth::W64)),
+            cardinality: CardinalitySpec::Dynamic {
+                upper_bound: Some(bound.clone()),
+            },
+        },
+    }
+    .finalize()
+    .unwrap();
+    let data = |length| {
+        ValueDataDraft::Set(
+            (0..length)
+                .map(ValueDataDraft::U64)
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
+        )
+    };
+
+    let shape = super::shape_for_value_data(&schema, &data(3), &[], None).unwrap();
+    assert_eq!(shape.resolve_dimension(&bound).unwrap(), 3);
+    assert!(super::shape_for_value_data(&schema, &data(4), &[], None).is_err());
+}
+
+#[test]
 fn direct_parameter_shape_keeps_full_u64_extents_and_fixed_axis_mismatch() {
     let dynamic = matrix(
         vec![DimensionExpr::Constant(1), parameter(0)],

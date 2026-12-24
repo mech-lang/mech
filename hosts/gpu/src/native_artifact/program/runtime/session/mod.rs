@@ -49,6 +49,8 @@ mod prefix_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod prefix_window_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
+mod string_collection_tests;
+#[cfg(all(test, feature = "canonical-native-program"))]
 mod worker_constant_owners;
 
 #[cfg(all(test, feature = "canonical-native-program"))]
@@ -1681,7 +1683,8 @@ impl<'a> Prepared<'a> {
                         !descriptor.metadata().visits[previous as usize]
                             .successors()
                             .contains(&Some(boundary))
-                            || (context.action_required(previous as usize) && !context.state.consumed)
+                            || (context.action_required(previous as usize)
+                                && !context.state.consumed)
                     })
                 {
                     return Err(invalid("native entry omitted exact activation checkpoint"));
@@ -1722,9 +1725,12 @@ impl<'a> Prepared<'a> {
                             .as_ref()
                             .and_then(|prefix| prefix.paused)
                             .ok_or_else(|| invalid("native entry forged an input checkpoint"))?;
-                        if f.error_node != u64::from(site) || prefix_input.is_none_or(|input| input.eof)
+                        if f.error_node != u64::from(site)
+                            || prefix_input.is_none_or(|input| input.eof)
                         {
-                            return Err(invalid("native entry returned the wrong input checkpoint"));
+                            return Err(invalid(
+                                "native entry returned the wrong input checkpoint",
+                            ));
                         }
                         // check_prefix_header deliberately rejects an already
                         // marked pause. Recheck its invariant without granting a visit.

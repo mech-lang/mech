@@ -50,10 +50,8 @@ fn derive(artifact: &mech_engine::ProgramArtifact) -> Layout {
         &mech_stdlib::source_catalog(),
     )
     .unwrap();
-    Layout::derive(
-        &plan,
-        Some(&plan.facts().buffer_frame_owner_layouts().unwrap().1),
-    )
+    let facts = plan.facts();
+    Layout::derive(&facts, Some(&facts.buffer_frame_owner_layouts().unwrap().1))
     .unwrap()
 }
 

@@ -380,7 +380,7 @@ pub(super) fn refine(
             };
             // A cached plan is not a cached permit. Re-admit current payload
             // ownership and finite coexistence under this invocation's scope.
-            admit_payload_plan(&plan)?;
+            admit_payload_plan(&plan, plan.demand)?;
             return Ok(ResidentBudgetPermit {
                 _demand: plan.demand,
                 _plan: plan,

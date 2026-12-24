@@ -241,6 +241,7 @@ impl TextSnapshot {
         text
     }
 
+    #[inline]
     pub fn byte_at(&self, offset: TextSize) -> Option<u8> {
         if let Some(text) = self.contiguous_without_lookup_work() {
             return text.as_bytes().get(offset.to_usize()).copied();

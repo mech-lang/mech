@@ -212,7 +212,18 @@ fn generate_hosted(
     } else {
         "canonical-artifact-program-object-secured-cli"
     };
-    let main = render_hosted_main(&object, &bytecode, route, benchmark_policy);
+    let factory_linkage =
+        mech_engine::linked_factories::NativeFactoryLinkageProfile::derive_native_image(
+            object.descriptor().plan(),
+            catalog,
+        );
+    let main = render_hosted_main(
+        &object,
+        &bytecode,
+        route,
+        benchmark_policy,
+        factory_linkage.factories().is_some(),
+    );
     write_linked_application(
         &workspace,
         directory,
@@ -220,11 +231,7 @@ fn generate_hosted(
         LinkedApplicationInputs {
             profile: LinkedApplicationProfile::HostedManagedProgram { benchmark_policy },
             schemas: artifact.schemas(),
-            factory_linkage:
-                mech_engine::linked_factories::NativeFactoryLinkageProfile::derive_native_image(
-                    object.descriptor().plan(),
-                    catalog,
-                ),
+            factory_linkage,
             source_provenance,
             bytecode,
             object: object.bytes(),
@@ -260,25 +267,46 @@ fn render_hosted_main(
     bytecode: &[u8],
     route: &str,
     benchmark: bool,
+    linked_factories: bool,
 ) -> String {
+    const CATALOG_FN: &str = r#"fn catalog() -> Result<mech_core::FunctionCatalog, String> {
+    let mut builder = mech_core::FunctionCatalogBuilder::new();
+@INSTALL_CANONICAL_FACTORIES@
+    builder.build().map_err(|error| format!("{error:?}"))
+}
+"#;
+    let (declaration, binding, argument) = if linked_factories {
+        (
+            "",
+            "from_compiled_module_with_factories",
+            "&[
+@INSTALL_CANONICAL_FACTORIES@
+        ]",
+        )
+    } else {
+        (CATALOG_FN, "from_compiled_module", "catalog")
+    };
     let main = render_main(
         include_str!("../templates/linked_hosted_program_main.rs.in"),
         object.identity().symbol(),
         bytecode,
     );
     let main = compiled_module_main(main, object);
-    main.replace(
-        "@HOSTED_ROUTE_LITERAL@",
-        &serde_json::to_string(route).unwrap(),
-    )
-    .replace(
-        "@HOSTED_LAUNCHER@",
-        if benchmark {
-            "run_benchmark_program_application"
-        } else {
-            "run_hosted_program_application"
-        },
-    )
+    main.replace("@HOSTED_CATALOG_DECLARATION@", declaration)
+        .replace("@HOSTED_MODULE_BINDING@", binding)
+        .replace("@HOSTED_CATALOG_ARGUMENT@", argument)
+        .replace(
+            "@HOSTED_ROUTE_LITERAL@",
+            &serde_json::to_string(route).unwrap(),
+        )
+        .replace(
+            "@HOSTED_LAUNCHER@",
+            if benchmark {
+                "run_benchmark_program_application"
+            } else {
+                "run_hosted_program_application"
+            },
+        )
 }
 
 fn compiled_module_main(

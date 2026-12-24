@@ -14,6 +14,30 @@ pub(super) fn embed(
     embed_schema_draft(&local, output, anchor)
 }
 
+/// A recursive statement body keeps its declared varying shape across visits.
+/// The seed's row extent or set cardinality must not become the frame's kind.
+pub(super) fn keeps_recursive_declaration(schema: &SchemaDraft) -> bool {
+    schema.dimension_parameters.iter().any(|axis| axis.lifetime == DimensionLifetime::Turn)
+        || matches!(schema.body, SchemaBody::Set {
+            cardinality: CardinalitySpec::Dynamic { upper_bound: None }, ..
+        })
+}
+
+pub(super) fn tuple(
+    fields: impl IntoIterator<Item = SchemaDraft>,
+    anchor: SourceSemanticAnchor,
+) -> Result<SchemaDraft, SourceSemanticError> {
+    let mut dimensions = Vec::new();
+    let fields = fields
+        .into_iter()
+        .map(|schema| embed(&schema, &mut dimensions, anchor))
+        .collect::<Result<Box<[_]>, _>>()?;
+    Ok(SchemaDraft {
+        dimension_parameters: dimensions.into_boxed_slice(),
+        body: SchemaBody::Tuple(fields),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -275,3 +275,57 @@ fn definition_qualified_comprehensions_own_a_fold_and_preserve_filter_order() {
         true,
     );
 }
+
+#[test]
+fn unsigned_range_proofs_keep_checked_boundaries_and_intermediate_failures() {
+    let source = |expression: &str| {
+        format!(
+            "x := number/bounded(io/argument-u64(1), 0, 9223372036854775807)\ny := {expression}\nio/write(text/format(\"{{}}\", y))\n"
+        )
+    };
+    let max = u64::MAX / 2;
+    run(
+        &source("number/bounded(x * 2 + 1, 18446744073709551615, 18446744073709551615)"),
+        &[max],
+        true,
+    );
+    run(&source("x * 2 + 2"), &[max], false);
+    run(&source("x * 2 + 2"), &[max - 1], true);
+    run(&source("(x * 3) * 0"), &[max], false);
+    run(&source("x * 0"), &[max + 1], false);
+    run(
+        "x := io/argument-u64(1)\nio/write(text/format(\"{}\", x + 1))\n",
+        &[u64::MAX],
+        false,
+    );
+}
+
+#[test]
+fn comparison_counts_keep_equalities_mixed_predicates_and_odd_tails() {
+    for (value, expected) in [(0, 5), (2, 7), (4, 8), (9, 8)] {
+        let source = format!(
+            r#"x := number/to-f64(io/argument-u64(1))
+a := control/select(x >= 0.5, 1, 0) + control/select(x >= 2.0, 1, 0)
+b := control/select(x < 5.5, 1, 0) + control/select(x < 7.0, 1, 0)
+c := control/select(x >= 3.0, 1, 0) + control/select(x >= 6.0, 1, 0) + control/select(x >= 8.5, 1, 0)
+y := 3 + a + b + c
+io/write(text/format("{{}}", number/bounded(y, {expected}, {expected})))
+"#
+        );
+        run(&source, &[value], true);
+    }
+}
+
+#[test]
+fn a_skipped_loop_body_cannot_narrow_an_invariant_on_exit() {
+    let source = r#"More(x<u64>, i<u64>) => <bool> := i == 2
+Step(x<u64>, i<u64>) = (same<u64>, next<u64>) :=
+  same := x
+  next := number/bounded(x, 0, 1).
+n := io/argument-u64(1)
+(value, i) := control/while((n, 0), More, Step)
+io/write(text/format("{}", value + 1))
+"#;
+    run(source, &[u64::MAX - 1], true);
+    run(source, &[u64::MAX], false);
+}

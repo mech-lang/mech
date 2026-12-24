@@ -79,6 +79,7 @@ impl Guards {
                                 .map(|step| match *step {
                                     Step::TupleItem { ordinal } => (0, ordinal),
                                     Step::EnumPayload { ordinal } => (1, ordinal),
+                                    Step::OptionPayload {} => (2, 0),
                                 })
                                 .collect(),
                         },

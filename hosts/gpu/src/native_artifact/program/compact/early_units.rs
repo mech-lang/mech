@@ -121,16 +121,9 @@ impl Split {
             if let mech_engine::native_artifact::NativeIterationAction::CollectionBegin {
                 collection,
             } = plan.blocks()[site].action()
-                && let mech_engine::ComprehensionKind::MatrixHorizontalBlocks {
-                    rows: mech_engine::MatrixBlockRows::InputMatrixElements { input },
-                } = plan.collections()[*collection as usize].kind()
+                && let Some(source) = plan.block_row_source(*collection)
             {
-                let value = plan
-                    .inputs()
-                    .get(input as usize)
-                    .ok_or_else(|| backend("early collection rows input absent"))?
-                    .value()
-                    .get();
+                let value = source.get();
                 action.read(layout.slot(value) + 1);
             }
             if memory {

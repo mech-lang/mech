@@ -133,6 +133,15 @@ pub struct OptionDraft {
     pub value: Option<Box<ValueDataDraft>>,
 }
 
+impl OptionDraft {
+    pub fn from_optional_u64(word: Option<u64>) -> Self {
+        Self {
+            present: word.is_some(),
+            value: word.map(|word| Box::new(ValueDataDraft::U64(word))),
+        }
+    }
+}
+
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(Clone, Debug, PartialEq)]
 pub struct EnumDraft {

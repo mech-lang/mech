@@ -79,6 +79,11 @@ impl SnapshotByteSink for LengthSnapshotSink {
             | SequenceStorage::I128(_)
             | SequenceStorage::Complex64(_)
             | SequenceStorage::Rational64(_) => Some(16),
+            SequenceStorage::OptionalU64(values) => {
+                self.add_fixed_width(values.len(), 1);
+                self.add_fixed_width(values.iter().flatten().count(), 8);
+                return;
+            }
             SequenceStorage::String(_) | SequenceStorage::Unit(_) | SequenceStorage::Values(_) => {
                 None
             }
@@ -190,6 +195,30 @@ impl ValueFootprint {
     }
 }
 
+/// Exact canonical footprint of a packed U64 or Index matrix.
+pub fn prospective_u64_matrix_footprint(
+    count: u64,
+    shape_parameters: usize,
+) -> Result<ValueFootprint, ValueFootprintError> {
+    let word = checked_size_of::<u64>()?;
+    let payload = count
+        .checked_mul(word)
+        .ok_or(ValueFootprintError::ArithmeticOverflow)?;
+    let shape = checked_bytes(shape_parameters, core::mem::size_of::<u64>())?;
+    let header = checked_size_of::<Value>()?;
+    let data = checked_size_of::<ValueData>()?;
+    let retained_bytes = header
+        .checked_add(data)
+        .and_then(|n| n.checked_add(shape))
+        .and_then(|n| n.checked_add(payload))
+        .ok_or(ValueFootprintError::ArithmeticOverflow)?;
+    Ok(ValueFootprint {
+        encoded_bytes: payload,
+        retained_bytes,
+        node_count: 3,
+    })
+}
+
 /// Computes the exact retained/encoded footprint of a canonical String
 /// scalar or String matrix from a checked borrowed-input element/payload
 /// total. This is the
@@ -201,6 +230,25 @@ pub fn prospective_string_value_footprint(
     element_count: u64,
     payload_bytes: u64,
 ) -> Result<ValueFootprint, ValueFootprintError> {
+    let mut footprint = prospective_string_data_footprint(matrix, element_count, payload_bytes)?;
+    let shape_bytes = checked_bytes(shape_parameter_count, core::mem::size_of::<u64>())?;
+    footprint.retained_bytes = footprint
+        .retained_bytes
+        .checked_add(checked_size_of::<Value>()?)
+        .and_then(|bytes| bytes.checked_add(shape_bytes))
+        .ok_or(ValueFootprintError::ArithmeticOverflow)?;
+    footprint.node_count = footprint
+        .node_count
+        .checked_add(1)
+        .ok_or(ValueFootprintError::ArithmeticOverflow)?;
+    Ok(footprint)
+}
+
+fn prospective_string_data_footprint(
+    matrix: bool,
+    element_count: u64,
+    payload_bytes: u64,
+) -> Result<ValueFootprint, ValueFootprintError> {
     if !matrix && element_count != 1 {
         return Err(ValueFootprintError::ArithmeticOverflow);
     }
@@ -208,7 +256,6 @@ pub fn prospective_string_value_footprint(
         .checked_mul(8)
         .and_then(|prefixes| prefixes.checked_add(payload_bytes))
         .ok_or(ValueFootprintError::ArithmeticOverflow)?;
-    let shape_bytes = checked_bytes(shape_parameter_count, core::mem::size_of::<u64>())?;
     let containers = if matrix {
         element_count
             .checked_mul(checked_size_of::<Box<str>>()?)
@@ -216,18 +263,16 @@ pub fn prospective_string_value_footprint(
     } else {
         0
     };
-    let data_bytes = checked_size_of::<ValueData>()?;
-    let retained_bytes = checked_size_of::<Value>()?
-        .checked_add(shape_bytes)
-        .and_then(|bytes| bytes.checked_add(data_bytes))
-        .and_then(|bytes| bytes.checked_add(containers))
+    let retained_bytes = checked_size_of::<ValueData>()?
+        .checked_add(containers)
         .and_then(|bytes| bytes.checked_add(payload_bytes))
         .ok_or(ValueFootprintError::ArithmeticOverflow)?;
     let node_count = if matrix {
-        prospective_packed_matrix_node_count(&SchemaBody::String, element_count)
+        element_count
+            .checked_add(2)
             .ok_or(ValueFootprintError::ArithmeticOverflow)?
     } else {
-        2
+        1
     };
     Ok(ValueFootprint {
         encoded_bytes: encoded,
@@ -330,27 +375,11 @@ impl Value {
         let schema = self.validate_against(schemas)?;
         if let SchemaBody::Matrix { element, .. } = schema.body()
             && element.as_ref() == &SchemaBody::String
-            && let ValueData::Matrix(matrix) = self.data()
-            && let SequenceStorage::String(strings) = &matrix.elements
+            && let Some(data) = self.packed_string_matrix_data_footprint()?
         {
-            // Finalized packed strings own exact boxed payloads. Their one
-            // checked length sum determines both encoded and retained sizes;
-            // no second encoding or retained-payload traversal is necessary.
-            let payload = strings.iter().try_fold(0_u64, |total, text| {
-                total
-                    .checked_add(
-                        u64::try_from(text.len())
-                            .map_err(|_| ValueFootprintError::ArithmeticOverflow)?,
-                    )
-                    .ok_or(ValueFootprintError::ArithmeticOverflow)
-            })?;
-            let mut footprint = prospective_string_value_footprint(
-                self.shape().parameter_values().len(),
-                true,
-                u64::try_from(strings.len())
-                    .map_err(|_| ValueFootprintError::ArithmeticOverflow)?,
-                payload,
-            )?;
+            let mut footprint =
+                retained_root_footprint(self.shape(), data.retained_bytes, data.node_count)?;
+            footprint.encoded_bytes = data.encoded_bytes;
             // The former encoding-length sink saturates in usize before its
             // checked conversion to u64, including on 32-bit hosts.
             footprint.encoded_bytes = footprint
@@ -363,6 +392,18 @@ impl Value {
         let mut footprint = self.retained_storage_for_schema(schema)?;
         footprint.encoded_bytes = encoded_bytes;
         Ok(footprint)
+    }
+
+    /// Exact data-only footprint of this immutable packed String matrix.
+    /// Callers are responsible for schema validation and scan admission. The
+    /// first call reads the string lengths and subsequent calls reuse the sum.
+    #[doc(hidden)]
+    pub fn packed_string_matrix_data_footprint(
+        &self,
+    ) -> Result<Option<ValueFootprint>, ValueFootprintError> {
+        self.packed_string_matrix_counts()?
+            .map(|(count, bytes)| prospective_string_data_footprint(true, count, bytes))
+            .transpose()
     }
 
     /// Byte and node accounting for the retained value alone. Encoding size
@@ -556,6 +597,11 @@ fn visit_sequence_work<E>(
         | (SchemaBody::Index, SequenceStorage::Index(values)) => {
             Some((values.len(), core::mem::size_of::<u64>()))
         }
+        (SchemaBody::Option(_), SequenceStorage::OptionalU64(_))
+            if super::sequence::is_optional_u64(schema) =>
+        {
+            None
+        }
         (SchemaBody::Atom(_), SequenceStorage::Unit(_))
         | (SchemaBody::String, SequenceStorage::String(_))
         | (_, SequenceStorage::Values(_)) => None,
@@ -591,6 +637,19 @@ fn visit_sequence_work<E>(
                     .checked_add(8)
                     .ok_or(CanonicalDataWorkError::ArithmeticOverflow)?;
                 visit_work_chunk(visitor, encoded, payload, 1, count_encoded)?;
+            }
+            Ok(())
+        }
+        SequenceStorage::OptionalU64(values) => {
+            let cells = work_bytes(values.len(), 1)?;
+            let retained = work_bytes(values.len(), core::mem::size_of::<Option<u64>>())?;
+            // Admit the tag scan before counting the encoded payloads.
+            visit_work_chunk(visitor, cells, retained, 1, count_encoded)?;
+            if count_encoded {
+                let payload = work_bytes(values.iter().flatten().count(), 8)?;
+                if payload > 0 {
+                    visit_work_chunk(visitor, payload, 0, 0, true)?;
+                }
             }
             Ok(())
         }
@@ -942,6 +1001,21 @@ pub fn canonical_sequence_element_retained_footprint(
             }
             fixed(0, 0)
         }
+        SequenceView::OptionalU64(values) => {
+            let present = values
+                .get(index)
+                .ok_or(ValueFootprintError::IndexOutOfRange)?
+                .is_some();
+            if present {
+                Ok(ValueFootprint {
+                    encoded_bytes: 9,
+                    retained_bytes: checked_bytes(2, core::mem::size_of::<ValueData>())?,
+                    node_count: 2,
+                })
+            } else {
+                fixed(1, 0)
+            }
+        }
         SequenceView::Values(values) => canonical_data_retained_footprint(
             schema,
             values
@@ -1054,6 +1128,10 @@ fn retained_sequence_footprint(
         SequenceStorage::Id(values) | SequenceStorage::Index(values) => {
             (checked_bytes(values.len(), core::mem::size_of::<u64>())?, 1)
         }
+        SequenceStorage::OptionalU64(values) => (
+            checked_bytes(values.len(), core::mem::size_of::<Option<u64>>())?,
+            1,
+        ),
         SequenceStorage::Unit(_) => (0, 1),
         SequenceStorage::String(values) => {
             let containers = checked_bytes(values.len(), core::mem::size_of::<Box<str>>())?;
@@ -1486,6 +1564,14 @@ fn encode_sequence_elements<S: SnapshotByteSink + ?Sized>(
             }
         }
         SequenceStorage::Id(values) | SequenceStorage::Index(values) => primitive!(values),
+        SequenceStorage::OptionalU64(values) => {
+            for value in values.iter() {
+                write_u8(sink, u8::from(value.is_some()));
+                if let Some(word) = value {
+                    sink.write(&word.to_le_bytes());
+                }
+            }
+        }
         SequenceStorage::Unit(_) => {}
         SequenceStorage::Values(values) => {
             for value in values.iter() {

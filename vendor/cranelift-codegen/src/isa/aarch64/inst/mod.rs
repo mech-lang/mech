@@ -446,6 +446,10 @@ fn aarch64_get_operands(inst: &mut Inst, collector: &mut impl OperandVisitor) {
             collector.reg_use(rn);
             collector.reg_reuse_def(rd, 0);
         }
+        Inst::Ubfx { rd, rn, .. } | Inst::Ubfiz { rd, rn, .. } => {
+            collector.reg_def(rd);
+            collector.reg_use(rn);
+        }
         Inst::MovWide { rd, .. } => {
             collector.reg_def(rd);
         }
@@ -1713,6 +1717,28 @@ impl Inst {
                 let rn = pretty_print_ireg(rn, size);
                 format!("bfi {rd}, {old}, {rn}, #{lsb}, #{width}")
             }
+            &Inst::Ubfx {
+                size,
+                rd,
+                rn,
+                lsb,
+                width,
+            } => {
+                let rd = pretty_print_ireg(rd.to_reg(), size);
+                let rn = pretty_print_ireg(rn, size);
+                format!("ubfx {rd}, {rn}, #{lsb}, #{width}")
+            }
+            &Inst::Ubfiz {
+                size,
+                rd,
+                rn,
+                lsb,
+                width,
+            } => {
+                let rd = pretty_print_ireg(rd.to_reg(), size);
+                let rn = pretty_print_ireg(rn, size);
+                format!("ubfiz {rd}, {rn}, #{lsb}, #{width}")
+            }
             &Inst::CSel { rd, rn, rm, cond } => {
                 let rd = pretty_print_ireg(rd.to_reg(), OperandSize::Size64);
                 let rn = pretty_print_ireg(rn, OperandSize::Size64);
@@ -2693,11 +2719,13 @@ impl Inst {
                 format!("{op} {rd}, {rn}{suffix}")
             }
             &Inst::VecLanes { op, rd, rn, size } => {
-                let op = match op {
-                    VecLanesOp::Uminv => "uminv",
-                    VecLanesOp::Addv => "addv",
+                let lane = size.lane_size();
+                let (op, result_size) = match op {
+                    VecLanesOp::Uminv => ("uminv", lane),
+                    VecLanesOp::Addv => ("addv", lane),
+                    VecLanesOp::Uaddlv => ("uaddlv", lane.widen()),
                 };
-                let rd = pretty_print_vreg_scalar(rd.to_reg(), size.lane_size());
+                let rd = pretty_print_vreg_scalar(rd.to_reg(), result_size);
                 let rn = pretty_print_vreg_vector(rn, size);
                 format!("{op} {rd}, {rn}")
             }

@@ -377,6 +377,19 @@ impl SemanticBuilder {
         else {
             return Ok(());
         };
+        for (source, parameter) in &block.parameters {
+            if let crate::ControlParameterSource::PatternBinding(local) = *source
+                && let Some(actual) = actual_schemas.get(local as usize)
+            {
+                // Captures use the caller's schema. A recursive pattern can
+                // carry a more general turn shape than that particular value.
+                // Reusing it as a capture must preserve the body parameter.
+                proof.invariant[local as usize] &=
+                    actual.finalize_ref().is_ok_and(|actual| {
+                        parameter.finalize_ref().is_ok_and(|parameter| parameter == actual)
+                    });
+            }
+        }
         for (index, schema) in schemas.iter().enumerate() {
             // Scalar-only calls retain their existing word transport. Numeric
             // calls only lift arguments containing immutable U64 matrices.

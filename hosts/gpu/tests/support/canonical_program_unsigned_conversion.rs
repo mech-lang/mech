@@ -129,6 +129,104 @@ fn unsigned_word_conversions_preserve_boundaries_failures_and_image_metadata() {
 }
 
 #[test]
+fn unsigned_word_to_string_preserves_work_limits_and_output() {
+    use mech_core::{MemoryBudgetLimits, Value};
+    use mech_engine::native_artifact::{
+        NativeCollectionPrimitive, NativeLibraryWorkBudget, NativePreparedLibraryCall,
+        prepare_native_program_library_call,
+    };
+    use mech_gpu::native_artifact::NativeProgramLimitMode;
+
+    let (artifacts, output) = artifacts("value := input<u64>\nvalue<string>\n");
+    let mode = NativeProgramLimitMode::NoLimits;
+    let policy = mode.execution().library;
+    let scalar_bytes = 1 << 20;
+    let setup = NativePreparedLibraryCall::scalar_argument_setup_work(scalar_bytes).unwrap();
+
+    for artifact in artifacts {
+        let catalog = mech_stdlib::source_catalog();
+        let jit = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let template = jit
+            .descriptor()
+            .plan()
+            .blocks()
+            .iter()
+            .find_map(|block| match block.action() {
+                NativeIterationAction::LibraryCall { template, .. }
+                    if template.primitive() == NativeCollectionPrimitive::ScalarTextConversion =>
+                {
+                    Some(template)
+                }
+                _ => None,
+            })
+            .unwrap();
+        let call = prepare_native_program_library_call(&artifact, template, &catalog).unwrap();
+        assert!(call.supports_scalar_u64_text_word());
+
+        let observe = |result: &Value, work: &NativeLibraryWorkBudget, memory: &ManagedMemoryBudget| {
+            (
+                result.canonical_data_draft().unwrap(),
+                work.used(),
+                result.memory_budget_retained_bytes(memory).unwrap(),
+                result.memory_budget_retained_nodes(memory).unwrap(),
+            )
+        };
+        let digits = (0..=19).flat_map(|power| {
+            let next = 10_u64.pow(power);
+            [next - 1, next]
+        });
+        for word in digits.chain([u64::MAX]) {
+            let ordinary_memory = mode.memory_budget();
+            let ordinary_work =
+                NativeLibraryWorkBudget::new(u64::MAX, u64::MAX, &ordinary_memory).unwrap();
+            let args = inputs(&artifact, &[("input", Data::U64(word))], &ordinary_memory);
+            ordinary_work.charge(setup, 0).unwrap();
+            let mut ordinary = None;
+            call.invoke_current(
+                &[Some(args[0].clone())],
+                &mut ordinary,
+                policy,
+                &ordinary_work,
+            )
+            .unwrap();
+            let expected = observe(ordinary.as_ref().unwrap(), &ordinary_work, &ordinary_memory);
+            assert_eq!(expected.0, Data::String(word.to_string()));
+
+            let memory = mode.memory_budget();
+            let work = NativeLibraryWorkBudget::new(u64::MAX, u64::MAX, &memory).unwrap();
+            let before = (memory.used_bytes(), memory.retained_nodes());
+            let cap = expected.1.0;
+            let limits = MemoryBudgetLimits {
+                max_output_bytes: Some(0),
+                ..policy
+            };
+            assert!(call
+                .try_scalar_u64_text_word(word, scalar_bytes, cap, limits, &work)
+                .is_none());
+            assert!(call
+                .try_scalar_u64_text_word(word, scalar_bytes, cap - 1, policy, &work)
+                .is_none());
+            assert_eq!(work.used(), (0, 0));
+            assert_eq!(before, (memory.used_bytes(), memory.retained_nodes()));
+            let direct = call
+                .try_scalar_u64_text_word(word, scalar_bytes, cap, policy, &work)
+                .unwrap();
+            assert_eq!(observe(&direct, &work, &memory), expected);
+            drop(direct);
+            assert_eq!(before, (memory.used_bytes(), memory.retained_nodes()));
+
+            let mut native = vec![None; artifact.outputs().len()];
+            jit.evaluate_into(&args, &mut native, mode.execution(), &ordinary_memory)
+                .unwrap();
+            assert_eq!(
+                native[output].as_ref().unwrap().canonical_data_draft().unwrap(),
+                expected.0
+            );
+        }
+    }
+}
+
+#[test]
 fn unsigned_conversion_does_not_replace_existing_direct_scalar_casts() {
     for (source, expected) in [
         (

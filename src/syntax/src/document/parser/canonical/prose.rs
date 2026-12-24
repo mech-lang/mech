@@ -5,10 +5,10 @@ use super::{
     combinator::Attempt,
     terminal_spec::{TerminalSpacing, fixed_terminal_spec},
 };
-use crate::document::parser::literal_scan::{LiteralProgress, LiteralScan};
+use crate::document::parser::literal_scan::{LiteralProgress, LiteralScan, sealed_prefix_misses};
 use crate::document::parser::{Parser, checkpoint::ParserCheckpoint, marker::Marker, rule::rules};
 use crate::document::{RuleId, SyntaxKind, TextRange, TextSize};
-use alloc::vec::Vec;
+use alloc::{boxed::Box, vec::Vec};
 
 const EXACT_EXCLUSIONS: &[RuleId] = &[
     rules::SECTION_SIGIL,
@@ -30,6 +30,29 @@ const EXACT_EXCLUSIONS: &[RuleId] = &[
     rules::MIKA_SECTION_OPEN,
     rules::MIKA_SECTION_CLOSE,
 ];
+
+// The current Exclusion frame has already been charged. Each remaining
+// exact terminal costs one prefix check and one result frame. The other
+// exclusion frames, including the final transition, cost one step each.
+const EXCLUSION_PREFIXES: (u128, u64) = {
+    let mut mask = 0_u128;
+    let mut work = EXACT_EXCLUSIONS.len() as u64;
+    let mut index = 0;
+    while index < EXACT_EXCLUSIONS.len() {
+        if let Some(spec) = fixed_terminal_spec(EXACT_EXCLUSIONS[index]) {
+            if matches!(spec.spacing, TerminalSpacing::Exact) {
+                let byte = spec.literal.as_bytes()[0];
+                if byte.is_ascii() {
+                    mask |= 1_u128 << byte;
+                }
+                work += 2;
+            }
+        }
+        index += 1;
+    }
+    (mask, work)
+};
+
 pub(crate) enum Progress {
     Complete(Attempt),
     NeedInput,
@@ -44,7 +67,7 @@ enum Frame {
     Definition,
     DefinitionScan(TextSize, TextSize),
     DefinitionResult(TextRange),
-    Probe(LiteralScan<'static>),
+    Probe,
     Text,
     TextResult(TextSize),
     Base(base::continuation::Continuation),
@@ -52,6 +75,9 @@ enum Frame {
 }
 pub(crate) struct Continuation {
     frames: Vec<Frame>,
+    // Only one literal probe can be active. Reuse its storage across
+    // exclusions instead of moving its Unicode cursors through the stack.
+    scan: Option<Box<LiteralScan<'static>>>,
     marker: Option<Marker>,
     start: TextSize,
     result: Attempt,
@@ -64,6 +90,7 @@ impl Continuation {
         assert_eq!(rule, rules::PARAGRAPH_TEXT);
         Self {
             frames: alloc::vec![Frame::Enter],
+            scan: None,
             marker: None,
             start: TextSize::ZERO,
             result: Attempt::NoMatch,
@@ -81,20 +108,69 @@ impl Continuation {
         start: TextSize,
         literal: &'static str,
         final_input: bool,
+        allowance: &mut u64,
     ) {
         if start > parser.cursor().end() {
             self.matched = false;
             return;
         }
-        self.push(Frame::Probe(
-            LiteralScan::new(
+        if final_input
+            && *allowance != 0
+            && sealed_prefix_misses(
+                parser.source(),
                 literal,
                 start,
-                final_input.then_some(parser.cursor().context_end()),
+                parser.cursor().end(),
+                parser.cursor().context_end(),
             )
-            .expect("nonempty prose exclusion"),
-        ));
+        {
+            *allowance -= 1;
+            self.work += 1;
+            self.matched = false;
+            return;
+        }
+        let next = LiteralScan::new(
+            literal,
+            start,
+            final_input.then_some(parser.cursor().context_end()),
+        )
+        .expect("nonempty prose exclusion");
+        if let Some(scan) = self.scan.as_deref_mut() {
+            *scan = next;
+        } else {
+            self.scan = Some(Box::new(next));
+        }
+        self.push(Frame::Probe);
     }
+    fn skip_exclusions(&mut self, parser: &Parser<'_>, allowance: &mut u64) -> bool {
+        let (prefixes, work) = EXCLUSION_PREFIXES;
+        if *allowance < work || parser.is_halted() {
+            return false;
+        }
+        let Some(text) = parser.source().contiguous_without_lookup_work() else {
+            return false;
+        };
+        let cursor = parser.cursor();
+        let at = cursor.offset().to_usize();
+        let end = cursor.end().to_usize();
+        let context_end = cursor.context_end().to_usize();
+        if at >= end
+            || end > context_end
+            || !text.is_char_boundary(end)
+            || !text.is_char_boundary(context_end)
+        {
+            return false;
+        }
+        let byte = text.as_bytes()[at];
+        if !byte.is_ascii() || prefixes & (1_u128 << byte) != 0 {
+            return false;
+        }
+        *allowance -= work;
+        self.work += work;
+        self.matched = false;
+        true
+    }
+
     fn after_definition(&mut self, matched: bool) {
         self.push(if matched { Frame::Finish } else { Frame::Text });
     }
@@ -112,7 +188,7 @@ impl Continuation {
                 return Progress::NeedsProcessing;
             }
             let frame = self.frames.pop().expect("prose phase");
-            if !matches!(frame, Frame::Base(_) | Frame::Probe(_)) {
+            if !matches!(frame, Frame::Base(_) | Frame::Probe) {
                 *allowance -= 1;
                 self.work += 1;
             }
@@ -134,6 +210,9 @@ impl Continuation {
                         self.result = Attempt::Committed;
                     }
                 }
+                Frame::Exclusion(0) if final_input && self.skip_exclusions(parser, allowance) => {
+                    self.push(Frame::Definition);
+                }
                 Frame::Exclusion(index) => {
                     if let Some(spec) = EXACT_EXCLUSIONS
                         .get(index)
@@ -141,7 +220,13 @@ impl Continuation {
                     {
                         if spec.spacing == TerminalSpacing::Exact {
                             self.push(Frame::ExclusionResult(index));
-                            self.probe(parser, parser.offset(), spec.literal, final_input);
+                            self.probe(
+                                parser,
+                                parser.offset(),
+                                spec.literal,
+                                final_input,
+                                allowance,
+                            );
                         } else {
                             self.push(Frame::Exclusion(index + 1));
                         }
@@ -183,7 +268,7 @@ impl Continuation {
                         return Progress::NeedInput;
                     } else {
                         self.push(Frame::DefinitionResult(TextRange::new(start, at)));
-                        self.probe(parser, at, ":=", final_input);
+                        self.probe(parser, at, ":=", final_input, allowance);
                     }
                 }
                 Frame::DefinitionResult(range) => {
@@ -235,7 +320,8 @@ impl Continuation {
                         }
                     }
                 }
-                Frame::Probe(mut scan) => {
+                Frame::Probe => {
+                    let scan = self.scan.as_deref_mut().expect("pending prose probe");
                     let before = *allowance;
                     let progress = scan.advance_cached(
                         parser.source,
@@ -249,11 +335,11 @@ impl Continuation {
                     match progress {
                         LiteralProgress::Complete(end) => self.matched = end.is_some(),
                         LiteralProgress::NeedsProcessing => {
-                            self.push(Frame::Probe(scan));
+                            self.push(Frame::Probe);
                             return Progress::NeedsProcessing;
                         }
                         LiteralProgress::NeedInput => {
-                            self.push(Frame::Probe(scan));
+                            self.push(Frame::Probe);
                             return Progress::NeedInput;
                         }
                         LiteralProgress::InvalidSource => {

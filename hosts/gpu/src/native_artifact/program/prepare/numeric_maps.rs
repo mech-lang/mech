@@ -281,7 +281,13 @@ impl Layout {
         })
     }
     pub fn derive(plan: &Plan) -> Result<Self, &'static str> {
-        let flat = Self::derive_with(plan, &[])?;
+        Self::derive_with_facts(&plan.facts())
+    }
+
+    pub fn derive_with_facts(facts: &Facts<'_>) -> Result<Self, &'static str> {
+        facts.validate_current_visits()?;
+        let plan = facts.plan();
+        let flat = Self::derive_with(facts, &[])?;
         let summaries = flat
             .regions
             .iter()
@@ -291,17 +297,16 @@ impl Layout {
         if summaries.is_empty() {
             return Ok(flat);
         }
-        Self::derive_with(plan, &summaries)
+        Self::derive_with(facts, &summaries)
     }
     fn derive_with(
-        plan: &Plan,
+        facts: &Facts<'_>,
         summaries: &[super::numeric_phase::Reduction],
     ) -> Result<Self, &'static str> {
-        plan.validate_current_visits()?;
+        let plan = facts.plan();
         if plan.blocks().len() > MAX_SITES || plan.values().len() > MAX_VALUES {
             return Ok(Self::default());
         }
-        let facts = plan.facts();
         let mut result = Self::default();
         for (id, collection) in plan.collections().iter().enumerate() {
             if result.regions.len() == 256 {
@@ -338,7 +343,7 @@ impl Layout {
                     if NativeScalarKind::from_schema_body(kind)
                         != plan.values()[element.get() as usize].scalar_kind()
                         || !immutable_before(
-                            &facts,
+                            facts,
                             *source,
                             generator.initialize(),
                             generator.parent(),
@@ -419,7 +424,7 @@ impl Layout {
                     }
                     let Some(child) = nested::Reduction::admit(
                         plan,
-                        &facts,
+                        facts,
                         generator.initialize(),
                         generator.parent(),
                         summary.clone(),
@@ -512,7 +517,7 @@ impl Layout {
                                         != Some(NativeScalarKind::U64)
                                 })
                                 || !immutable_before(
-                                    &facts,
+                                    facts,
                                     matrix,
                                     generator.initialize(),
                                     generator.parent(),
@@ -608,7 +613,7 @@ impl Layout {
                     }
                     if !produced.contains_key(&input.get()) {
                         if !immutable_before(
-                            &facts,
+                            facts,
                             input,
                             generator.initialize(),
                             generator.parent(),

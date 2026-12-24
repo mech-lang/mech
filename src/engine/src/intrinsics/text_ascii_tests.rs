@@ -1,8 +1,14 @@
-use super::{CARRIAGE_RETURN, NON_ASCII, flags, has_crlf, is_ascii_without_crlf};
+use super::{
+    CARRIAGE_RETURN, NON_ASCII, flags, has_crlf, is_ascii_without_crlf, joined_ascii_length,
+};
 
 fn check(text: &str) {
     let crlf = text.as_bytes().windows(2).any(|pair| pair == b"\r\n");
     assert_eq!(has_crlf(text), crlf);
+    assert_eq!(
+        joined_ascii_length(text),
+        text.is_ascii().then(|| text.lines().map(str::len).sum())
+    );
     assert_eq!(is_ascii_without_crlf(text), text.is_ascii() && !crlf);
     assert_eq!(
         flags(text),
@@ -63,4 +69,37 @@ fn independent_masks_do_not_mix_low_bits_cr_and_non_ascii_across_batches() {
             }
         }
     }
+}
+
+#[test]
+fn joined_ascii_length_preserves_crlf_across_vectors_batches_and_tail() {
+    // With two bytes removed per CRLF, dense line endings exercise the
+    // widened sum. Offsets just before each boundary put CR on its left.
+    check(&"\r\n".repeat(4097));
+    let padding = "y".repeat(2032);
+    for offset in [0, 14, 15, 16, 17, 2030, 2031, 2032, 2033, 4063] {
+        let prefix = "x".repeat(offset);
+        for middle in ["\r", "\n", "\r\n", "\r\r\n", "\r\0\n", "é\r\n"] {
+            for suffix in ["", "\r", "\n", "y", "\r\n", "yabcdefghijklmno", "🧑‍🚀"] {
+                check(&format!("{prefix}{middle}{suffix}"));
+                check(&format!("{prefix}{middle}{suffix}{padding}"));
+            }
+        }
+    }
+}
+
+#[test]
+fn joined_ascii_length_checks_line_endings_after_a_long_prefix() {
+    // Put the first LF on either side of the point where the vector scan
+    // leaves the prefix. A CR on its left must still count as removed.
+    let boundary = 16 * 127 * 33;
+    for length in [boundary - 1, boundary, boundary + 1, boundary + 16] {
+        let prefix = "x".repeat(length - 1);
+        for suffix in ["\r", "\r\n", "\r\r\n", "\r\0\n", "\r\né", "é\n"] {
+            check(&format!("{prefix}{suffix}"));
+            check(&format!("{prefix}{suffix}{}", "y".repeat(boundary)));
+        }
+    }
+    check(&"\r".repeat(boundary));
+    check(&"\r\n".repeat(boundary));
 }

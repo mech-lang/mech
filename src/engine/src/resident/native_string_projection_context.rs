@@ -121,6 +121,21 @@ impl<'a> NativeProjectionIndexContext<'a> {
         self.work.charge(compute, comparison)
     }
 
+    /// Check the current capacity and this debit together on the success path.
+    /// A denied preview checks current capacity first to retain the same
+    /// failure and paid prefix as separate capacity and work checks.
+    pub(in crate::resident) fn charge_with_capacity_check(
+        &self,
+        compute: u64,
+        comparison: u64,
+    ) -> Result<(), ResidentKernelError> {
+        if let Err(error) = self.check(compute, comparison, 0, 0) {
+            self.check_capacity(0, 0)?;
+            return Err(error);
+        }
+        self.work.charge(compute, comparison)
+    }
+
     /// Only a completely funded original prefix may skip its intermediate
     /// checks. Include this projection's prior demand before the same scoped
     /// account checks; every declined preview leaves all observations intact.
@@ -242,6 +257,40 @@ mod tests {
         assert_eq!(work.used(), (3, 3));
         drop(work);
         assert_eq!(memory.used_bytes(), 0);
+    }
+
+    #[test]
+    fn combined_capacity_and_debit_match_original_order_and_spent_work() {
+        let memory = ManagedMemoryBudget::new(1 << 20);
+        let limits = MemoryBudgetLimits {
+            max_compute_work: Some(10),
+            max_comparison_work: Some(5),
+            max_temporary_bytes: Some(16),
+            ..MemoryBudgetLimits::default()
+        };
+        for (capacity, compute, comparison) in [
+            (14, 4, 2),
+            (14, 8, 2),
+            (14, 4, 6),
+            (17, 4, 2),
+            (17, u64::MAX, 2),
+            (14, u64::MAX, 2),
+        ] {
+            let mut prior = ResourceDemand {
+                turn_peak_bytes: capacity,
+                ..ResourceDemand::default()
+            };
+            prior.work.compute = 3;
+            let first = NativeLibraryWorkBudget::new(100, 100, &memory).unwrap();
+            let second = NativeLibraryWorkBudget::new(100, 100, &memory).unwrap();
+            let separate = NativeProjectionIndexContext::new(&first, limits, prior);
+            let combined = NativeProjectionIndexContext::new(&second, limits, prior);
+            let before = separate
+                .check_capacity(0, 0)
+                .and_then(|()| separate.charge(compute, comparison));
+            assert_eq!(combined.charge_with_capacity_check(compute, comparison), before);
+            assert_eq!(second.used(), first.used());
+        }
     }
 
     #[test]

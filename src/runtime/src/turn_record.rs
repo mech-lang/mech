@@ -231,6 +231,19 @@ impl TurnRecordHeader {
         Ok(())
     }
 
+    pub(crate) fn checked_record_bytes(&self, body_bytes: usize) -> MResult<usize> {
+        self.validate()?;
+        self.retained_bytes().checked_add(body_bytes).ok_or_else(|| {
+            MechError::new(
+                InvalidTurnRecord {
+                    field: "record",
+                    reason: "record byte accounting overflowed".to_string(),
+                },
+                None,
+            )
+        })
+    }
+
     fn retained_bytes(&self) -> usize {
         self.failure
             .as_ref()
@@ -379,19 +392,7 @@ pub struct OwnedTurnRecord<B> {
 #[cfg(any(feature = "resident_ekf_benchmarks", feature = "resident-external"))]
 impl<B: AccountedRecord> OwnedTurnRecord<B> {
     pub fn validate(&self) -> MResult<()> {
-        self.header.validate()?;
-        self.header
-            .retained_bytes()
-            .checked_add(self.body.retained_bytes())
-            .ok_or_else(|| {
-                MechError::new(
-                    InvalidTurnRecord {
-                        field: "record",
-                        reason: "record byte accounting overflowed".to_string(),
-                    },
-                    None,
-                )
-            })?;
+        self.header.checked_record_bytes(self.body.retained_bytes())?;
         Ok(())
     }
 }

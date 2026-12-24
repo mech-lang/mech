@@ -79,6 +79,62 @@ fn named_specializers_are_scheme_authoritative() {
 }
 
 #[test]
+fn source_contracts_select_arity_output_shape_and_last_equal_variant() {
+    use mech_core::{FunctionExport, FunctionExposure, InputPortPolicy};
+
+    let read = InputPortPolicy {
+        access: AccessMode::Read,
+        delivery: DeliveryMode::Signal,
+    };
+    let mut matrix = TEST_CONTRACT.clone();
+    matrix.inputs = InputPortLayout::Fixed(Box::new([read, read]));
+
+    let mut scalar = matrix.clone();
+    scalar.outputs[0].change_detection = ChangeDetectionPolicy::ExactScalar;
+
+    let mut later_matrix = matrix.clone();
+    later_matrix.outputs[0].change_detection = ChangeDetectionPolicy::KernelReported;
+
+    let mut variadic = matrix.clone();
+    variadic.inputs = InputPortLayout::Variadic {
+        prefix: Box::new([read, read]),
+        repeated: read,
+        min_repetitions: 1,
+    };
+
+    let name = "math/add";
+    let mut builder = FunctionCatalogBuilder::new();
+    let operation = builder
+        .insert_maintained_specializer_with_contracts(
+            name,
+            vec![matrix, scalar.clone(), later_matrix.clone(), variadic.clone()],
+            Arc::new(NeverSpecialize),
+        )
+        .unwrap();
+    builder
+        .insert_export(FunctionExport {
+            operation,
+            canonical_name: name.into(),
+            module: Some("math".into()),
+            item: Some("add".into()),
+            exposure: FunctionExposure::ModuleOnly,
+        })
+        .unwrap();
+    let catalog = builder.build().unwrap();
+
+    assert_eq!(catalog.source_operation_contract(name, 1, true), None);
+    assert_eq!(catalog.source_operation_contract(name, 2, false), Some(&scalar));
+    assert_eq!(
+        catalog.source_operation_contract(name, 2, true),
+        Some(&later_matrix),
+    );
+    assert_eq!(
+        catalog.source_operation_contract(name, 3, true),
+        Some(&variadic),
+    );
+}
+
+#[test]
 fn parser_intrinsics_are_explicit_and_never_named_exports() {
     let mut builder = FunctionCatalogBuilder::new();
     builder
@@ -1084,6 +1140,30 @@ fn parameter_metadata_cannot_disagree_with_the_catalog_input_authority() {
             )
             .unwrap_err();
         assert_eq!(error.kind_name(), "FunctionCatalogInvalidTypeDeclaration");
+    }
+}
+
+#[test]
+fn equality_outer_broadcast_retains_both_runtime_axes() {
+    for element in [BuiltinScalarKind::String, BuiltinScalarKind::U64] {
+        let column = turn_axis_matrix(element, 0, 1);
+        let row = turn_axis_matrix(element, 1, 1);
+        for inputs in [[column.clone(), row.clone()], [row.clone(), column.clone()]] {
+            let resolved = resolve_named_overload("compare/eq", &inputs).unwrap();
+            let [output] = resolved.outputs.as_ref() else {
+                panic!("equality must return one value");
+            };
+            let KindExpr::Matrix { element, dimensions } = output.kind() else {
+                panic!("broadcast equality must return a matrix");
+            };
+            assert_eq!(element.as_ref(), &BuiltinScalarKind::Bool.kind_expr());
+            assert_eq!(dimensions.as_ref(), &[
+                DimensionExpr::Parameter(DimensionParameterId::new(0)),
+                DimensionExpr::Parameter(DimensionParameterId::new(1)),
+            ]);
+            assert_eq!(output.dimension_parameters().len(), 2);
+            assert_eq!(resolved.conversion_count, 0);
+        }
     }
 }
 

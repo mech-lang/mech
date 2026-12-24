@@ -1,5 +1,5 @@
 //! Captured inputs for one native compilation.
-use cranelift_codegen::isa::{Aarch64CompilationOptions, Aarch64MaskedFields};
+use cranelift_codegen::isa::{Aarch64CompilationOptions, Aarch64FieldPlacement, Aarch64MaskedFields};
 use std::{collections::BTreeMap, env::VarError, ffi::OsString, sync::Arc};
 #[cfg(feature = "canonical-native-program")]
 use std::{
@@ -108,6 +108,7 @@ impl CompilationInputs {
     pub fn aarch64_options(&self) -> Aarch64CompilationOptions {
         let bytes = self.var("MECH_ARM64_REUSE_I8_DEFINITIONS").ok();
         let words = self.var("MECH_ARM64_REUSE_I32_ARITHMETIC").ok();
+        let scaled = self.var("MECH_ARM64_FOLD_MULTIPLIED_INDICES").ok();
         let enabled = |key| self.var_os(key).is_some_and(|value| value == "1");
         let present = |key| self.var_os(key).is_some();
         Aarch64CompilationOptions {
@@ -125,8 +126,16 @@ impl CompilationInputs {
             reuse_i32_shifts: enabled("MECH_ARM64_REUSE_I32_SHIFTS"),
             pack_narrow_halves: enabled("MECH_ARM64_PACK_NARROW_HALVES"),
             fold_shifted_extensions: enabled("MECH_ARM64_FOLD_SHIFTED_EXTENSIONS"),
+            fold_multiplied_indices: matches!(scaled.as_deref(), Some("1" | "doubled")),
+            fold_doubled_indices: scaled.as_deref() == Some("doubled"),
             ccmp_shared_boolean: present("MECH_ARM64_CCMP_SHARED_BOOLEAN"),
             ccmp_branch_select: present("MECH_ARM64_CCMP_BRANCH_SELECT"),
+            extract_masked_fields: enabled("MECH_ARM64_EXTRACT_MASKED_FIELDS"),
+            place_masked_fields: match self.var("MECH_ARM64_PLACE_MASKED_FIELDS").as_deref() {
+                Ok("1") => Aarch64FieldPlacement::AllUses,
+                Ok("single-use") => Aarch64FieldPlacement::SingleUse,
+                _ => Aarch64FieldPlacement::Off,
+            },
             masked_fields: match self.var("MECH_ARM64_INSERT_MASKED_FIELDS").as_deref() {
                 Ok("1") => Aarch64MaskedFields::Narrow,
                 Ok("wide") => Aarch64MaskedFields::Wide,

@@ -67,15 +67,13 @@ impl State {
                     rows: R::Fixed(rows),
                 } => Some(rows),
                 K::MatrixHorizontalBlocks {
-                    rows: R::InputMatrixElements { input },
+                    rows: R::InputMatrixElements { .. },
                 } => {
                     let source = descriptor
                         .metadata()
                         .plan
-                        .inputs()
-                        .get(input as usize)
-                        .ok_or_else(|| invalid("block row input is absent"))?
-                        .value();
+                        .block_row_source(id)
+                        .ok_or_else(|| invalid("block row input is absent"))?;
                     Some(data::count(&ctx.arena_copy_current(source.get())?)?)
                 }
                 _ => None,
@@ -360,8 +358,13 @@ impl data::CollectedValues {
                         data::Element::Scalar(NativeScalarKind::F64, x) => {
                             ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_bits(x))
                         }
+                        data::Element::OptionalU64(_) => return Err(invalid("optional row-block output is unsupported")),
                         data::Element::Index(x) => ValueDataDraft::Index(x),
+                        data::Element::U128(_) => return Err(invalid("wide row-block output is unsupported")),
                         data::Element::Text(x) => ValueDataDraft::String(x.to_owned()),
+                        data::Element::Aggregate { .. } => {
+                            return Err(invalid("aggregate row-block output is unsupported"));
+                        }
                     };
                     self.push(data)?;
                 }
@@ -381,9 +384,11 @@ impl data::CollectedValues {
                     Self::U16(values) => values.swap(start, next),
                     Self::U32(values) => values.swap(start, next),
                     Self::U64(values) => values.swap(start, next),
+                    Self::U128(values) => values.swap(start, next),
                     Self::Bool(values) => values.swap(start, next),
                     Self::I64(values) => values.swap(start, next),
                     Self::F64(values) => values.swap(start, next),
+                    Self::ProjectedStrings(values) => values.swap(start, next),
                     Self::Draft(values) => values.swap(start, next),
                 }
                 cursor = next;

@@ -1,0 +1,1282 @@
+//! Standalone host for a statically authorized Cranelift program.
+//! The linked entry supplies the operations and control flow. Each call owns
+//! one arena of immutable handles; the entry may fill a fresh word buffer.
+#![cfg_attr(mech_thin_macos_release, no_std, no_main, feature(alloc_error_handler))]
+extern crate alloc;
+
+#[allow(dead_code)]
+mod positional;
+mod flow;
+mod matrix;
+mod sparse_matrix;
+mod dense_solve;
+mod string_map;
+mod small_table;
+mod line_prefix;
+#[cfg(all(mech_thin_byte_entry, target_arch = "aarch64", target_feature = "neon"))]
+mod joined_ascii_neon;
+mod process;
+mod text;
+mod text_number;
+mod decimal_lines;
+use decimal_lines::{decimal_word, decimal_words};
+mod text_row;
+mod text_radix;
+
+use alloc::{borrow::ToOwned, collections::TryReserveError, string::String, vec::Vec};
+use core::{cmp::Ordering, ffi::c_void, ptr, slice};
+
+use core::mem::MaybeUninit;
+
+type InlineText = [MaybeUninit<u8>; INLINE_TEXT_BYTES];
+
+#[cfg(mech_thin_inline_input)]
+const INLINE_STDIN_BYTES: usize = 16 * 1024;
+
+#[cfg(not(any(mech_thin_byte_entry, mech_thin_direct_line, mech_thin_jit)))]
+unsafe extern "C" {
+    fn mech_standalone_entry(context: *mut c_void) -> i32;
+}
+
+#[cfg(mech_thin_direct_line)]
+unsafe extern "C" {
+    // Three initialized result words and space for up to 16 output bytes.
+    fn mech_standalone_line_entry(context: *mut c_void, line: *mut [u64; 5]) -> i32;
+}
+
+type Handle = u64;
+const FAILED: Handle = 0;
+const STDIN_UTF8_ERROR: &str = if cfg!(mech_thin_macos_release) {
+    "stdin is not valid UTF-8"
+} else {
+    "stream did not contain valid UTF-8"
+};
+
+#[cfg(mech_thin_byte_entry)]
+const BYTE_INVALID_UTF8: u64 = 4;
+#[cfg(mech_thin_byte_fallback)]
+const BYTE_MISSING_MAP_KEY: u64 = 6;
+
+enum Value {
+    Text(String),
+    #[cfg(mech_thin_jit)]
+    BorrowedInput(*const u8, usize),
+    AsciiText(String),
+    InlineText { slot: usize, length: usize },
+    TextRow(Option<alloc::boxed::Box<[text_row::Row; 1]>>),
+    EditingTextRow,
+    InputBytes(Vec<u8>),
+    #[cfg(mech_thin_inline_input)]
+    InputPrefix(usize),
+    #[cfg(mech_thin_inline_input)]
+    BufferedText { start: usize, end: usize },
+    LiteralText(&'static str),
+    Words(Vec<u64>),
+    #[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
+    SharedWords(alloc::sync::Arc<Vec<u64>>),
+    Matrix { words: Vec<u64>, rows: u32, columns: u32 },
+    SparseMatrix(alloc::rc::Rc<sparse_matrix::SparseMatrix>),
+    SolveProduct(alloc::boxed::Box<sparse_matrix::SolveProduct>),
+    StringMap(Option<alloc::boxed::Box<[string_map::Map; 1]>>),
+    LinePrefixIndex(Vec<line_prefix::Index>),
+    ByteWords { _storage: Vec<u8> },
+    Table { columns: Vec<Handle>, rows: usize },
+}
+
+enum OutputLine {
+    Text(Handle),
+    Span { owner: Handle, start: u64, length: u64 },
+    Word(u64),
+    Signed(i64),
+}
+
+// A retained Cargo project knows the layout at Rust compilation time.
+// The distributable host receives the same counts from the native linker.
+#[cfg(mech_thin_prebuilt)]
+mod layout;
+#[cfg(not(any(mech_thin_prebuilt, mech_thin_jit)))]
+mod layout {
+    use super::*;
+    pub(super) const fn value_slots() -> usize { VALUE_SLOTS }
+    pub(super) const fn output_lines() -> usize { OUTPUT_LINES }
+    pub(super) const fn text_slots() -> usize { INLINE_TEXT_SLOTS }
+    pub(super) fn text_storage() -> Result<[InlineText; INLINE_TEXT_SLOTS], TryReserveError> {
+        Ok([[MaybeUninit::uninit(); INLINE_TEXT_BYTES]; INLINE_TEXT_SLOTS])
+    }
+}
+
+const INLINE_VALUE_LIMIT: usize = 2048 / core::mem::size_of::<Option<Value>>();
+const INLINE_VALUES: usize = if VALUE_SLOTS <= INLINE_VALUE_LIMIT { VALUE_SLOTS } else { 0 };
+const INLINE_LINES: usize = if OUTPUT_LINES <= 4 { OUTPUT_LINES } else { 0 };
+
+struct Slots<T, const N: usize> {
+    items: [MaybeUninit<T>; N],
+    len: usize,
+    overflow: Vec<T>,
+}
+
+impl<T, const N: usize> Slots<T, N> {
+    fn with_capacity(capacity: usize) -> Result<Self, TryReserveError> {
+        let mut overflow = Vec::new();
+        if N == 0 {
+            overflow.try_reserve_exact(capacity)?;
+        }
+        Ok(Self {
+            items: [const { MaybeUninit::uninit() }; N],
+            len: 0,
+            overflow,
+        })
+    }
+
+    fn push(&mut self, value: T) {
+        if N == 0 {
+            self.overflow.push(value);
+        } else {
+            self.items[self.len].write(value);
+        }
+        self.len += 1;
+    }
+
+    fn get(&self, index: usize) -> Option<&T> {
+        if N == 0 {
+            self.overflow.get(index)
+        } else if index < self.len {
+            // Only the initialized prefix is visible.
+            Some(unsafe { self.items[index].assume_init_ref() })
+        } else {
+            None
+        }
+    }
+
+    fn get_mut(&mut self, index: usize) -> Option<&mut T> {
+        if N == 0 {
+            self.overflow.get_mut(index)
+        } else if index < self.len {
+            Some(unsafe { self.items[index].assume_init_mut() })
+        } else {
+            None
+        }
+    }
+
+    fn two_mut(&mut self, first: usize, second: usize) -> Option<(&mut T, &mut T)> {
+        let (low, high, swapped) = if first < second {
+            (first, second, false)
+        } else if first > second {
+            (second, first, true)
+        } else {
+            return None;
+        };
+        let (low, high) = if N == 0 {
+            let (head, tail) = self.overflow.split_at_mut_checked(high)?;
+            (head.get_mut(low)?, tail.first_mut()?)
+        } else {
+            if high >= self.len {
+                return None;
+            }
+            let (head, tail) = self.items.split_at_mut_checked(high)?;
+            // Both slots are in the initialized prefix and in disjoint slices.
+            unsafe { (head[low].assume_init_mut(), tail[0].assume_init_mut()) }
+        };
+        Some(if swapped { (high, low) } else { (low, high) })
+    }
+}
+
+impl<T, const N: usize> Drop for Slots<T, N> {
+    fn drop(&mut self) {
+        if N != 0 {
+            for item in &mut self.items[..self.len] {
+                // The length is incremented only after initialization.
+                unsafe { item.assume_init_drop() };
+            }
+        }
+    }
+}
+
+// Byte offsets are relative to this exact span. Keeping the current
+// position as well as its successor covers repeated reads in a loop body.
+#[derive(Clone, Copy)]
+struct LineCursor {
+    owner: Handle,
+    start: u64,
+    length: u64,
+    ordinal: i64,
+    offset: usize,
+    next: usize,
+}
+
+struct Context {
+    #[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
+    group: flow::Group,
+    values: Slots<Value, INLINE_VALUES>,
+    input: Option<Handle>,
+    #[cfg(mech_thin_inline_input)]
+    input_prefix: *mut [MaybeUninit<u8>; INLINE_STDIN_BYTES],
+    #[cfg(mech_thin_inline_input)]
+    text_cursor: Option<usize>,
+    input_ascii: Option<bool>,
+    line_cursor: Option<LineCursor>,
+    inline_text: *mut InlineText,
+    #[cfg(mech_thin_jit)]
+    inline_text_slots: usize,
+    pending_lines: Slots<OutputLine, INLINE_LINES>,
+    byte_scratch: Vec<MaybeUninit<u8>>,
+    error: Option<String>,
+}
+
+impl Context {
+    fn insert(&mut self, value: Value) -> Handle {
+        self.values.push(value);
+        self.values.len as Handle
+    }
+
+    fn index(handle: Handle) -> Option<usize> {
+        usize::try_from(handle.checked_sub(1)?).ok()
+    }
+
+    fn get(&self, handle: Handle) -> Option<&Value> {
+        self.values.get(Self::index(handle)?)
+    }
+
+    fn text(&self, handle: Handle) -> Option<&str> {
+        match self.get(handle)? {
+            Value::Text(text) | Value::AsciiText(text) => Some(text),
+            #[cfg(mech_thin_jit)]
+            Value::BorrowedInput(pointer, length) => {
+                // The invocation retains the original validated &str.
+                Some(unsafe { core::str::from_utf8_unchecked(slice::from_raw_parts(*pointer, *length)) })
+            }
+            Value::InlineText { slot, length } => {
+                if *length > INLINE_TEXT_BYTES {
+                    return None;
+                }
+                let address = self.inline_text_address(*slot)?;
+                // Only the builder publishes lengths, using ASCII bytes it has written.
+                let bytes = unsafe { slice::from_raw_parts(address, *length) };
+                Some(unsafe { core::str::from_utf8_unchecked(bytes) })
+            }
+            Value::TextRow(row) => Some(row.as_ref().map_or("", |row| row[0].text())),
+            #[cfg(mech_thin_inline_input)]
+            Value::InputPrefix(length) if self.input == Some(handle) && self.input_ascii.is_some() => {
+                // Text capture validated the initialized prefix before publishing its handle.
+                Some(unsafe { core::str::from_utf8_unchecked(self.borrowed_input(*length)) })
+            }
+            #[cfg(mech_thin_inline_input)]
+            Value::BufferedText { start, end } => {
+                // Concatenation only publishes complete, initialized UTF-8 spans.
+                let bytes = self.borrowed_input(*end).get(*start..)?;
+                Some(unsafe { core::str::from_utf8_unchecked(bytes) })
+            }
+            Value::LiteralText(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    fn inline_text_address(&self, slot: usize) -> Option<*mut u8> {
+        #[cfg(mech_thin_jit)]
+        let slots = self.inline_text_slots;
+        #[cfg(not(mech_thin_jit))]
+        let slots = layout::text_slots();
+        (slot < slots).then(|| unsafe { self.inline_text.add(slot).cast() })
+    }
+
+    fn bytes(&self, handle: Handle) -> Option<&[u8]> {
+        match self.get(handle)? {
+            Value::InputBytes(bytes) => Some(bytes),
+            #[cfg(mech_thin_inline_input)]
+            Value::InputPrefix(length) => Some(self.borrowed_input(*length)),
+            _ => self.text(handle).map(str::as_bytes),
+        }
+    }
+
+    #[cfg(mech_thin_inline_input)]
+    fn borrowed_input(&self, length: usize) -> &[u8] {
+        // A successful capture publishes the initialized prefix length.
+        // The caller owns the buffer. Its published bytes stay immutable through execution.
+        unsafe { slice::from_raw_parts(self.input_prefix.cast(), length) }
+    }
+
+    #[cfg(mech_thin_direct_line)]
+    fn publish_line(&self, text: &str) -> Result<(), String> {
+        // At publication there are no more builders. If the final span is
+        // the tail of the initialized prefix, append the line ending in
+        // unused space and send it in one write without recopying the text.
+        #[cfg(mech_thin_inline_input)]
+        if let Some(end) = self.text_cursor.filter(|&n| n < INLINE_STDIN_BYTES)
+            && let Some(start) = end.checked_sub(text.len())
+            && self.input_prefix.cast::<u8>().wrapping_add(start).cast_const() == text.as_ptr()
+        {
+            // SAFETY: end is the first uninitialized byte in the caller's
+            // buffer. The store is disjoint from every published span.
+            unsafe { self.input_prefix.cast::<u8>().add(end).write(b'\n') };
+            return process::output(&self.borrowed_input(end + 1)[start..]);
+        }
+        process::text_line(text)
+    }
+
+    fn decoded_input(&self, handle: Handle) -> Result<&str, &'static str> {
+        let bytes = match self.get(handle) {
+            Some(Value::InputBytes(bytes)) => bytes,
+            #[cfg(mech_thin_inline_input)]
+            Some(Value::InputPrefix(length)) => self.borrowed_input(*length),
+            _ => return self.text(handle).ok_or("missing source text"),
+        };
+        core::str::from_utf8(bytes).map_err(|_| STDIN_UTF8_ERROR)
+    }
+
+    fn text_with_ascii(&self, handle: Handle) -> Option<(&str, bool)> {
+        let text = self.text(handle)?;
+        let known = if Some(handle) == self.input {
+            self.input_ascii
+        } else {
+            None
+        };
+        Some((text, known.unwrap_or_else(|| text.is_ascii())))
+    }
+
+    fn words(&self, handle: Handle) -> Option<&[u64]> {
+        match self.get(handle)? {
+            Value::Words(words) | Value::Matrix { words, .. } => Some(words),
+            #[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
+            Value::SharedWords(words) => Some(words.as_slice()),
+            _ => None,
+        }
+    }
+
+    fn fail(&mut self, reason: &str) -> Handle {
+        self.error.get_or_insert_with(|| reason.to_owned());
+        FAILED
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_stdin_text(ctx: &mut Context) -> Handle {
+    stdin_text(ctx, 0)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_stdin_text_with_capacity(ctx: &mut Context, requested: u64) -> Handle {
+    stdin_text(ctx, usize::try_from(requested).unwrap_or(0))
+}
+
+#[inline]
+fn stdin_text(ctx: &mut Context, capacity: usize) -> Handle {
+    if let Some(input) = ctx.input {
+        return input;
+    }
+    let captured = if capacity != 0 {
+        process::read_input_with_capacity(capacity)
+            .map(|input| (Value::Text(input.text), input.ascii))
+    } else {
+        #[cfg(mech_thin_inline_input)]
+        let captured = capture_input_text(ctx);
+        #[cfg(not(mech_thin_inline_input))]
+        let captured = process::read_input().map(|input| (Value::Text(input.text), input.ascii));
+        captured
+    };
+    let (text, ascii) = match captured {
+        Ok(captured) => captured,
+        Err(error) => {
+            ctx.error = Some(error);
+            return FAILED;
+        }
+    };
+    let input = ctx.insert(text);
+    ctx.input_ascii = ascii;
+    ctx.input = Some(input);
+    input
+}
+
+#[cfg(mech_thin_inline_input)]
+fn capture_input_text(ctx: &mut Context) -> Result<(Value, Option<bool>), String> {
+    let received = process::capture_bytes(unsafe { &mut *ctx.input_prefix })?;
+    let (value, ascii) = match received {
+        process::CapturedBytes::Inline(length) => {
+            // Capture returned the initialized length, and this input buffer is immutable from here on.
+            let bytes = ctx.borrowed_input(length);
+            let ascii = bytes.is_ascii();
+            if !ascii {
+                core::str::from_utf8(bytes).map_err(|_| STDIN_UTF8_ERROR)?;
+            }
+            // EOF seals the prefix. New immutable text can share the unused suffix.
+            ctx.text_cursor = Some(length);
+            (Value::InputPrefix(length), ascii)
+        }
+        process::CapturedBytes::Owned(bytes) => {
+            let text = process::decode_input(bytes)?;
+            return Ok((Value::Text(text.text), text.ascii));
+        }
+    };
+    Ok((value, Some(ascii)))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_stdin_bytes(ctx: &mut Context) -> Handle {
+    if let Some(input) = ctx.input {
+        return input;
+    }
+    #[cfg(mech_thin_inline_input)]
+    // This is the first observation. No slice into the caller's prefix
+    // can exist until the handle is published below.
+    let captured = process::capture_bytes(unsafe { &mut *ctx.input_prefix }).map(|value| match value {
+        process::CapturedBytes::Inline(length) => Value::InputPrefix(length),
+        process::CapturedBytes::Owned(bytes) => Value::InputBytes(bytes),
+    });
+    #[cfg(not(mech_thin_inline_input))]
+    let captured = process::read_bytes().map(Value::InputBytes);
+    match captured {
+        Ok(value) => {
+            let input = ctx.insert(value);
+            ctx.input = Some(input);
+            input
+        }
+        Err(error) => {
+            ctx.error = Some(error);
+            FAILED
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_text_bytes(
+    ctx: &mut Context,
+    source: Handle,
+    length: *mut u64,
+) -> *const u8 {
+    let Some(bytes) = ctx.bytes(source) else {
+        ctx.fail("missing source text");
+        return ptr::null();
+    };
+    // The entry supplies an aligned stack word for the length. The buffer
+    // is immutable and remains live until the entry returns.
+    unsafe { length.write(bytes.len() as u64) };
+    bytes.as_ptr()
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_present_u64(ctx: &mut Context, source: Handle) -> Handle {
+    let Some(text) = ctx.text(source) else {
+        return ctx.fail("missing source text");
+    };
+    let words = decimal_words(text);
+    ctx.insert(Value::Words(words))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_unique_u64(ctx: &mut Context, handle: Handle) -> Handle {
+    let Some(input) = ctx.words(handle) else {
+        return ctx.fail("expected U64 elements");
+    };
+    let mut words = Vec::new();
+    if let Err(error) = fill_unique_words(input, &mut words) {
+        return ctx.fail(error);
+    }
+    ctx.insert(Value::Words(words))
+}
+
+// A bounded bitmap represents arbitrary unsigned domains by offset. Limit
+// the scratch to one bit per potential value and eight bits per input word.
+fn distinct_by_bits(input: &[u64], words: &mut Vec<u64>) -> bool {
+    let Some((lo, span)) = compact_domain(input, 8, 1 << 18) else {
+        return false;
+    };
+    let mut bits = Vec::new();
+    let length = span.div_ceil(64);
+    if bits.try_reserve_exact(length).is_err() {
+        return false;
+    }
+    bits.resize(length, 0u64);
+    for &value in input {
+        let i = (value - lo) as usize;
+        bits[i / 64] |= 1u64 << (i % 64);
+    }
+    if words.try_reserve_exact(span.min(input.len())).is_err() {
+        return false;
+    }
+    for (index, mut present) in bits.into_iter().enumerate() {
+        while present != 0 {
+            let bit = present.trailing_zeros() as u64;
+            words.push(lo + (index as u64 * 64 + bit));
+            present &= present - 1;
+        }
+    }
+    true
+}
+
+fn compact_domain(input: &[u64], density: usize, cap: usize) -> Option<(u64, usize)> {
+    let first = *input.first()?;
+    let (lo, hi) = input.iter().fold((first, first), |(lo, hi), &x| (lo.min(x), hi.max(x)));
+    let bound = cap.min(input.len().saturating_mul(density));
+    let delta = hi - lo;
+    (delta < bound as u64).then(|| (lo, delta as usize + 1))
+}
+
+fn fill_unique_words(input: &[u64], words: &mut Vec<u64>) -> Result<(), &'static str> {
+    // Small unsigned keys can be emitted in canonical order from a bitmap.
+    let mut present = 0u64;
+    for &key in input {
+        if key >= u64::BITS as u64 {
+            present = 0;
+            break;
+        }
+        present |= 1 << key;
+    }
+    if present != 0 || input.is_empty() {
+        words
+            .try_reserve_exact(present.count_ones() as usize)
+            .map_err(|_| "thin set is too large")?;
+        while present != 0 {
+            words.push(u64::from(present.trailing_zeros()));
+            present &= present - 1;
+        }
+    } else {
+        if input.len() >= 64 && words.is_empty() && distinct_by_bits(input, words) {
+            return Ok(());
+        }
+        words
+            .try_reserve_exact(input.len())
+            .map_err(|_| "thin set is too large")?;
+        words.extend_from_slice(input);
+        words.sort_unstable();
+        words.dedup();
+    }
+    Ok(())
+}
+
+// A failed request leaves the original program available as a fallback.
+// The generated code initializes its live range before reading any bytes.
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_scratch_bytes(ctx: &mut Context, bytes: u64) -> *mut u8 {
+    let Ok(bytes) = usize::try_from(bytes) else {
+        return ptr::null_mut();
+    };
+    let scratch = &mut ctx.byte_scratch;
+    if bytes > scratch.len() {
+        if scratch.try_reserve_exact(bytes - scratch.len()).is_err() {
+            return ptr::null_mut();
+        }
+        // SAFETY: reservation covers the new length, and MaybeUninit can hold
+        // both the bytes written by previous calls and uninitialized storage.
+        unsafe { scratch.set_len(bytes) };
+    }
+    scratch.as_mut_ptr().cast()
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_zeroed(ctx: &mut Context, count: u64) -> Handle {
+    let Ok(count) = usize::try_from(count) else {
+        return ctx.fail("word count is too large");
+    };
+    let mut words = Vec::new();
+    if words.try_reserve_exact(count).is_err() {
+        return ctx.fail("word buffer is too large");
+    }
+    words.resize(count, 0);
+    ctx.insert(Value::Words(words))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_truncate(ctx: &mut Context, handle: Handle, length: u64) -> i32 {
+    if let Some(words) = Context::index(handle).and_then(|index| ctx.values.get_mut(index))
+        && let Value::Words(words) = words
+        && let Ok(length) = usize::try_from(length)
+        && length <= words.len()
+    {
+        words.truncate(length);
+        return 0;
+    }
+    ctx.fail("invalid thin word buffer length");
+    1
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_len(ctx: &mut Context, handle: Handle) -> u64 {
+    if let Some(Value::SolveProduct(product)) = ctx.get(handle) {
+        let (rows, cols) = product.geometry();
+        return rows as u64 * cols as u64;
+    }
+    match ctx.words(handle) {
+        Some(words) => words.len() as u64,
+        None => ctx.fail("expected a word buffer"),
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_data(ctx: &Context, handle: Handle) -> *const u64 {
+    ctx.words(handle).map_or(ptr::null(), <[u64]>::as_ptr)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_data_mut(ctx: &mut Context, handle: Handle) -> *mut u64 {
+    let Some(index) = Context::index(handle) else {
+        return ptr::null_mut();
+    };
+    match ctx.values.get_mut(index) {
+        Some(Value::Words(words) | Value::Matrix { words, .. }) => words.as_mut_ptr(),
+        _ => ptr::null_mut(),
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_range(ctx: &mut Context, first: u64, last: u64) -> Handle {
+    let Some(len) = last
+        .checked_sub(first)
+        .and_then(|width| width.checked_add(1))
+    else {
+        return ctx.fail("expected a nonempty representable inclusive range");
+    };
+    let Ok(len) = usize::try_from(len) else {
+        return ctx.fail("range length is too large");
+    };
+    let mut indices = Vec::new();
+    if indices.try_reserve_exact(len).is_err() {
+        return ctx.fail("range is too large");
+    }
+    indices.extend(first..=last);
+    ctx.insert(Value::Words(indices))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_selector_range(
+    ctx: &mut Context,
+    upper: u64,
+    first: i64,
+    step: i64,
+    last: i64,
+    flags: u64,
+) -> Handle {
+    let Ok(upper) = usize::try_from(upper) else {
+        return ctx.fail("selector extent is too large");
+    };
+    // Bit 0 includes the last position; bit 1 supplies an explicit step.
+    let step = (flags & 2 != 0).then_some(step);
+    let Ok(range) = positional::canonical_selector_range(upper, first, step, last, flags & 1 != 0)
+    else {
+        return ctx.fail("invalid selector range for this collection");
+    };
+    let mut positions = Vec::new();
+    if positions.try_reserve_exact(range.len()).is_err() {
+        return ctx.fail("selector range is too large");
+    }
+    positions.extend(range.one_based_positions());
+    ctx.insert(Value::Words(positions))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_gather(ctx: &mut Context, handle: Handle, selectors: Handle) -> Handle {
+    let (Some(words), Some(indices)) = (ctx.words(handle), ctx.words(selectors)) else {
+        return ctx.fail("gather requires U64 words and positions");
+    };
+    let mut selected = Vec::with_capacity(indices.len());
+    for &ordinal in indices {
+        if ordinal > positional::PORTABLE_SELECTOR_INDEX_MAX {
+            return ctx.fail("position exceeds the portable index range");
+        }
+        let Some(&value) = Context::index(ordinal).and_then(|i| words.get(i)) else {
+            return ctx.fail("position outside the collection");
+        };
+        selected.push(value);
+    }
+    ctx.insert(Value::Words(selected))
+}
+
+// The emitted entry supplies aligned arrays of exactly count words in
+// the linked object or its stack frame. Callers retain no stack references.
+unsafe fn stack_words<'a>(data: *const u64, count: u64) -> Option<&'a [u64]> {
+    let len = usize::try_from(count).ok()?;
+    if len == 0 {
+        return Some(&[]);
+    }
+    if data.is_null() || len > isize::MAX as usize / size_of::<u64>() {
+        return None;
+    }
+    Some(unsafe { slice::from_raw_parts(data, len) })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_table_u64(
+    ctx: &mut Context,
+    data: *const Handle,
+    count: u64,
+) -> Handle {
+    let Some(columns) = (unsafe { stack_words(data, count) }) else {
+        return ctx.fail("invalid table columns");
+    };
+    let Some(rows) = columns
+        .first()
+        .and_then(|col| ctx.words(*col))
+        .map(<[u64]>::len)
+    else {
+        return ctx.fail("expected a table with U64 columns");
+    };
+    if !columns
+        .iter()
+        .all(|col| ctx.words(*col).is_some_and(|v| v.len() == rows))
+    {
+        return ctx.fail("table columns must have equal length");
+    }
+    ctx.insert(Value::Table {
+        columns: columns.to_vec(),
+        rows,
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_sort_indices(
+    ctx: &mut Context,
+    table: Handle,
+    data: *const u64,
+    count: u64,
+) -> Handle {
+    let Some(keys) = (unsafe { stack_words(data, count) }) else {
+        return ctx.fail("invalid sort keys");
+    };
+    table_sort_indices(ctx, table, keys)
+}
+
+fn table_sort_indices(
+    ctx: &mut Context,
+    table: Handle,
+    keys: &[u64],
+) -> Handle {
+    let Some(Value::Table { columns, rows }) = ctx.get(table) else {
+        return ctx.fail("expected a table");
+    };
+    let rows = *rows;
+    let mut order = Vec::with_capacity(keys.len());
+    for &key in keys {
+        let Some(column) = usize::try_from(key >> 1)
+            .ok()
+            .and_then(|index| columns.get(index))
+            .and_then(|col| ctx.words(*col))
+        else {
+            return ctx.fail("unknown table sort column");
+        };
+        order.push((column, key & 1 != 0));
+    }
+    let indices = select_rank_indices(&order, rows);
+    ctx.insert(Value::Words(indices))
+}
+
+// Dense counting sort for packed data. Disjoint stripes break up long
+// dependency chains on frequently repeated values. Prefix sums visit
+// stripes in input order within each key, so scattering remains stable.
+// One invocation handles a single column, regardless of its direction.
+fn stripe_order(column: &[u64], reverse: bool) -> Option<Vec<u64>> {
+    const LANES: usize = 4;
+    const BUCKETS: usize = 32;
+    let n = column.len();
+    if n < LANES * BUCKETS || n > u32::MAX as usize {
+        return None;
+    }
+    // A window aligned on the first key handles arbitrary unsigned ranges.
+    // Stop on the first key outside it. The general pass permits larger spans.
+    let base = column[0] & !(BUCKETS as u64 - 1);
+    let lane_size = n / LANES;
+    let mut cursor = [[0u32; BUCKETS]; LANES];
+    for j in 0..lane_size {
+        for lane in 0..LANES {
+            let offset = column[lane * lane_size + j].wrapping_sub(base);
+            *cursor[lane].get_mut(usize::try_from(offset).ok()?)? += 1;
+        }
+    }
+    for &key in &column[LANES * lane_size..] {
+        *cursor[LANES - 1].get_mut(usize::try_from(key.wrapping_sub(base)).ok()?)? += 1;
+    }
+    let mut prefix = 0;
+    for i in 0..BUCKETS {
+        let k = if reverse { BUCKETS - 1 - i } else { i };
+        for lane in &mut cursor {
+            let count = lane[k];
+            lane[k] = prefix;
+            prefix += count;
+        }
+    }
+    let mut order = Vec::new();
+    order.try_reserve_exact(n).ok()?;
+    order.resize(n, 0);
+    let mut put = |i: usize, pos: &mut [u32; BUCKETS]| {
+        let target = &mut pos[(column[i] as usize) & (BUCKETS - 1)];
+        order[*target as usize] = i as u64 + 1;
+        *target += 1;
+    };
+    for j in 0..lane_size {
+        for lane in 0..LANES {
+            put(lane * lane_size + j, &mut cursor[lane]);
+        }
+    }
+    for i in LANES * lane_size..n {
+        put(i, &mut cursor[LANES - 1]);
+    }
+    Some(order)
+}
+
+// Stable counting passes from least to most significant sort key.
+// This produces the complete one-based permutation for any number of
+// unsigned columns, including mixed directions and equal key tuples.
+fn stable_column_order(order: &[(&[u64], bool)], rows: usize) -> Option<Vec<u64>> {
+    // Keep the identity permutation implicit until one key needs reordering.
+    let mut indices = Vec::new();
+    let mut scratch = Vec::new();
+    let mut counts = Vec::new();
+    for &(column, reverse) in order.iter().rev() {
+        if indices.is_empty()
+            && if reverse {
+                column.windows(2).all(|w| w[0] >= w[1])
+            } else {
+                column.windows(2).all(|w| w[0] <= w[1])
+            }
+        {
+            continue;
+        }
+        if indices.is_empty() && let Some(ordered) = stripe_order(column, reverse) {
+            indices = ordered;
+            continue;
+        }
+        let (base, span) = compact_domain(column, 4, 1 << 14)?;
+        if span == 1 {
+            continue;
+        }
+        let bucket = |v: u64| {
+            let offset = (v - base) as usize;
+            if reverse { span - 1 - offset } else { offset }
+        };
+        counts.clear();
+        counts.try_reserve_exact(span).ok()?;
+        counts.resize(span, 0usize);
+        // Every pass visits each row once. Bucket sizes do not depend on
+        // earlier permutations. Only the stable scatter needs their order.
+        for &value in column {
+            counts[bucket(value)] += 1;
+        }
+        let mut next = 0;
+        for n in &mut counts {
+            let size = *n;
+            *n = next;
+            next += size;
+        }
+        if scratch.is_empty() {
+            scratch.try_reserve_exact(rows).ok()?;
+            scratch.resize(rows, 0u64);
+        }
+        if indices.is_empty() {
+            for (i, &value) in column.iter().enumerate() {
+                let target = &mut counts[bucket(value)];
+                scratch[*target] = i as u64 + 1;
+                *target += 1;
+            }
+        } else {
+            for &i in &indices {
+                let target = &mut counts[bucket(column[i as usize - 1])];
+                scratch[*target] = i;
+                *target += 1;
+            }
+        }
+        core::mem::swap(&mut indices, &mut scratch);
+    }
+    if indices.is_empty() {
+        indices.extend(1..=rows as u64);
+    }
+    Some(indices)
+}
+
+fn select_rank_indices(
+    order: &[(&[u64], bool)],
+    rows: usize,
+) -> Vec<u64> {
+    if rows >= 64
+        && let Some(indices) = stable_column_order(order, rows)
+    {
+        return indices;
+    }
+    let compare = |&left: &u64, &right: &u64| {
+        for &(words, descending) in order {
+            let cmp = words[left as usize - 1].cmp(&words[right as usize - 1]);
+            if cmp != Ordering::Equal {
+                return if descending { cmp.reverse() } else { cmp };
+            }
+        }
+        left.cmp(&right)
+    };
+    let mut indices: Vec<_> = (1..=rows as u64).collect();
+    indices.sort_unstable_by(compare);
+    indices
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_at(
+    ctx: &mut Context,
+    handle: Handle,
+    ordinal: u64,
+    out: *mut u64,
+) -> i32 {
+    if ordinal > positional::PORTABLE_SELECTOR_INDEX_MAX {
+        ctx.fail("position exceeds the portable index range");
+        return 1;
+    }
+    let value = ctx
+        .words(handle)
+        .and_then(|words| words.get(Context::index(ordinal)?));
+    if let Some(&value) = value
+        && !out.is_null()
+    {
+        unsafe {
+            out.write(value);
+        }
+        return 0;
+    }
+    ctx.fail("position outside the collection");
+    1
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_u64(ctx: &mut Context, value: u64) -> Handle {
+    let mut bytes = [0; 21];
+    let digits = decimal_line(value, &mut bytes);
+    let text = core::str::from_utf8(&digits[..digits.len() - 1]).expect("decimal is ASCII");
+    ctx.insert(Value::Text(text.to_owned()))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_stdout_line(ctx: &mut Context, text: Handle) -> i32 {
+    if ctx.text(text).is_none() {
+        ctx.fail("stdout/line requires text");
+        return 1;
+    }
+    ctx.pending_lines.push(OutputLine::Text(text));
+    0
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_stdout_word(ctx: &mut Context, word: u64) -> i32 {
+    ctx.pending_lines.push(OutputLine::Word(word));
+    0
+}
+
+fn decimal_line(mut word: u64, bytes: &mut [u8; 21]) -> &[u8] {
+    let mut index = bytes.len() - 1;
+    bytes[index] = b'\n';
+    loop {
+        index -= 1;
+        bytes[index] = b'0' + (word % 10) as u8;
+        word /= 10;
+        if word == 0 {
+            return &bytes[index..];
+        }
+    }
+}
+
+fn signed_decimal_line(word: i64, bytes: &mut [u8; 21]) -> &[u8] {
+    let length = decimal_line(word.unsigned_abs(), bytes).len();
+    // Even MIN needs at most 19 digits, a minus sign and a newline.
+    let start = bytes.len() - length - usize::from(word < 0);
+    if word < 0 { bytes[start] = b'-'; }
+    &bytes[start..]
+}
+
+// Short numeric publications can share a single write. Only publish the
+// batch after checking every staged line, so mixed output uses the usual path.
+fn write_small_lines(ctx: &Context) -> Option<Result<(), String>> {
+    let len = ctx.pending_lines.len;
+    if !(2..=INLINE_LINES).contains(&len) {
+        return None;
+    }
+    let mut bytes = [0; 32 * INLINE_LINES];
+    let mut used = 0usize;
+    for index in 0..len {
+        let mut digit_buffer = [0; 21];
+        let (line, newline) = match *ctx.pending_lines.get(index)? {
+            OutputLine::Word(word) => (decimal_line(word, &mut digit_buffer), false),
+            OutputLine::Signed(word) => (signed_decimal_line(word, &mut digit_buffer), false),
+            OutputLine::Text(line) => (ctx.text(line)?.as_bytes(), true),
+            OutputLine::Span { owner, start, length } =>
+                (flow::span(ctx, owner, start, length)?.as_bytes(), true),
+        };
+        let end = used.checked_add(line.len())?;
+        bytes.get_mut(used..end)?.copy_from_slice(line);
+        used = end;
+        if newline {
+            *bytes.get_mut(used)? = b'\n';
+            used += 1;
+        }
+    }
+    Some(process::output(&bytes[..used]))
+}
+
+#[cfg(any(mech_thin_byte_entry, mech_thin_jit))]
+#[repr(C)]
+pub(crate) struct ByteEntryOutput {
+    pub(crate) status: u64,
+    pub(crate) word: u64,
+}
+
+#[cfg(mech_thin_byte_entry)]
+unsafe extern "C" {
+    fn mech_standalone_byte_entry(bytes: *mut u8, len: usize) -> ByteEntryOutput;
+
+    #[cfg(mech_thin_byte_fallback)]
+    fn mech_standalone_byte_retry(bytes: *const u8, len: usize) -> ByteEntryOutput;
+}
+
+#[cfg(mech_thin_byte_entry)]
+#[inline(always)]
+fn run_byte_entry(bytes: &mut [u8]) -> Result<Option<u64>, &'static str> {
+    // The invocation owns stdin. The entry may compact its private buffer
+    // after validation when the source cannot have any later readers.
+    let result = unsafe { mech_standalone_byte_entry(bytes.as_mut_ptr(), bytes.len()) };
+    match result.status {
+        0 => Ok(Some(result.word)),
+        1 => Ok(None),
+        2 => Err("arithmetic overflow"),
+        BYTE_INVALID_UTF8 => Err(STDIN_UTF8_ERROR),
+        _ => Err("thin native entry failed"),
+    }
+}
+
+#[cfg(mech_thin_byte_fallback)]
+#[cold]
+#[inline(never)]
+fn retry_byte_entry(bytes: &[u8]) -> Result<u64, &'static str> {
+    let result = unsafe { mech_standalone_byte_retry(bytes.as_ptr(), bytes.len()) };
+    match result.status {
+        0 => Ok(result.word),
+        2 => Err("arithmetic overflow"),
+        BYTE_MISSING_MAP_KEY if core::str::from_utf8(bytes).is_err() => Err(STDIN_UTF8_ERROR),
+        BYTE_MISSING_MAP_KEY => Err("map lookup did not find a key"),
+        _ => Err("thin native entry failed"),
+    }
+}
+
+#[cfg(mech_thin_byte_entry)]
+fn execute() -> Result<(), String> {
+    let mut input = process::read_bytes()?;
+    if let Some(word) = run_byte_entry(&mut input)? {
+        return process::output(decimal_line(word, &mut [0; 21]));
+    }
+    #[cfg(mech_thin_byte_fallback)]
+    {
+        process::output(decimal_line(retry_byte_entry(&input)?, &mut [0; 21]))
+    }
+    #[cfg(not(mech_thin_byte_fallback))]
+    {
+        Err("thin byte entry did not return a word".into())
+    }
+}
+
+#[cfg(not(any(mech_thin_byte_entry, mech_thin_jit)))]
+fn execute() -> Result<(), String> {
+    execute_context(None)
+}
+
+#[cfg(not(any(mech_thin_byte_entry, mech_thin_jit)))]
+fn execute_context(input: Option<Vec<u8>>) -> Result<(), String> {
+    // These buffers outlive the entry, and are disjoint from the Context
+    // borrowed by host helpers. Native pointers can survive later calls.
+    #[cfg(mech_thin_inline_input)]
+    let mut input_prefix = [MaybeUninit::uninit(); INLINE_STDIN_BYTES];
+    let mut inline_text = layout::text_storage().map_err(|_| "thin text slots are too large")?;
+    // Every helper that publishes a value or output has a compiler-counted slot.
+    let mut ctx = Context {
+        #[cfg(all(target_os = "macos", not(any(mech_thin_byte_entry, mech_thin_jit))))]
+        group: flow::Group::default(),
+        values: Slots::with_capacity(layout::value_slots()).map_err(|_| "thin value slots are too large")?,
+        input: None,
+        #[cfg(mech_thin_inline_input)]
+        input_prefix: &raw mut input_prefix,
+        #[cfg(mech_thin_inline_input)]
+        text_cursor: None,
+        input_ascii: None,
+        line_cursor: None,
+        inline_text: inline_text.as_mut_ptr(),
+        pending_lines: Slots::with_capacity(layout::output_lines())
+            .map_err(|_| "thin output slots are too large")?,
+        byte_scratch: Vec::new(),
+        error: None,
+    };
+    if let Some(bytes) = input {
+        ctx.input = Some(ctx.insert(Value::InputBytes(bytes)));
+    }
+    // The build links the compiler-owned entry and the version-matched helpers.
+    #[cfg(mech_thin_direct_line)]
+    let mut line = MaybeUninit::uninit();
+    #[cfg(mech_thin_direct_line)]
+    let status = unsafe { mech_standalone_line_entry((&raw mut ctx).cast(), line.as_mut_ptr()) };
+    #[cfg(not(mech_thin_direct_line))]
+    let status = unsafe { mech_standalone_entry((&raw mut ctx).cast()) };
+    if let Some(error) = ctx.error.take() {
+        return Err(error);
+    }
+    match status {
+        0 => {}
+        2 => return Err("arithmetic overflow".into()),
+        3 => return Err("integrity assertion failed".into()),
+        _ => return Err("thin native entry failed".into()),
+    }
+    #[cfg(mech_thin_direct_line)]
+    let result = {
+        // The native entry initializes the descriptor on its success path.
+        let [owner, start, length] = unsafe { line.as_ptr().cast::<[u64; 3]>().read() };
+        if owner == FAILED {
+            process::output(decimal_line(start, &mut [0; 21]))
+        } else {
+            let text = flow::span(&ctx, owner, start, length)
+                .ok_or("stdout/line requires a valid text span")?;
+            ctx.publish_line(text)
+        }
+    };
+    #[cfg(not(mech_thin_direct_line))]
+    let result = publish_context(&ctx);
+    // The one-shot host exits after publication. Its operating system
+    // reclaims the invocation's buffers together with the address space.
+    core::mem::forget(ctx);
+    result
+}
+
+#[cfg(not(any(mech_thin_byte_entry, mech_thin_direct_line)))]
+fn publish_context(ctx: &Context) -> Result<(), String> {
+    if let Some(output) = write_small_lines(ctx) {
+        return output;
+    }
+    for index in 0..ctx.pending_lines.len {
+        match *ctx.pending_lines.get(index).ok_or("missing stdout line")? {
+            OutputLine::Text(line) => {
+                process::text_line(ctx.text(line).ok_or("missing stdout line")?)?;
+            }
+            OutputLine::Span { owner, start, length } => {
+                let text = flow::span(&ctx, owner, start, length).ok_or("missing stdout span")?;
+                process::text_line(text)?;
+            }
+            OutputLine::Word(word) => process::output(decimal_line(word, &mut [0; 21]))?,
+            OutputLine::Signed(word) => process::output(signed_decimal_line(word, &mut [0; 21]))?,
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(mech_thin_macos_release))]
+#[cfg(not(mech_thin_jit))]
+fn main() -> std::process::ExitCode {
+    std::process::ExitCode::from(process::run())
+}
+
+#[cfg(mech_thin_jit)]
+pub(super) type TextEntry = unsafe extern "C" fn(*mut c_void, *mut [u64; 5]) -> i32;
+
+#[cfg(mech_thin_jit)]
+pub(super) type QueuedTextEntry = unsafe extern "C" fn(*mut c_void) -> i32;
+
+#[cfg(mech_thin_jit)]
+pub(super) fn evaluate_text(
+    entry: TextEntry, input: &str, value_slots: usize, text_slots: usize,
+) -> Result<String, String> {
+    evaluate_text_with(input, value_slots, text_slots, |context, line| {
+        // SAFETY: the compiler emits the private direct-line ABI.
+        unsafe { entry(context, line) }
+    })
+}
+
+#[cfg(mech_thin_jit)]
+pub(super) fn evaluate_text_with(
+    input: &str, value_slots: usize, text_slots: usize,
+    invoke: impl FnOnce(*mut c_void, *mut [u64; 5]) -> i32,
+) -> Result<String, String> {
+    with_captured_text(input, value_slots, text_slots, 0, |ctx| {
+        let mut line = MaybeUninit::uninit();
+        let status = invoke((ctx as *mut Context).cast(), line.as_mut_ptr());
+        check_captured_status(ctx, status)?;
+        // The successful entry initializes the descriptor and its borrowed bytes.
+        let [owner, start, length] = unsafe { line.as_ptr().cast::<[u64; 3]>().read() };
+        if owner == FAILED {
+            return Ok(start.to_string());
+        }
+        // The invocation has ended, so a returned owned buffer can leave the context.
+        if start == 0
+            && let Some(Value::Text(text) | Value::AsciiText(text)) =
+                Context::index(owner).and_then(|index| ctx.values.get_mut(index))
+            && usize::try_from(length) == Ok(text.len())
+        {
+            return Ok(core::mem::take(text));
+        }
+        flow::span(ctx, owner, start, length)
+            .map(str::to_owned)
+            .ok_or_else(|| "thin native entry returned an invalid text span".into())
+    })
+}
+
+#[cfg(mech_thin_jit)]
+pub(super) enum CapturedText {
+    Line(String),
+    Lines(Box<[String]>),
+}
+
+#[cfg(mech_thin_jit)]
+pub(super) fn evaluate_queued_text_with(
+    input: &str, value_slots: usize, text_slots: usize, output_lines: usize,
+    invoke: impl FnOnce(*mut c_void) -> i32,
+) -> Result<CapturedText, String> {
+    with_captured_text(input, value_slots, text_slots, output_lines, |ctx| {
+        let status = invoke((ctx as *mut Context).cast());
+        check_captured_status(ctx, status)?;
+        if ctx.pending_lines.len != output_lines {
+            return Err("thin native entry produced a different number of output lines".into());
+        }
+        let mut lines = (0..output_lines).map(|index| {
+            let output = ctx.pending_lines.get(index).expect("initialized output line");
+            match *output {
+                OutputLine::Text(handle) => ctx.text(handle).map(str::to_owned),
+                OutputLine::Span { owner, start, length } => {
+                    flow::span(ctx, owner, start, length).map(str::to_owned)
+                }
+                OutputLine::Word(word) => Some(word.to_string()),
+                OutputLine::Signed(word) => Some(word.to_string()),
+            }
+            .ok_or_else(|| "thin native entry returned invalid output text".to_owned())
+        });
+        if output_lines == 1 {
+            return lines.next().expect("one output line").map(CapturedText::Line);
+        }
+        lines.collect::<Result<Box<[_]>, _>>().map(CapturedText::Lines)
+    })
+}
+
+#[cfg(mech_thin_jit)]
+#[inline]
+fn with_captured_text<T>(
+    input: &str, value_slots: usize, text_slots: usize, output_lines: usize,
+    evaluate: impl FnOnce(&mut Context) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut local = [const { MaybeUninit::<InlineText>::uninit() }; 2];
+    let mut heap = Vec::<MaybeUninit<InlineText>>::new();
+    let inline_text = if text_slots <= local.len() {
+        local.as_mut_ptr()
+    } else {
+        heap.try_reserve_exact(text_slots).map_err(|_| "thin text slots are too large")?;
+        heap.resize_with(text_slots, MaybeUninit::uninit);
+        heap.as_mut_ptr()
+    };
+    let mut ctx = Context {
+        values: Slots::with_capacity(value_slots.max(1)).map_err(|_| "thin value slots are too large")?,
+        input: None,
+        input_ascii: Some(input.is_ascii()),
+        line_cursor: None,
+        inline_text: inline_text.cast(),
+        inline_text_slots: text_slots,
+        pending_lines: Slots::with_capacity(output_lines).map_err(|_| "thin output slots are too large")?,
+        byte_scratch: Vec::new(),
+        error: None,
+    };
+    ctx.input = Some(ctx.insert(Value::BorrowedInput(input.as_ptr(), input.len())));
+    evaluate(&mut ctx)
+}
+
+#[cfg(mech_thin_jit)]
+fn check_captured_status(ctx: &mut Context, status: i32) -> Result<(), String> {
+    if let Some(error) = ctx.error.take() {
+        return Err(error);
+    }
+    match status {
+        0 => Ok(()),
+        2 => Err("arithmetic overflow".into()),
+        3 => Err("integrity assertion failed".into()),
+        _ => Err("thin native entry failed".into()),
+    }
+}

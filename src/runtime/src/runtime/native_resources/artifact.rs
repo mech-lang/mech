@@ -297,6 +297,15 @@ pub struct CanonicalNativeResourcePrepared<S> {
     text_capture: Option<RuntimeTextCaptureBuffer>,
 }
 impl<S> CanonicalNativeResourcePrepared<S> {
+    /// Change the native session's representation while preserving its
+    /// already selected input capture buffer.
+    pub fn map<T>(self, f: impl FnOnce(S) -> T) -> CanonicalNativeResourcePrepared<T> {
+        CanonicalNativeResourcePrepared {
+            state: f(self.state),
+            text_capture: self.text_capture,
+        }
+    }
+
     pub fn snapshot(state: S) -> Self {
         Self {
             state,
@@ -795,7 +804,9 @@ impl MechRuntime {
                             &mut transaction.context,
                         )
                         .map_err(|error| transaction.reject("capture", error))?;
-                    cache.insert(site.requirement, value.clone());
+                    if plan.observations.len() > 1 {
+                        cache.insert(site.requirement, value.clone());
+                    }
                     value
                 };
                 admit_text(&value, &mut input_bytes, limits.max_input_text_bytes)

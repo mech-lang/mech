@@ -23,34 +23,7 @@ fn wrong_arity(kind: &str, expected: usize, actual: usize) -> MechError {
 }
 
 fn canonical_sequence_values(sequence: SequenceView<'_>) -> Vec<ValueData> {
-    macro_rules! values {
-        ($values:expr, $variant:ident) => {
-            $values.iter().cloned().map(ValueData::$variant).collect()
-        };
-    }
-    match sequence {
-        SequenceView::U8(values) => values!(values, U8),
-        SequenceView::U16(values) => values!(values, U16),
-        SequenceView::U32(values) => values!(values, U32),
-        SequenceView::U64(values) => values!(values, U64),
-        SequenceView::U128(values) => values!(values, U128),
-        SequenceView::I8(values) => values!(values, I8),
-        SequenceView::I16(values) => values!(values, I16),
-        SequenceView::I32(values) => values!(values, I32),
-        SequenceView::I64(values) => values!(values, I64),
-        SequenceView::I128(values) => values!(values, I128),
-        SequenceView::F32(values) => values!(values, F32),
-        SequenceView::F64(values) => values!(values, F64),
-        SequenceView::Complex32(values) => values!(values, Complex32),
-        SequenceView::Complex64(values) => values!(values, Complex64),
-        SequenceView::Rational64(values) => values!(values, Rational64),
-        SequenceView::Bool(values) => values!(values, Bool),
-        SequenceView::String(values) => values.iter().cloned().map(ValueData::String).collect(),
-        SequenceView::Id(values) => values!(values, Id),
-        SequenceView::Index(values) => values!(values, Index),
-        SequenceView::Unit(count) => (0..count).map(|_| ValueData::Atom).collect(),
-        SequenceView::Values(values) => values.to_vec(),
-    }
+    sequence.to_values()
 }
 
 /// Direct immutable children whose registers define a canonical composite.

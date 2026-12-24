@@ -38,6 +38,27 @@ fn diagnostic_codes(snapshot: &mech_syntax::document::SyntaxSnapshot) -> Vec<&st
 }
 
 #[test]
+fn plain_underlined_titles_split_executable_sections() {
+    let source_text = "values := 1\n\nPart 1\n------\n\nfirst := values + 1\n\nPart 2: Join the rows\n-------------------\n\nsecond := first + 1\n";
+    let snapshot = parse(source_text);
+    assert_lossless(source_text, &snapshot);
+    assert!(snapshot.is_strictly_clean(), "{:#?}", snapshot.diagnostics);
+    let document = DocumentSyntax::cast(snapshot.syntax()).unwrap();
+    let titles = document
+        .sections()
+        .into_iter()
+        .filter_map(|section| section.subtitle())
+        .map(|subtitle| subtitle.title_text().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(titles, ["Part 1", "Part 2: Join the rows"]);
+    assert_eq!(nodes_of_kind(document.syntax(), SyntaxKind::VariableDefine).len(), 3);
+
+    let code = parse("value := 3\n------\n");
+    assert!(nodes_of_kind(&code.syntax(), SyntaxKind::UlSubtitle).is_empty());
+    assert_eq!(nodes_of_kind(&code.syntax(), SyntaxKind::VariableDefine).len(), 1);
+}
+
+#[test]
 fn missing_variable_rhs_is_structural_and_lossless() {
     let snapshot = parse("x :=\n");
     assert_lossless("x :=\n", &snapshot);

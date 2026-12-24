@@ -8,7 +8,7 @@ use mech_syntax::document::{
     AstNode, CanonicalContextBaseSyntax, CanonicalContextCapabilityScopeSyntax,
     CanonicalModuleImportBodySyntax, CodeBlockSyntax, CodeFenceScope, ContextDeclarationSyntax,
     ContextSendSyntax, DocumentId, DocumentSyntax, ExportDeclarationSyntax,
-    ImportDeclarationSyntax, ModuleImportSyntax, NodeFlags, OpAssignSyntax,
+    GreenElement, ImportDeclarationSyntax, ModuleImportSyntax, NodeFlags, OpAssignSyntax,
     PrefixedContextPathSyntax, Revision, SliceStemSyntax, SliceSyntax, SyntaxKind, SyntaxNode,
     TextRange, TextSize, VariableAssignSyntax, VariableDefineSyntax, VariableStemSyntax,
     VariableSyntax,
@@ -44,6 +44,14 @@ fn error(node: &SyntaxNode, message: &'static str) -> CanonicalSourceIndexError 
 
 fn required<T>(value: Option<T>, owner: &SyntaxNode) -> Result<T> {
     value.ok_or_else(|| error(owner, "canonical declaration is missing a required role"))
+}
+
+fn cast_node<N: AstNode>(node: &SyntaxNode) -> Option<N> {
+    if N::can_cast(node.kind()) {
+        N::cast(node.clone())
+    } else {
+        None
+    }
 }
 
 fn text(node: &SyntaxNode) -> Result<String> {
@@ -89,7 +97,7 @@ impl SourceIndex {
             if node.kind() == SyntaxKind::MikaSection {
                 continue;
             }
-            if let Some(fence) = CodeBlockSyntax::cast(node.clone()) {
+            if let Some(fence) = cast_node::<CodeBlockSyntax>(&node) {
                 let info = required(fence.info(), &node)?;
                 let scope = match info.scope {
                     CodeFenceScope::Inert | CodeFenceScope::Disabled => continue,
@@ -115,17 +123,17 @@ impl SourceIndex {
             }
             // Assignment and send destination bases are writes, not addressed
             // reads. Assignment subscripts and right-hand values are reads.
-            if let Some(send) = ContextSendSyntax::cast(node.clone()) {
+            if let Some(send) = cast_node::<ContextSendSyntax>(&node) {
                 let expression = required(send.expression(), &node)?;
                 pending.push((expression.syntax().clone(), scope, publish_declarations));
                 continue;
             }
-            if let Some(definition) = VariableDefineSyntax::cast(node.clone()) {
+            if let Some(definition) = cast_node::<VariableDefineSyntax>(&node) {
                 let expression = required(definition.value(), &node)?;
                 pending.push((expression.syntax().clone(), scope, publish_declarations));
                 continue;
             }
-            if let Some(assign) = VariableAssignSyntax::cast(node.clone()) {
+            if let Some(assign) = cast_node::<VariableAssignSyntax>(&node) {
                 let target = required(assign.target(), &node)?;
                 let expression = required(assign.value(), &node)?;
                 pending.push((
@@ -138,7 +146,7 @@ impl SourceIndex {
                 }
                 continue;
             }
-            if let Some(assign) = OpAssignSyntax::cast(node.clone()) {
+            if let Some(assign) = cast_node::<OpAssignSyntax>(&node) {
                 let target = required(assign.target(), &node)?;
                 let expression = required(assign.value(), &node)?;
                 pending.push((
@@ -159,19 +167,16 @@ impl SourceIndex {
                 continue;
             }
             if node.kind() == SyntaxKind::FsmImplementation {
-                let children = node
-                    .children()
-                    .filter(|child| child.kind() != SyntaxKind::Variable)
-                    .collect::<Vec<_>>();
+                let first_child = pending.len();
                 pending.extend(
-                    children
-                        .into_iter()
-                        .rev()
+                    node.children()
+                        .filter(|child| child.kind() != SyntaxKind::Variable)
                         .map(|child| (child, scope.clone(), false)),
                 );
+                pending[first_child..].reverse();
                 continue;
             }
-            if let Some(import) = ImportDeclarationSyntax::cast(node.clone()) {
+            if let Some(import) = cast_node::<ImportDeclarationSyntax>(&node) {
                 if publish_declarations {
                     let specifier = required(import.specifier(), &node)?;
                     let declaration = classify_import_specifier(text(specifier.syntax())?);
@@ -179,7 +184,7 @@ impl SourceIndex {
                 }
                 continue;
             }
-            if let Some(import) = ModuleImportSyntax::cast(node.clone()) {
+            if let Some(import) = cast_node::<ModuleImportSyntax>(&node) {
                 if publish_declarations {
                     let occurrence = module_import_range(&locations, &import)?;
                     for declaration in module_imports(&import)? {
@@ -193,7 +198,7 @@ impl SourceIndex {
                 }
                 continue;
             }
-            if let Some(export) = ExportDeclarationSyntax::cast(node.clone()) {
+            if let Some(export) = cast_node::<ExportDeclarationSyntax>(&node) {
                 if publish_declarations {
                     let name = required(export.name(), &node)?;
                     let occurrence = range(&locations, name.syntax())?;
@@ -207,7 +212,7 @@ impl SourceIndex {
                 }
                 continue;
             }
-            if let Some(context) = ContextDeclarationSyntax::cast(node.clone()) {
+            if let Some(context) = cast_node::<ContextDeclarationSyntax>(&node) {
                 if !publish_declarations {
                     continue;
                 }
@@ -255,13 +260,13 @@ impl SourceIndex {
                 );
                 continue;
             }
-            if let Some(variable) = VariableSyntax::cast(node.clone())
+            if let Some(variable) = cast_node::<VariableSyntax>(&node)
                 && let Some(VariableStemSyntax::Context(path)) = variable.stem()
             {
                 index.canonical_address_reference(&locations, &path, variable.syntax(), scope)?;
                 continue;
             }
-            if let Some(slice) = SliceSyntax::cast(node.clone())
+            if let Some(slice) = cast_node::<SliceSyntax>(&node)
                 && let Some(SliceStemSyntax::Context(path)) = slice.stem()
             {
                 index.canonical_address_reference(
@@ -275,18 +280,17 @@ impl SourceIndex {
                 }
                 continue;
             }
-            if let Some(path) = PrefixedContextPathSyntax::cast(node.clone()) {
+            if let Some(path) = cast_node::<PrefixedContextPathSyntax>(&node) {
                 index.canonical_address_reference(&locations, &path, &node, scope)?;
                 continue;
             }
             let child_declarations = publish_declarations && !declaration_boundary(node.kind());
-            let children: Vec<_> = node.children().collect();
+            let first_child = pending.len();
             pending.extend(
-                children
-                    .into_iter()
-                    .rev()
+                node.children()
                     .map(|child| (child, scope.clone(), child_declarations)),
             );
+            pending[first_child..].reverse();
         }
         Ok(index)
     }
@@ -458,20 +462,37 @@ fn declaration_boundary(kind: SyntaxKind) -> bool {
     )
 }
 
-struct SourceLocationProjector {
-    locations: HashMap<TextSize, mech_core::SourceLocation>,
+enum SourceLocationProjector {
+    Ascii,
+    Graphemes(HashMap<TextSize, mech_core::SourceLocation>),
 }
 
 impl SourceLocationProjector {
     fn new(root: &SyntaxNode) -> Result<Self> {
         #[cfg(test)]
         SOURCE_LOCATION_PROJECTIONS.with(|count| count.set(count.get() + 1));
+        // Each ASCII byte is one grapheme except for the CRLF pair. Use
+        // the retained line index directly when every coordinate agrees.
+        if root.range().end <= root.source().byte_len()
+            && root
+                .source()
+                .chunks()
+                .all(|chunk| chunk.is_ascii() && !chunk.as_bytes().contains(&b'\r'))
+        {
+            return Ok(Self::Ascii);
+        }
         let mut offsets = Vec::new();
-        let mut pending = vec![root.clone()];
-        while let Some(node) = pending.pop() {
-            offsets.push(node.range().start);
-            offsets.push(node.range().end);
-            pending.extend(node.children());
+        // Coordinate projection only needs byte ranges from the green tree.
+        let mut pending = vec![(root.green().as_ref(), root.range().start)];
+        while let Some((node, start)) = pending.pop() {
+            offsets.extend([start, start + node.text_len]);
+            let mut offset = start;
+            for child in node.children.iter() {
+                if let GreenElement::Node(child) = child {
+                    pending.push((child.as_ref(), offset));
+                }
+                offset += child.text_len();
+            }
         }
         offsets.sort_unstable();
         offsets.dedup();
@@ -479,16 +500,23 @@ impl SourceLocationProjector {
             .source()
             .source_locations(&offsets)
             .ok_or_else(|| error(root, "canonical source position is unavailable"))?;
-        Ok(Self {
-            locations: offsets.into_iter().zip(projected).collect(),
-        })
+        Ok(Self::Graphemes(
+            offsets.into_iter().zip(projected).collect(),
+        ))
     }
 
     fn location(&self, node: &SyntaxNode, offset: TextSize) -> Result<mech_core::SourceLocation> {
-        self.locations
-            .get(&offset)
-            .cloned()
-            .ok_or_else(|| error(node, "canonical source position is unavailable"))
+        let location = match self {
+            Self::Ascii => {
+                let (line, column) = node.source().line_index().line_and_byte_column(offset);
+                Some(mech_core::SourceLocation {
+                    row: line + 1,
+                    col: column.to_usize() + 1,
+                })
+            }
+            Self::Graphemes(locations) => locations.get(&offset).copied(),
+        };
+        location.ok_or_else(|| error(node, "canonical source position is unavailable"))
     }
 }
 
@@ -623,6 +651,33 @@ mod tests {
         assert_eq!(index.address_references.len(), 1);
         assert_eq!(index.address_references[0].reference.target, "env");
         assert_eq!(index.address_references[0].reference.name, "HOME");
+    }
+
+    #[test]
+    fn resolver_coordinates_match_graphemes_for_ascii_crlf_and_unicode() {
+        for source in [
+            "\nname := @root/VALUE\n",
+            "\r\nname := @root/VALUE\r\n",
+            "v := \"é☕\"\nname := @root/VALUE\n",
+        ] {
+            let snapshot = parse_canonical_document(
+                TextSnapshot::new(DocumentId(12), Revision(1), source).unwrap(),
+                ParseConfig::default(),
+            );
+            assert!(snapshot.is_strictly_clean(), "{:?}", snapshot.diagnostics);
+            let root = snapshot.syntax();
+            let projector = SourceLocationProjector::new(&root).unwrap();
+            let mut pending = vec![root.clone()];
+            while let Some(node) = pending.pop() {
+                for offset in [node.range().start, node.range().end] {
+                    assert_eq!(
+                        projector.location(&node, offset).unwrap(),
+                        root.source().source_location(offset).unwrap()
+                    );
+                }
+                pending.extend(node.children());
+            }
+        }
     }
 
     #[test]

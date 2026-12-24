@@ -3,7 +3,7 @@
 use super::matrix_map_keys;
 use mech_engine::native_artifact::{
     NativeBufferFrameOperation as Frame, NativeBufferFrames, NativeCollectionPrimitive as P,
-    NativeIterationAction as A, NativeMatchValue, NativeProgramArtifactPlan as Plan,
+    NativeIterationAction as A, NativeMatchValue, NativeProgramFacts as Facts,
     NativeProgramReadRole as Read,
 };
 
@@ -45,14 +45,14 @@ impl Layout {
     /// The caller must first validate the plan. Every use is freshly derived;
     /// there are no serialized frame paths, pointers or snapshot identities.
     pub fn derive(
-        plan: &Plan,
+        facts: &Facts<'_>,
         frames: &NativeBufferFrames,
         cells: &matrix_map_keys::Layout,
     ) -> Result<Self, &'static str> {
+        let plan = facts.plan();
         if cells.regions.is_empty() || plan.blocks().len() > 16_384 {
             return Ok(Self::default());
         }
-        let facts = plan.facts();
         let mut layout = Self::default();
         for (producer, block) in plan.blocks().iter().enumerate() {
             let A::LibraryCall {
@@ -185,9 +185,10 @@ mod tests {
         )
         .unwrap();
         plan.validate_current_visits().unwrap();
-        let (frames, owners) = plan.facts().buffer_frame_owner_layouts().unwrap();
-        let cells = matrix_map_keys::Layout::derive(&plan, Some(&owners)).unwrap();
-        Layout::derive(&plan, &frames, &cells).unwrap()
+        let facts = plan.facts();
+        let (frames, owners) = facts.buffer_frame_owner_layouts().unwrap();
+        let cells = matrix_map_keys::Layout::derive(&facts, Some(&owners)).unwrap();
+        Layout::derive(&facts, &frames, &cells).unwrap()
     }
     #[test]
     fn borrowed_map_keys_prove_dead_private_frame_field_and_refuse_escapes() {

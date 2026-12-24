@@ -1,19 +1,21 @@
 use alloc::vec::Vec;
 
 use crate::document::{
-    AddSubOperatorSyntax, AstNode, ComparisonOperatorSyntax, ExpressionSyntax, LogicOperatorSyntax,
-    MatrixOperatorSyntax, MulDivOperatorSyntax, NotOperationSyntax, PowerOperatorSyntax,
-    RangeOperatorSyntax, SetOperatorSyntax, SyntaxKind, SyntaxNode, SyntaxToken,
-    TableOperatorSyntax,
+    AddSubOperatorSyntax, AstNode, ComparisonOperatorSyntax, ExpressionSyntax, IdentifierSyntax,
+    LogicOperatorSyntax, MatrixOperatorSyntax, MulDivOperatorSyntax, NotOperationSyntax,
+    PowerOperatorSyntax, RangeOperatorSyntax, SetOperatorSyntax, SyntaxKind, SyntaxNode,
+    SyntaxToken, TableOperatorSyntax,
 };
 
 use super::{
-    ExpressionBodySyntax, FormulaSyntax, FunctionCallSyntax, LiteralSyntax,
-    MatrixComprehensionSyntax, PatternSyntax, SetComprehensionSyntax, SliceSyntax, StructureSyntax,
-    VariableSyntax, child, children, direct_token, selected_child,
+    ArgumentListSyntax, ExpressionBodySyntax, FormulaSyntax, FunctionCallSyntax,
+    KindAnnotationSyntax, LiteralSyntax, MatrixComprehensionSyntax, PatternSyntax,
+    SetComprehensionSyntax, SliceSyntax, StructureSyntax, SubscriptListSyntax, VariableSyntax,
+    child, children, direct_token, selected_child,
 };
 
 recursive_ast_node!(FactorSyntax, Factor);
+recursive_ast_node!(ReceiverMemberSyntax, ReceiverMember);
 recursive_ast_node!(NegateFactorSyntax, NegateFactor);
 recursive_ast_node!(NotFactorSyntax, NotFactor);
 recursive_ast_node!(ParentheticalExpressionSyntax, ParentheticalExpression);
@@ -101,8 +103,37 @@ impl FactorSyntax {
         selected_child(&self.0)
     }
 
+    pub fn annotation(&self) -> Option<KindAnnotationSyntax> {
+        child(&self.0)
+    }
+
     pub fn transpose(&self) -> Option<SyntaxToken> {
         direct_token(&self.0, SyntaxKind::Apostrophe, 0)
+    }
+
+    pub fn member_suffixes(&self) -> impl Iterator<Item = MemberSuffixSyntax> {
+        self.0.children().filter_map(|node| {
+            if node.kind() == SyntaxKind::ReceiverMember {
+                ReceiverMemberSyntax::cast(node).map(MemberSuffixSyntax::Member)
+            } else {
+                SubscriptListSyntax::cast(node).map(MemberSuffixSyntax::Selectors)
+            }
+        })
+    }
+}
+
+pub enum MemberSuffixSyntax {
+    Member(ReceiverMemberSyntax),
+    Selectors(SubscriptListSyntax),
+}
+
+impl ReceiverMemberSyntax {
+    pub fn name(&self) -> Option<IdentifierSyntax> {
+        child(&self.0)
+    }
+
+    pub fn arguments(&self) -> Option<ArgumentListSyntax> {
+        child(&self.0)
     }
 }
 

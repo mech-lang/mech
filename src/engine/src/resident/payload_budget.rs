@@ -202,7 +202,11 @@ impl ResidentPayloadAdmission {
         self.auxiliary.get()
     }
 
-    pub(crate) fn admit_plan(&self, plan: &TurnMemoryPlan) -> MemoryRuntimeResult<()> {
+    pub(crate) fn admit_plan(
+        &self,
+        plan: &TurnMemoryPlan,
+        turn_peak_bytes: u64,
+    ) -> MemoryRuntimeResult<()> {
         let payload = plan
             .call
             .as_ref()
@@ -223,13 +227,11 @@ impl ResidentPayloadAdmission {
         // active domain/account. It remains in finite turn-peak admission,
         // but must not be reserved again by a candidate output scope.
         let already_owned = super::super::text_index::reserved_bytes_for(&self.owner.budget);
-        let candidate_peak = plan
-            .demand
-            .turn_peak_bytes
+        let candidate_peak = turn_peak_bytes
             .checked_sub(already_owned)
             .ok_or(MemoryRuntimeError::AccountingInvariantViolation {
                 dimension: "resident independently owned index backing",
-                current: plan.demand.turn_peak_bytes,
+                current: turn_peak_bytes,
                 change: already_owned,
             })?;
         self.admit_peak(add(candidate_peak.max(payload), metadata)?, payload)?;

@@ -3,6 +3,62 @@
 use super::*;
 
 impl SemanticBuilder {
+    pub(in super::super) fn map_replace_call(
+        &mut self,
+        receiver: Option<PendingValue>,
+        arguments: &[ExpressionSyntax],
+        names: &[String],
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let error = |code, message: &str| SourceSemanticError {
+            code,
+            message: message.to_owned(),
+            anchor: SourceSemanticAnchor::for_node(syntax),
+        };
+        let (map, key, value) = match (receiver, arguments) {
+            (Some(map), [key, value]) => (map, key, value),
+            (None, [map, key, value]) => (self.expression(map)?.0, key, value),
+            _ => return Err(error(
+                "source-semantics/incompatible-call-arity",
+                "map replacement takes a map, a key, and a value",
+            )),
+        };
+        if names.iter().any(|name| !name.is_empty()) {
+            return Err(error(
+                "source-semantics/invalid-call-argument",
+                "map replacement takes positional arguments",
+            ));
+        }
+        let map_schema = self.schema_draft_of(map)?;
+        let SchemaBody::Map { key: key_kind, .. } = &map_schema.body else {
+            return Err(error(
+                "source-semantics/incompatible-replacement-kind",
+                "map replacement requires a map",
+            ));
+        };
+        let key_kind = comprehension::canonical_component_schema_draft(&map_schema, key_kind, key.syntax())?;
+        let key = self.expression_with_expected(key, Some(ExpectedSchema::CallArgument(&key_kind)))?.0;
+        let (_, selected, selectors, operation) =
+            self.document_assignment_selection(map, vec![Some(key)], syntax, false)?;
+        let replacement = self.expression_with_expected(value, Some(ExpectedSchema::CallArgument(&selected)))?.0;
+        let replacement = self.conform_assignment_value(replacement, selected, value.syntax())?;
+        Ok(self.emit_addressed_update(map, replacement, selectors, operation, map_schema, syntax))
+    }
+
+    fn emit_addressed_update(
+        &mut self,
+        base: PendingValue,
+        replacement: PendingValue,
+        selectors: Vec<PendingValue>,
+        operation: &str,
+        schema: PendingSchema,
+        syntax: &SyntaxNode,
+    ) -> PendingValue {
+        let mut inputs = vec![base, replacement];
+        inputs.extend(selectors);
+        self.emit_with_schema_draft(operation, inputs, schema, syntax, "state-update", None)
+    }
+
     /// A transition-local mutable binding is an SSA value, not retained
     /// document state. Each write consumes the preceding local version.
     pub(super) fn document_local_assignment(
@@ -132,11 +188,11 @@ impl SemanticBuilder {
             || (arithmetic.is_some() && !matches!(schema.body, SchemaBody::Matrix { .. }));
         let (selected, selected_schema, selectors, operation) = match item {
             SubscriptItemSyntax::Bracket(bracket) => {
-                let selectors = self.subscript_values(&bracket.values())?;
+                let selectors = self.subscript_values(base, &bracket.values())?;
                 self.document_assignment_selection(base, selectors, item.syntax(), read_selection)?
             }
             SubscriptItemSyntax::Brace(brace) => {
-                let selectors = self.subscript_values(&brace.values())?;
+                let selectors = self.subscript_values(base, &brace.values())?;
                 self.document_assignment_selection(base, selectors, item.syntax(), read_selection)?
             }
             SubscriptItemSyntax::Dot(dot) => {
@@ -255,9 +311,7 @@ impl SemanticBuilder {
                 value_syntax,
             )?
         };
-        let mut inputs = vec![base, replacement];
-        inputs.extend(selectors);
-        Ok(self.emit_with_schema_draft(operation, inputs, schema, statement, "state-update", None))
+        Ok(self.emit_addressed_update(base, replacement, selectors, operation, schema, statement))
     }
 
     fn document_nested_matrix_update(
@@ -278,14 +332,33 @@ impl SemanticBuilder {
         // selected-value proxy or a base-sized identity-address matrix.
         let mut selected_schema = schema.clone();
         let mut selection_plan = Vec::new();
+        let mut projected = base;
+        let mut pending_projections = Vec::new();
         for item in items {
-            let selectors = match item {
-                SubscriptItemSyntax::Bracket(bracket) => {
-                    self.subscript_values(&bracket.values())?
-                }
-                SubscriptItemSyntax::Brace(brace) => self.subscript_values(&brace.values())?,
+            let values = match item {
+                SubscriptItemSyntax::Bracket(bracket) => bracket.values(),
+                SubscriptItemSyntax::Brace(brace) => brace.values(),
                 _ => unreachable!("nested matrix updates admit bracket and brace selectors"),
             };
+            // Only a relative range needs the runtime extent of its immediate
+            // base. Replay already-lowered selector values, never source expressions.
+            let selectors = self.subscript_values_with(&values, |builder| {
+                for (prior, syntax) in pending_projections.drain(..) {
+                    projected = builder.select_values(projected, prior, syntax)?;
+                }
+                Ok(Some(projected))
+            })?;
+            let selectors = if matches!(selected_schema.body, SchemaBody::Matrix { .. })
+                && self.coordinate_pair_selector(&selectors)?.is_some()
+            {
+                for (prior, syntax) in pending_projections.drain(..) {
+                    projected = self.select_values(projected, prior, syntax)?;
+                }
+                self.lower_coordinate_selector(projected, selectors, item.syntax())?
+            } else {
+                selectors
+            };
+            pending_projections.push((selectors.clone(), item.syntax()));
             let mode = match selectors.as_slice() {
                 [None] => 1,
                 [Some(_)] => 2,
@@ -384,6 +457,17 @@ impl SemanticBuilder {
             self.prepare_selection(base, selectors.clone(), syntax)?
         };
         let selected_schema = selection.schema.clone();
+        let mut resolved_selectors = selection.inputs[1..].to_vec();
+        // The read and write of a matrix slot have identical positional
+        // semantics. Pass known positive ordinals in the native word kind.
+        // Map keys and tuple selectors retain their own kinds.
+        if matches!(self.schema_draft_of(base)?.body, SchemaBody::Matrix { .. }) {
+            for selector in &mut resolved_selectors {
+                if let Some(index) = self.constant_selection_ordinal(*selector) {
+                    *selector = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(index));
+                }
+            }
+        }
         let selected =
             (read || selection.operation.is_none()).then(|| self.emit_selection(selection, syntax));
         let operation = match selectors.as_slice() {
@@ -401,7 +485,7 @@ impl SemanticBuilder {
         Ok((
             selected,
             selected_schema,
-            selectors.into_iter().flatten().collect(),
+            resolved_selectors,
             operation,
         ))
     }

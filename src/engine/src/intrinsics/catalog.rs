@@ -66,7 +66,6 @@ fn install_canonical_named<T>(
 where
     T: CanonicalFunctionSpecializer + 'static,
 {
-    let declaration = mech_core::maintained_source_type_declaration(canonical_name)?;
     let contract: &'static OperationContractDeclaration = match canonical_name {
         #[cfg(feature = "matrix_comprehensions")]
         "matrix/comprehension" => {
@@ -99,10 +98,9 @@ where
             .with_compiler_loc());
         }
     };
-    let operation = builder.insert_canonical_specializer_with_contract(
+    let operation = builder.insert_maintained_specializer_with_contracts(
         canonical_name,
-        declaration,
-        contract.clone(),
+        vec![contract.clone()],
         Arc::new(compiler),
     )?;
     builder.insert_export(FunctionExport {

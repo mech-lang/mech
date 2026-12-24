@@ -223,12 +223,18 @@ pub unsafe extern "C" fn mech_control_ref_arena(
     let Ok(realized) = domain.materialize(reservation) else {
         return 9;
     };
-    let Ok(mut storage) = domain.project_host_arena::<u64>(&realized, arena, (bytes / 8) as usize)
-    else {
+    // Each generated allocation stores all fields before publishing the new
+    // cursor. Readers validate the handle against that cursor, and frame exit
+    // retires the suffix. Empty slots and padding must never be read.
+    let Ok(mut storage) = domain.project_host_arena::<mech_core::UninitArenaWord>(
+        &realized,
+        arena,
+        (bytes / 8) as usize,
+    ) else {
         return 9;
     };
     let mut context = super::RefArenaContext {
-        base: storage.as_mut_ptr(),
+        base: storage.as_mut_ptr().cast::<u64>(),
         capacity,
         cursor: 0,
         arity,
@@ -500,23 +506,13 @@ pub unsafe extern "C" fn mech_control_scan(
             return status;
         }
         std::mem::swap(&mut state, &mut next);
-        let status = if width == 0 {
-            write_bytes(&bytes[..length])
-        } else {
-            wrapped.clear();
-            let mut position = 0;
-            while position < length {
-                let part = (width - column).min(length - position);
-                wrapped.extend_from_slice(&bytes[position..position + part]);
-                column += part;
-                position += part;
-                if column == width {
-                    wrapped.extend_from_slice(separator);
-                    column = 0;
-                }
-            }
-            write_bytes(&wrapped)
-        };
+        let status = write_scan_block(
+            &bytes[..length],
+            width,
+            separator,
+            &mut column,
+            &mut wrapped,
+        );
         if status != 0 {
             return status;
         }
@@ -534,6 +530,254 @@ pub unsafe extern "C" fn mech_control_scan(
         std::ptr::copy_nonoverlapping(state.as_ptr(), final_state, fields as usize);
     }
     0
+}
+
+/// Schedule independent blocks with compiler-proven initial states. The
+/// original scan callback still evaluates every transition and emits every
+/// byte. Ordered publication retains the first failing block and its prefix.
+///
+/// # Safety
+/// The ordinary scan ABI applies. The compiler proves the single-state step
+/// pure, finite, and affine modulo m, with (mul, add) its exact block stride.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mech_control_scan_blocks(
+    count: u64,
+    initial: *const u64,
+    fields: u64,
+    callback: u64,
+    width: u64,
+    separator: *const u8,
+    separator_length: u64,
+    buffer_size: u64,
+    final_state: *mut u64,
+    mul: u64,
+    add: u64,
+    m: u64,
+) -> u64 {
+    let fallback = || {
+        // SAFETY: forward the same admitted arguments without changing them.
+        unsafe {
+            mech_control_scan(
+                count,
+                initial,
+                fields,
+                callback,
+                width,
+                separator,
+                separator_length,
+                buffer_size,
+                final_state,
+            )
+        }
+    };
+    if fields != 1
+        || callback == 0
+        || !(1024..=1048576).contains(&buffer_size)
+        || !(2..=u32::MAX as u64).contains(&m)
+        || mul >= m
+        || add >= m
+        || separator_length > 4096
+        || count < (buffer_size * 2).max(131072)
+    {
+        return fallback();
+    }
+    // SAFETY: the admitted initial scalar belongs to the enclosing native call.
+    let mut state = unsafe { *initial };
+    if state >= m {
+        return fallback();
+    }
+    let size = buffer_size as usize;
+    let Ok(width) = usize::try_from(width) else {
+        return fallback();
+    };
+    // A block can start partway through a row. At most ceil(size / width)
+    // separators can fall in it, including the end of a preceding row.
+    let cap = if width == 0 {
+        size
+    } else {
+        let Some(cap) = size
+            .div_ceil(width)
+            .checked_mul(separator_length as usize)
+            .and_then(|extra| size.checked_add(extra))
+        else {
+            return fallback();
+        };
+        cap
+    };
+    // Leave enough work to steal as workers finish at different times.
+    // Both formatted buffers together occupy at most 16 MiB.
+    let workers = rayon::current_num_threads();
+    let window = workers
+        .saturating_mul(8)
+        .min(128)
+        .min((8 << 20) / cap)
+        .min(usize::try_from(count.div_ceil(buffer_size)).unwrap_or(usize::MAX));
+    if workers < 2 || window < 2 {
+        return fallback();
+    }
+    // SAFETY: the emitted object binds this callback to the Scan ABI.
+    let step = unsafe { std::mem::transmute::<usize, Scan>(callback as usize) };
+    let sep = if separator_length == 0 {
+        &[][..]
+    } else {
+        // SAFETY: nonempty separator is immutable for the entire call.
+        unsafe { std::slice::from_raw_parts(separator, separator_length as usize) }
+    };
+    struct Block<'a> {
+        seed: u64,
+        length: usize,
+        column: usize,
+        bytes: &'a mut [u8],
+        next: u64,
+        status: u64,
+    }
+    let mut output = vec![0; window * cap];
+    let mut ready = Vec::new();
+    let mut ready_len = 0;
+    let mut remaining = count;
+    let mut column = 0;
+    while remaining > 0 {
+        let used = (window as u64).min(remaining.div_ceil(buffer_size)) as usize;
+        let mut batch = Vec::with_capacity(used);
+        let mut rest = output.as_mut_slice();
+        for _ in 0..used {
+            let length = remaining.min(buffer_size) as usize;
+            let start = column;
+            // column + length cannot exceed the original u64 scan count.
+            let rows = if width == 0 {
+                0
+            } else {
+                let end = start as u64 + length as u64;
+                column = (end % width as u64) as usize;
+                (end / width as u64) as usize
+            };
+            let (bytes, tail) = rest.split_at_mut(length + rows * sep.len());
+            rest = tail;
+            batch.push(Block {
+                seed: state,
+                length,
+                column: start,
+                bytes,
+                next: 0,
+                status: 0,
+            });
+            remaining -= length as u64;
+            state = (mul * state + add) % m;
+        }
+        // Keep the writer on the calling thread (it owns the output
+        // session). Workers only borrow the other, disjoint batch. Joining
+        // the scope before recycling storage also orders any errors.
+        let status = rayon::in_place_scope(|scope| {
+            scope.spawn(|_| {
+                batch.par_iter_mut().for_each(|block| {
+                    // Generate into the end of this block's exclusive output slice.
+                    // Formatting moves bytes left, never over unread input.
+                    let offset = block.bytes.len() - block.length;
+                    // SAFETY: the suffix has exactly length bytes. Each callback sees
+                    // an independent seed and exclusive byte and output-state buffers.
+                    block.status = unsafe {
+                        step(
+                            block.length as u64,
+                            &block.seed,
+                            block.bytes[offset..].as_mut_ptr(),
+                            &mut block.next,
+                        )
+                    };
+                    if block.status == 0 && offset != 0 {
+                        wrap_in_place(block.bytes, offset, block.column, width, sep);
+                    }
+                });
+            });
+            if ready_len == 0 {
+                0
+            } else {
+                write_bytes(&ready[..ready_len])
+            }
+        });
+        if status != 0 {
+            return status;
+        }
+        let mut prefix = 0;
+        let mut failure = 0;
+        for block in batch {
+            if block.status != 0 {
+                failure = block.status;
+                break;
+            }
+            if block.length == size && block.next != (mul * block.seed + add) % m {
+                failure = 6;
+                break;
+            }
+            prefix += block.bytes.len();
+            state = block.next;
+        }
+        // Flush through the first failing block's predecessor, never
+        // publishing any bytes from that block or a speculative successor.
+        if failure != 0 || remaining == 0 {
+            if prefix != 0 {
+                let status = write_bytes(&output[..prefix]);
+                if status != 0 {
+                    return status;
+                }
+            }
+            if failure != 0 {
+                return failure;
+            }
+        } else {
+            ready_len = prefix;
+            std::mem::swap(&mut ready, &mut output);
+            output.resize(window * cap, 0);
+        }
+    }
+    if column != 0 {
+        let status = write_bytes(sep);
+        if status != 0 {
+            return status;
+        }
+    }
+    // SAFETY: all callbacks have joined and final_state holds one exclusive scalar.
+    unsafe { *final_state = state };
+    0
+}
+
+/// The scratch prefix holds exactly the space needed for complete rows.
+/// Once the last separator is inserted the remaining suffix is in place.
+fn wrap_in_place(bytes: &mut [u8], mut read: usize, column: usize, width: usize, sep: &[u8]) {
+    let mut write = 0;
+    let mut part = width - column;
+    while read > write {
+        bytes.copy_within(read..read + part, write);
+        read += part;
+        write += part;
+        bytes[write..write + sep.len()].copy_from_slice(sep);
+        write += sep.len();
+        part = width;
+    }
+}
+
+fn write_scan_block(
+    bytes: &[u8],
+    width: usize,
+    separator: &[u8],
+    column: &mut usize,
+    wrapped: &mut Vec<u8>,
+) -> u64 {
+    if width == 0 {
+        return write_bytes(bytes);
+    }
+    wrapped.clear();
+    let mut position = 0;
+    while position < bytes.len() {
+        let part = (width - *column).min(bytes.len() - position);
+        wrapped.extend_from_slice(&bytes[position..position + part]);
+        *column += part;
+        position += part;
+        if *column == width {
+            wrapped.extend_from_slice(separator);
+            *column = 0;
+        }
+    }
+    write_bytes(wrapped)
 }
 
 /// Replay a proven literal-table cycle through bounded, preformatted storage.
@@ -985,23 +1229,44 @@ pub unsafe extern "C" fn mech_control_reduce(
     let result = (|| {
         let mut result = reduction_identity(&codes);
         let mut first = 0;
-        let window = reduction_window();
+        let window = reduction_window().saturating_mul(4);
         while first < tasks {
             let last = first.saturating_add(window as u64).min(tasks);
-            let results = (0..(last - first) as usize)
+            // Workers claim complete source ranges on demand. Each range
+            // retains its own input bounds and private result. Joining the
+            // bounded window before the ordered fold keeps both checked
+            // arithmetic and the first reported range failure in source order.
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            let count = (last - first) as usize;
+            let next = AtomicUsize::new(0);
+            let workers = count.min(rayon::current_num_threads());
+            let groups = (0..workers)
                 .into_par_iter()
-                .map(|offset| {
-                    let task = first + offset as u64;
-                    let begin = start + task * grain;
-                    let last = begin.saturating_add(grain).min(end);
-                    let mut result = vec![0; fields as usize];
-                    // SAFETY: private task output and immutable captures stay live
-                    // until every callback in this bounded indexed window joins.
-                    let status =
-                        unsafe { callback(begin, last, args.as_ptr(), result.as_mut_ptr()) };
-                    if status == 0 { Ok(result) } else { Err(status) }
+                .with_max_len(1)
+                .map(|_| {
+                    let mut group = Vec::new();
+                    loop {
+                        let offset = next.fetch_add(1, Ordering::Relaxed);
+                        if offset >= count {
+                            break;
+                        }
+                        let task = first + offset as u64;
+                        let begin = start + task * grain;
+                        let last = begin.saturating_add(grain).min(end);
+                        let mut result = vec![0; fields as usize];
+                        // SAFETY: private task output and immutable captures stay live
+                        // until every callback in this bounded indexed window joins.
+                        let status =
+                            unsafe { callback(begin, last, args.as_ptr(), result.as_mut_ptr()) };
+                        group.push((offset, if status == 0 { Ok(result) } else { Err(status) }));
+                    }
+                    group
                 })
                 .collect::<Vec<_>>();
+            let mut results = vec![Err(5u64); count];
+            for (index, result) in groups.into_iter().flatten() {
+                results[index] = result;
+            }
             for item in results {
                 reduce_values(&mut result, &item?, &codes).map_err(|_| 2u64)?;
             }
@@ -1029,6 +1294,10 @@ pub(super) fn register_symbols(builder: &mut cranelift_jit::JITBuilder) {
         ),
         ("mech_control_scan", mech_control_scan as *const u8),
         (
+            "mech_control_scan_blocks",
+            mech_control_scan_blocks as *const u8,
+        ),
+        (
             "mech_control_scan_periodic",
             mech_control_scan_periodic as *const u8,
         ),
@@ -1054,6 +1323,59 @@ pub(super) fn register_symbols(builder: &mut cranelift_jit::JITBuilder) {
 #[cfg(test)]
 mod signed_tests {
     use super::*;
+    #[test]
+    fn range_dispatch_preserves_boundaries_prefixes_and_first_failure() {
+        unsafe extern "C" fn range(start: u64, end: u64, args: *const u64, out: *mut u64) -> u64 {
+            // SAFETY: invoke supplies exactly one mode and a private output word.
+            let mode = unsafe { *args };
+            if end != start.saturating_add(3).min(1004) || start % 3 != 1 {
+                return 9;
+            }
+            if mode == 1 && start == 4 {
+                return 7;
+            }
+            if mode == 1 && start == 7 {
+                return 8;
+            }
+            let value = match (mode, start) {
+                (2, 1) => i64::MAX as u64,
+                (2, 4) => 1,
+                (2, 7) => u64::MAX,
+                _ => end - start,
+            };
+            unsafe { *out = value };
+            0
+        }
+        let invoke = |mode: u64| {
+            let mut out = 0u64;
+            let reducer = u8::from(mode == 2) * 2;
+            // SAFETY: the typed synchronous callback receives a valid input
+            // and one result per range. No pointer escapes the invocation.
+            let status = unsafe {
+                mech_control_reduce(
+                    1,
+                    1004,
+                    3,
+                    &mode,
+                    1,
+                    range as Range as usize as u64,
+                    &reducer,
+                    1,
+                    &mut out,
+                )
+            };
+            (status, out)
+        };
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(3)
+            .build()
+            .unwrap();
+        pool.install(|| {
+            assert_eq!(invoke(0), (0, 1003));
+            assert_eq!(invoke(1), (7, 0));
+            assert_eq!(invoke(2), (2, 0));
+        });
+    }
 
     #[test]
     fn typed_formatting_displays_signed_values_and_preserves_retained_descriptors() {

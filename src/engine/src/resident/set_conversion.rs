@@ -1,7 +1,9 @@
 //! Shape-changing conversions use the shared schema-aware core executor.
 //! Every nested sort and draft/key/shape staging phase is admitted before copying.
 use super::budget::{PreparedKernel, ResidentBudgetMeter};
-use mech_core::snapshot::{F64Bits, SnapshotValidationContext};
+use mech_core::snapshot::{
+    F64Bits, SequenceView, SnapshotValidationContext, build_u64_set_snapshot,
+};
 use mech_core::*;
 use std::sync::Arc;
 
@@ -9,6 +11,12 @@ use std::sync::Arc;
 mod cost;
 #[path = "set_conversion_stats.rs"]
 mod stats;
+
+#[cfg(feature = "pure_text")]
+#[path = "set_conversion_graphemes.rs"]
+mod graphemes;
+#[cfg(feature = "pure_text")]
+pub(crate) use graphemes::supports_grapheme_set_target;
 
 #[path = "set_conversion_closed.rs"]
 mod closed;
@@ -46,12 +54,14 @@ pub(super) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
         feature = "map_ops",
         feature = "sequence_buffers"
     )))]
-    builder.insert_resident_factory(
-        ["convert"],
-        "set",
-        ImplementationMemoryClass::CanonicalSortUnique,
-        bind,
-    )
+    {
+        builder.insert_resident_factory(
+            ["convert"], "set", ImplementationMemoryClass::CanonicalSortUnique, bind,
+        )?;
+        builder.insert_resident_factory(
+            ["convert"], "map", ImplementationMemoryClass::CanonicalSortUnique, bind_map,
+        )
+    }
 }
 
 struct Plan {
@@ -69,6 +79,21 @@ struct Plan {
 pub(crate) fn conversion_plan(
     source: &Schema,
     target: &Schema,
+) -> Result<ConversionPlan, ResidentKernelBindError> {
+    collection_conversion_plan(source, target, ConversionStep::contains_matrix_to_set)
+}
+
+pub(crate) fn map_conversion_plan(
+    source: &Schema,
+    target: &Schema,
+) -> Result<ConversionPlan, ResidentKernelBindError> {
+    collection_conversion_plan(source, target, ConversionStep::contains_matrix_to_map)
+}
+
+fn collection_conversion_plan(
+    source: &Schema,
+    target: &Schema,
+    selected: fn(&ConversionStep) -> bool,
 ) -> Result<ConversionPlan, ResidentKernelBindError> {
     fn resolved(schema: &Schema) -> Result<ResolvedType, ResidentKernelBindError> {
         let parameters = schema
@@ -88,7 +113,7 @@ pub(crate) fn conversion_plan(
     }
     let conversion = plan_explicit_cast(&resolved(source)?, &resolved(target)?)
         .map_err(|_| ResidentKernelBindError::UnsupportedLayout)?;
-    if !conversion.step.contains_matrix_to_set() {
+    if !selected(&conversion.step) {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
     Ok(conversion)
@@ -97,13 +122,42 @@ pub(crate) fn conversion_plan(
 pub(super) fn bind(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_collection(request, Form::Set)
+}
+
+pub(super) fn bind_map(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_collection(request, Form::Map)
+}
+
+#[cfg(feature = "pure_text")]
+pub(super) fn bind_joined_graphemes(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_collection(request, Form::JoinedGraphemes)
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Form {
+    Set,
+    Map,
+    #[cfg(feature = "pure_text")]
+    JoinedGraphemes,
+}
+
+fn bind_collection(
+    request: &ResidentKernelBindRequest<'_>,
+    form: Form,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     let [input] = request.inputs else {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     };
     let ResolvedOperationContract::Declared(actual) = request.contract else {
         return Err(ResidentKernelBindError::UnsupportedContract);
     };
-    let expected = maintained_operation_contract("convert/set", 1, false).unwrap();
+    let operation = if form == Form::Map { "convert/map" } else { "convert/set" };
+    let expected = maintained_operation_contract(operation, 1, false).unwrap();
     let inputs = expected
         .inputs
         .resolve(1)
@@ -131,6 +185,16 @@ pub(super) fn bind(
         .schemas
         .get(request.output.schema_id)
         .ok_or(ResidentKernelBindError::UnsupportedLayout)?;
+    #[cfg(feature = "pure_text")]
+    {
+        let joined = form == Form::JoinedGraphemes;
+        if form != Form::Map && source.body() == &SchemaBody::String {
+            return graphemes::bind(request, target, joined);
+        }
+        if joined {
+            return Err(ResidentKernelBindError::UnsupportedLayout);
+        }
+    }
     let snapshot =
         input.kind == ResidentValueKind::Snapshot && input.shape == ResidentShape::SCALAR;
     let dense = matches!(source.body(), SchemaBody::Matrix { dimensions, .. } if dimensions.len() == 2)
@@ -166,7 +230,11 @@ pub(super) fn bind(
                 .into_boxed_slice(),
         )
         .map_err(|_| ResidentKernelBindError::UnsupportedLayout)?;
-    let conversion = conversion_plan(source, target)?;
+    let conversion = if form == Form::Map {
+        map_conversion_plan(source, target)?
+    } else {
+        conversion_plan(source, target)?
+    };
     let metadata = conversion_schema_staging_bound(source, target)
         .ok_or(ResidentKernelBindError::UnsupportedLayout)?;
     let phases = conversion_materialization_phases(&conversion.step);
@@ -279,6 +347,16 @@ fn materialize(
     let candidate_shape =
         conversion_output_shape(source_schema, source_shape, output_schema, &plan.conversion)
             .map_err(|_| ResidentKernelError::InvalidShape)?;
+    if let ConversionStep::MatrixToSet(inner) = &plan.conversion.step
+        && matches!(inner.step, ConversionStep::Identity)
+        && let ResidentValueRef::Snapshot([Some(source)]) = input
+        && let ValueData::Matrix(matrix) = source.data()
+        && let SequenceView::U64(words) = matrix.elements()
+        && let Some(value) = build_u64_set_snapshot(output, words, context)
+            .map_err(|_| ResidentKernelError::InvalidShape)?
+    {
+        return Ok(value);
+    }
     #[cfg(test)]
     SOURCE_DRAFTS.with(|count| count.set(count.get().saturating_add(1)));
     let draft = input_draft(input, plan)?;

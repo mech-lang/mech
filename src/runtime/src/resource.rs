@@ -282,7 +282,7 @@ impl RuntimeResidentProviderBinding {
         &self,
     ) -> MResult<Option<&'static OperationContractDeclaration>> {
         invoke_extension_value(
-            format!("resource provider `{}`", self.scheme),
+            format_args!("resource provider `{}`", self.scheme),
             "semantic_read_contract",
             || self.provider.semantic_read_contract(),
         )
@@ -291,7 +291,7 @@ impl RuntimeResidentProviderBinding {
     #[cfg(feature = "resident-routing")]
     pub(crate) fn plan_read(&self, request: RuntimeResourceReadRequest) -> MResult<Value> {
         invoke_extension(
-            format!("resource provider `{}`", self.scheme),
+            format_args!("resource provider `{}`", self.scheme),
             "plan_read",
             || self.provider.plan_read(request),
         )
@@ -302,7 +302,7 @@ impl RuntimeResidentProviderBinding {
         intent: RuntimeResourceWriteIntent,
     ) -> MResult<Option<&'static OperationContractDeclaration>> {
         invoke_extension_value(
-            format!("resource provider `{}`", self.scheme),
+            format_args!("resource provider `{}`", self.scheme),
             "semantic_write_contract",
             || self.provider.semantic_write_contract(intent),
         )
@@ -313,7 +313,7 @@ impl RuntimeResidentProviderBinding {
         request: &RuntimeResourceReadRequest,
     ) -> MResult<bool> {
         invoke_extension_value(
-            format!("resource provider `{}`", self.scheme),
+            format_args!("resource provider `{}`", self.scheme),
             "observation_requires_input_driver",
             || self.provider.observation_requires_input_driver(request),
         )
@@ -321,7 +321,7 @@ impl RuntimeResidentProviderBinding {
 
     pub(crate) fn supports_idempotency(&self, intent: RuntimeResourceWriteIntent) -> MResult<bool> {
         invoke_extension_value(
-            format!("resource provider `{}`", self.scheme),
+            format_args!("resource provider `{}`", self.scheme),
             "supports_resident_idempotency",
             || self.provider.supports_resident_idempotency(intent),
         )
@@ -329,7 +329,7 @@ impl RuntimeResidentProviderBinding {
 
     pub(crate) fn read(&self, request: RuntimeResourceReadRequest) -> MResult<Value> {
         invoke_extension(
-            format!("resource provider `{}`", self.scheme),
+            format_args!("resource provider `{}`", self.scheme),
             "read",
             || self.provider.read(request),
         )
@@ -340,7 +340,7 @@ impl RuntimeResidentProviderBinding {
         request: RuntimeResourceWriteRequest,
     ) -> MResult<PreparedRuntimeEffect> {
         invoke_extension(
-            format!("resource provider `{}`", self.scheme),
+            format_args!("resource provider `{}`", self.scheme),
             "prepare_write",
             || self.provider.prepare_write(request),
         )
@@ -518,19 +518,21 @@ impl RuntimeResourceRegistry {
 
     #[cfg(any(test, feature = "runtime"))]
     pub(crate) fn read(&self, request: RuntimeResourceReadRequest) -> MResult<Value> {
-        let scheme = resource_uri_scheme(&request.base_uri)?.to_string();
-        let Some(entry) = self.provider_entry_for(&scheme, &request.base_uri) else {
+        let scheme = resource_uri_scheme(&request.base_uri)?;
+        let Some(entry) = self.provider_entry_for(scheme, &request.base_uri) else {
             return Err(MechError::new(
                 RuntimeResourceProviderNotFound {
-                    scheme,
+                    scheme: scheme.to_owned(),
                     uri: request.base_uri,
                 },
                 None,
             ));
         };
-        invoke_extension(format!("resource provider `{scheme}`"), "read", || {
-            entry.provider.read(request)
-        })
+        invoke_extension(
+            format_args!("resource provider `{}`", entry.scheme),
+            "read",
+            || entry.provider.read(request),
+        )
     }
 
     #[cfg(any(
@@ -538,19 +540,21 @@ impl RuntimeResourceRegistry {
         all(feature = "runtime", feature = "string")
     ))]
     pub(crate) fn plan_read(&self, request: RuntimeResourceReadRequest) -> MResult<Value> {
-        let scheme = resource_uri_scheme(&request.base_uri)?.to_string();
-        let Some(entry) = self.provider_entry_for(&scheme, &request.base_uri) else {
+        let scheme = resource_uri_scheme(&request.base_uri)?;
+        let Some(entry) = self.provider_entry_for(scheme, &request.base_uri) else {
             return Err(MechError::new(
                 RuntimeResourceProviderNotFound {
-                    scheme,
+                    scheme: scheme.to_owned(),
                     uri: request.base_uri,
                 },
                 None,
             ));
         };
-        invoke_extension(format!("resource provider `{scheme}`"), "plan_read", || {
-            entry.provider.plan_read(request)
-        })
+        invoke_extension(
+            format_args!("resource provider `{}`", entry.scheme),
+            "plan_read",
+            || entry.provider.plan_read(request),
+        )
     }
 
     #[cfg(any(
@@ -558,18 +562,18 @@ impl RuntimeResourceRegistry {
         all(feature = "runtime", feature = "string")
     ))]
     pub(crate) fn plan_write(&self, request: RuntimeResourceWriteCommand) -> MResult<()> {
-        let scheme = resource_uri_scheme(&request.base_uri)?.to_string();
-        let Some(entry) = self.provider_entry_for(&scheme, &request.base_uri) else {
+        let scheme = resource_uri_scheme(&request.base_uri)?;
+        let Some(entry) = self.provider_entry_for(scheme, &request.base_uri) else {
             return Err(MechError::new(
                 RuntimeResourceProviderNotFound {
-                    scheme,
+                    scheme: scheme.to_owned(),
                     uri: request.base_uri,
                 },
                 None,
             ));
         };
         invoke_extension(
-            format!("resource provider `{scheme}`"),
+            format_args!("resource provider `{}`", entry.scheme),
             "plan_write",
             || entry.provider.plan_write(request),
         )
@@ -581,18 +585,18 @@ impl RuntimeResourceRegistry {
         request: RuntimeResourceWritePreflightRequest,
         payload_schema: &Schema,
     ) -> MResult<ResourceSchemaPreflight> {
-        let scheme = resource_uri_scheme(&request.base_uri)?.to_string();
-        let Some(entry) = self.provider_entry_for(&scheme, &request.base_uri) else {
+        let scheme = resource_uri_scheme(&request.base_uri)?;
+        let Some(entry) = self.provider_entry_for(scheme, &request.base_uri) else {
             return Err(MechError::new(
                 RuntimeResourceProviderNotFound {
-                    scheme,
+                    scheme: scheme.to_owned(),
                     uri: request.base_uri,
                 },
                 None,
             ));
         };
         invoke_extension(
-            format!("resource provider `{scheme}`"),
+            format_args!("resource provider `{}`", entry.scheme),
             "preflight_write_schema",
             || {
                 entry
@@ -632,7 +636,7 @@ impl RuntimeResourceRegistry {
         match request.intent {
             ResourceIntent::Read => {
                 let contract = invoke_extension_value(
-                    format!("resource provider `{scheme}`"),
+                    format_args!("resource provider `{scheme}`"),
                     "semantic_read_contract",
                     || entry.provider.semantic_read_contract(),
                 )?;
@@ -647,7 +651,7 @@ impl RuntimeResourceRegistry {
                     context_name: request.context_name.clone(),
                 };
                 let requires_driver = invoke_extension_value(
-                    format!("resource provider `{scheme}`"),
+                    format_args!("resource provider `{scheme}`"),
                     "observation_requires_input_driver",
                     || entry.provider.observation_requires_input_driver(&read),
                 )?;
@@ -663,7 +667,7 @@ impl RuntimeResourceRegistry {
             }
             ResourceIntent::Send => {
                 let contract = invoke_extension_value(
-                    format!("resource provider `{scheme}`"),
+                    format_args!("resource provider `{scheme}`"),
                     "semantic_write_contract",
                     || {
                         entry
@@ -700,18 +704,18 @@ impl RuntimeResourceRegistry {
         &self,
         request: RuntimeResourceWriteRequest,
     ) -> MResult<PreparedRuntimeEffect> {
-        let scheme = resource_uri_scheme(&request.base_uri)?.to_string();
-        let Some(entry) = self.provider_entry_for(&scheme, &request.base_uri) else {
+        let scheme = resource_uri_scheme(&request.base_uri)?;
+        let Some(entry) = self.provider_entry_for(scheme, &request.base_uri) else {
             return Err(MechError::new(
                 RuntimeResourceProviderNotFound {
-                    scheme,
+                    scheme: scheme.to_owned(),
                     uri: request.base_uri,
                 },
                 None,
             ));
         };
         invoke_extension(
-            format!("resource provider `{scheme}`"),
+            format_args!("resource provider `{}`", entry.scheme),
             "prepare_write",
             || entry.provider.prepare_write(request),
         )

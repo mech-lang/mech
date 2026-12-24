@@ -230,3 +230,28 @@ fn indexed_writes_keep_index_and_byte_value_guards() {
     );
     rejects_execution(&source, &[1]);
 }
+
+#[test]
+fn short_filtered_counts_use_checked_indices_and_real_comparisons() {
+    let source = r#"count(r<f64>, p<[f64]>) => <u64> := stats/sum([1 | i <- 1..sequence/length(p), r >= p[i]])
+p := [0.25; 0.5; 0.75; 1.0]
+r := number/to-f64(io/argument-u64(1)) / 8.0
+n := count(r, p)
+expected := io/argument-u64(2)
+io/write(text/format("{}", number/bounded(n, expected, expected)))
+"#;
+    for inputs in [[0, 0], [1, 0], [2, 1], [5, 2], [6, 3], [9, 3]] {
+        check(source, &inputs);
+    }
+    rejects_execution(&source.replace("1..sequence", "0..sequence"), &[0, 0]);
+    rejects_execution(&source.replace("p[i]", "p[i + 2]"), &[0, 0]);
+    for invalid in ["[1.0 2.0]", "[0.1 0.2; 0.3 0.4]", "[0.25; true]"] {
+        assert!(
+            compile(
+                &source.replace("[0.25; 0.5; 0.75; 1.0]", invalid),
+                mech_stdlib::native_control_catalog()
+            )
+            .is_err()
+        );
+    }
+}

@@ -473,3 +473,597 @@ fn host_free_build_preserves_configured_runtime_settings() {
 
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[cfg(all(
+    feature = "cranelift_build",
+    feature = "standard_source",
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+))]
+#[test]
+#[ignore = "explicit public CLI thin build and standalone execution"]
+fn public_thin_host_composes_indexed_counts_with_general_table_sort() {
+    use std::collections::BTreeMap;
+    use std::fs;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let config = root.join("run.mcfg");
+    fs::write(
+        &config,
+        r#"config := {run: {grants: [
+  {target: "cli/stdin" operations: ["read"] paths: ["text"]}
+  {target: "cli/stdout" operations: ["write"] paths: ["line"]}
+]}}"#,
+    )
+    .unwrap();
+    let program = r#"+> text
++> @input := cli/stdin
++> @output := cli/stdout
+
+keys<[u64?]> := text/lines(@input/text)
+ids := [id | id<u64> <- keys]
+distinct<{u64}> := ids
+bins<[u64]> := distinct
+counts := [sequence/length([id | id <- ids, id == bin]) | bin <- bins]
+inventory := | count<u64> id<u64> | counts bins |
+order := inventory_sort-indices([(.count, :desc), (.id, :asc)])
+ranked := bins[order]
+head := ranked[1..=3]
+tail := ranked[-1..=-3]
+first := head[1]
+second := head[2]
+third := head[3]
+last := tail[1]
+penultimate := tail[2]
+antepenultimate := tail[3]
+@output/line <- first<string>
+@output/line <- second<string>
+@output/line <- third<string>
+@output/line <- last<string>
+@output/line <- penultimate<string>
+@output/line <- antepenultimate<string>
+"#;
+
+    let prefix = program.split_once("ranked := bins[order]").unwrap().0;
+    let selected_index_program = format!(
+        "{prefix}{}",
+        r#"head := bins[order[1..=3]]
+first := head[1]
+second := head[2]
+third := head[3]
+@output/line <- first<string>
+@output/line <- second<string>
+@output/line <- third<string>
+"#
+    );
+
+    let dense = "003\n003\n010\n905\n905\n902\n902\n033\n901\n904\n999\n904";
+    let batch = format!("{dense}\n{dense}\n{dense}\n");
+    let inline_capacity = "001\n002\n003\n004\n".repeat(1024);
+    // Cross the dense rank threshold with repeated low counts, including
+    // ties at both ends of the ordering.
+    let small_frequencies: String = (840..1000)
+        .flat_map(|id| std::iter::repeat_n(format!("{id:03}\n"), id % 7 + 1))
+        .collect();
+    let payloads = [
+        small_frequencies,
+        inline_capacity[..inline_capacity.len() - 1].to_owned(),
+        inline_capacity.clone(),
+        format!("{inline_capacity}0"),
+        dense.to_string(),
+        batch.clone(),
+        batch.replace("905\n", "90:\n"),
+        batch.trim_end().to_owned(),
+        dense.replace('\n', "\r\n") + "\r\n",
+        dense.replace("\n901\n", "\n0:1\n"),
+        dense.to_owned() + "\r\n18446744073709551615\n18446744073709551616\n é\n",
+        format!("{dense}\n{}905\n", "007\n".repeat(80)),
+        "000\r\n999\r\n000\r\n001\r\n000".to_string(),
+        "003\n009\n004".to_string(),
+        "003\n009".to_string(),
+    ];
+
+    for (name, extra, max_stack_bytes) in [
+        ("private", "", None),
+        ("selected-index", "", None),
+        ("small-stack", "", Some(1024)),
+        ("counter-sized-stack", "", Some(4096)),
+        (
+            "shared-head",
+            "head-count := head_length\n@output/line <- head-count<string>\n",
+            None,
+        ),
+        (
+            "shared-counts",
+            "bin-count := counts_length\n@output/line <- bin-count<string>\n",
+            None,
+        ),
+        (
+            "observed",
+            "id-count := ids_length\nrank-count := ranked_length\n\
+             @output/line <- id-count<string>\n@output/line <- rank-count<string>\n",
+            None,
+        ),
+    ] {
+        let source = root.join(format!("{name}.mec"));
+        let selected_index = name == "selected-index";
+        let source_code = if selected_index {
+            selected_index_program.as_str()
+        } else {
+            program
+        };
+        fs::write(&source, source_code.to_owned() + extra).unwrap();
+        let executable = root.join(name);
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mech"));
+        command
+            .current_dir(root)
+            .args(["build", "--backend", "cranelift", "--host", "thin"])
+            .args([
+                "--profile",
+                "release",
+                "--keep-project",
+                "--offline",
+                "--workspace-root",
+            ])
+            .arg(env!("CARGO_MANIFEST_DIR"))
+            .arg("--config")
+            .arg(&config)
+            .arg("--out")
+            .arg(&executable);
+        if let Some(max_stack_bytes) = max_stack_bytes {
+            let limits = root.join(format!("{name}.json"));
+            fs::write(
+                &limits,
+                serde_json::json!({
+                    "max_definition_table_bytes": 67_108_864,
+                    "max_nodes": 4096,
+                    "max_inputs": 4096,
+                    "max_outputs": 4096,
+                    "max_code_bytes": 16_777_216,
+                    "max_stack_bytes": max_stack_bytes,
+                })
+                .to_string(),
+            )
+            .unwrap();
+            command.arg("--native-compile-limits").arg(limits);
+        }
+        let build = command.arg(&source).output().unwrap();
+        assert!(
+            build.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&build.stderr)
+        );
+        let object = fs::read(executable.with_extension("project").join("program.o")).unwrap();
+        let imports = |symbol: &[u8]| object.windows(symbol.len()).any(|bytes| bytes == symbol);
+        // Observing more of the result must not select a different algorithm.
+        assert!(imports(b"mech_thin_sort_indices"));
+        assert!(imports(b"mech_thin_gather"));
+        assert!(!imports(b"mech_thin_ranked_histogram"));
+        assert!(!imports(b"mech_thin_decimal_histogram"));
+        assert!(!imports(b"mech_thin_sort_ends"));
+
+        // Malformed UTF-8 must fail before publishing any results.
+        let mut invalid = batch.as_bytes().to_vec();
+        invalid[5] = 0xff;
+        let bad_input = root.join("invalid-stdin");
+        fs::write(&bad_input, invalid).unwrap();
+        let rejected = Command::new(&executable)
+            .env_clear()
+            .current_dir(root)
+            .stdin(fs::File::open(&bad_input).unwrap())
+            .output()
+            .unwrap();
+        assert!(!rejected.status.success());
+        assert!(rejected.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&rejected.stderr).contains("UTF-8"));
+
+        for (index, payload) in payloads.iter().enumerate() {
+            let mut histogram = BTreeMap::new();
+            for id in payload.lines().filter_map(|line| line.parse::<u64>().ok()) {
+                *histogram.entry(id).or_insert(0u64) += 1;
+            }
+            let total = histogram.values().sum::<u64>();
+            let mut ranking: Vec<_> = histogram.into_iter().collect();
+            ranking.sort_unstable_by_key(|&(id, count)| (std::cmp::Reverse(count), id));
+            let input = root.join("stdin");
+            fs::write(&input, payload).unwrap();
+            let run = Command::new(&executable)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(&input).unwrap())
+                .output()
+                .unwrap();
+            if ranking.len() < 3 {
+                assert!(!run.status.success());
+                assert!(run.stdout.is_empty());
+                continue;
+            }
+            assert!(
+                run.status.success(),
+                "{name} input {index}: {}",
+                String::from_utf8_lossy(&run.stderr)
+            );
+            let mut expected = String::new();
+            let trailing = if selected_index { 0 } else { 3 };
+            for (id, _) in ranking
+                .iter()
+                .take(3)
+                .chain(ranking.iter().rev().take(trailing))
+            {
+                expected.push_str(&format!("{id}\n"));
+            }
+            if name == "observed" {
+                expected.push_str(&format!("{total}\n{}\n", ranking.len()));
+            } else if name == "shared-counts" {
+                expected.push_str(&format!("{}\n", ranking.len()));
+            } else if name == "shared-head" {
+                expected.push_str("3\n");
+            }
+            assert_eq!(run.stdout, expected.as_bytes(), "{name} input {index}");
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "cranelift_build",
+    feature = "standard_source",
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+))]
+fn signed_thin_runner(source_text: &str) -> impl Fn(&str) -> Output {
+    use std::fs;
+    use std::process::Stdio;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let config = root.join("run.mcfg");
+    fs::write(
+        &config,
+        r#"config := {run: {grants: [
+  {target: "cli/stdin" operations: ["read"] paths: ["text"]}
+  {target: "cli/stdout" operations: ["write"] paths: ["line"]}
+]}}"#,
+    )
+    .unwrap();
+    let source = root.join("signed.mec");
+    fs::write(&source, source_text).unwrap();
+    let executable = root.join("signed");
+    let build = Command::new(env!("CARGO_BIN_EXE_mech"))
+        .current_dir(root)
+        .args(["build", "--backend", "cranelift", "--host", "thin"])
+        .args(["--offline", "--workspace-root", env!("CARGO_MANIFEST_DIR")])
+        .arg("--config")
+        .arg(&config)
+        .arg("--out")
+        .arg(&executable)
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert_success(build, "build signed thin program");
+
+    let stdin = root.join("stdin");
+    move |input: &str| {
+        fs::write(&stdin, input).unwrap();
+        Command::new(&executable)
+            .current_dir(directory.path())
+            .env_clear()
+            .stdin(Stdio::from(fs::File::open(&stdin).unwrap()))
+            .output()
+            .unwrap()
+    }
+}
+
+#[cfg(all(
+    feature = "cranelift_build",
+    feature = "standard_source",
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+))]
+#[test]
+#[ignore = "explicit public CLI thin build and standalone execution"]
+fn public_thin_host_selects_scalar_sorted_positions() {
+    let run = signed_thin_runner(
+        r#"+> text
++> @input := cli/stdin
++> @output := cli/stdout
+
+samples<[u64?]> := text/lines(@input/text)
+readings := [n | n<u64> <- samples]
+records := | reading<u64> | readings |
+permutation := records_sort-indices([(.reading, :asc)])
+second := readings[permutation[2]]
+largest := readings[permutation[-1]]
+@output/line <- second<string>
+@output/line <- largest<string>
+"#,
+    );
+    for (input, expected) in [
+        ("45\n3\n12\n8\n", "8\n45\n"),
+        ("9\n9\n4\n", "9\n9\n"),
+        ("18446744073709551615\n0\n7", "7\n18446744073709551615\n"),
+    ] {
+        let output = run(input);
+        assert!(output.status.success() && output.stderr.is_empty());
+        assert_eq!(output.stdout, expected.as_bytes());
+    }
+    // Exercise an incomplete final stripe, both ends of u64, and a
+    // wider span requiring the general sort. Check CRLF and no final LF.
+    for (base, span) in [(0u64, 32), (u64::MAX - 31, 32), (63, 67)] {
+        for n in [127, 128, 129, 130, 131, 1003] {
+            let mut values: Vec<u64> = (0..n).map(|i| base + (i * 13) % span).collect();
+            let input = values.iter().map(u64::to_string).collect::<Vec<_>>().join("\r\n");
+            let output = run(&input);
+            values.sort();
+            let expected = format!("{}\n{}\n", values[1], values.last().unwrap());
+            assert!(output.status.success() && output.stderr.is_empty());
+            assert_eq!(output.stdout, expected.as_bytes());
+        }
+    }
+    for short in ["", "5\n"] {
+        let output = run(short);
+        assert!(!output.status.success() && output.stdout.is_empty());
+    }
+}
+
+#[cfg(all(
+    feature = "cranelift_build",
+    feature = "standard_source",
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+))]
+#[test]
+#[ignore = "explicit public CLI thin build and standalone execution"]
+fn public_thin_host_folds_signed_rows_and_binds_signed_array_patterns() {
+    let run = signed_thin_runner(
+        r#"+> text/*
++> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+advance(total<i64>, row<string>) => result<i64> :=
+  words := row_split
+  values := [n | n<i64> <- words]
+  result := values?
+    | [x], words_length == 9 => ((words[9] == "negate")? | true => -x | * => x)
+    | [x], words_length == 3 => ((words[2] == "negate")? | true => -x | * => x)
+    | [x, y] => total + x - y
+    | [x] => x
+    | * => total.
+
+<pairs> := <[(i64,i64)]:1,_>
+extend(prior<pairs>, row<string>) => result<pairs> :=
+  delta := [(n, n) | n<i64> <- row_split]
+  swapped := [(y, x) | (x, y) <- delta]
+  result := [prior swapped (-1i64, 1i64)].
+
+seed<[i64]> := [-7i64 5i64]
+rows := lines(@input/text)
+result := rows_fold(seed[1], advance)
+pairs := rows_fold([], extend)
+swapped := [(w, x) | (x,w) <- pairs]
+negative := sum([((w == 0i64)? | true => 0i64 | * => w) | (w,x) <- swapped, x < 0i64])
+@output/line <- result<string>
+@output/line <- (seed[2])<string>
+@output/line <- negative<string>
+"#,
+    );
+    for (input, expected, negative) in [
+        ("", "-7", "0"),
+        ("a -12 b +3\n5 1\n", "-18", "-10"),
+        ("α -12 b +3\r\n\r\n5 1\n3 -4", "-11", "-12"),
+        ("min -9223372036854775808\n", "-9223372036854775808", "-9223372036854775807"),
+        ("max +9223372036854775807\n", "9223372036854775807", "1"),
+        ("bad 9223372036854775808\n", "-7", "1"),
+        ("+1234567 negate once", "-1234567", "1"),
+        ("-12345678 negate once", "12345678", "-12345677"),
+        ("+123456789 negate once", "-123456789", "1"),
+        ("+123456789012345 negate once", "-123456789012345", "1"),
+        ("-1234567890123456 negate once", "1234567890123456", "-1234567890123455"),
+        ("+12345678901234567 negate once", "-12345678901234567", "1"),
+        ("+12345678x9012345 negate once", "-7", "1"),
+        ("-1234567α9 negate once", "-7", "1"),
+        ("  +21\tnegate  once ", "-21", "1"),
+        ("+21\u{2003}negate\u{000b}once", "-21", "1"),
+        ("+21 negate once more", "21", "1"),
+        ("+21 a b c d e f g negate", "-21", "1"),
+        ("+21 a b c d e f g negate twice", "21", "1"),
+        ("1 a b c d e f g negate\n-7 negate once", "7", "-5"),
+        ("+21 negate 012345678901234567890123456789012345678901234567890123456789x", "-21", "1"),
+        ("-1 -2 -3\n-4\n\n6 7\n", "-5", "-6"),
+    ] {
+        let output = run(input);
+        assert_eq!(output.stdout, format!("{expected}\n5\n{negative}\n").as_bytes(), "{input}");
+        assert_success(output, "run signed sequence fold");
+    }
+    // The two equal values cancel in advance, but their sum underflows.
+    let underflow = run("-4611686018427387905 -4611686018427387905\n");
+    assert!(!underflow.status.success());
+    assert!(underflow.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&underflow.stderr).contains("overflow"));
+}
+
+#[cfg(all(
+    feature = "cranelift_build",
+    feature = "standard_source",
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+))]
+#[test]
+#[ignore = "explicit public CLI thin build and standalone execution"]
+fn public_thin_host_preserves_aliases_and_checked_row_arithmetic() {
+    let run = signed_thin_runner(
+        r#"+> text/*
++> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+xs := [n | n<i64> <- lines(@input/text)]
+pairs := [(x, x) | x <- xs]
+moved := [((x < 0i64)? | true => (x + 1i64, w) | * => (x - 1i64, w)) | (x, w) <- pairs]
+extended := [moved (0i64, 5i64)]
+zeros := sum([((x == 0i64)? | true => 1i64 | * => 0i64) | (x, w) <- extended])
+kept := sum([((x < zeros)? | true => 1i64 | * => 0i64) | (x, w) <- moved])
+checked := sum([((x == 42i64)? | true => x + 9223372036854775807i64 | * => x) | x <- xs])
+@output/line <- zeros<string>
+@output/line <- kept<string>
+@output/line <- checked<string>
+"#,
+    );
+    // Reading moved after extending it must exclude the extra tuple.
+    // Each extreme would overflow if both arms of its match were checked.
+    for (input, expected) in [
+        ("", "1\n0\n0\n"),
+        ("0", "1\n1\n0\n"),
+        ("1\n0\n-1\n3", "3\n4\n3\n"),
+        ("-9223372036854775808\n9223372036854775807\n-1\n1\n0\n4\n-6", "3\n5\n-3\n"),
+        ("1\n-1\n0\n0\n2\n6\n7\n-3\n2\n", "3\n7\n14\n"),
+    ] {
+        let output = run(input);
+        assert_eq!(output.stdout, expected.as_bytes(), "{input}");
+        assert_success(output, "map, append and read retained row");
+    }
+    // Check both selected element overflow and a running total that
+    // overflows before a later element would bring it back into range.
+    for input in ["42\n1\n2\n3", "1\n2\n3\n4\n42", "0\n9223372036854775807\n1\n-1"] {
+        let output = run(input);
+        assert!(!output.status.success(), "{input}");
+        assert!(output.stdout.is_empty(), "{input}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("overflow"), "{input}");
+    }
+}
+
+#[cfg(all(
+    feature = "cranelift_build",
+    feature = "standard_source",
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+))]
+#[test]
+#[ignore = "explicit public CLI thin build and standalone execution"]
+fn public_thin_host_projects_signed_words_and_grows_a_filtered_fold() {
+    let run = signed_thin_runner(
+        r#"+> text/*
++> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+<pair> := <(i64, i64)>
+<row> := <[(i64, i64)]:1,_>
+
+read(line<string>) => entry<pair> :=
+  words := line_split
+  values := [n | n<i64> <- words]
+  valid! := values_length == 2
+  sign := (words[1] == "-")? | true => -1i64 | * => 1i64.
+  entry := (values[1], sign * values[2]).
+
+advance(previous<row>, entry<pair>) => result<row> :=
+  (limit, amount) := entry
+  moved := [((x < limit)? | true => (x + 1i64, w) | * => (x, w)) | (x, w) <- previous]
+  extra := [pair | pair <- [(limit, amount) (0i64, 0i64)], amount != 0i64]
+  result := [moved extra].
+
+entries := [read(line) | line <- lines(@input/text), line != ""]
+final := entries_fold([], advance)
+total := sum([((x < 0i64)? | true => -w | * => w) | (x, w) <- final])
+positions := sum([((x == 0i64)? | true => 0i64 | * => x) | (x, w) <- final])
+@output/line <- total<string>
+@output/line <- positions<string>
+"#,
+    );
+    for (input, expected) in [
+        ("", "0\n0\n"),
+        ("\n-\t2\u{2003}+6\r\n\r\n+ 5 0\n+ 0 7", "1\n4\n"),
+        ("- 2 -6\n+ 5 0", "6\n4\n"),
+        ("+ -1 4\n+ -1 3", "-7\n-2\n"),
+        ("+ 0 -9223372036854775808", "-9223372036854775808\n0\n"),
+        ("+ 0 9223372036854775807\n+ 0 -9223372036854775807", "0\n0\n"),
+        ("+ a b c d e f g h i j k l m n o p q r s t 0 +1234567890123456", "1234567890123456\n0\n"),
+    ] {
+        let output = run(input);
+        assert_eq!(output.stdout, expected.as_bytes(), "{input}");
+        assert_success(output, "project words, conditionally append and sum");
+    }
+
+    // Cross both the staged input block and multiple row capacities.
+    // A zero amount suppresses the suffix but must still move the prefix.
+    for count in [15, 16, 17, 63, 64, 65, 193] {
+        let input = "+ 0 1\n".repeat(count) + "+ 1 0\n";
+        let output = run(&input);
+        assert_eq!(output.stdout, format!("{count}\n{}\n", 2 * count).as_bytes());
+        assert_success(output, "grow a private row and retain its logical length");
+    }
+    // A later cancellation cannot erase an earlier overflow. The negation
+    // of MIN must fail only when the corresponding match arm is selected.
+    for input in [
+        "+ 0 9223372036854775807\n+ 0 1\n+ 0 -1",
+        "+ -1 -9223372036854775808",
+        "+ 0 1\n+ 0 2\n+ -1 -9223372036854775808",
+    ] {
+        let output = run(input);
+        assert!(!output.status.success(), "{input}");
+        assert!(output.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("overflow"), "{input}");
+    }
+    for input in ["+ 0 x", "+ 0 9223372036854775808", "+ 1 2 a b c d e f g h i j k l m n o 3"] {
+        let output = run(input);
+        assert!(!output.status.success(), "{input}");
+        assert!(output.stdout.is_empty());
+    }
+}
+
+#[cfg(all(
+    feature = "cranelift_build",
+    feature = "standard_source",
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+))]
+#[test]
+#[ignore = "explicit public CLI thin build and standalone execution"]
+fn public_thin_host_retains_a_shared_seed_and_selects_the_correct_row() {
+    let run = signed_thin_runner(
+        r#"+> text/*
++> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+first(line<string>) => result<i64> :=
+  words := line_split
+  numbers := [n | n<i64> <- words]
+  extra := [n | n<i64> <- split("42 0")]
+  selected := (words[1] == "use")? | true => numbers | * => extra.
+  result := selected[1].
+
+<row> := <[(i64, i64)]:1,_>
+add(previous<row>, amount<i64>) => result<row> :=
+  moved := [((x < amount)? | true => (x + 1i64, w) | * => (x, w)) | (x, w) <- previous]
+  extra := [p | p <- [(amount, amount) (0i64, 0i64)], amount != 0i64]
+  result := [moved extra].
+
+entries := [first(line) | line <- lines(@input/text), line != ""]
+initial<row> := [(1i64, 7i64) (0i64, 2i64)]
+final := entries_fold(initial, add)
+total := sum([((x < 0i64)? | true => -w | * => w) | (x, w) <- final])
+original := sum([((x < 0i64)? | true => -w | * => w) | (x, w) <- initial])
+@output/line <- total<string>
+@output/line <- original<string>
+"#,
+    );
+    // A row selected at runtime cannot inherit the other arm's fields.
+    // The borrowed seed also remains visible after any number of rotations.
+    for (input, expected) in [
+        ("", "9\n9\n"),
+        ("use 3", "12\n9\n"),
+        ("skip 3", "51\n9\n"),
+        ("use 3\nskip -9\nuse 7", "61\n9\n"),
+        ("skip invalid\nuse +0", "51\n9\n"),
+    ] {
+        let output = run(input);
+        assert_eq!(output.stdout, expected.as_bytes(), "{input}");
+        assert_success(output, "preserve branch selection and keep the borrowed seed");
+    }
+    let output = run(&"use 1\n".repeat(129));
+    assert_eq!(output.stdout, b"138\n9\n");
+    assert_success(output, "keep the nonempty seed through buffer growth");
+}

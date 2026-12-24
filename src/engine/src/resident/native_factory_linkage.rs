@@ -78,7 +78,7 @@ pub(super) fn raw_entry(
 }
 
 #[cfg(feature = "native-artifact")]
-fn linkage(entry: &ResidentKernelFactoryEntry) -> Option<&'static NativeLinkedFactory> {
+pub(crate) fn linkage(entry: &ResidentKernelFactoryEntry) -> Option<&'static NativeLinkedFactory> {
     if let Some(witness) = entry.lowering_witness::<RawFactoryWitness>() {
         return Some(witness.linkage);
     }
