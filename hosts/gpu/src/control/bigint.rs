@@ -7,6 +7,57 @@ use rug::{
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
+/// At most one named cell h has a deferred representation. Zero is never a
+/// valid handle. For h != 0 its exact value is factor * values[h-1] + offset.
+/// Both operands are owned snapshots. The origin is only an equality witness
+/// for adding an unchanged operand again, never a borrowed GMP pointer.
+#[derive(Default)]
+struct Affine {
+    handle: u64,
+    factor: u64,
+    origin: u64,
+    offset: Integer,
+}
+impl Affine {
+    /// Certify floor((f*x + y)/d) using only high limbs. For nonnegative
+    /// operands choose the same scale B for all three integers. Writing
+    /// X = floor(x/B) and likewise Y and D gives
+    ///   L = f*X + Y <= (f*x+y)/B < L+f+1 = U,  D <= d/B < D+1.
+    /// Thus q = floor(L/(D+1)) is a lower bound on the quotient. Accept it
+    /// only when U <= (q+1)*D proves the strict upper bound as well.
+    /// Negative operands, ambiguous boundaries and overflow take the full path.
+    fn floor(&self, x: &Integer, d: &Integer) -> Option<u64> {
+        if *x < 0 || self.offset < 0 || *d <= 0 {
+            return None;
+        }
+        let top = d.as_limbs().len() - 1;
+        // Align D to the most significant bit of a limb. Zero padding
+        // supplies the missing low bits of single-limb divisors.
+        let shift = d.as_limbs()[top].leading_zeros();
+        let high = |v: &Integer| -> Option<u128> {
+            let limbs = v.as_limbs();
+            if limbs.len() > top + 1 {
+                return None;
+            }
+            let first = limbs.get(top).copied().unwrap_or(0);
+            let second = top
+                .checked_sub(1)
+                .and_then(|i| limbs.get(i))
+                .copied()
+                .unwrap_or(0);
+            let bits = (std::mem::size_of_val(&first) * 8) as u32;
+            Some(((u128::from(first) << bits) | u128::from(second)) >> (bits - shift))
+        };
+        let f = u128::from(self.factor);
+        let lower = high(x)?.checked_mul(f)?.checked_add(high(&self.offset)?)?;
+        let upper = lower.checked_add(f)?.checked_add(1)?;
+        let denom = high(d)?;
+        let q = lower / (denom + 1);
+        let q = u64::try_from(q).ok()?;
+        (upper <= (u128::from(q) + 1).checked_mul(denom)?).then_some(q)
+    }
+}
+
 const VALUE_TAG: u64 = 1 << 63;
 const GENERATION_MAX: u32 = 0x7fff_ffff;
 
@@ -18,6 +69,7 @@ struct ValueSlot {
 
 #[derive(Default)]
 struct Session {
+    affine: Affine,
     values: Vec<Integer>,
     quotient: Integer,
     error: Option<String>,
@@ -130,6 +182,51 @@ impl Session {
         }
     }
     fn operation(&mut self, action: u64, a: u64, b: u64, c: u64) -> Result<u64, String> {
+        let h = self.affine.handle;
+        if h != 0 {
+            // Only named cells (validated below) can become destinations.
+            // These never retire or move to another slot during this session.
+            let dst = (h - 1) as usize;
+            // Invalidate on every cell write. Immutable operator handles are
+            // generation checked by index(), even on the equality path.
+            if matches!(action, 11..=14 | 16 | 17) && self.affine.origin == a {
+                self.affine.origin = 0;
+            }
+            if action == 13 && a == h && ((b == h) != (c == h)) {
+                let source = if b == h { c } else { b };
+                let other = self.index(source)?;
+                if self.affine.origin == source
+                    && let Some(factor) = self.affine.factor.checked_add(1)
+                {
+                    self.affine.factor = factor;
+                } else if self.affine.offset == 0 {
+                    self.affine.offset.assign(&self.values[other]);
+                } else {
+                    self.affine.offset += &self.values[other];
+                }
+                return Ok(h);
+            }
+            if action == 15
+                && a == h
+                && b != h
+                && let Some(q) = self
+                    .affine
+                    .floor(&self.values[dst], &self.values[self.index(b)?])
+            {
+                return Ok(q);
+            }
+            // A fresh nonaliasing product overwrites the entire old value.
+            // Every other use, including x+x and division by a deferred cell,
+            // must see the materialized integer. Only add/sub take a third handle.
+            if action == 12 && a == h && b != h {
+                self.index(b)?;
+                self.affine.handle = 0;
+            } else if a == h || b == h || (matches!(action, 13 | 14) && c == h) {
+                self.values[dst] *= self.affine.factor;
+                self.values[dst] += &self.affine.offset;
+                self.affine.handle = 0;
+            }
+        }
         if action == 10 {
             self.values.push(Integer::from(a));
             self.slots.push(ValueSlot::default());
@@ -161,6 +258,21 @@ impl Session {
         }
         let dst = self.index(a)?;
         let src = self.index(b)?;
+        // Amortize the bookkeeping only for multi-limb products. The
+        // nonaliasing requirement leaves the original operand intact.
+        if action == 12
+            && dst != src
+            && self.affine.handle == 0
+            && self.values[src].as_limbs().len() >= 4
+        {
+            let (d, s) = self.pair(dst, src);
+            d.assign(&*s);
+            self.affine.offset.assign(0);
+            self.affine.handle = a;
+            self.affine.factor = c;
+            self.affine.origin = b;
+            return Ok(a);
+        }
         if (26..=31).contains(&action) {
             let ordering = self.values[dst].cmp(&self.values[src]);
             return Ok(u64::from(match action {
@@ -383,6 +495,75 @@ pub unsafe extern "C" fn mech_control_bigint(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn certified_floor_matches_gmp_across_limb_boundaries() {
+        let mut certified = 0;
+        for shift in [0_u32, 1, 31, 32, 63, 64, 65, 127, 128, 202, 319, 511] {
+            let d = (Integer::from(5) << shift) + 1_u32;
+            for f in [0_u64, 1, 2, 19, u32::MAX as u64, u64::MAX] {
+                for off in [0, 1, 7, 31] {
+                    let form = Affine {
+                        factor: f,
+                        offset: Integer::from(off),
+                        ..Affine::default()
+                    };
+                    for delta in [-1, 0, 1, 3] {
+                        let x = Integer::from(&d + delta);
+                        let exact = (Integer::from(&x * f) + off) / &d;
+                        if let Some(q) = form.floor(&x, &d) {
+                            assert_eq!(exact, q);
+                            certified += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(certified > 0);
+        let form = Affine {
+            factor: 1,
+            ..Affine::default()
+        };
+        let big = Integer::from(1) << 384_u32;
+        assert_eq!(form.floor(&big, &big), None);
+        assert_eq!(form.floor(&big, &Integer::from(0)), None);
+        assert_eq!(form.floor(&Integer::from(-1), &big), None);
+    }
+
+    #[test]
+    fn deferred_products_preserve_aliases_mutation_and_failure() {
+        let mut s = Session::default();
+        let x = s.operation(10, 1, 0, 0).unwrap();
+        let y = s.operation(10, 7, 0, 0).unwrap();
+        let z = s.operation(10, 0, 0, 0).unwrap();
+        let d = s.operation(10, 0, 0, 0).unwrap();
+        s.values[0] <<= 300_u32;
+        let original = s.values[0].clone();
+        s.values[3].assign(&original * 2_u32);
+        s.operation(12, z, x, 7).unwrap();
+        s.operation(13, z, y, z).unwrap();
+        assert_eq!(s.operation(15, z, d, 0).unwrap(), 3);
+        assert_eq!(s.affine.handle, z);
+        s.operation(13, z, z, x).unwrap();
+        assert_eq!(s.affine.factor, 8);
+        s.operation(12, x, x, 3).unwrap();
+        s.operation(13, z, z, x).unwrap();
+        s.operation(14, y, x, z).unwrap();
+        assert_eq!(s.values[1], Integer::from(&original * -8_i32) - 7_u32);
+        assert_eq!(s.affine.handle, 0);
+        s.operation(12, z, x, u64::MAX).unwrap();
+        s.operation(13, z, z, x).unwrap();
+        assert!(s.operation(15, z, d, 0).unwrap_err().contains("fit"));
+        s.operation(12, z, x, 9).unwrap();
+        assert!(s.operation(12, z, 0, 1).is_err());
+        s.operation(13, z, z, z).unwrap();
+        assert_eq!(s.values[2], Integer::from(&original * 54_u32));
+        s.operation(12, z, x, 3).unwrap();
+        s.operation(12, z, x, 5).unwrap();
+        assert_eq!(s.operation(15, z, z, 0).unwrap(), 1);
+        s.operation(12, z, x, 0).unwrap();
+        assert!(s.operation(15, d, z, 0).unwrap_err().contains("zero"));
+    }
+
     #[test]
     fn signed_arithmetic_aliasing_and_reused_storage() {
         let mut s = Session::default();
