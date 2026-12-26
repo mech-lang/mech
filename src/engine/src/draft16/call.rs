@@ -101,7 +101,11 @@ impl Frame<'_, '_, '_> {
                     self.facts = prior;
                 }
                 if self.selecting {
-                    return Err("no matching arm".into());
+                    return Err(format!(
+                        "{:?} (no matching arm for {})",
+                        mech_core::ResidentKernelError::InvalidInput,
+                        f.name
+                    ));
                 }
                 self.flow.join(flow);
                 result.ok_or("missing match result".into())
