@@ -268,6 +268,7 @@ pub(super) fn copy_text(source: &str) -> Result<String, ResidentKernelError> {
 
 /// Shared geometry for the ordinary constructor and a compiler-private view.
 /// The caller must admit the delimiter scan and declared-shape solver first.
+#[cfg(feature = "native-artifact")]
 pub(in crate::resident) fn line_shape(
     kernel: &BoundResidentKernel,
     text: &str,

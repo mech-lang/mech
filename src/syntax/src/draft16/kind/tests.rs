@@ -1,0 +1,412 @@
+use super::*;
+
+fn signature(kinds: &Kinds, text: &str) -> Signature {
+    let Kind::Function(signature) = kinds.resolve(text).unwrap() else {
+        panic!("expected a function")
+    };
+    signature
+}
+
+#[test]
+fn kirbies_normalize_before_kind_comparison() {
+    let k = Kinds::new("main");
+    for (short, expanded) in [
+        ("[u64]", "matrix(u64)"),
+        ("[f64]:3,4", "matrix(f64,3,4)"),
+        ("{u64}", "set(u64)"),
+        ("{string:u64}", "map(string,u64)"),
+        ("(f64,u64)", "tuple(f64,u64)"),
+        ("{x<f64>, y<f64>}", "record(x<f64>, y<f64>)"),
+        ("{x<f64>\ny<f64>}", "record(x<f64>, y<f64>)"),
+        ("f64?", "option(f64)"),
+        ("<u8>", "kind(u8)"),
+        ("u8:1..=10", "interval(u8,1,10)"),
+        ("u8:1..10", "interval-open-end(u8,1,10)"),
+        ("c32", "complex(f32)"),
+        ("c64", "complex(f64)"),
+        ("cr64", "complex(r64)"),
+        ("m_f64", "quantity(m,f64)"),
+        ("(m / s)_f64", "quantity(quotient(m,s),f64)"),
+        ("mm_u16:0..=30000", "interval(quantity(mm,u16),0,30000)"),
+        ("[m_f64]:3,1", "matrix(quantity(m,f64),3,1)"),
+        ("f64 => f64", "function(inputs(f64),f64)"),
+        ("(f64,u64) => f64", "function(inputs(f64,u64),f64)"),
+        ("((f64,u64)) => f64", "function(inputs(tuple(f64,u64)),f64)"),
+        ("@{:write(line<string>)}", "context(:write(line<string>))"),
+    ] {
+        assert_eq!(
+            k.resolve(&format!("⟨{short}⟩")).unwrap(),
+            k.resolve(&format!("<{expanded}>")).unwrap(),
+            "{short}"
+        );
+    }
+    assert_ne!(
+        k.resolve("<[m_f64]:1,60?>").unwrap(),
+        k.resolve("<[m_f64?]:1,60>").unwrap()
+    );
+    assert!(k.resolve("<([f64]:1,n,u64) => f64>").is_err());
+    assert_eq!(
+        k.resolve("<i8:-5..0>").unwrap(),
+        k.resolve("<i8:-5..=-1>").unwrap()
+    );
+}
+
+#[test]
+fn compact_units_are_names_not_arithmetic() {
+    let mut k = Kinds::new("lab");
+    k.declare("<length>", "<dimension>", true).unwrap();
+    k.declare("<m>", "<unit(length)>", true).unwrap();
+    assert!(k.declare("<second-m>", "<unit(length)>", true).is_err());
+    k.declare("<in>", "0.0254<m>", true).unwrap();
+    k.declare("<ft>", "12<in>", true).unwrap();
+    k.declare("<foot>", "<ft>", false).unwrap();
+    assert_eq!(
+        k.suffix("<foot>").unwrap(),
+        Kind::Unit(Unit::builtin("ft").unwrap())
+    );
+    assert_eq!(k.resolve("<foot>").unwrap(), k.resolve("<ft_f64>").unwrap());
+    k.declare("<m/s>", "<m / s>", false).unwrap();
+    assert_eq!(
+        k.resolve("<m/s_f64>").unwrap(),
+        k.resolve("<(m / s)_f64>").unwrap()
+    );
+    assert_ne!(
+        k.resolve("<(m/s ^ 2)_f64>").unwrap(),
+        k.resolve("<(m / s ^ 2)_f64>").unwrap()
+    );
+    assert!(k.resolve("<unknown/s>").unwrap_err().contains("unknown/s"));
+    for invalid in [
+        "<m /s>",
+        "<m/ s>",
+        "<m / s_f64>",
+        "<m_f32_f64>",
+        "<(m / ft)_u32>",
+        "<length * s>",
+    ] {
+        assert!(k.resolve(invalid).is_err(), "{invalid}");
+    }
+    assert_eq!(
+        k.resolve("<(m / m)_u32>").unwrap(),
+        k.resolve("<u32>").unwrap()
+    );
+}
+
+#[test]
+fn nominal_templates_survive_substitution_and_import() {
+    let mut k = Kinds::new("geo");
+    k.declare("<vector3(*T)>", "<matrix(T, 3, 1)>", false)
+        .unwrap();
+    k.declare("<square(*T,n<u64>)>", "<[T]:n,n>", false)
+        .unwrap();
+    k.declare("<point(*T)>", "<vector3(T)>", true).unwrap();
+    k.declare("<direction(*T)>", "<vector3(T)>", true).unwrap();
+    k.declare("<location(*T)>", "<point(T)>", false).unwrap();
+    let point = k.resolve("<point(f64)>").unwrap();
+    assert_eq!(k.resolve("<location(f64)>").unwrap(), point);
+    assert_ne!(k.resolve("<direction(f64)>").unwrap(), point);
+    assert_eq!(
+        k.resolve("<square(f64,3)>").unwrap(),
+        k.resolve("<[f64]:3,3>").unwrap()
+    );
+    assert!(k.resolve("<square(3,f64)>").is_err());
+    let mut c = Kinds::new("client");
+    c.declare("<vector3(*T)>", "<matrix(T, 1, 3)>", false)
+        .unwrap();
+    c.import("place", k.export("location").unwrap()).unwrap();
+    assert_eq!(c.resolve("<place(f64)>").unwrap(), point);
+    c.declare("<encoder!>", "<{position<u64> dictionary<[u8]>}>", true)
+        .unwrap();
+    c.declare("<compressor>", "<encoder>", false).unwrap();
+    assert!(
+        c.resolve("<tuple(string, option(compressor))>")
+            .unwrap()
+            .affine()
+    );
+    assert!(c.parameter("e", "<compressor!>").unwrap().consume);
+    assert!(c.resolve("<compressor!>").is_err());
+}
+
+#[test]
+fn callable_bounds_and_variance() {
+    let mut k = Kinds::new("relay");
+    k.declare("<logger>", "<@{:write(line<string>)}>", false)
+        .unwrap();
+    k.declare("<writer>", "<(logger, string) => string>", false)
+        .unwrap();
+    let writer = k.resolve("<writer>").unwrap();
+    let limited = k.resolve("<writes-at-most(writer, 1)>").unwrap();
+    let quiet = k.resolve("<no-writes(writer)>").unwrap();
+    assert_eq!(
+        quiet,
+        k.resolve("<writes-at-most(writes-at-most(writer,0),1)>")
+            .unwrap()
+    );
+    assert!(limited.accepts(&quiet));
+    assert!(!limited.accepts(&writer));
+    assert!(!quiet.accepts(&limited));
+    assert!(writer.accepts(&limited));
+    for invalid in [
+        "<writes-at-most(writer, -1)>",
+        "<writes-at-most(writer, 18446744073709551616)>",
+        "<writes-at-most(writer, n)>",
+        "<no-writes(string)>",
+    ] {
+        assert!(k.resolve(invalid).is_err(), "{invalid}");
+    }
+    let slot = k.resolve("<u8:1..10 => u8>").unwrap();
+    assert!(slot.accepts(&k.resolve("<u8 => u8:1..5>").unwrap()));
+    assert!(!slot.accepts(&k.resolve("<u8:1..5 => u8>").unwrap()));
+    assert!(!slot.accepts(&k.resolve("<u8! => u8>").unwrap()));
+    let a = k.resolve("<(n<u64>) => [f64]:1,n>").unwrap();
+    let b = k.resolve("<(width<u64>) => [f64]:1,width>").unwrap();
+    assert!(a.accepts(&b));
+}
+
+#[test]
+fn exact_direct_and_repeated_witnesses() {
+    let k = Kinds::new("main");
+    let row = |n| k.resolve(&format!("<[f64]:1,{n}>")).unwrap();
+    let dot = signature(&k, "<(x<[f64]:1,*n>,y<[f64]:1,n>) => f64>");
+    assert!(dot.specialize(&[row(3), row(4)], &BTreeMap::new()).is_err());
+    assert!(dot.specialize(&[row(3), row(3)], &BTreeMap::new()).is_ok());
+    let affine = signature(&k, "<(x<[f64]:1,2 * *n + 3>) => [f64]:1,n>");
+    assert_eq!(
+        *affine
+            .specialize(&[row(11)], &BTreeMap::new())
+            .unwrap()
+            .result,
+        row(4)
+    );
+    assert!(affine.specialize(&[row(12)], &BTreeMap::new()).is_err());
+    let dependent = signature(&k, "<(x<[f64]:1,*n + *m>,y<[f64]:1,m>) => [f64]:1,n>");
+    assert_eq!(
+        *dependent
+            .specialize(&[row(10), row(4)], &BTreeMap::new())
+            .unwrap()
+            .result,
+        row(6)
+    );
+    let live = k.resolve("<[f64]:1,width>").unwrap();
+    assert!(affine.specialize(&[live], &BTreeMap::new()).is_err());
+    for expr in ["*n * *m", "min(*n, 4)", "max(2, *n)"] {
+        let sig = signature(&k, &format!("<(x<[f64]:1,{expr}>) => [f64]:1,n>"));
+        assert!(sig.specialize(&[row(4)], &BTreeMap::new()).is_err());
+    }
+    assert_eq!(Size::parse("n+1").unwrap(), Size::Name("n+1".into()));
+    assert!(Size::parse("18446744073709551615 + 1").is_err());
+    assert!(Size::parse("-1").is_err());
+}
+
+#[test]
+fn result_axes_are_bound_only_on_return() {
+    let k = Kinds::new("main");
+    let filter = signature(
+        &k,
+        "<(x<[f64]:1,*n>) => tuple(matrix(f64,1,*k), matrix(bool,1,k))>",
+    );
+    let result = |n, m| {
+        k.resolve(&format!("<tuple(matrix(f64,1,{n}),matrix(bool,1,{m}))>"))
+            .unwrap()
+    };
+    assert_eq!(filter.result_for(&result(0, 0)).unwrap(), result(0, 0));
+    assert_eq!(filter.result_for(&result(5, 5)).unwrap(), result(5, 5));
+    assert!(filter.result_for(&result(2, 5)).is_err());
+    let get = signature(&k, "<(x<[f64]:1,*n>, i<u64:1..=n>) => f64>");
+    let specialized = get
+        .specialize(
+            &[
+                k.resolve("<[f64]:1,7>").unwrap(),
+                k.resolve("<u64>").unwrap(),
+            ],
+            &BTreeMap::new(),
+        )
+        .unwrap();
+    assert_eq!(
+        specialized.inputs[1].kind,
+        k.resolve("<u64:1..=7>").unwrap()
+    );
+}
+
+#[test]
+fn specialized_units_and_callbacks() {
+    let k = Kinds::new("main");
+    let rate = signature(
+        &k,
+        "<(distance<quantity(*L<unit(length)>,r64)>) => (L / s)_r64>",
+    );
+    let specialization = rate
+        .specialize(&[k.resolve("<ft_r64>").unwrap()], &BTreeMap::new())
+        .unwrap();
+    assert_eq!(*specialization.result, k.resolve("<(ft / s)_r64>").unwrap());
+    assert!(
+        rate.specialize(&[k.resolve("<s_r64>").unwrap()], &BTreeMap::new())
+            .is_err()
+    );
+    let row = k.resolve("<[f64]:1,3>").unwrap();
+    let map = signature(&k, "<(f<*A => *B>, x<[A]:1,*n>) => [B]:1,n>");
+    let same = k.resolve("<*T => T>").unwrap();
+    assert_eq!(
+        *map.specialize(&[same, row.clone()], &BTreeMap::new())
+            .unwrap()
+            .result,
+        row
+    );
+}
+
+#[test]
+fn nested_slots_preserve_limits_and_callback_contravariance() {
+    let mut k = Kinds::new("main");
+    k.declare(
+        "<writer>",
+        "<(@{:write(line<string>)},string) => string>",
+        false,
+    )
+    .unwrap();
+    k.declare("<quiet>", "<no-writes(writer)>", false).unwrap();
+    k.declare("<limited>", "<writes-at-most(writer, 1)>", false)
+        .unwrap();
+    let quiet_input = signature(&k, "<quiet => string>");
+    let limited_input = signature(&k, "<limited => string>");
+    let open_input = signature(&k, "<writer => string>");
+    assert_eq!(quiet_input.open_write_bound(), Some(0));
+    assert_eq!(limited_input.open_write_bound(), None);
+    assert_eq!(open_input.open_write_bound(), None);
+    assert!(!open_input.accepts(&limited_input));
+    assert!(!limited_input.accepts(&quiet_input));
+    assert!(limited_input.accepts(&open_input));
+    assert!(signature(&k, "<no-writes(quiet => string)>").accepts(&quiet_input));
+    assert!(!signature(&k, "<no-writes(limited => string)>").accepts(&limited_input));
+    let read = signature(&k, "<@{:read(line<string>)} => string>");
+    assert_eq!(read.open_write_bound(), Some(0));
+}
+
+#[test]
+fn nominal_sizes_and_decoded_templates_keep_their_identity() {
+    let mut k = Kinds::new("geo");
+    k.declare("<strip(*T,n<u64>)>", "<[T]:1,n>", true).unwrap();
+    let declaration = k.export("strip").unwrap();
+    #[cfg(feature = "serde")]
+    let declaration = serde_json::from_slice(&serde_json::to_vec(&declaration).unwrap()).unwrap();
+    let mut c = Kinds::new("client");
+    c.import("band", declaration).unwrap();
+    let sig = signature(&c, "<(x<band(f64,*n)>,y<band(f64,n)>) => [f64]:1,n>");
+    let one = k.resolve("<strip(f64,1)>").unwrap();
+    let two = c.resolve("<band(f64,2)>").unwrap();
+    assert!(
+        sig.specialize(&[one.clone(), two], &BTreeMap::new())
+            .is_err()
+    );
+    let specialized = sig
+        .specialize(&[one.clone(), one], &BTreeMap::new())
+        .unwrap();
+    assert_eq!(*specialized.result, k.resolve("<[f64]:1,1>").unwrap());
+}
+
+#[test]
+fn reject_wrong_roles_and_duplicate_binders() {
+    let k = Kinds::new("main");
+    for invalid in [
+        "<(x<*T>,y<*T>) => T>",
+        "<(x<[f64]:1,*n>,y<[f64]:1,*n>) => [f64]:n,1>",
+        "<(n<string>) => [f64]:1,n>",
+        "<(n<u64>,x<[f64]:1,*n>) => [f64]:n,1>",
+        "<(x<[f64]:1,n>) => [f64]:1,*n>",
+    ] {
+        assert!(k.resolve(invalid).is_err(), "{invalid}");
+    }
+}
+
+#[test]
+fn canonical_kirbies_retain_context_nominal_and_dependency_information() {
+    let mut k = Kinds::new("relay");
+    k.declare("<logger>", "<@{:write(line<string>)}>", false)
+        .unwrap();
+    k.declare("<writer>", "<(logger,string) => string>", false)
+        .unwrap();
+    k.declare("<strip(*T,n<u64>)>", "<[T]:1,n>", true).unwrap();
+    k.declare("<furlong>", "201.168<m>", true).unwrap();
+    for input in [
+        "<writes-at-most(writer, 1)>",
+        "<no-writes(writer)>",
+        "<@{:read(a/*<u8>), :write(b<string>)}>",
+        "<(x<[f64]:1,*n>, i<u64:1..=n>) => [f64]:1,n + 1>",
+        "<(x<[f64]:1,2 * *n + 1>) => [f64]:1,max(n,3)>",
+        "<((u8, u8)) => f64 => f64>",
+        "<((u8 => u8)) => string>",
+        "<tuple(matrix(f64,1,2),map(u8,record(a<string>,b<u64>)))>",
+        "<| d<m> t<s> |:2>",
+        "<strip(u8,3)>",
+        "<strip(string,5)?>",
+        "<<u8>>",
+        "<(x<strip(u8,*n)!>) => [u8]:1,n>",
+        "<(*T,string) => T>",
+        "<(<*T>,string) => T>",
+        "<(x<quantity(*L<unit(length)>,r64)>) => (L / s)_r64>",
+        "<(ft / s)_r64>",
+        "<(m ^ 3)_f32>",
+        "<furlong>",
+        "<furlong_f64>",
+        "<length / time>",
+        "<u8:1..10>",
+        "<[mm_u16:0..=30000]:1,1080?>",
+        "<i128:-9999999999999999999999999..=0>",
+    ] {
+        let canonical = k
+            .format_annotation(input)
+            .unwrap_or_else(|e| panic!("{input}: {e}"));
+        assert_eq!(k.suffix(&canonical), k.suffix(input), "{input}");
+        assert_eq!(
+            k.format_annotation(&canonical).unwrap(),
+            canonical,
+            "{input}"
+        );
+    }
+    assert_eq!(
+        k.format_annotation("<no-writes(writer)>").unwrap(),
+        "<no-writes((@{:write(line<string>)}, string) => string)>"
+    );
+    assert_eq!(
+        k.format_annotation("⟨matrix(quantity(mm,u16),1,2)⟩")
+            .unwrap(),
+        "<[mm_u16]:1,2>"
+    );
+    assert_eq!(k.format_annotation("<u8:1..10>").unwrap(), "<u8:1..=9>");
+    let opaque = k.resolve("<strip(f64,3)>").unwrap();
+    assert!(Kinds::new("external").format(&opaque).is_err());
+    let unknown = Kind::Unit(Unit::base("private/distance").scaled("7/5").unwrap());
+    assert!(k.format(&unknown).is_err());
+}
+
+#[test]
+fn size_witnesses_keep_their_role_and_defining_scope() {
+    let mut k = Kinds::new("main");
+    for (lhs, rhs) in [
+        ("<bad>", "<[u8]:1,n>"),
+        ("<bad(*T)>", "<[u8]:1,T>"),
+        ("<bad(*T,T<u64>)>", "<[T]:1,T>"),
+        ("<bad>", "<u8:1..=missing>"),
+        ("<bad(n<u64>)>", "<[u8]:1,*n>"),
+    ] {
+        assert!(k.declare(lhs, rhs, false).is_err(), "{lhs} := {rhs}");
+        assert!(k.declare(lhs, rhs, true).is_err(), "{lhs} ::= {rhs}");
+    }
+    k.declare("<square(*T,n<u64>)>", "<[T]:n,n>", false)
+        .unwrap();
+    for source in [
+        "<square(u8,string)>",
+        "<square(u8,bool)>",
+        "<(x<*T>,y<[T]:1,*T>) => T>",
+        "<(n<u64>,x<*n>) => n>",
+        "<(x<quantity(*L<unit(length)>,r64)>,y<*L>) => L>",
+        "<[u8]:1,2.5>",
+        "<[u8]:1,+2>",
+        "<[u8]:1,min(*, 3)>",
+        "<[u8]:1,2__3>",
+    ] {
+        assert!(k.resolve(source).is_err(), "{source}");
+    }
+    k.declare("<width>", "<(n<u64>) => [u8]:1,n>", false)
+        .unwrap();
+    k.declare("<consumer>", "<(f<width>, g<width>) => string>", false)
+        .unwrap();
+}

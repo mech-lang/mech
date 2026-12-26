@@ -3,6 +3,8 @@
 pub mod builtin;
 pub mod conversion;
 pub mod diagnostic;
+#[cfg(feature = "semantic-compiler")]
+pub mod quantity;
 pub mod resolved;
 pub mod resolved_value;
 pub mod scheme;
@@ -15,3 +17,6 @@ pub use self::resolved::*;
 pub use self::resolved_value::*;
 pub use self::scheme::*;
 pub use self::solver::*;
+
+#[cfg(all(feature = "semantic-compiler", not(feature = "no_std")))]
+pub mod turn;

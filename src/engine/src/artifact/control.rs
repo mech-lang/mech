@@ -1884,6 +1884,7 @@ pub fn is_u64_row_key(body: &mech_core::SchemaBody) -> bool {
     row_key_layout(body).is_some()
 }
 
+#[cfg(feature = "resident-artifact")]
 pub(crate) fn accepts_u64_row_key(
     expected: &mech_core::SchemaBody,
     actual: &mech_core::SchemaBody,

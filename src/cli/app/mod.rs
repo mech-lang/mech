@@ -104,6 +104,8 @@ pub(crate) fn build_cli() -> Command {
     #[cfg(feature = "run")]
     let cli_command =
         cli_command.arg(crate::cli::run::payload_arguments_arg().requires("mech_paths"));
+    #[cfg(all(feature = "compiler", feature = "serde", not(feature = "no_std")))]
+    let cli_command = cli_command.subcommand(crate::cli::commands::draft16::command());
     #[cfg(feature = "formatter")]
     let cli_command = cli_command.subcommand(crate::cli::commands::format::command());
     #[cfg(feature = "build")]
@@ -152,6 +154,13 @@ where
 pub(crate) fn dispatch(cli_matches: ArgMatches) -> MResult<CliOutcome> {
     #[cfg(any(feature = "build", feature = "run"))]
     let flags = root_flags(&cli_matches);
+
+    #[cfg(all(feature = "compiler", feature = "serde", not(feature = "no_std")))]
+    if let Some(matches) = cli_matches.subcommand_matches("check") {
+        #[cfg(any(feature = "build", feature = "bundle_web", feature = "formatter"))]
+        reject_filesystem_capability_args(matches)?;
+        return crate::cli::commands::draft16::run(matches, cli_matches.get_flag("quiet"));
+    }
 
     #[cfg(feature = "bundle_web")]
     if let Some(bundle_matches) = cli_matches.subcommand_matches("bundle-web") {

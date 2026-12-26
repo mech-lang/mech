@@ -1,0 +1,573 @@
+use super::module::Closed;
+use super::*;
+
+pub(super) fn numeric(kind: &Kind) -> Option<&NumericKind> {
+    match kind {
+        Kind::Numeric(k) => Some(k),
+        Kind::Refinement(base, ..) => numeric(base),
+        _ => None,
+    }
+}
+
+pub(super) fn schema(kind: &Kind) -> String {
+    match kind {
+        Kind::String => "string".into(),
+        Kind::Bool => "bool".into(),
+        Kind::Numeric(n) if n.unit.is_scalar() && n.interval.is_none() => n.repr.name().into(),
+        _ => format!("{kind:?}"),
+    }
+}
+
+impl<'a, 't, 'h> Frame<'a, 't, 'h> {
+    pub fn new(
+        module: &'a Module,
+        program: Option<&'a Program>,
+        tx: Option<&'t mut Turn<'h, Value>>,
+        depth: usize,
+    ) -> Self {
+        Self {
+            module,
+            program,
+            tx,
+            depth,
+            selecting: program.is_some(),
+            line: 0,
+            facts: guards::Facts::default(),
+            captures: Captures::new(),
+            specializations: vec![],
+            active: BTreeMap::new(),
+            locals: State::default(),
+            flow: Flow::default(),
+        }
+    }
+    pub fn finish(self) -> Result<State> {
+        for (name, b) in &self.locals.bindings {
+            if b.mutable && b.value.kind.affine() && b.moved.is_some() {
+                return Err(format!(
+                    "retained owner {name} needs a successor before commit"
+                ));
+            }
+        }
+        Ok(self.locals)
+    }
+    pub fn bind(&mut self, name: &str, value: Value, mutable: bool, borrowed: bool) -> Result<()> {
+        if let Some(b) = self.locals.bindings.get(name) {
+            return Err(format!(
+                "duplicate binding {name} first defined on line {}",
+                b.line
+            ));
+        }
+        self.facts.update(name);
+        self.locals.bindings.insert(
+            name.into(),
+            Binding {
+                value,
+                mutable,
+                borrowed,
+                constant: false,
+                moved: None,
+                line: self.line,
+            },
+        );
+        Ok(())
+    }
+
+    pub fn read(&self, name: &str) -> Result<Value> {
+        if let Some(b) = self.locals.bindings.get(name) {
+            if let Some(reason) = &b.moved {
+                return Err(format!("stale owner {name}, transferred {reason}"));
+            }
+            return Ok(b.value.clone());
+        }
+        if let Some(capture) = self.captures.get(name) {
+            return capture.clone().ok_or_else(|| {
+                format!("cannot capture {name}. Pass live values and contexts explicitly")
+            });
+        }
+        if self.depth == 0 {
+            if let Some(v) = self.module.contexts.get(name) {
+                return Ok(v.clone());
+            }
+        } else if let Some(v) = self.module.constants.get(name) {
+            return Ok(v.clone());
+        }
+        if let Some(Export::Function(f)) = self.module.symbols.get(name) {
+            return Ok(Value {
+                kind: Kind::Function(f.signature.clone()),
+                data: Data::Function(f.origin.clone()),
+            });
+        }
+        Err(format!(
+            "unknown name {name}. Pass live values and contexts explicitly"
+        ))
+    }
+    pub fn transfer(&mut self, expr: &Expr, value: &Value, successor: &str) -> Result<()> {
+        if !value.kind.affine() {
+            return Ok(());
+        }
+        let mut root = expr;
+        while let Expr::Index(parent, _) | Expr::Field(parent, _) = root {
+            root = parent;
+        }
+        if let Expr::Name(name) = root {
+            let b = self
+                .locals
+                .bindings
+                .get_mut(name)
+                .ok_or_else(|| format!("cannot transfer {name}"))?;
+            if b.borrowed {
+                return Err(format!(
+                    "cannot transfer observed {name}. Mark its input kind with !"
+                ));
+            }
+            if let Some(cause) = &b.moved {
+                return Err(format!("stale owner {name}, already transferred {cause}"));
+            }
+            b.moved = Some(format!("on line {} to {successor}", self.line));
+        }
+        Ok(())
+    }
+    pub fn block(&mut self, statements: &[Statement], output: Option<(&str, &Kind)>) -> Result<()> {
+        for stmt in statements {
+            self.statement(stmt, output)
+                .map_err(|e| format!("line {}: {e}", stmt.line))?;
+        }
+        Ok(())
+    }
+    pub fn statement(&mut self, stmt: &Statement, output: Option<(&str, &Kind)>) -> Result<()> {
+        self.line = stmt.line;
+        match &stmt.form {
+            Form::Define {
+                name,
+                annotation,
+                mutable,
+                value,
+            } => {
+                if self.depth == 0
+                    && (self.module.symbols.contains_key(name)
+                        || self.module.builtins.contains_key(name))
+                {
+                    return Err(format!("conflicting declaration of {name}"));
+                }
+                let annotated = annotation
+                    .as_ref()
+                    .map(|a| self.module.kinds.resolve(a))
+                    .transpose()?;
+                let declared = output.filter(|(n, _)| n == name).map(|(_, k)| k);
+                let dest = declared.or(annotated.as_ref());
+                let site = if declared.is_some() {
+                    Destination::Return
+                } else {
+                    Destination::Initializer
+                };
+                let v = self
+                    .receive(value, dest, site)
+                    .map_err(|e| format!("binding {name}: {e}"))?;
+                if stores_context(&v.kind) {
+                    return Err("cannot store a context".into());
+                }
+                if v.kind.has_parameters() {
+                    return Err(format!("missing specialization for {name}"));
+                }
+                self.transfer(value, &v, name)?;
+                let constant =
+                    !*mutable && !v.kind.affine() && v.materialized() && value.constant(self);
+                self.bind(name, v.clone(), *mutable, false)?;
+                self.locals.bindings.get_mut(name).unwrap().constant = constant;
+                self.locals.last = Some(v);
+            }
+            Form::Update {
+                target,
+                operator,
+                value,
+            } => {
+                if let Expr::Name(path) = target
+                    && path.starts_with('@')
+                {
+                    if !matches!(operator.as_str(), "=" | "<-") {
+                        return Err("unsupported provider update".into());
+                    }
+                    let (resource, access) = self.access(path, ":write")?;
+                    let payload =
+                        self.receive(value, access.payload.as_ref(), Destination::Argument)?;
+                    if payload.kind.affine() {
+                        return Err(
+                            "external ownership transfer requires isolated preparation".into()
+                        );
+                    }
+                    self.flow.add(Bound::Finite(1));
+                    if let Some(tx) = self.tx.as_mut() {
+                        let tag = schema(&payload.kind);
+                        if operator == "<-" {
+                            tx.send(&resource, &access.path, &tag, payload)?;
+                        } else {
+                            tx.assign(&resource, &access.path, &tag, payload)?;
+                        }
+                    }
+                    return Ok(());
+                }
+                if self.update_cell(target, operator, value)? {
+                    return Ok(());
+                }
+                let (name, index) = match target {
+                    Expr::Name(name) => (name, None),
+                    Expr::Index(base, index) => {
+                        let Expr::Name(name) = base.as_ref() else {
+                            return Err("expected a mutable indexed target".into());
+                        };
+                        let ix = self.index(index, &self.read(name)?)?;
+                        (name, Some(ix))
+                    }
+                    _ => return Err("invalid assignment target".into()),
+                };
+                let b = self
+                    .locals
+                    .bindings
+                    .get(name)
+                    .ok_or_else(|| format!("unknown binding {name}"))?;
+                if !b.mutable {
+                    return Err(format!("{name} is immutable"));
+                }
+                let mut before = b.value.clone();
+                let old = if let Some(ix) = index {
+                    self.element(&before, ix)?
+                } else {
+                    before.clone()
+                };
+                let next = if operator == "=" {
+                    let v = self.receive(value, Some(&old.kind), Destination::Assignment)?;
+                    self.transfer(value, &v, name)?;
+                    v
+                } else {
+                    if b.moved.is_some() {
+                        return Err(format!("stale owner {name}"));
+                    }
+                    let rhs = self.expr(value, None, Destination::Operand)?;
+                    let result =
+                        self.binary(&old, operator.trim_end_matches('='), &rhs, Some(&old.kind))?;
+                    self.convert(result, &old.kind, Destination::Compound)?
+                };
+                let next = if let Some(ix) = index {
+                    if let (Some(i), Data::Items(xs)) = (ix, &mut before.data) {
+                        xs[i] = next;
+                    } else {
+                        before.data = Data::Unknown;
+                    }
+                    before
+                } else {
+                    next
+                };
+                let b = self.locals.bindings.get_mut(name).unwrap();
+                b.value = next.clone();
+                b.moved = None;
+                self.facts.update(name);
+                self.locals.last = Some(next);
+            }
+            Form::Function(function) => {
+                let signature = self.module.signature(function, stmt.line)?;
+                if Kind::Function(signature.clone()).has_parameters() {
+                    return Err("a nested function needs concrete parameter kinds".into());
+                }
+                let value = self.inline(function.clone(), signature)?;
+                self.bind(&function.name, value, false, false)?;
+            }
+            Form::Evaluate(e) => {
+                let v = self.receive(e, None, Destination::Operand)?;
+                self.locals.last = Some(v);
+            }
+            _ => return Err("expected a value statement".into()),
+        }
+        Ok(())
+    }
+
+    pub fn access(&mut self, path: &str, op: &str) -> Result<(String, Access)> {
+        let (name, key) = path.split_once('/').ok_or("missing provider path")?;
+        let Value {
+            kind: Kind::Context(view),
+            data: Data::Context(resource),
+        } = self.read(name)?
+        else {
+            return Err(format!("expected context {name}"));
+        };
+        for clause in view {
+            let actual = Access {
+                operation: op.into(),
+                path: key.into(),
+                payload: clause.payload.clone(),
+            };
+            if clause.covers(&actual) {
+                if actual.payload.is_none() {
+                    return Err(format!("no schema for {path}"));
+                }
+                self.flow.access(&resource, actual.clone());
+                self.flow.may_fail = true;
+                return Ok((resource, actual));
+            }
+        }
+        Err(format!("{name} does not permit {op} at {key}"))
+    }
+
+    pub fn receive(
+        &mut self,
+        expr: &Expr,
+        expected: Option<&Kind>,
+        site: Destination,
+    ) -> Result<Value> {
+        let v = self.expr(expr, expected, site)?;
+        if let Some(k) = expected {
+            self.convert(v, k, site)
+        } else {
+            v.fixed()
+        }
+    }
+
+    pub fn convert(&mut self, mut v: Value, target: &Kind, site: Destination) -> Result<Value> {
+        if let Kind::Nominal { origin, repr, .. } = target
+            && !matches!(&v.kind, Kind::Nominal { .. })
+        {
+            if !self
+                .module
+                .symbols
+                .values()
+                .any(|s| matches!(s,Export::Constructor(d) if d.origin()==origin))
+            {
+                return Err(format!("private constructor {origin}"));
+            }
+            if !v.number().is_some_and(Number::is_open) {
+                return Err(format!("use the explicit constructor {origin}"));
+            }
+            let mut wrapped = self.convert(v, repr, site)?;
+            wrapped.kind = target.clone();
+            return Ok(wrapped);
+        }
+        if let Kind::Nominal { origin, repr, .. } = &v.kind
+            && !matches!(target, Kind::Nominal { .. })
+        {
+            if site != Destination::Initializer
+                || !self.owns(origin)
+                || v.kind.affine()
+                || repr.as_ref() != target
+                || !matches!(target, Kind::Numeric(_) | Kind::Bool | Kind::String)
+            {
+                return Err(format!("cannot unwrap {origin} into this destination"));
+            }
+            if matches!(v.data, Data::Unknown) {
+                return Ok(Value::unknown(target));
+            }
+            v.kind = target.clone();
+            return Ok(v);
+        }
+        if let (Kind::Numeric(k), Data::Number(n)) = (target, &v.data) {
+            self.flow.may_fail |= !n.is_known() && n.kind() != Some(k);
+            return n.convert(k, site).map(Value::numeric);
+        }
+        if let (Kind::Function(slot), Kind::Function(candidate)) = (target, &v.kind) {
+            let mut candidate = candidate.clone();
+            if v.kind.has_parameters() {
+                let actual = slot
+                    .inputs
+                    .iter()
+                    .map(|p| p.kind.clone())
+                    .collect::<Vec<_>>();
+                candidate = candidate.specialize(&actual, &BTreeMap::new())?;
+                if let Some(summary) = self.check_specialization(&v, &candidate)? {
+                    candidate.writes = summary.writes.limit();
+                }
+            }
+            if !slot.accepts(&candidate) {
+                if let Some(limit) = slot.writes
+                    && candidate.writes.is_none_or(|count| count > limit)
+                {
+                    let count = candidate.writes.map_or(Bound::Unknown, Bound::Finite);
+                    let source = if let Data::Function(id) = &v.data {
+                        id.as_str()
+                    } else {
+                        "callback"
+                    };
+                    let operations = self
+                        .module
+                        .symbols
+                        .values()
+                        .find_map(|s| match s {
+                            Export::Function(f) if f.origin == source => Some(
+                                f.summary
+                                    .requires
+                                    .iter()
+                                    .map(|r| format!("{}({})", r.access.operation, r.access.path))
+                                    .collect::<Vec<_>>()
+                                    .join(", "),
+                            ),
+                            _ => None,
+                        })
+                        .unwrap_or_default();
+                    return Err(format!(
+                        "write limit {limit} exceeded by {source}, bound {count} from {operations}"
+                    ));
+                }
+                return Err("incompatible callback parameters, transfer modes or result".into());
+            }
+            // A replaceable binding retains only its advertised signature.
+            v.kind = target.clone();
+            return Ok(v);
+        }
+        if matches!(
+            target,
+            Kind::Matrix(..) | Kind::Tuple(..) | Kind::Record(..) | Kind::Table(..)
+        ) {
+            return self.convert_aggregate(v, target, site);
+        }
+        if !target.accepts(&v.kind) {
+            return Err(format!("expected {target:?}, got {:?}", v.kind));
+        }
+        v.kind = target.clone();
+        Ok(v)
+    }
+
+    pub fn owns(&self, origin: &str) -> bool {
+        origin
+            .rsplit_once('/')
+            .is_some_and(|(m, _)| m == self.module.name)
+    }
+
+    pub fn expr(
+        &mut self,
+        expr: &Expr,
+        expected: Option<&Kind>,
+        site: Destination,
+    ) -> Result<Value> {
+        match expr {
+            Expr::Name(name) if name.starts_with('@') && name.contains('/') => {
+                let (resource, access) = self.access(name, ":read")?;
+                let kind = access.payload.as_ref().unwrap();
+                if let Some(tx) = self.tx.as_mut() {
+                    let value = tx.read(&resource, &access.path, &schema(kind))?;
+                    if !kind.accepts(&value.kind) || value.number().is_some_and(|n| !n.is_known()) {
+                        return Err(format!("invalid provider value at {name}"));
+                    }
+                    Ok(value)
+                } else {
+                    Ok(Value::unknown(kind))
+                }
+            }
+            Expr::Name(name) => self.read(name),
+            Expr::Text(s) => Ok(Value::string(s)),
+            Expr::Bool(b) => Ok(Value::bool(*b)),
+            Expr::Kind(k) => Ok(Value {
+                kind: Kind::Meta(Box::new(self.module.kinds.resolve(k)?)),
+                data: Data::Kind,
+            }),
+            Expr::Number(text, suffix) => {
+                let kind = suffix
+                    .as_ref()
+                    .map(|k| self.module.kinds.suffix(k))
+                    .transpose()?;
+                let unit = match &kind {
+                    Some(Kind::Unit(u)) => Some(u.clone()),
+                    _ => None,
+                };
+                let value = Number::literal(text, unit)?;
+                let v = Value::numeric(value);
+                match kind {
+                    Some(Kind::Unit(_)) | None => Ok(v),
+                    Some(k) => self.convert(v, &k, Destination::Initializer),
+                }
+            }
+            Expr::Negate(e) => {
+                if let Expr::Number(raw, Some(suffix)) = e.as_ref()
+                    && let Kind::Numeric(k) = self.module.kinds.suffix(suffix)?
+                    && k.repr.is_integer()
+                    && k.repr.domain().is_some_and(|d| d.lo < 0.into())
+                {
+                    return Ok(Value::numeric(
+                        Number::literal(&format!("-{raw}"), None)?
+                            .convert(&k, Destination::Initializer)?,
+                    ));
+                }
+                let n = self.expr(e, expected, site)?;
+                if matches!(n.kind, Kind::Nominal { .. }) {
+                    return Err("nominal arithmetic requires explicit unwrapping".into());
+                }
+                Ok(Value::numeric(
+                    n.number().ok_or("expected numeric operand")?.negate()?,
+                ))
+            }
+            Expr::Binary(x, op, y) => {
+                let left = self.expr(x, None, Destination::Operand)?;
+                let right = self.expr(y, None, Destination::Operand)?;
+                // A call may fix the representation of two open operands.
+                // It cannot select a scale for their mixed-unit sum.
+                let base = expected
+                    .and_then(numeric)
+                    .map(|n| Kind::Numeric(NumericKind::scalar(n.repr)));
+                let dest = if site.arithmetic_unit() {
+                    expected
+                } else {
+                    base.as_ref()
+                };
+                self.binary(&left, op, &right, dest)
+            }
+            Expr::Call(name, args) => self.call(name, args),
+            Expr::Lambda(inputs, body) => self.lambda(inputs, body, expected),
+            Expr::Index(base, index) => {
+                let value = self.expr(base, None, Destination::Operand)?;
+                let i = self.index(index, &value)?;
+                self.element(&value, i)
+            }
+            Expr::Field(base, key) => self.field(base, key),
+            Expr::Pipe {
+                initial,
+                count,
+                callback,
+            } => self.iterate(initial, count, callback),
+            Expr::Project(name, key) => self.project(name, key),
+            _ => self.aggregate(expr, expected, site),
+        }
+    }
+
+    pub fn binary(&mut self, x: &Value, op: &str, y: &Value, dest: Option<&Kind>) -> Result<Value> {
+        if matches!(x.kind, Kind::Nominal { .. }) || matches!(y.kind, Kind::Nominal { .. }) {
+            return Err("nominal arithmetic requires explicit unwrapping".into());
+        }
+        if let (Some(a), Some(b)) = (x.number(), y.number()) {
+            if matches!(op, "==" | "!=" | "<" | ">" | "<=" | ">=") {
+                return Ok(a
+                    .compare(op, b)?
+                    .map_or_else(|| Value::unknown(&Kind::Bool), Value::bool));
+            }
+            if matches!(op, ".." | "..=") {
+                return self.range(a, op, b);
+            }
+            self.flow.may_fail |= !a.is_known() || !b.is_known();
+            return Ok(Value::numeric(a.binary(op, b, dest.and_then(numeric))?));
+        }
+        if op == "⊊" {
+            return self.set_relation("set/proper-subset", x, y);
+        }
+        if op == "+" && x.kind == Kind::String && y.kind == Kind::String {
+            return Ok(match (x.text(), y.text()) {
+                (Some(a), Some(b)) => Value::string(format!("{a}{b}")),
+                _ => Value::unknown(&Kind::String),
+            });
+        }
+        if let Kind::Matrix(element, axes) = &x.kind
+            && y.number().is_some()
+        {
+            let k = self.binary(&Value::unknown(element), op, y, None)?.kind;
+            let data = if let Some(items) = x.items() {
+                Data::Items(
+                    items
+                        .iter()
+                        .map(|v| self.binary(v, op, y, None))
+                        .collect::<Result<Vec<_>>>()?,
+                )
+            } else {
+                Data::Unknown
+            };
+            return Ok(Value {
+                kind: Kind::Matrix(Box::new(k), axes.clone()),
+                data,
+            });
+        }
+        Err(format!("no {op} operation for these operands"))
+    }
+}

@@ -53,6 +53,7 @@ compiler = [
   "dep:mech-bytecode",
   "mech-core/compiler",
   "mech-syntax/compiler",
+  "mech-syntax/serde",
 ]
 
 runtime_default = [

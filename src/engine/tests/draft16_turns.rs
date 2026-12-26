@@ -1,0 +1,510 @@
+//! Compile the relay and its client separately. No checks in the client may
+//! rely on seeing the relay implementation or on the installed provider.
+#![cfg(all(feature = "compiler", feature = "serde", not(feature = "no_std")))]
+
+use mech_engine::draft16::{
+    Bound, Capability, Delivery, Host, Interface, Module, Operation, Program, Recovery, State,
+    Value,
+};
+
+const RELAY: &str = include_str!("../../../examples/draft16/relay.mec");
+
+const CLIENT: &str = r#"
++> relay/{<logger>, <writer>, <limited>, <quiet>, log, emit}
++> @out := cli/stdout
+
+echo(@dest<logger>, s<string>) => <string> := s.
+
+twice(@dest<logger>, s<string>) => (out<string>) :=
+  @dest/line <- "audit"
+  @dest/line <- s
+  out := s.
+
+forward(f<writer>, @dest<logger>, s<string>) => <string> :=
+  emit(f, @dest, s).
+
+record-line(f<limited>, @dest<logger>, s<string>) => <string> :=
+  f(@dest, s).
+
+observe(f<quiet>, @dest<logger>, s<string>) => <string> :=
+  f(@dest, s).
+
+<+ forward
+<+ record-line
+<+ observe
+<+ echo
+<+ twice
+"#;
+
+fn relay() -> Module {
+    Module::compile("relay", RELAY, &[]).unwrap()
+}
+
+fn decoded(module: &Module) -> Interface {
+    let bytes = module.interface().encode().unwrap();
+    let interface = Interface::decode(&bytes).unwrap();
+    assert_eq!(&interface, module.interface());
+    interface
+}
+
+fn program(body: &str) -> Program {
+    let provider = relay();
+    let source = format!("{CLIENT}\n{body}");
+    let client = Module::compile("client", &source, &[decoded(&provider)]).unwrap();
+    let mut program = Program::default();
+    program.link(provider).unwrap();
+    program.link(client).unwrap();
+    program
+}
+
+fn logger() -> Host<Value> {
+    let mut host = Host::default();
+    host.bind(
+        "cli/stdout",
+        "stdout",
+        vec![Capability::write("line", "string")],
+    )
+    .unwrap();
+    host
+}
+
+#[test]
+fn decoded_signatures_preserve_counts_and_context_positions() {
+    let interface = decoded(&relay());
+    let client = Module::compile("client", CLIENT, &[interface]).unwrap();
+    let exports = decoded(&client);
+    for (name, expected) in [
+        ("echo", Bound::ZERO),
+        ("twice", Bound::Finite(2)),
+        ("forward", Bound::Unknown),
+        ("record-line", Bound::Finite(1)),
+        ("observe", Bound::ZERO),
+    ] {
+        let summary = &exports.function(name).unwrap().summary;
+        assert_eq!(summary.writes, expected, "{name}");
+        if expected == Bound::ZERO {
+            assert!(summary.requires.is_empty(), "{name}");
+        } else {
+            assert_eq!(summary.requires.len(), 1, "{name}");
+            let req = &summary.requires[0];
+            assert_eq!(req.input, usize::from(name != "twice"), "{name}");
+            assert_eq!(req.access.operation, ":write");
+            assert_eq!(req.access.path, "line");
+            assert_eq!(req.recovery, Recovery::Deferred);
+        }
+    }
+}
+
+#[test]
+fn installation_checks_all_nine_pairs_and_forgets_widened_promises() {
+    let interface = decoded(&relay());
+    for (slot, capacity) in [("observe", 0), ("record-line", 1), ("forward", 2)] {
+        for (callback, count) in [("echo", 0), ("log", 1), ("twice", 2)] {
+            let source = format!(
+                r#"{CLIENT}
+reply := {slot}({callback}, @out, "x")"#
+            );
+            let result = Module::compile("client", &source, std::slice::from_ref(&interface));
+            assert_eq!(
+                result.is_ok(),
+                count <= capacity,
+                "{slot}({callback}): {:?}",
+                result.err()
+            );
+        }
+    }
+    let source = format!(
+        r#"{CLIENT}
+wide<writer> := echo
+reply := record-line(wide, @out, "x")"#
+    );
+    assert!(Module::compile("client", &source, &[interface]).is_err());
+}
+
+#[test]
+fn linking_rejects_replacement_with_different_write_evidence() {
+    let client = Module::compile("client", CLIENT, &[decoded(&relay())]).unwrap();
+    let changed = RELAY.replace("@o/line <- x", "@o/line <- x\n  @o/line <- x");
+    let replacement = Module::compile("relay", &changed, &[]).unwrap();
+    let mut program = Program::default();
+    program.link(replacement).unwrap();
+    assert!(program.link(client).is_err());
+
+    let mut wire: serde_json::Value =
+        serde_json::from_slice(&relay().interface().encode().unwrap()).unwrap();
+    for field in ["writes", "requires"] {
+        let mut broken = wire.clone();
+        broken["values"]["log"]["Function"]["summary"]
+            .as_object_mut()
+            .unwrap()
+            .remove(field);
+        assert!(Interface::decode(&serde_json::to_vec(&broken).unwrap()).is_err());
+    }
+    let mut missing = wire.clone();
+    missing["values"]["log"]["Function"]["summary"]["requires"] = serde_json::json!([]);
+    assert!(Interface::decode(&serde_json::to_vec(&missing).unwrap()).is_err());
+    wire["values"]["log"]["Function"]["summary"]["writes"]["Finite"] = 0.into();
+    assert!(Interface::decode(&serde_json::to_vec(&wire).unwrap()).is_err());
+}
+
+#[test]
+fn open_slot_needs_its_possible_grant_even_when_echo_is_installed() {
+    let mut host = logger();
+    let mut state = State::default();
+    program(r#"reply := observe(echo, @out, "quiet")"#)
+        .run("client", &mut host, &mut state)
+        .unwrap();
+    assert_eq!(state.get("reply").unwrap().text(), Some("quiet"));
+    for slot in ["record-line", "forward"] {
+        let run = program(&format!(r#"reply := {slot}(echo, @out, "replacement")"#));
+        assert!(run.run("client", &mut host, &mut state).is_err());
+        assert_eq!(state.get("reply").unwrap().text(), Some("quiet"));
+        assert!(host.pending().is_empty());
+    }
+
+    // A zero contract still requires the provider to implement the typed view.
+    for cap in [
+        Capability::write("line", "u64"),
+        Capability::read("line", "string"),
+    ] {
+        let mut wrong = Host::default();
+        wrong.bind("cli/stdout", "stdout", vec![cap]).unwrap();
+        assert!(
+            program(r#"reply := observe(echo, @out, "x")"#)
+                .run("client", &mut wrong, &mut state)
+                .is_err()
+        );
+        assert!(wrong.pending().is_empty());
+    }
+}
+
+#[test]
+fn forwarding_preserves_all_sends_and_dispatch_denial_never_replays_a_turn() {
+    let mut host = logger();
+    host.grant("stdout", Operation::Write, "line", None)
+        .unwrap();
+    let mut state = State::default();
+    program(
+        r#"
+record-line(log, @out, "first")
+reply := forward(twice, @out, "x")
+"#,
+    )
+    .run("client", &mut host, &mut state)
+    .unwrap();
+    assert_eq!(state.get("reply").unwrap().text(), Some("x"));
+    assert_eq!(host.pending().len(), 3);
+    host.revoke("stdout", Operation::Write, "line").unwrap();
+    assert!(host.dispatch(|_| panic!()).is_err());
+    host.grant("stdout", Operation::Write, "line", None)
+        .unwrap();
+    let mut lines = Vec::new();
+    while host
+        .dispatch(|intent| {
+            lines.push(intent.payload.text().unwrap().to_owned());
+            Delivery::Delivered
+        })
+        .unwrap()
+        .is_some()
+    {}
+    assert_eq!(lines, ["first", "audit", "x"]);
+    assert_eq!(state.get("reply").unwrap().text(), Some("x"));
+}
+
+#[test]
+fn a_failed_read_discards_prior_writes_and_preserves_the_previous_state() {
+    let mut host = logger();
+    host.grant("stdout", Operation::Write, "line", None)
+        .unwrap();
+    host.bind("cli/args", "args", vec![Capability::read("*", "string")])
+        .unwrap();
+    host.grant("args", Operation::Read, "*", None).unwrap();
+    let mut state = State::default();
+    program(r#"reply := observe(echo, @out, "old")"#)
+        .run("client", &mut host, &mut state)
+        .unwrap();
+    let next = program(
+        r#"
++> @args := cli/args
+forward(twice, @out, "new")
+reply := @args/1
+"#,
+    );
+    assert!(next.run("client", &mut host, &mut state).is_err());
+    assert_eq!(state.get("reply").unwrap().text(), Some("old"));
+    assert!(host.pending().is_empty());
+
+    host.input("args", "1", "string", Value::string("new"))
+        .unwrap();
+    next.run("client", &mut host, &mut state).unwrap();
+    assert_eq!(state.get("reply").unwrap().text(), Some("new"));
+    assert_eq!(host.pending().len(), 2);
+}
+
+#[test]
+fn views_narrow_on_segment_boundaries_and_outer_contexts_cannot_be_captured() {
+    let views = r#"
+@all := cli://cli/args{:read(*)}
+@first := @all{:read(1)}
+"#;
+    Module::compile("good", &format!("{views}\narg := @first/1"), &[]).unwrap();
+    for action in [
+        "arg := @first/2",
+        "arg := @first/10",
+        "@back := @first{:read(*)}",
+    ] {
+        assert!(
+            Module::compile("bad", &format!("{views}\n{action}"), &[]).is_err(),
+            "{action}"
+        );
+    }
+
+    let captured = format!(
+        r#"{CLIENT}
+illegal(s<string>) => (out<string>) :=
+  @out/line <- s
+  out := s.
+"#
+    );
+    assert!(Module::compile("client", &captured, &[decoded(&relay())]).is_err());
+}
+
+#[test]
+fn comprehensions_respect_the_advertised_callback_contract() {
+    let interface = decoded(&relay());
+    for slot in ["observe", "record-line", "forward"] {
+        let source = format!(
+            r#"{CLIENT}
+answers := [{slot}(echo, @out, item) | item <- ["one" "two"]]"#
+        );
+        let result = Module::compile("client", &source, std::slice::from_ref(&interface));
+        assert_eq!(
+            result.is_ok(),
+            slot == "observe",
+            "{slot}: {:?}",
+            result.err()
+        );
+    }
+}
+
+#[test]
+fn argument_evaluation_and_failed_guards_each_count_once() {
+    let source = format!(
+        r#"{CLIENT}
+nested(@dest<logger>, s<string>) => <string> := log(@dest, log(@dest, s)).
+check(@dest<logger>, s<string>) => (b<bool>) :=
+  @dest/line <- "guard"
+  b := false.
+choose(@dest<logger>, s<string>) => <string>
+  ├ (*, *) if check(@dest, s) => s
+  └ (*, *) => log(@dest, s).
+<+ nested
+<+ choose
+reply := choose(@out, "x")
+"#
+    );
+    let relay = relay();
+    let client = Module::compile("client", &source, &[decoded(&relay)]).unwrap();
+    for name in ["nested", "choose"] {
+        assert_eq!(
+            client.interface().function(name).unwrap().summary.writes,
+            Bound::Finite(2),
+            "{name}"
+        );
+    }
+    let mut program = Program::default();
+    program.link(relay).unwrap();
+    program.link(client).unwrap();
+    let mut host = logger();
+    host.grant("stdout", Operation::Write, "line", None)
+        .unwrap();
+    program
+        .run("client", &mut host, &mut State::default())
+        .unwrap();
+    let written = host
+        .pending()
+        .iter()
+        .map(|intent| intent.payload.text().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(written, ["guard", "x"]);
+}
+
+#[test]
+fn recursion_preserves_only_proven_zero_and_counting_never_wraps() {
+    let source = format!(
+        r#"{CLIENT}
+pure(@dest<logger>, s<string>) => <string>
+  ├ (*, "stop") => s
+  └ (*, *) => pure(@dest, "stop").
+recursive(@dest<logger>, s<string>) => <string>
+  ├ (*, "stop") => log(@dest, s)
+  └ (*, *) => recursive(@dest, "stop").
+<+ pure
+<+ recursive
+"#
+    );
+    let interface = decoded(&relay());
+    let client = Module::compile("client", &source, &[interface]).unwrap();
+    assert_eq!(
+        client.interface().function("pure").unwrap().summary.writes,
+        Bound::ZERO
+    );
+    assert_eq!(
+        client
+            .interface()
+            .function("recursive")
+            .unwrap()
+            .summary
+            .writes,
+        Bound::Unknown
+    );
+
+    let unit = Bound::Finite(1);
+    assert_eq!(Bound::Finite(u64::MAX).sequence(unit), Bound::Unknown);
+    assert_eq!(
+        Bound::Finite(u64::MAX).times(Bound::Finite(2)),
+        Bound::Unknown
+    );
+    assert_eq!(
+        Bound::repetition(unit, unit, Bound::Finite(3), unit),
+        Bound::Finite(8)
+    );
+    assert_eq!(
+        Bound::repetition(Bound::ZERO, unit, Bound::ZERO, Bound::Unknown),
+        unit
+    );
+    assert_eq!(
+        Bound::repetition(unit, Bound::ZERO, Bound::Unknown, Bound::ZERO),
+        unit
+    );
+}
+
+#[test]
+fn a_write_limit_does_not_reserve_payload_bytes_or_delivery_slots() {
+    let mut host = logger();
+    host.grant("stdout", Operation::Write, "line", None)
+        .unwrap();
+    let mut state = State::default();
+    let run = program(r#"reply := record-line(log, @out, "four")"#);
+    for (actions, bytes) in [(0, 4), (1, 3)] {
+        host.set_budget(actions, bytes, |v| v.text().unwrap().len())
+            .unwrap();
+        assert!(run.run("client", &mut host, &mut state).is_err());
+        assert!(state.get("reply").is_none());
+        assert!(host.pending().is_empty());
+    }
+    host.set_budget(1, 4, |v| v.text().unwrap().len()).unwrap();
+    run.run("client", &mut host, &mut state).unwrap();
+    assert_eq!(host.pending_bytes(), Some(4));
+    assert_eq!(state.get("reply").unwrap().text(), Some("four"));
+}
+
+#[test]
+fn a_failed_replacement_preserves_the_previous_source_or_host_implementation() {
+    use mech_engine::draft16::SendIntent;
+    let relay = relay();
+    let api = decoded(&relay);
+    let client = Module::compile(
+        "client",
+        &format!(
+            r#"{CLIENT}
+~slot<limited> := echo
+~> tick {{
+  slot(@out, "x")
+}}"#
+        ),
+        std::slice::from_ref(&api),
+    )
+    .unwrap();
+    let mut program = Program::default();
+    let twice = decoded(&client).function("twice").unwrap().clone();
+    program.link(relay).unwrap();
+    program.link(client).unwrap();
+    let mut host = logger();
+    host.grant("stdout", Operation::Write, "line", None)
+        .unwrap();
+    let mut state = State::default();
+    program.run("client", &mut host, &mut state).unwrap();
+    program.replace(&mut state, "slot", "relay", "log").unwrap();
+    assert!(
+        program
+            .replace(&mut state, "slot", "client", "twice")
+            .is_err()
+    );
+    program
+        .trigger("client", "tick", &mut host, &mut state)
+        .unwrap();
+    assert_eq!(host.pending()[0].payload.text(), Some("x"));
+    assert!(
+        program
+            .replace_host(&mut state, "slot", twice, |_| panic!(
+                "rejected before entry"
+            ))
+            .is_err()
+    );
+    let log = api.function("log").unwrap().clone();
+    program
+        .replace_host(&mut state, "slot", log, |args| {
+            Ok((
+                args[1].clone(),
+                vec![SendIntent {
+                    input: 0,
+                    path: "line".into(),
+                    payload: Value::string("host"),
+                }],
+            ))
+        })
+        .unwrap();
+    program
+        .trigger("client", "tick", &mut host, &mut state)
+        .unwrap();
+    assert_eq!(host.pending()[1].payload.text(), Some("host"));
+}
+
+#[test]
+fn closed_initializer_reuse_preserves_rounding_and_ordered_actions() {
+    let source = include_str!("../../../examples/draft16/client.mec");
+    let relay = relay();
+    let client = Module::compile(
+        "client",
+        &format!(
+            r#"{source}
+direct<cm_f64> := 0.5<m_f64> + 1<ft_f64>
+meters := 0.5<m_f64> + 1<ft_f64>
+indirect<cm_f64> := meters
+"#
+        ),
+        &[decoded(&relay)],
+    )
+    .unwrap();
+    let mut program = Program::default();
+    program.link(relay).unwrap();
+    program.link(client).unwrap();
+    for reuse in [false, true] {
+        let mut host = logger();
+        host.grant("stdout", Operation::Write, "line", None)
+            .unwrap();
+        let mut state = State::default();
+        program
+            .run_with_constant_reuse("client", &mut host, &mut state, reuse)
+            .unwrap();
+        let bits = |name| {
+            state
+                .get(name)
+                .unwrap()
+                .number()
+                .unwrap()
+                .as_f64()
+                .unwrap()
+                .to_bits()
+        };
+        assert_eq!(bits("direct"), 0x40541eb851eb851f);
+        assert_eq!(bits("indirect"), 0x40541eb851eb851e);
+        let lines = host
+            .pending()
+            .iter()
+            .map(|i| i.payload.text().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(lines, ["hello", "audit", "x"]);
+    }
+}

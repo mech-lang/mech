@@ -13,3 +13,7 @@ mod allocation_probe;
 static TEST_ALLOCATOR: allocation_probe::ProbeAllocator = allocation_probe::ProbeAllocator;
 
 pub mod document;
+
+/// Platform source forms introduced by the Draft 16 type system.
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub mod draft16;

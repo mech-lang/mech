@@ -1,0 +1,411 @@
+//! Draft 16 compiler. Checking a client requires only the interfaces of its
+//! dependencies. Implementations are linked separately and only run in a turn.
+mod effects;
+mod guards;
+mod replacement;
+pub use replacement::{HostBody, SendIntent};
+mod aggregate;
+mod call;
+mod eval;
+mod module;
+mod turn;
+
+use effects::Flow;
+pub use effects::{Bound, Recovery, Requirement, Summary};
+pub use mech_core::type_system::quantity::{Destination, Number, NumericKind, Repr, Unit};
+use mech_core::type_system::turn::Turn;
+pub use mech_core::type_system::turn::{Capability, Delivery, Host, Operation};
+pub use mech_syntax::draft16::kind::{
+    Access, Kind, KindDeclaration, Kinds, Param, Signature, Size,
+};
+use mech_syntax::draft16::{self as syntax, Body, Expr, Form, Function, Statement, identifier};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+type Result<T> = std::result::Result<T, String>;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Callable {
+    pub origin: String,
+    pub signature: Signature,
+    pub summary: Summary,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Export {
+    Function(Callable),
+    Constructor(KindDeclaration),
+}
+
+/// Body-free data. The host must establish the provenance of an interface;
+/// linking rechecks its contents against the producing module.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Interface {
+    version: u8,
+    pub module: String,
+    pub kinds: BTreeMap<String, KindDeclaration>,
+    pub values: BTreeMap<String, Export>,
+}
+
+impl Interface {
+    pub fn function(&self, name: &str) -> Result<&Callable> {
+        match self.values.get(name) {
+            Some(Export::Function(f)) => Ok(f),
+            _ => Err(format!("missing function {name}")),
+        }
+    }
+    fn validate(&self) -> Result<()> {
+        if self.version != 16 {
+            return Err("unsupported Platform interface version".into());
+        }
+        identifier(&self.module)?;
+        for name in self.kinds.keys() {
+            identifier(name)?;
+        }
+        for (name, export) in &self.values {
+            identifier(name)?;
+            match export {
+                Export::Function(f) => {
+                    if !f.origin.contains('/') || stores_context(&f.signature.result) {
+                        return Err(format!("invalid function export {name}"));
+                    }
+                    f.signature.validate()?;
+                    f.summary.validate(&f.signature)?;
+                }
+                Export::Constructor(d)
+                    if self.kinds.get(name) == Some(d)
+                        && matches!(&d.kind,Kind::Nominal{origin,..} if origin==d.origin()) =>
+                {
+                    ()
+                }
+                _ => return Err(format!("invalid constructor export {name}")),
+            }
+        }
+        Ok(())
+    }
+    #[cfg(feature = "serde")]
+    pub fn encode(&self) -> Result<Vec<u8>> {
+        self.validate()?;
+        serde_json::to_vec(self).map_err(|e| e.to_string())
+    }
+    #[cfg(feature = "serde")]
+    pub fn decode(bytes: &[u8]) -> Result<Self> {
+        let interface: Self = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+        interface.validate()?;
+        Ok(interface)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Module {
+    name: String,
+    kinds: Kinds,
+    exports: Interface,
+    selections: Vec<String>,
+    locations: BTreeMap<String, usize>,
+    builtins: BTreeMap<String, &'static str>,
+    symbols: BTreeMap<String, Export>,
+    functions: BTreeMap<String, Function>,
+    dependencies: BTreeMap<String, Interface>,
+    specializations: Vec<(String, Signature)>,
+    contexts: BTreeMap<String, Value>,
+    globals: Vec<Statement>,
+    handlers: BTreeMap<String, Vec<Statement>>,
+    instance: Arc<()>,
+    constants: BTreeMap<String, Value>,
+    checked: State,
+    writes: Bound,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct State {
+    instance: Option<Arc<()>>,
+    bindings: BTreeMap<String, Binding>,
+    last: Option<Value>,
+}
+impl State {
+    pub fn get(&self, name: &str) -> Option<&Value> {
+        self.bindings
+            .get(name)
+            .filter(|b| b.moved.is_none())
+            .map(|b| &b.value)
+    }
+    pub fn last(&self) -> Option<&Value> {
+        self.last.as_ref()
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Binding {
+    value: Value,
+    mutable: bool,
+    borrowed: bool,
+    constant: bool,
+    moved: Option<String>,
+    line: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct Value {
+    kind: Kind,
+    data: Data,
+}
+#[derive(Clone, Debug)]
+enum Data {
+    Unknown,
+    Number(Number),
+    Bool(bool),
+    Text(String),
+    Items(Vec<Value>),
+    Context(String),
+    Function(String),
+    Lambda(Arc<Inline>),
+    Host(Arc<replacement::Foreign>),
+    Kind,
+}
+#[derive(Clone, Debug)]
+struct Inline {
+    captures: Captures,
+    module: String,
+    signature: Signature,
+    body: Function,
+}
+
+fn stores_context(k: &Kind) -> bool {
+    match k {
+        Kind::Context(_) => true,
+        Kind::Nominal { repr, .. }
+        | Kind::Matrix(repr, _)
+        | Kind::Option(repr)
+        | Kind::Set(repr) => stores_context(repr),
+        Kind::Map(k, v) => stores_context(k) || stores_context(v),
+        Kind::Tuple(fields) => fields.iter().any(stores_context),
+        Kind::Record(fields) | Kind::Table(fields, _) => {
+            fields.iter().any(|(_, k)| stores_context(k))
+        }
+        // Parameter contexts in a closed signature are not captured values.
+        _ => false,
+    }
+}
+
+impl Value {
+    pub fn kind(&self) -> &Kind {
+        &self.kind
+    }
+    pub fn text(&self) -> Option<&str> {
+        if let Data::Text(s) = &self.data {
+            Some(s)
+        } else {
+            None
+        }
+    }
+    pub fn boolean(&self) -> Option<bool> {
+        if let Data::Bool(b) = self.data {
+            Some(b)
+        } else {
+            None
+        }
+    }
+    pub fn number(&self) -> Option<&Number> {
+        if let Data::Number(n) = &self.data {
+            Some(n)
+        } else {
+            None
+        }
+    }
+    pub fn items(&self) -> Option<&[Value]> {
+        if let Data::Items(xs) = &self.data {
+            Some(xs)
+        } else {
+            None
+        }
+    }
+    pub fn string(s: impl Into<String>) -> Self {
+        Self {
+            kind: Kind::String,
+            data: Data::Text(s.into()),
+        }
+    }
+    pub fn numeric(n: Number) -> Self {
+        Self {
+            kind: n.kind().cloned().map(Kind::Numeric).unwrap_or(Kind::Any),
+            data: Data::Number(n),
+        }
+    }
+    fn bool(b: bool) -> Self {
+        Self {
+            kind: Kind::Bool,
+            data: Data::Bool(b),
+        }
+    }
+    fn unknown(kind: &Kind) -> Self {
+        if let Kind::Numeric(k) = kind {
+            return Self::numeric(Number::unknown(k.clone()));
+        }
+        Self {
+            kind: kind.clone(),
+            data: Data::Unknown,
+        }
+    }
+    /// A symbolic value is useful to the checker, but it cannot replace a
+    /// runtime evaluation, even when the outer aggregate has a fixed size.
+    fn materialized(&self) -> bool {
+        match &self.data {
+            Data::Items(xs) => xs.iter().all(Self::materialized),
+            Data::Number(n) => n.is_known(),
+            Data::Text(_) | Data::Bool(_) | Data::Kind => true,
+            _ => false,
+        }
+    }
+    fn fixed(mut self) -> Result<Self> {
+        if self.kind == Kind::Any
+            && let Data::Number(n) = self.data
+        {
+            self = Self::numeric(n.resolve(None)?);
+        }
+        Ok(self)
+    }
+}
+
+impl Module {
+    pub fn interface(&self) -> &Interface {
+        &self.exports
+    }
+    pub fn checked(&self) -> &State {
+        &self.checked
+    }
+    pub fn writes(&self) -> Bound {
+        self.writes
+    }
+    /// Resolve and check without granting access or loading a provider.
+    pub fn compile(name: &str, source: &str, imports: &[Interface]) -> Result<Self> {
+        let statements = syntax::parse(source).map_err(|e| format!("{name}: {e}"))?;
+        let mut module = Self::collect(name, statements, imports)?;
+        module.check().map_err(|e| format!("{name}: {e}"))?;
+        Ok(module)
+    }
+}
+
+#[derive(Default)]
+pub struct Program {
+    modules: BTreeMap<String, Module>,
+}
+impl Program {
+    pub fn link(&mut self, module: Module) -> Result<()> {
+        for (name, expected) in &module.dependencies {
+            if self.modules.get(name).map(Module::interface) != Some(expected) {
+                return Err(format!("missing or incompatible implementation of {name}"));
+            }
+        }
+        if self.modules.contains_key(&module.name) {
+            return Err(format!("duplicate module {}", module.name));
+        }
+        self.verify_specializations(module.specializations.clone())?;
+        self.modules.insert(module.name.clone(), module);
+        Ok(())
+    }
+    /// A body-free import fixes the call contract in the client. Check
+    /// the requested generic instances in their defining modules at link
+    /// time, before the host creates a turn or enters any provider.
+    fn verify_specializations(&self, mut requests: Vec<(String, Signature)>) -> Result<()> {
+        let mut checked = vec![];
+        while let Some((id, signature)) = requests.pop() {
+            if checked.contains(&(id.clone(), signature.clone())) {
+                continue;
+            }
+            let (module, _) = id.rsplit_once('/').ok_or("invalid generic origin")?;
+            let module = self
+                .modules
+                .get(module)
+                .ok_or_else(|| format!("missing implementation {id}"))?;
+            let mut frame = Frame::new(module, None, None, 0);
+            let target = Value {
+                kind: Kind::Function(signature.clone()),
+                data: Data::Function(id.clone()),
+            };
+            let actual = frame
+                .check_specialization(&target, &signature)
+                .map_err(|e| format!("specialization of {id}: {e}"))?
+                .ok_or("missing implementation")?;
+            let contract = Summary::open(&signature)?;
+            if actual.writes > contract.writes
+                || actual.requires.iter().any(|r| {
+                    !contract.requires.iter().any(|allowed| {
+                        allowed.input == r.input
+                            && allowed.recovery == r.recovery
+                            && allowed.access.covers(&r.access)
+                    })
+                })
+            {
+                return Err(format!(
+                    "specialization of {id} exceeds its exported contract"
+                ));
+            }
+            checked.push((id, signature));
+            requests.extend(frame.specializations);
+        }
+        Ok(())
+    }
+
+    /// All visible values and pending actions change at the same commit point.
+    pub fn run(&self, entry: &str, host: &mut Host<Value>, state: &mut State) -> Result<()> {
+        self.run_with_constant_reuse(entry, host, state, true)
+    }
+    /// Disable reuse to compare execution with all initializers evaluated
+    /// from source. This option never changes module checking or admission.
+    pub fn run_with_constant_reuse(
+        &self,
+        entry: &str,
+        host: &mut Host<Value>,
+        state: &mut State,
+        reuse: bool,
+    ) -> Result<()> {
+        let module = self
+            .modules
+            .get(entry)
+            .ok_or_else(|| format!("unknown module {entry}"))?;
+        let mut tx = host.begin();
+        let mut frame = Frame::new(module, Some(self), Some(&mut tx), 0);
+        for stmt in &module.globals {
+            if reuse
+                && let Form::Define {
+                    name,
+                    mutable: false,
+                    ..
+                } = &stmt.form
+                && let Some(value) = module.constants.get(name)
+            {
+                frame.line = stmt.line;
+                frame.bind(name, value.clone(), false, false)?;
+                frame.locals.bindings.get_mut(name).unwrap().constant = true;
+                frame.locals.last = Some(value.clone());
+            } else {
+                frame
+                    .statement(stmt, None)
+                    .map_err(|e| format!("line {}: {e}", stmt.line))?;
+            }
+        }
+        let mut next = frame.finish()?;
+        next.instance = Some(module.instance.clone());
+        tx.commit(state, next)
+    }
+}
+
+// A blocked name shadows an outer constant without retaining its value.
+type Captures = BTreeMap<String, Option<Value>>;
+
+struct Frame<'a, 't, 'h> {
+    captures: Captures,
+    module: &'a Module,
+    program: Option<&'a Program>,
+    tx: Option<&'t mut Turn<'h, Value>>,
+    depth: usize,
+    selecting: bool,
+    active: BTreeMap<String, Vec<Kind>>,
+    specializations: Vec<(String, Signature)>,
+    facts: guards::Facts,
+    line: usize,
+    locals: State,
+    flow: Flow,
+}

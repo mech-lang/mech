@@ -1,0 +1,451 @@
+//! Draft 16 kinds. Declarations store resolved templates in their defining scope.
+//! Aliases and selective imports never parse another module's source in the caller.
+
+mod format;
+mod parse;
+mod size;
+mod specialize;
+
+use mech_core::type_system::quantity::{NumericKind, Repr, Unit};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub use size::Size;
+use specialize::Substitution;
+
+#[cfg_attr(
+    feature = "serde",
+    derive(serde_derive::Serialize, serde_derive::Deserialize)
+)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Any,
+    Bool,
+    String,
+    Numeric(NumericKind),
+    /// A bound still depends on a size witness. The flag denotes an inclusive end.
+    Refinement(Box<Kind>, Size, Size, bool),
+    Matrix(Box<Kind>, Vec<Size>),
+    Tuple(Vec<Kind>),
+    Record(Vec<(String, Kind)>),
+    Table(Vec<(String, Kind)>, Size),
+    Set(Box<Kind>),
+    Map(Box<Kind>, Box<Kind>),
+    Option(Box<Kind>),
+    Meta(Box<Kind>),
+    Context(Vec<Access>),
+    Function(Signature),
+    Nominal {
+        origin: String,
+        args: Vec<Kind>,
+        sizes: Vec<Size>,
+        repr: Box<Kind>,
+        affine: bool,
+    },
+    Parameter(String),
+    Unit(Unit),
+    Dimension(Unit),
+    /// Each free unit symbol retains its required dimension until specialization.
+    QuantityParameter {
+        unit: Unit,
+        repr: Repr,
+        parameters: Vec<(String, Unit)>,
+    },
+}
+
+#[cfg_attr(
+    feature = "serde",
+    derive(serde_derive::Serialize, serde_derive::Deserialize)
+)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Param {
+    pub name: Option<String>,
+    pub kind: Kind,
+    pub consume: bool,
+}
+
+#[cfg_attr(
+    feature = "serde",
+    derive(serde_derive::Serialize, serde_derive::Deserialize)
+)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Signature {
+    pub inputs: Vec<Param>,
+    pub result: Box<Kind>,
+    /// None means there is no explicit finite contract.
+    pub writes: Option<u64>,
+}
+
+#[cfg_attr(
+    feature = "serde",
+    derive(serde_derive::Serialize, serde_derive::Deserialize)
+)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Access {
+    pub operation: String,
+    pub path: String,
+    pub payload: Option<Kind>,
+}
+
+impl Access {
+    pub fn covers(&self, required: &Self) -> bool {
+        self.operation == required.operation
+            && self.payload == required.payload
+            && mech_core::type_system::turn::path_covers(&self.path, &required.path)
+    }
+}
+
+impl Kind {
+    pub fn affine(&self) -> bool {
+        match self {
+            Self::Nominal { affine, repr, .. } => *affine || repr.affine(),
+            Self::Tuple(fields) => fields.iter().any(Self::affine),
+            Self::Record(fields) | Self::Table(fields, _) => {
+                fields.iter().any(|(_, field)| field.affine())
+            }
+            Self::Matrix(element, _) | Self::Set(element) | Self::Option(element) => {
+                element.affine()
+            }
+            Self::Map(key, value) => key.affine() || value.affine(),
+            _ => false,
+        }
+    }
+
+    /// Only kind and unit arguments need compile-time specialization.
+    pub fn has_parameters(&self) -> bool {
+        self.any_kind(&mut |kind| {
+            matches!(kind, Kind::Parameter(_) | Kind::QuantityParameter { .. })
+        })
+    }
+
+    fn any_kind(&self, test: &mut impl FnMut(&Kind) -> bool) -> bool {
+        self.visit(true, test)
+    }
+
+    fn visit(&self, nested_signatures: bool, test: &mut impl FnMut(&Kind) -> bool) -> bool {
+        if test(self) {
+            return true;
+        }
+        let mut recurse = |kind: &Kind| kind.visit(nested_signatures, test);
+        match self {
+            Self::Nominal { args, .. } => args.iter().any(&mut recurse),
+            Self::Tuple(fields) => fields.iter().any(&mut recurse),
+            Self::Record(fields) | Self::Table(fields, _) => {
+                fields.iter().any(|(_, field)| recurse(field))
+            }
+            Self::Matrix(element, _)
+            | Self::Set(element)
+            | Self::Option(element)
+            | Self::Meta(element)
+            | Self::Refinement(element, ..) => recurse(element),
+            Self::Map(key, value) => recurse(key) || recurse(value),
+            Self::Context(clauses) => clauses
+                .iter()
+                .filter_map(|c| c.payload.as_ref())
+                .any(&mut recurse),
+            Self::Function(sig) if nested_signatures => {
+                sig.inputs.iter().any(|p| recurse(&p.kind)) || recurse(&sig.result)
+            }
+            _ => false,
+        }
+    }
+
+    fn concrete(self) -> Result<Self, String> {
+        match self {
+            Self::Unit(unit) => Ok(Self::Numeric(NumericKind::new(Repr::F64, unit)?)),
+            Self::Dimension(_) => Err("expected a value kind, found a dimension".into()),
+            kind => Ok(kind),
+        }
+    }
+}
+
+#[cfg_attr(
+    feature = "serde",
+    derive(serde_derive::Serialize, serde_derive::Deserialize)
+)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Formal {
+    Kind(String),
+    Size(String),
+}
+
+/// Normalized interface data. Constructor visibility belongs to the value namespace.
+#[cfg_attr(
+    feature = "serde",
+    derive(serde_derive::Serialize, serde_derive::Deserialize)
+)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KindDeclaration {
+    pub kind: Kind,
+    origin: String,
+    parameters: Vec<Formal>,
+}
+
+impl KindDeclaration {
+    pub fn origin(&self) -> &str {
+        &self.origin
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Kinds {
+    module: String,
+    definitions: BTreeMap<String, KindDeclaration>,
+    unit_parameters: BTreeMap<String, Unit>,
+}
+
+impl Kinds {
+    pub fn new(module: &str) -> Self {
+        Self {
+            module: module.into(),
+            definitions: BTreeMap::new(),
+            unit_parameters: BTreeMap::new(),
+        }
+    }
+
+    pub fn export(&self, name: &str) -> Result<KindDeclaration, String> {
+        self.definitions
+            .get(name)
+            .cloned()
+            .ok_or_else(|| format!("unknown kind '{name}'"))
+    }
+
+    pub fn import(&mut self, name: &str, declaration: KindDeclaration) -> Result<(), String> {
+        parse::identifier(name)?;
+        if let Some(existing) = self.definitions.get(name) {
+            if existing != &declaration {
+                return Err(format!(
+                    "conflicting kind '{name}' from {} and {}",
+                    existing.origin, declaration.origin
+                ));
+            }
+        } else {
+            self.definitions.insert(name.to_owned(), declaration);
+        }
+        Ok(())
+    }
+
+    pub fn insert(&mut self, name: &str, kind: Kind) -> Result<(), String> {
+        self.import(
+            name,
+            KindDeclaration {
+                kind,
+                origin: format!("{}/{name}", self.module),
+                parameters: vec![],
+            },
+        )
+    }
+
+    pub fn bind_parameters(&mut self, kind: &Kind) -> Result<(), String> {
+        let mut result = Ok(());
+        kind.any_kind(&mut |k| {
+            match k {
+                Kind::Parameter(name) if self.unit_parameters.contains_key(name) => {
+                    result = Err(format!("'{name}' already binds a unit"));
+                }
+                Kind::Parameter(name) => result = self.insert(name, k.clone()),
+                Kind::QuantityParameter { parameters, .. } => {
+                    for (name, dimension) in parameters {
+                        if self.definitions.contains_key(name) {
+                            result = Err(format!("'{name}' already binds a kind"));
+                            break;
+                        }
+                        if let Some(previous) =
+                            self.unit_parameters.insert(name.clone(), dimension.clone())
+                            && previous != *dimension
+                        {
+                            result = Err(format!(
+                                "incompatible dimensions for unit parameter '{name}'"
+                            ));
+                        }
+                    }
+                }
+                _ => {}
+            }
+            result.is_err()
+        });
+        result
+    }
+
+    pub fn lookup(&self, name: &str) -> Result<Kind, String> {
+        self.parse(name, 0)?.concrete()
+    }
+
+    pub fn resolve(&self, annotation: &str) -> Result<Kind, String> {
+        self.suffix(annotation)?.concrete()
+    }
+
+    pub fn suffix(&self, annotation: &str) -> Result<Kind, String> {
+        let source = parse::ascii(annotation);
+        self.parse(parse::kirby(&source)?, 0)
+    }
+
+    pub fn parameter(&self, name: &str, annotation: &str) -> Result<Param, String> {
+        let source = parse::ascii(annotation);
+        self.param(name, parse::kirby(&source)?, 0)
+    }
+
+    /// Expand arguments once. The template already contains the identities its
+    /// author saw, even if the importing module shadows all of their spellings.
+    fn instantiate(&self, name: &str, args: &[&str], depth: usize) -> Result<Kind, String> {
+        let declaration = self
+            .definitions
+            .get(name)
+            .ok_or_else(|| format!("unknown kind '{name}'"))?;
+        if args.len() != declaration.parameters.len() {
+            return Err(format!(
+                "'{name}' expects {} kind or size arguments",
+                declaration.parameters.len()
+            ));
+        }
+        let mut bindings = Substitution::default();
+        for (param, arg) in declaration.parameters.iter().zip(args) {
+            match param {
+                Formal::Kind(key) => {
+                    bindings
+                        .kinds
+                        .insert(key.clone(), self.parse(arg, depth)?.concrete()?);
+                }
+                Formal::Size(key) => {
+                    if matches!(*arg, "bool" | "string")
+                        || Repr::parse(arg).is_some()
+                        || self.definitions.contains_key(*arg)
+                    {
+                        return Err(format!("expected a size, found kind '{arg}'"));
+                    }
+                    bindings.sizes.insert(key.clone(), Size::parse(arg)?);
+                }
+            }
+        }
+        if args.is_empty() {
+            Ok(declaration.kind.clone())
+        } else {
+            bindings.apply(&declaration.kind)
+        }
+    }
+
+    /// Define a kind using either a transparent alias (:=) or a declaration (::=).
+    pub fn declare(&mut self, lhs: &str, rhs: &str, nominal: bool) -> Result<(), String> {
+        let (left, right) = (parse::ascii(lhs), parse::ascii(rhs));
+        let target = parse::kirby(&left)?;
+        let affine = target.ends_with('!');
+        let (name, args) = parse::application(target.strip_suffix('!').unwrap_or(target))?;
+        parse::identifier(name)?;
+        if self.definitions.contains_key(name)
+            || Repr::parse(name).is_some()
+            || matches!(name, "bool" | "string")
+        {
+            return Err(format!("duplicate kind '{name}'"));
+        }
+        let origin = format!("{}/{name}", self.module);
+        let mut scope = self.clone();
+        let mut parameters = Vec::new();
+        let mut names = BTreeSet::new();
+        let (mut kinds, mut sizes) = (vec![], vec![]);
+        for arg in args {
+            let (formal, key) = if let Some(var) = arg.strip_prefix('*') {
+                let kind = Kind::Parameter(var.into());
+                scope.definitions.remove(var);
+                scope.insert(var, kind.clone())?;
+                kinds.push(kind);
+                (Formal::Kind(var.into()), var)
+            } else if let Some(var) = arg.strip_suffix("<u64>") {
+                sizes.push(Size::Name(var.into()));
+                (Formal::Size(var.into()), var)
+            } else {
+                return Err(format!("expected *T or n<u64>, found '{arg}'"));
+            };
+            parse::identifier(key)?;
+            if !names.insert(key) {
+                return Err(format!("duplicate kind parameter '{key}'"));
+            }
+            parameters.push(formal);
+        }
+        let definition = if right.starts_with('<') {
+            let body = parse::kirby(&right)?;
+            if nominal && body == "dimension" {
+                let id = match name {
+                    "length" | "time" | "mass" | "temperature" | "current" | "amount"
+                    | "luminous-intensity" => name,
+                    _ => &origin,
+                };
+                Kind::Dimension(Unit::base(id))
+            } else if nominal && body.starts_with("unit(") {
+                let (_, args) = parse::application(body)?;
+                let [dim] = args.as_slice() else {
+                    return Err("unit requires one dimension".into());
+                };
+                let Kind::Dimension(dimension) = scope.parse(dim, 0)? else {
+                    return Err(format!("'{dim}' is not a dimension"));
+                };
+                if self.definitions.values().any(
+                    |decl| matches!(&decl.kind, Kind::Unit(existing) if existing == &dimension),
+                ) {
+                    return Err(format!("competing reference unit for '{dim}'"));
+                }
+                Kind::Unit(dimension)
+            } else {
+                let kind = scope.parse(body, 0)?;
+                if nominal {
+                    Kind::Nominal {
+                        origin: origin.clone(),
+                        args: kinds,
+                        sizes,
+                        repr: Box::new(kind.concrete()?),
+                        affine,
+                    }
+                } else {
+                    kind
+                }
+            }
+        } else if nominal {
+            let (factor, unit) = parse::annotated(&right)?;
+            let Kind::Unit(unit) = scope.parse(unit, 0)? else {
+                return Err("a scale requires a unit".into());
+            };
+            Kind::Unit(unit.scaled(factor)?)
+        } else {
+            return Err(format!("expected a kirby in definition of '{name}'"));
+        };
+        if affine && !matches!(definition, Kind::Nominal { .. }) {
+            return Err("only a nominal data declaration may introduce affinity".into());
+        }
+        // Do not defer unresolved names to a client that happens to have a
+        // like-named size. Callback sizes are scoped by their own signatures.
+        let body = match &definition {
+            Kind::Nominal { repr, .. } if nominal => repr.as_ref(),
+            _ => &definition,
+        };
+        let mut bound: BTreeSet<String> = parameters
+            .iter()
+            .filter_map(|formal| match formal {
+                Formal::Size(n) => Some(n.clone()),
+                _ => None,
+            })
+            .collect();
+        let mut references = BTreeSet::new();
+        let mut duplicate = None;
+        body.visit_sizes(&mut |n, binder| {
+            if binder && (names.contains(n) || !bound.insert(n.to_owned())) {
+                duplicate = Some(n.to_owned());
+            }
+            references.insert(n.to_owned());
+        });
+        if let Some(n) = duplicate {
+            return Err(format!("duplicate size binder '{n}' in '{name}'"));
+        }
+        if let Some(n) = references.difference(&bound).next() {
+            return Err(format!("missing or wrong-role size '{n}' in '{name}'"));
+        }
+        self.import(
+            name,
+            KindDeclaration {
+                kind: definition,
+                origin,
+                parameters,
+            },
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests;

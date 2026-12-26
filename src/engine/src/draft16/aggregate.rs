@@ -1,0 +1,432 @@
+#[path = "table.rs"]
+mod table;
+
+use super::*;
+
+fn common(items: &[Value]) -> Result<Kind> {
+    let mut k = items.first().map_or(Kind::Any, |v| v.kind.clone());
+    for x in items.iter().skip(1) {
+        if let (Kind::Numeric(a), Kind::Numeric(b)) = (&mut k, &x.kind) {
+            if a.repr == b.repr && a.unit == b.unit && a.interval != b.interval {
+                a.interval = None;
+                continue;
+            }
+        }
+        if k != x.kind {
+            return Err("incompatible collection element kinds".into());
+        }
+    }
+    Ok(k)
+}
+
+fn equal(a: &Value, b: &Value) -> Result<bool> {
+    if let (Some(x), Some(y)) = (a.number(), b.number()) {
+        return x.compare("==", y)?.ok_or("unresolved comparison".into());
+    }
+    match (&a.data, &b.data) {
+        (Data::Text(x), Data::Text(y)) => Ok(x == y),
+        (Data::Bool(x), Data::Bool(y)) => Ok(x == y),
+        _ => Err("expected comparable values".into()),
+    }
+}
+
+fn unique(items: &[Value]) -> Result<()> {
+    for (i, x) in items.iter().enumerate() {
+        for y in &items[..i] {
+            if equal(x, y)? {
+                return Err("duplicate key".into());
+            }
+        }
+    }
+    Ok(())
+}
+
+impl Frame<'_, '_, '_> {
+    pub fn repr<'k>(&self, kind: &'k Kind) -> Result<&'k Kind> {
+        match kind {
+            Kind::Nominal { origin, repr, .. } if self.owns(origin) => Ok(repr),
+            Kind::Nominal { origin, .. } => Err(format!("cannot inspect opaque {origin}")),
+            other => Ok(other),
+        }
+    }
+
+    pub fn index(&mut self, index: &Expr, value: &Value) -> Result<Option<usize>> {
+        let i = self.expr(index, None, Destination::Operand)?;
+        let Some(n) = i.number() else {
+            if let Kind::Refinement(base, Size::Fixed(1), Size::Name(n), true) = &i.kind
+                && matches!(&**base,Kind::Numeric(k) if k.repr==Repr::U64)
+                && match self.repr(&value.kind)? {
+                    Kind::Matrix(_, axes) => {
+                        matches!(axes.as_slice(),[Size::Fixed(1),Size::Bind(w)|Size::Name(w)] if n==w)
+                    }
+                    Kind::Table(_, Size::Bind(w) | Size::Name(w)) => n == w,
+                    _ => false,
+                }
+            {
+                return Ok(None);
+            }
+            return Err("expected an integer selector".into());
+        };
+        let n = n.resolve(None)?;
+        if !matches!(n.kind(),Some(k) if k.repr.is_integer() && k.unit.is_scalar()) {
+            return Err("expected an integer selector".into());
+        }
+        if !n.is_known() {
+            self.flow.may_fail = true;
+            return Ok(None);
+        }
+        let i = n
+            .as_u64()
+            .filter(|i| *i > 0 && *i <= u32::MAX as u64)
+            .ok_or("selector outside 1..=u32::MAX")?;
+        let len = match self.repr(&value.kind)? {
+            Kind::Table(_, Size::Fixed(rows)) => Some(*rows),
+            Kind::Matrix(_, axes) if !axes.is_empty() => axes.iter().try_fold(1u64, |n, axis| {
+                if let Size::Fixed(x) = axis {
+                    n.checked_mul(*x)
+                } else {
+                    None
+                }
+            }),
+            _ => value.items().map(|v| v.len() as u64),
+        };
+        if len.is_some_and(|len| i > len) {
+            return Err(format!("index {i} is out of bounds"));
+        }
+        self.flow.may_fail |= len.is_none();
+        Ok(Some(i as usize - 1))
+    }
+    pub fn element(&self, value: &Value, index: Option<usize>) -> Result<Value> {
+        let row;
+        let k = match self.repr(&value.kind)? {
+            Kind::Table(columns, _) => {
+                row = Kind::Record(columns.clone());
+                &row
+            }
+            Kind::Matrix(k, _) | Kind::Set(k) => k.as_ref(),
+            _ => return Err("expected indexable collection".into()),
+        };
+        if let (Some(i), Some(xs)) = (index, value.items()) {
+            return xs.get(i).cloned().ok_or("index out of bounds".into());
+        }
+        Ok(Value::unknown(k))
+    }
+
+    pub fn convert_aggregate(
+        &mut self,
+        mut v: Value,
+        target: &Kind,
+        site: Destination,
+    ) -> Result<Value> {
+        let mut result = target.clone();
+        match (&v.kind, target) {
+            (Kind::Table(_, _), Kind::Table(columns, rows)) => {
+                return self.convert_table(v, columns, rows, site);
+            }
+            (Kind::Matrix(a, axes), Kind::Matrix(b, expected)) => {
+                if !expected.is_empty()
+                    && (axes.len() != expected.len()
+                        || axes
+                            .iter()
+                            .zip(expected)
+                            .any(|(i, j)| matches!((i,j),(Size::Fixed(n),Size::Fixed(m)) if n!=m)))
+                {
+                    return Err(format!(
+                        "shape mismatch, expected {expected:?}, found {axes:?}"
+                    ));
+                }
+                if let Data::Items(xs) = &mut v.data {
+                    if a != b {
+                        *xs = xs
+                            .drain(..)
+                            .map(|x| self.convert(x, b, site))
+                            .collect::<Result<_>>()?;
+                    }
+                } else if !b.accepts(a) {
+                    self.convert(Value::unknown(a), b, site)?;
+                }
+                result = Kind::Matrix(b.clone(), axes.clone());
+            }
+            (Kind::Tuple(fields), Kind::Tuple(expected)) if fields.len() == expected.len() => {
+                if let Data::Items(xs) = &mut v.data {
+                    *xs = xs
+                        .drain(..)
+                        .zip(expected)
+                        .map(|(x, k)| self.convert(x, k, site))
+                        .collect::<Result<_>>()?;
+                } else if !target.accepts(&v.kind) {
+                    return Err("tuple kind mismatch".into());
+                }
+            }
+            _ if target.accepts(&v.kind) => (),
+            _ => {
+                return Err(format!(
+                    "incompatible aggregate, expected {target:?}, found {:?}",
+                    v.kind
+                ));
+            }
+        }
+        v.kind = result;
+        Ok(v)
+    }
+
+    fn member(&mut self, e: &Expr, k: Option<&Kind>, site: Destination) -> Result<Value> {
+        let v = self.receive(e, k, site)?;
+        if matches!(v.kind, Kind::Context(_)) {
+            return Err("context cannot be stored in an aggregate".into());
+        }
+        self.transfer(e, &v, "aggregate")?;
+        Ok(v)
+    }
+    pub fn aggregate(&mut self, e: &Expr, hint: Option<&Kind>, site: Destination) -> Result<Value> {
+        let mut items = vec![];
+        let kind = match e {
+            Expr::Table { columns, rows } => return self.table(columns, rows),
+            Expr::Matrix(rows) => {
+                let columns = rows.first().map_or(0, Vec::len);
+                let element = match hint {
+                    Some(Kind::Matrix(k, _)) => Some(k.as_ref()),
+                    _ => None,
+                };
+                for row in rows {
+                    if row.len() != columns {
+                        return Err("ragged matrix".into());
+                    }
+                    for e in row {
+                        items.push(self.member(e, element, site)?);
+                    }
+                }
+                let k = element.cloned().unwrap_or(common(&items)?);
+                Kind::Matrix(
+                    Box::new(k),
+                    vec![
+                        Size::Fixed(rows.len().max(1) as u64),
+                        Size::Fixed(columns as u64),
+                    ],
+                )
+            }
+            Expr::Tuple(entries) => {
+                for (i, entry) in entries.iter().enumerate() {
+                    let k = match hint {
+                        Some(Kind::Tuple(fields)) => fields.get(i),
+                        _ => None,
+                    };
+                    items.push(self.member(entry, k, site)?);
+                }
+                Kind::Tuple(items.iter().map(|v| v.kind.clone()).collect())
+            }
+            Expr::Record(entries) => {
+                let mut fields = vec![];
+                for (name, e) in entries {
+                    let k = match hint {
+                        Some(Kind::Record(fields)) => {
+                            fields.iter().find(|f| f.0 == *name).map(|f| &f.1)
+                        }
+                        _ => None,
+                    };
+                    let v = self.member(e, k, site)?;
+                    fields.push((name.clone(), v.kind.clone()));
+                    items.push(v);
+                }
+                Kind::Record(fields)
+            }
+            Expr::Set(entries) => {
+                for e in entries {
+                    items.push(self.member(e, None, site)?);
+                }
+                unique(&items)?;
+                Kind::Set(Box::new(common(&items)?))
+            }
+            Expr::Map(entries) => {
+                let mut values = vec![];
+                for (key, value) in entries {
+                    let key = self.member(key, None, site)?;
+                    if key.kind.affine() {
+                        return Err("map keys must be copyable".into());
+                    }
+                    items.push(key);
+                    values.push(self.member(value, None, site)?);
+                }
+                unique(&items)?;
+                let kind = Kind::Map(Box::new(common(&items)?), Box::new(common(&values)?));
+                items.extend(values);
+                kind
+            }
+            Expr::Comprehension {
+                value,
+                name,
+                source,
+                guard,
+            } => {
+                let collection = self.receive(source, None, Destination::Operand)?;
+                if collection.kind.affine() {
+                    self.transfer(source, &collection, "comprehension")?;
+                }
+                let element = self.element(&collection, None)?;
+                let mut body = Frame::new(self.module, None, None, self.depth);
+                body.locals = self.locals.clone();
+                body.captures = self.captures.clone();
+                body.active = self.active.clone();
+                body.bind(name, element, false, false)?;
+                if let Some(guard) = guard {
+                    body.receive(guard, Some(&Kind::Bool), Destination::Operand)?;
+                }
+                let v = body.member(value, None, Destination::Operand)?;
+                if body.flow.writes() != Bound::ZERO {
+                    return Err("external writes forbidden in a comprehension".into());
+                }
+                for (name, b) in &self.locals.bindings {
+                    if b.moved != body.locals.bindings[name].moved {
+                        return Err(format!("repeated transfer of {name}"));
+                    }
+                }
+                self.specializations.extend(body.specializations);
+                self.flow.join(body.flow);
+                // A guarded result has an observable width on each return,
+                // independent of any fixed upper bound of its source.
+                let mut width = Size::Name(format!("#result-{}", self.line));
+                if let Some(xs) = collection.items() {
+                    let saved = self.locals.clone();
+                    items
+                        .try_reserve(xs.len())
+                        .map_err(|_| "comprehension capacity overflow")?;
+                    let mut known_width = true;
+                    for x in xs {
+                        self.locals = saved.clone();
+                        self.bind(name, x.clone(), false, false)?;
+                        if let Some(guard) = guard {
+                            match self
+                                .receive(guard, Some(&Kind::Bool), Destination::Operand)?
+                                .boolean()
+                            {
+                                Some(false) => continue,
+                                Some(true) => (),
+                                None if self.program.is_none() => {
+                                    // The predicate depends on a live value. Treating
+                                    // it as false would manufacture a width witness.
+                                    known_width = false;
+                                    break;
+                                }
+                                None => return Err("unresolved comprehension predicate".into()),
+                            }
+                        }
+                        items.push(self.member(value, None, Destination::Operand)?);
+                    }
+                    self.locals = saved;
+                    if known_width {
+                        width = Size::Fixed(items.len() as u64);
+                    }
+                }
+                let kind = Kind::Matrix(Box::new(v.kind), vec![Size::Fixed(1), width.clone()]);
+                if !matches!(width, Size::Fixed(_)) {
+                    return Ok(Value::unknown(&kind));
+                }
+                kind
+            }
+            _ => unreachable!(),
+        };
+        Ok(Value {
+            kind,
+            data: Data::Items(items),
+        })
+    }
+
+    pub fn range(&self, a: &Number, op: &str, b: &Number) -> Result<Value> {
+        let k = NumericKind::scalar(Repr::U64);
+        let start = a.convert(&k, Destination::Initializer)?;
+        let end = b.convert(&k, Destination::Initializer)?;
+        let elem = Box::new(Kind::Numeric(k.clone()));
+        let (Some(start), Some(end)) = (start.as_u64(), end.as_u64()) else {
+            return Ok(Value::unknown(&Kind::Matrix(
+                elem,
+                vec![Size::Fixed(1), Size::Any],
+            )));
+        };
+        let width = if end < start {
+            0
+        } else {
+            (end - start)
+                .checked_add(u64::from(op == "..="))
+                .ok_or("range overflow")?
+        };
+        let kind = Kind::Matrix(elem, vec![Size::Fixed(1), Size::Fixed(width)]);
+        if self.program.is_none() && (!self.selecting || width > 4096) {
+            return Ok(Value::unknown(&kind));
+        }
+        let mut xs = vec![];
+        xs.try_reserve_exact(usize::try_from(width).map_err(|_| "range overflow")?)
+            .map_err(|_| "range allocation failed")?;
+        for i in 0..width {
+            xs.push(Value::numeric(
+                Number::literal(&(start + i).to_string(), None)?
+                    .convert(&k, Destination::Initializer)?,
+            ));
+        }
+        Ok(Value {
+            kind,
+            data: Data::Items(xs),
+        })
+    }
+
+    pub fn set_relation(&self, name: &str, a: &Value, b: &Value) -> Result<Value> {
+        if !matches!((&a.kind, &b.kind), (Kind::Set(_), Kind::Set(_))) {
+            return Err("expected two sets".into());
+        }
+        let (Some(xs), Some(ys)) = (a.items(), b.items()) else {
+            return Ok(Value::unknown(&Kind::Bool));
+        };
+        let mut subset = true;
+        for x in xs {
+            let mut found = false;
+            for y in ys {
+                if equal(x, y)? {
+                    found = true;
+                    break;
+                }
+            }
+            subset &= found;
+        }
+        Ok(Value::bool(if name == "set/not-equals" {
+            !subset || xs.len() != ys.len()
+        } else {
+            subset && xs.len() < ys.len()
+        }))
+    }
+
+    pub fn project(&mut self, name: &str, member: &str) -> Result<Value> {
+        let receiver = self.read(name)?;
+        let mut choices = BTreeMap::new();
+        for (key, symbol) in &self.module.symbols {
+            if let Export::Function(f) = symbol
+                && f.origin.rsplit('/').next() == Some(member)
+                && f.signature.inputs.len() == 1
+                && f.signature.inputs[0].kind.accepts(&receiver.kind)
+                && f.summary.writes == Bound::ZERO
+                && f.summary.requires.is_empty()
+                && !f.signature.inputs[0].consume
+            {
+                choices.insert(f.origin.clone(), key.clone());
+            }
+        }
+        for (local, &path) in &self.module.builtins {
+            if matches!(
+                (path, member, &receiver.kind),
+                ("map/keys", "keys", Kind::Map(..))
+                    | ("sequence/length", "length", Kind::Set(_) | Kind::Matrix(..))
+            ) {
+                choices.insert(path.into(), local.clone());
+            }
+        }
+        if choices.len() != 1 {
+            return Err(if choices.is_empty() {
+                format!("missing member {member} for {name}")
+            } else {
+                format!(
+                    "ambiguous {member}: {}",
+                    choices.keys().cloned().collect::<Vec<_>>().join(", ")
+                )
+            });
+        }
+        self.call(choices.values().next().unwrap(), &[Expr::Name(name.into())])
+    }
+}

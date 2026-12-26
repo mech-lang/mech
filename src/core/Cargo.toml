@@ -64,13 +64,13 @@ baselib = ["bool", "string",
       "functions", "formulas"
     ]
 
-semantic-compiler = ["program"]
+semantic-compiler = ["program", "dep:num-bigint", "num-rational", "num-traits"]
 compiler = ["semantic-compiler", "functions"]
 program = ["crc32fast", "byteorder"]
 native-plan = ["functions"]
 native-link = []
 pretty_print = ["tabled", "serde_json"]
-serde = ["brotli", "base64", "serde_derive", "serde_json", "bincode", "indexmap/serde", "bincode/serde", "dep:serde"]
+serde = ["brotli", "base64", "serde_derive", "serde_json", "bincode", "indexmap/serde", "bincode/serde", "dep:serde", "num-bigint?/serde", "num-rational?/serde"]
 mika = []
 
 statements = []
@@ -173,6 +173,7 @@ serde = {version = "1.0.228", default-features = false, features = ["alloc", "de
 serde_derive = {version = "1.0.219", optional = true}
 serde_json = {version = "1.0.142", optional = true}
 tabled = { version = "0.20.0", default-features = false, features = ["std"], optional = true }
+num-bigint = {version = "0.4.8", optional = true, default-features = false}
 num-rational = {version = "0.4.2", optional = true}
 [dependencies.num-traits]
 version = "0.2.19"

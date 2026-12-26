@@ -1,5 +1,8 @@
 # Type System v1
 
+See the [Draft 16 checker and turn evaluator](type-system-draft16.md) for the
+proposed extensions and the runnable callback example.
+
 ## 1. Scope
 
 Type System v1 defines the semantic result required by physical binding.

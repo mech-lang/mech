@@ -1,0 +1,303 @@
+use super::*;
+
+impl Number {
+    pub fn negate(&self) -> Result<Self, String> {
+        let value = self.value.as_ref().map(|v| match &self.form {
+            Form::Literal {
+                default: Repr::C64, ..
+            } => Magnitude {
+                re: Real::default(),
+                im: v.im.negate(),
+            },
+            Form::Literal { .. } => Magnitude::real(v.re.negate()),
+            Form::Typed(_) => v.negate(),
+        });
+        let Some(kind) = self.kind() else {
+            return Ok(Self {
+                form: self.form.clone(),
+                value,
+            });
+        };
+        let mut kind = kind.clone();
+        if let Some(bounds) = kind.bounds() {
+            if kind.repr.domain().is_some_and(|d| d.lo.is_zero()) {
+                return Err("cannot negate an unsigned integer".into());
+            }
+            kind.interval = Some(bounds.negate().checked(kind.repr)?);
+        }
+        Self::checked(kind, value)
+    }
+
+    /// Resolve open peers before promotion. Only untyped zero can inherit a
+    /// peer unit, and only when the operation demands matching dimensions.
+    fn operands(
+        &self,
+        rhs: &Self,
+        expected: Option<&NumericKind>,
+        matching: bool,
+    ) -> Result<(Self, Self), String> {
+        // An integer spelling may take its open peer's default without
+        // first becoming a fixed i64 (which would preclude f64 promotion).
+        let common = match (&self.form, &rhs.form) {
+            (Form::Literal { default: a, .. }, Form::Literal { default: b, .. }) => {
+                match (*a, *b) {
+                    (Repr::I64, r) | (r, Repr::I64) => Some(NumericKind::scalar(r)),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        let hint = self.kind().or(rhs.kind()).or(expected).or(common.as_ref());
+        let resolve = |x: &Self, other: &Self| {
+            let mut n = x.resolve(hint)?;
+            if matching
+                && x.unit().is_none()
+                && x.is_zero()
+                && let Some(unit) = other.unit()
+                && let Form::Typed(kind) = &mut n.form
+            {
+                kind.unit = unit.clone();
+            }
+            Ok::<_, String>(n)
+        };
+        match (resolve(self, rhs), resolve(rhs, self)) {
+            (Ok(a), Ok(b)) => Ok((a, b)),
+            _ if self.is_open() && rhs.is_open() && expected.is_some() => {
+                self.operands(rhs, None, matching)
+            }
+            (Err(e), _) | (_, Err(e)) => Err(e),
+        }
+    }
+
+    /// A canonical dimensional key without a storage-width limit. Comparison
+    /// and hashing use exact represented components in reference units.
+    pub fn comparison_key(&self) -> Option<(Unit, BigRational, BigRational)> {
+        let unit = &self.kind()?.unit;
+        let value = self.value.as_ref()?.scale(unit.scale());
+        Some((unit.reference(), value.re.exact, value.im.exact))
+    }
+
+    pub fn compare(&self, op: &str, rhs: &Self) -> Result<Option<bool>, String> {
+        let (left, right) = self.operands(rhs, None, true)?;
+        let (a, b) = (left.kind().unwrap(), right.kind().unwrap());
+        let repr = a.repr.promote(b.repr)?;
+        if !a.unit.same_dimension(&b.unit) {
+            return Err("cannot compare different dimensions".into());
+        }
+        if repr.is_complex() && !matches!(op, "==" | "=" | "!=" | "≠") {
+            return Err("complex values admit equality only".into());
+        }
+        if !matches!(
+            op,
+            "==" | "=" | "!=" | "≠" | "<" | "<=" | "≤" | ">" | ">=" | "≥"
+        ) {
+            return Err(format!("unknown comparison {op}"));
+        }
+        let (Some(x), Some(y)) = (left.comparison_key(), right.comparison_key()) else {
+            return Ok(None);
+        };
+        Ok(Some(match op {
+            "=" | "==" => x == y,
+            "!=" | "≠" => x != y,
+            "<" => x < y,
+            "<=" | "≤" => x <= y,
+            ">" => x > y,
+            ">=" | "≥" => x >= y,
+            _ => unreachable!(),
+        }))
+    }
+
+    /// Supply expected only at a directly receiving boundary, never to a
+    /// nested sum, call argument, subject or guard.
+    pub fn binary(
+        &self,
+        op: &str,
+        rhs: &Self,
+        expected: Option<&NumericKind>,
+    ) -> Result<Self, String> {
+        if op == "^" {
+            return self.power(rhs, expected);
+        }
+        let additive = matches!(op, "+" | "-" | "%");
+        let (left, right) = self.operands(rhs, expected, additive)?;
+        let (a, b) = (left.kind().unwrap(), right.kind().unwrap());
+        let promoted = a.repr.promote(b.repr)?;
+        let mut repr = promoted;
+        let dimensional = !a.unit.is_scalar() || !b.unit.is_scalar();
+        if matches!(op, "/" | "%") {
+            if right.is_zero() || b.bounds().is_some_and(|r| r.lo.is_zero() && r.hi.is_zero()) {
+                return Err("division by zero".into());
+            }
+        }
+        let unit = match op {
+            "+" | "-" | "%" => {
+                if !a.unit.same_dimension(&b.unit) {
+                    return Err("arithmetic requires matching dimensions".into());
+                }
+                if op == "%" && (!repr.is_integer() || a.unit != b.unit) {
+                    return Err("remainder requires integers at the same scale".into());
+                }
+                if a.unit == b.unit {
+                    a.unit.clone()
+                } else {
+                    if repr.is_integer() {
+                        repr = Repr::R64;
+                    }
+                    expected
+                        .filter(|k| k.unit.same_dimension(&a.unit))
+                        .map(|k| k.unit.clone())
+                        .unwrap_or_else(|| a.unit.reference())
+                }
+            }
+            "*" => a.unit.product(&b.unit)?,
+            "/" => {
+                if dimensional && repr.is_integer() {
+                    repr = Repr::R64;
+                }
+                a.unit.quotient(&b.unit)?
+            }
+            _ => return Err(format!("unknown numeric operation {op}")),
+        };
+        let cancel_scale = unit.is_dimensionless() && !unit.is_scalar();
+        if cancel_scale && repr.is_integer() {
+            repr = Repr::R64;
+        }
+        let mut result = NumericKind::new(
+            repr,
+            if cancel_scale {
+                Unit::one()
+            } else {
+                unit.clone()
+            },
+        )?;
+        if repr.is_integer() {
+            let x = left.operand_bounds().unwrap();
+            let y = right.operand_bounds().unwrap();
+            result.interval = Some(x.binary(op, &y, repr)?);
+            if matches!(op, "/" | "%")
+                && right.as_i64() == Some(-1)
+                && let Some(value) = left.as_integer()
+                && value.is_negative()
+                && *value == repr.domain().unwrap().lo
+            {
+                return Err("signed division overflow".into());
+            }
+        }
+
+        let operand =
+            |value: &Option<Magnitude>, kind: &NumericKind| -> Result<Option<Magnitude>, String> {
+                let Some(v) = value else {
+                    return Ok(None);
+                };
+                if additive && kind.unit != unit {
+                    let scaled = v.scale(&(kind.unit.scale() / unit.scale()));
+                    if repr.component().is_float() {
+                        return Ok(Some(scaled.convert(&result)?));
+                    }
+                    Ok(Some(scaled))
+                } else {
+                    Ok(Some(v.clone()))
+                }
+            };
+        let value = match (operand(&left.value, a)?, operand(&right.value, b)?) {
+            (Some(x), Some(y)) => {
+                let z = x.arithmetic(op, &y, repr)?;
+                Some(if cancel_scale {
+                    z.scale(unit.scale())
+                } else {
+                    z
+                })
+            }
+            _ => None,
+        };
+        Self::checked(result, value)
+    }
+
+    fn power(&self, rhs: &Self, expected: Option<&NumericKind>) -> Result<Self, String> {
+        let base = self.resolve(expected)?;
+        let kind = base.kind().unwrap();
+        let exponent = rhs.resolve(Some(&NumericKind::scalar(Repr::I64)))?;
+        if !exponent
+            .kind()
+            .is_some_and(|k| k.unit.is_scalar() && k.repr.is_integer())
+        {
+            return Err("an integer exponent is required".into());
+        }
+        let n = exponent
+            .as_integer()
+            .and_then(ToPrimitive::to_i32)
+            .ok_or("a fixed integer exponent is required")?;
+        let repr = if n < 0 && kind.repr.is_integer() {
+            Repr::R64
+        } else {
+            kind.repr
+        };
+        let result = NumericKind::new(repr, kind.unit.power(n)?)?;
+        let value = base.value.map(|v| v.power(n, repr)).transpose()?;
+        Self::checked(result, value)
+    }
+
+    pub fn complex(real: &Self, imaginary: &Self, dest: &NumericKind) -> Result<Self, String> {
+        if !dest.repr.is_complex() {
+            return Err("expected a complex destination".into());
+        }
+        let component = NumericKind::new(dest.repr.component(), dest.unit.clone())?;
+        let re = real.convert(&component, Destination::Initializer)?;
+        let im = imaginary.convert(&component, Destination::Initializer)?;
+        let value = re
+            .value
+            .zip(im.value)
+            .map(|(r, i)| Magnitude { re: r.re, im: i.re });
+        Self::checked(dest.clone(), value)
+    }
+
+    fn component(&self, imaginary: bool) -> Result<Self, String> {
+        let kind = self.kind().ok_or("expected a typed number")?;
+        let result = NumericKind::new(kind.repr.component(), kind.unit.clone())?;
+        let value = self.value.as_ref().map(|v| {
+            Magnitude::real(if imaginary {
+                v.im.clone()
+            } else {
+                v.re.clone()
+            })
+        });
+        Self::checked(result, value)
+    }
+
+    pub fn real(&self) -> Result<Self, String> {
+        self.component(false)
+    }
+    pub fn imag(&self) -> Result<Self, String> {
+        self.component(true)
+    }
+
+    pub fn conj(&self) -> Result<Self, String> {
+        let kind = self.kind().ok_or("expected a typed number")?;
+        let value = self.value.as_ref().map(|v| Magnitude {
+            re: v.re.clone(),
+            im: v.im.negate(),
+        });
+        Self::checked(kind.clone(), value)
+    }
+
+    pub fn abs2(&self) -> Result<Self, String> {
+        let kind = self.kind().ok_or("abs2 requires a typed number")?;
+        let result = NumericKind::new(kind.repr.component(), kind.unit.power(2)?)?;
+        let value = self
+            .value
+            .as_ref()
+            .map(|v| {
+                let square = |part: &Real| {
+                    let x = part.multiply(part);
+                    if result.repr.is_float() {
+                        x.convert(result.repr)
+                    } else {
+                        Ok(x)
+                    }
+                };
+                Ok::<_, String>(Magnitude::real(square(&v.re)?.add(&square(&v.im)?)))
+            })
+            .transpose()?;
+        Self::checked(result, value)
+    }
+}

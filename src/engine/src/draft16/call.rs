@@ -1,0 +1,521 @@
+use super::eval::schema;
+use super::*;
+
+impl Frame<'_, '_, '_> {
+    pub fn parameters(&mut self, sig: &Signature, values: Option<&[Value]>) -> Result<()> {
+        for (i, p) in sig.inputs.iter().enumerate() {
+            let key = p.name.as_deref().ok_or("missing parameter name")?;
+            let value = if let Some(args) = values {
+                args[i].clone()
+            } else if matches!(p.kind, Kind::Context(_)) {
+                Value {
+                    kind: p.kind.clone(),
+                    data: Data::Context(key.into()),
+                }
+            } else {
+                Value::unknown(&p.kind)
+            };
+            self.bind(key, value, false, !p.consume)?;
+        }
+        Ok(())
+    }
+
+    fn returned(&mut self, e: &Expr, sig: &Signature) -> Result<Value> {
+        let result = self.expr(e, Some(&sig.result), Destination::Return)?;
+        let kind = sig.result_for(&result.kind)?;
+        let converted = self.convert(result, &kind, Destination::Return)?;
+        self.transfer(e, &converted, "return")?;
+        Ok(converted)
+    }
+
+    pub fn body(&mut self, f: &Function, sig: &Signature) -> Result<Value> {
+        match &f.body {
+            Body::Block(block) => {
+                if let Some(name) = &f.output {
+                    self.block(block, Some((name, &sig.result)))?;
+                    if !self.locals.bindings.contains_key(name) {
+                        return Err(format!("missing named result {name}"));
+                    }
+                    return self.returned(&Expr::Name(name.clone()), sig);
+                }
+                let Some((last, statements)) = block.split_last() else {
+                    return Err("missing return".into());
+                };
+                let Form::Evaluate(e) = &last.form else {
+                    return Err("expected a result expression".into());
+                };
+                self.block(statements, None)?;
+                self.line = last.line;
+                self.returned(e, sig)
+            }
+            Body::Match(arms) => {
+                let mut flow = Flow::default();
+                let mut result = None;
+                for arm in arms {
+                    if arm.patterns.len() != sig.inputs.len() {
+                        return Err("match all inputs together in a tuple".into());
+                    }
+                    let mut matches = true;
+                    for (p, pattern) in sig.inputs.iter().zip(&arm.patterns) {
+                        if let Some(expr) = pattern {
+                            if !matches!(expr, Expr::Number(..) | Expr::Text(_) | Expr::Bool(_)) {
+                                return Err("expected a literal pattern or *".into());
+                            }
+                            let pattern =
+                                self.receive(expr, Some(&p.kind), Destination::Argument)?;
+                            let actual = self.read(p.name.as_ref().unwrap())?;
+                            matches &= match (&pattern.data, &actual.data) {
+                                (Data::Number(x), Data::Number(y)) => {
+                                    x.compare("==", y)? == Some(true)
+                                }
+                                (Data::Text(x), Data::Text(y)) => x == y,
+                                (Data::Bool(x), Data::Bool(y)) => x == y,
+                                _ => false,
+                            };
+                        }
+                    }
+                    if self.selecting && !matches {
+                        continue;
+                    }
+                    if let Some(guard) = &arm.guard {
+                        let ok = self.receive(guard, Some(&Kind::Bool), Destination::Operand)?;
+                        if self.selecting && ok.boolean() != Some(true) {
+                            continue;
+                        }
+                    }
+                    // A later arm inherits all failed guard effects and moves,
+                    // but none of an exclusive arm's result evaluation.
+                    let prefix = self.flow.clone();
+                    let saved = self.locals.clone();
+                    let prior = self.facts.clone();
+                    if let Some(guard) = &arm.guard {
+                        self.facts.enter(guard)?;
+                    }
+                    let v = self.returned(&arm.value, sig)?;
+                    if self.selecting {
+                        return Ok(v);
+                    }
+                    result = Some(v);
+                    flow.join(std::mem::replace(&mut self.flow, prefix));
+                    self.locals = saved;
+                    self.facts = prior;
+                }
+                if self.selecting {
+                    return Err("no matching arm".into());
+                }
+                self.flow.join(flow);
+                result.ok_or("missing match result".into())
+            }
+        }
+    }
+
+    pub fn lambda(
+        &mut self,
+        inputs: &[(String, Option<String>)],
+        body: &Expr,
+        expected: Option<&Kind>,
+    ) -> Result<Value> {
+        let Some(Kind::Function(slot)) = expected else {
+            return Err("a lambda needs an expected function signature".into());
+        };
+        if slot.inputs.len() != inputs.len() {
+            return Err("incorrect lambda arity".into());
+        }
+        let mut signature = slot.clone();
+        for (param, (name, annotation)) in signature.inputs.iter_mut().zip(inputs) {
+            if let Some(k) = annotation {
+                *param = self.module.kinds.parameter(name, k)?;
+            } else {
+                param.name = Some(name.clone());
+                param.consume = false;
+            }
+            if name.starts_with('@') != matches!(param.kind, Kind::Context(_)) {
+                return Err("context inputs must use @ and a context view".into());
+            }
+        }
+        let function = Function {
+            name: "<inline>".into(),
+            inputs: inputs
+                .iter()
+                .map(|(name, _)| (name.clone(), String::new()))
+                .collect(),
+            output: None,
+            result: String::new(),
+            body: Body::Block(vec![Statement {
+                line: self.line,
+                form: Form::Evaluate(body.clone()),
+            }]),
+        };
+        self.inline(function, signature)
+    }
+
+    pub(super) fn inline(&mut self, function: Function, mut signature: Signature) -> Result<Value> {
+        let mut captures = self.captures.clone();
+        for (name, binding) in &self.locals.bindings {
+            captures.insert(
+                name.clone(),
+                binding.constant.then(|| binding.value.clone()),
+            );
+        }
+        let mut inner = Frame::new(self.module, None, None, self.depth + 1);
+        inner.captures = captures.clone();
+        inner.active = self.active.clone();
+        inner.parameters(&signature, None)?;
+        inner.body(&function, &signature)?;
+        self.specializations.extend(inner.specializations);
+        signature.writes = inner.flow.writes().limit();
+        let inline = Inline {
+            captures,
+            module: self.module.name.clone(),
+            signature: signature.clone(),
+            body: function,
+        };
+        Ok(Value {
+            kind: Kind::Function(signature),
+            data: Data::Lambda(Arc::new(inline)),
+        })
+    }
+
+    pub fn check_specialization(&mut self, v: &Value, sig: &Signature) -> Result<Option<Summary>> {
+        let Data::Function(id) = &v.data else {
+            return Ok(None);
+        };
+        let Some((module, name)) = id.rsplit_once('/') else {
+            return Err("invalid function identity".into());
+        };
+        if module != self.module.name {
+            if sig.inputs.iter().any(|p| p.kind.affine() && !p.consume) {
+                return Err(
+                    "an imported generic lacks evidence for a borrowed affine argument".into(),
+                );
+            }
+            self.specializations.push((id.clone(), sig.clone()));
+            return Ok(None);
+        }
+        let function = self
+            .module
+            .functions
+            .get(name)
+            .ok_or("missing generic body")?;
+        let Some(Export::Function(declared)) = self.module.symbols.get(name) else {
+            return Err("missing generic declaration".into());
+        };
+        let args = declared.signature.specialization_arguments(sig)?;
+        if let Some(active) = self.active.get(id) {
+            if active != &args {
+                return Err(format!(
+                    "changed specialization on recursive entry to {name}"
+                ));
+            }
+            return Ok(None);
+        }
+        let mut frame = Frame::new(self.module, None, None, self.depth + 1);
+        frame.active = self.active.clone();
+        frame.active.insert(id.clone(), args);
+        frame.parameters(sig, None)?;
+        frame.body(function, sig)?;
+        self.specializations.extend(frame.specializations);
+        Ok(Some(frame.flow.summary(sig)?))
+    }
+
+    fn construct(&mut self, decl: &KindDeclaration, args: &[Expr]) -> Result<Value> {
+        let [arg] = args else {
+            return Err("a constructor takes exactly one input".into());
+        };
+        let Kind::Nominal { repr, .. } = &decl.kind else {
+            return Err("not a constructor".into());
+        };
+        let actual = self.expr(arg, Some(repr), Destination::Argument)?;
+        let sig = Signature {
+            inputs: vec![Param {
+                name: None,
+                kind: *repr.clone(),
+                consume: repr.affine(),
+            }],
+            result: Box::new(decl.kind.clone()),
+            writes: Some(0),
+        };
+        let fixed = sig.specialize(std::slice::from_ref(&actual.kind), &BTreeMap::new())?;
+        if stores_context(&fixed.result) {
+            return Err("cannot store a context inside a constructor".into());
+        }
+        let mut v = self.convert(actual, &fixed.inputs[0].kind, Destination::Argument)?;
+        self.transfer(arg, &v, decl.origin())?;
+        v.kind = *fixed.result;
+        Ok(v)
+    }
+
+    fn authorize(&mut self, summary: &Summary, values: &[Value], open: bool) -> Result<()> {
+        self.flow.may_fail |= summary.may_fail;
+        self.flow.add(summary.writes);
+        for req in &summary.requires {
+            let Some(Value {
+                kind: Kind::Context(view),
+                data: Data::Context(id),
+            }) = values.get(req.input)
+            else {
+                return Err("missing required context".into());
+            };
+            let a = &req.access;
+            if !view.iter().any(|clause| clause.covers(a)) {
+                return Err(format!("context does not permit {}", a.path));
+            }
+            self.flow.access(id, a.clone());
+            if open && let Some(tx) = self.tx.as_mut() {
+                let op = match req.recovery {
+                    Recovery::Observe => Operation::Read,
+                    Recovery::Deferred => Operation::Write,
+                    Recovery::Prepared => Operation::Consume,
+                };
+                tx.require(
+                    id,
+                    op,
+                    &a.path,
+                    &schema(a.payload.as_ref().ok_or("unresolved payload")?),
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn call(&mut self, name: &str, args: &[Expr]) -> Result<Value> {
+        if let Some(Export::Constructor(decl)) = self.module.symbols.get(name) {
+            return self.construct(decl, args);
+        }
+        if !self.module.symbols.contains_key(name)
+            && !self.locals.bindings.contains_key(name)
+            && !self.captures.contains_key(name)
+        {
+            let canonical = self.module.builtins.get(name).copied();
+            if canonical.is_none() && matches!(name, "map/keys" | "sequence/length") {
+                return Err(format!("missing import for {name}"));
+            }
+            return self.intrinsic(canonical.unwrap_or(name), args);
+        }
+        let target = self.read(name)?;
+        let Kind::Function(signature) = &target.kind else {
+            return Err(format!("{name} is not callable"));
+        };
+        if signature.inputs.len() != args.len() {
+            return Err(format!("incorrect arity for {name}"));
+        }
+        let mut raw = vec![];
+        let mut kinds = vec![];
+        let mut sizes = BTreeMap::new();
+        for (p, arg) in signature.inputs.iter().zip(args) {
+            let v = self.expr(arg, Some(&p.kind), Destination::Argument)?;
+            if let Some(n) = v.number().and_then(Number::as_u64)
+                && let Some(key) = &p.name
+            {
+                sizes.insert(key.clone(), n);
+            }
+            let k = if v.kind == Kind::Any && p.kind.has_parameters() {
+                v.clone().fixed()?.kind
+            } else {
+                v.kind.clone()
+            };
+            kinds.push(k);
+            raw.push(v);
+        }
+        let specialized = signature.specialize(&kinds, &sizes)?;
+        if stores_context(&specialized.result)
+            || signature
+                .inputs
+                .iter()
+                .zip(&specialized.inputs)
+                .any(|(formal, actual)| {
+                    stores_context(&actual.kind) && !matches!(formal.kind, Kind::Context(_))
+                })
+        {
+            return Err(
+                "a context requires an explicit context parameter and cannot escape a call".into(),
+            );
+        }
+        let mut values = vec![];
+        for (p, v) in specialized.inputs.iter().zip(raw) {
+            let site = if self.facts.proves_scale(&args[values.len()], &v, &p.kind) {
+                // The guard discharges the static integral scaling obligation.
+                // A concrete invocation still checks its actual value.
+                Destination::Assignment
+            } else {
+                Destination::Argument
+            };
+            let value = self
+                .convert(v, &p.kind, site)
+                .map_err(|why| format!("argument {} of {name}: {why}", values.len() + 1))?;
+            if let (Kind::Context(view), Data::Context(id), Some(tx)) =
+                (&value.kind, &value.data, self.tx.as_mut())
+            {
+                for a in view {
+                    let op = match a.operation.as_str() {
+                        ":write" => Operation::Write,
+                        ":read" => Operation::Read,
+                        ":consume" => Operation::Consume,
+                        _ => return Err("unsupported provider protocol".into()),
+                    };
+                    tx.check_view(
+                        id,
+                        op,
+                        &a.path,
+                        &schema(a.payload.as_ref().ok_or("unresolved context path schema")?),
+                    )?;
+                }
+            }
+            values.push(value);
+        }
+        let closed = if self.locals.bindings.contains_key(name) {
+            None
+        } else {
+            match self.module.symbols.get(name) {
+                Some(Export::Function(f)) => Some(f),
+                _ => None,
+            }
+        };
+        let specialization = if target.kind.has_parameters() && self.program.is_none() {
+            self.check_specialization(&target, &specialized)?
+        } else {
+            None
+        };
+        let summary = if let Some(f) = closed {
+            if self.module.functions.contains_key(name) {
+                self.flow.calls.insert(name.into());
+            }
+            specialization.unwrap_or_else(|| f.summary.clone())
+        } else {
+            Summary::open(&specialized)?
+        };
+        self.authorize(&summary, &values, closed.is_none())?;
+        // All argument observations and failing checks precede any transfer.
+        for ((p, arg), v) in specialized.inputs.iter().zip(args).zip(&values) {
+            if p.consume {
+                self.transfer(arg, v, name)?;
+            }
+        }
+
+        if self.program.is_none()
+            && (self.depth != 0
+                || !summary.requires.is_empty()
+                || summary.writes != Bound::ZERO
+                || values.iter().any(|v| !v.materialized()))
+        {
+            return Ok(Value::unknown(&specialized.result));
+        }
+        if self.depth >= 32 {
+            return Err("call depth exceeds this turn's execution budget".into());
+        }
+        let (module, body) = match &target.data {
+            Data::Host(foreign) => return self.foreign(foreign, &values, &specialized),
+            Data::Function(id) => {
+                let (module, key) = id.rsplit_once('/').ok_or("invalid callable origin")?;
+                let module = if module == self.module.name {
+                    self.module
+                } else if let Some(p) = self.program {
+                    p.modules
+                        .get(module)
+                        .ok_or_else(|| format!("unlinked module {module}"))?
+                } else {
+                    return Ok(Value::unknown(&specialized.result));
+                };
+                (
+                    module,
+                    module
+                        .functions
+                        .get(key)
+                        .ok_or_else(|| format!("missing implementation {id}"))?,
+                )
+            }
+            Data::Lambda(inline) => {
+                let home = if self.module.name == inline.module {
+                    self.module
+                } else {
+                    self.program
+                        .and_then(|p| p.modules.get(&inline.module))
+                        .ok_or("unlinked inline function")?
+                };
+                (home, &inline.body)
+            }
+            _ => return Err(format!("unresolved target {name}")),
+        };
+        // Names on the public slot need not be those of the implementation.
+        let implementation = if let Data::Lambda(inline) = &target.data {
+            inline.signature.clone()
+        } else if let Some(Export::Function(f)) = module.symbols.get(&body.name) {
+            let mut given = BTreeMap::new();
+            for (p, v) in f.signature.inputs.iter().zip(&values) {
+                if let (Some(name), Some(n)) = (&p.name, v.number().and_then(Number::as_u64)) {
+                    given.insert(name.clone(), n);
+                }
+            }
+            f.signature.specialize(
+                &values.iter().map(|v| v.kind.clone()).collect::<Vec<_>>(),
+                &given,
+            )?
+        } else {
+            specialized.clone()
+        };
+        let mut frame = Frame::new(module, self.program, self.tx.as_deref_mut(), self.depth + 1);
+        // Every arm has already been checked with symbolic parameters.
+        // Constant evaluation, like execution, checks only the selected path.
+        frame.selecting = true;
+        if let Data::Lambda(inline) = &target.data {
+            frame.captures = inline.captures.clone();
+        }
+        frame.parameters(&implementation, Some(&values))?;
+        let result = frame.body(body, &implementation)?;
+        let expected = specialized.result_for(&result.kind)?;
+        self.convert(result, &expected, Destination::Return)
+    }
+
+    fn intrinsic(&mut self, name: &str, args: &[Expr]) -> Result<Value> {
+        match (name, args) {
+            ("abs2" | "real" | "imag" | "conj", [x]) => {
+                let v = self.receive(x, None, Destination::Operand)?;
+                let n = v.number().ok_or("expected a complex number")?;
+                Ok(Value::numeric(match name {
+                    "abs2" => n.abs2()?,
+                    "real" => n.real()?,
+                    "imag" => n.imag()?,
+                    _ => n.conj()?,
+                }))
+            }
+            ("map/keys", [x]) => {
+                let v = self.receive(x, None, Destination::Operand)?;
+                let Kind::Map(k, _) = v.kind else {
+                    return Err("keys expects a map".into());
+                };
+                let data = if let Data::Items(mut xs) = v.data {
+                    xs.truncate(xs.len() / 2);
+                    Data::Items(xs)
+                } else {
+                    Data::Unknown
+                };
+                Ok(Value {
+                    kind: Kind::Set(k),
+                    data,
+                })
+            }
+            ("sequence/length", [x]) => {
+                let v = self.receive(x, None, Destination::Operand)?;
+                if !matches!(v.kind, Kind::Set(_) | Kind::Matrix(..)) {
+                    return Err("length expects a sequence".into());
+                }
+                let k = NumericKind::scalar(Repr::U64);
+                match v.items() {
+                    Some(xs) => Ok(Value::numeric(
+                        Number::literal(&xs.len().to_string(), None)?
+                            .convert(&k, Destination::Return)?,
+                    )),
+                    None => Ok(Value::numeric(Number::unknown(k))),
+                }
+            }
+            ("set/proper-subset" | "set/not-equals", [a, b]) => {
+                let x = self.receive(a, None, Destination::Operand)?;
+                let y = self.receive(b, None, Destination::Operand)?;
+                self.set_relation(name, &x, &y)
+            }
+            _ => Err(format!(
+                "unknown function or inaccessible constructor {name}"
+            )),
+        }
+    }
+}

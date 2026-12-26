@@ -432,7 +432,7 @@ const fn scalar_width_rank(kind: BuiltinScalarKind) -> u32 {
     }
 }
 
-fn implicit_scalar_allowed(source: BuiltinScalarKind, target: BuiltinScalarKind) -> bool {
+pub(super) fn implicit_scalar_allowed(source: BuiltinScalarKind, target: BuiltinScalarKind) -> bool {
     use BuiltinScalarKind as K;
     if source == target {
         return true;
@@ -494,7 +494,7 @@ fn explicit_scalar_allowed(source: BuiltinScalarKind, target: BuiltinScalarKind)
     false
 }
 
-const fn integer_description(kind: BuiltinScalarKind) -> Option<(bool, u16)> {
+pub(super) const fn integer_description(kind: BuiltinScalarKind) -> Option<(bool, u16)> {
     use BuiltinScalarKind as K;
     match kind {
         K::U8 => Some((false, 8)),

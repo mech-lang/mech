@@ -1,0 +1,516 @@
+use super::*;
+
+fn bracketed(text: &str) -> Option<&str> {
+    text.strip_prefix('<')?.strip_suffix('>')
+}
+
+impl Module {
+    pub(super) fn collect(
+        name: &str,
+        statements: Vec<Statement>,
+        imports: &[Interface],
+    ) -> Result<Self> {
+        identifier(name)?;
+        let mut m = Self {
+            name: name.into(),
+            kinds: Kinds::new(name),
+            exports: Interface {
+                version: 16,
+                module: name.into(),
+                kinds: BTreeMap::new(),
+                values: BTreeMap::new(),
+            },
+            functions: BTreeMap::new(),
+            symbols: BTreeMap::new(),
+            dependencies: BTreeMap::new(),
+            specializations: vec![],
+            selections: vec![],
+            locations: BTreeMap::new(),
+            builtins: BTreeMap::new(),
+            handlers: BTreeMap::new(),
+            instance: Arc::new(()),
+            contexts: BTreeMap::new(),
+            globals: vec![],
+            constants: BTreeMap::new(),
+            checked: State::default(),
+            writes: Bound::ZERO,
+        };
+        let mut kinds = vec![];
+        let mut functions = vec![];
+        for stmt in statements {
+            let line = stmt.line;
+            match stmt.form {
+                Form::Import { selector, alias } => m
+                    .import(&selector, alias.as_deref(), imports, line)
+                    .map_err(|e| format!("{name}:{line}: {e}"))?,
+                Form::Export(s) => m.selections.push(s),
+                Form::Handler { event, statements } => {
+                    if m.handlers.insert(event.clone(), statements).is_some() {
+                        return Err(format!("duplicate handler {event}"));
+                    }
+                }
+                Form::Kind {
+                    name,
+                    value,
+                    nominal,
+                } => kinds.push((name, value, nominal, line)),
+                Form::Function(f) => functions.push((f, line)),
+                Form::Context {
+                    name,
+                    provider,
+                    view,
+                } => m.context(&name, &provider, &view)?,
+                _ => m.globals.push(stmt),
+            }
+        }
+        // Resolve alias dependencies only in the defining module. A pass with
+        // no successful declaration leaves a cycle or a missing dependency.
+        while !kinds.is_empty() {
+            let before = kinds.len();
+            let mut retry = vec![];
+            let mut diagnostic = String::new();
+            for (lhs, rhs, nominal, line) in kinds {
+                if let Err(error) = m.kinds.declare(&lhs, &rhs, nominal) {
+                    diagnostic = format!("{name}:{line}: {lhs}: {error}");
+                    retry.push((lhs, rhs, nominal, line));
+                    continue;
+                }
+                if nominal {
+                    let key = lhs[1..].split(['!', '(', '>']).next().unwrap();
+                    let decl = m.kinds.export(key)?;
+                    if stores_context(&decl.kind) {
+                        return Err(format!("{lhs} cannot store a context"));
+                    }
+                    if matches!(decl.kind, Kind::Nominal { .. }) {
+                        m.add_symbol(key, Export::Constructor(decl), line)?;
+                    }
+                }
+            }
+            if retry.len() == before {
+                return Err(diagnostic);
+            }
+            kinds = retry;
+        }
+        for (f, line) in functions {
+            let signature = m.signature(&f, line)?;
+            let symbol = Callable {
+                origin: format!("{name}/{}", f.name),
+                signature,
+                summary: Summary::empty(),
+            };
+            if m.functions.contains_key(&f.name) {
+                return Err(format!("duplicate function {} on line {line}", f.name));
+            }
+            m.add_symbol(&f.name, Export::Function(symbol), line)?;
+            m.functions.insert(f.name.clone(), f);
+        }
+        Ok(m)
+    }
+
+    pub(super) fn signature(&self, f: &Function, line: usize) -> Result<Signature> {
+        let name = &self.name;
+        let mut scope = self.kinds.clone();
+        let mut inputs = vec![];
+        for (key, k) in &f.inputs {
+            let p = scope.parameter(key, k)?;
+            if key.starts_with('@') != matches!(p.kind, Kind::Context(_)) {
+                return Err(format!(
+                    "{name}:{line}: context inputs must use @ and a context view"
+                ));
+            }
+            scope.bind_parameters(&p.kind)?;
+            inputs.push(p);
+        }
+        let result = scope.resolve(&f.result)?;
+        if stores_context(&result) {
+            return Err("a context cannot escape a call".into());
+        }
+        let signature = Signature {
+            inputs,
+            result: Box::new(result),
+            writes: Some(0),
+        };
+        signature
+            .validate()
+            .map_err(|e| format!("{name}:{line}: {e}"))?;
+        Ok(signature)
+    }
+
+    fn add_symbol(&mut self, name: &str, item: Export, line: usize) -> Result<()> {
+        identifier(name)?;
+        if let Some(origin) = self.builtins.get(name) {
+            return Err(format!(
+                "{}:{line}: {name} conflicts with {origin} on line {}",
+                self.name, self.locations[name]
+            ));
+        }
+        if let Some(other) = self.symbols.get(name) {
+            if other != &item {
+                let origin = |s: &Export| match s {
+                    Export::Constructor(d) => format!("constructor from {}", d.origin()),
+                    Export::Function(f) => format!("function {}", f.origin),
+                };
+                return Err(format!(
+                    "{}:{line}: {} conflicts with {} on line {}. Qualify or rename {name}.",
+                    self.name,
+                    origin(&item),
+                    origin(other),
+                    self.locations[name]
+                ));
+            }
+            return Ok(());
+        }
+        self.locations.insert(name.into(), line);
+        self.symbols.insert(name.into(), item);
+        Ok(())
+    }
+
+    fn context(&mut self, name: &str, provider: &str, view: &str) -> Result<()> {
+        identifier(name.trim_start_matches('@'))?;
+        let Kind::Context(mut access) = self.kinds.resolve(&format!("<@{view}>"))? else {
+            return Err("expected a context view".into());
+        };
+        let id = if provider.starts_with('@') {
+            let Some(Value {
+                kind: Kind::Context(parent),
+                data: Data::Context(id),
+            }) = self.contexts.get(provider)
+            else {
+                return Err(format!("unknown context {provider}"));
+            };
+            if access.is_empty() {
+                access = parent.clone();
+            }
+            for a in &mut access {
+                let allowed = parent
+                    .iter()
+                    .find(|c| {
+                        if a.payload.is_none() {
+                            let mut x = a.clone();
+                            x.payload = c.payload.clone();
+                            c.covers(&x)
+                        } else {
+                            c.covers(a)
+                        }
+                    })
+                    .ok_or_else(|| format!("{provider} does not authorize {}", a.path))?;
+                a.payload = allowed.payload.clone();
+            }
+            id.clone()
+        } else {
+            for a in &mut access {
+                if a.payload.is_none() {
+                    a.payload = match (provider, a.operation.as_str()) {
+                        ("cli://cli/args", ":read") | ("cli/stdout", ":write") => {
+                            Some(Kind::String)
+                        }
+                        ("time://clock/clock", ":read") => {
+                            Some(Kind::Numeric(NumericKind::scalar(Repr::F64)))
+                        }
+                        _ => {
+                            return Err(format!(
+                                "provider {provider} has no schema for {}",
+                                a.path
+                            ));
+                        }
+                    };
+                }
+            }
+            provider.into()
+        };
+        if self
+            .contexts
+            .insert(
+                name.into(),
+                Value {
+                    kind: Kind::Context(access),
+                    data: Data::Context(id),
+                },
+            )
+            .is_some()
+        {
+            return Err(format!("duplicate context {name}"));
+        }
+        Ok(())
+    }
+
+    fn import(
+        &mut self,
+        selector: &str,
+        alias: Option<&str>,
+        imports: &[Interface],
+        line: usize,
+    ) -> Result<()> {
+        if let Some(name) = alias.filter(|a| a.starts_with('@')) {
+            let view = match selector {
+                "cli/stdout" => "{:write(line<string>)}",
+                "cli/args" => "{:read(*<string>)}",
+                _ => return Err(format!("unresolved provider {selector}")),
+            };
+            return self.context(name, selector, view);
+        }
+        // A local call alias changes only the call spelling. Projection
+        // resolution still uses the member of the canonical export.
+        let (module, selection) = selector.split_once('/').unwrap_or((selector, ""));
+        let catalog: &[&'static str] = match module {
+            "map" => &["map/keys"],
+            "sequence" => &["sequence/length"],
+            "set" => &["set/proper-subset", "set/not-equals"],
+            _ => &[],
+        };
+        if !catalog.is_empty() {
+            let group = selection
+                .strip_prefix('{')
+                .and_then(|x| x.strip_suffix('}'));
+            if alias.is_some() && (group.is_some() || matches!(selection, "" | "*")) {
+                return Err("rename one selected item at a time".into());
+            }
+            let exports = if matches!(selection, "" | "*") {
+                catalog.to_vec()
+            } else {
+                group
+                    .unwrap_or(selection)
+                    .split(',')
+                    .map(|key| {
+                        catalog
+                            .iter()
+                            .copied()
+                            .find(|path| path.rsplit('/').next() == Some(key))
+                            .ok_or_else(|| format!("missing export {module}/{key}"))
+                    })
+                    .collect::<Result<Vec<_>>>()?
+            };
+            for path in exports {
+                let local = alias.unwrap_or_else(|| {
+                    if selection.is_empty() {
+                        path
+                    } else {
+                        path.rsplit('/').next().unwrap()
+                    }
+                });
+                identifier(local)?;
+                if self.symbols.contains_key(local)
+                    || self.builtins.get(local).is_some_and(|old| *old != path)
+                {
+                    return Err(format!(
+                        "{}:{line}: {path} conflicts with {local} on line {}",
+                        self.name, self.locations[local]
+                    ));
+                }
+                self.builtins.insert(local.into(), path);
+                self.locations.entry(local.into()).or_insert(line);
+            }
+            return Ok(());
+        }
+        let external = imports
+            .iter()
+            .filter(|i| {
+                selector == i.module
+                    || selector
+                        .strip_prefix(&i.module)
+                        .is_some_and(|s| s.starts_with('/'))
+            })
+            .max_by_key(|i| i.module.len())
+            .ok_or_else(|| format!("missing module for {selector}"))?;
+        external.validate()?;
+        self.dependencies
+            .insert(external.module.clone(), external.clone());
+        let suffix = &selector[external.module.len()..];
+        let mut items = vec![];
+        if matches!(suffix, "" | "/*") {
+            if alias.is_some() {
+                return Err("rename one selected item at a time".into());
+            }
+            for k in external.kinds.keys() {
+                items.push(format!("<{k}>"));
+            }
+            items.extend(external.values.keys().cloned());
+        } else if let Some(group) = suffix.strip_prefix("/{").and_then(|s| s.strip_suffix('}')) {
+            if alias.is_some() {
+                return Err("rename one selected item at a time".into());
+            }
+            items.extend(group.split(',').map(str::to_owned));
+        } else {
+            items.push(suffix[1..].into());
+        }
+        for entry in items {
+            let kind = bracketed(&entry);
+            let key = kind.unwrap_or(&entry);
+            let local = match alias {
+                Some(text) if kind.is_some() != bracketed(text).is_some() => {
+                    return Err(format!("selector role mismatch for {text}"));
+                }
+                Some(text) => bracketed(text).unwrap_or(text).to_owned(),
+                None if suffix.is_empty() => format!("{}/{key}", external.module),
+                None => key.to_owned(),
+            };
+            identifier(&local)?;
+            if kind.is_some() {
+                self.kinds.import(
+                    &local,
+                    external
+                        .kinds
+                        .get(key)
+                        .ok_or_else(|| format!("missing export <{key}>"))?
+                        .clone(),
+                )?;
+            } else {
+                let value = external
+                    .values
+                    .get(key)
+                    .ok_or_else(|| format!("missing export {key}"))?
+                    .clone();
+                if let Export::Constructor(d) = &value {
+                    self.kinds.import(&local, d.clone())?;
+                }
+                self.add_symbol(&local, value, line)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn check(&mut self) -> Result<()> {
+        // Only immutable, closed initializers can enter the lexical environment
+        // of a named function. Never capture a context or a sampled value.
+        let mut frame = Frame::new(self, None, None, 0);
+        for stmt in &self.globals {
+            if let Form::Define {
+                mutable: false,
+                value,
+                ..
+            } = &stmt.form
+                && value.constant(&frame)
+            {
+                frame.statement(stmt, None)?;
+            }
+        }
+        let mut constants = BTreeMap::new();
+        for (key, b) in frame.locals.bindings {
+            if !b.value.kind.affine() && b.value.materialized() {
+                constants.insert(key, b.value);
+            }
+        }
+        self.constants = constants;
+        let mut graph = BTreeMap::<String, BTreeSet<String>>::new();
+        let mut stable = false;
+        let mut requests = vec![];
+        for _ in 0..=self.functions.len() * 2 + 2 {
+            requests.clear();
+            let mut changes = vec![];
+            for (name, body) in &self.functions {
+                let Export::Function(f) = &self.symbols[name] else {
+                    unreachable!()
+                };
+                let sig = &f.signature;
+                let mut frame = Frame::new(self, None, None, 1);
+                frame.parameters(sig, None)?;
+                if Kind::Function(sig.clone()).has_parameters() {
+                    // Check the actual operations at specialization. A generic
+                    // with authority must still advertise a safe open contract.
+                    let mut open = sig.clone();
+                    open.writes = None;
+                    changes.push((name.clone(), Summary::open(&open)?));
+                    continue;
+                }
+                frame
+                    .body(body, sig)
+                    .map_err(|e| format!("{} in {name}: {e}", self.locations[name]))?;
+                requests.extend(frame.specializations);
+                graph.insert(name.clone(), frame.flow.calls.clone());
+                let mut summary = frame.flow.summary(sig)?;
+                if summary.writes != Bound::ZERO && recursive(&graph, name) {
+                    summary.writes = Bound::Unknown;
+                }
+                changes.push((name.clone(), summary));
+            }
+            stable = true;
+            for (key, effect) in changes {
+                if let Some(Export::Function(f)) = self.symbols.get_mut(&key)
+                    && f.summary != effect
+                {
+                    f.signature.writes = effect.writes.limit();
+                    f.summary = effect;
+                    stable = false;
+                }
+            }
+            if stable {
+                break;
+            }
+        }
+        if !stable {
+            return Err("unable to establish recursive function effects".into());
+        }
+        let mut frame = Frame::new(self, None, None, 0);
+        frame.block(&self.globals, None)?;
+        let writes = frame.flow.writes();
+        requests.append(&mut frame.specializations);
+        self.checked = frame.finish()?;
+        self.writes = writes;
+        for item in &self.selections {
+            if let Some(name) = bracketed(item) {
+                self.exports
+                    .kinds
+                    .insert(name.into(), self.kinds.export(name)?);
+            } else {
+                let symbol = self
+                    .symbols
+                    .get(item)
+                    .ok_or_else(|| format!("cannot export unknown value {item}"))?;
+                if let Export::Constructor(decl) = symbol {
+                    self.exports.kinds.insert(item.clone(), decl.clone());
+                }
+                self.exports.values.insert(item.clone(), symbol.clone());
+            }
+        }
+        self.check_handlers(&mut requests)?;
+        self.specializations = requests;
+        self.exports.validate()
+    }
+}
+
+fn recursive(graph: &BTreeMap<String, BTreeSet<String>>, root: &str) -> bool {
+    let mut visited = BTreeSet::new();
+    let mut stack = vec![root];
+    while let Some(name) = stack.pop() {
+        if let Some(calls) = graph.get(name) {
+            if calls.contains(root) {
+                return true;
+            }
+            stack.extend(
+                calls
+                    .iter()
+                    .filter(|k| visited.insert(k.as_str()))
+                    .map(String::as_str),
+            );
+        }
+    }
+    false
+}
+
+pub(super) trait Closed {
+    fn constant(&self, frame: &Frame) -> bool;
+}
+impl Closed for Expr {
+    fn constant(&self, frame: &Frame) -> bool {
+        let closed = |e: &Expr| e.constant(frame);
+        match self {
+            Expr::Text(_) | Expr::Number(..) | Expr::Kind(_) | Expr::Bool(_) => true,
+            Expr::Name(key) => {
+                if let Some(local) = frame.locals.bindings.get(key) {
+                    return local.constant;
+                }
+                if let Some(capture) = frame.captures.get(key) {
+                    return capture.is_some();
+                }
+                frame.depth > 0 && frame.module.constants.contains_key(key)
+            }
+            Expr::Negate(x) => closed(x),
+            Expr::Binary(x, _, y) => closed(x) && closed(y),
+            Expr::Tuple(xs) | Expr::Set(xs) => xs.iter().all(closed),
+            Expr::Record(xs) => xs.iter().all(|(_, x)| closed(x)),
+            Expr::Map(xs) => xs.iter().all(|(k, v)| closed(k) && closed(v)),
+            Expr::Matrix(rows) | Expr::Table { rows, .. } => rows.iter().flatten().all(closed),
+            _ => false,
+        }
+    }
+}

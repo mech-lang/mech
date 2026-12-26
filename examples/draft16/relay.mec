@@ -1,0 +1,18 @@
+<logger> := <@{:write(line<string>)}>
+<writer> := <(logger, string) => string>
+<limited> := <writes-at-most(writer, 1)>
+<quiet> := <no-writes(writer)>
+
+log(@o<logger>, x<string>) => (y<string>) :=
+  @o/line <- x
+  y := x.
+
+emit(f<writer>, @dest<logger>, message<string>) => <string> :=
+  f(@dest, message).
+
+<+ <logger>
+<+ <writer>
+<+ <limited>
+<+ <quiet>
+<+ log
+<+ emit

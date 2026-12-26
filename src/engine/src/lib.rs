@@ -371,3 +371,7 @@ pub use crate::artifact::*;
 
 #[cfg(feature = "resident-artifact")]
 mod native_scalar;
+
+/// Checked Platform modules and turn execution for Draft 16.
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub mod draft16;
