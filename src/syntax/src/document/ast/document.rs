@@ -250,6 +250,20 @@ impl FsmBlockTransitionSyntax {
 }
 
 impl KindDefineSyntax {
+    /// A declaration carrying formal arguments or an affine marker has a
+    /// kirby on its left, distinct from the representation on its right.
+    pub fn declaration(&self) -> Option<KindAnnotationSyntax> {
+        self.syntax()
+            .children()
+            .next()
+            .and_then(KindAnnotationSyntax::cast)
+    }
+
+    pub fn is_nominal(&self) -> bool {
+        self.syntax().children_with_tokens().iter().any(|element|
+            matches!(element, crate::document::SyntaxElement::Token(t) if t.text().is_ok_and(|s| s=="::=")))
+    }
+
     pub fn name(&self) -> Option<IdentifierSyntax> {
         self.syntax().children().find_map(IdentifierSyntax::cast)
     }
@@ -257,7 +271,8 @@ impl KindDefineSyntax {
     pub fn annotation(&self) -> Option<KindAnnotationSyntax> {
         self.syntax()
             .children()
-            .find_map(KindAnnotationSyntax::cast)
+            .nth(1)
+            .and_then(KindAnnotationSyntax::cast)
     }
 }
 

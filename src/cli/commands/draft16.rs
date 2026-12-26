@@ -4,10 +4,9 @@
 use crate::cli::outcome::CliOutcome;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use mech_core::{GenericError, MResult, MechError, type_system::turn::StagingStats};
-use mech_engine::draft16::{
-    Capability, Delivery, ExecutionStats, Host, Interface, Module, NumericBackend, Operation,
-    Program, State, Value,
-};
+#[cfg(not(feature = "run"))]
+use mech_engine::draft16::{Capability, Delivery, Host, Operation, State, Value};
+use mech_engine::draft16::{ExecutionStats, Interface, Module, NumericBackend, Program};
 use std::io::{self, Write};
 use std::path::PathBuf;
 
@@ -51,7 +50,7 @@ pub(super) fn no_opt_arg() -> Arg {
     Arg::new("no-opt")
         .long("no-opt")
         .action(ArgAction::SetTrue)
-        .help("Disable Draft 16 constant reuse and backend optimizations")
+        .help("Disable type-directed passes and numeric backend optimizations")
 }
 
 pub(super) fn add_runtime_info(
@@ -70,6 +69,12 @@ pub(super) fn add_runtime_info(
     info["binary_plans"] = stats.binary_plans.into();
     info["hoisted_lanes"] = stats.hoisted_lanes.into();
     info["folded_initializers"] = stats.folded_initializers.into();
+    info["tagged_products"] = stats.tagged_products.into();
+    info["filter_emitted"] = stats.filter_emitted.into();
+    info["filter_reserved"] = stats.filter_reserved.into();
+    info["filter_growths"] = stats.filter_growths.into();
+    info["history_bytes_shared"] = stats.history_bytes_shared.into();
+    info["history_bytes_copied"] = stats.history_bytes_copied.into();
 }
 
 pub(super) fn add_staging_info(info: &mut serde_json::Value, stats: StagingStats) {
@@ -151,20 +156,17 @@ fn check(matches: &ArgMatches, quiet: bool, output: &mut impl Write) -> Result<(
     }
     if matches.get_flag("run") {
         let requested = matches.get_one::<String>("backend").map(String::as_str);
-        if let Some(backend) = select_backend(requested)? {
-            program.set_boxed_backend(backend);
-        }
         let optimized = !matches.get_flag("no-opt");
-        program.set_optimized(optimized);
-        let staging = execute(&program, entry.ok_or("missing entry module")?, output)?;
+        let (backend, stats, staging) = execute(
+            program,
+            entry.ok_or("missing entry module")?,
+            select_backend(requested)?,
+            optimized,
+            output,
+        )?;
         if matches.get_flag("runtime-info") {
             let mut info = serde_json::json!({});
-            add_runtime_info(
-                &mut info,
-                program.backend_name(),
-                optimized,
-                program.execution_stats(),
-            );
+            add_runtime_info(&mut info, backend, optimized, stats);
             add_staging_info(&mut info, staging);
             writeln!(output, "MECH_RUNTIME_INFO {info}").map_err(|e| e.to_string())?;
         }
@@ -172,11 +174,95 @@ fn check(matches: &ArgMatches, quiet: bool, output: &mut impl Write) -> Result<(
     Ok(())
 }
 
+type Execution = (&'static str, ExecutionStats, StagingStats);
+
+// Use the same admission, activation, and delivery machinery as 'mech run'.
+// The check command's only grant is stdout/line.
+#[cfg(feature = "run")]
 fn execute(
-    program: &Program,
+    program: Program,
     entry: &str,
+    backend: Option<Box<dyn NumericBackend>>,
+    optimized: bool,
     output: &mut impl Write,
-) -> Result<StagingStats, String> {
+) -> Result<Execution, String> {
+    use mech_runtime::{
+        BasicCapability, CapabilityId, ExecutableProgram, ResidentDurabilityPolicy, RuntimeBuilder,
+    };
+    use std::sync::{Arc, Mutex};
+    #[derive(Clone, Debug, Default)]
+    struct Output(Arc<Mutex<Vec<u8>>>);
+    impl mech_terminal::CliBackend for Output {
+        fn env_var(&self, _: &str) -> MResult<Option<String>> {
+            Ok(None)
+        }
+        fn write_stdout(&mut self, text: &str) -> MResult<()> {
+            self.0.lock().unwrap().extend_from_slice(text.as_bytes());
+            Ok(())
+        }
+        fn write_stderr(&mut self, _: &str) -> MResult<()> {
+            Err(MechError::new(
+                GenericError {
+                    msg: "stderr is unavailable in check".into(),
+                },
+                None,
+            ))
+        }
+    }
+    let sink = Output::default();
+    let mut runtime = RuntimeBuilder::new()
+        .resource_provider(Box::new(mech_terminal::CliResourceProvider::new(
+            sink.clone(),
+        )))
+        .build()
+        .map_err(|e| format!("{e:?}"))?;
+    let subject = runtime
+        .runtime_context()
+        .map_err(|e| format!("{e:?}"))?
+        .subject()
+        .to_owned();
+    runtime
+        .grant_capability(Arc::new(BasicCapability::from_keys(
+            CapabilityId(1),
+            subject,
+            "cli://cli/stdout/line",
+            ["write"],
+        )))
+        .map_err(|e| format!("{e:?}"))?;
+    runtime.configure_platform(backend, optimized);
+    let product =
+        ExecutableProgram::from_linked_modules(program, entry).map_err(|e| format!("{e:?}"))?;
+    runtime
+        .load_executable(product, ResidentDurabilityPolicy::Volatile)
+        .map_err(|e| format!("{e:?}"))?;
+    output
+        .write_all(&sink.0.lock().unwrap())
+        .and_then(|_| output.flush())
+        .map_err(|e| e.to_string())?;
+    let (backend, stats) = runtime.platform_stats().ok_or("missing execution stats")?;
+    Ok((
+        backend,
+        stats,
+        runtime
+            .platform_staging_stats()
+            .ok_or("missing staging stats")?,
+    ))
+}
+
+// Minimal compiler-only builds have no resident host. They use the same
+// checked engine product and the in-memory turn host.
+#[cfg(not(feature = "run"))]
+fn execute(
+    mut program: Program,
+    entry: &str,
+    backend: Option<Box<dyn NumericBackend>>,
+    optimized: bool,
+    output: &mut impl Write,
+) -> Result<Execution, String> {
+    if let Some(backend) = backend {
+        program.set_boxed_backend(backend);
+    }
+    program.set_optimized(optimized);
     const STDOUT: &str = "cli/stdout";
     let mut host = Host::<Value>::default();
     host.bind(STDOUT, STDOUT, vec![Capability::write("line", "string")])?;
@@ -196,7 +282,11 @@ fn execute(
             return Err(format!("stdout delivery after commit was {status:?}"));
         }
     }
-    Ok(host.staging_stats())
+    Ok((
+        program.backend_name(),
+        program.execution_stats(),
+        host.staging_stats(),
+    ))
 }
 
 #[cfg(test)]

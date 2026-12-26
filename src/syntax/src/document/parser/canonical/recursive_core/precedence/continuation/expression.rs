@@ -1,7 +1,24 @@
 //! Expression ownership preserves canonical discriminator facts and shared ranges.
 use super::super::super::{ExpressionForm, FactAttempt};
 use super::*;
+#[derive(Clone, Copy)]
+pub(super) struct Lambda {
+    node: Marker,
+    checkpoint: ParserCheckpoint,
+    grouped: bool,
+}
 pub(super) enum Phase {
+    Candidate,
+    Parameter(Lambda),
+    ParameterName(Lambda, Marker),
+    ParameterKind(Lambda, Marker),
+    ParameterEnd(Lambda, Marker),
+    ParameterSeparator(Lambda),
+    ParameterClose(Lambda),
+    ArrowSpace(Lambda),
+    Arrow(Lambda),
+    LambdaBody(Marker),
+    LambdaDone(Marker),
     Enter,
     EnterGrouped,
     CompleteBody,
@@ -44,6 +61,10 @@ impl Continuation {
         self.expression(Phase::RangeOperator(node, committed));
         self.leaf_operator(operators::Continuation::new(rules::RANGE_OPERATOR));
     }
+    fn ordinary_expression(&mut self, parser: &mut Parser<'_>, lambda: Lambda) {
+        parser.rewind(lambda.checkpoint);
+        self.expression(Phase::CompleteBody);
+    }
     #[inline(never)]
     pub(super) fn expression_frame(
         &mut self,
@@ -55,10 +76,140 @@ impl Continuation {
         match phase {
             Phase::Enter | Phase::EnterGrouped => {
                 let grouped = matches!(phase, Phase::EnterGrouped);
+                let lambda_slot = matches!(
+                    parser.current_rule(),
+                    Some(
+                        rules::CALL_ARG
+                            | rules::CALL_ARG_WITH_BINDING
+                            | rules::VARIABLE_DEFINE
+                            | rules::VARIABLE_ASSIGN
+                            | rules::FUNCTION_DEFINE_EXPRESSION
+                    )
+                );
                 self.transaction(parser, rules::EXPRESSION);
                 let node = parser.start();
                 self.expression(Phase::Finish(node, grouped));
-                self.expression(Phase::CompleteBody);
+                self.expression(if lambda_slot {
+                    Phase::Candidate
+                } else {
+                    Phase::CompleteBody
+                });
+            }
+            // A lambda shares its prefix with a grouped expression or name.
+            // Speculate only on the parameter list. Once we have the arrow
+            // the body belongs exclusively to this expression.
+            Phase::Candidate => {
+                if !final_input && parser.is_eof() {
+                    self.expression(Phase::Candidate);
+                    return Some(Progress::NeedInput);
+                }
+                let grouped = parser.cursor().starts_with("(");
+                if !final_input && grouped && parser.cursor().byte_at(1).is_none() {
+                    self.expression(Phase::Candidate);
+                    return Some(Progress::NeedInput);
+                }
+                if parser
+                    .cursor()
+                    .byte_at(u32::from(grouped))
+                    .is_some_and(|b| b.is_ascii_alphabetic() || b >= 128 || grouped && b == b'@')
+                {
+                    let lambda = Lambda {
+                        checkpoint: parser.checkpoint(),
+                        node: parser.start(),
+                        grouped,
+                    };
+                    self.expression(Phase::Parameter(lambda));
+                    if grouped {
+                        self.base(rules::LEFT_PARENTHESIS);
+                    }
+                } else {
+                    self.expression(Phase::CompleteBody);
+                }
+            }
+            Phase::Parameter(lambda) => {
+                if !final_input && parser.is_eof() {
+                    self.expression(Phase::Parameter(lambda));
+                    return Some(Progress::NeedInput);
+                }
+                let arg = parser.start();
+                self.expression(Phase::ParameterName(lambda, arg));
+                if lambda.grouped && parser.cursor().starts_with("@") {
+                    self.base(rules::AT);
+                }
+            }
+            Phase::ParameterName(lambda, arg) => {
+                self.expression(Phase::ParameterKind(lambda, arg));
+                self.base(rules::IDENTIFIER);
+            }
+            Phase::ParameterKind(lambda, arg) => {
+                if self.result != Attempt::Matched {
+                    self.ordinary_expression(parser, lambda);
+                } else {
+                    self.expression(Phase::ParameterEnd(lambda, arg));
+                    if lambda.grouped {
+                        self.push(Frame::Annotation(false));
+                    }
+                }
+            }
+            Phase::ParameterEnd(lambda, arg) => {
+                arg.complete(parser, SyntaxKind::FunctionArg);
+                if lambda.grouped {
+                    self.expression(Phase::ParameterSeparator(lambda));
+                    self.base(rules::LIST_SEPARATOR);
+                } else {
+                    self.expression(Phase::ArrowSpace(lambda));
+                    self.base(rules::SPACE_TAB0);
+                }
+            }
+            Phase::ParameterSeparator(lambda) => {
+                if self.result == Attempt::Matched {
+                    self.expression(Phase::Parameter(lambda));
+                } else {
+                    self.expression(Phase::ParameterClose(lambda));
+                    self.base(rules::RIGHT_PARENTHESIS);
+                }
+            }
+            Phase::ParameterClose(lambda) => {
+                if self.result != Attempt::Matched {
+                    self.ordinary_expression(parser, lambda);
+                } else {
+                    self.expression(Phase::ArrowSpace(lambda));
+                    self.base(rules::SPACE_TAB0);
+                }
+            }
+            Phase::ArrowSpace(lambda) => {
+                self.expression(Phase::Arrow(lambda));
+                self.base(rules::OUTPUT_OPERATOR);
+            }
+            Phase::Arrow(lambda) => {
+                if self.result != Attempt::Matched {
+                    self.ordinary_expression(parser, lambda);
+                } else {
+                    self.expression(Phase::LambdaBody(lambda.node));
+                    self.base(rules::WHITESPACE0);
+                }
+            }
+            Phase::LambdaBody(node) => {
+                self.expression(Phase::LambdaDone(node));
+                if parser.push_nesting() {
+                    self.push(Frame::PopNesting);
+                    self.push(Frame::Call(rules::EXPRESSION));
+                } else {
+                    self.push(Frame::Nesting(Box::new(NestingContinuation::new())));
+                }
+            }
+            Phase::LambdaDone(node) => {
+                if self.result == Attempt::NoMatch {
+                    node.abandon(parser);
+                    self.expression_result(FactAttempt::NoMatch);
+                } else {
+                    node.complete(parser, SyntaxKind::LambdaExpression);
+                    if self.result == Attempt::Matched {
+                        self.expression_result(FactAttempt::Matched(ExpressionForm::Application));
+                    } else {
+                        self.expression_result(FactAttempt::Committed);
+                    }
+                }
             }
             Phase::CompleteBody => {
                 if parser.is_halted() {

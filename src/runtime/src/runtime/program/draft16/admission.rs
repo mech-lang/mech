@@ -13,7 +13,10 @@ use mech_core::{
 };
 use mech_engine::{
     ApplicationRequirementTable,
-    draft16::{Access, Capability, Delivery, Kind, Module, Number, NumericKind, Operation, Repr},
+    draft16::{
+        Access, Capability, Delivery, Kind, Module, Number, NumericKind, Operation, Repr, Size,
+        provider_schema,
+    },
 };
 use std::collections::BTreeMap;
 
@@ -51,6 +54,14 @@ fn capability(id: &str, access: &Access) -> MResult<Capability> {
         {
             Ok(Capability::read(path, k.repr.name()))
         }
+        (":read", Some(kind @ Kind::Matrix(element, axes)))
+            if matches!(&**element, Kind::Numeric(k) if *k == NumericKind::scalar(k.repr)
+                && matches!(k.repr, Repr::U16 | Repr::F32 | Repr::F64))
+                && (axes.is_empty()
+                    || matches!(axes.as_slice(), [Size::Fixed(1), Size::Fixed(_)])) =>
+        {
+            Ok(Capability::read(path, &provider_schema(kind)))
+        }
         (":write", Some(Kind::String)) => Ok(Capability::write(path, "string")),
         _ => Err(invalid(format!(
             "unsupported provider contract for {id}/{path}"
@@ -66,8 +77,66 @@ fn read_request(id: &str, path: &str) -> RuntimeResourceReadRequest {
     }
 }
 
+// Preserve the physical schema, including zero-length rows. A column
+// or higher-rank tensor is never flattened into a row on this boundary.
+fn decode_row(v: &mech_core::Value) -> MResult<Value> {
+    use mech_core::snapshot::SequenceView;
+    let schemas = v
+        .schemas()
+        .ok_or_else(|| invalid("missing matrix schemas"))?;
+    let schema = schemas
+        .entry(v.schema())
+        .ok_or_else(|| invalid("missing matrix schema"))?
+        .schema();
+    let SchemaBody::Matrix {
+        element,
+        dimensions,
+    } = schema.body()
+    else {
+        return Err(invalid("incompatible matrix schema"));
+    };
+    let [rows, columns] = dimensions.as_ref() else {
+        return Err(invalid("expected two sensor axes"));
+    };
+    let cells = v
+        .matrix_view()
+        .ok_or_else(|| invalid("missing matrix storage"))?
+        .elements();
+    if v.shape().resolve_dimension(rows).ok() != Some(1)
+        || v.shape().resolve_dimension(columns).ok() != Some(cells.len() as u64)
+    {
+        return Err(invalid("expected a numeric sensor row"));
+    }
+    let (repr, values) = match cells {
+        SequenceView::U16(data) => (
+            Repr::U16,
+            data.iter().copied().map(Number::from_u16).collect(),
+        ),
+        SequenceView::F32(data) => (
+            Repr::F32,
+            data.iter()
+                .map(|x| Number::from_f32(x.to_f32()))
+                .collect::<Result<_, _>>()
+                .map_err(failed)?,
+        ),
+        SequenceView::F64(data) => (
+            Repr::F64,
+            data.iter()
+                .map(|x| Number::from_f64(x.to_f64()))
+                .collect::<Result<_, _>>()
+                .map_err(failed)?,
+        ),
+        _ => return Err(invalid("unsupported sensor row representation")),
+    };
+    if **element != repr.builtin().unwrap().schema_body() {
+        return Err(invalid("matrix element disagrees with provider storage"));
+    }
+    Value::numeric_row(NumericKind::scalar(repr), values).map_err(failed)
+}
+
 fn decode_sample(v: &mech_core::Value) -> MResult<Value> {
     let n = match v.data() {
+        ValueData::Matrix(_) => return decode_row(v),
         ValueData::String(s) => return Ok(Value::string(s.to_string())),
         ValueData::F32(x) => Number::from_f32(x.to_f32()),
         ValueData::F64(x) => Number::from_f64(x.to_f64()),
@@ -107,12 +176,11 @@ impl MechRuntime {
                 return Err(invalid("expected a non-consuming snapshot provider"));
             }
             let sample = decode_sample(&provider.plan_read(read)?)?;
-            let tag = match sample.kind() {
-                Kind::String => "string",
-                Kind::Numeric(k) => k.repr.name(),
-                _ => return Err(invalid("invalid observation schema")),
-            };
-            if tag != cap.schema {
+            // A provider can satisfy a dynamic width with a concrete row.
+            // The caller rechecks the actual axes on every sampled value.
+            let wildcard = matches!(sample.kind(), Kind::Matrix(element, _) if
+                provider_schema(&Kind::Matrix(element.clone(), Vec::new())) == cap.schema);
+            if !wildcard && provider_schema(sample.kind()) != cap.schema {
                 return Err(invalid(format!(
                     "provider schema disagrees with the context view at {id}/{path}"
                 )));

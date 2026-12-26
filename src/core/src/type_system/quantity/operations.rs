@@ -132,6 +132,38 @@ impl Number {
         }
     }
 
+    /// Specialize integer multiplication by one unit, in either order.
+    /// Both operands must already be concrete. The equal representations
+    /// preclude promotion, and the scalar operand cannot cancel a scale.
+    /// A unit factor with no refinement contributes [1, 1] to multiplication,
+    /// so the product has exactly the scalar operand's inferred bounds.
+    pub fn unit_product(&self, rhs: &Self) -> Option<Self> {
+        let (a, b) = (self.kind()?, rhs.kind()?);
+        if a.repr != b.repr || !a.repr.is_integer() {
+            return None;
+        }
+        let (scalar, factor, dimension) = if a.unit.is_scalar() {
+            (self, rhs, b)
+        } else if b.unit.is_scalar() {
+            (rhs, self, a)
+        } else {
+            return None;
+        };
+        if !scalar.is_known()
+            || dimension.unit.is_dimensionless()
+            || dimension.interval.is_some()
+            || factor.as_u64() != Some(1)
+        {
+            return None;
+        }
+        let mut kind = dimension.clone();
+        kind.interval = scalar.operand_bounds();
+        Some(Self {
+            form: Form::Typed(kind),
+            value: scalar.value.clone(),
+        })
+    }
+
     /// Prepare one primitive. The result kind remains authoritative when
     /// converting the returned physical lane back to a checked value.
     pub fn prepare_binary(

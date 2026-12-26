@@ -155,6 +155,17 @@ impl Number {
         }
     }
 
+    /// Lift a validated native sensor word without formatting and reparsing.
+    pub fn from_u16(value: u16) -> Self {
+        Self {
+            form: Form::Typed(NumericKind::scalar(Repr::U16)),
+            value: Some(Magnitude::real(Real::new(
+                BigRational::from_integer(value.into()),
+                false,
+            ))),
+        }
+    }
+
     pub fn from_f64(value: f64) -> Result<Self, String> {
         Self::checked(
             NumericKind::scalar(Repr::F64),

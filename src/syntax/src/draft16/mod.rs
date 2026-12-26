@@ -2,7 +2,7 @@
 pub mod kind;
 mod parse;
 
-pub use parse::parse;
+pub use parse::{lower_document, lower_module, parse, parse_document, uses_extensions};
 
 #[derive(Debug, Clone)]
 pub struct Statement {

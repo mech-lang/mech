@@ -37,14 +37,14 @@ impl Program {
             .ok_or_else(|| format!("missing handler {event}"))?;
         self.stats.set(ExecutionStats::default());
         let mut tx = host.begin();
-        if !self.unoptimized
+        if self.optimizations.staging
             && let Some(Bound::Finite(upper)) = module.handler_writes(event)
         {
             tx.reserve_writes(upper);
         }
         let mut frame = Frame::new(module, Some(self), Some(&mut tx), 0);
         frame.environment = environment;
-        frame.locals = state.clone();
+        frame.locals = state.snapshot(self);
         frame.block(statements, None)?;
         let mut next = frame.finish()?;
         next.bindings
@@ -63,6 +63,59 @@ impl Program {
     }
 }
 
+impl State {
+    /// All mutations occur on the candidate, so every previously committed
+    /// row remains available to readers and for rollback. Numeric matrix
+    /// slots opted into sharing at the last store carry an Arc. Owned slots
+    /// continue to use the ordinary deep clone, including the first turn
+    /// after enabling sharing on a previously unoptimized instance.
+    fn snapshot(&self, program: &Program) -> Self {
+        let mut next = self.clone();
+        for b in next.bindings.values_mut().filter(|b| b.mutable) {
+            let Kind::Matrix(element, _) = &b.value.kind else {
+                continue;
+            };
+            let Kind::Numeric(k) = element.as_ref() else {
+                continue;
+            };
+            let Some(xs) = b.value.items() else { continue };
+            let n = xs.len();
+            if n == 0 {
+                continue;
+            }
+            use Repr::*;
+            let bytes = n * match k.repr {
+                U8 | I8 => 1,
+                U16 | I16 => 2,
+                U32 | I32 | F32 => 4,
+                U64 | I64 | F64 | C32 => 8,
+                U128 | I128 | R64 | C64 => 16,
+                Cr64 => 32,
+            };
+            let mut shared = false;
+            if let Data::SharedMatrix(xs) = &b.value.data {
+                if program.optimizations.history {
+                    shared = true;
+                } else {
+                    b.value.data = Data::Items(xs.as_ref().clone());
+                }
+            } else if program.optimizations.history {
+                b.value.share_matrix();
+            }
+            program.record(|s| {
+                if shared {
+                    s.history_shared += 1;
+                    s.history_bytes_shared += bytes;
+                } else {
+                    s.history_copies += 1;
+                    s.history_bytes_copied += bytes;
+                }
+            });
+        }
+        next
+    }
+}
+
 impl Module {
     pub(super) fn check_handlers(
         &self,
@@ -75,7 +128,7 @@ impl Module {
             frame.locals = self.checked.clone();
             for b in frame.locals.bindings.values_mut() {
                 if b.mutable {
-                    b.value = Value::unknown(&b.value.kind);
+                    b.value = Value::unknown(b.dynamic_matrix.as_ref().unwrap_or(&b.value.kind));
                 }
             }
             frame

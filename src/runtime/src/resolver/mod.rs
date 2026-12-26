@@ -406,21 +406,6 @@ impl ResolvedSource {
             })
     }
 
-    /// Admit either source grammar without manufacturing a document index
-    /// for a Platform module. Its selected imports are resolved by the
-    /// Platform linker against this exact retained source and referrer.
-    #[cfg(feature = "source")]
-    fn admit_program_document(self) -> MResult<Self> {
-        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-        if self.source_document.as_ref().is_some_and(|doc| !doc.is_strictly_clean())
-            && let MechSourceCode::String(source) = &self.source
-            && mech_syntax::draft16::parse(source).is_ok()
-        {
-            return Ok(self);
-        }
-        self.admit_canonical_document()
-    }
-
     /// Populate the resolver handoff solely from the retained canonical
     /// document. The legacy Program cache is neither read nor manufactured.
     #[cfg(feature = "source")]

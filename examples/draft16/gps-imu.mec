@@ -1,0 +1,37 @@
++> sequence
++> relay/{<limited>, log}
+@feed := sensor://flight/events{:read(row<[u16]>), :read(accel<[f64]:1,3>), :read(elapsed<f64>), :write(line<string>)}
+
+~status<limited> := log
+~current<[mm_u16]> := []
+~lag-one<[mm_u16]> := []
+~lag-two<[mm_u16]> := []
+~points<u64> := 0
+~rate<f64> := 0
+bias<[f64]:1,3> := [0.125 0.25 0.5]
+~velocity<[f64]:1,3> := [0 0 0]
+
+~> imu {
+  velocity = velocity + (@feed/accel - bias) * 0.125
+}
+
+~> gps {
+  raw := @feed/row
+  lag-two = lag-one
+  lag-one = current
+  current = [r * 1<mm_u16> | r <- raw, r <= 30000u16]
+  points = current_length + lag-one_length + lag-two_length
+  status(@feed, "gps")
+  rate = 1.0 / @feed/elapsed
+}
+
+~> both {
+  velocity = velocity + (@feed/accel - bias) * 0.125
+  raw := @feed/row
+  lag-two = lag-one
+  lag-one = current
+  current = [r * 1<mm_u16> | r <- raw, r <= 30000u16]
+  points = current_length + lag-one_length + lag-two_length
+  status(@feed, "gps")
+  rate = 1.0 / @feed/elapsed
+}

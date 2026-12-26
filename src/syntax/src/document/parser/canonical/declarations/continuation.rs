@@ -1,8 +1,10 @@
 //! Retained declaration prefixes, capability groups, and bounded path validation.
+use super::super::recursive_core as core_parser;
 use super::*;
 use crate::document::TextSize;
 use crate::document::parser::literal_scan::{LiteralProgress, LiteralScan};
 use crate::document::parser::{checkpoint::ParserCheckpoint, marker::Marker};
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 pub(crate) enum Progress {
@@ -13,6 +15,8 @@ pub(crate) enum Progress {
 }
 #[derive(Clone, Copy)]
 enum Op {
+    Schema,
+    ExportName,
     Rule(RuleId),
     Any(&'static [RuleId]),
     Tag(&'static str),
@@ -51,6 +55,7 @@ struct PathCheck {
     last: [u8; 2],
 }
 enum Frame {
+    Annotation(Box<core_parser::Continuation>),
     Enter(RuleId),
     Exit(ParserCheckpoint),
     Accept,
@@ -143,7 +148,10 @@ impl Continuation {
                 return Progress::NeedsProcessing;
             }
             let frame = self.frames.pop().expect("retained declaration phase");
-            if !matches!(frame, Frame::Base(_) | Frame::Literal(_)) {
+            if !matches!(
+                frame,
+                Frame::Base(_) | Frame::Literal(_) | Frame::Annotation(_)
+            ) {
                 *allowance -= 1;
                 self.work += 1;
             }
@@ -160,7 +168,7 @@ impl Continuation {
                                 Op::Rule(rules::WHITESPACE0),
                                 Op::Rule(rules::MODULE_EXPORT_SIGIL),
                                 Op::Rule(rules::WHITESPACE1),
-                                Op::Rule(rules::IDENTIFIER),
+                                Op::ExportName,
                             ],
                             false,
                         ),
@@ -184,6 +192,7 @@ impl Continuation {
                                 Op::Rule(rules::IDENTIFIER),
                                 Op::Rule(rules::LEFT_PARENTHESIS),
                                 Op::Rule(rules::CONTEXT_CAPABILITY_SCOPE),
+                                Op::Schema,
                                 Op::Rule(rules::RIGHT_PARENTHESIS),
                             ],
                             false,
@@ -248,6 +257,21 @@ impl Continuation {
                     }
                 }
                 Frame::Operation(op) => match op {
+                    Op::Schema | Op::ExportName => {
+                        if !final_input && parser.is_eof() {
+                            self.push(Frame::Operation(op));
+                            return Progress::NeedInput;
+                        }
+                        if parser.cursor().starts_with("<") || parser.cursor().starts_with("⟨") {
+                            self.push(Frame::Annotation(Box::new(core_parser::Continuation::new(
+                                rules::KIND_ANNOTATION,
+                            ))));
+                        } else if matches!(op, Op::ExportName) {
+                            self.child(rules::IDENTIFIER);
+                        } else {
+                            self.matched = true;
+                        }
+                    }
                     Op::Rule(rule) => self.child(rule),
                     Op::Any(rules) => {
                         self.push(Frame::Any(rules, 0));
@@ -464,6 +488,28 @@ impl Continuation {
                             parser.bump_bytes_token((end - parser.offset()).0, SyntaxKind::Text)
                         })
                         .is_some()
+                }
+                Frame::Annotation(mut continuation) => {
+                    let before = *allowance;
+                    let progress = continuation.advance(parser, final_input, allowance);
+                    self.work += before - *allowance;
+                    match progress {
+                        core_parser::Progress::Complete(matched) => {
+                            self.matched = matched == Attempt::Matched
+                        }
+                        core_parser::Progress::NeedsProcessing => {
+                            self.push(Frame::Annotation(continuation));
+                            return Progress::NeedsProcessing;
+                        }
+                        core_parser::Progress::NeedInput => {
+                            self.push(Frame::Annotation(continuation));
+                            return Progress::NeedInput;
+                        }
+                        core_parser::Progress::Limited => {
+                            self.push(Frame::Annotation(continuation));
+                            return Progress::Limited;
+                        }
+                    }
                 }
                 Frame::Base(mut continuation) => {
                     let before = *allowance;

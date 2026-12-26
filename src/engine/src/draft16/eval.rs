@@ -9,7 +9,9 @@ pub(super) fn numeric(kind: &Kind) -> Option<&NumericKind> {
     }
 }
 
-pub(super) fn schema(kind: &Kind) -> String {
+/// Provider tag of a declared path. For matrices with open axes the
+/// concrete sample width is validated separately at the read boundary.
+pub fn schema(kind: &Kind) -> String {
     match kind {
         Kind::String => "string".into(),
         Kind::Bool => "bool".into(),
@@ -64,6 +66,7 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
             name.into(),
             Binding {
                 value,
+                dynamic_matrix: None,
                 mutable,
                 borrowed,
                 constant: false,
@@ -165,7 +168,7 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                 } else {
                     Destination::Initializer
                 };
-                let v = self
+                let mut v = self
                     .receive(value, dest, site)
                     .map_err(|e| format!("binding {name}: {e}"))?;
                 if stores_context(&v.kind) {
@@ -177,8 +180,18 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                 self.transfer(value, &v, name)?;
                 let constant =
                     !*mutable && !v.kind.affine() && v.materialized() && value.constant(self);
+                if *mutable && self.program.is_some_and(|p| p.optimizations.history) {
+                    v.share_matrix();
+                }
                 self.bind(name, v.clone(), *mutable, false)?;
-                self.locals.bindings.get_mut(name).unwrap().constant = constant;
+                let binding = self.locals.bindings.get_mut(name).unwrap();
+                binding.constant = constant;
+                if *mutable
+                    && matches!(dest, Some(Kind::Matrix(_, axes))
+                    if axes.is_empty() || axes.contains(&Size::Any))
+                {
+                    binding.dynamic_matrix = dest.cloned();
+                }
                 self.locals.result_name = Some(name.clone());
                 self.locals.last = Some(v);
             }
@@ -237,35 +250,49 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                 if !b.mutable {
                     return Err(format!("{name} is immutable"));
                 }
-                let mut before = b.value.clone();
-                let old = if let Some(ix) = index {
-                    self.element(&before, ix)?
+                // A replacement needs the declared kind, not a copy of
+                // the previous row. Preserve the target for indexed edits.
+                let indexed = index.map(|_| b.value.clone());
+                let destination = if let Some(ix) = index {
+                    self.element(&b.value, ix)?.kind
                 } else {
-                    before.clone()
+                    b.dynamic_matrix.as_ref().unwrap_or(&b.value.kind).clone()
                 };
                 let next = if operator == "=" {
-                    let v = self.receive(value, Some(&old.kind), Destination::Assignment)?;
+                    let v = self.receive(value, Some(&destination), Destination::Assignment)?;
                     self.transfer(value, &v, name)?;
                     v
                 } else {
                     if b.moved.is_some() {
                         return Err(format!("stale owner {name}"));
                     }
-                    let rhs = self.expr(value, None, Destination::Operand)?;
-                    let result =
-                        self.binary(&old, operator.trim_end_matches('='), &rhs, Some(&old.kind))?;
-                    self.convert(result, &old.kind, Destination::Compound)?
-                };
-                let next = if let Some(ix) = index {
-                    if let (Some(i), Data::Items(xs)) = (ix, &mut before.data) {
-                        xs[i] = next;
+                    let old = if let Some(ix) = index {
+                        self.element(&b.value, ix)?
                     } else {
-                        before.data = Data::Unknown;
+                        b.value.clone()
+                    };
+                    let rhs = self.expr(value, None, Destination::Operand)?;
+                    let result = self.binary(
+                        &old,
+                        operator.trim_end_matches('='),
+                        &rhs,
+                        Some(&destination),
+                    )?;
+                    self.convert(result, &destination, Destination::Compound)?
+                };
+                let mut next = if let (Some(ix), Some(mut before)) = (index, indexed) {
+                    match (ix, &mut before.data) {
+                        (Some(i), Data::Items(xs)) => xs[i] = next,
+                        (Some(i), Data::SharedMatrix(xs)) => Arc::make_mut(xs)[i] = next,
+                        _ => before.data = Data::Unknown,
                     }
                     before
                 } else {
                     next
                 };
+                if self.program.is_some_and(|p| p.optimizations.history) {
+                    next.share_matrix();
+                }
                 let b = self.locals.bindings.get_mut(name).unwrap();
                 b.value = next.clone();
                 b.moved = None;
@@ -469,7 +496,7 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                     } else {
                         tx.read(&resource, &access.path, &schema(kind))?
                     };
-                    if !kind.accepts(&value.kind) || value.number().is_some_and(|n| !n.is_known()) {
+                    if !kind.accepts(&value.kind) || !value.materialized() {
                         return Err(format!("invalid provider value at {name}"));
                     }
                     Ok(value)
@@ -571,6 +598,13 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                 && a.is_known()
                 && b.is_known()
             {
+                if program.optimizations.tagging
+                    && op == "*"
+                    && let Some(product) = a.unit_product(b)
+                {
+                    program.record(|s| s.tagged_products += 1);
+                    return Ok(Value::numeric(product));
+                }
                 if program.backend.is_some() {
                     return program.scalar(op, a, b, target, self.optimized);
                 }

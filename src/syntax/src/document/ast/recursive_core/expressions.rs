@@ -207,7 +207,23 @@ fn selected_expression_body(syntax: &SyntaxNode) -> Option<ExpressionBodySyntax>
     })
 }
 
+recursive_ast_node!(LambdaExpressionSyntax, LambdaExpression);
+
+impl LambdaExpressionSyntax {
+    pub fn inputs(&self) -> Vec<crate::document::FunctionArgSyntax> {
+        children(&self.0)
+    }
+
+    pub fn body(&self) -> Option<ExpressionSyntax> {
+        child(&self.0)
+    }
+}
+
 impl ExpressionSyntax {
+    pub fn lambda(&self) -> Option<LambdaExpressionSyntax> {
+        child(self.syntax())
+    }
+
     pub fn body(&self) -> Option<ExpressionBodySyntax> {
         selected_expression_body(self.syntax())
     }

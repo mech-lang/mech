@@ -40,6 +40,46 @@ fn exact_scale_algebra_and_dimensionless_cancellation() {
 }
 
 #[test]
+fn integer_unit_products_preserve_magnitudes_units_and_inferred_intervals() {
+    for repr in [U8, U16, U32, U64, U128, I8, I16, I32, I64, I128] {
+        let domain = repr.domain().unwrap();
+        let factor = typed("1", repr, "mm");
+        let mut refined = kind(repr, "1");
+        refined.interval = Some(Bounds::new(1, 4));
+        for x in [
+            typed(&domain.lo.to_string(), repr, "1"),
+            typed(&domain.hi.to_string(), repr, "1"),
+            lit("2").convert(&refined, Initializer).unwrap(),
+        ] {
+            let product = x.binary("*", &factor, None).unwrap();
+            assert_eq!(x.unit_product(&factor).unwrap(), product);
+            assert_eq!(factor.unit_product(&x).unwrap(), product);
+        }
+    }
+    let x = Number::from_u16(7);
+    let mut refined = kind(U16, "ft");
+    refined.interval = Some(Bounds::new(1, 4));
+    for other in [
+        Number::unknown(kind(U16, "ft")),
+        lit("1"),
+        lit("1").convert(&refined, Initializer).unwrap(),
+        typed("2", U16, "ft"),
+        typed("1", U16, "1"),
+        typed("1", U8, "ft"),
+        typed("1", F64, "ft"),
+    ] {
+        assert!(x.unit_product(&other).is_none());
+        assert!(other.unit_product(&x).is_none());
+    }
+    for repr in [F32, F64, R64, C32, C64, Cr64] {
+        let one = typed("1", repr, "m");
+        assert!(typed("2", repr, "1").unit_product(&one).is_none());
+    }
+    let denominator = typed("1", U16, "ft");
+    assert!(typed("1", U16, "m").unit_product(&denominator).is_none());
+}
+
+#[test]
 fn promotion_is_independent_of_values_and_destinations() {
     assert_eq!(I8.promote(U8).unwrap(), I16);
     assert_eq!(U32.promote(F32).unwrap(), F64);

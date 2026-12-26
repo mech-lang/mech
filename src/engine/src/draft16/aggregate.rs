@@ -125,6 +125,7 @@ impl Frame<'_, '_, '_> {
             }
             (Kind::Matrix(a, axes), Kind::Matrix(b, expected)) => {
                 if !expected.is_empty()
+                    && !axes.is_empty()
                     && (axes.len() != expected.len()
                         || axes
                             .iter()
@@ -135,17 +136,34 @@ impl Frame<'_, '_, '_> {
                         "shape mismatch, expected {expected:?}, found {axes:?}"
                     ));
                 }
-                if let Data::Items(xs) = &mut v.data {
-                    if a != b {
-                        *xs = xs
-                            .drain(..)
+                // An unranked input is a live shape, not a scalar. A fixed
+                // destination must be checked again against the actual axes
+                // on the executed path, just as for a fresh filter width.
+                self.flow.may_fail |= !expected.is_empty() && axes != expected;
+                if a != b {
+                    // Never change the kind of a shared backing allocation.
+                    // A conversion is an independent, checked result.
+                    let owned = match v.data {
+                        Data::Items(xs) => Some(xs),
+                        Data::SharedMatrix(xs) => Some(Arc::unwrap_or_clone(xs)),
+                        _ => None,
+                    };
+                    if let Some(xs) = owned {
+                        let converted = xs
+                            .into_iter()
                             .map(|x| self.convert(x, b, site))
                             .collect::<Result<_>>()?;
+                        v.data = Data::Items(converted);
+                    } else {
+                        if !b.accepts(a) {
+                            self.convert(Value::unknown(a), b, site)?;
+                        }
+                        v.data = Data::Unknown;
                     }
-                } else if !b.accepts(a) {
-                    self.convert(Value::unknown(a), b, site)?;
                 }
-                result = Kind::Matrix(b.clone(), axes.clone());
+                if !axes.is_empty() {
+                    result = Kind::Matrix(b.clone(), axes.clone());
+                }
             }
             (Kind::Tuple(fields), Kind::Tuple(expected)) if fields.len() == expected.len() => {
                 if let Data::Items(xs) = &mut v.data {
@@ -286,14 +304,34 @@ impl Frame<'_, '_, '_> {
                 // independent of any fixed upper bound of its source.
                 let mut width = Size::Name(format!("#result-{}", self.line));
                 if let Some(xs) = collection.items() {
-                    let saved = self.locals.clone();
-                    items
-                        .try_reserve(xs.len())
-                        .map_err(|_| "comprehension capacity overflow")?;
+                    // Matrix comprehensions produce exactly one element per
+                    // selected input. No assumption about the eventual result
+                    // width or any function returning a fresh axis is needed.
+                    let filter = self.program.filter(|_| guard.is_some());
+                    if guard.is_none() {
+                        items
+                            .try_reserve_exact(xs.len())
+                            .map_err(|_| "comprehension capacity overflow")?;
+                    } else if let Some(p) = filter
+                        && p.optimizations.capacity
+                        && items.try_reserve_exact(xs.len()).is_ok()
+                    {
+                        p.record(|s| s.filter_reserved += xs.len());
+                    }
                     let mut known_width = true;
-                    for x in xs {
-                        self.locals = saved.clone();
-                        self.bind(name, x.clone(), false, false)?;
+                    // The symbolic body above ruled out consumption of outer
+                    // owners. Only the iterator binding is local to each
+                    // iteration. Cloning the outer frame here is quadratic
+                    // when the input row is itself a local binding.
+                    for (i, x) in xs.iter().enumerate() {
+                        if i == 0 {
+                            self.bind(name, x.clone(), false, false)?;
+                        } else {
+                            let b = self.locals.bindings.get_mut(name).unwrap();
+                            b.value = x.clone();
+                            b.moved = None;
+                            self.facts.update(name);
+                        }
                         if let Some(guard) = guard {
                             match self
                                 .receive(guard, Some(&Kind::Bool), Destination::Operand)?
@@ -310,9 +348,22 @@ impl Frame<'_, '_, '_> {
                                 None => return Err("unresolved comprehension predicate".into()),
                             }
                         }
-                        items.push(self.member(value, None, Destination::Operand)?);
+                        let value = self.member(value, None, Destination::Operand)?;
+                        let grow = items.len() == items.capacity();
+                        if grow {
+                            items
+                                .try_reserve(1)
+                                .map_err(|_| "comprehension capacity overflow")?;
+                        }
+                        items.push(value);
+                        if let Some(p) = filter {
+                            p.record(|s| {
+                                s.filter_emitted += 1;
+                                s.filter_growths += usize::from(grow);
+                            });
+                        }
                     }
-                    self.locals = saved;
+                    self.locals.bindings.remove(name);
                     if known_width {
                         width = Size::Fixed(items.len() as u64);
                     }

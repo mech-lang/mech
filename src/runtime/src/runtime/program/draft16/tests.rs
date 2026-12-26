@@ -173,3 +173,174 @@ fn lazy_samples_rollback_retry_and_admission() {
         assert_eq!(runtime.program_execution_info().resident_accepted_turns, 3);
     }
 }
+
+fn retained(source: &str) -> crate::SourceDocument {
+    crate::SourceDocument::parse_resolved(
+        "memory:example.mec",
+        mech_syntax::document::Revision(29),
+        source,
+        Default::default(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn one_retained_revision_feeds_compiler_interactive_and_production_loaders() {
+    let source = "a<m_f64> := 0.5\nb<ft_f64> := 1\ny<cm_f64> := a + b";
+    let doc = retained(source);
+    assert!(doc.is_strictly_clean());
+    let compiler = RuntimeBuilder::new().build_compiler().unwrap();
+    for optimized in [true, false] {
+        for route in 0..5 {
+            let mut runtime = RuntimeBuilder::new().build().unwrap();
+            runtime.configure_platform(None, optimized);
+            match route {
+                0 => runtime.load_document_program(&doc, Volatile),
+                1 => runtime.load_interactive_document_program(&doc, Volatile),
+                2 => runtime.load_source_program(source, Volatile),
+                3 => runtime.load_interactive_source_program(source, Volatile),
+                _ => runtime
+                    .load_executable(compiler.compile_executable(&doc, false).unwrap(), Volatile),
+            }
+            .unwrap();
+            assert_eq!(value(&runtime, "y").to_bits(), 0x40541eb851eb851f);
+        }
+    }
+    for invalid in ["<bad> := <no-writes(string)>", "x<u8> := 1\ny<"] {
+        let doc = retained(invalid);
+        assert!(
+            compiler.compile_executable(&doc, false).is_err(),
+            "{invalid}"
+        );
+        let mut runtime = RuntimeBuilder::new().build().unwrap();
+        assert!(runtime.load_document_program(&doc, Volatile).is_err());
+        assert!(runtime.load_source_program(invalid, Volatile).is_err());
+        assert!(runtime.platform_state().is_none());
+    }
+}
+
+#[test]
+fn executable_rechecks_its_activating_hosts_grants() {
+    let compiler = RuntimeBuilder::new().build_compiler().unwrap();
+    let doc = retained(TURN);
+    let mut denied = RuntimeBuilder::new().build().unwrap();
+    assert!(
+        denied
+            .load_executable(compiler.compile_executable(&doc, false).unwrap(), Volatile)
+            .is_err()
+    );
+    let (mut allowed, sensor) = sensor_runtime(None);
+    allowed
+        .load_executable(compiler.compile_executable(&doc, false).unwrap(), Volatile)
+        .unwrap();
+    sensor.bits.store(2.0f64.to_bits(), SeqCst);
+    allowed.trigger_platform("tick").unwrap();
+    assert_eq!(value(&allowed, "total"), 3.5);
+    assert_eq!(sensor.reads.load(SeqCst), 1);
+}
+
+#[test]
+fn pipeline_is_checked_against_retained_kind_only_exports_before_activation() {
+    use crate::{SourceRequest, SourceResolver};
+    use mech_engine::draft16::Bound;
+    let resolver = InMemorySourceResolver::new().with_string(
+        "./relay.mec",
+        include_str!("../../../../../../examples/draft16/relay.mec"),
+    );
+    let relay = resolver
+        .resolve(&SourceRequest::new("./relay.mec"))
+        .unwrap()
+        .unwrap()
+        .admit_canonical_document()
+        .unwrap();
+    assert!(relay.source_document().unwrap().is_strictly_clean());
+    assert!(
+        relay
+            .exports
+            .iter()
+            .any(|export| export.name == "<limited>")
+    );
+    assert!(!relay.exports.iter().any(|export| export.name == "limited"));
+    let doc = retained(include_str!(
+        "../../../../../../examples/draft16/gps-imu.mec"
+    ));
+    let compiler = RuntimeBuilder::new()
+        .source_resolver(resolver)
+        .build_compiler()
+        .unwrap();
+    let product = compiler.compile_executable(&doc, false).unwrap();
+    let super::super::compiler::Plan::Checked { program, entry } = product.0 else {
+        panic!("missing typed module")
+    };
+    let module = program.module(&entry).unwrap();
+    assert_eq!(module.handler_writes("imu"), Some(Bound::ZERO));
+    for event in ["gps", "both"] {
+        assert_eq!(module.handler_writes(event), Some(Bound::Finite(1)));
+    }
+    let paths = module
+        .requirements()
+        .iter()
+        .map(|r| (r.access.operation.as_str(), r.access.path.as_str()))
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(
+        paths,
+        [
+            (":read", "row"),
+            (":read", "accel"),
+            (":read", "elapsed"),
+            (":write", "line")
+        ]
+        .into_iter()
+        .collect()
+    );
+}
+
+#[test]
+fn typed_literals_and_mixed_statements_cannot_bypass_checking() {
+    for optimized in [true, false] {
+        for source in ["x := 1u64 + 0.5<f64>", "x := 1.0 / 0.0\ny := [1 2]"] {
+            let mut runtime = RuntimeBuilder::new().build().unwrap();
+            runtime.configure_platform(
+                Some(Box::new(mech_engine::resident::ResidentBackend::default())),
+                optimized,
+            );
+            assert!(
+                runtime.load_source_program(source, Volatile).is_err(),
+                "{source}"
+            );
+        }
+        let mut runtime = RuntimeBuilder::new().build().unwrap();
+        runtime.configure_platform(None, optimized);
+        runtime.load_source_program("x := 1<m>", Volatile).unwrap();
+        assert_eq!(runtime.platform_result_kind().as_deref(), Some("<m_f64>"));
+    }
+}
+
+#[test]
+fn detached_artifact_preserves_interactive_projection_and_rejects_backend_substitution() {
+    let doc = retained("x := 2\ny := 3\nx + y");
+    let builder = || RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog());
+    let compiler = builder().build_compiler().unwrap();
+    let mut runtime = builder().build().unwrap();
+    let result = runtime
+        .load_executable(compiler.compile_executable(&doc, true).unwrap(), Volatile)
+        .unwrap();
+    assert_eq!(result.initial_value.to_string(), "5");
+    runtime.unload_active_program().unwrap();
+    runtime.configure_platform(None, true);
+    assert!(
+        runtime
+            .load_executable(compiler.compile_executable(&doc, true).unwrap(), Volatile)
+            .is_err()
+    );
+}
+
+#[test]
+fn v1_artifact_compilation_cannot_erase_an_extended_kind() {
+    let mut compiler = RuntimeBuilder::new().build_compiler().unwrap();
+    let source = "<logger> := <@{:write(line<string>)}>\n<writer> := <(logger,string) => string>\n<slot> := <writes-at-most(writer,1)>\nx := 1";
+    let doc = retained(source);
+    compiler.compile_executable(&doc, false).unwrap();
+    assert!(compiler.compile_source_artifact(source).is_err());
+    assert!(compiler.compile_document(&doc).is_err());
+}

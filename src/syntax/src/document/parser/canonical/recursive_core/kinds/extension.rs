@@ -1,0 +1,109 @@
+//! Discriminator for extended kirbies. The enclosing annotation rule owns
+//! the left and right delimiter. Keep the nested spelling lossless (including
+//! spaces around unit operators) until kind arguments can be resolved.
+use super::Parser;
+use alloc::vec::Vec;
+
+#[derive(Default)]
+pub(super) struct Probe {
+    offset: u32,
+    delimiters: Vec<u8>,
+    extended: bool,
+    axis: bool,
+}
+pub(super) enum Decision {
+    Ordinary,
+    Extended(u32),
+    NeedInput,
+    More,
+}
+
+impl Probe {
+    pub fn advance(&mut self, parser: &Parser<'_>, final_input: bool) -> Decision {
+        let c = parser.cursor();
+        let at = self.offset;
+        let Some(mut b) = c.byte_at(at) else {
+            return if final_input {
+                Decision::Ordinary
+            } else {
+                Decision::NeedInput
+            };
+        };
+        if !final_input && matches!(b, b'*' | b'/') && c.byte_at(at + 1).is_none() {
+            return Decision::NeedInput;
+        }
+        let prev = if at == 0 {
+            0
+        } else {
+            c.byte_at(at - 1).unwrap_or_default()
+        };
+        let mut width = 1;
+        if b == 0xe2 && c.byte_at(at + 1) == Some(0x9f) {
+            match c.byte_at(at + 2) {
+                Some(0xa8) => {
+                    b = b'<';
+                    width = 3;
+                }
+                Some(0xa9) => {
+                    b = b'>';
+                    width = 3;
+                }
+                _ => (),
+            }
+        }
+        if at == 0 && matches!(b, b'+' | b'=' | b'-' | b' ' | b'\n' | b'\t') {
+            return Decision::Ordinary;
+        }
+        match b {
+            b'>' if prev == b'=' => self.extended |= c.byte_at(0) != Some(b'('),
+            b'>' if self.delimiters.is_empty() => {
+                return if self.extended {
+                    Decision::Extended(at)
+                } else {
+                    Decision::Ordinary
+                };
+            }
+            b'(' | b'[' | b'{' | b'<' => {
+                if b == b'(' && (prev.is_ascii_alphanumeric() || prev == b'-')
+                    || b == b'<' && self.delimiters.last() == Some(&b')')
+                {
+                    self.extended = true;
+                }
+                if self.delimiters.len() as u32
+                    >= parser
+                        .state
+                        .config
+                        .limits
+                        .max_nesting
+                        .saturating_sub(parser.nesting())
+                {
+                    return Decision::Ordinary;
+                }
+                self.delimiters.push(match b {
+                    b'(' => b')',
+                    b'[' => b']',
+                    b'{' => b'}',
+                    _ => b'>',
+                });
+            }
+            b')' | b']' | b'}' | b'>' => {
+                if self.delimiters.pop() != Some(b) {
+                    return Decision::Ordinary;
+                }
+            }
+            b':' if prev == b']' => self.axis = true,
+            b'|' | b'@' | b'!' | b'_' | b'^' | b'+' => self.extended = true,
+            b'*' if at != 0 || !matches!(c.byte_at(at + 1), Some(b'>' | 0xe2)) => {
+                self.extended = true
+            }
+            b'/' if prev == b' ' || c.byte_at(at + 1) == Some(b' ') => self.extended = true,
+            b'\n' if self.delimiters.is_empty() => return Decision::Ordinary,
+            b if b.is_ascii_alphabetic() && (self.axis || prev == b'.' || prev == b'=') => {
+                self.extended = true
+            }
+            _ => (),
+        }
+        self.offset += width;
+        Decision::More
+    }
+}

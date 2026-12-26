@@ -38,6 +38,7 @@ enum Frame {
     Path(Marker, TextSize, bool),
     Prefix(Marker, usize),
     PrefixResult(Marker),
+    ArgumentEnd(Marker, u32),
 }
 pub(crate) struct Continuation {
     frames: Vec<Frame>,
@@ -165,6 +166,9 @@ impl Continuation {
                                 self.frames.push(Frame::Prefix(marker, 1));
                                 self.base(rules::IDENTIFIER_PATH_SEGMENT);
                             }
+                            1 if !parser.cursor().starts_with("/") => {
+                                self.frames.push(Frame::ArgumentEnd(marker, 0));
+                            }
                             1 => {
                                 self.frames.push(Frame::Prefix(marker, 2));
                                 self.base(rules::SLASH);
@@ -177,6 +181,18 @@ impl Continuation {
                         }
                     }
                 }
+                Frame::ArgumentEnd(marker, offset) => match parser.cursor().byte_at(offset) {
+                    Some(b',' | b')') => {
+                        marker.complete(parser, SyntaxKind::ContextValue);
+                        self.result = Attempt::Matched;
+                    }
+                    Some(b' ' | b'\t') => self.frames.push(Frame::ArgumentEnd(marker, offset + 1)),
+                    None if !final_input => {
+                        self.frames.push(Frame::Prefix(marker, 1));
+                        return Progress::NeedInput;
+                    }
+                    _ => self.result = Attempt::NoMatch,
+                },
                 Frame::PrefixResult(marker) => {
                     if self.result.accepted() {
                         marker.complete(parser, SyntaxKind::PrefixedContextPath);

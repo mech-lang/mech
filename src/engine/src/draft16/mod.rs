@@ -1,7 +1,9 @@
 //! Draft 16 compiler. Checking a client requires only the interfaces of its
 //! dependencies. Implementations are linked separately and only run in a turn.
 mod backend;
-pub use backend::{ExecutionStats, FloatOp, FloatOutput, FloatSlice, NumericBackend};
+pub use backend::{
+    ExecutionStats, FloatOp, FloatOutput, FloatSlice, NumericBackend, Optimizations,
+};
 mod effects;
 mod guards;
 mod replacement;
@@ -9,6 +11,7 @@ pub use replacement::{HostBody, SendIntent};
 mod aggregate;
 mod call;
 mod eval;
+pub use eval::schema as provider_schema;
 mod module;
 mod turn;
 
@@ -155,6 +158,9 @@ impl State {
 #[derive(Clone, Debug)]
 struct Binding {
     value: Value,
+    // Keep the destination independent of the most recently observed axes.
+    // This is needed when a mutable <[T]> is initialized by a concrete row.
+    dynamic_matrix: Option<Kind>,
     mutable: bool,
     borrowed: bool,
     constant: bool,
@@ -174,6 +180,9 @@ enum Data {
     Bool(bool),
     Text(String),
     Items(Vec<Value>),
+    // Only mutable numeric matrix slots qualify for retained sharing. All
+    // writers detach before mutation, including through aliases and snapshots.
+    SharedMatrix(Arc<Vec<Value>>),
     Context(String),
     Function(String),
     Lambda(Arc<Inline>),
@@ -231,12 +240,44 @@ impl Value {
         }
     }
     pub fn items(&self) -> Option<&[Value]> {
-        if let Data::Items(xs) = &self.data {
-            Some(xs)
-        } else {
-            None
+        match &self.data {
+            Data::Items(xs) => Some(xs),
+            Data::SharedMatrix(xs) => Some(xs),
+            _ => None,
         }
     }
+
+    /// Construct a typed one-row provider sample, including width zero.
+    /// The caller supplies already represented numbers. This checks the
+    /// schema without implicitly narrowing or rescaling a host value.
+    pub fn numeric_row(kind: NumericKind, values: Vec<Number>) -> Result<Self> {
+        kind.validate()?;
+        if values
+            .iter()
+            .any(|x| !x.is_known() || x.kind() != Some(&kind))
+        {
+            return Err("invalid or mismatched numeric row element".into());
+        }
+        let width = u64::try_from(values.len()).map_err(|_| "row width overflow")?;
+        Ok(Self {
+            kind: Kind::Matrix(
+                Box::new(Kind::Numeric(kind)),
+                vec![Size::Fixed(1), Size::Fixed(width)],
+            ),
+            data: Data::Items(values.into_iter().map(Self::numeric).collect()),
+        })
+    }
+
+    /// Use the checked element kind to exclude owners and other values
+    /// whose transfer cannot be implemented by sharing their representation.
+    fn share_matrix(&mut self) {
+        if matches!(&self.kind, Kind::Matrix(k, _) if matches!(**k, Kind::Numeric(_)))
+            && let Data::Items(xs) = &mut self.data
+        {
+            self.data = Data::SharedMatrix(Arc::new(std::mem::take(xs)));
+        }
+    }
+
     pub fn string(s: impl Into<String>) -> Self {
         Self {
             kind: Kind::String,
@@ -269,6 +310,7 @@ impl Value {
     fn materialized(&self) -> bool {
         match &self.data {
             Data::Items(xs) => xs.iter().all(Self::materialized),
+            Data::SharedMatrix(xs) => xs.iter().all(Self::materialized),
             Data::Number(n) => n.is_known(),
             Data::Text(_) | Data::Bool(_) | Data::Kind => true,
             _ => false,
@@ -329,11 +371,13 @@ impl Module {
     }
     /// Resolve and check without granting access or loading a provider.
     pub fn compile(name: &str, source: &str, imports: &[Interface]) -> Result<Self> {
-        let statements = syntax::parse(source).map_err(|e| format!("{name}: {e}"))?;
-        Self::from_statements(name, statements, imports)
+        let document = syntax::parse_document(source).map_err(|e| format!("{name}: {e}"))?;
+        crate::CanonicalSourceFrontend::default()
+            .lower_typed_module(&document)?
+            .check(name, imports)
     }
 
-    pub fn from_statements(
+    pub(crate) fn from_statements(
         name: &str,
         statements: Vec<Statement>,
         imports: &[Interface],
@@ -362,6 +406,7 @@ pub struct Program {
     modules: BTreeMap<String, Module>,
     backend: Option<Box<dyn NumericBackend>>,
     unoptimized: bool,
+    optimizations: Optimizations,
     stats: std::cell::Cell<ExecutionStats>,
 }
 impl Program {
@@ -423,7 +468,7 @@ impl Program {
 
     /// All visible values and pending actions change at the same commit point.
     pub fn run(&self, entry: &str, host: &mut Host<Value>, state: &mut State) -> Result<()> {
-        self.run_with_constant_reuse(entry, host, state, !self.unoptimized)
+        self.run_with_constant_reuse(entry, host, state, self.optimizations.folding)
     }
     /// Disable reuse to compare execution with all initializers evaluated
     /// from source. This option never changes module checking or admission.
@@ -447,7 +492,13 @@ impl Program {
         state: &mut State,
         environment: &dyn TurnEnvironment,
     ) -> Result<()> {
-        self.activate(entry, host, state, !self.unoptimized, Some(environment))
+        self.activate(
+            entry,
+            host,
+            state,
+            self.optimizations.folding,
+            Some(environment),
+        )
     }
     fn activate(
         &self,
@@ -463,11 +514,12 @@ impl Program {
             .ok_or_else(|| format!("unknown module {entry}"))?;
         self.stats.set(ExecutionStats::default());
         let mut tx = host.begin();
-        if reuse && let Bound::Finite(upper) = module.writes() {
+        if self.optimizations.staging
+            && let Bound::Finite(upper) = module.writes()
+        {
             tx.reserve_writes(upper);
         }
         let mut frame = Frame::new(module, Some(self), Some(&mut tx), 0);
-        frame.optimized = reuse;
         frame.environment = environment;
         for stmt in &module.globals {
             if reuse

@@ -408,8 +408,7 @@ fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
     .source_resolver(resolver)
     .build()?;
 
-    // The default runtime chooses Draft 16 for source and retains the existing
-    // loader for other formats. Explicit platform options require that route.
+    // Execution policy is independent of canonical source admission.
     if configured_compute_hosts == 0 && (requested.is_some() || !plan.optimized) {
         let backend = draft16::select_backend(requested).map_err(selection_error)?;
         runtime.configure_platform(backend, plan.optimized);

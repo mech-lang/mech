@@ -39,6 +39,11 @@ declaration_ast_node!(ContextCapabilityPathSyntax, ContextCapabilityPath);
 declaration_ast_node!(ContextCapabilityScopeSyntax, ContextCapabilityScope);
 
 impl ExportDeclarationSyntax {
+    /// A bracketed selector exports the kind alone, even for a generated constructor.
+    pub fn kind_selector(&self) -> Option<crate::document::KindAnnotationSyntax> {
+        child(&self.0)
+    }
+
     pub fn name(&self) -> Option<IdentifierSyntax> {
         child(&self.0)
     }
@@ -94,6 +99,10 @@ impl ContextBaseResourceUriSyntax {
 }
 
 impl ContextCapabilityDeclarationSyntax {
+    pub fn payload(&self) -> Option<crate::document::KindAnnotationSyntax> {
+        child(&self.0)
+    }
+
     pub fn operation(&self) -> Option<IdentifierSyntax> {
         child(&self.0)
     }

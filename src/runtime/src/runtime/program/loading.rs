@@ -16,13 +16,19 @@ use mech_engine::{
 };
 
 #[cfg(feature = "resident-routing-source")]
+use super::compiler::ExecutableProgram;
+#[cfg(feature = "resident-routing-source")]
+use super::compiler::Plan;
+#[cfg(feature = "resident-routing-source")]
 use crate::{ModuleBuildOptions, SourceRequest};
 use crate::{
     ResidentExternalCoordinator, ResidentExternalLimits, RuntimeResourceReadRequest,
     RuntimeResourceWriteIntent, runtime::MechRuntime,
 };
-#[cfg(feature = "resident-routing-source")]
-use mech_engine::ProgramCompilationProduct;
+#[cfg(not(feature = "resident-routing-source"))]
+enum Plan {
+    Artifact(Arc<ProgramArtifact>),
+}
 
 use super::diagnostics::activation_failure_for_artifact;
 use super::value::{initial_prepared_value, initial_value};
@@ -61,19 +67,16 @@ impl MechRuntime {
         source: &str,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
-        self.enforce_source_byte_limit(u64::try_from(source.len()).unwrap_or(u64::MAX))?;
-        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
-        if let Some(outcome) = self.try_platform_source("main", source, None, durability)? {
-            return Ok(outcome);
-        }
-        self.load_production_with(durability, |runtime| {
-            Ok(Arc::new(
-                runtime
+        self.load_production_with_projection(
+            durability,
+            InitialValueProjection::FirstPublishedOutput,
+            |runtime| {
+                Ok(runtime
                     .compiler_view()?
-                    .compile_source_artifact(source)?
-                    .into_artifact(),
-            ))
-        })
+                    .compile_inline_executable(source, false)?
+                    .0)
+            },
+        )
     }
 
     /// Compile and activate source with every named root symbol retained as a
@@ -86,21 +89,14 @@ impl MechRuntime {
         source: &str,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
-        self.enforce_source_byte_limit(u64::try_from(source.len()).unwrap_or(u64::MAX))?;
-        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
-        if let Some(outcome) = self.try_platform_source("main", source, None, durability)? {
-            return Ok(outcome);
-        }
         self.load_production_with_projection(
             durability,
             InitialValueProjection::InteractiveRootResult,
             |runtime| {
-                Ok(Arc::new(
-                    runtime
-                        .plan_interactive_source_product(source)?
-                        .into_parts()
-                        .0,
-                ))
+                Ok(runtime
+                    .compiler_view()?
+                    .compile_inline_executable(source, true)?
+                    .0)
             },
         )
     }
@@ -128,40 +124,12 @@ impl MechRuntime {
         module_options: ModuleBuildOptions<'_>,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
-        let resolved = self.resolve_program_request(request, durability)?;
-        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
-        if let Some(outcome) = self.try_platform_root(&resolved, durability)? {
-            return Ok(outcome);
-        }
-        self.load_production_with(durability, |runtime| {
-            match &resolved.source {
-                MechSourceCode::String(source) => {
-                    runtime.enforce_source_byte_limit(
-                        u64::try_from(source.len()).unwrap_or(u64::MAX),
-                    )?;
-                    Ok(Arc::new(
-                        runtime
-                            .compiler_view()?
-                            .compile_canonical_resolved_root_artifact(
-                                resolved,
-                                false,
-                                Some(module_options),
-                            )?
-                            .0,
-                    ))
-                }
-                MechSourceCode::ByteCode(bytecode) => {
-                    runtime.enforce_source_byte_limit(
-                        u64::try_from(bytecode.len()).unwrap_or(u64::MAX),
-                    )?;
-                    runtime.decode_artifact(bytecode)
-                }
-                _ => Err(route_failure(
-                    ResidentRouteFailureClass::SemanticUnsupported,
-                    "root source kind is not resident-routable",
-                )),
-            }
-        })
+        self.load_resolved_program(
+            request,
+            module_options,
+            durability,
+            InitialValueProjection::FirstPublishedOutput,
+        )
     }
 
     /// Compile and activate a rooted source graph through the canonical
@@ -174,42 +142,11 @@ impl MechRuntime {
         module_options: ModuleBuildOptions<'_>,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
-        let resolved = self.resolve_program_request(request, durability)?;
-        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
-        if let Some(outcome) = self.try_platform_root(&resolved, durability)? {
-            return Ok(outcome);
-        }
-        self.load_production_with_projection(
+        self.load_resolved_program(
+            request,
+            module_options,
             durability,
             InitialValueProjection::InteractiveRootResult,
-            |runtime| {
-                match &resolved.source {
-                    MechSourceCode::String(source) => {
-                        runtime.enforce_source_byte_limit(
-                            u64::try_from(source.len()).unwrap_or(u64::MAX),
-                        )?;
-                        Ok(Arc::new(
-                            runtime
-                                .plan_canonical_resolved_root_source_product(
-                                    resolved,
-                                    module_options,
-                                )?
-                                .into_parts()
-                                .0,
-                        ))
-                    }
-                    MechSourceCode::ByteCode(bytecode) => {
-                        runtime.enforce_source_byte_limit(
-                            u64::try_from(bytecode.len()).unwrap_or(u64::MAX),
-                        )?;
-                        runtime.decode_artifact(bytecode)
-                    }
-                    _ => Err(route_failure(
-                        ResidentRouteFailureClass::SemanticUnsupported,
-                        "root source kind is not resident-routable",
-                    )),
-                }
-            },
         )
     }
 
@@ -222,42 +159,55 @@ impl MechRuntime {
         module_options: ModuleBuildOptions<'_>,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
-        let resolved = self.resolve_program_request(request, durability)?;
-        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
-        if let Some(outcome) = self.try_platform_root(&resolved, durability)? {
-            return Ok(outcome);
-        }
-        self.load_production_with_projection(
+        self.load_resolved_program(
+            request,
+            module_options,
             durability,
             InitialValueProjection::InteractiveRootResult,
-            |runtime| {
-                match &resolved.source {
-                    MechSourceCode::String(source) => {
-                        runtime.enforce_source_byte_limit(
-                            u64::try_from(source.len()).unwrap_or(u64::MAX),
-                        )?;
-                        Ok(Arc::new(
-                            runtime
-                                .plan_interactive_resolved_root_source_product(
-                                    resolved,
-                                    module_options,
-                                )?
-                                .into_parts()
-                                .0,
-                        ))
-                    }
-                    MechSourceCode::ByteCode(bytecode) => {
-                        runtime.enforce_source_byte_limit(
-                            u64::try_from(bytecode.len()).unwrap_or(u64::MAX),
-                        )?;
-                        runtime.decode_artifact(bytecode)
-                    }
-                    _ => Err(route_failure(
-                        ResidentRouteFailureClass::SemanticUnsupported,
-                        "root source kind is not resident-routable",
-                    )),
-                }
+        )
+    }
+
+    #[cfg(feature = "resident-routing-source")]
+    fn load_resolved_program(
+        &mut self,
+        request: SourceRequest,
+        module_options: ModuleBuildOptions<'_>,
+        durability: crate::ResidentDurabilityPolicy,
+        projection: InitialValueProjection,
+    ) -> MResult<RuntimeProgramLoadOutcome> {
+        let root = self.resolve_program_request(request, durability)?;
+        let interactive = matches!(projection, InitialValueProjection::InteractiveRootResult);
+        self.load_production_with_projection(durability, projection, |runtime| match &root.source {
+            MechSourceCode::String(_) => Ok(runtime
+                .compiler_view()?
+                .compile_root_executable(root, interactive, module_options)?
+                .0),
+            MechSourceCode::ByteCode(bytecode) => {
+                runtime.enforce_source_byte_limit(bytecode.len() as u64)?;
+                runtime.decode_artifact(bytecode).map(Plan::Artifact)
+            }
+            _ => Err(route_failure(
+                ResidentRouteFailureClass::SemanticUnsupported,
+                "root source kind is not resident-routable",
+            )),
+        })
+    }
+
+    /// Activate a detached product with this runtime's own live grants.
+    #[cfg(feature = "resident-routing-source")]
+    pub fn load_executable(
+        &mut self,
+        product: ExecutableProgram,
+        durability: crate::ResidentDurabilityPolicy,
+    ) -> MResult<RuntimeProgramLoadOutcome> {
+        self.load_production_with_projection(
+            durability,
+            if product.1 {
+                InitialValueProjection::InteractiveRootResult
+            } else {
+                InitialValueProjection::FirstPublishedOutput
             },
+            |_| Ok(product.0),
         )
     }
 
@@ -294,16 +244,16 @@ impl MechRuntime {
         document: &crate::SourceDocument,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
-        self.enforce_source_byte_limit(u64::from(document.source().byte_len().0))?;
-        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
-        if let Some(outcome) = self.try_platform_source("main", &document.source().chunks().collect::<String>(), None, durability)? {
-            return Ok(outcome);
-        }
-        self.load_production_with(durability, |runtime| {
-            Ok(Arc::new(
-                runtime.plan_document_product(document)?.into_parts().0,
-            ))
-        })
+        self.load_production_with_projection(
+            durability,
+            InitialValueProjection::FirstPublishedOutput,
+            |runtime| {
+                Ok(runtime
+                    .compiler_view()?
+                    .compile_executable(document, false, None)?
+                    .0)
+            },
+        )
     }
 
     /// Activates a retained canonical document while retaining its root
@@ -314,21 +264,14 @@ impl MechRuntime {
         document: &crate::SourceDocument,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
-        self.enforce_source_byte_limit(u64::from(document.source().byte_len().0))?;
-        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
-        if let Some(outcome) = self.try_platform_source("main", &document.source().chunks().collect::<String>(), None, durability)? {
-            return Ok(outcome);
-        }
         self.load_production_with_projection(
             durability,
             InitialValueProjection::InteractiveRootResult,
             |runtime| {
-                Ok(Arc::new(
-                    runtime
-                        .plan_interactive_document_product(document)?
-                        .into_parts()
-                        .0,
-                ))
+                Ok(runtime
+                    .compiler_view()?
+                    .compile_executable(document, true, None)?
+                    .0)
             },
         )
     }
@@ -343,7 +286,7 @@ impl MechRuntime {
         self.load_production_with_projection(
             durability,
             InitialValueProjection::FirstPublishedOutput,
-            resident,
+            |runtime| resident(runtime).map(Plan::Artifact),
         )
     }
 
@@ -354,62 +297,35 @@ impl MechRuntime {
         resident: Resident,
     ) -> MResult<RuntimeProgramLoadOutcome>
     where
-        Resident: FnOnce(&mut Self) -> MResult<Arc<ProgramArtifact>>,
+        Resident: FnOnce(&mut Self) -> MResult<Plan>,
     {
         self.ensure_program_slot_available()?;
         super::ensure_supported_durability(durability)?;
-        let result = self.config.limits.resident_limits().with(|| {
-            let artifact = resident(self)?;
-            self.install_resident_artifact(artifact, durability, initial_value_projection)
-        });
+        let result = self
+            .config
+            .limits
+            .resident_limits()
+            .with(|| match resident(self)? {
+                Plan::Artifact(artifact) => {
+                    #[cfg(all(
+                        feature = "compiler",
+                        feature = "resident-routing-source",
+                        not(feature = "no_std")
+                    ))]
+                    self.require_artifact_executor()?;
+                    self.install_resident_artifact(artifact, durability, initial_value_projection)
+                }
+                #[cfg(all(
+                    feature = "compiler",
+                    feature = "resident-routing-source",
+                    not(feature = "no_std")
+                ))]
+                Plan::Checked { program, entry } => self.install_platform(*program, &entry),
+            });
         if result.is_err() && matches!(self.active_program, ActiveProgramExecution::None) {
             self.program_execution_info = RuntimeProgramExecutionInfo::default();
         }
         result
-    }
-
-    #[cfg(feature = "resident-routing-source")]
-    fn plan_canonical_resolved_root_source_product(
-        &mut self,
-        resolved: crate::ResolvedSource,
-        module_options: ModuleBuildOptions<'_>,
-    ) -> MResult<ProgramCompilationProduct> {
-        self.compiler_view()?
-            .compile_canonical_resolved_root(resolved, true, Some(module_options))
-    }
-
-    #[cfg(feature = "resident-routing-source")]
-    fn plan_interactive_resolved_root_source_product(
-        &mut self,
-        resolved: crate::ResolvedSource,
-        module_options: ModuleBuildOptions<'_>,
-    ) -> MResult<ProgramCompilationProduct> {
-        self.compiler_view()?
-            .compile_canonical_resolved_root(resolved, true, Some(module_options))
-    }
-
-    #[cfg(feature = "resident-routing-source")]
-    fn plan_interactive_source_product(
-        &mut self,
-        source: &str,
-    ) -> MResult<ProgramCompilationProduct> {
-        self.compiler_view()?.compile_interactive_source(source)
-    }
-
-    #[cfg(feature = "resident-routing-source")]
-    fn plan_document_product(
-        &mut self,
-        document: &crate::SourceDocument,
-    ) -> MResult<ProgramCompilationProduct> {
-        self.compiler_view()?.compile_document(document)
-    }
-
-    #[cfg(feature = "resident-routing-source")]
-    fn plan_interactive_document_product(
-        &mut self,
-        document: &crate::SourceDocument,
-    ) -> MResult<ProgramCompilationProduct> {
-        self.compiler_view()?.compile_interactive_document(document)
     }
 
     #[cfg(feature = "resident-routing-source")]
@@ -682,7 +598,11 @@ impl MechRuntime {
                 ActiveProgramExecution::ResidentExternal(execution) => {
                     initial_value(execution.coordinator.instance(), initial_output)
                 }
-                #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+                #[cfg(all(
+                    feature = "compiler",
+                    feature = "resident-routing-source",
+                    not(feature = "no_std")
+                ))]
                 ActiveProgramExecution::Platform(_) => unreachable!(),
                 ActiveProgramExecution::None => unreachable!(),
             },

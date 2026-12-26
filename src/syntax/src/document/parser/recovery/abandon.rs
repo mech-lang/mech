@@ -8,6 +8,42 @@ use crate::document::parser::grapheme_scan::ScanSource;
 use crate::document::parser::marker::Marker;
 use alloc::{boxed::Box, vec::Vec};
 
+/// Recovery starts at the underscore because the prefix was a legal name.
+/// Restrict this hint to a declaration on the same physical line. Paths,
+/// numeric separators and valid projections must keep their own grammar.
+fn binding_hint(
+    source: &crate::document::TextSnapshot,
+    at: TextSize,
+    rejected: &str,
+) -> Option<String> {
+    if !rejected.starts_with('_') {
+        return None;
+    }
+    let index = source.line_index();
+    let start = index.line_start(index.line_of(at))?;
+    let prefix = source.text(TextRange::new(start, at)).ok()?;
+    let receiver = prefix
+        .trim_start()
+        .strip_prefix('~')
+        .unwrap_or(prefix.trim_start());
+    let (lhs, _) = rejected.lines().next()?.split_once(":=")?;
+    let member = lhs[1..].split(['<', '⟨']).next()?.trim_end();
+    if !receiver.starts_with(char::is_alphabetic)
+        || member.is_empty()
+        || !receiver
+            .chars()
+            .chain(member.chars())
+            .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '+'))
+    {
+        return None;
+    }
+    let spelling = alloc::format!("{receiver}_{member}");
+    Some(alloc::format!(
+        "Use {} for a name. In an expression, {spelling} projects {member} from {receiver}.",
+        spelling.replace('_', "-")
+    ))
+}
+
 pub(crate) enum BoundaryProgress {
     Complete(bool),
     NeedInput,
@@ -367,6 +403,16 @@ impl<'a> AbandonContinuation<'a> {
                             text,
                         );
                     } else {
+                        let hint = if self.code == "syntax/unexpected-document-source" {
+                            binding_hint(parser.source(), range.start, &text)
+                        } else {
+                            None
+                        };
+                        let primary = if hint.is_some() {
+                            TextRange::at(range.start, TextSize(1))
+                        } else {
+                            range
+                        };
                         let diagnostic = Diagnostic {
                             id: parser.next_diagnostic_id(),
                             code: DiagnosticCode::from(self.code),
@@ -376,7 +422,7 @@ impl<'a> AbandonContinuation<'a> {
                             context: parser.current_context(),
                             primary: DiagnosticAnchor::Absolute {
                                 revision: parser.source().revision(),
-                                range,
+                                range: primary,
                             },
                             labels: alloc::vec![],
                             expected: alloc::vec![],
@@ -391,12 +437,12 @@ impl<'a> AbandonContinuation<'a> {
                                 at: parser.offset(),
                             }),
                             tags: DiagnosticTags::NONE,
-                            message: String::from(self.message),
+                            message: hint.unwrap_or_else(|| String::from(self.message)),
                         };
                         parser.push_diagnostic(
                             diagnostic,
                             Some(error.position()),
-                            TextRange::new(TextSize::ZERO, range.len()),
+                            TextRange::new(TextSize::ZERO, primary.len()),
                         );
                         self.phase = Phase::Done(Some(error));
                     }

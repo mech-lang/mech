@@ -6,6 +6,10 @@
 
 #[path = "compiler_retained_input.rs"]
 mod retained_input;
+#[path = "compiler_execution.rs"]
+mod execution;
+pub use execution::ExecutableProgram;
+pub(super) use execution::Plan;
 pub use retained_input::{
     CanonicalCompilationSource, CanonicalCompilationSources, RetainedCanonicalCompilation,
 };
@@ -56,6 +60,18 @@ use super::{ResidentRouteFailure, ResidentRouteFailureClass, route_failure};
 
 fn canonical_frontend(document: &SourceDocument) -> CanonicalSourceFrontend {
     document.canonical_frontend()
+}
+
+/// This target has no sections for checked callback contracts. Reject
+/// before planning any resources, even for an otherwise unused declaration.
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+fn require_artifact_syntax(document: &SourceDocument) -> MResult<()> {
+    if mech_syntax::draft16::uses_extensions(&document.document()) {
+        return Err(canonical_compilation_error(
+            "bytecode v1 cannot preserve typed module contracts. Use compile_executable",
+        ));
+    }
+    Ok(())
 }
 
 pub(super) fn canonical_dependency_identity_hash(
@@ -800,18 +816,6 @@ impl<'a> ProgramCompilerView<'a> {
         self.compile_document_artifact(&document)
     }
 
-    pub(crate) fn compile_interactive_source(
-        &self,
-        source: &str,
-    ) -> MResult<ProgramCompilationProduct> {
-        super::super::limits::enforce_source_byte_limit(
-            self.max_source_bytes,
-            u64::try_from(source.len()).unwrap_or(u64::MAX),
-        )?;
-        let document = retained_compiler_document(source)?;
-        self.compile_interactive_document(&document)
-    }
-
     pub(crate) fn compile_document(
         &self,
         document: &SourceDocument,
@@ -874,6 +878,8 @@ impl<'a> ProgramCompilerView<'a> {
         inputs: &BTreeMap<String, RuntimeHostInputValue>,
     ) -> MResult<CanonicalDocumentPlanning> {
         let index = document.index_with_diagnostics()?;
+        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+        require_artifact_syntax(document)?;
         let (mut schemas, reads, writes, mut values) =
             self.canonical_document_resources(&index.root, &document.document())?;
         for (name, input) in inputs {
@@ -1171,6 +1177,8 @@ impl<'a> ProgramCompilerView<'a> {
             u64::from(document.source().byte_len().0),
         )?;
         let index = document.index_with_diagnostics()?;
+        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+        require_artifact_syntax(document)?;
         if let Some(import) = index
             .root
             .program_imports()
@@ -1736,6 +1744,8 @@ impl<'a> ProgramCompilerView<'a> {
         }
         context.active.push(uri.to_owned());
         let index = document.index_with_diagnostics()?;
+        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+        require_artifact_syntax(document)?;
         let imports = self.canonical_graph_imports(&index.root, uri, context)?;
         let frontend = frontend.with_imported_enum_qualifiers(context.enum_qualifiers()?);
         let imported = canonical_import_values(&index.root, &SourceScope::Program, &imports)

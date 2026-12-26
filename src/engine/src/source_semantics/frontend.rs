@@ -1,3 +1,9 @@
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[path = "typed_module.rs"]
+mod typed_module;
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub use typed_module::CanonicalTypedModule;
+
 #[path = "dimension_remap.rs"]
 mod dimension_remap;
 use dimension_remap::Remapping as DimensionRemapping;

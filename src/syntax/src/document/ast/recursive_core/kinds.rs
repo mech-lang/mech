@@ -10,6 +10,7 @@ use super::{
 };
 
 recursive_ast_node!(KindSyntax, Kind);
+recursive_ast_node!(ExtendedKindSyntax, ExtendedKind);
 recursive_ast_node!(KindAnnotationSyntax, KindAnnotation);
 recursive_ast_node!(KindKindSyntax, KindKind);
 recursive_ast_node!(KindMapSyntax, KindMap);
@@ -94,6 +95,10 @@ impl AstNode for KindValueSyntax {
 }
 
 impl KindSyntax {
+    pub fn extended(&self) -> Option<ExtendedKindSyntax> {
+        child(&self.0)
+    }
+
     pub fn value(&self) -> Option<KindValueSyntax> {
         selected_child(&self.0)
     }

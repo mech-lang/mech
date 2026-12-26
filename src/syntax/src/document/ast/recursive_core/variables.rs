@@ -6,6 +6,7 @@ use crate::document::{
 use super::{KindAnnotationSyntax, child, direct_token};
 
 recursive_ast_node!(VariableSyntax, Variable);
+recursive_ast_node!(ContextValueSyntax, ContextValue);
 
 #[derive(Clone, Debug)]
 pub enum VariableStemSyntax {
@@ -38,6 +39,11 @@ impl AstNode for VariableStemSyntax {
 }
 
 impl VariableSyntax {
+    /// A passed context does not itself address any path on the provider.
+    pub fn context_value(&self) -> Option<ContextValueSyntax> {
+        child(self.syntax())
+    }
+
     pub fn stem(&self) -> Option<VariableStemSyntax> {
         child(&self.0)
     }

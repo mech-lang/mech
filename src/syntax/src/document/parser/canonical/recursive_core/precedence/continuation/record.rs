@@ -82,6 +82,16 @@ impl Continuation {
                 }
             }
             Phase::Binding(delimiter, parsed_any, committed, before) => match self.result {
+                // The direct STRUCTURE rule must make the same choice as
+                // the shared brace owner for an identifier-keyed map.
+                Attempt::Matched
+                    if !parsed_any
+                        && !committed
+                        && matches!(delimiter, TableDelimiter::Brace)
+                        && parser.cursor().starts_with("|") =>
+                {
+                    self.result = Attempt::NoMatch;
+                }
                 Attempt::Matched if parser.offset() > before => {
                     self.record(Phase::Loop(delimiter, true, committed))
                 }

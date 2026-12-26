@@ -2,7 +2,6 @@
 //! proof, provider registry, turn limits and detached output representation.
 //! Type and effect decisions precede backend selection.
 mod admission;
-mod source;
 
 use super::{
     ActiveProgramExecution, ResidentAdmissionProof, ResidentRouteFailureClass,
@@ -12,7 +11,7 @@ use super::{
 use crate::{RuntimeValueSnapshot, runtime::MechRuntime};
 use mech_core::{MResult, MechError};
 use mech_engine::draft16::{
-    ExecutionStats, Host, NumericBackend, Program, State, TurnEnvironment, Value,
+    ExecutionStats, Host, NumericBackend, Optimizations, Program, State, TurnEnvironment, Value,
 };
 use std::cell::{Cell, RefCell};
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
@@ -30,14 +29,14 @@ fn failed(message: impl Into<String>) -> MechError {
 pub(crate) struct Options {
     backend: Option<Box<dyn NumericBackend>>,
     optimized: bool,
-    explicit: bool,
+    passes: Option<Optimizations>,
 }
 impl Default for Options {
     fn default() -> Self {
         Self {
             backend: Some(Box::new(mech_engine::resident::ResidentBackend::default())),
             optimized: true,
-            explicit: false,
+            passes: None,
         }
     }
 }
@@ -219,8 +218,7 @@ impl Session {
 }
 
 impl MechRuntime {
-    /// Select the numeric executor for the next source program. An explicit
-    /// selection requires Platform lowering. None selects the interpreter.
+    /// Select the numeric executor for the next checked module. None selects the interpreter.
     pub fn configure_platform(
         &mut self,
         backend: Option<Box<dyn NumericBackend>>,
@@ -229,8 +227,14 @@ impl MechRuntime {
         self.platform_options = Options {
             backend,
             optimized,
-            explicit: true,
+            passes: None,
         };
+    }
+
+    /// Select individual type-directed passes for the next compilation.
+    /// The selected numeric kernel policy and admission checks stay fixed.
+    pub fn set_platform_optimizations(&mut self, passes: Optimizations) {
+        self.platform_options.passes = Some(passes);
     }
 
     pub fn platform_stats(&self) -> Option<(&'static str, ExecutionStats)> {
@@ -301,7 +305,22 @@ impl MechRuntime {
         })
     }
 
-    fn install_platform(
+    pub(super) fn require_artifact_executor(&self) -> MResult<()> {
+        let name = self
+            .platform_options
+            .backend
+            .as_ref()
+            .map_or("interpreter", |b| b.name());
+        if name != "resident" {
+            return Err(route_failure(
+                ResidentRouteFailureClass::SemanticUnsupported,
+                format!("the {name} executor does not support this resident artifact"),
+            ));
+        }
+        Ok(())
+    }
+
+    pub(super) fn install_platform(
         &mut self,
         mut program: Program,
         entry: &str,
@@ -313,9 +332,10 @@ impl MechRuntime {
         let (host, proof, info) = self.admit_platform(module)?;
         let options = std::mem::take(&mut self.platform_options);
         program.set_optimized(options.optimized);
-        if let Some(backend) = options.backend {
-            program.set_boxed_backend(backend);
+        if let Some(passes) = options.passes {
+            program.set_optimizations(passes);
         }
+        program.set_executor(options.backend);
         let mut session = Box::new(Session {
             program,
             entry: entry.into(),

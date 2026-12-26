@@ -4,8 +4,8 @@
 
 use mech_engine::{
     draft16::{
-        Bound, Capability, Delivery, FloatOp, FloatOutput, FloatSlice, Host, Interface, Module,
-        NumericBackend, Operation, Program, State, Value,
+        Bound, Capability, Delivery, Host, Interface, Module, Operation, Optimizations, Program,
+        State, Value,
     },
     resident::ResidentBackend,
 };
@@ -108,25 +108,6 @@ impl Case {
     }
 }
 
-// Keep the existing optimized resident arithmetic kernel in both arms
-// to isolate work removed above dispatch. --full also changes the kernel.
-#[derive(Default)]
-struct FixedKernel(ResidentBackend);
-impl NumericBackend for FixedKernel {
-    fn name(&self) -> &'static str {
-        self.0.name()
-    }
-    fn execute(
-        &self,
-        op: FloatOp,
-        left: FloatSlice<'_>,
-        right: FloatSlice<'_>,
-        _: bool,
-    ) -> Result<Option<FloatOutput>, String> {
-        self.0.execute(op, left, right, true)
-    }
-}
-
 struct Bench {
     program: Program,
     state: State,
@@ -141,12 +122,18 @@ impl Bench {
     fn new(case: Case, optimized: bool, full: bool) -> Self {
         let source = case.source();
         let mut program = Program::default();
+        program.set_backend(ResidentBackend::default());
         if full {
-            program.set_backend(ResidentBackend::default());
+            program.set_optimized(optimized);
         } else {
-            program.set_backend(FixedKernel::default());
+            // Keep the resident kernel, initializer folding and history
+            // policy fixed. Vary exactly one pass for each workload.
+            program.set_optimizations(Optimizations {
+                staging: optimized && case.queue(),
+                lanes: optimized && !case.queue(),
+                ..Optimizations::NONE
+            });
         }
-        program.set_optimized(optimized);
         let mut host = Host::<Value>::default();
         let mut state = State::default();
         let mut imports = vec![];

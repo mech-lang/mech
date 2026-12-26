@@ -670,3 +670,221 @@ fn sensor_budget_aborts_and_replacements_preserve_the_advertised_slot() {
         }
     }
 }
+
+#[test]
+fn dynamic_row_capacity_snapshot_and_abort_are_independent() {
+    use mech_engine::draft16::{
+        Kind, Number, NumericKind, Optimizations, Repr, Size, provider_schema,
+    };
+    let fixture = r#"
+@feed := sensor://flight/events{:read(row<[u16]>), :read(elapsed<f64>)}
+~current<[mm_u16]> := []
+~prior<[mm_u16]> := []
+~rate<f64> := 0
+~> gps {
+    raw := @feed/row
+    prior = current
+    current = [r * 1<mm_u16> | r <- raw, r <= 30000u16]
+    rate = 1.0 / @feed/elapsed
+}
+~> edit {
+    prior = current
+    current[1] = 33<mm_u16>
+    rate = 1.0 / @feed/elapsed
+}
+~> exact {
+    pair<[u16]:1,2> := @feed/row
+}
+"#;
+    let mut program = Program::default();
+    program
+        .link(Module::compile("rows", fixture, &[]).unwrap())
+        .unwrap();
+    let k = NumericKind::scalar(Repr::U16);
+    let schema = provider_schema(&Kind::Matrix(Box::new(Kind::Numeric(k.clone())), vec![]));
+    let mut host = Host::default();
+    host.bind(
+        "sensor://flight/events",
+        "src",
+        vec![
+            Capability::read("row", &schema),
+            Capability::read("elapsed", "f64"),
+        ],
+    )
+    .unwrap();
+    host.grant("src", Operation::Read, "*", None).unwrap();
+    let sample = |host: &mut Host<Value>, readings: &[u16]| {
+        let row = Value::numeric_row(
+            k.clone(),
+            readings.iter().copied().map(Number::from_u16).collect(),
+        )
+        .unwrap();
+        host.input("src", "row", &schema, row).unwrap();
+    };
+    let interval = |host: &mut Host<Value>, x| {
+        host.input(
+            "src",
+            "elapsed",
+            "f64",
+            Value::numeric(Number::from_f64(x).unwrap()),
+        )
+        .unwrap();
+    };
+    let row = |state: &State, slot| {
+        let value = state.get(slot).unwrap();
+        let values = value.items().unwrap();
+        assert!(matches!(value.kind(), Kind::Matrix(_, axes)
+            if axes == &[Size::Fixed(1), Size::Fixed(values.len() as u64)]));
+        values
+            .iter()
+            .map(|v| v.number().unwrap().as_u64().unwrap())
+            .collect::<Vec<_>>()
+    };
+    for history in [false, true] {
+        for capacity in [false, true] {
+            program.set_optimizations(Optimizations {
+                history,
+                capacity,
+                ..Optimizations::NONE
+            });
+            let mut state = State::default();
+            program.run("rows", &mut host, &mut state).unwrap();
+            sample(&mut host, &[5, 6]);
+            program
+                .trigger("rows", "exact", &mut host, &mut state)
+                .unwrap();
+            interval(&mut host, 1.);
+            sample(&mut host, &[15, 30001, 0, 30000]);
+            assert!(
+                program
+                    .trigger("rows", "exact", &mut host, &mut state)
+                    .unwrap_err()
+                    .contains("shape mismatch")
+            );
+            program
+                .trigger("rows", "gps", &mut host, &mut state)
+                .unwrap();
+            assert_eq!(row(&state, "current"), [15, 0, 30000]);
+            let first = program.execution_stats();
+            assert_eq!(first.filter_reserved, if capacity { 4 } else { 0 });
+            assert_eq!(first.filter_emitted, 3);
+            assert_eq!(first.filter_growths > 0, !capacity);
+
+            // Hold a reader through a failed edit and a successful retry.
+            let pinned = state.clone();
+            interval(&mut host, 0.);
+            assert!(
+                program
+                    .trigger("rows", "edit", &mut host, &mut state)
+                    .is_err()
+            );
+            assert_eq!(row(&state, "current"), [15, 0, 30000]);
+            assert!(row(&state, "prior").is_empty());
+            let failed = program.execution_stats();
+            assert_eq!(failed.history_shared, usize::from(history));
+            assert_eq!(failed.history_copies, usize::from(!history));
+            assert_eq!(failed.history_bytes_shared, if history { 6 } else { 0 });
+            assert_eq!(failed.history_bytes_copied, if history { 0 } else { 6 });
+            interval(&mut host, 1.);
+            program
+                .trigger("rows", "edit", &mut host, &mut state)
+                .unwrap();
+            assert_eq!(row(&state, "current"), [33, 0, 30000]);
+            assert_eq!(row(&state, "prior"), [15, 0, 30000]);
+            assert_eq!(row(&pinned, "current"), [15, 0, 30000]);
+
+            // An unchanged input axis does not determine the fresh result.
+            sample(&mut host, &[65535; 4]);
+            program
+                .trigger("rows", "gps", &mut host, &mut state)
+                .unwrap();
+            assert!(row(&state, "current").is_empty());
+            assert_eq!(row(&state, "prior"), [33, 0, 30000]);
+            assert_eq!(program.execution_stats().filter_emitted, 0);
+            sample(&mut host, &[4; 4]);
+            program
+                .trigger("rows", "gps", &mut host, &mut state)
+                .unwrap();
+            assert_eq!(row(&state, "current"), [4; 4]);
+            assert!(row(&state, "prior").is_empty());
+            sample(&mut host, &[]);
+            program
+                .trigger("rows", "gps", &mut host, &mut state)
+                .unwrap();
+            assert!(row(&state, "current").is_empty());
+            assert_eq!(row(&state, "prior"), [4; 4]);
+        }
+    }
+    assert!(Value::numeric_row(k.clone(), vec![Number::unknown(k.clone())]).is_err());
+    assert!(Value::numeric_row(k.clone(), vec![Number::from_f64(2.).unwrap()]).is_err());
+    // A checked module can expose a symbolic row, but a provider must
+    // supply an actual sample, including a concrete width.
+    let reader = Module::compile(
+        "reader",
+        "@feed := sensor://flight/events{:read(row<[u16]>)}\nsample := @feed/row",
+        &[],
+    )
+    .unwrap();
+    let unresolved = reader.checked().get("sample").unwrap().clone();
+    host.input("src", "row", &schema, unresolved).unwrap();
+    let mut state = State::default();
+    program.run("rows", &mut host, &mut state).unwrap();
+    assert!(
+        program
+            .trigger("rows", "gps", &mut host, &mut state)
+            .unwrap_err()
+            .contains("invalid provider value")
+    );
+    assert!(
+        Module::compile(
+            "fixed",
+            "~x<[u16]:1,2> := [1 2]\n~> tick { x = [1 2 3] }",
+            &[]
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn folding_and_integer_unit_products_can_be_selected_independently() {
+    use mech_engine::draft16::Optimizations;
+    let module = Module::compile(
+        "units",
+        r#"
+width<u16> := 4
+~scalar<u16> := 5
+~sample<mm_u16> := 0
+~> tick {
+    sample = scalar * 1<mm_u16>
+}
+"#,
+        &[],
+    )
+    .unwrap();
+    let mut p = Program::default();
+    p.link(module).unwrap();
+    for folding in [false, true] {
+        for tagging in [false, true] {
+            p.set_optimizations(Optimizations {
+                folding,
+                tagging,
+                ..Optimizations::NONE
+            });
+            let mut host = Host::default();
+            let mut state = State::default();
+            p.run("units", &mut host, &mut state).unwrap();
+            assert_eq!(
+                p.execution_stats().folded_initializers,
+                usize::from(folding)
+            );
+            p.trigger("units", "tick", &mut host, &mut state).unwrap();
+            let stats = p.execution_stats();
+            assert_eq!(stats.tagged_products, usize::from(tagging));
+            assert_eq!(stats.host_lanes, usize::from(!tagging));
+            assert_eq!(
+                state.get("sample").unwrap().number().unwrap().as_u64(),
+                Some(5)
+            );
+        }
+    }
+}

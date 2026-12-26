@@ -12,6 +12,12 @@ rust-version = "1.92"
 
 [features]
 thin-general = []
+gps-imu = [
+  "draft16-native", "draft16-gpu", "mech-runtime/compiler", "mech-runtime/serde",
+  "mech-runtime/resident-routing-source", "mech-runtime/bool", "mech-runtime/u16",
+  "mech-runtime/u64", "mech-runtime/f64", "mech-runtime/row_vectord",
+  "mech-runtime/matrixd", "mech-core/full",
+]
 draft16-native = ["jit", "mech-engine/compiler", "mech-engine/serde"]
 draft16-gpu = ["native", "mech-engine/compiler", "mech-engine/serde"]
 early-region-planning = ["canonical-native-program"]
@@ -217,3 +223,8 @@ required-features = ["canonical-native-program"]
 [[example]]
 name = "polybench_qualification"
 required-features = ["canonical-native-program"]
+
+[[bin]]
+name = "draft16-gps-imu"
+path = "src/bin/draft16_gps_imu.rs"
+required-features = ["gps-imu"]

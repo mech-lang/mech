@@ -44,6 +44,7 @@ struct Brace {
     record: Marker,
 }
 enum Frame {
+    AnnotationBody(extension::Probe),
     Nesting(Box<NestingContinuation>),
     Tag(Box<base::ExactTag<'static>>),
     DirectBrace(Marker, RuleId),
@@ -148,6 +149,7 @@ pub(in super::super) struct KindContinuation {
     frames: Vec<Frame>,
     result: Attempt,
     pub work: u64,
+    inspected_annotation: bool,
 }
 impl KindContinuation {
     pub fn new(rule: RuleId) -> Self {
@@ -155,6 +157,7 @@ impl KindContinuation {
             frames: alloc::vec![Frame::Call(rule)],
             result: Attempt::NoMatch,
             work: 0,
+            inspected_annotation: false,
         }
     }
     #[cfg(test)]
@@ -163,6 +166,7 @@ impl KindContinuation {
             frames: alloc::vec![Frame::Kind(position)],
             result: Attempt::NoMatch,
             work: 0,
+            inspected_annotation: false,
         }
     }
     #[cfg(test)]
@@ -171,6 +175,7 @@ impl KindContinuation {
             frames: alloc::vec![Frame::Matrix(position)],
             result: Attempt::NoMatch,
             work: 0,
+            inspected_annotation: false,
         }
     }
     pub fn annotation(recover: bool) -> Self {
@@ -178,6 +183,7 @@ impl KindContinuation {
             frames: alloc::vec![Frame::Annotation(recover)],
             result: Attempt::NoMatch,
             work: 0,
+            inspected_annotation: false,
         }
     }
     #[cfg(test)]
@@ -435,9 +441,37 @@ impl KindContinuation {
                         if parser.push_nesting() {
                             self.push(Frame::PopNesting);
                             self.push(Frame::DelimitedChild(spec));
-                            self.push(Frame::Call(spec.content));
+                            // The first probe inspects the entire kirby. Its
+                            // nested annotations must not rescan the suffix.
+                            if spec.rule == rules::KIND_ANNOTATION && !self.inspected_annotation {
+                                self.inspected_annotation = true;
+                                self.push(Frame::AnnotationBody(extension::Probe::default()));
+                            } else {
+                                self.push(Frame::Call(spec.content));
+                            }
                         } else {
                             self.push(Frame::Nesting(Box::new(NestingContinuation::new())));
+                        }
+                    }
+                }
+                Frame::AnnotationBody(mut probe) => {
+                    use extension::Decision;
+                    match probe.advance(parser, final_input) {
+                        Decision::Ordinary => self.push(Frame::Call(rules::KIND_WITH_OPTION)),
+                        Decision::NeedInput => {
+                            self.push(Frame::AnnotationBody(probe));
+                            return Progress::NeedInput;
+                        }
+                        Decision::More => self.push(Frame::AnnotationBody(probe)),
+                        Decision::Extended(length) => {
+                            let option = parser.start();
+                            let kind = parser.start();
+                            let extended = parser.start();
+                            parser.bump_bytes_token(length, SyntaxKind::Text);
+                            extended.complete(parser, SyntaxKind::ExtendedKind);
+                            kind.complete(parser, SyntaxKind::Kind);
+                            option.complete(parser, SyntaxKind::KindWithOption);
+                            self.result = Attempt::Matched;
                         }
                     }
                 }

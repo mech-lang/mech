@@ -37,28 +37,97 @@ pub trait NumericBackend {
 use super::{Data, Frame, Kind, Number, NumericKind, Program, Repr, Size, Value};
 use mech_core::type_system::quantity::BinaryPlan;
 
-/// Counts actual dispatches, never dry runs of the checker.
+/// Independent type-directed choices. These affect execution only, after
+/// checking. They do not alter backend selection or the kernel policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Optimizations {
+    /// Reuse checked values of closed, immutable initializers at activation.
+    pub folding: bool,
+    /// Multiplying a stored integer scalar by one unit of the same
+    /// representation preserves its magnitude and interval.
+    pub tagging: bool,
+    /// A guarded comprehension appends at most once per source element.
+    pub capacity: bool,
+    /// Retained numeric matrices can share immutable snapshots.
+    pub history: bool,
+    /// A verified finite write bound can size the intent queue.
+    pub staging: bool,
+    /// A homogeneous row can share a resolved arithmetic plan.
+    pub lanes: bool,
+}
+
+impl Optimizations {
+    pub const ALL: Self = Self {
+        folding: true,
+        tagging: true,
+        capacity: true,
+        history: true,
+        staging: true,
+        lanes: true,
+    };
+    pub const NONE: Self = Self {
+        folding: false,
+        tagging: false,
+        capacity: false,
+        history: false,
+        staging: false,
+        lanes: false,
+    };
+}
+
+impl Default for Optimizations {
+    fn default() -> Self {
+        Self::ALL
+    }
+}
+
+/// Counts actual execution, never dry runs of the checker.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ExecutionStats {
     pub dispatched_kernels: usize,
     pub dispatched_lanes: usize,
     pub host_lanes: usize,
     pub folded_initializers: usize,
+    /// Products that required no magnitude arithmetic.
+    pub tagged_products: usize,
     /// Calls to Number::prepare_binary for backend operands.
     pub binary_plans: usize,
     /// Additional lanes reusing the first lane's primitive and conversions.
     pub hoisted_lanes: usize,
+    /// Successful advance reservation, actual appends, and unplanned capacity
+    /// increases during guarded comprehensions, including an aborted prefix.
+    pub filter_reserved: usize,
+    pub filter_emitted: usize,
+    pub filter_growths: usize,
+    /// Snapshot work for nonempty mutable numeric matrices at turn entry.
+    /// Bytes are logical payload bytes, distinct from heap allocation sizes.
+    pub history_copies: usize,
+    pub history_shared: usize,
+    pub history_bytes_copied: usize,
+    pub history_bytes_shared: usize,
 }
 
 impl Program {
     pub fn set_backend(&mut self, backend: impl NumericBackend + 'static) {
         self.backend = Some(Box::new(backend));
     }
+    pub fn set_executor(&mut self, backend: Option<Box<dyn NumericBackend>>) {
+        self.backend = backend;
+    }
     pub fn set_boxed_backend(&mut self, backend: Box<dyn NumericBackend>) {
         self.backend = Some(backend);
     }
     pub fn set_optimized(&mut self, enabled: bool) {
         self.unoptimized = !enabled;
+        self.optimizations = if enabled {
+            Optimizations::ALL
+        } else {
+            Optimizations::NONE
+        };
+    }
+    /// Change individual passes without changing backend kernel policy.
+    pub fn set_optimizations(&mut self, options: Optimizations) {
+        self.optimizations = options;
     }
     pub fn backend_name(&self) -> &'static str {
         self.backend.as_ref().map_or("interpreter", |b| b.name())
@@ -269,7 +338,7 @@ impl Frame<'_, '_, '_> {
             // Batch only independent operations at this one rounding point.
             let mut left = Vec::with_capacity(n);
             let mut right = Vec::with_capacity(n);
-            let shared = self.optimized && share_float_plan(x, op, y, &kind, n);
+            let shared = program.optimizations.lanes && share_float_plan(x, op, y, &kind, n);
             let mut plans = 0;
             let mut hoisted = 0;
             for i in 0..n {
