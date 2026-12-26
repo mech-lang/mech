@@ -508,3 +508,165 @@ indirect<cm_f64> := meters
         assert_eq!(lines, ["hello", "audit", "x"]);
     }
 }
+
+const SENSORS: &str = include_str!("../../../examples/draft16/sensors.mec");
+const LINES: [&str; 8] = ["1", "2", "3", "4", "5", "6", "7", "8"];
+
+fn sensor_program(source: &str, limited: bool) -> Program {
+    let relay = relay();
+    let api = decoded(&relay);
+    let source = if limited {
+        source.to_owned()
+    } else {
+        source.replace("<limited>", "<writer>")
+    };
+    let sensors = Module::compile("sensors", &source, std::slice::from_ref(&api)).unwrap();
+    assert_eq!(
+        sensors.handler_writes("tick"),
+        Some(if limited {
+            Bound::Finite(8)
+        } else {
+            Bound::Unknown
+        })
+    );
+    let mut program = Program::default();
+    program.link(relay).unwrap();
+    program.link(sensors).unwrap();
+    // Independently compiled replacement bodies are invisible to the handler.
+    program
+        .link(Module::compile("client", CLIENT, &[api]).unwrap())
+        .unwrap();
+    program
+}
+
+fn sensor_host() -> Host<Value> {
+    let mut host = logger();
+    host.grant("stdout", Operation::Write, "line", None)
+        .unwrap();
+    host.set_budget(8, 8, |v| v.text().unwrap().len()).unwrap();
+    host
+}
+
+fn deliver_lines(host: &mut Host<Value>) -> Vec<String> {
+    let mut lines = vec![];
+    while host
+        .dispatch(|action| {
+            assert_eq!(action.resource, "stdout");
+            assert_eq!(action.path, "line");
+            assert_eq!(action.schema, "string");
+            lines.push(action.payload.text().unwrap().to_owned());
+            Delivery::Delivered
+        })
+        .unwrap()
+        .is_some()
+    {}
+    assert_eq!(host.pending_bytes(), Some(0));
+    lines
+}
+
+#[test]
+fn sensor_ticks_reuse_storage_only_with_an_optimized_finite_contract() {
+    for limited in [false, true] {
+        let mut run = sensor_program(SENSORS, limited);
+        for optimized in [false, true] {
+            run.set_optimized(optimized);
+            let mut host = sensor_host();
+            let mut state = State::default();
+            run.run("sensors", &mut host, &mut state).unwrap();
+            for tick in 0..3 {
+                run.trigger("sensors", "tick", &mut host, &mut state)
+                    .unwrap();
+                let stats = host.staging_stats();
+                assert_eq!(stats.staged_actions, 8);
+                if optimized && limited {
+                    assert_eq!(stats.reserved_slots, 8);
+                    assert_eq!(stats.capacity_growths, usize::from(tick == 0));
+                    assert_eq!(stats.commit_moves, 0);
+                } else {
+                    // Recognizing the current implementation of an open
+                    // slot cannot justify a finite reservation.
+                    assert_eq!(stats.reserved_slots, 0);
+                    assert!(stats.capacity_growths > 0);
+                    assert_eq!(stats.commit_moves, 8);
+                }
+                assert_eq!(host.pending_bytes(), Some(8));
+                assert_eq!(deliver_lines(&mut host), LINES);
+            }
+        }
+    }
+}
+
+#[test]
+fn sensor_budget_aborts_and_replacements_preserve_the_advertised_slot() {
+    // Advance retained state before the first callback so rollback is visible.
+    let source = SENSORS.replace("~> tick {", "~turns<u64> := 0\n~> tick {\n  turns += 1u64");
+    let turns = |s: &State| s.get("turns").unwrap().number().unwrap().as_u64().unwrap();
+    for limited in [false, true] {
+        let mut run = sensor_program(&source, limited);
+        for optimized in [false, true] {
+            run.set_optimized(optimized);
+            let mut host = sensor_host();
+            let mut state = State::default();
+            run.run("sensors", &mut host, &mut state).unwrap();
+            for (actions, bytes, error) in [(8, 7, "byte budget"), (7, 8, "action budget")] {
+                host.set_budget(actions, bytes, |v| v.text().unwrap().len())
+                    .unwrap();
+                let failure = run
+                    .trigger("sensors", "tick", &mut host, &mut state)
+                    .unwrap_err();
+                assert!(failure.contains(error), "{failure}");
+                let stats = host.staging_stats();
+                assert_eq!(stats.staged_actions, 7);
+                assert_eq!(stats.commit_moves, 0);
+                assert_eq!(
+                    stats.reserved_slots,
+                    if optimized && limited && actions == 8 {
+                        8
+                    } else {
+                        0
+                    }
+                );
+                assert!(host.pending().is_empty());
+                assert_eq!(host.pending_bytes(), Some(0));
+                assert_eq!(turns(&state), 0);
+            }
+
+            host.set_budget(16, 48, |v| v.text().unwrap().len())
+                .unwrap();
+            run.trigger("sensors", "tick", &mut host, &mut state)
+                .unwrap();
+            assert_eq!(deliver_lines(&mut host), LINES);
+            assert_eq!(turns(&state), 1);
+
+            run.replace(&mut state, "status", "client", "echo").unwrap();
+            let replacement = run.replace(&mut state, "status", "client", "twice");
+            assert_eq!(replacement.is_err(), limited);
+            run.trigger("sensors", "tick", &mut host, &mut state)
+                .unwrap();
+            assert_eq!(turns(&state), 2);
+            let stats = host.staging_stats();
+            assert_eq!(
+                stats.reserved_slots,
+                if optimized && limited { 8 } else { 0 }
+            );
+            if limited {
+                // Rejected replacement leaves the silent implementation installed.
+                assert_eq!(stats.staged_actions, 0);
+                assert!(deliver_lines(&mut host).is_empty());
+            } else {
+                assert_eq!(stats.staged_actions, 16);
+                assert_eq!(host.pending_bytes(), Some(48));
+                let expected = LINES
+                    .into_iter()
+                    .flat_map(|line| ["audit", line])
+                    .collect::<Vec<_>>();
+                assert_eq!(deliver_lines(&mut host), expected);
+            }
+            run.replace(&mut state, "status", "relay", "log").unwrap();
+            run.trigger("sensors", "tick", &mut host, &mut state)
+                .unwrap();
+            assert_eq!(turns(&state), 3);
+            assert_eq!(deliver_lines(&mut host), LINES);
+        }
+    }
+}

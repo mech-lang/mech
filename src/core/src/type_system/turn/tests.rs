@@ -564,3 +564,171 @@ fn repricing_and_new_actions_cannot_overflow_a_payload_budget() {
     host.dispatch(|_| Delivery::Delivered).unwrap();
     assert_eq!(host.pending_bytes(), Some(0));
 }
+
+#[test]
+fn bounded_staging_reuses_drained_storage_and_publishes_without_moves() {
+    for optimized in [false, true] {
+        let mut host = granted_logger();
+        host.set_budget(8, 8, String::len).unwrap();
+        for iteration in 0..3 {
+            let mut turn = host.begin();
+            if optimized {
+                turn.reserve_writes(8);
+            }
+            for index in 0..8 {
+                turn.send("@out", "line", "string", index.to_string())
+                    .unwrap();
+            }
+            assert_eq!(turn.staging_stats().staged_actions, 8);
+            turn.commit(&mut (), ()).unwrap();
+            let stats = host.staging_stats();
+            assert_eq!(stats.staged_actions, 8);
+            if optimized {
+                assert_eq!(stats.reserved_slots, 8);
+                assert_eq!(stats.capacity_growths, usize::from(iteration == 0));
+                assert_eq!(stats.commit_moves, 0);
+            } else {
+                assert_eq!(stats.reserved_slots, 0);
+                assert!(stats.capacity_growths > 0);
+                assert_eq!(stats.commit_moves, 8);
+            }
+            for index in 0..8 {
+                assert_eq!(host.pending_bytes(), Some(8 - index));
+                host.dispatch(|intent| {
+                    assert_eq!(intent.payload, index.to_string());
+                    Delivery::Delivered
+                })
+                .unwrap();
+            }
+            assert_eq!(host.pending_bytes(), Some(0));
+            assert_eq!(host.staging_stats(), stats);
+        }
+    }
+}
+
+#[test]
+fn bounded_staging_aborts_before_publication_and_recovers_the_allocation() {
+    let mut host = granted_logger();
+    let grants = host.grants();
+    host.set_budget(2, 3, String::len).unwrap();
+    let mut state = 0;
+
+    let mut turn = host.begin();
+    turn.reserve_writes(2);
+    turn.send("@out", "line", "string", "a".into()).unwrap();
+    turn.assign("@out", "line", "string", "bc".into()).unwrap();
+    grants
+        .revoke("cli/stdout", Operation::Write, "line")
+        .unwrap();
+    assert!(turn.commit(&mut state, 1).is_err());
+    assert_eq!(host.staging_stats().staged_actions, 2);
+    assert_eq!(host.staging_stats().commit_moves, 0);
+    assert_eq!(host.pending_bytes(), Some(0));
+    assert!(host.pending().is_empty());
+
+    grants
+        .grant("cli/stdout", Operation::Write, "line", None)
+        .unwrap();
+    let mut turn = host.begin();
+    turn.reserve_writes(2);
+    turn.send("@out", "line", "string", "é".into()).unwrap();
+    let err = turn
+        .send("@out", "line", "string", "ab".into())
+        .unwrap_err();
+    assert!(err.contains("byte budget"));
+    assert!(turn.commit(&mut state, 1).is_err());
+    assert_eq!(host.staging_stats().staged_actions, 1);
+    assert_eq!(host.staging_stats().capacity_growths, 0);
+    assert_eq!(host.pending_bytes(), Some(0));
+    assert!(host.pending().is_empty());
+    assert_eq!(state, 0);
+
+    let mut turn = host.begin();
+    turn.reserve_writes(2);
+    turn.assign("@out", "line", "string", "xyz".into()).unwrap();
+    turn.commit(&mut state, 1).unwrap();
+    assert_eq!(host.staging_stats().capacity_growths, 0);
+    assert_eq!(host.pending()[0].kind, Write::Assign);
+    assert_eq!(host.pending_bytes(), Some(3));
+    assert_eq!(state, 1);
+}
+
+#[test]
+fn staging_hints_cannot_change_admission_or_overwrite_pending_actions() {
+    let mut host = granted_logger();
+    host.set_budget(3, 8, String::len).unwrap();
+    let mut turn = host.begin();
+    for upper in [0, 4, u64::MAX] {
+        turn.reserve_writes(upper);
+        assert_eq!(turn.staging_stats(), StagingStats::default());
+    }
+    turn.reserve_writes(1);
+    turn.send("@out", "line", "string", "a".into()).unwrap();
+    // A stale estimate cannot suppress the second action.
+    turn.send("@out", "line", "string", "b".into()).unwrap();
+    turn.commit(&mut (), ()).unwrap();
+    let first = host.pending()[0].id;
+    host.dispatch(|_| Delivery::Uncertain).unwrap();
+
+    let mut turn = host.begin();
+    turn.reserve_writes(1);
+    assert_eq!(turn.staging_stats().reserved_slots, 0);
+    turn.send("@out", "line", "string", "c".into()).unwrap();
+    turn.commit(&mut (), ()).unwrap();
+    assert_eq!(host.pending()[0].id, first);
+    assert_eq!(host.pending()[0].delivery, Some(Delivery::Uncertain));
+    assert_eq!(host.pending()[1].payload, "b");
+    assert_eq!(host.pending()[2].payload, "c");
+    assert_eq!(host.pending_bytes(), Some(3));
+    let mut turn = host.begin();
+    turn.reserve_writes(1);
+    assert!(turn.send("@out", "line", "string", "d".into()).is_err());
+    assert!(turn.commit(&mut (), ()).is_err());
+    assert_eq!(host.pending().len(), 3);
+}
+
+#[test]
+fn dropping_bounded_staging_keeps_failed_cancellation_recoverable() {
+    let mut host = granted_logger();
+    host.set_budget(2, 4, String::len).unwrap();
+    host.bind(
+        "@tickets",
+        "tickets",
+        vec![Capability::consume("next", "ticket")],
+    )
+    .unwrap();
+    host.grant("tickets", Operation::Consume, "next", None)
+        .unwrap();
+    let participant = ParticipantLog {
+        fail_finish_once: true,
+        ..Default::default()
+    };
+    {
+        let mut tx = host.begin();
+        tx.reserve_writes(2);
+        tx.send("@out", "line", "string", "test".into()).unwrap();
+        tx.consume("@tickets", "next", "ticket", participant.clone())
+            .unwrap();
+        // A later operation failed before the caller could invoke commit.
+    }
+    let id = participant.events.borrow()[0].0;
+    assert_eq!(
+        host.outstanding().collect::<Vec<_>>(),
+        [(id, Decision::Cancel)]
+    );
+    assert_eq!(host.staging_stats().staged_actions, 1);
+    assert_eq!(host.pending_bytes(), Some(0));
+    assert!(host.pending().is_empty());
+    let mut blocked = host.begin();
+    blocked.reserve_writes(2);
+    assert_eq!(blocked.staging_stats(), StagingStats::default());
+    assert!(blocked.commit(&mut (), ()).is_err());
+    host.recover().unwrap();
+    let mut next = host.begin();
+    next.reserve_writes(2);
+    assert_eq!(next.staging_stats().capacity_growths, 0);
+    next.send("@out", "line", "string", "done".into()).unwrap();
+    next.commit(&mut (), ()).unwrap();
+    assert_eq!(host.pending().len(), 1);
+    assert_eq!(host.pending()[0].payload, "done");
+}

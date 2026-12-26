@@ -58,6 +58,12 @@ impl<V> Drop for Turn<'_, V> {
             self.host.recovery = std::mem::take(&mut self.prepared);
             let _ = self.host.recover();
         }
+        if self.owns_outbox {
+            // An abort returns only the empty allocation. The host's byte
+            // accounting and previously committed state were never changed.
+            self.intents.clear();
+            self.host.pending = std::mem::take(&mut self.intents);
+        }
     }
 }
 

@@ -88,6 +88,20 @@ pub trait DeduplicatingProvider<V> {
 
 type Samples<V> = BTreeMap<(String, String), (String, V)>;
 
+/// Physical work on the two intent queues during one turn, including any
+/// prefix staged before an abort. Payload and participant storage is separate.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct StagingStats {
+    /// Requested slots successfully made available, including reused space.
+    pub reserved_slots: usize,
+    /// Actual capacity increases of the staging or delivery queue.
+    pub capacity_growths: usize,
+    /// Intents moved between backing allocations at publication.
+    pub commit_moves: usize,
+    /// Logical sends and assignments staged before coalescing or delivery.
+    pub staged_actions: usize,
+}
+
 /// Provider and grant installation belong to the host, never to the program.
 /// Values must be immutable snapshots, including through any shared storage.
 pub struct Host<V> {
@@ -95,6 +109,7 @@ pub struct Host<V> {
     grants: Grants,
     inputs: Samples<V>,
     pending: VecDeque<Intent<V>>,
+    staging: StagingStats,
     budget: Option<QueueBudget<V>>,
     recovery: VecDeque<Prepared<V>>,
 }
@@ -106,6 +121,7 @@ impl<V> Default for Host<V> {
             grants: Grants::default(),
             inputs: BTreeMap::new(),
             pending: VecDeque::new(),
+            staging: StagingStats::default(),
             budget: None,
             recovery: VecDeque::new(),
         }
@@ -260,7 +276,13 @@ impl<V> Host<V> {
         Ok(())
     }
 
+    /// Last turn, whether committed or aborted. Dispatch does not reset it.
+    pub fn staging_stats(&self) -> StagingStats {
+        self.staging
+    }
+
     pub fn begin(&mut self) -> Turn<'_, V> {
+        self.staging = StagingStats::default();
         let failure = (!self.recovery.is_empty()).then(|| "pending participant recovery".into());
         Turn {
             next_bytes: self.pending_bytes().unwrap_or(0),
@@ -268,6 +290,7 @@ impl<V> Host<V> {
             requirements: BTreeSet::new(),
             samples: BTreeMap::new(),
             intents: VecDeque::new(),
+            owns_outbox: false,
             prepared: VecDeque::new(),
             failure,
         }
@@ -351,12 +374,51 @@ pub struct Turn<'a, V> {
     requirements: BTreeSet<Access>,
     samples: Samples<V>,
     intents: VecDeque<Intent<V>>,
+    owns_outbox: bool,
     next_bytes: usize,
     prepared: VecDeque<Prepared<V>>,
     failure: Option<String>,
 }
 
 impl<V> Turn<'_, V> {
+    /// A finite write bound can size the private staging queue. Borrow only
+    /// a drained outbox's allocation, never committed intents. If this turn
+    /// is dropped or even forgotten, no staged prefix can become visible.
+    /// This hint neither reserves payload bytes nor authorizes any operation.
+    pub fn reserve_writes(&mut self, upper: u64) {
+        const MAX_SLOTS: u64 = 1024;
+        if !(1..=MAX_SLOTS).contains(&upper)
+            || self.failure.is_some()
+            || self.owns_outbox
+            || !self.intents.is_empty()
+            || !self.host.pending.is_empty()
+        {
+            return;
+        }
+        let slots = upper as usize;
+        if self
+            .host
+            .budget
+            .as_ref()
+            .is_some_and(|b| slots > b.max_actions)
+        {
+            return;
+        }
+        let queue = &mut self.host.pending;
+        let capacity = queue.capacity();
+        if queue.try_reserve_exact(slots).is_err() {
+            return;
+        }
+        self.host.staging.capacity_growths += usize::from(queue.capacity() > capacity);
+        self.host.staging.reserved_slots = slots;
+        self.intents = std::mem::take(queue);
+        self.owns_outbox = true;
+    }
+
+    pub fn staging_stats(&self) -> StagingStats {
+        self.host.staging_stats()
+    }
+
     // Poison a failed turn even if an embedding ignores the result.
     fn attempt<T>(
         &mut self,
@@ -434,6 +496,9 @@ impl<V> Turn<'_, V> {
         } else {
             0
         };
+        // Underestimation is safe: ordinary queue growth and every budget
+        // check still apply after the last preallocated slot.
+        let capacity = self.intents.capacity();
         self.intents.push_back(Intent {
             id: ActionId::fresh()?,
             resource,
@@ -444,6 +509,8 @@ impl<V> Turn<'_, V> {
             delivery: None,
             reserved_bytes,
         });
+        self.host.staging.capacity_growths += usize::from(self.intents.capacity() > capacity);
+        self.host.staging.staged_actions = self.intents.len();
         Ok(())
     }
 
@@ -458,10 +525,15 @@ impl<V> Turn<'_, V> {
         if let Some(error) = self.failure.take() {
             return Err(error);
         }
-        self.host
-            .pending
-            .try_reserve(self.intents.len())
-            .map_err(|_| "cannot reserve delivery queue")?;
+        if !self.owns_outbox {
+            let capacity = self.host.pending.capacity();
+            self.host
+                .pending
+                .try_reserve(self.intents.len())
+                .map_err(|_| "cannot reserve delivery queue")?;
+            self.host.staging.capacity_growths +=
+                usize::from(self.host.pending.capacity() > capacity);
+        }
         let policy = self.host.grants.policy()?;
         for requirement in &self.requirements {
             policy.authorize(requirement)?;
@@ -473,7 +545,13 @@ impl<V> Turn<'_, V> {
         if let Some(budget) = &mut self.host.budget {
             budget.pending_bytes = self.next_bytes;
         }
-        self.host.pending.append(&mut self.intents);
+        if self.owns_outbox {
+            self.host.pending = std::mem::take(&mut self.intents);
+            self.owns_outbox = false;
+        } else {
+            self.host.staging.commit_moves = self.intents.len();
+            self.host.pending.append(&mut self.intents);
+        }
         let previous = std::mem::replace(state, successor);
         drop(policy);
         drop(previous);

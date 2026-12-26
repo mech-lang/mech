@@ -1,0 +1,15 @@
++> relay/{<limited>, log}
++> @out := cli/stdout
+
+~status<limited> := log
+
+~> tick {
+  status(@out, "1")
+  status(@out, "2")
+  status(@out, "3")
+  status(@out, "4")
+  status(@out, "5")
+  status(@out, "6")
+  status(@out, "7")
+  status(@out, "8")
+}

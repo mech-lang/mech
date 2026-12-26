@@ -37,6 +37,11 @@ impl Program {
             .ok_or_else(|| format!("missing handler {event}"))?;
         self.stats.set(ExecutionStats::default());
         let mut tx = host.begin();
+        if !self.unoptimized
+            && let Some(Bound::Finite(upper)) = module.handler_writes(event)
+        {
+            tx.reserve_writes(upper);
+        }
         let mut frame = Frame::new(module, Some(self), Some(&mut tx), 0);
         frame.environment = environment;
         frame.locals = state.clone();
@@ -63,7 +68,8 @@ impl Module {
         &self,
         requests: &mut Vec<(String, Signature)>,
         requirements: &mut Vec<ProviderAccess>,
-    ) -> Result<()> {
+    ) -> Result<BTreeMap<String, Bound>> {
+        let mut bounds = BTreeMap::new();
         for (event, body) in &self.handlers {
             let mut frame = Frame::new(self, None, None, 0);
             frame.locals = self.checked.clone();
@@ -81,6 +87,7 @@ impl Module {
                     requirements.push(action.clone());
                 }
             }
+            bounds.insert(event.clone(), frame.flow.writes());
             let after = frame.finish()?;
             for (name, prior) in &self.checked.bindings {
                 if prior.value.kind.affine() && prior.moved.is_none() && after.get(name).is_none() {
@@ -88,7 +95,7 @@ impl Module {
                 }
             }
         }
-        Ok(())
+        Ok(bounds)
     }
 }
 

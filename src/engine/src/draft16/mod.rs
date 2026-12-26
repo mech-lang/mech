@@ -115,6 +115,7 @@ pub struct Module {
     requirements: Vec<ProviderAccess>,
     globals: Vec<Statement>,
     handlers: BTreeMap<String, Vec<Statement>>,
+    handler_writes: BTreeMap<String, Bound>,
     instance: Arc<()>,
     constants: BTreeMap<String, Value>,
     checked: State,
@@ -312,6 +313,11 @@ impl Module {
             _ => None,
         })
     }
+    /// Computed from the handler and declared callback slots, independently
+    /// of current installations and of the chosen executor.
+    pub fn handler_writes(&self, event: &str) -> Option<Bound> {
+        self.handler_writes.get(event).copied()
+    }
     pub fn has_handler(&self, event: &str) -> bool {
         self.handlers.contains_key(event)
     }
@@ -457,6 +463,9 @@ impl Program {
             .ok_or_else(|| format!("unknown module {entry}"))?;
         self.stats.set(ExecutionStats::default());
         let mut tx = host.begin();
+        if reuse && let Bound::Finite(upper) = module.writes() {
+            tx.reserve_writes(upper);
+        }
         let mut frame = Frame::new(module, Some(self), Some(&mut tx), 0);
         frame.optimized = reuse;
         frame.environment = environment;
