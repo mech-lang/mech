@@ -260,3 +260,68 @@ mixed<[cm_f64]:1,2> := meters + feet
         );
     });
 }
+
+#[test]
+fn measured_rows_match_the_numeric_oracle_across_executors() {
+    // A full sensor row crosses workgroup boundaries. Test a second tick
+    // with new inputs of the same shape to catch stale operand reuse.
+    const WIDTH: usize = 1080;
+    let row = |offset: usize| {
+        (0..WIDTH)
+            .map(|i| ((i + offset) % 37).to_string())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let source = format!(
+        "~a<[m_f64]:1,{WIDTH}> := [{}]\n~b<[m_f64]:1,{WIDTH}> := [{}]\n\
+         ~feet<[ft_f64]:1,{WIDTH}> := [{}]\n~total := a\n~mixed := a\n\
+         ~> tick {{\n total = a + b\n mixed = a + feet\n a = total\n}}",
+        row(0),
+        row(11),
+        row(11)
+    );
+    let mut program = Program::default();
+    program
+        .link(Module::compile("sensor", &source, &[]).unwrap())
+        .unwrap();
+    exercise_backends(program, |p, optimized| {
+        p.set_optimized(optimized);
+        let mut host = Host::default();
+        let mut state = State::default();
+        p.run("sensor", &mut host, &mut state).unwrap();
+        for tick in 0..2 {
+            p.trigger("sensor", "tick", &mut host, &mut state).unwrap();
+            let stats = p.execution_stats();
+            if p.backend_name() == "interpreter" {
+                assert_eq!(stats.host_lanes, 2 * WIDTH);
+            } else {
+                assert_eq!(stats.dispatched_lanes, 2 * WIDTH);
+                assert_eq!(stats.dispatched_kernels, 2);
+                assert_eq!(
+                    stats.binary_plans,
+                    if optimized { WIDTH + 1 } else { 2 * WIDTH }
+                );
+                assert_eq!(stats.hoisted_lanes, if optimized { WIDTH - 1 } else { 0 });
+            }
+            for name in ["total", "mixed"] {
+                let values = state.get(name).unwrap().items().unwrap();
+                assert_eq!(values.len(), WIDTH);
+                for (i, value) in values.iter().enumerate() {
+                    let b = ((i + 11) % 37) as f64;
+                    let a = (i % 37) as f64 + f64::from(tick) * b;
+                    let expected = if name == "mixed" {
+                        a + (b * 381.0) / 1250.0
+                    } else {
+                        a + b
+                    };
+                    assert_eq!(
+                        value.number().unwrap().as_f64().unwrap().to_bits(),
+                        expected.to_bits(),
+                        "{} optimized={optimized} {name} tick {tick} lane {i}",
+                        p.backend_name()
+                    );
+                }
+            }
+        }
+    });
+}

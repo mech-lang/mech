@@ -26,6 +26,8 @@ The first bounded turn grows the queue once. Thereafter the turn can borrow a dr
 | Meters + meters | 1,080 → 1 | 1,080 | 60 / 60 | 6,467,923 / 6,467,923 |
 | Meters + feet | 1,080 → 1,080 | 1,080 | 3,213 / 3,213 | 6,518,371 / 6,518,371 |
 
+The [full-width conformance test](../../../hosts/gpu/tests/draft16_conformance.rs) runs the matching and mixed rows together, updates the left input and repeats. Across interpreter, resident, native and Apple M3 Metal, each lane matched the independent expected bits in both modes. For each tick the three kernel backends executed 2,160 lanes and prepared 2,160 plans with optimization disabled or 1,081 when enabled. The interpreter used the host arithmetic path.
+
 The two homogeneous variants have equal gross allocation counts and sizes. Both modes share immutable dimension maps. This comparison does not establish identical generated machine code or peak memory. Cloning the checked host values and retained state is still expensive. The [plan](../draft16-implementation-plan.md) calls for measuring a dense representation and using pinned readers as a counterexample to unsafe storage reuse.
 
 ## Timing
