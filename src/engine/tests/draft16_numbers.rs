@@ -3,16 +3,8 @@
 
 use mech_engine::draft16::{Host, Interface, Module, Number, Program, Repr, State, Unit};
 
-fn run(source: &str) -> State {
-    let module = Module::compile("main", source, &[]).unwrap_or_else(|e| panic!("{e}\n{source}"));
-    let mut program = Program::default();
-    program.link(module).unwrap();
-    let mut state = State::default();
-    program
-        .run("main", &mut Host::default(), &mut state)
-        .unwrap_or_else(|e| panic!("{e}\n{source}"));
-    state
-}
+mod draft16_support;
+use draft16_support::run;
 
 fn reject(source: &str) {
     assert!(

@@ -5,15 +5,8 @@ fn check(source: &str) -> Module {
     Module::compile("test", source, &[]).unwrap_or_else(|e| panic!("{e}\n{source}"))
 }
 
-fn run(source: &str) -> State {
-    let mut program = Program::default();
-    program.link(check(source)).unwrap();
-    let mut state = State::default();
-    program
-        .run("test", &mut Host::default(), &mut state)
-        .unwrap_or_else(|e| panic!("{e}\n{source}"));
-    state
-}
+mod draft16_support;
+use draft16_support::run;
 
 fn reject(source: &str) {
     assert!(

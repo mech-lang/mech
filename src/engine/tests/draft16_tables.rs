@@ -5,16 +5,8 @@ use mech_engine::draft16::{
     Program, Repr, Size, State, Unit, Value,
 };
 
-fn run(source: &str) -> State {
-    let module = Module::compile("main", source, &[]).unwrap_or_else(|e| panic!("{e}\n{source}"));
-    let mut program = Program::default();
-    program.link(module).unwrap();
-    let mut state = State::default();
-    program
-        .run("main", &mut Host::default(), &mut state)
-        .unwrap();
-    state
-}
+mod draft16_support;
+use draft16_support::run;
 
 fn number<'a>(state: &'a State, name: &str) -> &'a Number {
     state.get(name).unwrap().number().unwrap()
