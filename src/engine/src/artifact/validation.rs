@@ -42,6 +42,22 @@ fn canonical_name(value: &str) -> bool {
 }
 
 pub(super) fn validate_operation(operation: &OperationReference) -> Result<(), ArtifactBuildError> {
+    // An old operation ID can never be rebound to a differently named
+    // factory. Require recompilation instead of providing a source alias.
+    if operation.module_path.as_ref() == ["set"] {
+        let replacement = match operation.operation_name.as_str() {
+            "not_equals" => Some("set/not-equals"),
+            "proper_subset" => Some("set/proper-subset"),
+            _ => None,
+        };
+        if let Some(replacement) = replacement {
+            return Err(ArtifactBuildError::StaleOperationIdentity {
+                operation: operation.clone(),
+                stale_id: mech_core::hash_str(&operation.canonical_name()),
+                replacement,
+            });
+        }
+    }
     if operation.module_path.is_empty()
         || !canonical_name(&operation.operation_name)
         || operation
@@ -1121,4 +1137,34 @@ fn validate_combinational_graph(draft: &ProgramArtifactDraft) -> Result<(), Arti
         return Err(ArtifactBuildError::CombinationalCycle);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod operation_identity_tests {
+    use super::*;
+
+    #[test]
+    fn stale_set_operations_report_the_old_id_and_require_recompilation() {
+        for (old, current) in [
+            ("not_equals", "not-equals"),
+            ("proper_subset", "proper-subset"),
+        ] {
+            let operation = |name: &str| OperationReference {
+                module_path: Box::new(["set".into()]),
+                operation_name: name.into(),
+            };
+            let old = operation(old);
+            let current = operation(current);
+            let Err(ArtifactBuildError::StaleOperationIdentity {
+                stale_id, replacement, ..
+            }) = validate_operation(&old)
+            else {
+                panic!("accepted stale {}", old.canonical_name());
+            };
+            assert_eq!(stale_id, mech_core::hash_str(&old.canonical_name()));
+            assert_ne!(stale_id, mech_core::hash_str(&current.canonical_name()));
+            assert_eq!(replacement, current.canonical_name());
+            validate_operation(&current).unwrap();
+        }
+    }
 }

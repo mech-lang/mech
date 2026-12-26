@@ -830,7 +830,7 @@ fn complex_decoder_preserves_decimal_exponent_signs_and_based_component_separato
 }
 
 #[test]
-fn maintained_underscore_set_relation_infers_both_operand_positions() {
+fn maintained_set_relation_infers_both_operand_positions() {
     // The maintained semantic identity contains an underscore; that spelling
     // is not a canonical source identifier. Exercise the declared-call boundary
     // directly without extending the frozen grammar or adding a source alias.
@@ -846,11 +846,11 @@ fn maintained_underscore_set_relation_infers_both_operand_positions() {
             vec![signal_value, peer_value]
         };
         let (inputs, schema) = builder
-            .resolve_maintained_call("set/not_equals", inputs, signal.syntax())
+            .resolve_maintained_call("set/not-equals", inputs, signal.syntax())
             .unwrap()
             .unwrap();
         let value = builder.emit_with_schema_draft(
-            "set/not_equals",
+            "set/not-equals",
             inputs,
             schema,
             signal.syntax(),

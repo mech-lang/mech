@@ -1349,6 +1349,11 @@ pub enum ArtifactBuildError {
         constraint: u32,
         schema: SchemaId,
     },
+    StaleOperationIdentity {
+        operation: OperationReference,
+        stale_id: u64,
+        replacement: &'static str,
+    },
     InvalidOperationReference {
         operation: OperationReference,
     },

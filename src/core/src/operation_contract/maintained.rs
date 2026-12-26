@@ -260,8 +260,8 @@ pub fn maintained_operation_contract(
         )),
         "set/disjoint"
         | "set/equals"
-        | "set/not_equals"
-        | "set/proper_subset"
+        | "set/not-equals"
+        | "set/proper-subset"
         | "set/proper-superset"
         | "set/subset"
         | "set/superset"

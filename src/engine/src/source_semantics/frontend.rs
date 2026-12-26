@@ -5348,11 +5348,11 @@ impl SemanticBuilder {
                     | "set/difference"
                     | "set/subset"
                     | "set/superset"
-                    | "set/proper_subset"
+                    | "set/proper-subset"
                     | "set/proper-superset"
                     | "set/symmetric-difference"
                     | "set/equals"
-                    | "set/not_equals"
+                    | "set/not-equals"
                     | "set/disjoint"
             );
         // A row literal and a runtime-width row can be keys of the same set.
@@ -9624,7 +9624,7 @@ fn operator_name(operator: CanonicalOperator) -> (&'static str, Option<BuiltinSc
         Complement => ("set/complement", None),
         Subset => ("set/subset", Some(BuiltinSchema::Bool)),
         Superset => ("set/superset", Some(BuiltinSchema::Bool)),
-        ProperSubset => ("set/proper_subset", Some(BuiltinSchema::Bool)),
+        ProperSubset => ("set/proper-subset", Some(BuiltinSchema::Bool)),
         ProperSuperset => ("set/proper-superset", Some(BuiltinSchema::Bool)),
         ElementOf => ("set/element-of", Some(BuiltinSchema::Bool)),
         NotElementOf => ("set/not-element-of", Some(BuiltinSchema::Bool)),

@@ -1989,9 +1989,9 @@ pub fn maintained_source_schemes(
         "set/cartesian-product" => vec![set_cartesian_product()?],
         "set/powerset" => vec![set_powerset()?],
         "set/equals"
-        | "set/not_equals"
+        | "set/not-equals"
         | "set/subset"
-        | "set/proper_subset"
+        | "set/proper-subset"
         | "set/superset"
         | "set/proper-superset"
         | "set/disjoint" => vec![set_relation()?],

@@ -97,7 +97,7 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     )?;
     builder.insert_resident_factory(["set"], "disjoint", no_scratch, bind_disjoint)?;
     builder.insert_resident_factory(["set"], "equals", no_scratch, bind_equals)?;
-    builder.insert_resident_factory(["set"], "not_equals", no_scratch, bind_not_equals)?;
+    builder.insert_resident_factory(["set"], "not-equals", no_scratch, bind_not_equals)?;
     builder.insert_resident_factory(["set"], "powerset", canonical, bind_powerset)?;
     builder.insert_resident_factory(
         ["set"],
@@ -105,7 +105,7 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
         no_scratch,
         bind_proper_superset,
     )?;
-    builder.insert_resident_factory(["set"], "proper_subset", no_scratch, bind_proper_subset)?;
+    builder.insert_resident_factory(["set"], "proper-subset", no_scratch, bind_proper_subset)?;
     builder.insert_resident_factory(["set"], "superset", no_scratch, bind_superset)?;
     builder.insert_resident_factory(
         ["set"],

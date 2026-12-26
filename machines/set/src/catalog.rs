@@ -151,7 +151,7 @@ pub fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     #[cfg(feature = "not_equals")]
     install_operation(
         builder,
-        "set/not_equals",
+        "set/not-equals",
         SetNotEquals {},
         FunctionExposure::Prelude,
     )?;
@@ -172,7 +172,7 @@ pub fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     #[cfg(feature = "proper_subset")]
     install_operation(
         builder,
-        "set/proper_subset",
+        "set/proper-subset",
         SetProperSubset {},
         FunctionExposure::Prelude,
     )?;
@@ -551,9 +551,9 @@ macro_rules! for_each_set_runtime_factory {
         $callback!(feature = "insert"; "set/insert"; register_set_insert_fxn; install_set_insert_fxn; "SetInsertFxn"; crate::modify::insert::SetInsertFxn; ["insert"]; RuntimeFunctionContract::canonical_custom("set_insert", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_insert));
         $callback!(feature = "intersection"; "set/intersection"; register_set_intersection_fxn; install_set_intersection_fxn; "SetIntersectionFxn"; crate::operations::intersection::SetIntersectionFxn; ["intersection"]; RuntimeFunctionContract::canonical_custom("set_intersection", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_intersection));
         $callback!(feature = "not_element_of"; "set/not-element-of"; register_set_not_element_of_fxn; install_set_not_element_of_fxn; "SetNotElementOfFxn"; crate::membership::not_element_of::SetNotElementOfFxn; ["not_element_of"]; RuntimeFunctionContract::canonical_custom("set_not_element_of", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_not_element_of));
-        $callback!(feature = "not_equals"; "set/not_equals"; register_set_not_equals_fxn; install_set_not_equals_fxn; "SetNotEqualsFxn"; crate::relations::not_equals::SetNotEqualsFxn; ["not_equals"]; RuntimeFunctionContract::canonical_custom("set_not_equals", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_not_equals));
+        $callback!(feature = "not_equals"; "set/not-equals"; register_set_not_equals_fxn; install_set_not_equals_fxn; "SetNotEqualsFxn"; crate::relations::not_equals::SetNotEqualsFxn; ["not_equals"]; RuntimeFunctionContract::canonical_custom("set_not_equals", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_not_equals));
         $callback!(feature = "powerset"; "set/powerset"; register_set_powerset_fxn; install_set_powerset_fxn; "SetPowersetFxn"; crate::operations::powerset::SetPowersetFxn; ["powerset"]; RuntimeFunctionContract::canonical_custom("set_powerset", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_powerset));
-        $callback!(feature = "proper_subset"; "set/proper_subset"; register_set_proper_subset_fxn; install_set_proper_subset_fxn; "SetProperSubsetFxn"; crate::relations::proper_subset::SetProperSubsetFxn; ["proper_subset"]; RuntimeFunctionContract::canonical_custom("set_proper_subset", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_proper_subset));
+        $callback!(feature = "proper_subset"; "set/proper-subset"; register_set_proper_subset_fxn; install_set_proper_subset_fxn; "SetProperSubsetFxn"; crate::relations::proper_subset::SetProperSubsetFxn; ["proper_subset"]; RuntimeFunctionContract::canonical_custom("set_proper_subset", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_proper_subset));
         $callback!(feature = "proper_superset"; "set/proper-superset"; register_set_proper_superset_fxn; install_set_proper_superset_fxn; "SetProperSupersetFxn"; crate::relations::proper_superset::SetProperSupersetFxn; ["proper_superset"]; RuntimeFunctionContract::canonical_custom("set_proper_superset", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_proper_superset));
         $callback!(feature = "remove"; "set/remove"; register_set_remove_fxn; install_set_remove_fxn; "SetRemoveFxn"; crate::modify::remove::SetRemoveFxn; ["remove"]; RuntimeFunctionContract::canonical_custom("set_remove", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_remove));
         $callback!(all(feature = "size", feature = "u64"); "set/size"; register_set_size_fxn; install_set_size_fxn; "SetSizeFxn"; crate::setdata::size::SetSizeFxn; ["size"]; RuntimeFunctionContract::canonical_custom("set_size", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_set_size));
@@ -668,9 +668,9 @@ mod tests {
         "set/equals",
         "set/insert",
         "set/intersection",
-        "set/not_equals",
+        "set/not-equals",
         "set/powerset",
-        "set/proper_subset",
+        "set/proper-subset",
         "set/remove",
         "set/size",
         "set/subset",
