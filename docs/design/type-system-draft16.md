@@ -4,11 +4,13 @@ The ordinary `mech run` path checks supported typed Platform source by default
 and resolves sibling modules through the runtime resolver. The file stem names
 the module. Each client sees the decoded public interfaces of its dependencies.
 Use `mech check` to supply the modules in dependency order without executing
-them. Add `--run` to that command to execute the last module in a stdout fixture.
+them. Add `--run` to activate the last module with a grant for stdout.
 
 The [implementation and verification plan](draft16-implementation-plan.md)
 tracks the remaining work and the [measurements](measurements/draft16.md)
-compare paired executions of two demonstrations.
+compare paired executions of two demonstrations. The
+[GPS/IMU benchmark](measurements/gps-imu.md) exercises a complete event trace
+on all four backends.
 
 ## Try a bounded callback
 
@@ -58,11 +60,12 @@ count covers logical actions before coalescing, including actions on a
 path that fails. A host budgets payload bytes independently.
 
 The default numeric backend for `run` is resident. Choose `--backend interpreter`,
-`--backend resident`, `--backend native` or `--backend gpu` to require a Platform
-session. Native and GPU support require the corresponding build features.
-Use `--no-opt` to disable initializer reuse, queue planning, shared lane plans
-and backend specialization. The checker runs in both modes. Constant reuse
-is limited to materialized, immutable, copyable values.
+`--backend resident`, `--backend native` or `--backend gpu` for checked modules.
+Native and GPU support require the corresponding build features.
+Use `--no-opt` to disable initializer reuse, unit tagging, filter reservation,
+snapshot sharing, queue planning, shared lane plans and backend specialization.
+The checker runs in both modes. Constant reuse is limited to materialized,
+immutable, copyable values.
 
 The following pair shows how to inspect a plan without a benchmark harness.
 The JSON emitted by `--runtime-info` exposes the selected backend, planner
@@ -83,7 +86,30 @@ callback under a one-write contract. Its `tick` handler can stage up to eight
 writes per turn. The measurement harness triggers the handler repeatedly.
 Running the source alone activates the program without generating a tick.
 
+## Running a GPS/IMU host
+
+The [Mech source](../../examples/draft16/gps-imu.mec) imports a one-write slot
+from relay. A deterministic [resource provider](../../hosts/gpu/src/bin/draft16_gps_imu/sensor.rs)
+supplies accelerometer vectors, GPS rows and time intervals. The host selects
+`imu`, `gps` or `both` only when the corresponding samples exist. With neither
+event present there is no evaluation. See the [trace and results](measurements/gps-imu.md).
+
+```sh
+cargo run --release --locked -p mech-gpu --features gps-imu --bin draft16-gps-imu -- \
+  --backend all --samples 9 > gps-imu.csv
+python3 scripts/summarize-gps-imu.py gps-imu.csv
+```
+
 ## Embedding
+
+`ProgramCompiler::compile_executable` accepts a retained `SourceDocument`.
+`compile_root_executable` also resolves siblings relative to the root URI.
+Call `MechRuntime::load_executable` to admit the product against the receiving
+host. The ordinary source and document loaders combine these steps. For a
+checked module, configure the backend with `configure_platform` and customize
+individual passes with `set_platform_optimizations` before loading. Use
+`trigger_platform` for a named event. Inspect `platform_stats` and
+`platform_staging_stats` after each attempted turn.
 
 The Rust entry points are in `mech_engine::draft16` with the `compiler` and
 `serde` features enabled.
@@ -127,12 +153,20 @@ primitives with the representation and rounding sites already chosen.
 Unsupported numeric lanes remain on the checked host path. Execution counters
 distinguish kernel dispatch from host work. Device failures abort the turn.
 
-Routing is still split. Common scalar expressions pass through the checker
-before ordinary artifact lowering. Existing document state migration,
-catalog calls, driven observations, literate documents and compiled bytecode
-still use the document and artifact paths. A full typed artifact format and
-standalone AOT execution of arbitrary Platform callbacks remain open. The
-source runtime supports a narrower set of provider schemas than the engine
+The canonical document parser owns both ordinary source and Draft 16 grammar
+extensions. It retains an extended annotation as a single syntax node.
+The kind resolver interprets its spelling. Inline source, retained revisions
+and resolved modules enter the same compiler. The typed lowering
+walks the retained syntax tree. A rejected typed extension cannot be retried as an ordinary artifact. Backend selection
+and optimization flags have no role in parser admission.
+
+There are still two execution representations. The compiler retains a checked
+module for typed callbacks and views. Existing state migration, catalog calls,
+driven observations and literate documents use the resident artifact representation.
+Their execution engines remain distinct. Bytecode v1 and standalone AOT cannot
+yet represent arbitrary typed callbacks. A document mixing unsupported artifact
+features and typed extensions can be rejected.
+The source runtime supports a narrower set of provider schemas than the engine
 embedding API. Durable provider recovery requires host support.
 
 The parser covers the Platform forms exercised in the fixtures. Nested
@@ -149,7 +183,10 @@ and history planning remain integration work.
 
 ```sh
 cargo test --locked -p mech-core --features full --lib
-cargo test --locked -p mech-syntax --features compiler,serde --lib draft16
+cargo test --locked -p mech-syntax --features compiler,serde --lib
+cargo test --locked -p mech-syntax --features compiler,serde \
+  --test canonical_draft16 --test canonical_parser_isolation --test canonical_function_arrows \
+  --test canonical_multiline_comprehensions --test canonical_document_classification
 cargo test --locked -p mech-engine --features compiler,serde,resident-artifact \
   --test draft16_contracts --test draft16_numbers --test draft16_tables --test draft16_turns
 cargo test --locked -p mech-runtime --features full_compiler,resident-routing-source,serde,mech-core/full --lib
