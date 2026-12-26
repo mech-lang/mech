@@ -97,6 +97,15 @@ def report(totals, samples):
         mb = " → ".join(f"{median(values(m, 'requested_bytes', 2**20)):.2f}" for m in ("off", "on"))
         print(f"| {b} | {' | '.join(times)} | {median(changes):+.1f}% | "
               f"{sum(x < 0 for x in changes)}/{len(samples)} | {mb} |")
+    print("\n| Backend | Off ms | Kernel alone ms | Paired change % | Faster pairs | Δ requests | Δ bytes |")
+    print("|---|---:|---:|---:|---:|---:|---:|")
+    for b in BACKENDS:
+        d = paired("baseline", "off", "turn_ns")
+        print(f"| {b} | {median(values('off','turn_ns',1e6)):.2f} | "
+              f"{median(values('baseline','turn_ns',1e6)):.2f} | {interval(d)} | "
+              f"{sum(x < 0 for x in d)}/{len(samples)} | "
+              f"{delta('baseline','off','allocation_requests'):+,.0f} | "
+              f"{delta('baseline','off','requested_bytes'):+,.0f} |")
     print("\n| Backend | Pass | Baseline ms | Pass ms | Paired change % | Faster pairs | Δ requests | Δ bytes |")
     print("|---|---|---:|---:|---:|---:|---:|---:|")
     for b in BACKENDS:
