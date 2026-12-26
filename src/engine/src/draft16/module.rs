@@ -28,6 +28,7 @@ impl Module {
             locations: BTreeMap::new(),
             builtins: BTreeMap::new(),
             handlers: BTreeMap::new(),
+            handler_writes: BTreeMap::new(),
             instance: Arc::new(()),
             contexts: BTreeMap::new(),
             requirements: vec![],
@@ -171,6 +172,25 @@ impl Module {
         let Kind::Context(mut access) = self.kinds.resolve(&format!("<@{view}>"))? else {
             return Err("expected a context view".into());
         };
+        let origin = self
+            .contexts
+            .get(provider)
+            .and_then(|v| match &v.data {
+                Data::Context(id) => Some(id.as_str()),
+                _ => None,
+            })
+            .unwrap_or(provider);
+        if matches!(origin, "cli/args" | "cli://cli/args" | "cli://args")
+            && access.iter().any(|a| {
+                a.operation == ":read"
+                    && a.path == "count"
+                    && a.payload
+                        .as_ref()
+                        .is_some_and(|k| *k != Kind::Numeric(NumericKind::scalar(Repr::U64)))
+            })
+        {
+            return Err("CLI argument count requires u64".into());
+        }
         let id = if provider.starts_with('@') {
             let Some(Value {
                 kind: Kind::Context(parent),
@@ -474,7 +494,7 @@ impl Module {
                 self.exports.values.insert(item.clone(), symbol.clone());
             }
         }
-        self.check_handlers(&mut requests, &mut requirements)?;
+        self.handler_writes = self.check_handlers(&mut requests, &mut requirements)?;
         self.requirements = requirements;
         self.specializations = requests;
         self.exports.validate()

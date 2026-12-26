@@ -240,6 +240,14 @@ impl MechRuntime {
         Some((s.program.backend_name(), s.program.execution_stats()))
     }
 
+    /// Includes the staged prefix of the last attempted turn, even on abort.
+    pub fn platform_staging_stats(&self) -> Option<mech_core::type_system::turn::StagingStats> {
+        let ActiveProgramExecution::Platform(s) = &self.active_program else {
+            return None;
+        };
+        Some(s.host.staging_stats())
+    }
+
     /// A detached snapshot carries the storage representation. Print the
     /// semantic kind in its declaring scope, including scaled units.
     pub fn platform_result_kind(&self) -> Option<String> {

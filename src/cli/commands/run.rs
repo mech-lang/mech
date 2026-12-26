@@ -603,6 +603,9 @@ fn runtime_info_json(runtime: &mech_runtime::MechRuntime, optimized: bool) -> se
     });
     if let Some((backend, stats)) = runtime.platform_stats() {
         draft16::add_runtime_info(&mut report, backend, optimized, stats);
+        if let Some(staging) = runtime.platform_staging_stats() {
+            draft16::add_staging_info(&mut report, staging);
+        }
     }
     report
 }

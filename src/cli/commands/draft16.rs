@@ -3,7 +3,7 @@
 
 use crate::cli::outcome::CliOutcome;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
-use mech_core::{GenericError, MResult, MechError};
+use mech_core::{GenericError, MResult, MechError, type_system::turn::StagingStats};
 use mech_engine::draft16::{
     Capability, Delivery, ExecutionStats, Host, Interface, Module, NumericBackend, Operation,
     Program, State, Value,
@@ -67,7 +67,16 @@ pub(super) fn add_runtime_info(
     info["dispatched_kernels"] = stats.dispatched_kernels.into();
     info["dispatched_lanes"] = stats.dispatched_lanes.into();
     info["host_lanes"] = stats.host_lanes.into();
+    info["binary_plans"] = stats.binary_plans.into();
+    info["hoisted_lanes"] = stats.hoisted_lanes.into();
     info["folded_initializers"] = stats.folded_initializers.into();
+}
+
+pub(super) fn add_staging_info(info: &mut serde_json::Value, stats: StagingStats) {
+    info["staged_actions"] = stats.staged_actions.into();
+    info["reserved_slots"] = stats.reserved_slots.into();
+    info["queue_growths"] = stats.capacity_growths.into();
+    info["commit_moves"] = stats.commit_moves.into();
 }
 
 pub(crate) fn command() -> Command {
@@ -147,7 +156,7 @@ fn check(matches: &ArgMatches, quiet: bool, output: &mut impl Write) -> Result<(
         }
         let optimized = !matches.get_flag("no-opt");
         program.set_optimized(optimized);
-        execute(&program, entry.ok_or("missing entry module")?, output)?;
+        let staging = execute(&program, entry.ok_or("missing entry module")?, output)?;
         if matches.get_flag("runtime-info") {
             let mut info = serde_json::json!({});
             add_runtime_info(
@@ -156,13 +165,18 @@ fn check(matches: &ArgMatches, quiet: bool, output: &mut impl Write) -> Result<(
                 optimized,
                 program.execution_stats(),
             );
+            add_staging_info(&mut info, staging);
             writeln!(output, "MECH_RUNTIME_INFO {info}").map_err(|e| e.to_string())?;
         }
     }
     Ok(())
 }
 
-fn execute(program: &Program, entry: &str, output: &mut impl Write) -> Result<(), String> {
+fn execute(
+    program: &Program,
+    entry: &str,
+    output: &mut impl Write,
+) -> Result<StagingStats, String> {
     const STDOUT: &str = "cli/stdout";
     let mut host = Host::<Value>::default();
     host.bind(STDOUT, STDOUT, vec![Capability::write("line", "string")])?;
@@ -182,7 +196,7 @@ fn execute(program: &Program, entry: &str, output: &mut impl Write) -> Result<()
             return Err(format!("stdout delivery after commit was {status:?}"));
         }
     }
-    Ok(())
+    Ok(host.staging_stats())
 }
 
 #[cfg(test)]

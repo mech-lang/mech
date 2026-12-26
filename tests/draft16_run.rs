@@ -78,7 +78,8 @@ fn routes_both_modes_to_requested_executors() {
             if backend == "gpu"
                 && !output.status.success()
                 && std::env::var("MECH_REQUIRE_GPU").as_deref() != Ok("1")
-                && String::from_utf8_lossy(&output.stderr).contains("no compatible")
+                && String::from_utf8_lossy(&output.stderr)
+                    .contains("no hardware wgpu adapter is available")
             {
                 continue;
             }
@@ -99,6 +100,46 @@ fn routes_both_modes_to_requested_executors() {
                 "hello\naudit\nx\n"
             );
             rejected(run(&[args.as_slice(), &[invalid]].concat()), "limit");
+        }
+    }
+}
+
+#[test]
+fn checked_slot_controls_reservation_and_grants_independently() {
+    let source = r#"+> @out := cli/stdout
+<logger> := <@{:write(line<string>)}>
+<writer> := <(logger,string) => string>
+<slot> := <writes-at-most(writer,1)>
+echo(@o<logger>, x<string>) => <string> := x.
+log(@o<logger>, x<string>) => (y<string>) :=
+  @o/line <- x
+  y := x.
+observe(f<slot>, @dest<logger>, s<string>) => <string> := f(@dest,s).
+observe(echo,@out,"x")"#;
+    let quiet = source.replace("writes-at-most(writer,1)", "no-writes(writer)");
+    assert!(success(run(&["--deny-default-capabilities", &quiet])).is_empty());
+    rejected(
+        run(&["--deny-default-capabilities", source]),
+        "AuthorizationDenied",
+    );
+    let send = source.replace("observe(echo,", "observe(log,");
+    for (code, slots) in [
+        (&send, 1),
+        (&send.replace("writes-at-most(writer,1)", "writer"), 0),
+    ] {
+        for optimized in [false, true] {
+            let mut args = vec!["--runtime-info", code.as_str()];
+            if !optimized {
+                args.push("--no-opt");
+            }
+            let output = success(run(&args));
+            let info: serde_json::Value =
+                serde_json::from_str(output.trim().strip_prefix("x\nMECH_RUNTIME_INFO ").unwrap())
+                    .unwrap();
+            assert_eq!(info["staged_actions"], 1);
+            let reserved = if optimized { slots } else { 0 };
+            assert_eq!(info["reserved_slots"], reserved);
+            assert_eq!(info["commit_moves"], 1 - reserved);
         }
     }
 }
