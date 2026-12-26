@@ -1,5 +1,7 @@
 //! Draft 16 compiler. Checking a client requires only the interfaces of its
 //! dependencies. Implementations are linked separately and only run in a turn.
+mod backend;
+pub use backend::{ExecutionStats, FloatOp, FloatOutput, FloatSlice, NumericBackend};
 mod effects;
 mod guards;
 mod replacement;
@@ -11,7 +13,7 @@ mod module;
 mod turn;
 
 use effects::Flow;
-pub use effects::{Bound, Recovery, Requirement, Summary};
+pub use effects::{Bound, ProviderAccess, Recovery, Requirement, Summary};
 pub use mech_core::type_system::quantity::{Destination, Number, NumericKind, Repr, Unit};
 use mech_core::type_system::turn::Turn;
 pub use mech_core::type_system::turn::{Capability, Delivery, Host, Operation};
@@ -84,12 +86,12 @@ impl Interface {
         }
         Ok(())
     }
-    #[cfg(feature = "serde")]
+    #[cfg(feature = "artifact-codec")]
     pub fn encode(&self) -> Result<Vec<u8>> {
         self.validate()?;
         serde_json::to_vec(self).map_err(|e| e.to_string())
     }
-    #[cfg(feature = "serde")]
+    #[cfg(feature = "artifact-codec")]
     pub fn decode(bytes: &[u8]) -> Result<Self> {
         let interface: Self = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         interface.validate()?;
@@ -110,6 +112,7 @@ pub struct Module {
     dependencies: BTreeMap<String, Interface>,
     specializations: Vec<(String, Signature)>,
     contexts: BTreeMap<String, Value>,
+    requirements: Vec<ProviderAccess>,
     globals: Vec<Statement>,
     handlers: BTreeMap<String, Vec<Statement>>,
     instance: Arc<()>,
@@ -123,13 +126,25 @@ pub struct State {
     instance: Option<Arc<()>>,
     bindings: BTreeMap<String, Binding>,
     last: Option<Value>,
+    result_name: Option<String>,
 }
 impl State {
+    pub fn bindings(&self) -> impl Iterator<Item = (&str, &Value)> {
+        self.bindings
+            .iter()
+            .filter(|(_, b)| b.moved.is_none())
+            .map(|(key, b)| (key.as_str(), &b.value))
+    }
     pub fn get(&self, name: &str) -> Option<&Value> {
         self.bindings
             .get(name)
             .filter(|b| b.moved.is_none())
             .map(|b| &b.value)
+    }
+    pub fn result_binding(&self) -> Option<&str> {
+        self.result_name
+            .as_deref()
+            .filter(|name| self.get(name).is_some())
     }
     pub fn last(&self) -> Option<&Value> {
         self.last.as_ref()
@@ -275,21 +290,73 @@ impl Module {
     pub fn checked(&self) -> &State {
         &self.checked
     }
+    pub fn requirements(&self) -> &[ProviderAccess] {
+        &self.requirements
+    }
+    pub fn format_kind(&self, kind: &Kind) -> Result<String> {
+        self.kinds.format(kind)
+    }
+    /// Views are checked independently of actions. A silent callback can
+    /// require a compatible logger without demanding a live write grant.
+    pub fn views(&self) -> impl Iterator<Item = (&str, &[Access])> {
+        self.contexts
+            .values()
+            .filter_map(|v| match (&v.data, &v.kind) {
+                (Data::Context(id), Kind::Context(view)) => Some((id.as_str(), view.as_slice())),
+                _ => None,
+            })
+    }
+    pub fn providers(&self) -> impl Iterator<Item = &str> {
+        self.contexts.values().filter_map(|v| match &v.data {
+            Data::Context(id) => Some(id.as_str()),
+            _ => None,
+        })
+    }
+    pub fn has_handler(&self, event: &str) -> bool {
+        self.handlers.contains_key(event)
+    }
+    pub fn statement_count(&self) -> usize {
+        self.globals.len()
+    }
     pub fn writes(&self) -> Bound {
         self.writes
     }
     /// Resolve and check without granting access or loading a provider.
     pub fn compile(name: &str, source: &str, imports: &[Interface]) -> Result<Self> {
         let statements = syntax::parse(source).map_err(|e| format!("{name}: {e}"))?;
+        Self::from_statements(name, statements, imports)
+    }
+
+    pub fn from_statements(
+        name: &str,
+        statements: Vec<Statement>,
+        imports: &[Interface],
+    ) -> Result<Self> {
         let mut module = Self::collect(name, statements, imports)?;
         module.check().map_err(|e| format!("{name}: {e}"))?;
         Ok(module)
     }
 }
 
+/// An embedding runtime supplies live samples on demand, then validates
+/// authorization, limits and output projection before the turn can commit.
+pub trait TurnEnvironment {
+    fn read(&self, resource: &str, path: &str) -> Result<Value>;
+    fn before_write(&self, _assignment: bool) -> Result<()> {
+        Ok(())
+    }
+    fn before_commit(&self, state: &State) -> Result<()>;
+    fn charge(&self, _steps: usize) -> Result<()> {
+        Ok(())
+    }
+}
+
 #[derive(Default)]
 pub struct Program {
     modules: BTreeMap<String, Module>,
+    backend: Option<Box<dyn NumericBackend>>,
+    unoptimized: bool,
+    stats: std::cell::Cell<ExecutionStats>,
 }
 impl Program {
     pub fn link(&mut self, module: Module) -> Result<()> {
@@ -350,7 +417,7 @@ impl Program {
 
     /// All visible values and pending actions change at the same commit point.
     pub fn run(&self, entry: &str, host: &mut Host<Value>, state: &mut State) -> Result<()> {
-        self.run_with_constant_reuse(entry, host, state, true)
+        self.run_with_constant_reuse(entry, host, state, !self.unoptimized)
     }
     /// Disable reuse to compare execution with all initializers evaluated
     /// from source. This option never changes module checking or admission.
@@ -361,12 +428,38 @@ impl Program {
         state: &mut State,
         reuse: bool,
     ) -> Result<()> {
+        self.activate(entry, host, state, reuse, None)
+    }
+
+    pub fn module(&self, name: &str) -> Option<&Module> {
+        self.modules.get(name)
+    }
+    pub fn run_in(
+        &self,
+        entry: &str,
+        host: &mut Host<Value>,
+        state: &mut State,
+        environment: &dyn TurnEnvironment,
+    ) -> Result<()> {
+        self.activate(entry, host, state, !self.unoptimized, Some(environment))
+    }
+    fn activate(
+        &self,
+        entry: &str,
+        host: &mut Host<Value>,
+        state: &mut State,
+        reuse: bool,
+        environment: Option<&dyn TurnEnvironment>,
+    ) -> Result<()> {
         let module = self
             .modules
             .get(entry)
             .ok_or_else(|| format!("unknown module {entry}"))?;
+        self.stats.set(ExecutionStats::default());
         let mut tx = host.begin();
         let mut frame = Frame::new(module, Some(self), Some(&mut tx), 0);
+        frame.optimized = reuse;
+        frame.environment = environment;
         for stmt in &module.globals {
             if reuse
                 && let Form::Define {
@@ -376,10 +469,15 @@ impl Program {
                 } = &stmt.form
                 && let Some(value) = module.constants.get(name)
             {
+                if let Some(env) = environment {
+                    env.charge(1)?;
+                }
+                self.record(|s| s.folded_initializers += 1);
                 frame.line = stmt.line;
                 frame.bind(name, value.clone(), false, false)?;
                 frame.locals.bindings.get_mut(name).unwrap().constant = true;
                 frame.locals.last = Some(value.clone());
+                frame.locals.result_name = Some(name.clone());
             } else {
                 frame
                     .statement(stmt, None)
@@ -388,6 +486,9 @@ impl Program {
         }
         let mut next = frame.finish()?;
         next.instance = Some(module.instance.clone());
+        if let Some(env) = environment {
+            env.before_commit(&next)?;
+        }
         tx.commit(state, next)
     }
 }
@@ -399,9 +500,11 @@ struct Frame<'a, 't, 'h> {
     captures: Captures,
     module: &'a Module,
     program: Option<&'a Program>,
+    environment: Option<&'a dyn TurnEnvironment>,
     tx: Option<&'t mut Turn<'h, Value>>,
     depth: usize,
     selecting: bool,
+    optimized: bool,
     active: BTreeMap<String, Vec<Kind>>,
     specializations: Vec<(String, Signature)>,
     facts: guards::Facts,

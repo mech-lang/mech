@@ -531,13 +531,12 @@ fn lower_computation(
                 .map(|input| lower_numeric_operand(builder, *input, registers))
                 .collect::<Result<Vec<_>, _>>()?;
             NativeRegister::F32(match operation {
-                ElementwiseOperation::Binary(operation) => match operation {
-                    BinaryOperation::Add => builder.ins().fadd(values[0], values[1]),
-                    BinaryOperation::Subtract => builder.ins().fsub(values[0], values[1]),
-                    BinaryOperation::Multiply => builder.ins().fmul(values[0], values[1]),
-                    BinaryOperation::Divide => builder.ins().fdiv(values[0], values[1]),
-                    BinaryOperation::Remainder => call_math(builder, functions.fmod, &values),
-                },
+                ElementwiseOperation::Binary(BinaryOperation::Remainder) => {
+                    call_math(builder, functions.fmod, &values)
+                }
+                ElementwiseOperation::Binary(operation) => {
+                    emit_float_binary(builder, *operation, values[0], values[1])
+                }
                 ElementwiseOperation::Unary(operation) => match operation {
                     UnaryOperation::Sin => call_math(builder, functions.sin, &values),
                     UnaryOperation::Cos => call_math(builder, functions.cos, &values),
@@ -641,12 +640,32 @@ fn lower_predicate(
     })
 }
 
-fn lower_is_finite(builder: &mut FunctionBuilder<'_>, value: Value) -> Value {
-    let bits = builder.ins().bitcast(types::I32, MemFlags::new(), value);
-    let exponent = builder.ins().band_imm(bits, 0x7f80_0000);
-    builder
-        .ins()
-        .icmp_imm(IntCC::NotEqual, exponent, 0x7f80_0000)
+/// One selected primitive, rounded in the width of its SSA operands.
+/// Both scalar values and independent packed lanes use these instructions.
+pub(crate) fn emit_float_binary(
+    builder: &mut FunctionBuilder<'_>,
+    op: BinaryOperation,
+    left: Value,
+    right: Value,
+) -> Value {
+    match op {
+        BinaryOperation::Add => builder.ins().fadd(left, right),
+        BinaryOperation::Subtract => builder.ins().fsub(left, right),
+        BinaryOperation::Multiply => builder.ins().fmul(left, right),
+        BinaryOperation::Divide => builder.ins().fdiv(left, right),
+        BinaryOperation::Remainder => unreachable!("remainder uses the math ABI"),
+    }
+}
+
+pub(crate) fn lower_is_finite(builder: &mut FunctionBuilder<'_>, value: Value) -> Value {
+    let (integer, mask) = match builder.func.dfg.value_type(value) {
+        types::F32 => (types::I32, 0x7f80_0000_i64),
+        types::F64 => (types::I64, 0x7ff0_0000_0000_0000_i64),
+        _ => unreachable!("expected a scalar float"),
+    };
+    let bits = builder.ins().bitcast(integer, MemFlags::new(), value);
+    let exponent = builder.ins().band_imm(bits, mask);
+    builder.ins().icmp_imm(IntCC::NotEqual, exponent, mask)
 }
 
 fn lower_operand(

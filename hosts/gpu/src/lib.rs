@@ -39,6 +39,8 @@ use serde::{Deserialize, Serialize};
 #[cfg(any(feature = "canonical-native", feature = "native-build"))]
 mod application_manifest;
 mod batched;
+#[cfg(feature = "draft16-native")]
+pub mod draft16_native;
 #[cfg(feature = "canonical-native-runtime")]
 pub mod native_artifact;
 pub use batched::*;
@@ -59,6 +61,9 @@ mod execution_plan;
 pub use execution_plan::*;
 mod memory;
 pub use memory::*;
+#[cfg(feature = "draft16-gpu")]
+pub mod draft16_gpu;
+
 pub const WORKGROUP_SIZE: u32 = 64;
 
 #[cfg(all(test, feature = "native"))]

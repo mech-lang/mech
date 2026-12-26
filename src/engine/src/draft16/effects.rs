@@ -56,6 +56,8 @@ pub struct Requirement {
     pub input: usize,
     pub access: Access,
     pub recovery: Recovery,
+    /// Assignment changes the current sample. A send only captures a payload.
+    pub assignment: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,6 +117,7 @@ impl Summary {
                         input,
                         access: access.clone(),
                         recovery,
+                        assignment: false,
                     });
                 }
             }
@@ -153,7 +156,8 @@ impl Summary {
             else {
                 return Err("effect requires a missing context input".into());
             };
-            if req.access.payload.is_none()
+            if req.assignment && req.recovery != Recovery::Deferred
+                || req.access.payload.is_none()
                 || !view.iter().any(|c| c.covers(&req.access))
                 || recovery(&req.access)? != req.recovery
                 || self.writes == Bound::ZERO && req.recovery != Recovery::Observe
@@ -165,9 +169,17 @@ impl Summary {
     }
 }
 
+/// Typed accesses after substitution of the entry module's context bindings.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProviderAccess {
+    pub provider: String,
+    pub access: Access,
+    pub assignment: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 pub(super) struct Flow {
-    pub actions: Vec<(String, Access)>,
+    pub actions: Vec<ProviderAccess>,
     pub bound: Option<Bound>,
     pub calls: BTreeSet<String>,
     pub may_fail: bool,
@@ -179,23 +191,32 @@ impl Flow {
     pub fn add(&mut self, count: Bound) {
         self.bound = Some(self.writes().sequence(count));
     }
-    pub fn access(&mut self, name: &str, access: Access) {
-        let pair = (name.to_owned(), access);
-        if !self.actions.contains(&pair) {
-            self.actions.push(pair);
+    pub fn access(&mut self, name: &str, access: Access, assignment: bool) {
+        let action = ProviderAccess {
+            provider: name.to_owned(),
+            access,
+            assignment,
+        };
+        if !self.actions.contains(&action) {
+            self.actions.push(action);
         }
     }
     pub fn join(&mut self, other: Self) {
         self.bound = Some(self.writes().max(other.writes()));
         self.calls.extend(other.calls);
-        for (name, access) in other.actions {
-            self.access(&name, access);
+        for action in other.actions {
+            self.access(&action.provider, action.access, action.assignment);
         }
         self.may_fail |= other.may_fail;
     }
     pub fn summary(&self, sig: &Signature) -> Result<Summary> {
         let mut requires = vec![];
-        for (name, access) in &self.actions {
+        for ProviderAccess {
+            provider: name,
+            access,
+            assignment,
+        } in &self.actions
+        {
             let input = sig
                 .inputs
                 .iter()
@@ -205,6 +226,7 @@ impl Flow {
                 input,
                 access: access.clone(),
                 recovery: recovery(access)?,
+                assignment: *assignment,
             };
             if !requires.contains(&req) {
                 requires.push(req);

@@ -1121,16 +1121,18 @@ pub(in crate::native_artifact) fn f64_arithmetic(
     left: Value,
     right: Value,
 ) -> Value {
+    use mech_compute::BinaryOperation;
     use mech_engine::native_artifact::NativeScalarOp::*;
-    match op {
-        F64Add => b.ins().fadd(left, right),
-        F64Sub => b.ins().fsub(left, right),
-        F64Mul if is_two(b, left) => b.ins().fadd(right, right),
-        F64Mul if is_two(b, right) => b.ins().fadd(left, left),
-        F64Mul => b.ins().fmul(left, right),
-        F64Div => b.ins().fdiv(left, right),
+    let operation = match op {
+        F64Add => BinaryOperation::Add,
+        F64Sub => BinaryOperation::Subtract,
+        F64Mul if is_two(b, left) => return b.ins().fadd(right, right),
+        F64Mul if is_two(b, right) => return b.ins().fadd(left, left),
+        F64Mul => BinaryOperation::Multiply,
+        F64Div => BinaryOperation::Divide,
         _ => unreachable!("source-selected F64 arithmetic"),
-    }
+    };
+    crate::batched::emit_float_binary(b, operation, left, right)
 }
 
 /// Compare scalar words or independent lanes with the same ordered and

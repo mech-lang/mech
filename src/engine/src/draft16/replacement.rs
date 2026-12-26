@@ -90,7 +90,7 @@ impl Program {
             .summary
             .requires
             .iter()
-            .any(|r| r.recovery != Recovery::Deferred)
+            .any(|r| r.recovery != Recovery::Deferred || r.assignment)
             || contract
                 .signature
                 .inputs

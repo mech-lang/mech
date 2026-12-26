@@ -21,6 +21,7 @@ mod operations;
 pub use bounds::Bounds;
 use exact::{Magnitude, Real, checked_power};
 pub use kind::{NumericKind, Repr, Unit};
+pub use operations::BinaryPlan;
 
 /// The two independent expectation channels of §1.5. Compound applies only
 /// to the outer operation; nested operands start with Operand.
@@ -199,6 +200,11 @@ impl Number {
     }
     pub fn is_zero(&self) -> bool {
         self.value.as_ref().is_some_and(Magnitude::is_zero)
+    }
+
+    /// Exact stored magnitude in the number’s own unit, for real values.
+    pub fn as_rational(&self) -> Option<&BigRational> {
+        Some(&self.as_real()?.exact)
     }
 
     fn as_real(&self) -> Option<&Real> {

@@ -473,6 +473,17 @@ impl ElementwiseKernel {
             })
             .await
             .ok_or(GpuExecutionError::AdapterUnavailable)?;
+        ResidentGpuSession::prepare_on(&adapter, execution_plan).await
+    }
+}
+
+impl ResidentGpuSession {
+    /// Realize a compiler-owned plan on the selected device. The same memory
+    /// admission and submission tracking apply to float and word buffers.
+    pub(super) async fn prepare_on(
+        adapter: &wgpu::Adapter,
+        execution_plan: GpuExecutionPlan,
+    ) -> Result<Self, GpuExecutionError> {
         let adapter_info = adapter.get_info();
         let adapter_name = format!("{} ({:?})", adapter_info.name, adapter_info.backend);
         let adapter_limits = adapter.limits();
@@ -561,15 +572,19 @@ impl ElementwiseKernel {
             planned_execution
                 .assert_binding_bytes(binding.binding, planned_bytes)
                 .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
-            let Some(GpuPlanInitialValues::F32(values)) = &binding.initial_values else {
-                return Err(GpuExecutionError::InvalidPlan(format!(
-                    "input binding `{}` has no f32 initializer",
-                    binding.name
-                )));
+            let contents = match &binding.initial_values {
+                Some(GpuPlanInitialValues::F32(values)) => bytemuck::cast_slice(values),
+                Some(GpuPlanInitialValues::U32(values)) => bytemuck::cast_slice(values),
+                None => {
+                    return Err(GpuExecutionError::InvalidPlan(format!(
+                        "input binding `{}` has no initializer",
+                        binding.name
+                    )));
+                }
             };
             let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some(&binding.name),
-                contents: bytemuck::cast_slice(values),
+                contents,
                 usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             });
             let object = planned_execution
@@ -915,6 +930,26 @@ impl ResidentGpuSession {
     /// resetting feedback state. Queue ordering makes the upload visible to the
     /// next dispatch submitted through this session.
     pub fn update_input(&mut self, name: &str, values: &[f32]) -> Result<(), GpuExecutionError> {
+        self.upload(name, values)
+    }
+
+    #[cfg(feature = "draft16-gpu")]
+    pub(super) fn update_words(
+        &mut self,
+        name: &str,
+        values: &[u32],
+    ) -> Result<(), GpuExecutionError> {
+        self.upload(name, values)
+    }
+
+    fn upload<T: bytemuck::Pod>(
+        &mut self,
+        name: &str,
+        values: &[T],
+    ) -> Result<(), GpuExecutionError> {
+        const {
+            assert!(std::mem::size_of::<T>() == 4);
+        }
         let (buffer, expected) = self
             .input_buffers
             .get(name)
@@ -1064,6 +1099,20 @@ impl ResidentGpuSession {
     pub fn read_outputs(
         &mut self,
     ) -> Result<(Duration, BTreeMap<String, Vec<f32>>), GpuExecutionError> {
+        self.read_buffers()
+    }
+
+    #[cfg(feature = "draft16-gpu")]
+    pub(super) fn read_words(&mut self) -> Result<BTreeMap<String, Vec<u32>>, GpuExecutionError> {
+        self.read_buffers().map(|(_, words)| words)
+    }
+
+    fn read_buffers<T: bytemuck::Pod>(
+        &mut self,
+    ) -> Result<(Duration, BTreeMap<String, Vec<T>>), GpuExecutionError> {
+        const {
+            assert!(std::mem::size_of::<T>() == 4);
+        }
         let group = self.last_output_group.ok_or_else(|| {
             GpuExecutionError::InvalidFeedback("no resident turns have run".to_owned())
         })?;
@@ -1135,7 +1184,7 @@ impl ResidentGpuSession {
                 let values = self
                     .managed_memory
                     .with_staged_host_transfer(host_object, &mapped, |bytes| {
-                        bytemuck::cast_slice::<u8, f32>(bytes).to_vec()
+                        bytemuck::cast_slice::<u8, T>(bytes).to_vec()
                     })
                     .map_err(|failure| GpuExecutionError::InvalidPlan(failure.to_string()))?;
                 outputs.insert(name.clone(), values);

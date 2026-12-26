@@ -30,6 +30,7 @@ impl Module {
             handlers: BTreeMap::new(),
             instance: Arc::new(()),
             contexts: BTreeMap::new(),
+            requirements: vec![],
             globals: vec![],
             constants: BTreeMap::new(),
             checked: State::default(),
@@ -201,9 +202,11 @@ impl Module {
             for a in &mut access {
                 if a.payload.is_none() {
                     a.payload = match (provider, a.operation.as_str()) {
-                        ("cli://cli/args", ":read") | ("cli/stdout", ":write") => {
-                            Some(Kind::String)
-                        }
+                        ("cli://cli/args" | "cli://args", ":read")
+                        | (
+                            "cli/stdout" | "cli://cli/stdout" | "cli://stdout" | "cli://cli/stderr",
+                            ":write",
+                        ) => Some(Kind::String),
                         ("time://clock/clock", ":read") => {
                             Some(Kind::Numeric(NumericKind::scalar(Repr::F64)))
                         }
@@ -218,6 +221,14 @@ impl Module {
             }
             provider.into()
         };
+        // CLI metadata is a different schema from the indexed string payloads.
+        if matches!(id.as_str(), "cli/args" | "cli://cli/args" | "cli://args") {
+            for a in &mut access {
+                if a.operation == ":read" && a.path == "count" {
+                    a.payload = Some(Kind::Numeric(NumericKind::scalar(Repr::U64)));
+                }
+            }
+        }
         if self
             .contexts
             .insert(
@@ -243,8 +254,8 @@ impl Module {
     ) -> Result<()> {
         if let Some(name) = alias.filter(|a| a.starts_with('@')) {
             let view = match selector {
-                "cli/stdout" => "{:write(line<string>)}",
-                "cli/args" => "{:read(*<string>)}",
+                "cli/stdout" | "cli/stderr" => "{:write(line<string>), :write(text<string>)}",
+                "cli/args" | "cli/env" => "{:read(*<string>)}",
                 _ => return Err(format!("unresolved provider {selector}")),
             };
             return self.context(name, selector, view);
@@ -443,6 +454,7 @@ impl Module {
         let mut frame = Frame::new(self, None, None, 0);
         frame.block(&self.globals, None)?;
         let writes = frame.flow.writes();
+        let mut requirements = frame.flow.actions.clone();
         requests.append(&mut frame.specializations);
         self.checked = frame.finish()?;
         self.writes = writes;
@@ -462,7 +474,8 @@ impl Module {
                 self.exports.values.insert(item.clone(), symbol.clone());
             }
         }
-        self.check_handlers(&mut requests)?;
+        self.check_handlers(&mut requests, &mut requirements)?;
+        self.requirements = requirements;
         self.specializations = requests;
         self.exports.validate()
     }

@@ -260,7 +260,7 @@ impl Frame<'_, '_, '_> {
             if !view.iter().any(|clause| clause.covers(a)) {
                 return Err(format!("context does not permit {}", a.path));
             }
-            self.flow.access(id, a.clone());
+            self.flow.access(id, a.clone(), req.assignment);
             if open && let Some(tx) = self.tx.as_mut() {
                 let op = match req.recovery {
                     Recovery::Observe => Operation::Read,
@@ -400,6 +400,9 @@ impl Frame<'_, '_, '_> {
         {
             return Ok(Value::unknown(&specialized.result));
         }
+        if let Some(env) = self.environment {
+            env.charge(1)?;
+        }
         if self.depth >= 32 {
             return Err("call depth exceeds this turn's execution budget".into());
         }
@@ -457,6 +460,8 @@ impl Frame<'_, '_, '_> {
         // Every arm has already been checked with symbolic parameters.
         // Constant evaluation, like execution, checks only the selected path.
         frame.selecting = true;
+        frame.optimized = self.optimized;
+        frame.environment = self.environment;
         if let Data::Lambda(inline) = &target.data {
             frame.captures = inline.captures.clone();
         }

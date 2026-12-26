@@ -1,5 +1,16 @@
 use super::*;
 
+/// An operation is offloadable only after literal typing, promotion and
+/// conversion to the arithmetic unit. Exact cancellation stays indivisible.
+pub enum BinaryPlan {
+    Evaluated(Number),
+    Float {
+        kind: NumericKind,
+        left: f64,
+        right: f64,
+    },
+}
+
 impl Number {
     pub fn negate(&self) -> Result<Self, String> {
         let value = self.value.as_ref().map(|v| match &self.form {
@@ -115,8 +126,39 @@ impl Number {
         rhs: &Self,
         expected: Option<&NumericKind>,
     ) -> Result<Self, String> {
+        match self.plan_binary(op, rhs, expected, false)? {
+            BinaryPlan::Evaluated(value) => Ok(value),
+            BinaryPlan::Float { .. } => unreachable!("no backend requested"),
+        }
+    }
+
+    /// Prepare one primitive. The result kind remains authoritative when
+    /// converting the returned physical lane back to a checked value.
+    pub fn prepare_binary(
+        &self,
+        op: &str,
+        rhs: &Self,
+        expected: Option<&NumericKind>,
+    ) -> Result<BinaryPlan, String> {
+        self.plan_binary(op, rhs, expected, true)
+    }
+
+    pub fn from_float_lane(kind: NumericKind, lane: f64) -> Result<Self, String> {
+        if !kind.repr.is_float() || (kind.repr == Repr::F32 && f64::from(lane as f32) != lane) {
+            return Err("invalid represented floating lane".into());
+        }
+        Self::checked(kind, Some(Magnitude::real(Real::from_float(lane)?)))
+    }
+
+    fn plan_binary(
+        &self,
+        op: &str,
+        rhs: &Self,
+        expected: Option<&NumericKind>,
+        lower: bool,
+    ) -> Result<BinaryPlan, String> {
         if op == "^" {
-            return self.power(rhs, expected);
+            return self.power(rhs, expected).map(BinaryPlan::Evaluated);
         }
         let additive = matches!(op, "+" | "-" | "%");
         let (left, right) = self.operands(rhs, expected, additive)?;
@@ -184,23 +226,40 @@ impl Number {
             }
         }
 
-        let operand =
-            |value: &Option<Magnitude>, kind: &NumericKind| -> Result<Option<Magnitude>, String> {
-                let Some(v) = value else {
-                    return Ok(None);
-                };
-                if additive && kind.unit != unit {
-                    let scaled = v.scale(&(kind.unit.scale() / unit.scale()));
-                    if repr.component().is_float() {
-                        return Ok(Some(scaled.convert(&result)?));
-                    }
-                    Ok(Some(scaled))
-                } else {
-                    Ok(Some(v.clone()))
-                }
+        let operand = |raw: &Self,
+                       resolved: &Self,
+                       kind: &NumericKind|
+         -> Result<Option<Magnitude>, String> {
+            let rescale = additive && kind.unit != unit;
+            // An open magnitude first rounds in the arithmetic unit.
+            // A stored operand has already rounded in its own unit.
+            let source = if rescale && raw.is_open() && repr.component().is_float() {
+                raw
+            } else {
+                resolved
             };
-        let value = match (operand(&left.value, a)?, operand(&right.value, b)?) {
+            let Some(v) = &source.value else {
+                return Ok(None);
+            };
+            if rescale {
+                let scaled = v.scale(&(kind.unit.scale() / unit.scale()));
+                if repr.component().is_float() {
+                    return Ok(Some(scaled.convert(&result)?));
+                }
+                Ok(Some(scaled))
+            } else {
+                Ok(Some(v.clone()))
+            }
+        };
+        let value = match (operand(self, &left, a)?, operand(rhs, &right, b)?) {
             (Some(x), Some(y)) => {
+                if lower && repr.is_float() && !cancel_scale {
+                    return Ok(BinaryPlan::Float {
+                        kind: result,
+                        left: x.re.as_float().ok_or("nonfinite left operand")?,
+                        right: y.re.as_float().ok_or("nonfinite right operand")?,
+                    });
+                }
                 let z = x.arithmetic(op, &y, repr)?;
                 Some(if cancel_scale {
                     z.scale(unit.scale())
@@ -210,7 +269,7 @@ impl Number {
             }
             _ => None,
         };
-        Self::checked(result, value)
+        Self::checked(result, value).map(BinaryPlan::Evaluated)
     }
 
     fn power(&self, rhs: &Self, expected: Option<&NumericKind>) -> Result<Self, String> {

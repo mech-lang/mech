@@ -36,6 +36,8 @@ pub(crate) mod native_factory_linkage;
 pub(crate) mod native_semantics;
 #[cfg(feature = "resident-artifact")]
 pub(crate) mod numeric;
+#[cfg(all(feature = "compiler", feature = "resident-artifact", not(feature = "no_std")))]
+pub use numeric::draft16::{admit_float_lanes, ResidentBackend};
 #[cfg(feature = "resident-artifact")]
 mod packed_word_matrix;
 #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]

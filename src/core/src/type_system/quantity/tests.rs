@@ -271,6 +271,52 @@ fn floating_scale_rounding_boundaries_are_observable() {
 }
 
 #[test]
+fn mixed_scale_operands_round_once_in_the_arithmetic_unit() {
+    for (repr, text, direct, stored) in [
+        (
+            F64,
+            "1.3",
+            f64::from_bits(0x3fd95bff04577d95),
+            f64::from_bits(0x3fd95bff04577d96),
+        ),
+        (
+            F32,
+            "0.1",
+            f64::from(f32::from_bits(0x3cf9b131)),
+            f64::from(f32::from_bits(0x3cf9b132)),
+        ),
+    ] {
+        let zero = typed("0", repr, "m");
+        let open = Number::literal(text, Some(unit("ft"))).unwrap();
+        let fixed = typed(text, repr, "ft");
+        for (feet, expected) in [(&open, direct), (&fixed, stored)] {
+            for (a, b, left, right) in [(&zero, feet, 0.0, expected), (feet, &zero, expected, 0.0)]
+            {
+                for op in ["+", "-"] {
+                    let value = a.binary(op, b, None).unwrap();
+                    let result = if op == "+" {
+                        left + right
+                    } else {
+                        left - right
+                    };
+                    assert_eq!(value.as_f64(), Some(result));
+                    let BinaryPlan::Float {
+                        kind,
+                        left: x,
+                        right: y,
+                    } = a.prepare_binary(op, b, None).unwrap()
+                    else {
+                        panic!("expected two prepared operands");
+                    };
+                    assert_eq!(Some(&kind), value.kind());
+                    assert_eq!((x, y), (left, right));
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn exact_comparisons_do_not_convert_to_a_shared_float() {
     let low = typed("7", F64, "in");
     let mid = typed("0.1778", F64, "m");

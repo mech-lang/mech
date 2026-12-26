@@ -12,6 +12,8 @@ rust-version = "1.92"
 
 [features]
 thin-general = []
+draft16-native = ["jit", "mech-engine/compiler", "mech-engine/serde"]
+draft16-gpu = ["native", "mech-engine/compiler", "mech-engine/serde"]
 early-region-planning = ["canonical-native-program"]
 early-region-emission = ["early-region-planning"]
 construction-census = ["canonical-native-program", "cranelift-codegen/construction-census"]

@@ -353,6 +353,9 @@ impl Frame<'_, '_, '_> {
         if self.program.is_none() && (!self.selecting || width > 4096) {
             return Ok(Value::unknown(&kind));
         }
+        if let Some(env) = self.environment {
+            env.charge(usize::try_from(width).map_err(|_| "range overflow")?)?;
+        }
         let mut xs = vec![];
         xs.try_reserve_exact(usize::try_from(width).map_err(|_| "range overflow")?)
             .map_err(|_| "range allocation failed")?;

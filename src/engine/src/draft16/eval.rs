@@ -28,9 +28,11 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
         Self {
             module,
             program,
+            environment: None,
             tx,
             depth,
             selecting: program.is_some(),
+            optimized: program.is_some_and(|p| !p.unoptimized),
             line: 0,
             facts: guards::Facts::default(),
             captures: Captures::new(),
@@ -135,6 +137,9 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
         Ok(())
     }
     pub fn statement(&mut self, stmt: &Statement, output: Option<(&str, &Kind)>) -> Result<()> {
+        if let Some(env) = self.environment {
+            env.charge(1)?;
+        }
         self.line = stmt.line;
         match &stmt.form {
             Form::Define {
@@ -174,6 +179,7 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                     !*mutable && !v.kind.affine() && v.materialized() && value.constant(self);
                 self.bind(name, v.clone(), *mutable, false)?;
                 self.locals.bindings.get_mut(name).unwrap().constant = constant;
+                self.locals.result_name = Some(name.clone());
                 self.locals.last = Some(v);
             }
             Form::Update {
@@ -187,7 +193,7 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                     if !matches!(operator.as_str(), "=" | "<-") {
                         return Err("unsupported provider update".into());
                     }
-                    let (resource, access) = self.access(path, ":write")?;
+                    let (resource, access) = self.access(path, ":write", operator == "=")?;
                     let payload =
                         self.receive(value, access.payload.as_ref(), Destination::Argument)?;
                     if payload.kind.affine() {
@@ -196,6 +202,9 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                         );
                     }
                     self.flow.add(Bound::Finite(1));
+                    if let Some(env) = self.environment {
+                        env.before_write(operator == "=")?;
+                    }
                     if let Some(tx) = self.tx.as_mut() {
                         let tag = schema(&payload.kind);
                         if operator == "<-" {
@@ -261,6 +270,7 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                 b.value = next.clone();
                 b.moved = None;
                 self.facts.update(name);
+                self.locals.result_name = Some(name.to_owned());
                 self.locals.last = Some(next);
             }
             Form::Function(function) => {
@@ -273,6 +283,10 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
             }
             Form::Evaluate(e) => {
                 let v = self.receive(e, None, Destination::Operand)?;
+                self.locals.result_name = match e {
+                    Expr::Name(name) => Some(name.clone()),
+                    _ => None,
+                };
                 self.locals.last = Some(v);
             }
             _ => return Err("expected a value statement".into()),
@@ -280,7 +294,7 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
         Ok(())
     }
 
-    pub fn access(&mut self, path: &str, op: &str) -> Result<(String, Access)> {
+    pub fn access(&mut self, path: &str, op: &str, assignment: bool) -> Result<(String, Access)> {
         let (name, key) = path.split_once('/').ok_or("missing provider path")?;
         let Value {
             kind: Kind::Context(view),
@@ -290,16 +304,24 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
             return Err(format!("expected context {name}"));
         };
         for clause in view {
-            let actual = Access {
+            let mut actual = Access {
                 operation: op.into(),
                 path: key.into(),
                 payload: clause.payload.clone(),
             };
             if clause.covers(&actual) {
+                if matches!(
+                    resource.as_str(),
+                    "cli/args" | "cli://args" | "cli://cli/args"
+                ) && op == ":read"
+                    && key == "count"
+                {
+                    actual.payload = Some(Kind::Numeric(NumericKind::scalar(Repr::U64)));
+                }
                 if actual.payload.is_none() {
                     return Err(format!("no schema for {path}"));
                 }
-                self.flow.access(&resource, actual.clone());
+                self.flow.access(&resource, actual.clone(), assignment);
                 self.flow.may_fail = true;
                 return Ok((resource, actual));
             }
@@ -437,10 +459,16 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
     ) -> Result<Value> {
         match expr {
             Expr::Name(name) if name.starts_with('@') && name.contains('/') => {
-                let (resource, access) = self.access(name, ":read")?;
+                let (resource, access) = self.access(name, ":read", false)?;
                 let kind = access.payload.as_ref().unwrap();
                 if let Some(tx) = self.tx.as_mut() {
-                    let value = tx.read(&resource, &access.path, &schema(kind))?;
+                    let value = if let Some(env) = self.environment {
+                        tx.read_with(&resource, &access.path, &schema(kind), || {
+                            env.read(&resource, &access.path)
+                        })?
+                    } else {
+                        tx.read(&resource, &access.path, &schema(kind))?
+                    };
                     if !kind.accepts(&value.kind) || value.number().is_some_and(|n| !n.is_known()) {
                         return Err(format!("invalid provider value at {name}"));
                     }
@@ -538,7 +566,17 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                 return self.range(a, op, b);
             }
             self.flow.may_fail |= !a.is_known() || !b.is_known();
-            return Ok(Value::numeric(a.binary(op, b, dest.and_then(numeric))?));
+            let target = dest.and_then(numeric);
+            if let Some(program) = self.program
+                && a.is_known()
+                && b.is_known()
+            {
+                if program.backend.is_some() {
+                    return program.scalar(op, a, b, target, self.optimized);
+                }
+                program.record(|s| s.host_lanes += 1);
+            }
+            return Ok(Value::numeric(a.binary(op, b, target)?));
         }
         if op == "⊊" {
             return self.set_relation("set/proper-subset", x, y);
@@ -549,24 +587,8 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                 _ => Value::unknown(&Kind::String),
             });
         }
-        if let Kind::Matrix(element, axes) = &x.kind
-            && y.number().is_some()
-        {
-            let k = self.binary(&Value::unknown(element), op, y, None)?.kind;
-            let data = if let Some(items) = x.items() {
-                Data::Items(
-                    items
-                        .iter()
-                        .map(|v| self.binary(v, op, y, None))
-                        .collect::<Result<Vec<_>>>()?,
-                )
-            } else {
-                Data::Unknown
-            };
-            return Ok(Value {
-                kind: Kind::Matrix(Box::new(k), axes.clone()),
-                data,
-            });
+        if matches!(x.kind, Kind::Matrix(..)) || matches!(y.kind, Kind::Matrix(..)) {
+            return self.matrix_binary(x, op, y, dest);
         }
         Err(format!("no {op} operation for these operands"))
     }

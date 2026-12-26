@@ -4,6 +4,8 @@ use borrowed_numeric::BorrowedNumericOperand;
 mod compact_range;
 mod compact_string_access;
 mod direct_float_binary;
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub(super) mod draft16;
 pub mod linkage_factories;
 mod nested_assignment;
 mod packed_indexed_assign;

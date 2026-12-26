@@ -10,6 +10,16 @@ impl Program {
         host: &mut Host<Value>,
         state: &mut State,
     ) -> Result<()> {
+        self.trigger_in(entry, event, host, state, None)
+    }
+    pub fn trigger_in(
+        &self,
+        entry: &str,
+        event: &str,
+        host: &mut Host<Value>,
+        state: &mut State,
+        environment: Option<&dyn TurnEnvironment>,
+    ) -> Result<()> {
         let module = self
             .modules
             .get(entry)
@@ -25,20 +35,35 @@ impl Program {
             .handlers
             .get(event)
             .ok_or_else(|| format!("missing handler {event}"))?;
+        self.stats.set(ExecutionStats::default());
         let mut tx = host.begin();
         let mut frame = Frame::new(module, Some(self), Some(&mut tx), 0);
+        frame.environment = environment;
         frame.locals = state.clone();
         frame.block(statements, None)?;
         let mut next = frame.finish()?;
         next.bindings
             .retain(|name, _| state.bindings.contains_key(name));
-        next.last = None;
+        // Local handler temporaries cannot replace the published root
+        // result. Refresh its retained binding when the slot advances.
+        next.result_name = state.result_name.clone();
+        next.last = match next.result_name.as_deref() {
+            Some(name) => next.get(name).cloned(),
+            None => state.last.clone(),
+        };
+        if let Some(env) = environment {
+            env.before_commit(&next)?;
+        }
         tx.commit(state, next)
     }
 }
 
 impl Module {
-    pub(super) fn check_handlers(&self, requests: &mut Vec<(String, Signature)>) -> Result<()> {
+    pub(super) fn check_handlers(
+        &self,
+        requests: &mut Vec<(String, Signature)>,
+        requirements: &mut Vec<ProviderAccess>,
+    ) -> Result<()> {
         for (event, body) in &self.handlers {
             let mut frame = Frame::new(self, None, None, 0);
             frame.locals = self.checked.clone();
@@ -51,6 +76,11 @@ impl Module {
                 .block(body, None)
                 .map_err(|e| format!("handler {event}: {e}"))?;
             requests.append(&mut frame.specializations);
+            for action in &frame.flow.actions {
+                if !requirements.contains(action) {
+                    requirements.push(action.clone());
+                }
+            }
             let after = frame.finish()?;
             for (name, prior) in &self.checked.bindings {
                 if prior.value.kind.affine() && prior.moved.is_none() && after.get(name).is_none() {
