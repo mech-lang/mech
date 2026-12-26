@@ -16,6 +16,33 @@ use mech_engine::{
     SlotDeclaration, SlotRole,
 };
 
+#[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+impl super::draft16::Session {
+    fn symbol_id(&self, name: &str) -> Option<OutputId> {
+        self.outputs
+            .iter()
+            .position(|(label, _)| label == name)
+            .and_then(|index| u32::try_from(index).ok())
+            .map(OutputId::new)
+    }
+
+    fn symbol_values<'a>(
+        &self,
+        names: impl IntoIterator<Item = &'a str>,
+    ) -> MResult<Vec<(String, RuntimeValueSnapshot)>> {
+        names
+            .into_iter()
+            .map(|name| {
+                self.outputs
+                    .iter()
+                    .find(|(label, _)| label == name)
+                    .cloned()
+                    .ok_or_else(|| missing_resident_symbol("root_symbol_values", name))
+            })
+            .collect()
+    }
+}
+
 impl MechRuntime {
     /// Carry compatible live resident storage into an independently activated
     /// replacement. The candidate remains discardable until this succeeds.
@@ -90,6 +117,8 @@ impl MechRuntime {
             ActiveProgramExecution::ResidentPure(candidate) => {
                 std::sync::Arc::clone(&candidate.artifact)
             }
+            #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+            ActiveProgramExecution::Platform(_) => unreachable!("checked resident artifact"),
             ActiveProgramExecution::None => {
                 unreachable!("candidate artifact was checked above")
             }
@@ -118,6 +147,8 @@ impl MechRuntime {
                     &candidate_owned_states,
                 )
             }
+            #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+            ActiveProgramExecution::Platform(_) => unreachable!("checked resident artifact"),
             ActiveProgramExecution::None => {
                 unreachable!("candidate artifact was checked above")
             }
@@ -126,7 +157,21 @@ impl MechRuntime {
         Ok(())
     }
 
+    // Session output IDs are indices in the accepted publication. This
+    // projection is immutable throughout a query, including across aliases.
+    #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+    fn platform_session(&self) -> Option<&super::draft16::Session> {
+        if let super::ActiveProgramExecution::Platform(session) = &self.active_program {
+            return Some(session);
+        }
+        None
+    }
+
     pub fn root_plan_len(&self) -> usize {
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let Some(session) = self.platform_session() {
+            return session.plan_len;
+        }
         #[cfg(feature = "resident-routing")]
         if let Some((_, instance)) = self.resident_artifact_and_instance() {
             return instance.plan.execution_node_count();
@@ -138,6 +183,15 @@ impl MechRuntime {
     /// artifact order. Reflective hosts can inspect the accepted source
     /// revision without recompiling it or repeatedly scanning its interface.
     pub fn published_outputs(&self) -> Vec<(OutputId, String)> {
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let Some(session) = self.platform_session() {
+            return session
+                .outputs
+                .iter()
+                .zip(0..=u32::MAX)
+                .map(|((name, _), index)| (OutputId::new(index), name.clone()))
+                .collect();
+        }
         #[cfg(feature = "resident-routing")]
         if let Some((artifact, _)) = self.resident_artifact_and_instance() {
             return artifact
@@ -161,6 +215,13 @@ impl MechRuntime {
         #[cfg(feature = "resident-routing")] output_id: OutputId,
         #[cfg(not(feature = "resident-routing"))] _: OutputId,
     ) -> MResult<Option<RuntimeValueSnapshot>> {
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let Some(session) = self.platform_session() {
+            return Ok(session
+                .outputs
+                .get(output_id.get() as usize)
+                .map(|(_, value)| value.clone()));
+        }
         #[cfg(feature = "resident-routing")]
         if let Some((artifact, instance)) = self.resident_artifact_and_instance() {
             let Some(index) = artifact
@@ -180,6 +241,13 @@ impl MechRuntime {
         #[cfg(feature = "resident-routing")] output_id: OutputId,
         #[cfg(not(feature = "resident-routing"))] _: OutputId,
     ) -> Option<String> {
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let Some(session) = self.platform_session() {
+            return session
+                .outputs
+                .get(output_id.get() as usize)
+                .map(|(name, _)| name.clone());
+        }
         #[cfg(feature = "resident-routing")]
         if let Some((artifact, _)) = self.resident_artifact_and_instance() {
             return artifact
@@ -200,6 +268,10 @@ impl MechRuntime {
     /// Return the implicit result's ordinary output identity, using its
     /// interactive binding when present. Integrity results stay separate.
     pub fn program_output_id(&self) -> Option<OutputId> {
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let Some(session) = self.platform_session() {
+            return session.result;
+        }
         #[cfg(feature = "resident-routing")]
         if let Some((artifact, _)) = self.resident_artifact_and_instance() {
             return super::value::program_result_output_index(artifact)
@@ -225,6 +297,10 @@ impl MechRuntime {
         #[cfg(feature = "resident-routing")] names: &[String],
         #[cfg(not(feature = "resident-routing"))] _: &[String],
     ) -> MResult<Vec<(String, RuntimeValueSnapshot)>> {
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let Some(session) = self.platform_session() {
+            return session.symbol_values(names.iter().map(String::as_str));
+        }
         #[cfg(feature = "resident-routing")]
         if self.resident_artifact_and_instance().is_some() {
             return self.resident_symbol_values(names.iter().map(String::as_str), false);
@@ -233,6 +309,15 @@ impl MechRuntime {
     }
 
     pub fn root_symbol_value(&self, name: &str) -> MResult<RuntimeValueSnapshot> {
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let Some(session) = self.platform_session() {
+            return session
+                .outputs
+                .iter()
+                .find(|(label, _)| label == name)
+                .map(|(_, value)| value.clone())
+                .ok_or_else(|| missing_resident_symbol("root_symbol_value", name));
+        }
         #[cfg(feature = "resident-routing")]
         if let Some((artifact, _)) = self.resident_artifact_and_instance() {
             if artifact
@@ -267,6 +352,10 @@ impl MechRuntime {
         #[cfg(feature = "resident-routing")] name: &str,
         #[cfg(not(feature = "resident-routing"))] _: &str,
     ) -> Option<OutputId> {
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let Some(session) = self.platform_session() {
+            return session.symbol_id(name);
+        }
         #[cfg(feature = "resident-routing")]
         if let Some((artifact, _)) = self.resident_artifact_and_instance() {
             if artifact
@@ -297,6 +386,10 @@ impl MechRuntime {
         &self,
         names: &[&str],
     ) -> MResult<Vec<(String, RuntimeValueSnapshot)>> {
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let Some(session) = self.platform_session() {
+            return session.symbol_values(names.iter().copied());
+        }
         #[cfg(feature = "resident-routing")]
         if let Some((artifact, _)) = self.resident_artifact_and_instance() {
             let ordinary_names = names
@@ -319,6 +412,10 @@ impl MechRuntime {
 
     /// List available root values without inventing unpublished observations.
     pub fn root_symbol_values_all(&self) -> MResult<Vec<(String, RuntimeValueSnapshot)>> {
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let Some(session) = self.platform_session() {
+            return Ok(session.outputs.clone());
+        }
         #[cfg(feature = "resident-routing")]
         if let Some((artifact, _)) = self.resident_artifact_and_instance() {
             let lexical_names = artifact
@@ -390,6 +487,8 @@ impl MechRuntime {
             ActiveProgramExecution::ResidentExternal(execution) => {
                 Some((&execution.artifact, execution.coordinator.instance()))
             }
+            #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+            ActiveProgramExecution::Platform(_) => None,
             ActiveProgramExecution::None => None,
         }
     }
@@ -409,6 +508,8 @@ impl MechRuntime {
             ActiveProgramExecution::ResidentExternal(execution) => {
                 Some((&execution.artifact, execution.coordinator.instance_mut()))
             }
+            #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+            ActiveProgramExecution::Platform(_) => None,
             ActiveProgramExecution::None => None,
         }
     }

@@ -11,6 +11,10 @@ mod bundle;
 mod compiler;
 #[cfg(feature = "resident-routing")]
 mod diagnostics;
+#[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+pub(crate) mod draft16;
+#[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+mod draft16_value;
 mod drivers;
 #[cfg(feature = "canonical-native-resources")]
 mod execution_info;
@@ -79,6 +83,8 @@ use external::ResidentAdmissionProof;
 #[cfg(feature = "resident-routing")]
 pub(crate) enum ActiveProgramExecution {
     None,
+    #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+    Platform(Box<draft16::Session>),
     ResidentPure(ResidentPureExecution),
     ResidentExternal(ResidentExternalExecution),
 }

@@ -304,7 +304,7 @@ impl InMemorySourceResolver {
         let source = source.into();
         #[cfg(feature = "source")]
         {
-            self.insert_prepared_string(specifier, source, ResolvedSource::admit_canonical_document)
+            self.insert_prepared_string(specifier, source, ResolvedSource::admit_program_document)
         }
         #[cfg(not(feature = "source"))]
         self.insert_source(

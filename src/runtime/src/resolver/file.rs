@@ -292,6 +292,15 @@ impl FileSourceResolver {
     /// resolver facts unless strict document admission succeeds.
     #[cfg(feature = "source")]
     pub fn resolve_canonical(&self, request: &SourceRequest) -> MResult<Option<ResolvedSource>> {
+        self.resolve_retained(request, ResolvedSource::admit_canonical_document)
+    }
+
+    #[cfg(feature = "source")]
+    fn resolve_retained(
+        &self,
+        request: &SourceRequest,
+        admit: fn(ResolvedSource) -> MResult<ResolvedSource>,
+    ) -> MResult<Option<ResolvedSource>> {
         request.validate()?;
         if request.referrer.is_some()
             && let Some((name, body)) = self.bundled_modules.iter().find(|(name, _)| *name == request.specifier)
@@ -299,7 +308,7 @@ impl FileSourceResolver {
             let uri = format!("mech:std/{name}");
             let resolved = ResolvedSource::new(*name, uri, MechSourceCode::String((*body).to_owned()))
                 .with_kind(SourceKind::Mech);
-            return self.with_source_revision(resolved, ResolvedSource::admit_canonical_document).map(Some);
+            return self.with_source_revision(resolved, admit).map(Some);
         }
         let Some(path) = self.resolve_filesystem_path(request)? else {
             return Ok(None);
@@ -323,7 +332,7 @@ impl FileSourceResolver {
             && matches!(&resolved.source, MechSourceCode::String(_))
         {
             resolved =
-                self.with_source_revision(resolved, ResolvedSource::admit_canonical_document)?;
+                self.with_source_revision(resolved, admit)?;
         }
         Ok(Some(resolved))
     }
@@ -508,7 +517,7 @@ impl SourceResolver for FileSourceResolver {
     fn resolve(&self, request: &SourceRequest) -> MResult<Option<ResolvedSource>> {
         #[cfg(feature = "source")]
         {
-            return self.resolve_canonical(request);
+            return self.resolve_retained(request, ResolvedSource::admit_program_document);
         }
 
         #[cfg(not(feature = "source"))]

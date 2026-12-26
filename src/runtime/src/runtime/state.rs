@@ -49,6 +49,8 @@ pub struct MechRuntime {
     pub(super) function_catalog: Arc<FunctionCatalog>,
     #[cfg(feature = "resident-routing")]
     pub(super) active_program: ActiveProgramExecution,
+    #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+    pub(super) platform_options: super::program::draft16::Options,
     #[cfg(feature = "resident-routing")]
     pub(super) program_execution_info: RuntimeProgramExecutionInfo,
     #[cfg(feature = "resident-routing")]

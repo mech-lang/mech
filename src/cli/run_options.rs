@@ -17,6 +17,7 @@ pub(crate) struct RunCliArgs {
     pub quiet: bool,
     pub runtime_info: bool,
     pub max_live_turns: Option<usize>,
+    pub optimized: bool,
     pub backend_override: Option<String>,
     pub payload_arguments: Vec<OsString>,
     pub cli_capability_selection: host_grants::CliHostCapabilitySelection,
@@ -52,6 +53,7 @@ impl RunCliArgs {
                 .unwrap_or(false),
             max_live_turns: run_matches
                 .and_then(|matches| matches.get_one::<usize>("max-live-turns").copied()),
+            optimized: !run_matches.is_some_and(|matches| matches.get_flag("no-opt")),
             backend_override: run_matches
                 .and_then(|matches| matches.get_one::<String>("backend").cloned()),
             payload_arguments: run_matches
@@ -73,6 +75,7 @@ pub(crate) struct PreparedRunOptions {
     pub quiet: bool,
     pub runtime_info: bool,
     pub max_live_turns: Option<usize>,
+    pub optimized: bool,
     pub backend_override: Option<String>,
     pub payload_arguments: Vec<OsString>,
     pub loaded_config: Option<crate::LoadedMechConfig>,
@@ -103,6 +106,7 @@ pub(crate) fn prepare_run_options(
         quiet: args.quiet,
         runtime_info: args.runtime_info,
         max_live_turns: args.max_live_turns,
+        optimized: args.optimized,
         backend_override: args.backend_override,
         payload_arguments: args.payload_arguments,
         loaded_config,

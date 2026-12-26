@@ -10,6 +10,7 @@ use mech_core::*;
 use mech_runtime::{FS_LIST, FS_READ, MECH_TOOL_SUBJECT};
 
 use crate::cli::capabilities;
+use crate::cli::commands::draft16;
 use crate::cli::config;
 use crate::cli::outcome::CliOutcome;
 use crate::cli::run::{
@@ -38,6 +39,12 @@ impl MechErrorKind for CliRunError {
 }
 
 pub(crate) fn command() -> Command {
+    // GPU is also a configured compute-host selector.
+    let selectors = draft16::BACKENDS.into_iter().chain(
+        crate::cli::STABLE_COMPUTE_BACKEND_SELECTORS
+            .into_iter()
+            .filter(|name| !draft16::BACKENDS.contains(name)),
+    );
     let command = Command::new("run")
     .about("Run Mech source files, project inputs, or inline Mech code.")
     .arg(Arg::new("mech_run_paths")
@@ -74,11 +81,12 @@ pub(crate) fn command() -> Command {
       .value_parser(crate::cli::rounds_per_step_value_parser())
       .help("Stop after this many accepted live turns")
       .required(false))
+    .arg(draft16::no_opt_arg())
     .arg(Arg::new("backend")
       .long("backend")
       .value_name("BACKEND")
-      .value_parser(crate::cli::STABLE_COMPUTE_BACKEND_SELECTORS)
-      .help("Override the configured compute-host backend")
+      .value_parser(clap::builder::PossibleValuesParser::new(selectors))
+      .help("Select interpreter, resident (default), native or gpu for Draft 16. With a configured compute host, override its backend instead")
       .required(false));
     command
 }
@@ -242,8 +250,16 @@ fn enforce_production_resident_target_shape(targets: &[PathBuf]) -> MResult<()> 
     Ok(())
 }
 
-fn print_value(value: &RuntimeValueSnapshot) {
-    println!("{}", value.kind());
+fn print_value(runtime: &mech_runtime::MechRuntime, value: &RuntimeValueSnapshot) {
+    if let Some(kind) = runtime.platform_result_kind() {
+        println!("{kind}");
+        if let Some(number) = runtime.platform_result_number() {
+            println!("{number}");
+            return;
+        }
+    } else {
+        println!("{}", value.kind());
+    }
     #[cfg(feature = "pretty_print")]
     println!("{}", value.format_canonical_inline());
     #[cfg(not(feature = "pretty_print"))]
@@ -274,15 +290,36 @@ fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
         .iter()
         .filter(|host| host.provider == "compute")
         .count();
-    if plan.backend_override.is_some() && configured_compute_hosts == 0 {
-        return Err(MechError::new(
+    let requested = plan.backend_override.as_deref();
+    let selection_error = |reason: String| {
+        MechError::new(
             CliRunError {
                 operation: "select_compute_backend".to_owned(),
-                reason: "--backend requires one configured compute host".to_owned(),
+                reason,
             },
             None,
         )
-        .with_compiler_loc());
+        .with_compiler_loc()
+    };
+    if configured_compute_hosts != 0 {
+        if !plan.optimized {
+            return Err(selection_error(
+                "--no-opt is unavailable for a configured compute host".to_owned(),
+            ));
+        }
+        if let Some(name) = requested
+            && !crate::cli::STABLE_COMPUTE_BACKEND_SELECTORS.contains(&name)
+        {
+            return Err(selection_error(format!(
+                "configured compute hosts do not support backend `{name}`"
+            )));
+        }
+    } else if let Some(name) = requested
+        && !draft16::BACKENDS.contains(&name)
+    {
+        return Err(selection_error(format!(
+            "--backend {name} requires one configured compute host"
+        )));
     }
 
     #[cfg(feature = "compute_backends_native")]
@@ -371,6 +408,13 @@ fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
     .source_resolver(resolver)
     .build()?;
 
+    // The default runtime chooses Draft 16 for source and retains the existing
+    // loader for other formats. Explicit platform options require that route.
+    if configured_compute_hosts == 0 && (requested.is_some() || !plan.optimized) {
+        let backend = draft16::select_backend(requested).map_err(selection_error)?;
+        runtime.configure_platform(backend, plan.optimized);
+    }
+
     let result: MResult<RuntimeValueSnapshot> = if let Some(coordinator) = coordinator {
         runtime
             .load_compiled_program(coordinator, plan.resident_durability)
@@ -404,13 +448,16 @@ fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
                 if let Some(value) = run_live_runtime(&mut runtime, plan.max_live_turns)?
                     && !plan.quiet
                 {
-                    print_value(&value);
+                    print_value(&runtime, &value);
                 }
             } else if !plan.quiet {
-                print_value(&value);
+                print_value(&runtime, &value);
             }
             if plan.runtime_info {
-                println!("MECH_RUNTIME_INFO {}", runtime_info_json(&runtime));
+                println!(
+                    "MECH_RUNTIME_INFO {}",
+                    runtime_info_json(&runtime, plan.optimized)
+                );
             }
             Ok(CliOutcome::exit(0))
         }
@@ -526,7 +573,7 @@ fn successful_live_turn_count(outcomes: &[mech_runtime::RuntimeHostInputOutcome]
         .count()
 }
 
-fn runtime_info_json(runtime: &mech_runtime::MechRuntime) -> serde_json::Value {
+fn runtime_info_json(runtime: &mech_runtime::MechRuntime, optimized: bool) -> serde_json::Value {
     let info = runtime.program_execution_info();
     let route = match info.route {
         mech_runtime::RuntimeProgramRoute::None => "none",
@@ -540,7 +587,7 @@ fn runtime_info_json(runtime: &mech_runtime::MechRuntime) -> serde_json::Value {
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>()
     });
-    serde_json::json!({
+    let mut report = serde_json::json!({
         "route": route,
         "routing_policy": "require-resident",
         "program_revision": revision,
@@ -553,7 +600,11 @@ fn runtime_info_json(runtime: &mech_runtime::MechRuntime) -> serde_json::Value {
         "resident_rejected_turns": info.resident_rejected_turns,
         "coalesced_host_packets": info.coalesced_host_packets,
         "ignored_host_packets": info.ignored_host_packets,
-    })
+    });
+    if let Some((backend, stats)) = runtime.platform_stats() {
+        draft16::add_runtime_info(&mut report, backend, optimized, stats);
+    }
+    report
 }
 
 #[cfg(test)]
@@ -719,6 +770,7 @@ mod command_outcome_tests {
             quiet: false,
             runtime_info: false,
             max_live_turns: None,
+            optimized: true,
             backend_override: None,
             payload_arguments: Vec::new(),
             loaded_config: None,

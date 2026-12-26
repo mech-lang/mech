@@ -5,10 +5,70 @@ use crate::cli::outcome::CliOutcome;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use mech_core::{GenericError, MResult, MechError};
 use mech_engine::draft16::{
-    Capability, Delivery, Host, Interface, Module, Operation, Program, State, Value,
+    Capability, Delivery, ExecutionStats, Host, Interface, Module, NumericBackend, Operation,
+    Program, State, Value,
 };
 use std::io::{self, Write};
 use std::path::PathBuf;
+
+pub(super) const BACKENDS: [&str; 4] = ["interpreter", "resident", "native", "gpu"];
+
+// The compiler-only product can check and interpret without linking the
+// resident executor. Explicit choices must never silently change backend.
+#[cfg(feature = "run")]
+const DEFAULT_BACKEND: &str = "resident";
+#[cfg(not(feature = "run"))]
+const DEFAULT_BACKEND: &str = "interpreter";
+
+pub(super) fn select_backend(
+    requested: Option<&str>,
+) -> Result<Option<Box<dyn NumericBackend>>, String> {
+    match requested.unwrap_or(DEFAULT_BACKEND) {
+        "interpreter" => Ok(None),
+        #[cfg(feature = "run")]
+        "resident" => Ok(Some(Box::new(
+            mech_engine::resident::ResidentBackend::default(),
+        ))),
+        #[cfg(not(feature = "run"))]
+        "resident" => Err("resident backend unavailable. Rebuild Mech with --features run".into()),
+        #[cfg(feature = "draft16-native")]
+        "native" => Ok(Some(Box::new(
+            mech_gpu::draft16_native::NativeBackend::new()?,
+        ))),
+        #[cfg(not(feature = "draft16-native"))]
+        "native" => {
+            Err("native backend unavailable. Rebuild Mech with --features draft16-native".into())
+        }
+        #[cfg(feature = "draft16-gpu")]
+        "gpu" => Ok(Some(Box::new(mech_gpu::draft16_gpu::GpuBackend::new()?))),
+        #[cfg(not(feature = "draft16-gpu"))]
+        "gpu" => Err("GPU backend unavailable. Rebuild Mech with --features draft16-gpu".into()),
+        name => Err(format!("unknown Draft 16 backend `{name}`")),
+    }
+}
+
+pub(super) fn no_opt_arg() -> Arg {
+    Arg::new("no-opt")
+        .long("no-opt")
+        .action(ArgAction::SetTrue)
+        .help("Disable Draft 16 constant reuse and backend optimizations")
+}
+
+pub(super) fn add_runtime_info(
+    info: &mut serde_json::Value,
+    backend: &str,
+    optimized: bool,
+    stats: ExecutionStats,
+) {
+    info["route"] = "draft16".into();
+    info["routing_policy"] = "draft16".into();
+    info["backend"] = backend.into();
+    info["optimized"] = optimized.into();
+    info["dispatched_kernels"] = stats.dispatched_kernels.into();
+    info["dispatched_lanes"] = stats.dispatched_lanes.into();
+    info["host_lanes"] = stats.host_lanes.into();
+    info["folded_initializers"] = stats.folded_initializers.into();
+}
 
 pub(crate) fn command() -> Command {
     Command::new("check")
@@ -21,12 +81,21 @@ pub(crate) fn command() -> Command {
                 .num_args(1..)
                 .help("Mech sources, dependencies first. Each file stem names its module"),
         )
+        .arg(no_opt_arg().visible_alias("no-fold").requires("run"))
         .arg(
-            Arg::new("no-fold")
-                .long("no-fold")
+            Arg::new("backend")
+                .long("backend")
+                .value_name("BACKEND")
+                .value_parser(BACKENDS)
+                .requires("run")
+                .help("Select the Draft 16 numeric backend"),
+        )
+        .arg(
+            Arg::new("runtime-info")
+                .long("runtime-info")
                 .requires("run")
                 .action(ArgAction::SetTrue)
-                .help("Evaluate closed initializers again at execution"),
+                .help("Print the selected backend and execution counts as JSON"),
         )
         .arg(
             Arg::new("run")
@@ -72,27 +141,33 @@ fn check(matches: &ArgMatches, quiet: bool, output: &mut impl Write) -> Result<(
         entry = Some(name);
     }
     if matches.get_flag("run") {
-        execute(
-            &program,
-            entry.ok_or("missing entry module")?,
-            output,
-            !matches.get_flag("no-fold"),
-        )?;
+        let requested = matches.get_one::<String>("backend").map(String::as_str);
+        if let Some(backend) = select_backend(requested)? {
+            program.set_boxed_backend(backend);
+        }
+        let optimized = !matches.get_flag("no-opt");
+        program.set_optimized(optimized);
+        execute(&program, entry.ok_or("missing entry module")?, output)?;
+        if matches.get_flag("runtime-info") {
+            let mut info = serde_json::json!({});
+            add_runtime_info(
+                &mut info,
+                program.backend_name(),
+                optimized,
+                program.execution_stats(),
+            );
+            writeln!(output, "MECH_RUNTIME_INFO {info}").map_err(|e| e.to_string())?;
+        }
     }
     Ok(())
 }
 
-fn execute(
-    program: &Program,
-    entry: &str,
-    output: &mut impl Write,
-    reuse: bool,
-) -> Result<(), String> {
+fn execute(program: &Program, entry: &str, output: &mut impl Write) -> Result<(), String> {
     const STDOUT: &str = "cli/stdout";
     let mut host = Host::<Value>::default();
     host.bind(STDOUT, STDOUT, vec![Capability::write("line", "string")])?;
     host.grant(STDOUT, Operation::Write, "line", None)?;
-    program.run_with_constant_reuse(entry, &mut host, &mut State::default(), reuse)?;
+    program.run(entry, &mut host, &mut State::default())?;
     while let Some(status) = host.dispatch(|intent| {
         let Some(line) = intent.payload.text() else {
             return Delivery::Failed;
@@ -113,6 +188,57 @@ fn execute(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn check_run_reports_actual_execution_and_preserves_no_fold() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("main.mec");
+        std::fs::write(&path, "x<f64> := 3\n~y<f64> := 4\nresult := x + y\n").unwrap();
+        for flag in [None, Some("--no-opt"), Some("--no-fold")] {
+            for backend in [None, Some("interpreter")] {
+                let mut argv = vec!["check", "--run", "--runtime-info"];
+                if let Some(name) = backend {
+                    argv.extend(["--backend", name]);
+                }
+                argv.extend(flag);
+                argv.push(path.to_str().unwrap());
+                let matches = command().try_get_matches_from(argv).unwrap();
+                let mut out = vec![];
+                check(&matches, true, &mut out).unwrap();
+                let message = std::str::from_utf8(&out).unwrap();
+                let info: serde_json::Value =
+                    serde_json::from_str(message.strip_prefix("MECH_RUNTIME_INFO ").unwrap())
+                        .unwrap();
+                let expected = backend.unwrap_or(DEFAULT_BACKEND);
+                assert_eq!(info["backend"], expected);
+                assert_eq!(info["optimized"], flag.is_none());
+                assert_eq!(info["folded_initializers"], usize::from(flag.is_none()));
+                assert_eq!(
+                    info["dispatched_lanes"],
+                    usize::from(expected == "resident")
+                );
+                assert_eq!(info["host_lanes"], usize::from(expected == "interpreter"));
+            }
+        }
+    }
+
+    #[test]
+    fn backend_selection_requires_execution_and_never_substitutes() {
+        for backend in BACKENDS {
+            assert!(
+                command()
+                    .try_get_matches_from(["check", "--backend", backend, "main.mec"])
+                    .is_err()
+            );
+        }
+        assert!(select_backend(Some("cpu-scalar")).is_err());
+        #[cfg(not(feature = "run"))]
+        assert!(select_backend(Some("resident")).is_err());
+        #[cfg(not(feature = "draft16-native"))]
+        assert!(select_backend(Some("native")).is_err());
+        #[cfg(not(feature = "draft16-gpu"))]
+        assert!(select_backend(Some("gpu")).is_err());
+    }
 
     #[test]
     fn only_run_delivers_ordered_lines_from_the_last_module() {

@@ -103,6 +103,11 @@ impl MechRuntime {
     }
 
     pub fn retry_resident_outbox(&mut self) -> MResult<Box<[crate::RuntimeEffectFailure]>> {
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if matches!(self.active_program, ActiveProgramExecution::Platform(_)) {
+            self.retry_platform()?;
+            return Ok(Box::new([]));
+        }
         self.revalidate_active_resident_grants()?;
         let ActiveProgramExecution::ResidentExternal(execution) = &mut self.active_program else {
             return Err(invalid_active_program(
@@ -220,6 +225,8 @@ impl MechRuntime {
             ActiveProgramExecution::ResidentExternal(_) => Err(invalid_active_program(
                 "external resident programs advance only from admitted host input or continuation",
             )),
+            #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+            ActiveProgramExecution::Platform(_) => self.step_platform(),
             ActiveProgramExecution::None => Err(invalid_active_program(
                 "program stepping requires an active resident program",
             )),
@@ -240,6 +247,8 @@ impl MechRuntime {
                     .collect_ready(&[execution.coordinator.instance()], 1)
                     .first()
                     .copied(),
+                #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+                ActiveProgramExecution::Platform(_) => None,
                 ActiveProgramExecution::None => None,
             };
             let Some(wakeup) = wakeup else { return Ok(()) };
@@ -326,6 +335,8 @@ impl MechRuntime {
                         ));
                     }
                 }
+                #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+                ActiveProgramExecution::Platform(_) => unreachable!(),
                 ActiveProgramExecution::None => unreachable!(),
             }
             if matches!(self.active_program, ActiveProgramExecution::ResidentPure(_)) {
@@ -344,6 +355,8 @@ impl MechRuntime {
                 .instance()
                 .continuation_wakeup()
                 .is_some(),
+            #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+            ActiveProgramExecution::Platform(_) => false,
             ActiveProgramExecution::None => false,
         };
         if still_ready {
@@ -359,10 +372,7 @@ impl MechRuntime {
         &self,
         operation: &'static str,
     ) -> MResult<()> {
-        if matches!(
-            self.active_program,
-            ActiveProgramExecution::ResidentPure(_) | ActiveProgramExecution::ResidentExternal(_)
-        ) {
+        if !matches!(self.active_program, ActiveProgramExecution::None) {
             Err(MechError::new(
                 ResidentEnvironmentFrozen { operation },
                 None,
@@ -373,6 +383,10 @@ impl MechRuntime {
     }
 
     pub fn unload_active_program(&mut self) -> MResult<()> {
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let ActiveProgramExecution::Platform(session) = &self.active_program {
+            session.require_drained()?;
+        }
         let program_owned = !matches!(self.active_program, ActiveProgramExecution::None);
         let drivers_stopped = self.input_drivers[..self.attached_input_driver_count]
             .iter()

@@ -62,6 +62,10 @@ impl MechRuntime {
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
         self.enforce_source_byte_limit(u64::try_from(source.len()).unwrap_or(u64::MAX))?;
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let Some(outcome) = self.try_platform_source("main", source, None, durability)? {
+            return Ok(outcome);
+        }
         self.load_production_with(durability, |runtime| {
             Ok(Arc::new(
                 runtime
@@ -83,6 +87,10 @@ impl MechRuntime {
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
         self.enforce_source_byte_limit(u64::try_from(source.len()).unwrap_or(u64::MAX))?;
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let Some(outcome) = self.try_platform_source("main", source, None, durability)? {
+            return Ok(outcome);
+        }
         self.load_production_with_projection(
             durability,
             InitialValueProjection::InteractiveRootResult,
@@ -98,19 +106,34 @@ impl MechRuntime {
     }
 
     #[cfg(feature = "resident-routing-source")]
+    fn resolve_program_request(
+        &mut self,
+        request: SourceRequest,
+        durability: crate::ResidentDurabilityPolicy,
+    ) -> MResult<crate::ResolvedSource> {
+        self.ensure_program_slot_available()?;
+        super::ensure_supported_durability(durability)?;
+        self.resolve_source(request.clone())?.ok_or_else(|| {
+            route_failure(
+                ResidentRouteFailureClass::InvalidArtifact,
+                format!("root source `{}` was not found", request.specifier),
+            )
+        })
+    }
+
+    #[cfg(feature = "resident-routing-source")]
     pub fn load_root_program(
         &mut self,
         request: SourceRequest,
         module_options: ModuleBuildOptions<'_>,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
+        let resolved = self.resolve_program_request(request, durability)?;
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let Some(outcome) = self.try_platform_root(&resolved, durability)? {
+            return Ok(outcome);
+        }
         self.load_production_with(durability, |runtime| {
-            let resolved = runtime.resolve_source(request.clone())?.ok_or_else(|| {
-                route_failure(
-                    ResidentRouteFailureClass::InvalidArtifact,
-                    format!("root source `{}` was not found", request.specifier),
-                )
-            })?;
             match &resolved.source {
                 MechSourceCode::String(source) => {
                     runtime.enforce_source_byte_limit(
@@ -151,16 +174,15 @@ impl MechRuntime {
         module_options: ModuleBuildOptions<'_>,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
+        let resolved = self.resolve_program_request(request, durability)?;
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let Some(outcome) = self.try_platform_root(&resolved, durability)? {
+            return Ok(outcome);
+        }
         self.load_production_with_projection(
             durability,
             InitialValueProjection::InteractiveRootResult,
             |runtime| {
-                let resolved = runtime.resolve_source(request.clone())?.ok_or_else(|| {
-                    route_failure(
-                        ResidentRouteFailureClass::InvalidArtifact,
-                        format!("root source `{}` was not found", request.specifier),
-                    )
-                })?;
                 match &resolved.source {
                     MechSourceCode::String(source) => {
                         runtime.enforce_source_byte_limit(
@@ -200,16 +222,15 @@ impl MechRuntime {
         module_options: ModuleBuildOptions<'_>,
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
+        let resolved = self.resolve_program_request(request, durability)?;
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let Some(outcome) = self.try_platform_root(&resolved, durability)? {
+            return Ok(outcome);
+        }
         self.load_production_with_projection(
             durability,
             InitialValueProjection::InteractiveRootResult,
             |runtime| {
-                let resolved = runtime.resolve_source(request.clone())?.ok_or_else(|| {
-                    route_failure(
-                        ResidentRouteFailureClass::InvalidArtifact,
-                        format!("root source `{}` was not found", request.specifier),
-                    )
-                })?;
                 match &resolved.source {
                     MechSourceCode::String(source) => {
                         runtime.enforce_source_byte_limit(
@@ -274,6 +295,10 @@ impl MechRuntime {
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
         self.enforce_source_byte_limit(u64::from(document.source().byte_len().0))?;
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let Some(outcome) = self.try_platform_source("main", &document.source().chunks().collect::<String>(), None, durability)? {
+            return Ok(outcome);
+        }
         self.load_production_with(durability, |runtime| {
             Ok(Arc::new(
                 runtime.plan_document_product(document)?.into_parts().0,
@@ -290,6 +315,10 @@ impl MechRuntime {
         durability: crate::ResidentDurabilityPolicy,
     ) -> MResult<RuntimeProgramLoadOutcome> {
         self.enforce_source_byte_limit(u64::from(document.source().byte_len().0))?;
+        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+        if let Some(outcome) = self.try_platform_source("main", &document.source().chunks().collect::<String>(), None, durability)? {
+            return Ok(outcome);
+        }
         self.load_production_with_projection(
             durability,
             InitialValueProjection::InteractiveRootResult,
@@ -653,6 +682,8 @@ impl MechRuntime {
                 ActiveProgramExecution::ResidentExternal(execution) => {
                     initial_value(execution.coordinator.instance(), initial_output)
                 }
+                #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+                ActiveProgramExecution::Platform(_) => unreachable!(),
                 ActiveProgramExecution::None => unreachable!(),
             },
         };

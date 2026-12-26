@@ -321,6 +321,8 @@ impl RuntimeBuilder {
             function_catalog: Arc::clone(&self.function_catalog),
             #[cfg(feature = "resident-routing")]
             active_program: Default::default(),
+            #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
+            platform_options: Default::default(),
             #[cfg(feature = "resident-routing")]
             program_execution_info: Default::default(),
             #[cfg(feature = "resident-routing")]
