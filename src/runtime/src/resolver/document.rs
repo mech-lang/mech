@@ -22,6 +22,9 @@ use super::{CanonicalDocumentIndex, CanonicalSourceIndexError};
 #[derive(Clone, Debug)]
 pub struct SourceDocument {
     syntax: SourceDocumentSyntax,
+    // A DocumentId is a one-way hash. Retain the resolver's original spelling
+    // so a document compiled without its ResolvedSource still owns its imports.
+    canonical_uri: Option<Arc<str>>,
     // Nominal metadata can change on a shared revision. Resolver facts depend
     // only on its immutable syntax, including its source ranges and diagnostics.
     index: Arc<OnceLock<Result<Arc<CanonicalDocumentIndex>, SourceDocumentIndexError>>>,
@@ -239,7 +242,20 @@ impl SourceDocument {
                 source,
             )?,
             config,
-        ))
+        )
+        .with_canonical_uri(canonical_uri))
+    }
+
+    pub(super) fn with_canonical_uri(mut self, uri: &str) -> Self {
+        if self.canonical_uri.is_none() {
+            self.canonical_uri = Some(Arc::from(uri));
+        }
+        self
+    }
+
+    /// The base for resolving relative imports, if supplied by the owner.
+    pub fn canonical_uri(&self) -> Option<&str> {
+        self.canonical_uri.as_deref()
     }
 
     /// Retain exactly the supplied text and revision, without trimming. Malformed
@@ -250,6 +266,7 @@ impl SourceDocument {
                 tree: parse_canonical_document_tree(source, config),
                 snapshot: OnceLock::new(),
             })),
+            canonical_uri: None,
             index: Default::default(),
             nominal_origin: None,
             nominal_package_id: None,
@@ -266,6 +283,7 @@ impl SourceDocument {
         match stream.state() {
             StreamState::Finished => Ok(Self {
                 syntax: SourceDocumentSyntax::Indexed(stream.materialize()?),
+                canonical_uri: None,
                 index: Default::default(),
                 nominal_origin: None,
                 nominal_package_id: None,
@@ -281,6 +299,7 @@ impl SourceDocument {
     pub fn from_session(session: &DocumentSession) -> Self {
         Self {
             syntax: SourceDocumentSyntax::Indexed(Arc::new(session.snapshot().clone())),
+            canonical_uri: None,
             index: Default::default(),
             nominal_origin: None,
             nominal_package_id: None,

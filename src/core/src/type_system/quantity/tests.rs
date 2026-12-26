@@ -177,7 +177,10 @@ fn known_and_live_integer_checks_are_distinct() {
     assert_eq!(angle.kind().unwrap(), &heading);
     assert!(angle.convert(&heading, Argument).is_ok());
     assert_eq!(
-        lit("-450").binary("%", &lit("360"), None).unwrap().as_i64(),
+        typed("-450", I64, "1")
+            .binary("%", &lit("360"), None)
+            .unwrap()
+            .as_i64(),
         Some(-90)
     );
     for op in ["/", "%"] {
@@ -278,8 +281,8 @@ fn integer_quantities_choose_operator_before_unit_cancellation() {
     assert!(d.binary("%", &typed("1", U32, "ft"), None).is_err());
     assert_eq!(lit("1/2").resolve(None).unwrap().to_string(), "1/2");
     assert_eq!(
-        lit("1").binary("/", &lit("2"), None).unwrap().as_i64(),
-        Some(0)
+        lit("1").binary("/", &lit("2"), None).unwrap().as_f64(),
+        Some(0.5)
     );
 }
 

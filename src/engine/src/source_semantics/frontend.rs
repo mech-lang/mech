@@ -3,6 +3,9 @@
 mod typed_module;
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 pub use typed_module::CanonicalTypedModule;
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[path = "typed_calls.rs"]
+mod typed_calls;
 
 #[path = "dimension_remap.rs"]
 mod dimension_remap;
@@ -246,6 +249,7 @@ impl CanonicalSourceFrontend {
             reject_recovered_syntax(&root.document)?;
         }
         document_lowering::compile_ordered_documents(
+            self.draft16,
             documents,
             catalog,
             &self.imported_enum_qualifiers,
@@ -751,6 +755,7 @@ impl std::error::Error for SourceSemanticError {}
 /// Engine entry point for canonical typed source.
 #[derive(Clone, Debug, Default)]
 pub struct CanonicalSourceFrontend {
+    draft16: bool,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
     nominal_origin: Option<CanonicalNominalPath>,
     imported_enum_qualifiers: BTreeMap<NominalKey, String>,
@@ -761,14 +766,22 @@ pub struct CanonicalSourceFrontend {
     reason = "preserve unit-style frontend construction while adding explicit nominal provenance"
 )]
 pub const CanonicalSourceFrontend: CanonicalSourceFrontend = CanonicalSourceFrontend {
+    draft16: false,
     retained_result_boundary: None,
     nominal_origin: None,
     imported_enum_qualifiers: BTreeMap::new(),
 };
 
 impl CanonicalSourceFrontend {
+    /// Select source semantics before resolving any declarations or operations.
+    pub fn with_draft16(mut self, enabled: bool) -> Self {
+        self.draft16 = enabled;
+        self
+    }
+
     pub fn with_nominal_origin(&self, origin: CanonicalNominalPath) -> Self {
         Self {
+            draft16: self.draft16,
             retained_result_boundary: self.retained_result_boundary,
             nominal_origin: Some(origin),
             imported_enum_qualifiers: self.imported_enum_qualifiers.clone(),
@@ -777,6 +790,7 @@ impl CanonicalSourceFrontend {
 
     pub fn with_imported_enum_qualifiers(&self, qualifiers: BTreeMap<NominalKey, String>) -> Self {
         Self {
+            draft16: self.draft16,
             retained_result_boundary: self.retained_result_boundary,
             nominal_origin: self.nominal_origin.clone(),
             imported_enum_qualifiers: qualifiers,
@@ -1061,6 +1075,7 @@ impl CanonicalSourceFrontend {
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(document)?;
         let mut program = document_lowering::compile_document_with_catalog_and_resources(
+            self.draft16,
             document,
             self.nominal_origin.as_ref(),
             catalog,
@@ -1208,6 +1223,7 @@ impl CanonicalSourceFrontend {
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(document)?;
         document_lowering::compile_document_with_capture_options(
+            self.draft16,
             document,
             self.nominal_origin.as_ref(),
             &self.imported_enum_qualifiers,
@@ -1235,6 +1251,7 @@ impl CanonicalSourceFrontend {
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(document)?;
         document_lowering::compile_document_with_capture_options(
+            self.draft16,
             document,
             self.nominal_origin.as_ref(),
             &self.imported_enum_qualifiers,
@@ -3658,6 +3675,7 @@ struct PendingNominalDeclaration {
 }
 
 struct SemanticBuilder {
+    draft16: bool,
     function_catalog: Option<Arc<mech_core::FunctionCatalog>>,
     function_environment: Option<crate::FunctionEnvironment>,
     input_schema_overrides: BTreeMap<String, SchemaDraft>,
@@ -3700,6 +3718,7 @@ struct SemanticBuilder {
     // element invocation nested inside it.
     active_recursive_outputs: Vec<(String, SchemaDraft, usize, usize)>,
     activation_owned_states: BTreeSet<u32>,
+    tick_publications: BTreeSet<u32>,
     ordinary_written_states: BTreeSet<u32>,
     activation_assignment_depth: usize,
     patterns: Vec<SourceSemanticPattern>,
@@ -3900,10 +3919,12 @@ impl SemanticBuilder {
             active_fsms: Vec::new(),
             active_recursive_outputs: Vec::new(),
             activation_owned_states: BTreeSet::new(),
+            tick_publications: BTreeSet::new(),
             ordinary_written_states: BTreeSet::new(),
             activation_assignment_depth: 0,
             patterns: Vec::new(),
             resource_writes: BTreeMap::new(),
+            draft16: false,
             retained_result_boundary: None,
             retained_result: None,
         }
@@ -4610,6 +4631,36 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             });
         };
+        if self.draft16
+            && matches!(
+                operator,
+                CanonicalOperator::Divide | CanonicalOperator::Modulus
+            )
+            && let Some(PendingValue::Constant(divisor)) = inputs.get(1)
+        {
+            let zero = match &self.constants[*divisor].data {
+                ValueDataDraft::F32(x) => x.to_f32() == 0.0,
+                ValueDataDraft::F64(x) => x.to_f64() == 0.0,
+                ValueDataDraft::U8(0)
+                | ValueDataDraft::U16(0)
+                | ValueDataDraft::U32(0)
+                | ValueDataDraft::U64(0)
+                | ValueDataDraft::U128(0)
+                | ValueDataDraft::I8(0)
+                | ValueDataDraft::I16(0)
+                | ValueDataDraft::I32(0)
+                | ValueDataDraft::I64(0)
+                | ValueDataDraft::I128(0) => true,
+                _ => false,
+            };
+            if zero {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/zero-divisor",
+                    message: format!("{name} requires a nonzero divisor"),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
+        }
         let result = self.emit_with_schema_draft(name, inputs, output, syntax, "operator", None);
         if map_membership && operator == CanonicalOperator::NotElementOf {
             let Some((inputs, output)) =
@@ -7361,6 +7412,39 @@ impl SemanticBuilder {
         ))
     }
 
+    // Only closed keys can prove the literal's exact cardinality from their
+    // values. Use the same key normalization as a live set/define, including
+    // signed zero, before advertising that size to downstream operations.
+    fn constant_set_keys(
+        &self,
+        inputs: &[PendingValue],
+        element: &SchemaDraft,
+    ) -> Option<Box<[ValueDataDraft]>> {
+        let keys = inputs
+            .iter()
+            .map(|input| {
+                let PendingValue::Constant(index) = *input else {
+                    return None;
+                };
+                let value = &self.constants[index];
+                (value.dynamic_payload.is_none() && value.embedded_constant.is_none())
+                    .then(|| value.data.clone())
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let schema = element.finalize_ref().ok()?;
+        let shape = schema.instantiate_shape(Box::new([])).ok()?;
+        let mut builder = SchemaTableBuilder::new();
+        builder.insert(schema).ok()?;
+        let (schemas, _) = builder.finish().ok()?.into_parts();
+        mech_core::snapshot::normalize_set_conversion_drafts_with_context(
+            &element.body,
+            keys.into_boxed_slice(),
+            &shape,
+            &SnapshotValidationContext::new(&schemas),
+        )
+        .ok()
+    }
+
     fn set(
         &mut self,
         set: &SetSyntax,
@@ -7423,19 +7507,32 @@ impl SemanticBuilder {
             inputs.push(input);
         }
         require_keyable_set_element(&element.body, &element.dimension_parameters, set.syntax())?;
+        let cardinality = if crate::artifact::is_u64_row_key(&element.body) {
+            CardinalitySpec::Dynamic { upper_bound: None }
+        } else if inputs.len() <= 1 {
+            CardinalitySpec::Exact(DimensionExpr::Constant(inputs.len() as u64))
+        } else if let Some(keys) = self.constant_set_keys(&inputs, &element) {
+            if keys.len() != inputs.len() {
+                inputs = keys
+                    .into_vec()
+                    .into_iter()
+                    .map(|key| self.constant_draft(element.clone(), key))
+                    .collect();
+            }
+            CardinalitySpec::Exact(DimensionExpr::Constant(inputs.len() as u64))
+        } else {
+            // Evaluate every live operand in source order. Equal keys can
+            // collapse differently on each turn.
+            CardinalitySpec::Dynamic {
+                upper_bound: Some(DimensionExpr::Constant(inputs.len() as u64)),
+            }
+        };
         let mut parameters = Vec::new();
         let element = embed_schema_draft(
             &element,
             &mut parameters,
             SourceSemanticAnchor::for_node(set.syntax()),
         )?;
-        // Distinct runtime rows can compare equal. A row literal therefore
-        // has the same open cardinality as a row-set comprehension.
-        let cardinality = if crate::artifact::is_u64_row_key(&element) {
-            CardinalitySpec::Dynamic { upper_bound: None }
-        } else {
-            CardinalitySpec::Exact(DimensionExpr::Constant(set.items().len() as u64))
-        };
         Ok(self.emit_with_schema_draft(
             "set/define",
             inputs,
@@ -9086,6 +9183,17 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             })?;
         let (value, _) = self.expression(expression)?;
+        self.emit_bound_resource_write(target_name, value, syntax, operation, request)
+    }
+
+    fn emit_bound_resource_write(
+        &mut self,
+        target_name: &str,
+        value: PendingValue,
+        syntax: &SyntaxNode,
+        operation: &str,
+        request: mech_core::ExecutionResourceRequest,
+    ) -> Result<PendingValue, SourceSemanticError> {
         value.resolved()?;
         self.nodes.push(PendingNode {
             body: PendingNodeBody::Operation {

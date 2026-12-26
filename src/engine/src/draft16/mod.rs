@@ -12,18 +12,22 @@ mod aggregate;
 mod call;
 mod eval;
 pub use eval::schema as provider_schema;
+mod instruction;
 mod module;
 mod turn;
 
 use effects::Flow;
 pub use effects::{Bound, ProviderAccess, Recovery, Requirement, Summary};
+pub(crate) use instruction::{Body, Expr, Form, Function, Statement};
+use mech_core::type_system::kind::identifier;
+pub use mech_core::type_system::kind::{
+    Access, Kind, KindDeclaration, Kinds, Param, Signature, Size,
+};
 pub use mech_core::type_system::quantity::{Destination, Number, NumericKind, Repr, Unit};
 use mech_core::type_system::turn::Turn;
 pub use mech_core::type_system::turn::{Capability, Delivery, Host, Operation};
-pub use mech_syntax::draft16::kind::{
-    Access, Kind, KindDeclaration, Kinds, Param, Signature, Size,
-};
-use mech_syntax::draft16::{self as syntax, Body, Expr, Form, Function, Statement, identifier};
+#[cfg(feature = "compiler")]
+use mech_syntax::draft16 as syntax;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -370,6 +374,7 @@ impl Module {
         self.writes
     }
     /// Resolve and check without granting access or loading a provider.
+    #[cfg(feature = "compiler")]
     pub fn compile(name: &str, source: &str, imports: &[Interface]) -> Result<Self> {
         let document = syntax::parse_document(source).map_err(|e| format!("{name}: {e}"))?;
         crate::CanonicalSourceFrontend::default()
@@ -377,9 +382,10 @@ impl Module {
             .check(name, imports)
     }
 
+    #[cfg(feature = "compiler")]
     pub(crate) fn from_statements(
         name: &str,
-        statements: Vec<Statement>,
+        statements: Vec<syntax::Statement>,
         imports: &[Interface],
     ) -> Result<Self> {
         let mut module = Self::collect(name, statements, imports)?;
@@ -452,6 +458,7 @@ impl Program {
                     !contract.requires.iter().any(|allowed| {
                         allowed.input == r.input
                             && allowed.recovery == r.recovery
+                            && allowed.assignment == r.assignment
                             && allowed.access.covers(&r.access)
                     })
                 })

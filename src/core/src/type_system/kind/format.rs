@@ -8,6 +8,7 @@ impl Kinds {
     /// representation or silently replace an unknown scale by its reference.
     pub fn format(&self, kind: &Kind) -> Result<String, String> {
         let text = format!("<{}>", self.render(kind, false)?);
+        #[cfg(feature = "compiler")]
         if self.suffix(&text).as_ref() != Ok(kind) {
             return Err("no unambiguous spelling for this kind in the current scope".into());
         }
@@ -15,6 +16,7 @@ impl Kinds {
     }
 
     /// Preserve the difference between an open suffix and a fixed quantity.
+    #[cfg(feature = "compiler")]
     pub fn format_annotation(&self, source: &str) -> Result<String, String> {
         self.format(&self.suffix(source)?)
     }
@@ -227,8 +229,20 @@ impl Kinds {
             .chain(self.definitions.keys().map(String::as_str))
             .chain(self.unit_parameters.keys().map(String::as_str))
         {
-            match (dimension, self.parse(name, 0)) {
-                (true, Ok(Kind::Dimension(unit))) | (false, Ok(Kind::Unit(unit))) => {
+            // These candidates are single names, never source expressions.
+            let kind = if let Some(d) = self.definitions.get(name) {
+                d.parameters.is_empty().then(|| d.kind.clone())
+            } else if self.unit_parameters.contains_key(name) {
+                Some(Kind::Unit(Unit::base(&format!("*{name}"))))
+            } else if name == "1" {
+                Some(Kind::Unit(Unit::one()))
+            } else {
+                Unit::builtin(name)
+                    .map(Kind::Unit)
+                    .or_else(|| super::dimension(name).map(Kind::Dimension))
+            };
+            match (dimension, kind) {
+                (true, Some(Kind::Dimension(unit))) | (false, Some(Kind::Unit(unit))) => {
                     if &unit == target {
                         return Ok(name.to_owned());
                     }

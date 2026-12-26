@@ -5,13 +5,9 @@ fn bracketed(text: &str) -> Option<&str> {
 }
 
 impl Module {
-    pub(super) fn collect(
-        name: &str,
-        statements: Vec<Statement>,
-        imports: &[Interface],
-    ) -> Result<Self> {
+    pub(super) fn empty(name: &str) -> Result<Self> {
         identifier(name)?;
-        let mut m = Self {
+        Ok(Self {
             name: name.into(),
             kinds: Kinds::new(name),
             exports: Interface {
@@ -36,8 +32,20 @@ impl Module {
             constants: BTreeMap::new(),
             checked: State::default(),
             writes: Bound::ZERO,
-        };
+        })
+    }
+
+    #[cfg(feature = "compiler")]
+    pub(super) fn collect(
+        name: &str,
+        statements: Vec<syntax::Statement>,
+        imports: &[Interface],
+    ) -> Result<Self> {
+        use syntax::Form;
+        let mut m = Self::empty(name)?;
         let mut kinds = vec![];
+        let mut handlers = BTreeMap::new();
+        let mut globals = vec![];
         let mut functions = vec![];
         for stmt in statements {
             let line = stmt.line;
@@ -47,7 +55,7 @@ impl Module {
                     .map_err(|e| format!("{name}:{line}: {e}"))?,
                 Form::Export(s) => m.selections.push(s),
                 Form::Handler { event, statements } => {
-                    if m.handlers.insert(event.clone(), statements).is_some() {
+                    if handlers.insert(event.clone(), statements).is_some() {
                         return Err(format!("duplicate handler {event}"));
                     }
                 }
@@ -62,7 +70,7 @@ impl Module {
                     provider,
                     view,
                 } => m.context(&name, &provider, &view)?,
-                _ => m.globals.push(stmt),
+                _ => globals.push(stmt),
             }
         }
         // Resolve alias dependencies only in the defining module. A pass with
@@ -83,6 +91,13 @@ impl Module {
                     if stores_context(&decl.kind) {
                         return Err(format!("{lhs} cannot store a context"));
                     }
+                    if key.contains('/')
+                        && matches!(decl.kind, Kind::Nominal { .. } | Kind::Dimension(_))
+                    {
+                        return Err(format!(
+                            "line {line}: declaration {key} would alias a qualified origin"
+                        ));
+                    }
                     if matches!(decl.kind, Kind::Nominal { .. }) {
                         m.add_symbol(key, Export::Constructor(decl), line)?;
                     }
@@ -94,22 +109,41 @@ impl Module {
             kinds = retry;
         }
         for (f, line) in functions {
-            let signature = m.signature(&f, line)?;
-            let symbol = Callable {
-                origin: format!("{name}/{}", f.name),
-                signature,
-                summary: Summary::empty(),
-            };
-            if m.functions.contains_key(&f.name) {
-                return Err(format!("duplicate function {} on line {line}", f.name));
-            }
-            m.add_symbol(&f.name, Export::Function(symbol), line)?;
-            m.functions.insert(f.name.clone(), f);
+            let f = m.lower_function(f, line)?;
+            m.register_function(f, line)?;
+        }
+        m.globals = m.lower_block(globals)?;
+        for (event, body) in handlers {
+            let body = m.lower_block(body)?;
+            m.handlers.insert(event, body);
         }
         Ok(m)
     }
 
-    pub(super) fn signature(&self, f: &Function, line: usize) -> Result<Signature> {
+    pub(super) fn register_function(&mut self, f: Function, line: usize) -> Result<()> {
+        // Qualified call spellings belong to imports. The last component
+        // of an implementation origin always names one local declaration.
+        if f.name.contains('/') {
+            return Err(format!(
+                "line {line}: function declaration {} cannot contain /",
+                f.name
+            ));
+        }
+        let symbol = Callable {
+            origin: format!("{}/{}", self.name, f.name),
+            signature: f.signature.clone(),
+            summary: Summary::empty(),
+        };
+        if self.functions.contains_key(&f.name) {
+            return Err(format!("duplicate function {} on line {line}", f.name));
+        }
+        self.add_symbol(&f.name, Export::Function(symbol), line)?;
+        self.functions.insert(f.name.clone(), f);
+        Ok(())
+    }
+
+    #[cfg(feature = "compiler")]
+    pub(super) fn signature(&self, f: &syntax::Function, line: usize) -> Result<Signature> {
         let name = &self.name;
         let mut scope = self.kinds.clone();
         let mut inputs = vec![];
@@ -167,11 +201,21 @@ impl Module {
         Ok(())
     }
 
+    #[cfg(feature = "compiler")]
     fn context(&mut self, name: &str, provider: &str, view: &str) -> Result<()> {
         identifier(name.trim_start_matches('@'))?;
-        let Kind::Context(mut access) = self.kinds.resolve(&format!("<@{view}>"))? else {
+        let Kind::Context(access) = self.kinds.resolve(&format!("<@{view}>"))? else {
             return Err("expected a context view".into());
         };
+        self.bind_view(name, provider, access)
+    }
+
+    pub(super) fn bind_view(
+        &mut self,
+        name: &str,
+        provider: &str,
+        mut access: Vec<Access>,
+    ) -> Result<()> {
         let origin = self
             .contexts
             .get(provider)
@@ -265,7 +309,7 @@ impl Module {
         Ok(())
     }
 
-    fn import(
+    pub(super) fn import(
         &mut self,
         selector: &str,
         alias: Option<&str>,
@@ -273,12 +317,18 @@ impl Module {
         line: usize,
     ) -> Result<()> {
         if let Some(name) = alias.filter(|a| a.starts_with('@')) {
+            identifier(&name[1..])?;
+            let port = |operation: &str, path: &str| Access {
+                operation: operation.into(),
+                path: path.into(),
+                payload: Some(Kind::String),
+            };
             let view = match selector {
-                "cli/stdout" | "cli/stderr" => "{:write(line<string>), :write(text<string>)}",
-                "cli/args" | "cli/env" => "{:read(*<string>)}",
+                "cli/stdout" | "cli/stderr" => vec![port(":write", "line"), port(":write", "text")],
+                "cli/args" | "cli/env" => vec![port(":read", "*")],
                 _ => return Err(format!("unresolved provider {selector}")),
             };
-            return self.context(name, selector, view);
+            return self.bind_view(name, selector, view);
         }
         // A local call alias changes only the call spelling. Projection
         // resolution still uses the member of the canonical export.
@@ -545,5 +595,32 @@ impl Closed for Expr {
             Expr::Matrix(rows) | Expr::Table { rows, .. } => rows.iter().flatten().all(closed),
             _ => false,
         }
+    }
+}
+
+// Graph specialization reads the already resolved declarations. Keep the
+// module and its validated contracts immutable after linking.
+#[cfg(feature = "compiler")]
+impl Module {
+    pub(crate) fn straight_line_entry(&self) -> Option<&[Statement]> {
+        self.handlers.is_empty().then_some(self.globals.as_slice())
+    }
+
+    pub(crate) fn context_provider(&self, name: &str) -> Option<&str> {
+        match &self.contexts.get(name)?.data {
+            Data::Context(provider) => Some(provider),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn callable_origin(&self, name: &str) -> Option<&str> {
+        match self.symbols.get(name)? {
+            Export::Function(f) => Some(&f.origin),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn implementation(&self, name: &str) -> Option<&Function> {
+        self.functions.get(name)
     }
 }

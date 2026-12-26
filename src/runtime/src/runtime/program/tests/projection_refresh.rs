@@ -798,3 +798,104 @@ fn replacement_checks_unpublished_document_invariants_against_migrated_state() {
         }
     }
 }
+
+/// Exercise the actual portable graph, including the state declaration,
+/// ordinary arithmetic, activation scope and matrix projection.
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[test]
+fn draft16_tick_updates_derived_outputs_and_migrates_the_state_slot() {
+    use crate::ResidentDurabilityPolicy::Retained;
+    let build = |multiple: u64, decoded: bool| {
+        let source = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/draft16/counter.mec"
+        ))
+        .replace("2u64", &format!("{multiple}u64"));
+        let mut active = runtime();
+        active.enable_draft16();
+        active
+            .load_interactive_source_program(&source, Retained)
+            .unwrap();
+        let (artifact, _) = resident_parts(&active);
+        assert!(
+            artifact
+                .slots()
+                .iter()
+                .any(|slot| slot.role == mech_engine::SlotRole::State)
+        );
+        assert!(artifact.nodes().len() >= 3);
+        assert!(artifact.outputs().len() >= 3);
+        if !decoded {
+            return active;
+        }
+        let revision = artifact.revision();
+        let bytes = encode_program_artifact_bytecode_v1(artifact).unwrap();
+        drop(active);
+        let mut active = runtime();
+        let info = active.load_bytecode_program(&bytes, Retained).unwrap().info;
+        assert_eq!(info.program_revision, Some(revision));
+        active
+    };
+    let check = |active: &crate::MechRuntime, count: u64, multiple: u64| {
+        for (name, expected) in [("count", count), ("doubled", count * multiple)] {
+            let actual = active
+                .root_symbol_value(name)
+                .unwrap_or_else(|e| panic!("at count {count}, multiple {multiple}: {e:?}"));
+            assert!(
+                matches!(actual.value().data(),ValueData::U64(n) if *n == expected),
+                "{name}: {actual:?} expected {expected}"
+            );
+        }
+        let row = active.root_symbol_value("row").unwrap();
+        let mech_core::ValueData::Matrix(values) = row.value().data() else {
+            panic!("missing matrix")
+        };
+        match values.elements() {
+            SequenceView::U64(cells) => assert_eq!(cells, &[count, count * multiple]),
+            SequenceView::Values([ValueData::U64(a), ValueData::U64(b)]) => {
+                assert_eq!((*a, *b), (count, count * multiple))
+            }
+            other => panic!("wrong row: {other:?}"),
+        }
+    };
+    for decoded in [false, true] {
+        let mut active = build(2, decoded);
+        check(&active, 0, 2);
+        for n in 1..=2 {
+            active.step_active_program().unwrap();
+            check(&active, n, 2);
+        }
+        let ActiveProgramExecution::ResidentPure(execution) = &mut active.active_program else {
+            panic!("counter should have a resident state slot")
+        };
+        execution.instance.execute_then_abort(&[]).unwrap();
+        check(&active, 2, 2);
+        let mut edited = build(3, decoded);
+        edited
+            .preserve_compatible_resident_state_from(&active, &BTreeSet::new())
+            .unwrap();
+        check(&edited, 2, 3);
+        edited.step_active_program().unwrap();
+        check(&edited, 3, 3);
+        check(&active, 2, 2);
+    }
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[test]
+fn annotations_and_options_never_intercept_standard_recurrences() {
+    for annotation in ["", "<f64>"] {
+        let source = format!("~state{annotation} := 1.0\nstate = state + 1.0\nstate\n");
+        for decoded in [false, true] {
+            let mut active = load(&source, decoded);
+            assert!(active.platform_stats().is_none());
+            for expected in [2., 3., 4.] {
+                assert_eq!(
+                    canonical_f64(active.root_symbol_value("state").unwrap().value()),
+                    expected
+                );
+                active.step_active_program().unwrap();
+            }
+        }
+    }
+}

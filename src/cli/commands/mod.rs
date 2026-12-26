@@ -12,3 +12,11 @@ pub(crate) mod repl;
 pub(crate) mod run;
 #[cfg(feature = "serve")]
 pub(crate) mod serve;
+
+#[cfg(any(feature = "run", feature = "build"))]
+fn draft16_graph_arg() -> clap::Arg {
+    clap::Arg::new("draft16")
+        .long("draft16")
+        .action(clap::ArgAction::SetTrue)
+        .help("Enable supported Draft 16 extensions in the ordinary graph compiler")
+}

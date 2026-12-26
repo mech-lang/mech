@@ -888,3 +888,166 @@ width<u16> := 4
         }
     }
 }
+
+#[test]
+fn send_only_slots_reject_assignment_through_imports_aliases_and_replacement() {
+    let writer = Module::compile(
+        "writer",
+        r#"
+<logger> := <@{:write(line<string>)}>
+assign(@o<logger>, s<string>) => (y<string>) :=
+  @o/line = s
+  y := s.
+via(@o<logger>, s<string>) => <string> := assign(@o, s).
+<+ assign
+<+ via
+"#,
+        &[],
+    )
+    .unwrap();
+    let api = decoded(&writer);
+    for name in ["assign", "via"] {
+        let requirement = &api.function(name).unwrap().summary.requires[0];
+        assert!(requirement.assignment, "lost assignment in {name}");
+    }
+    let provider = relay();
+    let imports = [decoded(&provider), api];
+    let preamble =
+        "+> relay/{<writer>, <limited>, log, emit}\n+> writer/{assign, via}\n+> @out := cli/stdout";
+    for action in [
+        r#"@out/line = "test""#,
+        r#"assign(@out, "test")"#,
+        r#"via(@out, "test")"#,
+        r#"emit(assign, @out, "test")"#,
+        "slot<writer> := assign",
+        "slot<limited> := via",
+        "slot := assign",
+    ] {
+        let err =
+            Module::compile("consumer", &format!("{preamble}\n{action}"), &imports).unwrap_err();
+        assert!(err.contains("send-only"), "{action} failed for {err}");
+    }
+
+    let client = Module::compile(
+        "consumer",
+        &format!("{preamble}\n~slot<limited> := log\n~> tick {{ slot(@out, \"x\") }}"),
+        &imports,
+    )
+    .unwrap();
+    let mut p = Program::default();
+    p.link(provider).unwrap();
+    p.link(writer).unwrap();
+    p.link(client).unwrap();
+    let mut host = logger();
+    host.grant("stdout", Operation::Write, "line", None)
+        .unwrap();
+    let mut state = State::default();
+    p.run("consumer", &mut host, &mut state).unwrap();
+    assert!(p.replace(&mut state, "slot", "writer", "via").is_err());
+    assert!(host.pending().is_empty());
+    p.trigger("consumer", "tick", &mut host, &mut state)
+        .unwrap();
+    assert_eq!(host.pending()[0].payload.text(), Some("x"));
+}
+
+#[test]
+fn a_mutable_pure_callback_with_literal_arguments_is_checked_as_open() {
+    let module = Module::compile(
+        "ops",
+        r#"
+inc(x<f64>) => <f64> := x + 1.
+dec(x<f64>) => <f64> := x - 1.
+<+ dec
+~slot<f64 => f64> := inc
+~value<f64> := 0
+~> tick { value = slot(1) }
+"#,
+        &[],
+    )
+    .unwrap();
+    let mut p = Program::default();
+    p.link(module).unwrap();
+    for optimized in [false, true] {
+        p.set_optimized(optimized);
+        let mut host = Host::default();
+        let mut state = State::default();
+        p.run("ops", &mut host, &mut state).unwrap();
+        for expected in [2., 0.] {
+            p.trigger("ops", "tick", &mut host, &mut state).unwrap();
+            assert_eq!(
+                state.get("value").unwrap().number().unwrap().as_f64(),
+                Some(expected)
+            );
+            p.replace(&mut state, "slot", "ops", "dec").unwrap();
+        }
+    }
+}
+
+#[test]
+fn closed_callbacks_compile_to_ordered_send_edges_in_canonical_bytecode() {
+    use mech_core::{ApplicationRequirement, FunctionCatalog, ResourceIntent};
+    use mech_engine::{
+        CanonicalSourceFrontend, decode_program_artifact_bytecode_v1,
+        encode_program_artifact_bytecode_v1,
+    };
+
+    let compile = |body: &str| {
+        let doc = mech_syntax::draft16::parse_document(&format!("{CLIENT}\n{body}")).unwrap();
+        let frontend = CanonicalSourceFrontend::default().with_draft16(true);
+        let provider = relay();
+        let client = frontend
+            .lower_typed_module(&doc)
+            .unwrap()
+            .check("client", &[decoded(&provider)])
+            .unwrap();
+        let mut linked = Program::default();
+        linked.link(provider).unwrap();
+        linked.link(client).unwrap();
+        frontend.compile_checked_calls(
+            &doc,
+            &linked,
+            "client",
+            std::sync::Arc::new(FunctionCatalog::empty()),
+        )
+    };
+    let graph = compile(
+        r#"
+one<limited> := log
+answer := forward(twice, @out, record-line(one, @out, "x"))
+"#,
+    )
+    .unwrap();
+    let source = graph.program();
+    assert_eq!(source.requirements.len(), 1);
+    let (_, ApplicationRequirement::Resource(request)) = source.requirements.iter().next().unwrap()
+    else {
+        panic!("expected a resource request");
+    };
+    assert_eq!(request.base_uri, "cli://cli/stdout");
+    assert_eq!(request.intent, ResourceIntent::Send);
+    assert_eq!(request.path, "line");
+    assert_eq!(source.nodes.len(), 3);
+    assert!(
+        graph
+            .source_map()
+            .nodes
+            .iter()
+            .all(|node| node.operation == "resource/send")
+    );
+    // Evaluate the inner argument before the two body sends. The two
+    // observations of the same message share an edge but remain two sends.
+    let result = &source.outputs[0].source;
+    assert_eq!(&source.nodes[0].inputs[0], result);
+    assert_ne!(&source.nodes[1].inputs[0], result);
+    assert_eq!(&source.nodes[2].inputs[0], result);
+    let artifact = graph.compile_artifact().unwrap();
+    let decoded = decode_program_artifact_bytecode_v1(
+        &encode_program_artifact_bytecode_v1(&artifact).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(decoded.nodes(), artifact.nodes());
+    assert_eq!(decoded.requirements(), artifact.requirements());
+    assert_eq!(decoded.nodes().len(), 3);
+    assert!(compile(r#"forward(echo, @out, "x")"#).is_err());
+    assert!(compile("~slot<limited> := log\nslot(@out, \"x\")").is_err());
+}

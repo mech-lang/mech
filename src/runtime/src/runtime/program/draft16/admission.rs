@@ -339,11 +339,7 @@ impl MechRuntime {
             host,
             proof,
             RuntimeProgramExecutionInfo {
-                route: if table.is_empty() {
-                    RuntimeProgramRoute::ResidentPure
-                } else {
-                    RuntimeProgramRoute::ResidentExternal
-                },
+                route: RuntimeProgramRoute::Draft16Reference,
                 requirement_count: table.len(),
                 observation_count: reads,
                 effect_count: table.len() - reads,

@@ -1,5 +1,5 @@
 //! Parse Platform declarations without importing modules or looking up unit names.
-pub mod kind;
+pub use mech_core::type_system::kind::{self, identifier};
 mod parse;
 
 pub use parse::{lower_document, lower_module, parse, parse_document, uses_extensions};
@@ -102,17 +102,4 @@ pub enum Expr {
         source: Box<Expr>,
         guard: Option<Box<Expr>>,
     },
-}
-
-pub fn identifier(name: &str) -> Result<(), String> {
-    if let Some((receiver, member)) = name.split_once('_') {
-        return Err(format!(
-            "Use {} for a name. In an expression, {name} projects {member} from {receiver}.",
-            name.replace('_', "-")
-        ));
-    }
-    if !name.starts_with(char::is_alphabetic) || name.contains(char::is_whitespace) {
-        return Err(format!("invalid identifier {name:?}"));
-    }
-    Ok(())
 }

@@ -16,6 +16,7 @@ use crate::cli::outcome::CliOutcome;
 use crate::cli::run::{
     RunInputMode, cli_module_options, cli_runtime_builder_with_cli_host_factory,
 };
+use crate::cli::run_options::SourceMode;
 use crate::cli::runtime_plan::RunExecutionPlan;
 use crate::source_discovery::{
     DiscoveryOptions, MissingPathPolicy, SkipReason, SourceDiscoveryEvent,
@@ -81,12 +82,18 @@ pub(crate) fn command() -> Command {
       .value_parser(crate::cli::rounds_per_step_value_parser())
       .help("Stop after this many accepted live turns")
       .required(false))
+    .arg(super::draft16_graph_arg())
+    .arg(Arg::new("draft16-reference")
+      .long("draft16-reference")
+      .conflicts_with("draft16")
+      .action(ArgAction::SetTrue)
+      .help("Run source with the in-memory Draft 16 reference evaluator"))
     .arg(draft16::no_opt_arg())
     .arg(Arg::new("backend")
       .long("backend")
       .value_name("BACKEND")
       .value_parser(clap::builder::PossibleValuesParser::new(selectors))
-      .help("Select interpreter, resident (default), native or gpu for Draft 16. With a configured compute host, override its backend instead")
+      .help("Select resident (default), override a configured compute host, or choose a numeric backend for --draft16-reference")
       .required(false));
     command
 }
@@ -302,6 +309,11 @@ fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
         .with_compiler_loc()
     };
     if configured_compute_hosts != 0 {
+        if plan.source_mode != SourceMode::Standard {
+            return Err(selection_error(
+                "Draft 16 source modes are unavailable for a configured compute host".to_owned(),
+            ));
+        }
         if !plan.optimized {
             return Err(selection_error(
                 "--no-opt is unavailable for a configured compute host".to_owned(),
@@ -314,12 +326,28 @@ fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
                 "configured compute hosts do not support backend `{name}`"
             )));
         }
-    } else if let Some(name) = requested
-        && !draft16::BACKENDS.contains(&name)
+    } else if let Some(name) = requested {
+        if !draft16::BACKENDS.contains(&name) {
+            return Err(selection_error(format!(
+                "--backend {name} requires one configured compute host"
+            )));
+        }
+        if name != "resident" && plan.source_mode != SourceMode::Draft16Reference {
+            return Err(selection_error(format!(
+                "--backend {name} cannot execute a resident graph. Use --backend resident or explicitly select --draft16-reference for the reference evaluator"
+            )));
+        }
+    }
+    if plan.source_mode == SourceMode::Draft16Reference
+        && targets.as_ref().is_some_and(|paths| {
+            paths
+                .iter()
+                .any(|p| SourceKind::from_path(p) == SourceKind::MechBytecode)
+        })
     {
-        return Err(selection_error(format!(
-            "--backend {name} requires one configured compute host"
-        )));
+        return Err(selection_error(
+            "--draft16-reference requires a Mech source root".to_owned(),
+        ));
     }
 
     #[cfg(feature = "compute_backends_native")]
@@ -408,10 +436,15 @@ fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
     .source_resolver(resolver)
     .build()?;
 
-    // Execution policy is independent of canonical source admission.
-    if configured_compute_hosts == 0 && (requested.is_some() || !plan.optimized) {
-        let backend = draft16::select_backend(requested).map_err(selection_error)?;
-        runtime.configure_platform(backend, plan.optimized);
+    // A backend selector and optimization policy cannot change source semantics.
+    match plan.source_mode {
+        SourceMode::Standard => {}
+        SourceMode::Draft16 => runtime.enable_draft16(),
+        SourceMode::Draft16Reference => {
+            let backend = draft16::select_backend(requested).map_err(selection_error)?;
+            runtime.enable_draft16_reference();
+            runtime.configure_platform(backend, plan.optimized);
+        }
     }
 
     let result: MResult<RuntimeValueSnapshot> = if let Some(coordinator) = coordinator {
@@ -572,10 +605,14 @@ fn successful_live_turn_count(outcomes: &[mech_runtime::RuntimeHostInputOutcome]
         .count()
 }
 
-fn runtime_info_json(runtime: &mech_runtime::MechRuntime, optimized: bool) -> serde_json::Value {
+pub(super) fn runtime_info_json(
+    runtime: &mech_runtime::MechRuntime,
+    optimized: bool,
+) -> serde_json::Value {
     let info = runtime.program_execution_info();
     let route = match info.route {
         mech_runtime::RuntimeProgramRoute::None => "none",
+        mech_runtime::RuntimeProgramRoute::Draft16Reference => "draft16-reference",
         mech_runtime::RuntimeProgramRoute::ResidentPure => "resident-pure",
         mech_runtime::RuntimeProgramRoute::ResidentExternal => "resident-external",
     };
@@ -588,7 +625,11 @@ fn runtime_info_json(runtime: &mech_runtime::MechRuntime, optimized: bool) -> se
     });
     let mut report = serde_json::json!({
         "route": route,
-        "routing_policy": "require-resident",
+        "routing_policy": if info.route == mech_runtime::RuntimeProgramRoute::Draft16Reference {
+            "draft16-reference"
+        } else {
+            "require-resident"
+        },
         "program_revision": revision,
         "plan_generation": info.plan_generation.map(|generation| generation.get().saturating_add(1)),
         "layout_generation": info.layout_generation.map(|generation| generation.get().saturating_add(1)),
@@ -772,6 +813,7 @@ mod command_outcome_tests {
             quiet: false,
             runtime_info: false,
             max_live_turns: None,
+            source_mode: SourceMode::Standard,
             optimized: true,
             backend_override: None,
             payload_arguments: Vec::new(),

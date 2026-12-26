@@ -8,6 +8,7 @@ pub enum RuntimeProgramRoute {
     None,
     ResidentPure,
     ResidentExternal,
+    Draft16Reference,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

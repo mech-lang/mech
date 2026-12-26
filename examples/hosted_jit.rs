@@ -51,7 +51,7 @@ impl SourceResolver for HostedSources {
     fn resolve(&self, request: &SourceRequest) -> MResult<Option<ResolvedSource>> {
         // Use the ordinary bundled-module cache but keep this runner's
         // source resolver restricted to the root and bundled modules.
-        if request.referrer.is_some()
+        if request.is_import()
             && mech_stdlib::SOURCE_MODULES
                 .iter()
                 .any(|(name, _)| *name == request.specifier)

@@ -53,6 +53,7 @@ impl From<BuildProfile> for NativeBuildProfile {
 
 pub(crate) fn command() -> Command {
     Command::new("build")
+        .arg(super::draft16_graph_arg())
         .about("Build a Mech program as a native application, bytecode, plan, or Cargo project.")
         .arg(
             Arg::new("mech_build_file_paths")
@@ -225,6 +226,7 @@ impl PreparedBuildInput {
 pub(crate) struct BuildOptions {
     pub paths: Vec<String>,
     pub emit: BuildEmit,
+    pub draft16: bool,
     pub cranelift: bool,
     pub compact: bool,
     pub thin_host: bool,
@@ -266,6 +268,7 @@ impl BuildOptions {
                 .get_many::<String>("mech_build_file_paths")
                 .map_or_else(Vec::new, |files| files.cloned().collect()),
             emit,
+            draft16: matches.get_flag("draft16"),
             compact: matches.get_one::<String>("build_backend").is_some_and(|b| b == "compact"),
             cranelift: matches
                 .get_one::<String>("build_backend")
@@ -376,6 +379,9 @@ fn prepare_build_input(
             None,
             &source_roots,
         )?;
+        if options.draft16 {
+            compiler = compiler.with_draft16();
+        }
         let requests = roots
             .iter()
             .map(|root| SourceRequest::from_filesystem_path(root))
@@ -996,6 +1002,7 @@ mod tests {
             let result = run_cranelift(BuildOptions {
                 paths: vec![source.to_string_lossy().into_owned()],
                 emit: BuildEmit::Native,
+                draft16: false,
                 cranelift: true,
                 compact: false,
                 thin_host: false,

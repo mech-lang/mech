@@ -1421,6 +1421,7 @@ impl ReactiveInstance {
             return Err(error);
         }
         self.clear_activation_roots();
+        self.seed_initial_state_readers();
         self.prepare_installed_turn(before_epoch, working_epoch)
     }
 
@@ -1483,6 +1484,7 @@ impl ReactiveInstance {
             return Err(error);
         }
         self.clear_activation_roots();
+        self.seed_initial_state_readers();
         self.prepare_installed_turn(before_epoch, working_epoch)
     }
 
@@ -2081,6 +2083,33 @@ impl ReactiveInstance {
                         &mut self.workspace.suppressed_activation_bits,
                         update.get() as usize,
                     );
+                }
+            }
+        }
+    }
+
+    /// The initial state is already available even when its writer is a
+    /// dormant activation. Its first downstream projection has no dirty
+    /// parent until the first actual update. Seed just those readers at
+    /// publication zero, respecting any independently suppressed inputs.
+    fn seed_initial_state_readers(&mut self) {
+        for (_, _, _, updates) in &self.plan.activation_turn_inputs {
+            for &update in updates {
+                let index = update.get() as usize;
+                if !bit_is_set(&self.workspace.suppressed_activation_bits, index) {
+                    continue;
+                }
+                let ActivatedTurnStep::Kernel(writer) = &self.plan.steps[index] else {
+                    continue;
+                };
+                if writer.write.storage != ResidentStorageClass::State {
+                    continue;
+                }
+                for child in self.plan.topology.same_turn_downstream(update) {
+                    let reader = child.get() as usize;
+                    if !bit_is_set(&self.workspace.suppressed_activation_bits, reader) {
+                        set_bit(&mut self.workspace.dirty_bits, reader);
+                    }
                 }
             }
         }

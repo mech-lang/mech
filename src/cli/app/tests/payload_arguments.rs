@@ -1,6 +1,6 @@
 use super::super::{build_cli, root_flags};
 use crate::cli::run::RunInputMode;
-use crate::cli::run_options::{RunCliArgs, prepare_run_options};
+use crate::cli::run_options::{RunCliArgs, SourceMode, prepare_run_options};
 use crate::cli::runtime_plan::build_run_execution_plan;
 use std::ffi::OsString;
 
@@ -55,6 +55,7 @@ fn draft16_controls_reach_execution_only_before_the_payload_boundary() {
             "mech",
             "run",
             "--no-config",
+            "--draft16-reference",
             "--backend",
             backend,
             "--no-opt",
@@ -66,13 +67,17 @@ fn draft16_controls_reach_execution_only_before_the_payload_boundary() {
         let prepared =
             prepare_run_options(parsed, matches.subcommand_matches("run").unwrap()).unwrap();
         let plan = build_run_execution_plan(prepared).unwrap();
+        assert_eq!(plan.source_mode, SourceMode::Draft16Reference);
         assert_eq!(plan.backend_override.as_deref(), Some(backend));
         assert!(!plan.optimized);
         assert_eq!(plan.payload_arguments, arguments(&["--backend", "payload"]));
     }
-    let (_, parsed) = parse(arguments(&["mech", "run", "x := 1", "--", "--no-opt"]));
-    assert!(parsed.optimized);
-    assert_eq!(parsed.payload_arguments, arguments(&["--no-opt"]));
+    for flag in ["--no-opt", "--draft16", "--draft16-reference"] {
+        let (_, parsed) = parse(arguments(&["mech", "run", "x := 1", "--", flag]));
+        assert!(parsed.optimized);
+        assert_eq!(parsed.source_mode, SourceMode::Standard);
+        assert_eq!(parsed.payload_arguments, arguments(&[flag]));
+    }
 }
 
 #[test]

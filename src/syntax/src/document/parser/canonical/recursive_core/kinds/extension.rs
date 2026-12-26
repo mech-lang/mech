@@ -29,7 +29,7 @@ impl Probe {
                 Decision::NeedInput
             };
         };
-        if !final_input && matches!(b, b'*' | b'/') && c.byte_at(at + 1).is_none() {
+        if !final_input && matches!(b, b'*' | b'/' | b'|') && c.byte_at(at + 1).is_none() {
             return Decision::NeedInput;
         }
         let prev = if at == 0 {
@@ -92,8 +92,21 @@ impl Probe {
                 }
             }
             b':' if prev == b']' => self.axis = true,
-            b'|' | b'@' | b'!' | b'_' | b'^' | b'+' => self.extended = true,
-            b'*' if at != 0 || !matches!(c.byte_at(at + 1), Some(b'>' | 0xe2)) => {
+            // Keep ordinary table kinds and nested dynamic wildcards in
+            // the structural grammar. Only the padded table form and a
+            // binder, axis wildcard or product require the extended parser.
+            b'|' if matches!(prev, b' ' | b'\t')
+                || matches!(c.byte_at(at + 1), Some(b' ' | b'\t')) =>
+            {
+                self.extended = true
+            }
+            b'@' | b'!' | b'_' | b'^' | b'+' => self.extended = true,
+            b'*' if self.axis
+                || !matches!(
+                    c.byte_at(at + 1),
+                    Some(b'>' | b'?' | b',' | b')' | b']' | b'}' | b':' | 0xe2)
+                ) =>
+            {
                 self.extended = true
             }
             b'/' if prev == b' ' || c.byte_at(at + 1) == Some(b' ') => self.extended = true,

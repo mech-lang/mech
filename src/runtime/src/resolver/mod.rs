@@ -60,6 +60,18 @@ pub use source::*;
 // Source Request
 // -----------------------------------------------------------------------------
 
+/// A root is explicitly selected by the host. An import is requested by
+/// source code, including code without a stable URI (such as a REPL buffer).
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SourceRequestIntent {
+    Root,
+    /// A previously serialized request without an intent must not gain
+    /// the host's root privileges.
+    #[default]
+    Import,
+}
+
 /// Request to resolve a source-like asset.
 ///
 /// `specifier` is the user/runtime-facing reference:
@@ -74,28 +86,49 @@ pub use source::*;
 /// - `https://example.com/main.mec`
 ///
 /// `referrer` is the source that made the request. Filesystem and package
-/// resolvers can use it for relative resolution.
+/// resolvers can use it for relative resolution. Only `intent` determines
+/// whether a provider must require import permission.
 ///
 /// `kind_hint` is optional and should not be trusted as authoritative. It is a
 /// caller hint such as `mech`, `html`, `css`, `image`, `package`, or `data`.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SourceRequest {
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub intent: SourceRequestIntent,
     pub specifier: String,
     pub referrer: Option<String>,
     pub kind_hint: Option<String>,
 }
 
 impl SourceRequest {
+    /// Select a root on behalf of a host.
     pub fn new(specifier: impl Into<String>) -> Self {
         Self {
+            intent: SourceRequestIntent::Root,
             specifier: specifier.into(),
             referrer: None,
             kind_hint: None,
         }
     }
 
+    /// Select a dependency, with an optional base for relative resolution.
+    pub fn import(specifier: impl Into<String>, referrer: Option<&str>) -> Self {
+        Self {
+            intent: SourceRequestIntent::Import,
+            specifier: specifier.into(),
+            referrer: referrer.map(str::to_owned),
+            kind_hint: None,
+        }
+    }
+
+    pub fn is_import(&self) -> bool {
+        self.intent == SourceRequestIntent::Import
+    }
+
+    /// Compatibility spelling for a dependency with a known referrer.
     pub fn with_referrer(mut self, referrer: impl Into<String>) -> Self {
+        self.intent = SourceRequestIntent::Import;
         self.referrer = Some(referrer.into());
         self
     }
@@ -356,13 +389,17 @@ impl ResolvedSource {
                 );
             }
         }
-        self.source_document = Some(document);
+        self.source_document = Some(document.with_canonical_uri(&self.canonical_uri));
         Ok(self)
     }
 
     #[cfg(feature = "source")]
     fn validate_document_owner(&self, document: &SourceDocument) -> MResult<()> {
-        if document.source().document().0 != mech_core::hash_str(&self.canonical_uri) {
+        if document.source().document().0 != mech_core::hash_str(&self.canonical_uri)
+            || document
+                .canonical_uri()
+                .is_some_and(|uri| uri != self.canonical_uri)
+        {
             return invalid_resolved_source(
                 "source_document",
                 "document owner does not match the canonical URI",
@@ -488,7 +525,10 @@ impl ResolvedSource {
         self
     }
 
-    pub fn with_dependencies(mut self, dependencies: Vec<SourceRequest>) -> Self {
+    pub fn with_dependencies(mut self, mut dependencies: Vec<SourceRequest>) -> Self {
+        for request in &mut dependencies {
+            request.intent = SourceRequestIntent::Import;
+        }
         self.dependencies = dependencies;
         self
     }
@@ -581,6 +621,9 @@ impl ResolvedSource {
         }
 
         for dependency in &self.dependencies {
+            if !dependency.is_import() {
+                return invalid_resolved_source("dependencies", "must have import intent");
+            }
             dependency.validate()?;
         }
 
@@ -777,6 +820,39 @@ mod tests {
         assert_eq!(request.specifier, "main.mec");
         assert_eq!(request.referrer, None);
         assert_eq!(request.kind_hint, None);
+    }
+
+    #[test]
+    fn dependency_intent_survives_detached_referrers() {
+        let mut request = SourceRequest::import("dep.mec", Some("main.mec"));
+        request.referrer = None;
+        assert!(request.is_import());
+        assert_ne!(request, SourceRequest::new("dep.mec"));
+        let mut source =
+            ResolvedSource::new("main", "memory:main", MechSourceCode::String(String::new()))
+                .with_dependencies(vec![SourceRequest::new("dep.mec")]);
+        assert_eq!(source.dependencies, [request]);
+        source.dependencies[0] = SourceRequest::new("dep.mec");
+        assert!(source.validate().is_err());
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn serialized_source_requests_preserve_intent_and_legacy_requests_fail_closed() {
+        for request in [
+            SourceRequest::new("dep.mec"),
+            SourceRequest::import("dep.mec", None),
+        ] {
+            let encoded = serde_json::to_string(&request).unwrap();
+            assert_eq!(
+                serde_json::from_str::<SourceRequest>(&encoded).unwrap(),
+                request
+            );
+        }
+        let legacy: SourceRequest =
+            serde_json::from_str(r#"{"specifier":"dep.mec","referrer":null,"kind_hint":null}"#)
+                .unwrap();
+        assert!(legacy.is_import());
     }
 
     #[test]

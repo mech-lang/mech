@@ -1,0 +1,192 @@
+//! Production execution and ordinary portable artifacts share a coordinator.
+#![cfg(all(
+    feature = "full_compiler",
+    feature = "resident-routing-source",
+    not(feature = "no_std")
+))]
+
+#[test]
+fn closed_relay_uses_the_resident_coordinator_and_rechecks_grants_after_decode() {
+    use mech_core::MResult;
+    use mech_runtime::{
+        BasicCapability, CapabilityId, InMemorySourceResolver, ResidentDurabilityPolicy::Retained,
+        RuntimeBuilder,
+    };
+    use std::sync::Arc;
+    use std::sync::Mutex;
+    #[derive(Clone, Debug, Default)]
+    struct Sink(Arc<Mutex<String>>);
+    impl mech_terminal::CliBackend for Sink {
+        fn env_var(&self, _: &str) -> MResult<Option<String>> {
+            Ok(None)
+        }
+        fn write_stdout(&mut self, text: &str) -> MResult<()> {
+            self.0.lock().unwrap().push_str(text);
+            Ok(())
+        }
+        fn write_stderr(&mut self, _: &str) -> MResult<()> {
+            panic!("relay has no stderr requirement")
+        }
+    }
+    let builder = |sink: Sink| {
+        let resolver = InMemorySourceResolver::new().with_string(
+            "./relay.mec",
+            include_str!("../../../examples/draft16/relay.mec"),
+        );
+        RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .source_resolver(resolver)
+            .resource_provider(Box::new(mech_terminal::CliResourceProvider::new(sink)))
+    };
+    let build = |grant: bool| {
+        let sink = Sink::default();
+        let mut runtime = builder(sink.clone()).build().unwrap();
+        if grant {
+            let subject = runtime.runtime_context().unwrap().subject().to_owned();
+            runtime
+                .grant_capability(Arc::new(BasicCapability::from_keys(
+                    CapabilityId(1),
+                    subject,
+                    "cli://cli/stdout/line",
+                    ["write"],
+                )))
+                .unwrap();
+        }
+        (runtime, sink)
+    };
+    let (mut source, original) = build(true);
+    source.enable_draft16();
+    let client = include_str!("../../../examples/draft16/client.mec");
+    source.load_source_program(client, Retained).unwrap();
+    let mut compiler = builder(Sink::default())
+        .build_compiler()
+        .unwrap()
+        .with_draft16();
+    let product = compiler.compile_source_artifact(client).unwrap();
+    let revision = product.artifact().revision();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+    let (mut denied, empty) = build(false);
+    assert!(denied.load_bytecode_program(&bytes, Retained).is_err());
+    assert!(empty.0.lock().unwrap().is_empty());
+    let (mut decoded, replay) = build(true);
+    decoded.load_bytecode_program(&bytes, Retained).unwrap();
+    for (mut runtime, sink) in [(source, original), (decoded, replay)] {
+        assert_eq!(&*sink.0.lock().unwrap(), "hello\naudit\nx\n");
+        assert!(runtime.platform_stats().is_none());
+        let evidence = runtime.drain_resident_evidence().unwrap();
+        assert_eq!(evidence.receipts.len(), 1);
+        let body = &evidence.receipts[0].1.body;
+        assert_eq!(body.program_revision, revision);
+        assert_eq!(body.effect_count, 3);
+    }
+}
+
+#[test]
+fn scalar_call_and_store_boundaries_are_selected_before_encoding() {
+    use mech_core::ValueData;
+    use mech_runtime::{ResidentDurabilityPolicy::Retained, RuntimeBuilder};
+    let builder = || RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog());
+    let mut compiler = builder().build_compiler().unwrap().with_draft16();
+    for (source, reason) in [
+        ("x := 1.0 / 0.0", "nonzero divisor"),
+        ("x := 0.0 / 0.0", "nonzero divisor"),
+        ("take(x<f64>) => <f64> := x.\nv := take(5u64)", "losslessly"),
+        (
+            "take(x<f64>) => <f64> := x.\nn<u64> := 5\nv := take(n)",
+            "losslessly",
+        ),
+        (
+            "take(x<f32>) => <f32> := x.\nn<f64> := 0.0\nv := take(n)",
+            "losslessly",
+        ),
+    ] {
+        let err = compiler
+            .compile_source_artifact(source)
+            .err()
+            .unwrap_or_else(|| panic!("accepted {source}"));
+        assert!(err.display_message().contains(reason), "{source}: {err:?}");
+    }
+    for (source, expected) in [
+        ("plain := 1 / 2", 0.5),
+        ("tag<u8> := 1\nplain := 1 / 2", 0.5),
+        ("take(x<f64>) => <f64> := x.\nr := take(5u32)", 5.0),
+        (
+            "take(x<f64>) => <f64> := x.\nn<u64> := 9007199254740993\nrounded<f64> := n\nr := take(rounded)",
+            9007199254740992.0,
+        ),
+        (
+            "h(x<u64>) => <f64> := x.\ntake(x<f64>) => <f64> := x.\nr := take(h(9007199254740993u64))",
+            9007199254740992.0,
+        ),
+    ] {
+        let product = compiler.compile_source_artifact(source).unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+        for decoded in [false, true] {
+            let mut runtime = builder().build().unwrap();
+            let loaded = if decoded {
+                runtime.load_bytecode_program(&bytes, Retained)
+            } else {
+                runtime.enable_draft16();
+                runtime.load_source_program(source, Retained)
+            }
+            .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+            assert_eq!(
+                loaded.info.program_revision,
+                Some(product.artifact().revision())
+            );
+            let value = loaded.initial_value.value();
+            assert!(
+                matches!(value.data(),ValueData::F64(x) if x.to_f64()==expected),
+                "{source}: {value:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn rectangular_quantity_addition_decodes_as_one_ordinary_matrix_operation() {
+    use mech_core::{ValueData, snapshot::SequenceView};
+    use mech_runtime::{ResidentDurabilityPolicy::Retained, RuntimeBuilder};
+    let builder = || RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog());
+    let mut compiler = builder().build_compiler().unwrap().with_draft16();
+    let mut operation = None;
+    for element in ["f64", "m_f64"] {
+        let source = include_str!("../../../examples/draft16/matrix.mec").replace("m_f64", element);
+        let product = compiler.compile_source_artifact(&source).unwrap();
+        let artifact = product.artifact();
+        assert_eq!(artifact.nodes().len(), 1);
+        let node = artifact.nodes()[0].as_operation().unwrap();
+        assert_eq!(
+            &*operation.get_or_insert(node.operation.clone()),
+            node.operation
+        );
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
+        for decoded in [false, true] {
+            let mut runtime = builder().build().unwrap();
+            let loaded = if decoded {
+                runtime.load_bytecode_program(&bytes, Retained)
+            } else {
+                runtime.enable_draft16();
+                runtime.load_source_program(&source, Retained)
+            }
+            .unwrap();
+            assert_eq!(loaded.info.program_revision, Some(artifact.revision()));
+            assert!(runtime.platform_stats().is_none());
+            let ValueData::Matrix(matrix) = loaded.initial_value.value().data() else {
+                panic!("missing matrix result for {element}")
+            };
+            let values: Vec<_> = match matrix.elements() {
+                SequenceView::F64(cells) => cells.iter().map(|n| n.to_f64()).collect(),
+                SequenceView::Values(cells) => cells
+                    .iter()
+                    .map(|cell| match cell {
+                        ValueData::F64(n) => n.to_f64(),
+                        other => panic!("wrong matrix element {other:?}"),
+                    })
+                    .collect(),
+                other => panic!("wrong storage for {element}: {other:?}"),
+            };
+            assert_eq!(values, [11., 22., 33., 44., 55., 66.]);
+        }
+    }
+}

@@ -1,4 +1,4 @@
-//! Replay examples/draft16/gps-imu.mec through the production source runtime.
+//! Replay examples/draft16/gps-imu.mec through the explicit Draft 16 reference runtime.
 //! Run with --backend all --samples 9, or select a single backend. Stdout is
 //! CSV. Each sample pairs a separate allocation replay with a timing replay.
 #[allow(dead_code)]
@@ -122,6 +122,7 @@ fn runtime(sensor: &Sensor, write: bool, config: RuntimeConfig) -> MechRuntime {
         );
         runtime.grant_capability(Arc::new(grant)).unwrap();
     }
+    runtime.enable_draft16_reference();
     runtime
 }
 
@@ -433,7 +434,7 @@ fn measure(name: &'static str, samples: usize, frames: &[Rc<Frame>]) {
         // measurement starts with the same two lags and current GPS row.
         for mode in modes {
             // A fresh warmed instance for each pass keeps velocity,
-            // committed lags, action IDs and provider history identical.
+            // committed lags and provider history identical. Send IDs are fresh.
             let mut probe = Run::load(name, mode);
             probe.replay(frames, Pass::Warm);
             probe.replay(frames, Pass::Probe(&mut allocations));

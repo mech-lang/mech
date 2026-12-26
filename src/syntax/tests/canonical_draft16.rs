@@ -179,3 +179,30 @@ fn underscore_diagnostic_selects_the_first_separator_on_the_failed_line() {
     assert!(render_plain(error, &parsed.source, &parsed.nodes).contains("ab-cd"));
     assert!(parse_document("ab_cd := 3").unwrap_err().contains("ab-cd"));
 }
+
+#[test]
+fn quantity_kirbies_select_checked_lowering_independently_of_imports() {
+    for source in [
+        "x<m_f64> := 1",
+        "x<[m_f64]:1,3> := [1 2 3]",
+        "x⟨[m_f64]:1,3⟩ := [1 2 3]",
+        "x := 1<m_f64>",
+        "x<unknown_f64> := 1",
+        "row<[u8]:1,*> := [1 2]",
+    ] {
+        let doc = retained(source);
+        assert!(uses_extensions(&doc), "{source}");
+        assert!(lower_module(&doc).unwrap().is_some(), "{source}");
+    }
+    for source in [
+        "x<f64> := 1",
+        "x<[f64]:1,3> := [1 2 3]",
+        "x := 1_000",
+        "x := counts_keys",
+        "x<*?> := signal<[f64]:1,2>",
+        "x<|value<{missing<u8?>}>|:1> := signal",
+        "x := \"<m_f64>\"",
+    ] {
+        assert!(!uses_extensions(&retained(source)), "{source}");
+    }
+}

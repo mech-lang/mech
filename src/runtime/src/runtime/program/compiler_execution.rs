@@ -18,7 +18,7 @@ pub struct ExecutableProgram(
 pub(in crate::runtime::program) enum Plan {
     Artifact(Arc<ProgramArtifact>),
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-    Checked {
+    Reference {
         program: Box<Program>,
         entry: String,
     },
@@ -33,7 +33,7 @@ impl ExecutableProgram {
             return Err(canonical_compilation_error("missing entry module"));
         }
         Ok(Self(
-            Plan::Checked {
+            Plan::Reference {
                 program: Box::new(program),
                 entry: entry.to_owned(),
             },
@@ -69,6 +69,62 @@ fn retained_root(root: &ResolvedSource) -> MResult<&SourceDocument> {
 }
 
 impl ProgramCompilerView<'_> {
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    fn link_typed_modules(
+        &self,
+        document: &SourceDocument,
+        root: Option<&ResolvedSource>,
+    ) -> MResult<(Graph, String)> {
+        let module = canonical_frontend(document)
+            .lower_typed_module(&document.document())
+            .map_err(canonical_compilation_error)?;
+        let name = root
+            .and_then(|r| std::path::Path::new(&r.name).file_stem()?.to_str())
+            .filter(|n| identifier(n).is_ok())
+            .unwrap_or("main");
+        let mut graph = Graph::default();
+        let uri = root
+            .map(|r| r.canonical_uri.as_str())
+            .or_else(|| document.canonical_uri());
+        if let Some(root) = root {
+            self.retain_compilation_source(&root.canonical_uri, document, true);
+        }
+        graph.link(self, name, uri, module)?;
+        Ok((graph, name.to_owned()))
+    }
+
+    /// Specialize a closed typed call graph before artifact selection. No
+    /// lexical interpreter or serialized module is installed in the result.
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(super) fn lower_draft16_calls(
+        &self,
+        document: &SourceDocument,
+        root: Option<&ResolvedSource>,
+    ) -> MResult<Option<(ProgramArtifact, BTreeMap<String, u64>)>> {
+        if self.source_mode != super::super::SourceMode::Draft16
+            || !mech_syntax::draft16::uses_extensions(&document.document())
+        {
+            return Ok(None);
+        }
+        let (graph, entry) = self.link_typed_modules(document, root)?;
+        let program = canonical_frontend(document)
+            .compile_checked_calls(
+                &document.document(),
+                &graph.program,
+                &entry,
+                Arc::clone(&self.function_catalog),
+            )
+            .map_err(|e| canonical_compilation_error(e.to_string()))?;
+        self.validate_canonical_planning_step_limit(&program)?;
+        let artifact = program.compile_artifact_with_external_contracts(
+            &ResidentExternalContractResolver::new(self.resources),
+        )?;
+        if Self::has_canonical_resource_write(&program) {
+            self.preflight_canonical_artifact(&artifact, 0)?;
+        }
+        Ok(Some((artifact, graph.dependencies)))
+    }
+
     pub(in crate::runtime::program) fn compile_inline_executable(
         &self,
         source: &str,
@@ -107,23 +163,10 @@ impl ProgramCompilerView<'_> {
         )?;
         document.index_with_diagnostics()?;
         #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-        if let Some(module) = canonical_frontend(document)
-            .prepare_execution_module(&document.document(), &self.function_catalog)
-            .map_err(canonical_compilation_error)?
-        {
-            let name = root
-                .as_ref()
-                .and_then(|(r, _)| std::path::Path::new(&r.name).file_stem()?.to_str())
-                .filter(|n| identifier(n).is_ok())
-                .unwrap_or("main");
-            let mut graph = Graph::default();
-            graph.link(
-                self,
-                name,
-                root.as_ref().map(|(r, _)| r.canonical_uri.as_str()),
-                module,
-            )?;
-            return ExecutableProgram::from_linked_modules(graph.program, name);
+        if self.source_mode == super::super::SourceMode::Reference {
+            let (graph, entry) =
+                self.link_typed_modules(document, root.as_ref().map(|(r, _)| *r))?;
+            return ExecutableProgram::from_linked_modules(graph.program, &entry);
         }
         let artifact = match root {
             Some((r, options)) => {
@@ -148,6 +191,7 @@ impl ProgramCompilerView<'_> {
 struct Graph {
     active: BTreeSet<String>,
     origins: BTreeMap<String, String>,
+    dependencies: BTreeMap<String, u64>,
     interfaces: BTreeMap<String, Interface>,
     program: Program,
 }
@@ -173,10 +217,7 @@ impl Graph {
                     "invalid module selector {dep}"
                 )));
             }
-            let mut request = SourceRequest::new(format!("./{dep}.mec"));
-            if let Some(uri) = uri {
-                request = request.with_referrer(uri.to_owned())
-            }
+            let request = SourceRequest::import(format!("./{dep}.mec"), uri);
             let resolved = compiler.source_resolver.resolve(&request)?.ok_or_else(|| {
                 canonical_compilation_error(format!("unresolved import {dep} from {name}"))
             })?;
@@ -189,6 +230,11 @@ impl Graph {
             } else {
                 let resolved = compiler.admit_resolved_source(resolved)?;
                 let document = retained_root(&resolved)?;
+                compiler.retain_compilation_source(&resolved.canonical_uri, document, false);
+                self.dependencies.insert(
+                    resolved.canonical_uri.clone(),
+                    canonical_document_dependency_hash(document)?,
+                );
                 let dependency = canonical_frontend(document)
                     .lower_typed_module(&document.document())
                     .map_err(canonical_compilation_error)?;

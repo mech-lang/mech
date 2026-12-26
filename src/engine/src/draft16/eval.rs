@@ -9,6 +9,33 @@ pub(super) fn numeric(kind: &Kind) -> Option<&NumericKind> {
     }
 }
 
+// A wildcard size can describe a live extent. A wildcard value kind has
+// no storage contract and must never replace a concrete field or owner.
+fn unresolved_storage(k: &Kind) -> bool {
+    match k {
+        Kind::Any => true,
+        Kind::Nominal { repr, .. }
+        | Kind::Matrix(repr, _)
+        | Kind::Set(repr)
+        | Kind::Option(repr)
+        | Kind::Refinement(repr, ..) => unresolved_storage(repr),
+        Kind::Map(key, value) => unresolved_storage(key) || unresolved_storage(value),
+        Kind::Tuple(items) => items.iter().any(unresolved_storage),
+        Kind::Record(fields) | Kind::Table(fields, _) => {
+            fields.iter().any(|(_, kind)| unresolved_storage(kind))
+        }
+        Kind::Function(sig) => {
+            sig.inputs.iter().any(|p| unresolved_storage(&p.kind))
+                || unresolved_storage(&sig.result)
+        }
+        Kind::Context(clauses) => clauses
+            .iter()
+            .filter_map(|a| a.payload.as_ref())
+            .any(unresolved_storage),
+        _ => false,
+    }
+}
+
 /// Provider tag of a declared path. For matrices with open axes the
 /// concrete sample width is validated separately at the read boundary.
 pub fn schema(kind: &Kind) -> String {
@@ -106,15 +133,34 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
             "unknown name {name}. Pass live values and contexts explicitly"
         ))
     }
-    pub fn transfer(&mut self, expr: &Expr, value: &Value, successor: &str) -> Result<()> {
-        if !value.kind.affine() {
-            return Ok(());
-        }
+    pub(super) fn place_root(expr: &Expr) -> Option<&str> {
         let mut root = expr;
         while let Expr::Index(parent, _) | Expr::Field(parent, _) = root {
             root = parent;
         }
-        if let Expr::Name(name) = root {
+        match root {
+            Expr::Name(name) => Some(name),
+            _ => None,
+        }
+    }
+
+    // An indexed target or outstanding observation needs the original
+    // owner until its use, even if evaluation retained a copy of its data.
+    pub(super) fn ensure_live_place(&self, expr: &Expr) -> Result<()> {
+        if let Some(name) = Self::place_root(expr)
+            && let Some(b) = self.locals.bindings.get(name)
+            && let Some(reason) = &b.moved
+        {
+            return Err(format!("stale owner {name}, transferred {reason}"));
+        }
+        Ok(())
+    }
+
+    pub fn transfer(&mut self, expr: &Expr, value: &Value, successor: &str) -> Result<()> {
+        if !value.kind.affine() {
+            return Ok(());
+        }
+        if let Some(name) = Self::place_root(expr) {
             let b = self
                 .locals
                 .bindings
@@ -157,12 +203,9 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                 {
                     return Err(format!("conflicting declaration of {name}"));
                 }
-                let annotated = annotation
-                    .as_ref()
-                    .map(|a| self.module.kinds.resolve(a))
-                    .transpose()?;
+                let annotated = annotation.as_deref();
                 let declared = output.filter(|(n, _)| n == name).map(|(_, k)| k);
-                let dest = declared.or(annotated.as_ref());
+                let dest = declared.or(annotated);
                 let site = if declared.is_some() {
                     Destination::Return
                 } else {
@@ -238,6 +281,7 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                             return Err("expected a mutable indexed target".into());
                         };
                         let ix = self.index(index, &self.read(name)?)?;
+                        self.ensure_live_place(base)?;
                         (name, Some(ix))
                     }
                     _ => return Err("invalid assignment target".into()),
@@ -280,6 +324,11 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                     )?;
                     self.convert(result, &destination, Destination::Compound)?
                 };
+                // A whole-slot assignment can install a successor. An edit
+                // cannot revive the old container after its owner moved.
+                if index.is_some() || operator != "=" {
+                    self.ensure_live_place(target)?;
+                }
                 let mut next = if let (Some(ix), Some(mut before)) = (index, indexed) {
                     match (ix, &mut before.data) {
                         (Some(i), Data::Items(xs)) => xs[i] = next,
@@ -301,7 +350,7 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                 self.locals.last = Some(next);
             }
             Form::Function(function) => {
-                let signature = self.module.signature(function, stmt.line)?;
+                let signature = function.signature.clone();
                 if Kind::Function(signature.clone()).has_parameters() {
                     return Err("a nested function needs concrete parameter kinds".into());
                 }
@@ -316,7 +365,6 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                 };
                 self.locals.last = Some(v);
             }
-            _ => return Err("expected a value statement".into()),
         }
         Ok(())
     }
@@ -348,6 +396,7 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                 if actual.payload.is_none() {
                     return Err(format!("no schema for {path}"));
                 }
+                effects::check_protocol(&resource, assignment)?;
                 self.flow.access(&resource, actual.clone(), assignment);
                 self.flow.may_fail = true;
                 return Ok((resource, actual));
@@ -371,6 +420,9 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
     }
 
     pub fn convert(&mut self, mut v: Value, target: &Kind, site: Destination) -> Result<Value> {
+        if unresolved_storage(target) {
+            return Err("unresolved wildcard in a value destination".into());
+        }
         if let Kind::Nominal { origin, repr, .. } = target
             && !matches!(&v.kind, Kind::Nominal { .. })
         {
@@ -420,6 +472,7 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                     .collect::<Vec<_>>();
                 candidate = candidate.specialize(&actual, &BTreeMap::new())?;
                 if let Some(summary) = self.check_specialization(&v, &candidate)? {
+                    summary.check_slot_protocol()?;
                     candidate.writes = summary.writes.limit();
                 }
             }
@@ -478,6 +531,22 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
             .is_some_and(|(m, _)| m == self.module.name)
     }
 
+    fn arithmetic_operand(&mut self, expr: &Expr, op: &str) -> Result<Value> {
+        let value = self.expr(expr, None, Destination::Operand)?;
+        // An observed integer may have a known magnitude on this turn.
+        // Only literal syntax contributes a new singleton to the inferred
+        // result kind. A tighter declared interval is already in the kind.
+        if matches!(op, "+" | "-" | "*" | "/" | "%")
+            && !matches!(expr, Expr::Number(..))
+            && !matches!(expr, Expr::Negate(e) if matches!(e.as_ref(), Expr::Number(..)))
+            && matches!(&value.kind, Kind::Numeric(k) if k.repr.is_integer() && k.interval.is_none())
+            && let Data::Number(n) = value.data
+        {
+            return Ok(Value::numeric(n.with_storage_bounds()));
+        }
+        Ok(value)
+    }
+
     pub fn expr(
         &mut self,
         expr: &Expr,
@@ -504,38 +573,40 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                     Ok(Value::unknown(kind))
                 }
             }
-            Expr::Name(name) => self.read(name),
+            Expr::Name(name) => {
+                let value = self.read(name)?;
+                // A direct call uses the complete declaration summary. A
+                // first-class reference must fit the open callback protocol,
+                // including when its binding has no explicit annotation.
+                if let Data::Function(id) = &value.data
+                    && let Some(Export::Function(f)) = self.module.symbols.get(name)
+                    && &f.origin == id
+                {
+                    f.summary.check_slot_protocol()?;
+                }
+                Ok(value)
+            }
             Expr::Text(s) => Ok(Value::string(s)),
             Expr::Bool(b) => Ok(Value::bool(*b)),
             Expr::Kind(k) => Ok(Value {
-                kind: Kind::Meta(Box::new(self.module.kinds.resolve(k)?)),
+                kind: Kind::Meta(k.clone()),
                 data: Data::Kind,
             }),
-            Expr::Number(text, suffix) => {
-                let kind = suffix
-                    .as_ref()
-                    .map(|k| self.module.kinds.suffix(k))
-                    .transpose()?;
-                let unit = match &kind {
-                    Some(Kind::Unit(u)) => Some(u.clone()),
-                    _ => None,
-                };
-                let value = Number::literal(text, unit)?;
-                let v = Value::numeric(value);
-                match kind {
-                    Some(Kind::Unit(_)) | None => Ok(v),
-                    Some(k) => self.convert(v, &k, Destination::Initializer),
+            Expr::Number(number, suffix) => {
+                let v = Value::numeric((**number).clone());
+                match suffix {
+                    None => Ok(v),
+                    Some(k) => self.convert(v, k, Destination::Initializer),
                 }
             }
             Expr::Negate(e) => {
                 if let Expr::Number(raw, Some(suffix)) = e.as_ref()
-                    && let Kind::Numeric(k) = self.module.kinds.suffix(suffix)?
+                    && let Kind::Numeric(k) = suffix.as_ref()
                     && k.repr.is_integer()
                     && k.repr.domain().is_some_and(|d| d.lo < 0.into())
                 {
                     return Ok(Value::numeric(
-                        Number::literal(&format!("-{raw}"), None)?
-                            .convert(&k, Destination::Initializer)?,
+                        raw.negate()?.convert(k, Destination::Initializer)?,
                     ));
                 }
                 let n = self.expr(e, expected, site)?;
@@ -547,8 +618,8 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                 ))
             }
             Expr::Binary(x, op, y) => {
-                let left = self.expr(x, None, Destination::Operand)?;
-                let right = self.expr(y, None, Destination::Operand)?;
+                let left = self.arithmetic_operand(x, op)?;
+                let right = self.arithmetic_operand(y, op)?;
                 // A call may fix the representation of two open operands.
                 // It cannot select a scale for their mixed-unit sum.
                 let base = expected
@@ -563,11 +634,7 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
             }
             Expr::Call(name, args) => self.call(name, args),
             Expr::Lambda(inputs, body) => self.lambda(inputs, body, expected),
-            Expr::Index(base, index) => {
-                let value = self.expr(base, None, Destination::Operand)?;
-                let i = self.index(index, &value)?;
-                self.element(&value, i)
-            }
+            Expr::Index(base, index) => self.indexed_value(base, index),
             Expr::Field(base, key) => self.field(base, key),
             Expr::Pipe {
                 initial,
@@ -582,6 +649,19 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
     pub fn binary(&mut self, x: &Value, op: &str, y: &Value, dest: Option<&Kind>) -> Result<Value> {
         if matches!(x.kind, Kind::Nominal { .. }) || matches!(y.kind, Kind::Nominal { .. }) {
             return Err("nominal arithmetic requires explicit unwrapping".into());
+        }
+        if matches!(op, "==" | "!=")
+            && matches!(
+                (&x.kind, &y.kind),
+                (Kind::Bool, Kind::Bool) | (Kind::String, Kind::String)
+            )
+        {
+            let equal = match (&x.data, &y.data) {
+                (Data::Text(a), Data::Text(b)) => a == b,
+                (Data::Bool(a), Data::Bool(b)) => a == b,
+                _ => return Ok(Value::unknown(&Kind::Bool)),
+            };
+            return Ok(Value::bool(equal == (op == "==")));
         }
         if let (Some(a), Some(b)) = (x.number(), y.number()) {
             if matches!(op, "==" | "!=" | "<" | ">" | "<=" | ">=") {

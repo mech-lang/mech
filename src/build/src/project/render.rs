@@ -586,6 +586,7 @@ fn runtime_info_json(runtime: &mech_runtime::MechRuntime) -> String {
     let info = runtime.program_execution_info();
     let route = match info.route {
         mech_runtime::RuntimeProgramRoute::None => "none",
+        mech_runtime::RuntimeProgramRoute::Draft16Reference => "draft16-reference",
         mech_runtime::RuntimeProgramRoute::ResidentPure => "resident-pure",
         mech_runtime::RuntimeProgramRoute::ResidentExternal => "resident-external",
     };
@@ -733,6 +734,7 @@ fn runtime_info_json(runtime: &mech_runtime::MechRuntime) -> String {
     let info = runtime.program_execution_info();
     let route = match info.route {
         mech_runtime::RuntimeProgramRoute::None => "none",
+        mech_runtime::RuntimeProgramRoute::Draft16Reference => "draft16-reference",
         mech_runtime::RuntimeProgramRoute::ResidentPure => "resident-pure",
         mech_runtime::RuntimeProgramRoute::ResidentExternal => "resident-external",
     };

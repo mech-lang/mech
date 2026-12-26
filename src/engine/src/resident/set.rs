@@ -4210,21 +4210,42 @@ fn define_set(
     let mut payload = 0_u64;
     let mut nodes = 0_u64;
     let mut compare = 0_u64;
+    let mut largest_key = 1_u64;
     for index in 0..inputs.len() {
         let cost = scalar_element_retained_cost(kernel, inputs, index, &mut meter)?;
         payload = checked_cost_sum(&[payload, cost.retained_bytes])?;
         nodes = checked_cost_sum(&[nodes, cost.retained_nodes])?;
         compare = checked_cost_sum(&[compare, cost.comparison_work])?;
+        largest_key = largest_key.max(cost.comparison_work);
     }
     if let ResidentValueMut::Snapshot([Some(previous)]) = &output {
         value_retained_cost(&mut meter, kernel, previous)?;
     }
     // Reserve recursive key comparisons and both draft/final populations before cloning.
     let levels = u64::from(usize::BITS - inputs.len().max(1).leading_zeros()) + 1;
-    let row_key = kernel.snapshot_output()
-        .and_then(|output| set_element_body(kernel.snapshot_schemas()?, output.schema))
-        .filter(|element| crate::artifact::is_u64_row_key(element));
-    let work = checked_cost_product(&[compare.max(1), levels, if row_key.is_some() { 64 } else { 1 }])?;
+    let metadata = kernel
+        .snapshot_output()
+        .ok_or(ResidentKernelError::InvalidOutput)?;
+    let schemas = kernel
+        .snapshot_schemas()
+        .ok_or(ResidentKernelError::InvalidOutput)?;
+    let schema = schemas
+        .get(metadata.schema)
+        .ok_or(ResidentKernelError::InvalidOutput)?;
+    let SchemaBody::Set { element, .. } = schema.body() else {
+        return Err(ResidentKernelError::InvalidOutput);
+    };
+    let row_key = crate::artifact::is_u64_row_key(element);
+    // Exact cardinality equal to arity already requires distinct keys.
+    // Strict snapshot validation still checks that promise on decoded input.
+    let normalize =
+        !row_key && inputs.len() > 1 && metadata.exact_cardinality != Some(inputs.len());
+    let work = if normalize {
+        // Heap sort, adjacent equality and canonical publication.
+        checked_cost_product(&[checked_u64(inputs.len())?, largest_key, levels, 3])?
+    } else {
+        checked_cost_product(&[compare.max(1), levels, if row_key { 64 } else { 1 }])?
+    };
     let container = checked_cost_product(&[
         checked_u64(inputs.len())?,
         checked_u64(core::mem::size_of::<ValueDataDraft>())?,
@@ -4234,23 +4255,48 @@ fn define_set(
         container,
         checked_u64(core::mem::size_of::<Value>())?,
     ])?;
+    // Normalization stages validated keys and their canonical drafts before publication.
+    let copies = if normalize { 4 } else { 2 };
     let measured = meter.estimate();
     let cost = super::budget::resident_cost! {
         comparison_work: checked_cost_sum(&[measured.comparison_work(), work])?,
         compute_work: checked_cost_sum(&[measured.compute_work(), work, checked_u64(inputs.len())?])?,
         output_elements: inputs.len(), output_bytes: bytes,
-        temporary_bytes: checked_cost_product(&[bytes, 3])?, cloned_bytes: checked_cost_product(&[payload, 2])?,
-        retained_nodes: checked_cost_sum(&[measured.retained_nodes(), checked_cost_product(&[nodes, 2])?, 4])?,
+        temporary_bytes: checked_cost_product(&[bytes, copies + 1])?,
+        cloned_bytes: checked_cost_product(&[payload, copies])?,
+        retained_nodes: checked_cost_sum(&[measured.retained_nodes(), checked_cost_product(&[nodes, copies])?, 4])?,
         ..KernelCostEstimate::default()
     };
-    let budget = PreparedKernel::new(cost.remaining_incremental_work()?, cost)
+    let mut budget = PreparedKernel::new(cost.remaining_incremental_work()?, cost)
         .admit()?
         .into_plan();
     let mut values = (0..inputs.len())
         .map(|index| scalar_element_draft(inputs, index))
         .collect::<Result<Vec<_>, _>>()?;
-    if let Some(element) = row_key {
+    if row_key {
         normalize_row_keys(element, &mut values)?;
+    } else if normalize {
+        let shape = mech_core::shape_for_value_components(
+            schema,
+            values.iter().map(|value| (element.as_ref(), value)),
+            &metadata.shape,
+        )
+        .map_err(|_| ResidentKernelError::InvalidShape)?;
+        let staging = SnapshotCanonicalizationBudget::new(budget);
+        values = mech_core::snapshot::normalize_set_conversion_drafts_with_context(
+            element,
+            values.into_boxed_slice(),
+            &shape,
+            &SnapshotValidationContext::new(schemas).with_canonicalization_budget(&staging),
+        )
+        .map_err(|error| match error {
+            SnapshotValueError::CanonicalizationWorkLimitExceededV1 { .. } => {
+                ResidentKernelError::InvalidShape
+            }
+            _ => ResidentKernelError::InvalidInput,
+        })?
+        .into_vec();
+        budget -= staging.consumed();
     }
     let next = finalize_snapshot_with_work_budget(
         kernel,

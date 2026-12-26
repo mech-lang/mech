@@ -293,13 +293,19 @@ impl FileSourceResolver {
     #[cfg(feature = "source")]
     pub fn resolve_canonical(&self, request: &SourceRequest) -> MResult<Option<ResolvedSource>> {
         request.validate()?;
-        if request.referrer.is_some()
-            && let Some((name, body)) = self.bundled_modules.iter().find(|(name, _)| *name == request.specifier)
+        if request.is_import()
+            && let Some((name, body)) = self
+                .bundled_modules
+                .iter()
+                .find(|(name, _)| *name == request.specifier)
         {
             let uri = format!("mech:std/{name}");
-            let resolved = ResolvedSource::new(*name, uri, MechSourceCode::String((*body).to_owned()))
-                .with_kind(SourceKind::Mech);
-            return self.with_source_revision(resolved, ResolvedSource::admit_canonical_document).map(Some);
+            let resolved =
+                ResolvedSource::new(*name, uri, MechSourceCode::String((*body).to_owned()))
+                    .with_kind(SourceKind::Mech);
+            return self
+                .with_source_revision(resolved, ResolvedSource::admit_canonical_document)
+                .map(Some);
         }
         let Some(path) = self.resolve_filesystem_path(request)? else {
             return Ok(None);
@@ -309,7 +315,7 @@ impl FileSourceResolver {
             &path,
             self.capability_kernel.as_ref(),
             self.capability_subject.as_deref(),
-            request.referrer.is_some(),
+            request.is_import(),
         )?;
         let name = path
             .file_name()
@@ -474,6 +480,15 @@ impl FileSourceResolver {
     }
 
     fn normalize_referrer_path(&self, referrer: &str) -> MResult<Option<PathBuf>> {
+        // Opaque document URIs such as runtime:program-compiler are useful to
+        // other resolvers. They are not paths relative to the process cwd.
+        if let Some((scheme, rest)) = referrer.split_once(':')
+            && valid_uri_scheme(scheme)
+            && !rest.starts_with("//")
+            && !(cfg!(windows) && scheme.len() == 1)
+        {
+            return Ok(None);
+        }
         match parse_filesystem_source_specifier(referrer)? {
             FilesystemSourceSpecifier::OtherScheme => Ok(None),
             FilesystemSourceSpecifier::Ordinary(path)
@@ -497,7 +512,7 @@ impl FileSourceResolver {
         path: PathBuf,
     ) -> MResult<Option<PathBuf>> {
         self.check(FS_RESOLVE, &path)?;
-        if request.referrer.is_some() {
+        if request.is_import() {
             self.check(FS_IMPORT, &path)?;
         }
         Ok(Some(path))
@@ -524,7 +539,7 @@ impl SourceResolver for FileSourceResolver {
                 &path,
                 self.capability_kernel.as_ref(),
                 self.capability_subject.as_deref(),
-                request.referrer.is_some(),
+                request.is_import(),
             )?;
             let name = path
                 .file_name()
@@ -1980,23 +1995,124 @@ mod capability_tests {
         root.canonicalize().unwrap()
     }
     fn resolver(root: &Path, allowed: &Path) -> FileSourceResolver {
+        restricted_resolver(root, allowed, [FS_READ, FS_RESOLVE, FS_IMPORT])
+    }
+
+    fn restricted_resolver<const N: usize>(
+        root: &Path,
+        allowed: &Path,
+        operations: [&'static str; N],
+    ) -> FileSourceResolver {
         let mut ids = SequentialIdGenerator::new();
         let mut authority =
             HostFilesystemAuthority::new(MECH_TOOL_SUBJECT, SharedCapabilityKernel::new());
         authority
-            .grant_path(&mut ids, allowed, true, [FS_READ, FS_RESOLVE, FS_IMPORT])
+            .grant_path(&mut ids, allowed, true, operations)
             .unwrap();
         authority
-            .delegate_path_to(
-                &mut ids,
-                SERVE_HOST_SUBJECT,
-                allowed,
-                true,
-                [FS_READ, FS_RESOLVE, FS_IMPORT],
-            )
+            .delegate_path_to(&mut ids, SERVE_HOST_SUBJECT, allowed, true, operations)
             .unwrap();
         FileSourceResolver::new(root)
             .with_capabilities(authority.kernel().clone(), SERVE_HOST_SUBJECT)
+    }
+
+    #[test]
+    fn import_intent_requires_permission_without_a_referrer_even_for_cached_roots() {
+        let root = temp_root("inline-import");
+        std::fs::write(root.join("dep.mec"), "value := 1\n").unwrap();
+        let restricted = restricted_resolver(&root, &root, [FS_RESOLVE, FS_READ]);
+        let request = SourceRequest::new("./dep.mec");
+        assert!(restricted.resolve(&request).unwrap().is_some());
+
+        let import = crate::resolver::classify_import_specifier("./dep.mec");
+        for request in [
+            crate::resolver::source_request_for_import(&import, None),
+            SourceRequest::import("./dep.mec", None),
+            SourceRequest::import("./dep.mec", Some("runtime:program-compiler")),
+            SourceRequest::new("./dep.mec").with_referrer("memory://host"),
+        ] {
+            assert!(request.is_import());
+            assert!(restricted.resolve_filesystem_path(&request).is_err());
+            let error = restricted.resolve(&request).unwrap_err();
+            assert_eq!(error.kind_name(), "CapabilityDenied");
+            assert!(error.kind_message().contains(FS_IMPORT), "{error:?}");
+            assert!(resolver(&root, &root).resolve(&request).unwrap().is_some());
+        }
+        assert_eq!(
+            restricted
+                .normalize_referrer_path("runtime:program-compiler")
+                .unwrap(),
+            None
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(all(
+        feature = "compiler",
+        feature = "resident-routing-source",
+        not(feature = "no_std")
+    ))]
+    #[test]
+    fn reference_graph_checks_inline_imports_and_uses_the_retained_document_uri() {
+        use crate::{RuntimeBuilder, SourceDocument};
+        use mech_syntax::document::{DocumentId, Revision, TextSnapshot};
+
+        let root = temp_root("reference-import");
+        let sub = root.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        let client = include_str!("../../../../examples/draft16/client.mec");
+        let relay = include_str!("../../../../examples/draft16/relay.mec");
+        std::fs::write(root.join("relay.mec"), relay).unwrap();
+
+        let compiler = |resolver| {
+            RuntimeBuilder::new()
+                .source_resolver(resolver)
+                .build_compiler()
+                .unwrap()
+                .with_draft16_reference()
+        };
+        let inline = SourceDocument::parse(
+            TextSnapshot::new(DocumentId(1), Revision(0), client).unwrap(),
+            Default::default(),
+        );
+        let restricted = restricted_resolver(&root, &root, [FS_RESOLVE, FS_READ]);
+        let mut runtime = RuntimeBuilder::new()
+            .source_resolver(restricted.clone())
+            .build()
+            .unwrap();
+        runtime.enable_draft16_reference();
+        let error = runtime
+            .load_source_program(client, crate::ResidentDurabilityPolicy::Volatile)
+            .unwrap_err();
+        assert_eq!(error.kind_name(), "CapabilityDenied");
+        assert!(error.kind_message().contains(FS_IMPORT), "{error:?}");
+
+        let error = compiler(restricted)
+            .compile_executable(&inline, false)
+            .err()
+            .expect("import must be denied");
+        assert_eq!(error.kind_name(), "CapabilityDenied");
+        assert!(error.kind_message().contains(FS_IMPORT), "{error:?}");
+        compiler(resolver(&root, &root))
+            .compile_executable(&inline, false)
+            .unwrap();
+
+        // The caller retained the document but dropped its ResolvedSource.
+        // Only the sibling under sub/ has a grant, not the root relay.mec.
+        std::fs::write(sub.join("relay.mec"), relay).unwrap();
+        std::fs::write(sub.join("main.mec"), client).unwrap();
+        let local = resolver(&root, &sub);
+        let retained = local
+            .resolve(&SourceRequest::new("sub/main.mec"))
+            .unwrap()
+            .unwrap()
+            .source_document()
+            .unwrap()
+            .clone();
+        let authorized = compiler(local);
+        authorized.compile_executable(&retained, false).unwrap();
+        assert!(authorized.compile_executable(&inline, false).is_err());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -2108,13 +2224,13 @@ mod capability_tests {
                 .resolve(&SourceRequest::new("allowed/main.mec"))
                 .is_ok()
         );
-        assert!(
-            resolver
-                .resolve(
-                    &SourceRequest::new("allowed/main.mec").with_referrer("memory://parent.mec")
-                )
-                .is_err()
-        );
+        for referrer in [Some("memory://parent.mec"), None] {
+            assert!(
+                resolver
+                    .resolve(&SourceRequest::import("allowed/main.mec", referrer))
+                    .is_err()
+            );
+        }
 
         std::fs::remove_dir_all(root).unwrap();
     }

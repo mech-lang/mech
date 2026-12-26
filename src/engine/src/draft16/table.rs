@@ -23,18 +23,13 @@ fn cell(row: &Value, position: usize, kind: &Kind) -> Result<Value> {
 }
 
 impl Frame<'_, '_, '_> {
-    pub(super) fn table(
-        &mut self,
-        header: &[(String, String)],
-        rows: &[Vec<Expr>],
-    ) -> Result<Value> {
+    pub(super) fn table(&mut self, header: &[(String, Kind)], rows: &[Vec<Expr>]) -> Result<Value> {
         let mut fields = Vec::with_capacity(header.len());
-        for (name, annotation) in header {
-            let kind = self.module.kinds.resolve(annotation)?;
+        for (name, kind) in header {
             if matches!(kind, Kind::Context(_)) {
                 return Err(format!("column {name} cannot store a context"));
             }
-            fields.push((name.clone(), kind));
+            fields.push((name.clone(), kind.clone()));
         }
         let mut items = Vec::with_capacity(rows.len());
         for (i, row) in rows.iter().enumerate() {
@@ -155,6 +150,7 @@ impl Frame<'_, '_, '_> {
         };
         let (j, kind) = column(fields, key)?;
         let i = self.index(index, &table)?;
+        self.ensure_live_place(base)?;
         let replacement = match op {
             "=" => {
                 let next = self.receive(rhs, Some(kind), Destination::Assignment)?;

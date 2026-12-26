@@ -239,20 +239,45 @@ impl Number {
         self.as_real()?.as_float()
     }
 
-    /// Fix only the representation of an open operand. A destination does
-    /// not supply units to operands. Conversion at a store uses convert.
-    pub fn resolve(&self, expected: Option<&NumericKind>) -> Result<Self, String> {
+    // Selection must not materialize an open magnitude. A mixed-scale
+    // sum can fit in the arithmetic unit even if the literal overflows in
+    // the unit of its spelling.
+    fn resolved_kind(&self, expected: Option<&NumericKind>) -> Result<NumericKind, String> {
         let Form::Literal { unit, default } = &self.form else {
-            return Ok(self.clone());
+            return Ok(self.kind().unwrap().clone());
         };
         let repr = match (default, expected.map(|k| k.repr)) {
             (Repr::C64, Some(Repr::F32)) => Repr::C32,
             (Repr::C64, Some(Repr::R64)) => Repr::Cr64,
             (Repr::C64, Some(r)) if !r.is_complex() => Repr::C64,
+            // I64 records an integer spelling. Without a peer or an
+            // expected representation, Platform defaults digits to f64.
+            (Repr::I64, None) => Repr::F64,
             (_, hint) => hint.unwrap_or(*default),
         };
-        let kind = NumericKind::new(repr, unit.clone().unwrap_or_else(Unit::one))?;
-        Self::checked(kind, self.value.clone())
+        NumericKind::new(repr, unit.clone().unwrap_or_else(Unit::one))
+    }
+
+    /// Fix only the representation of an open operand. A destination does
+    /// not supply units to operands. Conversion at a store uses convert.
+    pub fn resolve(&self, expected: Option<&NumericKind>) -> Result<Self, String> {
+        if !self.is_open() {
+            return Ok(self.clone());
+        }
+        Self::checked(self.resolved_kind(expected)?, self.value.clone())
+    }
+
+    /// Keep the represented magnitude for evaluation but use the declared
+    /// integer domain for interval arithmetic on a non-literal operand.
+    /// Applied to a temporary operand, never to a stored binding.
+    pub fn with_storage_bounds(mut self) -> Self {
+        if let Form::Typed(kind) = &mut self.form
+            && kind.interval.is_none()
+            && self.value.is_some()
+        {
+            kind.interval = kind.repr.domain();
+        }
+        self
     }
 
     /// A known literal contributes a singleton to arithmetic, without

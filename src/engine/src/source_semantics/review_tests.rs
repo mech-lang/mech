@@ -294,18 +294,22 @@ fn optional_sets_activate_with_present_and_absent_keys() {
         );
         assert!(set.elements().iter().any(|element| matches!(element.data(), ValueData::Option(Some(value)) if matches!(value.as_ref(), ValueData::F64(value) if value.to_f64() == signal))));
     }
-    let duplicate = selected("a := 1", "{a a}").compile_artifact().unwrap();
-    // Constant kernels execute during activation; canonical duplicate keys fail
-    // before either an activation or a turn can publish the invalid set.
-    assert!(
-        activate(
+    for (source, count) in [("{a a}", 1), ("{a _ a _}", 2)] {
+        let duplicate = selected("a := 1", source).compile_artifact().unwrap();
+        let mut instance = activate(
             ReactiveInstanceId::new(0x545, 0),
             &duplicate,
             &catalog,
-            &ActivationFacts::default()
+            &ActivationFacts::default(),
         )
-        .is_err()
-    );
+        .unwrap();
+        instance.turn(&[]).unwrap();
+        let value = instance.copied_output(0).unwrap();
+        let ValueData::Set(set) = value.data() else {
+            panic!()
+        };
+        assert_eq!(set.elements().len(), count);
+    }
 }
 
 #[cfg(feature = "resident-artifact")]

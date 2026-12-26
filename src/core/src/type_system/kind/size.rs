@@ -1,7 +1,8 @@
 //! Size terms and the restricted witness procedure in §3.4.1.
 
+#[cfg(feature = "compiler")]
 use super::parse;
-use mech_core::type_system::quantity::BigInt;
+use crate::type_system::quantity::BigInt;
 use std::collections::BTreeMap;
 
 #[cfg_attr(
@@ -22,6 +23,7 @@ pub enum Size {
     Integer(BigInt),
 }
 
+#[cfg(feature = "compiler")]
 impl Size {
     pub fn parse(text: &str) -> Result<Self, String> {
         Self::expression(text.trim(), false, 0)
@@ -62,17 +64,19 @@ impl Size {
             return Ok(Self::Any);
         }
         if !bound && let Some(name) = text.strip_prefix('*') {
-            parse::identifier(name)?;
+            super::kind_identifier(name)?;
             return Ok(Self::Bind(name.into()));
         }
         if text.starts_with(|c: char| c.is_ascii_digit() || c == '-') {
             let value = parse::integer(text, bound)?;
             return Self::number(value, bound);
         }
-        parse::identifier(text)?;
+        super::kind_identifier(text)?;
         Ok(Self::Name(text.into()))
     }
+}
 
+impl Size {
     fn number(value: BigInt, bound: bool) -> Result<Self, String> {
         if let Ok(value) = u64::try_from(&value) {
             Ok(Self::Fixed(value))

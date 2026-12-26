@@ -1,6 +1,6 @@
 # Measuring two Draft 16 optimizations
 
-Run on 26 December 2026 with commit `2606b87d88`, based on `2c084ec712`. The machine was an Apple M3 running macOS 27.2.1 on arm64 with Rust 1.96.0-nightly (ec818fda3). These are **resident CPU** results. Separate conformance tests exercise the interpreter, resident, Cranelift JIT and hardware GPU. The [raw CSV](draft16-apple-m3.csv) includes every batch, work counters and startup measurements.
+Run on 26 December 2026 with commit `2606b87d88`, based on `2c084ec712`. The machine was an Apple M3 running macOS 27.2.1 on arm64 with Rust 1.96.0-nightly (ec818fda3). The **reference evaluator** used the **resident CPU kernel**. The measurements predate graph lowering. Separate conformance tests exercise the interpreter, resident, Cranelift JIT and hardware GPU. The [raw CSV](draft16-apple-m3.csv) includes every batch, work counters and startup measurements.
 
 ## Which work changed?
 
@@ -70,3 +70,36 @@ python3 scripts/benchmark-draft16.py --read docs/design/measurements/draft16-app
 ```
 
 The [runner](../../../scripts/benchmark-draft16.py) starts three processes per comparison. Each [probe](../../../src/engine/examples/draft16_measure.rs) warms both modes for three turns, then alternates which mode goes first for nine pairs of batches. A callback batch contains 200 turns including dispatch to an in-memory sink. A numeric batch contains three turns. Each turn includes state management. Results are checked against an independent numeric expression after every batch. The probe checks action order, count and bytes on every turn. An extra untimed turn counts gross requests to the Rust system allocator, including the full new size on reallocations. It excludes compiler and activation work. Process samples are correlated and were gathered on one machine without CPU isolation. Use the counters for regression tests and repeat timing on deployment hardware.
+
+## Indexed filter regression check
+
+The [filter regression](../../../src/engine/tests/draft16_numbers.rs) measures
+the reference evaluator with a 2,048-element unrelated retained row. It
+indexes the input twice per selected element. A half-budget turn aborts after
+32, 64 or 128 visits, respectively, with the previous empty output intact.
+The retry gets a full budget and returns every input in order.
+
+Measured on Apple M3 in the unoptimized Rust test profile with debug symbols
+disabled. The switch below controls Mech's reference passes. Allocation
+requests include temporary data. Snapshot bytes count logical numeric payload
+copies. Neither column measures peak memory.
+
+| Passes | Width | Charged steps | Allocation requests | Requested bytes | Snapshot bytes copied |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Off | 64 | 65 | 695 | 1,065,956 | 16,896 |
+| Off | 128 | 129 | 1,336 | 1,237,924 | 17,408 |
+| Off | 256 | 257 | 2,617 | 1,581,860 | 18,432 |
+| On | 64 | 65 | 687 | 72,356 | 0 |
+| On | 128 | 129 | 1,327 | 133,732 | 0 |
+| On | 256 | 257 | 2,607 | 256,484 | 0 |
+
+With either setting, doubling the width approximately doubles the increase
+in allocation volume above the fixed cost. The step charge is one per visit
+plus one statement. This test guards against reintroducing a copy of the
+whole environment on each iteration. It makes no latency claim.
+
+```sh
+CARGO_PROFILE_TEST_DEBUG=0 cargo test --locked -p mech-engine \
+  --features full_compiler,serde,resident-artifact,mech-core/full \
+  --test draft16_numbers indexed_filter_scaling_and_step_budget_rollback -- --nocapture
+```

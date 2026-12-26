@@ -1,0 +1,232 @@
+//! Normalized terms for checking, static specialization and the opt-in
+//! reference evaluator. Only the resident graph crosses the bytecode boundary.
+use super::*;
+
+#[derive(Clone, Debug)]
+pub(crate) struct Statement {
+    pub line: usize,
+    pub form: Form,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum Form {
+    Define {
+        name: String,
+        annotation: Option<Box<Kind>>,
+        mutable: bool,
+        value: Expr,
+    },
+    Update {
+        target: Expr,
+        operator: String,
+        value: Expr,
+    },
+    Function(Function),
+    Evaluate(Expr),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Function {
+    pub name: String,
+    pub signature: Signature,
+    pub output: Option<String>,
+    pub body: Body,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum Body {
+    Block(Vec<Statement>),
+    Match(Vec<Arm>),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Arm {
+    pub patterns: Vec<Option<Expr>>,
+    pub guard: Option<Expr>,
+    pub value: Expr,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum Expr {
+    Pipe {
+        initial: Box<Expr>,
+        count: String,
+        callback: String,
+    },
+    Name(String),
+    // Keep the magnitude open until the operation or receiving boundary
+    // fixes its representation. A suffix is a checked conversion site.
+    Number(Box<Number>, Option<Box<Kind>>),
+    Text(String),
+    Bool(bool),
+    Kind(Box<Kind>),
+    Negate(Box<Expr>),
+    Binary(Box<Expr>, String, Box<Expr>),
+    Call(String, Vec<Expr>),
+    Lambda(Vec<(String, Option<Param>)>, Box<Expr>),
+    Project(String, String),
+    Index(Box<Expr>, Box<Expr>),
+    Field(Box<Expr>, String),
+    Tuple(Vec<Expr>),
+    Matrix(Vec<Vec<Expr>>),
+    Table {
+        columns: Vec<(String, Kind)>,
+        rows: Vec<Vec<Expr>>,
+    },
+    Record(Vec<(String, Expr)>),
+    Set(Vec<Expr>),
+    Map(Vec<(Expr, Expr)>),
+    Comprehension {
+        value: Box<Expr>,
+        name: String,
+        source: Box<Expr>,
+        guard: Option<Box<Expr>>,
+    },
+}
+
+#[cfg(feature = "compiler")]
+impl Module {
+    pub(super) fn lower_block(&self, body: Vec<syntax::Statement>) -> Result<Vec<Statement>> {
+        body.into_iter()
+            .map(|stmt| {
+                use syntax::Form as S;
+                let line = stmt.line;
+                let form = match stmt.form {
+                    S::Define {
+                        name,
+                        annotation,
+                        mutable,
+                        value,
+                    } => Form::Define {
+                        name,
+                        annotation: annotation
+                            .map(|k| self.kinds.resolve(&k).map(Box::new))
+                            .transpose()?,
+                        mutable,
+                        value: self.lower_operand(value)?,
+                    },
+                    S::Update {
+                        target,
+                        operator,
+                        value,
+                    } => Form::Update {
+                        target: self.lower_operand(target)?,
+                        operator,
+                        value: self.lower_operand(value)?,
+                    },
+                    S::Function(f) => Form::Function(self.lower_function(f, line)?),
+                    S::Evaluate(value) => Form::Evaluate(self.lower_operand(value)?),
+                    _ => return Err(format!("line {line}: expected a value statement")),
+                };
+                Ok(Statement { line, form })
+            })
+            .collect()
+    }
+
+    pub(super) fn lower_function(&self, f: syntax::Function, line: usize) -> Result<Function> {
+        let signature = self.signature(&f, line)?;
+        let body = match f.body {
+            syntax::Body::Block(stmts) => Body::Block(self.lower_block(stmts)?),
+            syntax::Body::Match(arms) => Body::Match(
+                arms.into_iter()
+                    .map(|arm| {
+                        let operand = |e: Option<_>| e.map(|e| self.lower_operand(e)).transpose();
+                        Ok(Arm {
+                            patterns: arm
+                                .patterns
+                                .into_iter()
+                                .map(operand)
+                                .collect::<Result<_>>()?,
+                            guard: operand(arm.guard)?,
+                            value: self.lower_operand(arm.value)?,
+                        })
+                    })
+                    .collect::<Result<_>>()?,
+            ),
+        };
+        Ok(Function {
+            name: f.name,
+            output: f.output,
+            signature,
+            body,
+        })
+    }
+
+    fn lower_operand(&self, value: syntax::Expr) -> Result<Expr> {
+        use syntax::Expr as S;
+        let item = |e| self.lower_operand(e);
+        let boxed = |e: Box<_>| item(*e).map(Box::new);
+        let many = |xs: Vec<_>| xs.into_iter().map(item).collect::<Result<Vec<_>>>();
+        let matrix = |rows: Vec<_>| rows.into_iter().map(many).collect::<Result<Vec<_>>>();
+        Ok(match value {
+            S::Pipe {
+                initial,
+                count,
+                callback,
+            } => Expr::Pipe {
+                initial: boxed(initial)?,
+                count,
+                callback,
+            },
+            S::Name(key) => Expr::Name(key),
+            S::Number(text, suffix) => {
+                let suffix = suffix.map(|k| self.kinds.suffix(&k)).transpose()?;
+                let (unit, destination) = match suffix {
+                    Some(Kind::Unit(unit)) => (Some(unit), None),
+                    other => (None, other.map(Box::new)),
+                };
+                Expr::Number(Box::new(Number::literal(&text, unit)?), destination)
+            }
+            S::Text(text) => Expr::Text(text),
+            S::Bool(b) => Expr::Bool(b),
+            S::Kind(k) => Expr::Kind(Box::new(self.kinds.resolve(&k)?)),
+            S::Negate(x) => Expr::Negate(boxed(x)?),
+            S::Binary(x, op, y) => Expr::Binary(boxed(x)?, op, boxed(y)?),
+            S::Call(name, args) => Expr::Call(name, many(args)?),
+            S::Lambda(args, body) => Expr::Lambda(
+                args.into_iter()
+                    .map(|(name, k)| {
+                        let param = k.map(|k| self.kinds.parameter(&name, &k)).transpose()?;
+                        Ok((name, param))
+                    })
+                    .collect::<Result<_>>()?,
+                boxed(body)?,
+            ),
+            S::Project(name, item) => Expr::Project(name, item),
+            S::Index(base, i) => Expr::Index(boxed(base)?, boxed(i)?),
+            S::Field(base, k) => Expr::Field(boxed(base)?, k),
+            S::Tuple(xs) => Expr::Tuple(many(xs)?),
+            S::Matrix(rows) => Expr::Matrix(matrix(rows)?),
+            S::Table { columns, rows } => Expr::Table {
+                columns: columns
+                    .into_iter()
+                    .map(|(k, t)| Ok((k, self.kinds.resolve(&t)?)))
+                    .collect::<Result<_>>()?,
+                rows: matrix(rows)?,
+            },
+            S::Record(fields) => Expr::Record(
+                fields
+                    .into_iter()
+                    .map(|(k, v)| Ok((k, item(v)?)))
+                    .collect::<Result<_>>()?,
+            ),
+            S::Set(xs) => Expr::Set(many(xs)?),
+            S::Map(xs) => Expr::Map(
+                xs.into_iter()
+                    .map(|(k, v)| Ok((item(k)?, item(v)?)))
+                    .collect::<Result<_>>()?,
+            ),
+            S::Comprehension {
+                value,
+                name,
+                source,
+                guard,
+            } => Expr::Comprehension {
+                value: boxed(value)?,
+                name,
+                source: boxed(source)?,
+                guard: guard.map(boxed).transpose()?,
+            },
+        })
+    }
+}

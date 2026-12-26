@@ -1,7 +1,8 @@
 # GPS and IMU turns on Apple M3
 
-The [Mech program](../../../examples/draft16/gps-imu.mec) runs in the production
-source runtime. The [host](../../../hosts/gpu/src/bin/draft16_gps_imu/sensor.rs)
+The [Mech program](../../../examples/draft16/gps-imu.mec) ran in the Draft 16
+reference evaluator. These timings cover its numeric kernels and host turns.
+They do not measure a compiled resident graph, decoded bytecode or native AOT. The [host](../../../hosts/gpu/src/bin/draft16_gps_imu/sensor.rs)
 replays deterministic samples in memory. This measures a software pipeline on
 one machine running macOS 27.2.1 on arm64 with Rust 1.96.0-nightly. It excludes the transport delay of physical sensors.
 

@@ -46,6 +46,7 @@ impl Program {
         }
         contract.signature.validate()?;
         contract.summary.validate(&contract.signature)?;
+        contract.summary.check_slot_protocol()?;
         let candidate = Value {
             kind: Kind::Function(contract.signature.clone()),
             data: implementation,

@@ -68,7 +68,7 @@ fn canonical_frontend(document: &SourceDocument) -> CanonicalSourceFrontend {
 fn require_artifact_syntax(document: &SourceDocument) -> MResult<()> {
     if mech_syntax::draft16::uses_extensions(&document.document()) {
         return Err(canonical_compilation_error(
-            "bytecode v1 cannot preserve typed module contracts. Use compile_executable",
+            "unsupported Draft 16 form in a resident graph. Use mech check for reference checking",
         ));
     }
     Ok(())
@@ -196,6 +196,7 @@ fn admit_resolved_canonical_source(mut resolved: ResolvedSource) -> MResult<Reso
 /// transactions, retained reactive state, event history, and program
 /// ownership.
 pub struct ProgramCompiler {
+    pub(super) source_mode: super::SourceMode,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
     function_catalog: Arc<mech_core::FunctionCatalog>,
     source_resolver: Box<dyn SourceResolver>,
@@ -311,6 +312,7 @@ impl ProgramCompiler {
         runtime_limits: crate::RuntimeLimits,
     ) -> Self {
         Self {
+            source_mode: Default::default(),
             retained_result_boundary: None,
             function_catalog,
             source_resolver,
@@ -321,6 +323,19 @@ impl ProgramCompiler {
             program_config,
             runtime_limits,
         }
+    }
+
+    /// Enable the supported Draft 16 extensions in the canonical graph compiler.
+    pub fn with_draft16(mut self) -> Self {
+        self.source_mode = super::SourceMode::Draft16;
+        self
+    }
+
+    /// Explicit conformance oracle. Only available for in-memory execution.
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub fn with_draft16_reference(mut self) -> Self {
+        self.source_mode = super::SourceMode::Reference;
+        self
     }
 
     /// Retain an interactive root's result at an unchanged authored prefix.
@@ -655,6 +670,7 @@ impl ProgramCompiler {
             self.program_config.limits.max_planning_steps,
             self.runtime_limits.max_source_bytes,
         );
+        view.source_mode = self.source_mode;
         view.retained_result_boundary = self.retained_result_boundary;
         view
     }
@@ -663,6 +679,7 @@ impl ProgramCompiler {
 /// A short-lived borrowed view used when an already constructed runtime loads
 /// source through the same compiler implementation.
 pub(crate) struct ProgramCompilerView<'a> {
+    pub(super) source_mode: super::SourceMode,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
     function_catalog: Arc<mech_core::FunctionCatalog>,
     source_resolver: &'a dyn SourceResolver,
@@ -767,6 +784,7 @@ impl<'a> ProgramCompilerView<'a> {
         max_source_bytes: Option<u64>,
     ) -> Self {
         Self {
+            source_mode: Default::default(),
             retained_result_boundary: None,
             function_catalog,
             source_resolver,
@@ -846,6 +864,7 @@ impl<'a> ProgramCompilerView<'a> {
         let (input_schemas, resource_reads, resource_writes, planned_reads) =
             self.canonical_document_resources(&index.root, &document.document())?;
         let program = canonical_frontend(document)
+            .with_draft16(self.source_mode == super::SourceMode::Draft16)
             .compile_interactive_document_with_planning_contract_schema_drafts(
                 &document.document(),
                 Arc::clone(&self.function_catalog),
@@ -1178,6 +1197,10 @@ impl<'a> ProgramCompilerView<'a> {
         )?;
         let index = document.index_with_diagnostics()?;
         #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+        if let Some((artifact, _)) = self.lower_draft16_calls(document, None)? {
+            return Ok(artifact);
+        }
+        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
         require_artifact_syntax(document)?;
         if let Some(import) = index
             .root
@@ -1200,7 +1223,8 @@ impl<'a> ProgramCompilerView<'a> {
         } else {
             CanonicalSourceFrontend::compile_document_with_catalog_and_resources_schema_drafts
         };
-        let frontend = canonical_frontend(document);
+        let frontend = canonical_frontend(document)
+            .with_draft16(self.source_mode == super::SourceMode::Draft16);
         let program = compile(
             &frontend,
             &document.document(),
@@ -1291,6 +1315,18 @@ impl<'a> ProgramCompilerView<'a> {
                     options,
                 );
             }
+            // A single Draft 16 build must publish the same outputs and
+            // revision as the corresponding run. The ordered-root compiler
+            // otherwise gives even a single result a different output name.
+            if self.source_mode == super::SourceMode::Draft16 {
+                let root = resolved.pop().expect("one resolved root checked");
+                self.retain_compilation_source(
+                    &root.canonical_uri,
+                    root.source_document().expect("validated retained root"),
+                    true,
+                );
+                return self.compile_canonical_resolved_root_artifact(root, false, Some(options));
+            }
         }
         self.compile_linked_resolved_roots(resolved, Some(options))
     }
@@ -1325,6 +1361,8 @@ impl<'a> ProgramCompilerView<'a> {
             let document = resolved[ordinal].source_document().ok_or_else(|| {
                 canonical_compilation_error("ordered root has no retained document")
             })?;
+            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            require_artifact_syntax(document)?;
             self.retain_compilation_source(&uri, document, ordinal < requested_roots);
             let index = document.index_with_diagnostics()?;
             let mut detached = index.root.clone();
@@ -1507,6 +1545,7 @@ impl<'a> ProgramCompilerView<'a> {
             self.canonical_graph_module_identity(root, &detached, &mut context)?;
         }
         let program = CanonicalSourceFrontend
+            .with_draft16(self.source_mode == super::SourceMode::Draft16)
             .with_imported_enum_qualifiers(context.enum_qualifiers()?)
             .compile_ordered_documents_with_catalog_schema_drafts(
                 &documents,
@@ -1694,6 +1733,12 @@ impl<'a> ProgramCompilerView<'a> {
         options: Option<ModuleBuildOptions<'_>>,
     ) -> MResult<(ProgramArtifact, BTreeMap<String, u64>)> {
         let resolved = self.admit_resolved_source(resolved)?;
+        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+        if let Some(document) = resolved.source_document()
+            && let Some(product) = self.lower_draft16_calls(document, Some(&resolved))?
+        {
+            return Ok(product);
+        }
         let mut context = CanonicalGraphCompilation::new(options);
         context.allow_callable_linking = !interactive;
         let (program, planned_reads) = match self.compile_canonical_graph_document(
@@ -1730,7 +1775,8 @@ impl<'a> ProgramCompilerView<'a> {
         let document = resolved.source_document().ok_or_else(|| {
             canonical_compilation_error("canonical root has no retained document")
         })?;
-        let mut frontend = canonical_frontend(document);
+        let mut frontend = canonical_frontend(document)
+            .with_draft16(self.source_mode == super::SourceMode::Draft16);
         if interactive && context.active.is_empty() {
             if let Some(boundary) = self.retained_result_boundary {
                 frontend = frontend.with_retained_result_boundary(boundary);

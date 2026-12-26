@@ -3,7 +3,7 @@
 //! participates in a bound expression and '=>' is one indivisible token.
 
 use super::{Access, Kind, Kinds, Param, Signature, Size};
-use mech_core::type_system::quantity::{BigInt, NumericKind, Repr, Unit};
+use crate::type_system::quantity::{BigInt, NumericKind, Repr, Unit};
 use std::collections::BTreeSet;
 
 pub(super) const MAX_DEPTH: usize = 96;
@@ -133,20 +133,7 @@ pub(super) fn application(text: &str) -> Result<(&str, Vec<&str>), String> {
     }
 }
 
-pub(super) fn identifier(name: &str) -> Result<(), String> {
-    if name.contains('_') {
-        return Err(format!(
-            "'_' is not allowed in '{name}', use '{}'",
-            name.replace('_', "-")
-        ));
-    }
-    if !name.starts_with(char::is_alphabetic)
-        || name.contains(|c: char| c.is_whitespace() || "@!<>[]{}(),:=?*".contains(c))
-    {
-        return Err(format!("invalid identifier '{name}'"));
-    }
-    Ok(())
-}
+use super::kind_identifier as identifier;
 
 pub(super) fn integer(text: &str, signed: bool) -> Result<BigInt, String> {
     let digits = if signed {
@@ -163,14 +150,6 @@ pub(super) fn integer(text: &str, signed: bool) -> Result<BigInt, String> {
     text.replace('_', "")
         .parse()
         .map_err(|_| format!("invalid integer '{text}'"))
-}
-
-fn dimension(name: &str) -> Option<Unit> {
-    matches!(
-        name,
-        "length" | "time" | "mass" | "temperature" | "current" | "amount" | "luminous-intensity"
-    )
-    .then(|| Unit::base(name))
 }
 
 fn algebra(a: Kind, op: char, b: Kind) -> Result<Kind, String> {
@@ -386,7 +365,7 @@ impl Kinds {
             }
             _ if let Some(repr) = Repr::parse(text) => Ok(Kind::Numeric(NumericKind::scalar(repr))),
             _ if let Some(unit) = Unit::builtin(text) => Ok(Kind::Unit(unit)),
-            _ if let Some(dim) = dimension(text) => Ok(Kind::Dimension(dim)),
+            _ if let Some(dim) = super::dimension(text) => Ok(Kind::Dimension(dim)),
             _ => Err(format!("unknown kind '{text}'")),
         }
     }
@@ -440,7 +419,7 @@ impl Kinds {
             } else {
                 (*target, None)
             };
-            if !mech_core::type_system::turn::is_valid_scope(path) {
+            if !crate::type_system::turn::is_valid_scope(path) {
                 return Err(format!("invalid context path '{path}'"));
             }
             let access = Access {

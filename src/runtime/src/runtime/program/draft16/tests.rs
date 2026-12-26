@@ -19,9 +19,10 @@ fn value(runtime: &MechRuntime, name: &str) -> f64 {
 }
 
 #[test]
-fn default_and_explicit_executors_share_diagnostics_and_rounded_outputs() {
+fn reference_backends_share_diagnostics_and_rounded_outputs() {
     for choice in [None, Some(true), Some(false)] {
         let mut runtime = RuntimeBuilder::new().build().unwrap();
+        runtime.enable_draft16_reference();
         if let Some(opt) = choice {
             runtime.configure_platform(None, opt);
         }
@@ -68,6 +69,7 @@ fn independent_modules_go_through_the_runtime_resolver_and_checked_interface() {
         .source_resolver(InMemorySourceResolver::new().with_string("./relay.mec", relay))
         .build()
         .unwrap();
+    runtime.enable_draft16_reference();
     let header = "+> relay/{<writer>, <limited>, <quiet>, log}\n";
     let error = runtime
         .load_source_program(&format!("{header}bad<quiet> := log"), Volatile)
@@ -113,6 +115,7 @@ impl RuntimeResourceProvider for Sensor {
 
 fn sensor_runtime(uses: Option<u64>) -> (MechRuntime, Sensor) {
     let mut runtime = RuntimeBuilder::new().build().unwrap();
+    runtime.enable_draft16_reference();
     let sensor = Sensor::default();
     runtime
         .register_resource_provider(Box::new(sensor.clone()))
@@ -189,10 +192,14 @@ fn one_retained_revision_feeds_compiler_interactive_and_production_loaders() {
     let source = "a<m_f64> := 0.5\nb<ft_f64> := 1\ny<cm_f64> := a + b";
     let doc = retained(source);
     assert!(doc.is_strictly_clean());
-    let compiler = RuntimeBuilder::new().build_compiler().unwrap();
+    let compiler = RuntimeBuilder::new()
+        .build_compiler()
+        .unwrap()
+        .with_draft16_reference();
     for optimized in [true, false] {
         for route in 0..5 {
             let mut runtime = RuntimeBuilder::new().build().unwrap();
+            runtime.enable_draft16_reference();
             runtime.configure_platform(None, optimized);
             match route {
                 0 => runtime.load_document_program(&doc, Volatile),
@@ -213,6 +220,7 @@ fn one_retained_revision_feeds_compiler_interactive_and_production_loaders() {
             "{invalid}"
         );
         let mut runtime = RuntimeBuilder::new().build().unwrap();
+        runtime.enable_draft16_reference();
         assert!(runtime.load_document_program(&doc, Volatile).is_err());
         assert!(runtime.load_source_program(invalid, Volatile).is_err());
         assert!(runtime.platform_state().is_none());
@@ -221,7 +229,10 @@ fn one_retained_revision_feeds_compiler_interactive_and_production_loaders() {
 
 #[test]
 fn executable_rechecks_its_activating_hosts_grants() {
-    let compiler = RuntimeBuilder::new().build_compiler().unwrap();
+    let compiler = RuntimeBuilder::new()
+        .build_compiler()
+        .unwrap()
+        .with_draft16_reference();
     let doc = retained(TURN);
     let mut denied = RuntimeBuilder::new().build().unwrap();
     assert!(
@@ -267,9 +278,10 @@ fn pipeline_is_checked_against_retained_kind_only_exports_before_activation() {
     let compiler = RuntimeBuilder::new()
         .source_resolver(resolver)
         .build_compiler()
-        .unwrap();
+        .unwrap()
+        .with_draft16_reference();
     let product = compiler.compile_executable(&doc, false).unwrap();
-    let super::super::compiler::Plan::Checked { program, entry } = product.0 else {
+    let super::super::compiler::Plan::Reference { program, entry } = product.0 else {
         panic!("missing typed module")
     };
     let module = program.module(&entry).unwrap();
@@ -300,6 +312,7 @@ fn typed_literals_and_mixed_statements_cannot_bypass_checking() {
     for optimized in [true, false] {
         for source in ["x := 1u64 + 0.5<f64>", "x := 1.0 / 0.0\ny := [1 2]"] {
             let mut runtime = RuntimeBuilder::new().build().unwrap();
+            runtime.enable_draft16_reference();
             runtime.configure_platform(
                 Some(Box::new(mech_engine::resident::ResidentBackend::default())),
                 optimized,
@@ -310,6 +323,7 @@ fn typed_literals_and_mixed_statements_cannot_bypass_checking() {
             );
         }
         let mut runtime = RuntimeBuilder::new().build().unwrap();
+        runtime.enable_draft16_reference();
         runtime.configure_platform(None, optimized);
         runtime.load_source_program("x := 1<m>", Volatile).unwrap();
         assert_eq!(runtime.platform_result_kind().as_deref(), Some("<m_f64>"));
@@ -337,10 +351,77 @@ fn detached_artifact_preserves_interactive_projection_and_rejects_backend_substi
 
 #[test]
 fn v1_artifact_compilation_cannot_erase_an_extended_kind() {
-    let mut compiler = RuntimeBuilder::new().build_compiler().unwrap();
+    let mut compiler = RuntimeBuilder::new()
+        .build_compiler()
+        .unwrap()
+        .with_draft16_reference();
     let source = "<logger> := <@{:write(line<string>)}>\n<writer> := <(logger,string) => string>\n<slot> := <writes-at-most(writer,1)>\nx := 1";
     let doc = retained(source);
     compiler.compile_executable(&doc, false).unwrap();
     assert!(compiler.compile_source_artifact(source).is_err());
     assert!(compiler.compile_document(&doc).is_err());
+}
+
+#[test]
+fn reference_requires_explicit_selection_and_refuses_retention_or_migration() {
+    let (mut runtime, sensor) = sensor_runtime(None);
+    assert!(
+        runtime
+            .load_source_program(TURN, crate::ResidentDurabilityPolicy::Retained)
+            .is_err()
+    );
+    assert_eq!(sensor.planned.load(SeqCst), 0);
+    assert_eq!(sensor.reads.load(SeqCst), 0);
+    let outcome = runtime.load_source_program(TURN, Volatile).unwrap();
+    assert_eq!(outcome.route, crate::RuntimeProgramRoute::Draft16Reference);
+    let (mut candidate, _) = sensor_runtime(None);
+    candidate.load_source_program(TURN, Volatile).unwrap();
+    assert!(
+        candidate
+            .preserve_compatible_resident_state_from(&runtime, &Default::default())
+            .is_err()
+    );
+    sensor.bits.store(2.0f64.to_bits(), SeqCst);
+    runtime.step_active_program().unwrap();
+    assert_eq!(value(&runtime, "total"), 3.5);
+}
+
+#[test]
+fn reference_step_requires_a_handler_instead_of_acknowledging_a_dropped_update() {
+    let mut runtime = RuntimeBuilder::new().build().unwrap();
+    runtime.enable_draft16_reference();
+    runtime
+        .load_source_program("~state<f64> := 1.0\nstate = state + 1.0\nstate", Volatile)
+        .unwrap();
+    assert_eq!(value(&runtime, "state"), 2.);
+    assert!(
+        runtime
+            .step_active_program()
+            .unwrap_err()
+            .display_message()
+            .contains("explicit tick")
+    );
+    assert_eq!(value(&runtime, "state"), 2.);
+}
+
+#[test]
+fn reference_keeps_opaque_identity_without_publishing_a_synthetic_empty_tuple() {
+    let mut runtime = RuntimeBuilder::new().build().unwrap();
+    runtime.enable_draft16_reference();
+    runtime
+        .load_source_program(
+            "<month> ::= <u8:1..=12>\nm<month> := 6\nrow := (m, 1u8)",
+            Volatile,
+        )
+        .unwrap();
+    assert_eq!(runtime.published_outputs().len(), 2);
+    assert!(runtime.root_symbol_values_all().unwrap().is_empty());
+    assert!(runtime.program_output_value().unwrap().is_none());
+    assert!(
+        runtime
+            .root_symbol_value("row")
+            .unwrap_err()
+            .display_message()
+            .contains("opaque")
+    );
 }

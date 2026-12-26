@@ -1,37 +1,60 @@
 # Draft 16 checker and turn evaluator
 
-The ordinary `mech run` path checks supported typed Platform source by default
-and resolves sibling modules through the runtime resolver. The file stem names
-the module. Each client sees the decoded public interfaces of its dependencies.
-Use `mech check` to supply the modules in dependency order without executing
-them. Add `--run` to activate the last module with a grant for stdout.
+Draft 16 is opt-in. Ordinary `mech run` and `mech build` keep their existing
+source semantics. Choose a mode before compilation.
 
-The [implementation and verification plan](draft16-implementation-plan.md)
-tracks the remaining work and the [measurements](measurements/draft16.md)
-compare paired executions of two demonstrations. The
-[GPS/IMU benchmark](measurements/gps-imu.md) exercises a complete event trace
-on all four backends.
+| Command | What runs | What `--runtime-info` reports on execution |
+| --- | --- | --- |
+| `mech run` | The ordinary resident graph | `resident-pure` or `resident-external` and a program revision |
+| `mech run --draft16` | Supported extensions lowered to the same graph | The same resident routes and a program revision |
+| `mech build --draft16` | The graph compiler followed by the selected bytecode or native build | Inspect the resulting program when running it |
+| `mech run --draft16-reference` | The in-memory conformance evaluator | `draft16-reference`, numeric backend, counters and a null program revision |
+| `mech check` | Check named modules in dependency order. Add `--run` to evaluate the last one. | With `--run`, the same reference route |
+
+Annotations, `--backend` and `--no-opt` never enable either Draft 16 mode.
+The two flags `--draft16` and `--draft16-reference` are mutually exclusive.
+The reference evaluator requires source and volatile execution. Unsupported
+graph programs fail compilation. Bytecode always loads through the ordinary
+graph runtime.
+
+The [implementation plan](draft16-implementation-plan.md) tracks conformance
+work. The [callback and row measurements](measurements/draft16.md) and
+[GPS/IMU measurements](measurements/gps-imu.md) exercise the reference
+evaluator and its numeric backends. They establish no speedup for bytecode
+or standalone native builds.
 
 ## Try a bounded callback
 
 From the repository root, build the CLI and run the
-[relay](../../examples/draft16/relay.mec) and its
-[client](../../examples/draft16/client.mec).
+[client](../../examples/draft16/client.mec). Its import resolves the
+sibling [relay](../../examples/draft16/relay.mec). The file stem names
+the module and the client checks against the decoded public interface.
 
 ```sh
-cargo build --locked --bin mech --no-default-features --features run,pretty_print,draft16-native,draft16-gpu
-target/debug/mech run --quiet examples/draft16/client.mec
-target/debug/mech check examples/draft16/relay.mec examples/draft16/client.mec
-target/debug/mech check --run examples/draft16/relay.mec examples/draft16/client.mec
+cargo build --locked --bin mech --no-default-features --features run,build,pretty_print,draft16-native,draft16-gpu
+target/debug/mech run --draft16 --quiet --runtime-info examples/draft16/client.mec
+target/debug/mech build --draft16 --emit bytecode -o target/client.mecb examples/draft16/client.mec
+target/debug/mech run --quiet --runtime-info target/client.mecb
 ```
 
-Checking alone prints diagnostics and module summaries on stderr. Running
-stages three sends and prints the following lines on stdout after commit.
+Each run prints three lines in order after commit, followed by a JSON
+record. Expect `resident-external`, one resource requirement, three effects
+and the same program revision. The bytecode already contains the selected
+operations.
 
 ```text
 hello
 audit
 x
+```
+
+To check the same modules separately, pass dependencies first. Checking
+alone writes module summaries to stderr. `check --run` grants only string
+writes to the `line` path on `cli/stdout` and uses the reference evaluator.
+
+```sh
+target/debug/mech check examples/draft16/relay.mec examples/draft16/client.mec
+target/debug/mech check --run --runtime-info examples/draft16/relay.mec examples/draft16/client.mec
 ```
 
 The relay declares a typed path and three callback contracts.
@@ -59,13 +82,49 @@ Binding a callback to a broader slot loses the stronger guarantee. The
 count covers logical actions before coalescing, including actions on a
 path that fails. A host budgets payload bytes independently.
 
-The default numeric backend for `run` is resident. Choose `--backend interpreter`,
-`--backend resident`, `--backend native` or `--backend gpu` for checked modules.
-Native and GPU support require the corresponding build features.
-Use `--no-opt` to disable initializer reuse, unit tagging, filter reservation,
-snapshot sharing, queue planning, shared lane plans and backend specialization.
-The checker runs in both modes. Constant reuse is limited to materialized,
-immutable, copyable values.
+For this client all call targets are fixed at compilation. The compiler
+checks write limits before specializing the calls into ordinary
+`resource/send` operations. The graph still needs the host's stdout grant.
+Running the client with `--draft16 --deny-default-capabilities` fails before
+delivering a line.
+
+## Run the resident examples
+
+The [counter](../../examples/draft16/counter.mec) uses one retained state
+slot and publishes the count alongside its double. The CLI shows the
+initial row. A host calling `step_active_program()` twice gets
+`[1 2]` and `[2 4]`. The [retained regression](../../src/runtime/src/runtime/program/tests/projection_refresh.rs)
+checks the same sequence after bytecode decoding. It aborts a turn,
+then changes the multiplier and checks that the migrated count is still 2.
+
+The [matrix example](../../examples/draft16/matrix.mec) adds two 2 by 3
+matrices of meters. Its [artifact test](../../src/runtime/tests/draft16_graph.rs)
+compares the operation with plain f64 addition and checks every cell
+against `[11 22 33; 44 55 66]`. The graph carries the underlying f64
+matrix. It does not preserve the unit in public output metadata yet.
+
+```sh
+target/debug/mech run --draft16 examples/draft16/counter.mec
+target/debug/mech run --draft16 examples/draft16/matrix.mec
+target/debug/mech build --draft16 --emit bytecode -o target/counter.mecb examples/draft16/counter.mec
+target/debug/mech run target/counter.mecb
+```
+
+## Selecting numeric backends
+
+Use `run --draft16-reference` or `check --run` with `--backend interpreter`,
+`--backend resident` (the default), `--backend native` or `--backend gpu`.
+Native JIT and GPU kernels require the corresponding build features.
+In these modes `--no-opt` disables initializer reuse, unit tagging, filter
+reservation, snapshot sharing, queue planning, shared lane plans and
+backend specialization. The checker runs in both modes.
+
+For ordinary graphs `run --no-opt` leaves execution unchanged. The CLI
+omits the reference optimizer counters. A configured compute host retains
+its own backend selectors and rejects the Draft 16 flags and `--no-opt`.
+Without a compute host, graph execution accepts only the resident executor.
+For Cranelift AOT on eligible graphs, build a CLI with `cranelift_build`
+and select `build --draft16 --backend cranelift`.
 
 The following pair shows how to inspect a plan without a benchmark harness.
 The JSON emitted by `--runtime-info` exposes the selected backend, planner
@@ -77,16 +136,22 @@ with optimization enabled.
 row='~a<[m_f64]:1,3> := [1 2 3]
 ~b<[m_f64]:1,3> := [4 5 6]
 sum := a + b'
-target/debug/mech run --quiet --backend resident --runtime-info --no-opt "$row"
-target/debug/mech run --quiet --backend resident --runtime-info "$row"
+target/debug/mech run --draft16-reference --quiet --backend resident --runtime-info --no-opt "$row"
+target/debug/mech run --draft16-reference --quiet --backend resident --runtime-info "$row"
 ```
 
 The [sensor example](../../examples/draft16/sensors.mec) installs a replaceable
 callback under a one-write contract. Its `tick` handler can stage up to eight
 writes per turn. The measurement harness triggers the handler repeatedly.
-Running the source alone activates the program without generating a tick.
+Running it with `--draft16-reference` activates the program. A tick
+requires an explicit trigger from the host.
 
 ## Running a GPS/IMU host
+
+This benchmark explicitly selects the reference evaluator. The interpreter,
+resident kernels, Cranelift JIT kernels and wgpu kernels share the same host
+event loop. The GPS/IMU program still needs support for replaceable slots,
+dynamic filter widths, sampled rows and named events in portable artifacts.
 
 The [Mech source](../../examples/draft16/gps-imu.mec) imports a one-write slot
 from relay. A deterministic [resource provider](../../hosts/gpu/src/bin/draft16_gps_imu/sensor.rs)
@@ -102,17 +167,26 @@ python3 scripts/summarize-gps-imu.py gps-imu.csv
 
 ## Embedding
 
-`ProgramCompiler::compile_executable` accepts a retained `SourceDocument`.
-`compile_root_executable` also resolves siblings relative to the root URI.
-Call `MechRuntime::load_executable` to admit the product against the receiving
-host. The ordinary source and document loaders combine these steps. For a
-checked module, configure the backend with `configure_platform` and customize
-individual passes with `set_platform_optimizations` before loading. Use
-`trigger_platform` for a named event. Inspect `platform_stats` and
-`platform_staging_stats` after each attempted turn.
+For graph compilation use `ProgramCompiler::with_draft16()` or call
+`MechRuntime::enable_draft16()` before loading source. The ordinary compiler
+and loader APIs remain the same. `compile_executable` accepts a retained
+`SourceDocument` and `compile_root_executable` accepts a resolved root.
+A retained document keeps its canonical URI for sibling resolution.
+`SourceRequest::new` selects a host root. Use `SourceRequest::import` for
+dependencies, including inline code with no referrer. A capability-checked
+filesystem resolver requires import permission for the dependency and
+every file it includes. Read and resolve permissions alone cannot authorize
+an import.
 
-The Rust entry points are in `mech_engine::draft16` with the `compiler` and
-`serde` features enabled.
+For reference execution select `ProgramCompiler::with_draft16_reference()`
+or `MechRuntime::enable_draft16_reference()`. Set the numeric backend with
+`configure_platform` and customize individual passes with
+`set_platform_optimizations` before loading. Use `trigger_platform` for a
+named event. Inspect `platform_stats` and `platform_staging_stats` after
+each attempted turn.
+
+For low-level reference tests use `mech_engine::draft16` with `compiler`
+and `serde` enabled.
 
 1. Call `Module::compile(name, source, imports)` with previously checked
    interfaces. `Interface::encode` and `Interface::decode` preserve declaration
@@ -146,28 +220,35 @@ action identities and pending deliveries are process-local.
 
 ## Coverage and boundaries
 
-The shared Platform evaluator owns control flow, checks, exact arithmetic
-and ordered effects. The interpreter executes primitives on the host. The
-resident, Cranelift JIT and wgpu backends receive eligible floating-point
-primitives with the representation and rounding sites already chosen.
-Unsupported numeric lanes remain on the checked host path. Execution counters
-distinguish kernel dispatch from host work. Device failures abort the turn.
+The canonical document parser retains extended annotations as syntax
+nodes. The kind resolver interprets their spelling. Both graph and
+reference compilation use the retained tree. On a type error neither
+mode retries the program under different semantics.
 
-The canonical document parser owns both ordinary source and Draft 16 grammar
-extensions. It retains an extended annotation as a single syntax node.
-The kind resolver interprets its spelling. Inline source, retained revisions
-and resolved modules enter the same compiler. The typed lowering
-walks the retained syntax tree. A rejected typed extension cannot be retried as an ordinary artifact. Backend selection
-and optimization flags have no role in parser admission.
+The [closed-call lowering](../../src/engine/src/source_semantics/typed_calls.rs)
+currently handles straight-line, statically linked callbacks with string
+results and terminal text sends. It refuses to erase a required grant
+when an implementation is silent. Immutable f64 scalars and fixed matrices
+with identical units lower to ordinary arithmetic for addition and subtraction.
+Their output schema describes the physical f64 storage. Semantic quantity
+metadata at a public graph boundary is still pending. Mutable and mixed-scale
+quantity operations are unsupported on this path.
 
-There are still two execution representations. The compiler retains a checked
-module for typed callbacks and views. Existing state migration, catalog calls,
-driven observations and literate documents use the resident artifact representation.
-Their execution engines remain distinct. Bytecode v1 and standalone AOT cannot
-yet represent arbitrary typed callbacks. A document mixing unsupported artifact
-features and typed extensions can be rejected.
-The source runtime supports a narrower set of provider schemas than the engine
-embedding API. Durable provider recovery requires host support.
+The opt-in graph compiler also supports
+an unbound `tick` as an explicit resident step trigger. A declared trigger
+keeps its existing event identity. Bytecode and AOT consume ordinary
+graph operations. Backend restrictions on those operations still apply.
+
+Replaceable callbacks and general typed views remain reference-only.
+In reference mode the host evaluates control flow, exact arithmetic,
+checks and ordered effects. Selected numeric backends receive eligible
+floating-point lanes with representations and rounding sites fixed.
+Counters distinguish kernel dispatch from host work. A device failure
+aborts the turn.
+
+Reference mode requires an explicit tick handler to step. It does not implement
+resident dependency refresh or state migration. An opaque reference value keeps
+its output identity but has no detached snapshot.
 
 The parser covers the Platform forms exercised in the fixtures. Nested
 named functions need concrete signatures. Imported generics with borrowed
@@ -187,17 +268,20 @@ cargo test --locked -p mech-syntax --features compiler,serde --lib
 cargo test --locked -p mech-syntax --features compiler,serde \
   --test canonical_draft16 --test canonical_parser_isolation --test canonical_function_arrows \
   --test canonical_multiline_comprehensions --test canonical_document_classification
-cargo test --locked -p mech-engine --features compiler,serde,resident-artifact \
-  --test draft16_contracts --test draft16_numbers --test draft16_tables --test draft16_turns
-cargo test --locked -p mech-runtime --features full_compiler,resident-routing-source,serde,mech-core/full --lib
+cargo test --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full \
+  --test canonical_source_structures --test draft16_contracts --test draft16_numbers --test draft16_tables --test draft16_turns
+cargo test --locked -p mech-runtime --features full_compiler,resident-routing-source,serde,mech-core/full --lib --test draft16_graph
 MECH_REQUIRE_GPU=1 cargo test --locked -p mech-gpu --features draft16-gpu,draft16-native \
   --lib --test draft16_conformance -- --nocapture
 MECH_REQUIRE_GPU=1 cargo test --locked -p mech --no-default-features \
-  --features run,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host
+  --features run,build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host
 ```
 
 Repeat the engine command with `--release`. The cross-backend and turn
-suites exercise both optimization modes in one process. Setting
+suites exercise both reference optimization modes in one process.
+The CLI tests check that the flags stay independent, source and bytecode
+have matching revisions, denied grants prevent delivery and sends stay
+in order. Setting
 `MECH_REQUIRE_GPU=1` makes missing hardware a failure. The build profile
 and the Mech optimization setting are independent.
 

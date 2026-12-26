@@ -5459,6 +5459,7 @@ fn run_source_roots<'a>(
 fn runtime_route_name(route: RuntimeProgramRoute) -> &'static str {
     match route {
         RuntimeProgramRoute::None => "none",
+        RuntimeProgramRoute::Draft16Reference => "draft16-reference",
         RuntimeProgramRoute::ResidentPure => "resident-pure",
         RuntimeProgramRoute::ResidentExternal => "resident-external",
     }

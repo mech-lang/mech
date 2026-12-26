@@ -23,11 +23,11 @@ fn invalid(why: impl std::fmt::Debug) -> MechError {
     .with_compiler_loc()
 }
 
-pub(super) fn snapshot(v: &Value) -> MResult<RuntimeValueSnapshot> {
+pub(super) fn snapshot(v: &Value) -> MResult<Option<RuntimeValueSnapshot>> {
     // Check the whole kind before accessing any payload. An opaque field must
     // remain private even if its representation happens to be copyable.
     let Some(body) = schema(v.kind()) else {
-        return Ok(RuntimeValueSnapshot::empty());
+        return Ok(None);
     };
     let draft = SchemaDraft {
         dimension_parameters: Box::new([]),
@@ -38,7 +38,7 @@ pub(super) fn snapshot(v: &Value) -> MResult<RuntimeValueSnapshot> {
         // canonical snapshot v1 cannot represent the collection. Keep the
         // original value in the session without inventing a legacy key.
         Err(mech_core::SemanticModelError::SchemaNotKeyableV1) => {
-            return Ok(RuntimeValueSnapshot::empty());
+            return Ok(None);
         }
         result => result.map_err(invalid)?,
     };
@@ -53,7 +53,7 @@ pub(super) fn snapshot(v: &Value) -> MResult<RuntimeValueSnapshot> {
     let value = draft
         .finalize(&SnapshotValidationContext::new(&built.table))
         .map_err(invalid)?;
-    RuntimeValueSnapshot::from_value(value)
+    RuntimeValueSnapshot::from_value(value).map(Some)
 }
 
 fn numeric_schema(kind: &NumericKind) -> Option<SchemaBody> {
@@ -187,8 +187,24 @@ fn payload(v: &Value) -> Option<Data> {
         Kind::String => Data::String(v.text()?.to_owned()),
         Kind::Bool => Data::Bool(v.boolean()?),
         Kind::Tuple(_) => Data::Tuple(elements()?),
-        // Draft 16 and canonical snapshots both store cells in row-major order.
-        Kind::Matrix(..) => Data::Matrix(elements()?),
+        // Mech linear selectors visit columns first. Snapshot cells visit
+        // rows first, so transpose the traversal while projecting each cell.
+        Kind::Matrix(_, axes) => match axes.as_slice() {
+            [Size::Fixed(rows), Size::Fixed(cols)] if *rows > 1 && *cols > 1 => {
+                let rows = usize::try_from(*rows).ok()?;
+                let cols = usize::try_from(*cols).ok()?;
+                let cells = v.items()?;
+                if rows.checked_mul(cols)? != cells.len() {
+                    return None;
+                }
+                Data::Matrix(
+                    (0..cells.len())
+                        .map(|i| payload(&cells[(i % cols) * rows + i / cols]))
+                        .collect::<Option<_>>()?,
+                )
+            }
+            _ => Data::Matrix(elements()?),
+        },
         Kind::Set(_) => Data::Set(elements()?),
         Kind::Record(fields) if fields.len() == v.items()?.len() => Data::Record(
             fields
@@ -269,6 +285,9 @@ x<ft_r64> := 0.1
 z<cr64> := 3 + 4i
 c<c32> := 3 + 4i
 row<[m_f32]:1,3> := [1, -0.0, 3]
+~grid<[u8]:2,3> := [1 2 3; 4 5 6]
+selected := grid[2]
+grid[2] = 9
 measurements := | d<m> t<s> | 100 10 | 100<ft> 2 |
 record := {count: wide, active: true}
 counts := {"a": 2u64, "b": 1u64}
@@ -279,6 +298,7 @@ unique := {1u8, 2u8}
             let get = |name: &str| {
                 snapshot(state.get(name).unwrap())
                     .unwrap()
+                    .expect("public value")
                     .value()
                     .canonical_data_draft()
                     .unwrap()
@@ -299,6 +319,11 @@ unique := {1u8, 2u8}
                     Data::F32(f(-0.)),
                     Data::F32(f(3.))
                 ]))
+            );
+            assert_eq!(get("selected"), Data::U8(4));
+            assert_eq!(
+                get("grid"),
+                Data::Matrix(Box::new([1, 2, 3, 9, 5, 6].map(Data::U8)))
             );
             let Data::Table(columns) = get("measurements") else {
                 panic!("expected table")
@@ -323,7 +348,7 @@ unique := {1u8, 2u8}
             false,
         );
         for name in ["a", "b"] {
-            assert!(snapshot(state.get(name).unwrap()).unwrap().is_empty());
+            assert!(snapshot(state.get(name).unwrap()).unwrap().is_none());
         }
     }
 }

@@ -20,6 +20,9 @@ fn common(items: &[Value]) -> Result<Kind> {
 }
 
 fn equal(a: &Value, b: &Value) -> Result<bool> {
+    if matches!(a.kind, Kind::Nominal { .. }) || matches!(b.kind, Kind::Nominal { .. }) {
+        return Err("nominal equality requires an explicit operation".into());
+    }
     if let (Some(x), Some(y)) = (a.number(), b.number()) {
         return x.compare("==", y)?.ok_or("unresolved comparison".into());
     }
@@ -50,12 +53,59 @@ impl Frame<'_, '_, '_> {
         }
     }
 
+    fn indexed_binding(&self, name: &str) -> Option<&Value> {
+        if let Some(b) = self.locals.bindings.get(name) {
+            return Some(&b.value);
+        }
+        if let Some(capture) = self.captures.get(name) {
+            return capture.as_ref();
+        }
+        (self.depth != 0)
+            .then(|| self.module.constants.get(name))
+            .flatten()
+    }
+
+    pub(super) fn indexed_value(&mut self, base: &Expr, index: &Expr) -> Result<Value> {
+        // Selector evaluation can itself transfer the observed owner. Keep
+        // only shape metadata across that call, then borrow the live binding
+        // and copy just the selected element.
+        if let Expr::Name(name) = base
+            && let Some(value) = self.indexed_binding(name)
+        {
+            self.ensure_live_place(base)?;
+            let kind = value.kind.clone();
+            let len = value.items().map(<[_]>::len);
+            let i = self.index_parts(index, &kind, len)?;
+            self.ensure_live_place(base)?;
+            let value = self
+                .indexed_binding(name)
+                .ok_or("missing indexed binding")?;
+            return self.element(value, i);
+        }
+        let value = self.expr(base, None, Destination::Operand)?;
+        let i = self.index(index, &value)?;
+        self.ensure_live_place(base)?;
+        self.element(&value, i)
+    }
+
     pub fn index(&mut self, index: &Expr, value: &Value) -> Result<Option<usize>> {
+        self.index_parts(index, &value.kind, value.items().map(<[_]>::len))
+    }
+
+    fn index_parts(
+        &mut self,
+        index: &Expr,
+        kind: &Kind,
+        len: Option<usize>,
+    ) -> Result<Option<usize>> {
         let i = self.expr(index, None, Destination::Operand)?;
+        if matches!(i.kind, Kind::Nominal { .. }) {
+            return Err("a nominal value is not an integer selector".into());
+        }
         let Some(n) = i.number() else {
             if let Kind::Refinement(base, Size::Fixed(1), Size::Name(n), true) = &i.kind
                 && matches!(&**base,Kind::Numeric(k) if k.repr==Repr::U64)
-                && match self.repr(&value.kind)? {
+                && match self.repr(kind)? {
                     Kind::Matrix(_, axes) => {
                         matches!(axes.as_slice(),[Size::Fixed(1),Size::Bind(w)|Size::Name(w)] if n==w)
                     }
@@ -67,7 +117,7 @@ impl Frame<'_, '_, '_> {
             }
             return Err("expected an integer selector".into());
         };
-        let n = n.resolve(None)?;
+        let n = n.resolve(Some(&NumericKind::scalar(Repr::U64)))?;
         if !matches!(n.kind(),Some(k) if k.repr.is_integer() && k.unit.is_scalar()) {
             return Err("expected an integer selector".into());
         }
@@ -79,7 +129,7 @@ impl Frame<'_, '_, '_> {
             .as_u64()
             .filter(|i| *i > 0 && *i <= u32::MAX as u64)
             .ok_or("selector outside 1..=u32::MAX")?;
-        let len = match self.repr(&value.kind)? {
+        let len = match self.repr(kind)? {
             Kind::Table(_, Size::Fixed(rows)) => Some(*rows),
             Kind::Matrix(_, axes) if !axes.is_empty() => axes.iter().try_fold(1u64, |n, axis| {
                 if let Size::Fixed(x) = axis {
@@ -88,7 +138,7 @@ impl Frame<'_, '_, '_> {
                     None
                 }
             }),
-            _ => value.items().map(|v| v.len() as u64),
+            _ => len.map(|n| n as u64),
         };
         if len.is_some_and(|len| i > len) {
             return Err(format!("index {i} is out of bounds"));
@@ -206,12 +256,30 @@ impl Frame<'_, '_, '_> {
                     Some(Kind::Matrix(k, _)) => Some(k.as_ref()),
                     _ => None,
                 };
-                for row in rows {
+                // Evaluate each cell in source order, including effects and
+                // failed checks. Linear storage and selectors are column-major.
+                let scatter = rows.len() > 1 && columns > 1;
+                if scatter {
+                    let count = rows
+                        .len()
+                        .checked_mul(columns)
+                        .ok_or("matrix size overflow")?;
+                    items
+                        .try_reserve_exact(count)
+                        .map_err(|_| "matrix allocation failed")?;
+                    items.resize_with(count, || Value::unknown(&Kind::Any));
+                }
+                for (i, row) in rows.iter().enumerate() {
                     if row.len() != columns {
                         return Err("ragged matrix".into());
                     }
-                    for e in row {
-                        items.push(self.member(e, element, site)?);
+                    for (j, e) in row.iter().enumerate() {
+                        let cell = self.member(e, element, site)?;
+                        if scatter {
+                            items[j * rows.len() + i] = cell;
+                        } else {
+                            items.push(cell);
+                        }
                     }
                 }
                 let k = element.cloned().unwrap_or(common(&items)?);
@@ -252,8 +320,30 @@ impl Frame<'_, '_, '_> {
                 for e in entries {
                     items.push(self.member(e, None, site)?);
                 }
-                unique(&items)?;
-                Kind::Set(Box::new(common(&items)?))
+                let element = common(&items)?;
+                // Keep the first representative in source order. The size of
+                // a set containing live elements is not known until this turn.
+                if !items.iter().all(Value::materialized) {
+                    return Ok(Value::unknown(&Kind::Set(Box::new(element))));
+                }
+                match &element {
+                    Kind::Numeric(_) => {
+                        let mut keys = BTreeSet::new();
+                        items
+                            .retain(|v| keys.insert(v.number().unwrap().comparison_key().unwrap()));
+                    }
+                    Kind::String => {
+                        let mut keys = BTreeSet::new();
+                        items.retain(|v| keys.insert(v.text().unwrap().to_owned()));
+                    }
+                    Kind::Bool => {
+                        let mut keys = BTreeSet::new();
+                        items.retain(|v| keys.insert(v.boolean().unwrap()));
+                    }
+                    _ if items.len() > 1 => return Err("expected comparable set elements".into()),
+                    _ => {}
+                }
+                Kind::Set(Box::new(element))
             }
             Expr::Map(entries) => {
                 let mut values = vec![];
@@ -276,25 +366,50 @@ impl Frame<'_, '_, '_> {
                 source,
                 guard,
             } => {
+                // Share a numeric source while iterating. Indexed reads from
+                // the body borrow the same row, even with history reuse off.
+                if let Expr::Name(key) = &**source
+                    && let Some(b) = self.locals.bindings.get_mut(key)
+                {
+                    b.value.share_matrix();
+                }
                 let collection = self.receive(source, None, Destination::Operand)?;
                 if collection.kind.affine() {
                     self.transfer(source, &collection, "comprehension")?;
                 }
                 let element = self.element(&collection, None)?;
+                // A symbolic evaluation checks all paths, including an empty
+                // source. Lend it the enclosing scope instead of copying every
+                // unrelated row, and reject transfers of any outer owner.
+                let moved: BTreeSet<_> = self
+                    .locals
+                    .bindings
+                    .iter()
+                    .filter(|(_, b)| b.moved.is_some())
+                    .map(|(name, _)| name.clone())
+                    .collect();
                 let mut body = Frame::new(self.module, None, None, self.depth);
-                body.locals = self.locals.clone();
-                body.captures = self.captures.clone();
+                body.locals = std::mem::take(&mut self.locals);
+                body.captures = std::mem::take(&mut self.captures);
                 body.active = self.active.clone();
-                body.bind(name, element, false, false)?;
-                if let Some(guard) = guard {
-                    body.receive(guard, Some(&Kind::Bool), Destination::Operand)?;
-                }
-                let v = body.member(value, None, Destination::Operand)?;
+                let checked = body.bind(name, element, false, false).and_then(|_| {
+                    let result = (|| {
+                        if let Some(guard) = guard {
+                            body.receive(guard, Some(&Kind::Bool), Destination::Operand)?;
+                        }
+                        body.member(value, None, Destination::Operand)
+                    })();
+                    body.locals.bindings.remove(name);
+                    result
+                });
+                self.locals = body.locals;
+                self.captures = body.captures;
+                let v = checked?;
                 if body.flow.writes() != Bound::ZERO {
                     return Err("external writes forbidden in a comprehension".into());
                 }
                 for (name, b) in &self.locals.bindings {
-                    if b.moved != body.locals.bindings[name].moved {
+                    if b.moved.is_some() && !moved.contains(name) {
                         return Err(format!("repeated transfer of {name}"));
                     }
                 }
@@ -324,6 +439,9 @@ impl Frame<'_, '_, '_> {
                     // iteration. Cloning the outer frame here is quadratic
                     // when the input row is itself a local binding.
                     for (i, x) in xs.iter().enumerate() {
+                        if let Some(env) = self.environment {
+                            env.charge(1)?;
+                        }
                         if i == 0 {
                             self.bind(name, x.clone(), false, false)?;
                         } else {

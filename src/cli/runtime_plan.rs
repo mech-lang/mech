@@ -3,7 +3,7 @@ use mech_runtime::{HostInstanceConfig, RunResourceGrantConfig, RuntimeConfig};
 
 use crate::cli::host_grants;
 use crate::cli::run::{RunInputMode, effective_run_runtime_config};
-use crate::cli::run_options::PreparedRunOptions;
+use crate::cli::run_options::{PreparedRunOptions, SourceMode};
 use crate::generate_uuid;
 use std::ffi::OsString;
 
@@ -19,6 +19,7 @@ pub(crate) struct RunExecutionPlan {
     pub cli_grants: crate::cli::host_grants::EffectiveCliHostGrants,
     pub configured_hosts: Vec<HostInstanceConfig>,
     pub configured_run_grants: Vec<RunResourceGrantConfig>,
+    pub source_mode: SourceMode,
     pub optimized: bool,
     pub backend_override: Option<String>,
     pub payload_arguments: Vec<OsString>,
@@ -89,6 +90,7 @@ pub(crate) fn build_run_execution_plan(options: PreparedRunOptions) -> MResult<R
         cli_grants,
         configured_hosts,
         configured_run_grants,
+        source_mode: options.source_mode,
         optimized: options.optimized,
         backend_override: options.backend_override,
         payload_arguments: options.payload_arguments,
@@ -170,6 +172,7 @@ mod tests {
             quiet: false,
             runtime_info: false,
             max_live_turns: None,
+            source_mode: SourceMode::Standard,
             optimized: true,
             backend_override: None,
             payload_arguments: Vec::new(),
@@ -204,6 +207,7 @@ mod tests {
             quiet: false,
             runtime_info: false,
             max_live_turns: None,
+            source_mode: SourceMode::Standard,
             optimized: true,
             backend_override: None,
             payload_arguments: Vec::new(),

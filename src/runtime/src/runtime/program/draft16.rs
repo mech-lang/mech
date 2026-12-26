@@ -1,4 +1,4 @@
-//! Platform source sessions share the runtime's source resolver, admission
+//! Explicit reference sessions share the runtime's source resolver, admission
 //! proof, provider registry, turn limits and detached output representation.
 //! Type and effect decisions precede backend selection.
 mod admission;
@@ -41,7 +41,9 @@ impl Default for Options {
     }
 }
 
-type Outputs = Vec<(String, RuntimeValueSnapshot)>;
+// Keep output identity for an opaque or unrepresentable binding without
+// substituting the observable empty tuple for its unavailable value.
+type Outputs = Vec<(String, Option<RuntimeValueSnapshot>)>;
 pub(crate) struct Session {
     program: Program,
     entry: String,
@@ -113,7 +115,7 @@ impl TurnEnvironment for Environment<'_> {
     }
 }
 impl Environment<'_> {
-    fn project(&self, value: &Value) -> Result<RuntimeValueSnapshot, String> {
+    fn project(&self, value: &Value) -> Result<Option<RuntimeValueSnapshot>, String> {
         let limits = &self.runtime.config.limits;
         if limits.max_output_bytes.is_some() || limits.max_output_elements.is_some() {
             let (elements, bytes) = payload_size(value)?;
@@ -124,15 +126,19 @@ impl Environment<'_> {
                 return Err(format!("output of {bytes} bytes exceeds limit"));
             }
         }
-        let projected = snapshot(value).map_err(|e| format!("{e:?}"))?;
+        let Some(projected) = snapshot(value).map_err(|e| format!("{e:?}"))? else {
+            return Ok(None);
+        };
         if let Some(budget) = &self.runtime.resident_memory_budget {
             let retained = projected
                 .into_value()
                 .admit_into_memory_budget(budget)
                 .map_err(|e| format!("{e:?}"))?;
-            return RuntimeValueSnapshot::from_value(retained).map_err(|e| format!("{e:?}"));
+            return RuntimeValueSnapshot::from_value(retained)
+                .map(Some)
+                .map_err(|e| format!("{e:?}"));
         }
-        Ok(projected)
+        Ok(Some(projected))
     }
 
     fn check_time(&self) -> Result<(), String> {
@@ -350,7 +356,7 @@ impl MechRuntime {
         let initial_value = session
             .result
             .and_then(|id| session.outputs.get(id.get() as usize))
-            .map(|(_, v)| v.clone())
+            .and_then(|(_, v)| v.clone())
             .unwrap_or_else(RuntimeValueSnapshot::empty);
         self.program_execution_info = info.clone();
         // Acceptance precedes delivery. Even a failed dispatch leaves the
@@ -374,7 +380,10 @@ impl MechRuntime {
             .module(&session.entry)
             .is_some_and(|m| m.has_handler("tick"))
         {
-            return session.require_drained();
+            session.require_drained()?;
+            return Err(super::unsupported_route(
+                "the reference evaluator can only step an explicit tick handler",
+            ));
         }
         self.trigger_platform("tick")
     }

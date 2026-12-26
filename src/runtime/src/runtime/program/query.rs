@@ -32,12 +32,10 @@ impl super::draft16::Session {
     ) -> MResult<Vec<(String, RuntimeValueSnapshot)>> {
         names
             .into_iter()
-            .map(|name| {
-                self.outputs
-                    .iter()
-                    .find(|(label, _)| label == name)
-                    .cloned()
-                    .ok_or_else(|| missing_resident_symbol("root_symbol_values", name))
+            .filter_map(|name| match self.outputs.iter().find(|(label, _)| label == name) {
+                Some((name, Some(value))) => Some(Ok((name.clone(), value.clone()))),
+                Some((_, None)) => None,
+                None => Some(Err(missing_resident_symbol("root_symbol_values", name))),
             })
             .collect()
     }
@@ -56,6 +54,14 @@ impl MechRuntime {
         // Compatible replacement preserves a publication, not live frame or
         // ready-queue identities. Reject before copying inputs or state so the
         // original runtime can resume unchanged and the host can retry later.
+        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+        if matches!(self.active_program, ActiveProgramExecution::Platform(_))
+            || matches!(previous.active_program, ActiveProgramExecution::Platform(_))
+        {
+            return Err(super::unsupported_route(
+                "reference evaluation cannot migrate resident state or pending deliveries",
+            ));
+        }
         for runtime in [&*self, previous] {
             if let Some((artifact, instance)) = runtime.resident_artifact_and_instance()
                 && instance.has_suspended_continuation()
@@ -220,7 +226,7 @@ impl MechRuntime {
             return Ok(session
                 .outputs
                 .get(output_id.get() as usize)
-                .map(|(_, value)| value.clone()));
+                .and_then(|(_, value)| value.clone()));
         }
         #[cfg(feature = "resident-routing")]
         if let Some((artifact, instance)) = self.resident_artifact_and_instance() {
@@ -315,8 +321,11 @@ impl MechRuntime {
                 .outputs
                 .iter()
                 .find(|(label, _)| label == name)
-                .map(|(_, value)| value.clone())
-                .ok_or_else(|| missing_resident_symbol("root_symbol_value", name));
+                .ok_or_else(|| missing_resident_symbol("root_symbol_value", name))?
+                .1.clone()
+                .ok_or_else(|| super::unsupported_route(format!(
+                    "the value of {name} is opaque or unavailable in the snapshot format"
+                )));
         }
         #[cfg(feature = "resident-routing")]
         if let Some((artifact, _)) = self.resident_artifact_and_instance() {
@@ -414,7 +423,13 @@ impl MechRuntime {
     pub fn root_symbol_values_all(&self) -> MResult<Vec<(String, RuntimeValueSnapshot)>> {
         #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
         if let Some(session) = self.platform_session() {
-            return Ok(session.outputs.clone());
+            return Ok(session
+                .outputs
+                .iter()
+                .filter_map(|(name, value)| {
+                    value.as_ref().map(|value| (name.clone(), value.clone()))
+                })
+                .collect());
         }
         #[cfg(feature = "resident-routing")]
         if let Some((artifact, _)) = self.resident_artifact_and_instance() {

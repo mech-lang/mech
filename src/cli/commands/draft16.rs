@@ -3,21 +3,18 @@
 
 use crate::cli::outcome::CliOutcome;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
-use mech_core::{GenericError, MResult, MechError, type_system::turn::StagingStats};
-#[cfg(not(feature = "run"))]
-use mech_engine::draft16::{Capability, Delivery, Host, Operation, State, Value};
-use mech_engine::draft16::{ExecutionStats, Interface, Module, NumericBackend, Program};
+#[cfg(feature = "run")]
+use mech_core::type_system::turn::StagingStats;
+use mech_core::{GenericError, MResult, MechError};
+#[cfg(feature = "run")]
+use mech_engine::draft16::ExecutionStats;
+use mech_engine::draft16::{Interface, Module, NumericBackend, Program};
 use std::io::{self, Write};
 use std::path::PathBuf;
 
 pub(super) const BACKENDS: [&str; 4] = ["interpreter", "resident", "native", "gpu"];
 
-// The compiler-only product can check and interpret without linking the
-// resident executor. Explicit choices must never silently change backend.
-#[cfg(feature = "run")]
 const DEFAULT_BACKEND: &str = "resident";
-#[cfg(not(feature = "run"))]
-const DEFAULT_BACKEND: &str = "interpreter";
 
 pub(super) fn select_backend(
     requested: Option<&str>,
@@ -50,17 +47,16 @@ pub(super) fn no_opt_arg() -> Arg {
     Arg::new("no-opt")
         .long("no-opt")
         .action(ArgAction::SetTrue)
-        .help("Disable type-directed passes and numeric backend optimizations")
+        .help("Disable reference evaluator passes and numeric backend optimizations")
 }
 
+#[cfg(feature = "run")]
 pub(super) fn add_runtime_info(
     info: &mut serde_json::Value,
     backend: &str,
     optimized: bool,
     stats: ExecutionStats,
 ) {
-    info["route"] = "draft16".into();
-    info["routing_policy"] = "draft16".into();
     info["backend"] = backend.into();
     info["optimized"] = optimized.into();
     info["dispatched_kernels"] = stats.dispatched_kernels.into();
@@ -77,6 +73,7 @@ pub(super) fn add_runtime_info(
     info["history_bytes_copied"] = stats.history_bytes_copied.into();
 }
 
+#[cfg(feature = "run")]
 pub(super) fn add_staging_info(info: &mut serde_json::Value, stats: StagingStats) {
     info["staged_actions"] = stats.staged_actions.into();
     info["reserved_slots"] = stats.reserved_slots.into();
@@ -115,7 +112,7 @@ pub(crate) fn command() -> Command {
             Arg::new("run")
                 .long("run")
                 .action(ArgAction::SetTrue)
-                .help("Run the final module with permission to send string lines to cli/stdout"),
+                .help("Run the final module in the Draft 16 reference evaluator with permission to send string lines to cli/stdout"),
         )
 }
 
@@ -157,7 +154,7 @@ fn check(matches: &ArgMatches, quiet: bool, output: &mut impl Write) -> Result<(
     if matches.get_flag("run") {
         let requested = matches.get_one::<String>("backend").map(String::as_str);
         let optimized = !matches.get_flag("no-opt");
-        let (backend, stats, staging) = execute(
+        let info = execute(
             program,
             entry.ok_or("missing entry module")?,
             select_backend(requested)?,
@@ -165,16 +162,11 @@ fn check(matches: &ArgMatches, quiet: bool, output: &mut impl Write) -> Result<(
             output,
         )?;
         if matches.get_flag("runtime-info") {
-            let mut info = serde_json::json!({});
-            add_runtime_info(&mut info, backend, optimized, stats);
-            add_staging_info(&mut info, staging);
             writeln!(output, "MECH_RUNTIME_INFO {info}").map_err(|e| e.to_string())?;
         }
     }
     Ok(())
 }
-
-type Execution = (&'static str, ExecutionStats, StagingStats);
 
 // Use the same admission, activation, and delivery machinery as 'mech run'.
 // The check command's only grant is stdout/line.
@@ -185,7 +177,7 @@ fn execute(
     backend: Option<Box<dyn NumericBackend>>,
     optimized: bool,
     output: &mut impl Write,
-) -> Result<Execution, String> {
+) -> Result<serde_json::Value, String> {
     use mech_runtime::{
         BasicCapability, CapabilityId, ExecutableProgram, ResidentDurabilityPolicy, RuntimeBuilder,
     };
@@ -229,6 +221,7 @@ fn execute(
             ["write"],
         )))
         .map_err(|e| format!("{e:?}"))?;
+    runtime.enable_draft16_reference();
     runtime.configure_platform(backend, optimized);
     let product =
         ExecutableProgram::from_linked_modules(program, entry).map_err(|e| format!("{e:?}"))?;
@@ -239,60 +232,26 @@ fn execute(
         .write_all(&sink.0.lock().unwrap())
         .and_then(|_| output.flush())
         .map_err(|e| e.to_string())?;
-    let (backend, stats) = runtime.platform_stats().ok_or("missing execution stats")?;
-    Ok((
-        backend,
-        stats,
-        runtime
-            .platform_staging_stats()
-            .ok_or("missing staging stats")?,
-    ))
+    Ok(super::run::runtime_info_json(&runtime, optimized))
 }
 
-// Minimal compiler-only builds have no resident host. They use the same
-// checked engine product and the in-memory turn host.
+// A checker-only build cannot run a turn outside the resident coordinator.
 #[cfg(not(feature = "run"))]
 fn execute(
-    mut program: Program,
-    entry: &str,
-    backend: Option<Box<dyn NumericBackend>>,
-    optimized: bool,
-    output: &mut impl Write,
-) -> Result<Execution, String> {
-    if let Some(backend) = backend {
-        program.set_boxed_backend(backend);
-    }
-    program.set_optimized(optimized);
-    const STDOUT: &str = "cli/stdout";
-    let mut host = Host::<Value>::default();
-    host.bind(STDOUT, STDOUT, vec![Capability::write("line", "string")])?;
-    host.grant(STDOUT, Operation::Write, "line", None)?;
-    program.run(entry, &mut host, &mut State::default())?;
-    while let Some(status) = host.dispatch(|intent| {
-        let Some(line) = intent.payload.text() else {
-            return Delivery::Failed;
-        };
-        // A partial write might already be visible. Never resend that intent.
-        match writeln!(output, "{line}").and_then(|_| output.flush()) {
-            Ok(()) => Delivery::Delivered,
-            Err(_) => Delivery::Uncertain,
-        }
-    })? {
-        if status != Delivery::Delivered {
-            return Err(format!("stdout delivery after commit was {status:?}"));
-        }
-    }
-    Ok((
-        program.backend_name(),
-        program.execution_stats(),
-        host.staging_stats(),
-    ))
+    _program: Program,
+    _entry: &str,
+    _backend: Option<Box<dyn NumericBackend>>,
+    _optimized: bool,
+    _output: &mut impl Write,
+) -> Result<serde_json::Value, String> {
+    Err("check --run requires the runtime. Rebuild Mech with --features run".into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[cfg(feature = "run")]
     #[test]
     fn check_run_reports_actual_execution_and_preserves_no_fold() {
         let dir = tempfile::tempdir().unwrap();
@@ -314,6 +273,9 @@ mod tests {
                     serde_json::from_str(message.strip_prefix("MECH_RUNTIME_INFO ").unwrap())
                         .unwrap();
                 let expected = backend.unwrap_or(DEFAULT_BACKEND);
+                assert_eq!(info["route"], "draft16-reference");
+                assert_eq!(info["routing_policy"], "draft16-reference");
+                assert!(info["program_revision"].is_null());
                 assert_eq!(info["backend"], expected);
                 assert_eq!(info["optimized"], flag.is_none());
                 assert_eq!(info["folded_initializers"], usize::from(flag.is_none()));
@@ -381,7 +343,13 @@ log(@out, "second")
                 .try_get_matches_from(argv)
                 .unwrap();
             let mut out = vec![];
-            check(cli.subcommand_matches("check").unwrap(), true, &mut out).unwrap();
+            let result = check(cli.subcommand_matches("check").unwrap(), true, &mut out);
+            if run && !cfg!(feature = "run") {
+                assert!(result.unwrap_err().contains("--features run"));
+                assert!(out.is_empty());
+                continue;
+            }
+            result.unwrap();
             assert_eq!(
                 String::from_utf8(out).unwrap(),
                 if run { "first\nsecond\n" } else { "" }

@@ -115,7 +115,7 @@ impl Frame<'_, '_, '_> {
 
     pub fn lambda(
         &mut self,
-        inputs: &[(String, Option<String>)],
+        inputs: &[(String, Option<Param>)],
         body: &Expr,
         expected: Option<&Kind>,
     ) -> Result<Value> {
@@ -128,7 +128,7 @@ impl Frame<'_, '_, '_> {
         let mut signature = slot.clone();
         for (param, (name, annotation)) in signature.inputs.iter_mut().zip(inputs) {
             if let Some(k) = annotation {
-                *param = self.module.kinds.parameter(name, k)?;
+                *param = k.clone();
             } else {
                 param.name = Some(name.clone());
                 param.consume = false;
@@ -139,12 +139,8 @@ impl Frame<'_, '_, '_> {
         }
         let function = Function {
             name: "<inline>".into(),
-            inputs: inputs
-                .iter()
-                .map(|(name, _)| (name.clone(), String::new()))
-                .collect(),
+            signature: signature.clone(),
             output: None,
-            result: String::new(),
             body: Body::Block(vec![Statement {
                 line: self.line,
                 form: Form::Evaluate(body.clone()),
@@ -167,7 +163,9 @@ impl Frame<'_, '_, '_> {
         inner.parameters(&signature, None)?;
         inner.body(&function, &signature)?;
         self.specializations.extend(inner.specializations);
-        signature.writes = inner.flow.writes().limit();
+        let summary = inner.flow.summary(&signature)?;
+        summary.check_slot_protocol()?;
+        signature.writes = summary.writes.limit();
         let inline = Inline {
             captures,
             module: self.module.name.clone(),
@@ -264,6 +262,7 @@ impl Frame<'_, '_, '_> {
             if !view.iter().any(|clause| clause.covers(a)) {
                 return Err(format!("context does not permit {}", a.path));
             }
+            effects::check_protocol(id, req.assignment)?;
             self.flow.access(id, a.clone(), req.assignment);
             if open && let Some(tx) = self.tx.as_mut() {
                 let op = match req.recovery {
@@ -388,6 +387,22 @@ impl Frame<'_, '_, '_> {
         } else {
             Summary::open(&specialized)?
         };
+        // All argument expressions have run. An earlier affine argument
+        // still observes its owner at entry, unlike a computed scalar.
+        // A nested call may have consumed that owner in the meantime.
+        let mut owners = BTreeMap::new();
+        for ((p, arg), v) in specialized.inputs.iter().zip(args).zip(&values) {
+            if v.kind.affine()
+                && let Some(root) = Self::place_root(arg)
+            {
+                self.ensure_live_place(arg)?;
+                if let Some(consumed) = owners.insert(root, p.consume)
+                    && (consumed || p.consume)
+                {
+                    return Err(format!("conflicting uses of owner {root} in {name}"));
+                }
+            }
+        }
         self.authorize(&summary, &values, closed.is_none())?;
         // All argument observations and failing checks precede any transfer.
         for ((p, arg), v) in specialized.inputs.iter().zip(args).zip(&values) {
@@ -397,7 +412,8 @@ impl Frame<'_, '_, '_> {
         }
 
         if self.program.is_none()
-            && (self.depth != 0
+            && (closed.is_none()
+                || self.depth != 0
                 || !summary.requires.is_empty()
                 || summary.writes != Bound::ZERO
                 || values.iter().any(|v| !v.materialized()))
@@ -479,6 +495,9 @@ impl Frame<'_, '_, '_> {
         match (name, args) {
             ("abs2" | "real" | "imag" | "conj", [x]) => {
                 let v = self.receive(x, None, Destination::Operand)?;
+                if !matches!(v.kind, Kind::Numeric(_)) {
+                    return Err(format!("{name} requires a numeric value"));
+                }
                 let n = v.number().ok_or("expected a complex number")?;
                 Ok(Value::numeric(match name {
                     "abs2" => n.abs2()?,

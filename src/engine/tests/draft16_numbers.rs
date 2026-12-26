@@ -3,6 +3,13 @@
 
 use mech_engine::draft16::{Host, Interface, Module, Number, Program, Repr, State, Unit};
 
+#[allow(dead_code)]
+#[path = "../../core/tests/support/allocation_probe.rs"]
+mod allocation_probe;
+
+#[global_allocator]
+static ALLOCATOR: allocation_probe::ProbeAllocator = allocation_probe::ProbeAllocator;
+
 mod draft16_support;
 use draft16_support::run;
 
@@ -145,6 +152,8 @@ c := 1<m_u32> / 1<ft_u32>
 speed := 10<m_u32> / 3<s_u32>
 ratio := 1/2
 plain := 1 / 2
+digits := 1
+truncated := 5u32 / 2
 ~distance<m_u32> := 6
 distance /= 2
 "#);
@@ -155,7 +164,11 @@ distance /= 2
     assert_eq!(n(&state, "speed").to_string(), "10/3");
     assert_eq!(n(&state, "speed").unit(), Unit::builtin("m/s").as_ref());
     assert_eq!(n(&state, "ratio").to_string(), "1/2");
-    assert_eq!(n(&state, "plain").as_i64(), Some(0));
+    assert_eq!(n(&state, "plain").as_f64(), Some(0.5));
+    assert_eq!(n(&state, "plain").kind().unwrap().repr, Repr::F64);
+    assert_eq!(n(&state, "digits").kind().unwrap().repr, Repr::F64);
+    assert_eq!(n(&state, "truncated").as_u64(), Some(2));
+    assert_eq!(n(&state, "ratio").kind().unwrap().repr, Repr::R64);
     assert_eq!(n(&state, "distance").as_u64(), Some(3));
     reject("x<(m / ft)_u32> := 5");
     reject("~distance<m_u32> := 5\ndistance /= 2");
@@ -301,5 +314,225 @@ d /= 2
         let result = program.run("main", &mut host, &mut state);
         assert_eq!(result.is_ok(), accepted, "{sample}: {result:?}");
         assert_eq!(n(&state, "d").as_u64(), Some(expected));
+    }
+}
+
+fn elements(state: &State, name: &str) -> Vec<u64> {
+    state
+        .get(name)
+        .unwrap()
+        .items()
+        .unwrap()
+        .iter()
+        .map(|v| v.number().unwrap().as_u64().unwrap())
+        .collect()
+}
+
+#[test]
+fn matrix_selectors_and_updates_follow_column_major_storage() {
+    let state = run(r#"
+~x<[u8]:2,2> := [1 2; 3 4]
+y := x[2]
+x[2] = 9
+~wide<[u8]:2,3> := [1 2 3; 4 5 6]
+wide[4] += 10
+tall<[u8]:3,2> := [1 2; 3 4; 5 6]
+"#);
+    assert_eq!(n(&state, "y").as_u64(), Some(3));
+    assert_eq!(elements(&state, "x"), [1, 9, 2, 4]);
+    assert_eq!(elements(&state, "wide"), [1, 4, 2, 15, 3, 6]);
+    assert_eq!(elements(&state, "tall"), [1, 3, 5, 2, 4, 6]);
+}
+
+#[test]
+fn column_major_storage_preserves_initializer_action_order() {
+    use mech_engine::draft16::{Capability, Operation};
+    let source = r#"
++> @out := cli/stdout
+<logger> := <@{:write(line<string>)}>
+mark(@o<logger>, label<string>, input<u8>) => (result<u8>) :=
+  @o/line <- label
+  result := input.
+grid<[u8]:2,2> := [mark(@out, "a", 1) mark(@out, "b", 2); mark(@out, "c", 3) mark(@out, "d", 4)]
+"#;
+    let mut program = Program::default();
+    program
+        .link(Module::compile("main", source, &[]).unwrap())
+        .unwrap();
+    for optimized in [false, true] {
+        program.set_optimized(optimized);
+        let mut state = State::default();
+        let mut host = Host::default();
+        host.bind(
+            "cli/stdout",
+            "stdout",
+            vec![Capability::write("line", "string")],
+        )
+        .unwrap();
+        host.grant("stdout", Operation::Write, "line", None)
+            .unwrap();
+        program.run("main", &mut host, &mut state).unwrap();
+        assert_eq!(elements(&state, "grid"), [1, 3, 2, 4]);
+        let payloads = host
+            .pending()
+            .iter()
+            .map(|intent| intent.payload.text().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(payloads, ["a", "b", "c", "d"]);
+    }
+}
+
+#[test]
+fn a_live_magnitude_cannot_narrow_an_inferred_integer_store() {
+    for initial in [1, 17] {
+        let source = format!(
+            r#"
+~x<u8> := {initial}
+~> tick {{
+  ~y := x + 1
+  y = 3
+  x = y
+}}
+"#
+        );
+        let mut program = Program::default();
+        program
+            .link(Module::compile("main", &source, &[]).unwrap())
+            .unwrap();
+        for optimized in [false, true] {
+            program.set_optimized(optimized);
+            let mut host = Host::default();
+            let mut state = State::default();
+            program.run("main", &mut host, &mut state).unwrap();
+            for _ in 0..2 {
+                program
+                    .trigger("main", "tick", &mut host, &mut state)
+                    .unwrap();
+                assert_eq!(n(&state, "x").as_u64(), Some(3));
+            }
+        }
+        reject(&source.replace("~y :=", "~y<u8:2..=2> :="));
+    }
+    reject("~x<u8:1..=1> := 1\n~y := x + 1\ny = 3");
+}
+
+#[test]
+fn scale_open_float_literals_before_materializing_operands() {
+    let state = run(r#"
+a<m_f32> := 0
+direct<m_f32> := 1e40<cm>
+left<m_f32> := 1e40<cm> + a
+right<m_f32> := a + 1e40<cm>
+negative<m_f32> := a - 1e40<cm>
+"#);
+    let bits = |key| (n(&state, key).as_f64().unwrap() as f32).to_bits();
+    assert_eq!(bits("direct"), 1e38f32.to_bits());
+    assert_eq!(bits("left"), bits("direct"));
+    assert_eq!(bits("right"), bits("direct"));
+    assert_eq!(bits("negative"), (-1e38f32).to_bits());
+    reject("a<m_f32> := 0\nb<m_f32> := a + 1e40<cm_f32>");
+    reject("a<m_f32> := 0\nb<m_f32> := a + 1e41<cm>");
+    reject("a<m_f32> := 0\nb := a < 1e40<cm>");
+}
+
+#[test]
+fn set_members_collapse_while_map_keys_remain_unique() {
+    let state = run(r#"
+s := {1u8, 2u8, 1u8, 3u8, 2u8}
+z := {0.0, -0.0}
+t := {"a", "a", "b"}
+"#);
+    assert_eq!(elements(&state, "s"), [1, 2, 3]);
+    assert_eq!(state.get("z").unwrap().items().unwrap().len(), 1);
+    assert_eq!(state.get("t").unwrap().items().unwrap().len(), 2);
+    reject(r#"m := {"a": 1u8, "a": 2u8}"#);
+}
+
+#[test]
+fn indexed_filter_scaling_and_step_budget_rollback() {
+    use mech_engine::draft16::{TurnEnvironment, Value};
+    use std::cell::Cell;
+    struct Steps {
+        used: Cell<usize>,
+        limit: usize,
+    }
+    impl TurnEnvironment for Steps {
+        fn read(&self, _: &str, _: &str) -> Result<Value, String> {
+            Err("unexpected provider read".into())
+        }
+        fn before_commit(&self, _: &State) -> Result<(), String> {
+            Ok(())
+        }
+        fn charge(&self, steps: usize) -> Result<(), String> {
+            let total = self.used.get() + steps;
+            if total > self.limit {
+                return Err("step limit".into());
+            }
+            self.used.set(total);
+            Ok(())
+        }
+    }
+    for optimized in [false, true] {
+        let mut requests = Vec::new();
+        for width in [64, 128, 256] {
+            let source = format!(
+                r#"
+~row<[u64]> := 1..={width}
+~archive<[u64]> := 1..=2048
+~out<[u64]> := []
+~> tick {{
+  out = [row[i] | i <- row, row[i] > 0u64]
+}}
+"#
+            );
+            let mut program = Program::default();
+            program
+                .link(Module::compile("main", &source, &[]).unwrap())
+                .unwrap();
+            program.set_optimized(optimized);
+            let mut host = Host::default();
+            let mut state = State::default();
+            program.run("main", &mut host, &mut state).unwrap();
+            let mut steps = Steps {
+                used: Cell::new(0),
+                limit: 1 + width / 2,
+            };
+            let err = program
+                .trigger_in("main", "tick", &mut host, &mut state, Some(&steps))
+                .unwrap_err();
+            assert!(err.contains("step limit"), "{err}");
+            assert_eq!(program.execution_stats().filter_emitted, width / 2);
+            assert!(elements(&state, "out").is_empty());
+            steps.used.set(0);
+            steps.limit = 1 + width;
+            let (result, calls, bytes) = allocation_probe::measured_with_bytes(|| {
+                program.trigger_in("main", "tick", &mut host, &mut state, Some(&steps))
+            });
+            result.unwrap();
+            let work = program.execution_stats();
+            assert_eq!(steps.used.get(), width + 1);
+            assert_eq!(
+                elements(&state, "out"),
+                (1..=width as u64).collect::<Vec<_>>()
+            );
+            assert_eq!(
+                work.history_bytes_copied,
+                if optimized { 0 } else { (2048 + width) * 8 }
+            );
+            eprintln!(
+                "indexed filter optimized={optimized} width={width} calls={calls} requested={bytes} snapshot_copied={} steps={}",
+                work.history_bytes_copied,
+                steps.used.get()
+            );
+            requests.push(bytes);
+        }
+        // Subtract the fixed-cost retained row. A quadratic row clone per
+        // selector would quadruple the increment on the second doubling.
+        let first = requests[1].checked_sub(requests[0]).unwrap();
+        let second = requests[2].checked_sub(requests[1]).unwrap();
+        assert!(
+            second <= 3 * first,
+            "nonlinear allocation growth {requests:?}"
+        );
     }
 }

@@ -83,7 +83,41 @@ pub struct Summary {
     pub may_fail: bool,
 }
 
+/// A terminal stream supports ordered sends. An assignment would also
+/// replace the readable sample and requires a different host protocol.
+pub(super) fn check_protocol(provider: &str, assignment: bool) -> Result<()> {
+    if assignment
+        && matches!(
+            provider,
+            "cli/stdout"
+                | "cli://stdout"
+                | "cli://cli/stdout"
+                | "cli/stderr"
+                | "cli://stderr"
+                | "cli://cli/stderr"
+        )
+    {
+        return Err(format!(
+            "{provider} is send-only. Use <- instead of assignment"
+        ));
+    }
+    Ok(())
+}
+
 impl Summary {
+    // The public open writer contract carries deferred sends only. Keep
+    // assignment requirements on concrete calls and reject any conversion
+    // that would discard the protocol bit, even at an unlimited count.
+    pub(super) fn check_slot_protocol(&self) -> Result<()> {
+        if let Some(action) = self.requires.iter().find(|req| req.assignment) {
+            return Err(format!(
+                "assignment to {} cannot fill a send-only callback slot",
+                action.access.path
+            ));
+        }
+        Ok(())
+    }
+
     pub(super) fn empty() -> Self {
         Self {
             writes: Bound::ZERO,

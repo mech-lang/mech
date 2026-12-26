@@ -542,3 +542,164 @@ fn generic_body_checks_run_in_the_defining_module_before_activation() {
         Some(4)
     );
 }
+
+#[test]
+fn equality_on_strings_and_booleans_handles_symbolic_arguments() {
+    let source = r#"
+equal(a<string>, b<string>) => <bool> := a == b.
+different(a<bool>, b<bool>) => <bool> := a != b.
+same := "a" == "a"
+other := equal("a", "b")
+unequal := different(true, false)
+identical := true == true
+"#;
+    let state = run(source);
+    for (key, expected) in [
+        ("same", true),
+        ("other", false),
+        ("unequal", true),
+        ("identical", true),
+    ] {
+        assert_eq!(state.get(key).unwrap().boolean(), Some(expected), "{key}");
+    }
+    reject("mixed := true == \"true\"");
+}
+
+#[test]
+fn indexed_edits_cannot_publish_an_already_consumed_container() {
+    let source = "<ticket!> ::= <u64>\n~xs := [ticket(1) ticket(2)]";
+    for edit in [
+        "xs[1] = xs[2]",
+        "take(xs<[ticket]!>) => <u64> := 1.\nxs[take(xs)] = ticket(3)",
+        "take(xs<[ticket]!>) => <ticket> := ticket(3).\nxs[1] = take(xs)",
+    ] {
+        let error = Module::compile("test", &format!("{source}\n{edit}"), &[]).unwrap_err();
+        assert!(error.contains("stale owner"), "{edit} failed for {error}");
+    }
+    check(&format!("{source}\nxs[1] = ticket(3)"));
+    check(&format!("{source}\nxs = [xs[1] ticket(3)]"));
+}
+
+#[test]
+fn argument_observations_stay_live_until_call_entry() {
+    let source = r#"
+<ticket!> ::= <{value<u64>}>
+finish(t<ticket!>) => <u64> := t.value.
+after(t<ticket>, n<u64>) => <u64> := t.value + n.
+add(m<u64>, n<u64>) => <u64> := m + n.
+both(a<ticket>, b<ticket!>) => <u64> := a.value + b.value.
+x := ticket({value: 1u64})
+"#;
+    reject(&format!("{source}\nanswer := after(x, finish(x))"));
+    reject(&format!("{source}\nanswer := both(x, x)"));
+    let state = run(&format!("{source}\nanswer := add(x.value, finish(x))"));
+    assert_eq!(
+        state.get("answer").unwrap().number().unwrap().as_u64(),
+        Some(2)
+    );
+    assert!(state.get("x").is_none());
+}
+
+#[test]
+fn value_wildcards_cannot_erase_authority_or_ownership() {
+    reject("+> @out := cli/stdout\nsaved<*> := @out");
+    reject("+> @out := cli/stdout\nsaved<{item<*>}> := {item: @out}");
+    reject("<ticket!> ::= <u64>\nr := {item: ticket(1)}\ncopy<{item<*>}> := r");
+    reject("<ticket!> ::= <u64>\nr := [ticket(1)]\ncopy<[*]> := r");
+    check("row<[u8]:1,*> := [1 2]");
+}
+
+#[test]
+fn a_nominal_constructor_does_not_authorize_numeric_inspection() {
+    let lib = Module::compile("calendar", "<month> ::= <u8:1..=12>\n<+ month", &[]).unwrap();
+    let api = Interface::decode(&lib.interface().encode().unwrap()).unwrap();
+    let client = |use_site: &str| {
+        Module::compile(
+            "client",
+            &format!("+> calendar/month\nxs := [1 2 3 4 5 6]\nv := {use_site}"),
+            std::slice::from_ref(&api),
+        )
+    };
+    client("month(6)").unwrap();
+    for bad in [
+        "real(month(6))",
+        "imag(month(6))",
+        "abs2(month(6))",
+        "conj(month(6))",
+        "xs[month(6)]",
+    ] {
+        assert!(client(bad).is_err(), "inspected {bad}");
+    }
+}
+
+#[test]
+fn qualified_calls_resolve_only_to_imported_declarations() {
+    reject("b/f(x<u8>) => <u8> := x.\nn := b/f(1u8)");
+    reject("<b/month> ::= <u8>\nn := b/month(1u8)");
+    check("<m/s> := <m / s>\nspeed<m/s> := 1");
+    let lib = Module::compile("a/b", "f(x<u8>) => <u8> := x.\n<+ f", &[]).unwrap();
+    let client = Module::compile(
+        "a",
+        "+> a/b\nn := a/b/f(1u8)",
+        std::slice::from_ref(lib.interface()),
+    )
+    .unwrap();
+    let mut p = Program::default();
+    p.link(lib).unwrap();
+    p.link(client).unwrap();
+    let mut state = State::default();
+    p.run("a", &mut Host::default(), &mut state).unwrap();
+    assert_eq!(state.get("n").unwrap().number().unwrap().as_u64(), Some(1));
+}
+
+#[test]
+fn closed_quantity_graphs_share_the_f64_operator_only_at_identical_scale() {
+    use mech_core::FunctionCatalog;
+    use mech_engine::CanonicalSourceFrontend;
+    use std::sync::Arc;
+    let frontend = CanonicalSourceFrontend::default().with_draft16(true);
+    let catalog = Arc::new(FunctionCatalog::empty());
+    let compile = |source: &str| {
+        let document = mech_syntax::draft16::parse_document(source).unwrap();
+        let module = frontend
+            .lower_typed_module(&document)
+            .unwrap()
+            .check("app", &[])
+            .unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        frontend.compile_checked_calls(&document, &program, "app", catalog.clone())
+    };
+    for source in [
+        "a<m_f64> := 1\nb<m_f64> := 2\nc<m_f64> := a + b",
+        "a<[m_f64]:1,3> := [1 2 3]\nb<[m_f64]:1,3> := [4 5 6]\nc := a + b",
+    ] {
+        let quantity = compile(source).unwrap();
+        let plain = mech_syntax::draft16::parse_document(&source.replace("m_f64", "f64")).unwrap();
+        let control = frontend
+            .compile_document_with_catalog(&plain, catalog.clone())
+            .unwrap();
+        assert_eq!(quantity.source_map().nodes.len(), 1);
+        assert_eq!(quantity.source_map().nodes[0].operation, "math/add");
+        assert_eq!(
+            quantity.program().nodes[0].operation(),
+            control.program().nodes[0].operation()
+        );
+        let output = |p: &mech_engine::CanonicalSourceProgram| {
+            p.schemas()
+                .get(p.program().outputs[0].schema)
+                .unwrap()
+                .body()
+                .clone()
+        };
+        assert_eq!(output(&quantity), output(&control));
+        quantity.compile_artifact().unwrap();
+    }
+    for unsupported in [
+        "a<m_f64> := 1\nb<cm_f64> := 2\nc<m_f64> := a + b",
+        "a<m_f64> := 1\nb<m_f64> := 2\nc<cm_f64> := a + b",
+        "~a<m_f64> := 1\nb<m_f64> := 2\nc<m_f64> := a + b",
+    ] {
+        assert!(compile(unsupported).is_err(), "{unsupported}");
+    }
+}

@@ -1,7 +1,7 @@
 //! Simultaneous, role-aware substitution for declarations and calls.
 
 use super::{Access, Kind, Param, Signature, Size, size};
-use mech_core::type_system::quantity::{Bounds, NumericKind, Repr, Unit};
+use crate::type_system::quantity::{Bounds, NumericKind, Repr, Unit};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]

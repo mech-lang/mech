@@ -45,13 +45,15 @@ impl Number {
         &self,
         rhs: &Self,
         expected: Option<&NumericKind>,
-        matching: bool,
+        op: &str,
     ) -> Result<(Self, Self), String> {
+        let matching = !matches!(op, "*" | "/");
         // An integer spelling may take its open peer's default without
         // first becoming a fixed i64 (which would preclude f64 promotion).
         let common = match (&self.form, &rhs.form) {
             (Form::Literal { default: a, .. }, Form::Literal { default: b, .. }) => {
                 match (*a, *b) {
+                    (Repr::I64, Repr::I64) => None,
                     (Repr::I64, r) | (r, Repr::I64) => Some(NumericKind::scalar(r)),
                     _ => None,
                 }
@@ -60,6 +62,22 @@ impl Number {
         };
         let hint = self.kind().or(rhs.kind()).or(expected).or(common.as_ref());
         let resolve = |x: &Self, other: &Self| {
+            // Resolve the two scales before converting either open float.
+            // Comparisons instead round each literal in its own unit.
+            if matches!(op, "+" | "-")
+                && x.is_open()
+                && let (Some(unit), Some(peer)) = (x.unit(), other.unit())
+                && unit != peer
+                && unit.same_dimension(peer)
+            {
+                let mut kind = x.resolved_kind(hint)?;
+                if kind.repr.component().is_float() {
+                    kind.unit = expected
+                        .filter(|k| k.unit.same_dimension(unit))
+                        .map_or_else(|| unit.reference(), |k| k.unit.clone());
+                    return x.convert(&kind, Destination::Operand);
+                }
+            }
             let mut n = x.resolve(hint)?;
             if matching
                 && x.unit().is_none()
@@ -74,7 +92,7 @@ impl Number {
         match (resolve(self, rhs), resolve(rhs, self)) {
             (Ok(a), Ok(b)) => Ok((a, b)),
             _ if self.is_open() && rhs.is_open() && expected.is_some() => {
-                self.operands(rhs, None, matching)
+                self.operands(rhs, None, op)
             }
             (Err(e), _) | (_, Err(e)) => Err(e),
         }
@@ -89,7 +107,7 @@ impl Number {
     }
 
     pub fn compare(&self, op: &str, rhs: &Self) -> Result<Option<bool>, String> {
-        let (left, right) = self.operands(rhs, None, true)?;
+        let (left, right) = self.operands(rhs, None, op)?;
         let (a, b) = (left.kind().unwrap(), right.kind().unwrap());
         let repr = a.repr.promote(b.repr)?;
         if !a.unit.same_dimension(&b.unit) {
@@ -193,7 +211,7 @@ impl Number {
             return self.power(rhs, expected).map(BinaryPlan::Evaluated);
         }
         let additive = matches!(op, "+" | "-" | "%");
-        let (left, right) = self.operands(rhs, expected, additive)?;
+        let (left, right) = self.operands(rhs, expected, op)?;
         let (a, b) = (left.kind().unwrap(), right.kind().unwrap());
         let promoted = a.repr.promote(b.repr)?;
         let mut repr = promoted;
@@ -258,18 +276,8 @@ impl Number {
             }
         }
 
-        let operand = |raw: &Self,
-                       resolved: &Self,
-                       kind: &NumericKind|
-         -> Result<Option<Magnitude>, String> {
+        let operand = |source: &Self, kind: &NumericKind| -> Result<Option<Magnitude>, String> {
             let rescale = additive && kind.unit != unit;
-            // An open magnitude first rounds in the arithmetic unit.
-            // A stored operand has already rounded in its own unit.
-            let source = if rescale && raw.is_open() && repr.component().is_float() {
-                raw
-            } else {
-                resolved
-            };
             let Some(v) = &source.value else {
                 return Ok(None);
             };
@@ -283,7 +291,7 @@ impl Number {
                 Ok(Some(v.clone()))
             }
         };
-        let value = match (operand(self, &left, a)?, operand(rhs, &right, b)?) {
+        let value = match (operand(&left, a)?, operand(&right, b)?) {
             (Some(x), Some(y)) => {
                 if lower && repr.is_float() && !cancel_scale {
                     return Ok(BinaryPlan::Float {

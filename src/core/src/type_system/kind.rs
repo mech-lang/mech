@@ -2,12 +2,15 @@
 //! Aliases and selective imports never parse another module's source in the caller.
 
 mod format;
+#[cfg(feature = "compiler")]
 mod parse;
 mod size;
 mod specialize;
 
-use mech_core::type_system::quantity::{NumericKind, Repr, Unit};
-use std::collections::{BTreeMap, BTreeSet};
+use crate::type_system::quantity::{NumericKind, Repr, Unit};
+use std::collections::BTreeMap;
+#[cfg(feature = "compiler")]
+use std::collections::BTreeSet;
 
 pub use size::Size;
 use specialize::Substitution;
@@ -90,7 +93,7 @@ impl Access {
     pub fn covers(&self, required: &Self) -> bool {
         self.operation == required.operation
             && self.payload == required.payload
-            && mech_core::type_system::turn::path_covers(&self.path, &required.path)
+            && crate::type_system::turn::path_covers(&self.path, &required.path)
     }
 }
 
@@ -149,6 +152,7 @@ impl Kind {
         }
     }
 
+    #[cfg(feature = "compiler")]
     fn concrete(self) -> Result<Self, String> {
         match self {
             Self::Unit(unit) => Ok(Self::Numeric(NumericKind::new(Repr::F64, unit)?)),
@@ -184,6 +188,47 @@ impl KindDeclaration {
     pub fn origin(&self) -> &str {
         &self.origin
     }
+
+    /// Check a lowered family application without looking up a possibly
+    /// shadowed name or granting access to the representation. Both the
+    /// affine marker and the full specialized representation must agree.
+    pub fn validate_nominal_instance(&self, actual: &Kind) -> Result<(), String> {
+        let Kind::Nominal {
+            origin,
+            args,
+            sizes,
+            ..
+        } = actual
+        else {
+            return Err("expected a nominal kind".into());
+        };
+        if !matches!(&self.kind, Kind::Nominal { origin: id, .. } if id == &self.origin)
+            || origin != &self.origin
+        {
+            return Err(format!("invalid nominal declaration '{origin}'"));
+        }
+        let mut subst = Substitution::default();
+        let mut kinds = args.iter();
+        let mut widths = sizes.iter();
+        let missing = || format!("invalid arguments for '{origin}'");
+        for formal in &self.parameters {
+            match formal {
+                Formal::Kind(name) => {
+                    let arg = kinds.next().ok_or_else(missing)?;
+                    subst.kinds.insert(name.clone(), arg.clone());
+                }
+                Formal::Size(name) => {
+                    let arg = widths.next().ok_or_else(missing)?;
+                    subst.sizes.insert(name.clone(), arg.clone());
+                }
+            }
+        }
+        if kinds.next().is_some() || widths.next().is_some() || &subst.apply(&self.kind)? != actual
+        {
+            return Err(format!("invalid instance of '{origin}'"));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -210,7 +255,7 @@ impl Kinds {
     }
 
     pub fn import(&mut self, name: &str, declaration: KindDeclaration) -> Result<(), String> {
-        parse::identifier(name)?;
+        kind_identifier(name)?;
         if let Some(existing) = self.definitions.get(name) {
             if existing != &declaration {
                 return Err(format!(
@@ -265,7 +310,10 @@ impl Kinds {
         });
         result
     }
+}
 
+#[cfg(feature = "compiler")]
+impl Kinds {
     pub fn lookup(&self, name: &str) -> Result<Kind, String> {
         self.parse(name, 0)?.concrete()
     }
@@ -329,7 +377,7 @@ impl Kinds {
         let target = parse::kirby(&left)?;
         let affine = target.ends_with('!');
         let (name, args) = parse::application(target.strip_suffix('!').unwrap_or(target))?;
-        parse::identifier(name)?;
+        kind_identifier(name)?;
         if self.definitions.contains_key(name)
             || Repr::parse(name).is_some()
             || matches!(name, "bool" | "string")
@@ -354,7 +402,7 @@ impl Kinds {
             } else {
                 return Err(format!("expected *T or n<u64>, found '{arg}'"));
             };
-            parse::identifier(key)?;
+            kind_identifier(key)?;
             if !names.insert(key) {
                 return Err(format!("duplicate kind parameter '{key}'"));
             }
@@ -447,5 +495,41 @@ impl Kinds {
     }
 }
 
-#[cfg(test)]
+pub fn identifier(name: &str) -> Result<(), String> {
+    if let Some((receiver, member)) = name.split_once('_') {
+        return Err(format!(
+            "Use {} for a name. In an expression, {name} projects {member} from {receiver}.",
+            name.replace('_', "-")
+        ));
+    }
+    if !name.starts_with(char::is_alphabetic) || name.contains(char::is_whitespace) {
+        return Err(format!("invalid identifier {name:?}"));
+    }
+    Ok(())
+}
+
+fn kind_identifier(name: &str) -> Result<(), String> {
+    if name.contains('_') {
+        return Err(format!(
+            "'_' is not allowed in '{name}', use '{}'",
+            name.replace('_', "-")
+        ));
+    }
+    if !name.starts_with(char::is_alphabetic)
+        || name.contains(|c: char| c.is_whitespace() || "@!<>[]{}(),:=?*".contains(c))
+    {
+        return Err(format!("invalid identifier '{name}'"));
+    }
+    Ok(())
+}
+
+fn dimension(name: &str) -> Option<Unit> {
+    matches!(
+        name,
+        "length" | "time" | "mass" | "temperature" | "current" | "amount" | "luminous-intensity"
+    )
+    .then(|| Unit::base(name))
+}
+
+#[cfg(all(test, feature = "compiler"))]
 mod tests;

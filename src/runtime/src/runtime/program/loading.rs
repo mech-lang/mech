@@ -61,6 +61,23 @@ fn initial_output_index(
 }
 
 impl MechRuntime {
+    /// Opt in before compiling source. Bytecode has already selected its operations.
+    #[cfg(feature = "resident-routing-source")]
+    pub fn enable_draft16(&mut self) {
+        self.source_mode = super::SourceMode::Draft16;
+    }
+
+    /// Select the in-memory conformance oracle explicitly. Never selected
+    /// by an annotation, catalog entry, backend or optimization switch.
+    #[cfg(all(
+        feature = "compiler",
+        feature = "resident-routing-source",
+        not(feature = "no_std")
+    ))]
+    pub fn enable_draft16_reference(&mut self) {
+        self.source_mode = super::SourceMode::Reference;
+    }
+
     #[cfg(feature = "resident-routing-source")]
     pub fn load_source_program(
         &mut self,
@@ -320,7 +337,14 @@ impl MechRuntime {
                     feature = "resident-routing-source",
                     not(feature = "no_std")
                 ))]
-                Plan::Checked { program, entry } => self.install_platform(*program, &entry),
+                Plan::Reference { program, entry } => {
+                    if durability != crate::ResidentDurabilityPolicy::Volatile {
+                        return Err(super::unsupported_route(
+                            "the Draft 16 reference evaluator supports volatile execution only",
+                        ));
+                    }
+                    self.install_platform(*program, &entry)
+                }
             });
         if result.is_err() && matches!(self.active_program, ActiveProgramExecution::None) {
             self.program_execution_info = RuntimeProgramExecutionInfo::default();
@@ -330,7 +354,7 @@ impl MechRuntime {
 
     #[cfg(feature = "resident-routing-source")]
     fn compiler_view(&self) -> MResult<super::ProgramCompilerView<'_>> {
-        Ok(super::ProgramCompilerView::new(
+        let mut view = super::ProgramCompilerView::new(
             Arc::clone(&self.function_catalog),
             self.source_resolver.as_ref(),
             &self.resources,
@@ -339,7 +363,9 @@ impl MechRuntime {
             &self.module_manifests,
             self.config.limits.max_steps_per_turn_as_usize()?,
             self.config.limits.max_source_bytes,
-        ))
+        );
+        view.source_mode = self.source_mode;
+        Ok(view)
     }
 
     #[cfg(feature = "resident-routing")]

@@ -27,7 +27,7 @@ runtime_bench_probes = ["runtime"]
 resident-ekf = ["mech-core/resident-execution"]
 artifact-codec = ["dep:serde_json", "mech-core/program", "mech-core/serde"]
 resident-artifact = [
-  "resident-ekf", "runtime", "artifact-codec",
+  "resident-ekf", "runtime", "artifact-codec", "mech-core/range",
   "dep:libm",
   "f64", "matrixd", "row_vectord",
 ]
