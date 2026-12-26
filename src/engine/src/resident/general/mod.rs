@@ -1359,11 +1359,28 @@ impl StateArena {
 
     fn initialize_from_arena(
         &mut self,
-        slot: CellSlotId,
+        slot: &ResolvedSlot,
         source: &TypedResidentArena,
         source_region: ResidentRegion,
     ) -> Result<(), ResidentActivationError> {
-        let target = self.version(slot).region;
+        let target = self.version(slot.artifact_id).region;
+        // A closed comprehension publishes a canonical snapshot even when
+        // the state has fixed axes and dense storage. Check its full shape
+        // before converting canonical row order to the resident layout.
+        if source_region.kind == ResidentValueKind::Snapshot
+            && target.kind != ResidentValueKind::Snapshot
+        {
+            let ResidentValueRef::Snapshot([Some(value)]) = source.read(source_region) else {
+                return Err(ResidentActivationError::InvalidSnapshotRepresentation);
+            };
+            if value.schema_key() != slot.schema_key || value.shape() != &slot.shape {
+                return Err(ResidentActivationError::InvalidSnapshotRepresentation);
+            }
+            return self.initialize(slot.artifact_id, value);
+        }
+        if target.kind != source_region.kind || target.shape != source_region.shape {
+            return Err(ResidentActivationError::InvalidSnapshotRepresentation);
+        }
         self.buffers[0]
             .copy_region_from(target, source, source_region)
             .map_err(|error| ResidentActivationError::MemoryRuntime { error })
@@ -2906,11 +2923,9 @@ fn realize_resident_plan(
                         },
                     );
                 }
-                instance.state.initialize_from_arena(
-                    slot.artifact_id,
-                    &instance.activation,
-                    source.region,
-                )?;
+                instance
+                    .state
+                    .initialize_from_arena(slot, &instance.activation, source.region)?;
             }
             None => {
                 return Err(ResidentActivationError::MissingStateInitializer {
@@ -2929,7 +2944,7 @@ fn realize_resident_plan(
             instance.state.initialize(materialization.target, value)?;
         } else if let ResidentReadLocation::Constant(source) = materialization.source {
             instance.state.initialize_from_arena(
-                materialization.target,
+                &instance.plan.slots[materialization.target.get() as usize],
                 &instance.activation,
                 source,
             )?;
@@ -11523,7 +11538,15 @@ fn complete_activation_shape_facts_with_analysis(
             facts.slot_shape_seeds.entry(output).or_insert(seed);
             facts.resident_snapshot_slots.insert(output);
         }
+        // Knowing a matrix's axes does not change how a comprehension
+        // published it. Transpose needs matching input/output storage, and
+        // only the snapshot concatenation kernel accepts mixed layouts.
         if node.operation.module_path.as_ref() == ["logic"]
+            || (node.operation.module_path.as_ref() == ["matrix"]
+                && matches!(
+                    node.operation.operation_name.as_str(),
+                    "transpose" | "horzcat" | "vertcat"
+                ))
             || (node.operation.module_path.as_ref() == ["core"]
                 && node.operation.operation_name == "assign"
                 && matches!(output_schema.body(), SchemaBody::Matrix { .. }))
