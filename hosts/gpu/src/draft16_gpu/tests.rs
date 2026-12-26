@@ -245,3 +245,46 @@ result := @signal/x * 2
         }
     }
 }
+
+#[test]
+fn alternating_primitives_reuse_only_completed_exact_shape_sessions() {
+    let Some(gpu) = hardware() else { return };
+    for left in [10.0f64, -2.0] {
+        for (op, expected) in [
+            (FloatOp::Add, left + 2.0),
+            (FloatOp::Sub, left - 2.0),
+            (FloatOp::Mul, left * 2.0),
+            (FloatOp::Div, left / 2.0),
+        ] {
+            let n = if op == FloatOp::Div { 1 } else { 3 };
+            let result = gpu
+                .execute(
+                    op,
+                    FloatSlice::F64(&[left; 3][..n]),
+                    FloatSlice::F64(&[2.; 3][..n]),
+                    true,
+                )
+                .unwrap();
+            assert_eq!(result, Some(FloatOutput::F64(vec![expected; n])));
+        }
+        assert_eq!(gpu.preparations.get(), 4);
+    }
+    let add = |a, optimized| {
+        gpu.execute(
+            FloatOp::Add,
+            FloatSlice::F64(a),
+            FloatSlice::F64(a),
+            optimized,
+        )
+        .unwrap()
+    };
+    assert_eq!(add(&[3.], true), Some(FloatOutput::F64(vec![6.])));
+    assert_eq!(gpu.preparations.get(), 5);
+    assert_eq!(gpu.cached.borrow().len(), MAX_SESSIONS);
+    // The oldest entry was the three-lane addition.
+    add(&[1.; 3], true);
+    assert_eq!(gpu.preparations.get(), 6);
+    add(&[2.; 3], false);
+    assert_eq!(gpu.preparations.get(), 7);
+    assert!(gpu.cached.borrow().is_empty());
+}

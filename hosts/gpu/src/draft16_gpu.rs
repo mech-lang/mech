@@ -8,7 +8,7 @@ use crate::{
     GpuPlanOutput, GpuPlanScalar, ResidentGpuSession, WORKGROUP_SIZE,
 };
 use mech_engine::draft16::{FloatOp, FloatOutput, FloatSlice, NumericBackend};
-use std::cell::RefCell;
+use std::{cell::RefCell, collections::VecDeque};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Kernel {
@@ -82,11 +82,25 @@ impl Kernel {
     }
 }
 
-/// One bounded scratch session. Reuse requires an identical operation,
-/// width and shape, and a completed readback of the previous dispatch.
+/// A small working set for alternating typed primitives. Bound both the
+/// count and the combined per-operand payload. A larger dispatch may keep
+/// one session, as before, but cannot retain other sessions alongside it.
+const MAX_SESSIONS: usize = 4;
+const OPERAND_CACHE_BYTES: u64 = 1024 * 1024;
+
+impl Kernel {
+    fn operand_bytes(self) -> u64 {
+        u64::from(self.elements) * if self.wide { 8 } else { 4 }
+    }
+}
+
+/// Reuse requires an identical operation, width and shape, and a completed
+/// readback of the previous dispatch. Each use uploads both current operands.
 pub struct GpuBackend {
     adapter: wgpu::Adapter,
-    cached: RefCell<Option<(Kernel, ResidentGpuSession)>>,
+    cached: RefCell<VecDeque<(Kernel, ResidentGpuSession)>>,
+    #[cfg(test)]
+    preparations: std::cell::Cell<usize>,
 }
 
 impl GpuBackend {
@@ -101,7 +115,9 @@ impl GpuBackend {
         .ok_or("no hardware wgpu adapter is available")?;
         Ok(Self {
             adapter,
-            cached: RefCell::new(None),
+            cached: RefCell::default(),
+            #[cfg(test)]
+            preparations: std::cell::Cell::new(0),
         })
     }
 
@@ -130,7 +146,24 @@ impl GpuBackend {
         }
         // Take ownership during execution so no failed upload or dispatch
         // can leave a partially initialized session in the cache.
-        let reusable = self.cached.take().filter(|(k, _)| optimized && *k == key);
+        let reusable = {
+            let mut cache = self.cached.borrow_mut();
+            if !optimized {
+                cache.clear();
+                None
+            } else if let Some(index) = cache.iter().position(|(k, _)| *k == key) {
+                cache.remove(index)
+            } else {
+                let mut total = bytes + cache.iter().map(|(k, _)| k.operand_bytes()).sum::<u64>();
+                while cache.len() >= MAX_SESSIONS || total > OPERAND_CACHE_BYTES {
+                    let Some((old, _)) = cache.pop_front() else {
+                        break;
+                    };
+                    total -= old.operand_bytes();
+                }
+                None
+            }
+        };
         let mut session = if let Some((_, mut session)) = reusable {
             session
                 .update_words("left", left)
@@ -140,6 +173,8 @@ impl GpuBackend {
                 .map_err(|e| e.to_string())?;
             session
         } else {
+            #[cfg(test)]
+            self.preparations.set(self.preparations.get() + 1);
             pollster::block_on(ResidentGpuSession::prepare_on(
                 &self.adapter,
                 key.plan(left, right),
@@ -154,7 +189,7 @@ impl GpuBackend {
             .filter(|words| words.len() == left.len())
             .ok_or("invalid GPU result extent")?;
         if optimized {
-            self.cached.replace(Some((key, session)));
+            self.cached.borrow_mut().push_back((key, session));
         }
         Ok(words)
     }
