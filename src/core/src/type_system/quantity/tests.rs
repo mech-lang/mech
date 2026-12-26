@@ -511,3 +511,40 @@ fn malformed_scale_sign_and_interval_evidence_cannot_cross_the_wire() {
     invalid_scale["scale"] = serde_json::to_value(BigRational::zero()).unwrap();
     assert!(serde_json::from_value::<Unit>(invalid_scale).is_err());
 }
+
+#[test]
+fn unit_clones_share_dimensions_and_algebra_preserves_the_sources() {
+    let scalar = Unit::one();
+    let m = unit("m");
+    let copy = m.clone();
+    let cm = m.scaled("0.01").unwrap();
+    let speed = copy.quotient(&unit("s")).unwrap();
+    assert!(core::ptr::eq(m.dimensions(), copy.dimensions()));
+    assert!(core::ptr::eq(cm.dimensions(), copy.dimensions()));
+    assert!(core::ptr::eq(scalar.dimensions(), Unit::one().dimensions()));
+    assert_eq!(copy, unit("m"));
+    assert_eq!(cm, unit("cm"));
+    assert_eq!(speed, unit("m/s"));
+    assert_eq!(m.quotient(&copy).unwrap(), scalar);
+    let residual = m.quotient(&cm).unwrap();
+    assert!(residual.is_dimensionless());
+    assert!(!residual.is_scalar());
+    let generic = Unit::base("*L").quotient(&unit("s")).unwrap();
+    assert_eq!(generic.substitute("*L", &m).unwrap(), speed);
+    assert_eq!(generic.dimensions().get("*L"), Some(&1));
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn shared_units_keep_the_original_map_and_scale_wire_layout() {
+    for u in [
+        Unit::one(),
+        unit("ft"),
+        unit("m/s"),
+        unit("m").quotient(&unit("ft")).unwrap(),
+    ] {
+        let wire = serde_json::json!({"dimensions":u.dimensions(),"scale":u.scale()});
+        assert_eq!(serde_json::to_value(&u).unwrap(), wire);
+        assert_eq!(serde_json::from_value::<Unit>(wire).unwrap(), u);
+    }
+}

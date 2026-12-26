@@ -1,6 +1,10 @@
 use super::*;
 use crate::BuiltinScalarKind;
 use crate::type_system::conversion::{implicit_scalar_allowed, integer_description};
+#[cfg(feature = "no_std")]
+use alloc::sync::Arc;
+#[cfg(not(feature = "no_std"))]
+use std::sync::Arc;
 
 // Keep the compiler-only exact complex representation out of the stable
 // BuiltinScalarKind wire ordinals. All other names come from that registry.
@@ -112,10 +116,32 @@ impl Repr {
 /// the call site. A missing exponent means zero. Residual scale is kept until
 /// the complete unit or value operation is known.
 #[cfg_attr(feature = "serde", derive(Serialize))]
-#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct Unit {
-    dimensions: BTreeMap<String, i32>,
+    // The empty map is represented without an allocation, even on first
+    // use. Cloning a measured lane shares its immutable dimension table.
+    #[cfg_attr(feature = "serde", serde(serialize_with = "serialize_dimensions"))]
+    dimensions: Option<Arc<BTreeMap<String, i32>>>,
     scale: BigRational,
+}
+
+static NO_DIMENSIONS: BTreeMap<String, i32> = BTreeMap::new();
+
+impl fmt::Debug for Unit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Unit")
+            .field("dimensions", self.dimensions())
+            .field("scale", &self.scale)
+            .finish()
+    }
+}
+
+#[cfg(feature = "serde")]
+fn serialize_dimensions<S: serde::Serializer>(
+    dimensions: &Option<Arc<BTreeMap<String, i32>>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serde::Serialize::serialize(dimensions.as_deref().unwrap_or(&NO_DIMENSIONS), serializer)
 }
 
 #[cfg(feature = "serde")]
@@ -136,26 +162,27 @@ impl<'de> serde::Deserialize<'de> for Unit {
         {
             return Err(serde::de::Error::custom("invalid unit dimensions or scale"));
         }
-        Ok(Self {
-            dimensions,
-            scale: scale.reduced(),
-        })
+        Ok(Self::from_parts(dimensions, scale.reduced()))
     }
 }
 
 impl Unit {
+    fn from_parts(dimensions: BTreeMap<String, i32>, scale: BigRational) -> Self {
+        Self {
+            dimensions: (!dimensions.is_empty()).then(|| Arc::new(dimensions)),
+            scale,
+        }
+    }
+
     pub fn one() -> Self {
         Self {
-            dimensions: BTreeMap::new(),
-            scale: BigRational::one(),
+            dimensions: None,
+            scale: BigRational::ONE,
         }
     }
 
     pub fn base(dimension: &str) -> Self {
-        Self {
-            dimensions: BTreeMap::from([(dimension.into(), 1)]),
-            scale: BigRational::one(),
-        }
+        Self::from_parts(BTreeMap::from([(dimension.into(), 1)]), BigRational::ONE)
     }
 
     pub fn builtin(name: &str) -> Option<Self> {
@@ -210,7 +237,7 @@ impl Unit {
     }
 
     pub fn dimensions(&self) -> &BTreeMap<String, i32> {
-        &self.dimensions
+        self.dimensions.as_deref().unwrap_or(&NO_DIMENSIONS)
     }
     pub fn scale(&self) -> &BigRational {
         &self.scale
@@ -219,7 +246,7 @@ impl Unit {
         self.dimensions == rhs.dimensions
     }
     pub fn is_dimensionless(&self) -> bool {
-        self.dimensions.is_empty()
+        self.dimensions.is_none()
     }
     pub fn is_scalar(&self) -> bool {
         self.is_dimensionless() && self.scale.is_one()
@@ -227,32 +254,49 @@ impl Unit {
     pub fn reference(&self) -> Self {
         Self {
             dimensions: self.dimensions.clone(),
-            scale: BigRational::one(),
+            scale: BigRational::ONE,
         }
     }
 
     fn combine(&self, rhs: &Self, divide: bool) -> Result<Self, String> {
-        let mut dimensions = self.dimensions.clone();
-        for (key, n) in &rhs.dimensions {
-            let prior = dimensions.get(key).copied().unwrap_or(0);
-            let next = if divide {
-                prior.checked_sub(*n)
-            } else {
-                prior.checked_add(*n)
+        if rhs.is_scalar() {
+            return Ok(self.clone());
+        }
+        if divide && self == rhs {
+            return Ok(Self::one());
+        }
+        if !divide && self.is_scalar() {
+            return Ok(rhs.clone());
+        }
+        let mut result = self.clone();
+        if let Some(changes) = &rhs.dimensions {
+            let dimensions = Arc::make_mut(result.dimensions.get_or_insert_with(Arc::default));
+            for (key, n) in changes.iter() {
+                let prior = dimensions.get(key).copied().unwrap_or(0);
+                let next = if divide {
+                    prior.checked_sub(*n)
+                } else {
+                    prior.checked_add(*n)
+                }
+                .ok_or("unit exponent overflow")?;
+                if next == 0 {
+                    dimensions.remove(key);
+                } else {
+                    dimensions.insert(key.clone(), next);
+                }
             }
-            .ok_or("unit exponent overflow")?;
-            if next == 0 {
-                dimensions.remove(key);
-            } else {
-                dimensions.insert(key.clone(), next);
+            if dimensions.is_empty() {
+                result.dimensions = None;
             }
         }
-        let scale = if divide {
-            &self.scale / &rhs.scale
-        } else {
-            &self.scale * &rhs.scale
-        };
-        Ok(Self { dimensions, scale })
+        if !rhs.scale.is_one() {
+            result.scale = if divide {
+                &self.scale / &rhs.scale
+            } else {
+                &self.scale * &rhs.scale
+            };
+        }
+        Ok(result)
     }
 
     pub fn product(&self, rhs: &Self) -> Result<Self, String> {
@@ -266,8 +310,11 @@ impl Unit {
         if exponent == 0 {
             return Ok(Self::one());
         }
+        if exponent == 1 {
+            return Ok(self.clone());
+        }
         let dimensions = self
-            .dimensions
+            .dimensions()
             .iter()
             .map(|(d, n)| {
                 Ok((
@@ -276,15 +323,22 @@ impl Unit {
                 ))
             })
             .collect::<Result<_, String>>()?;
-        Ok(Self {
+        Ok(Self::from_parts(
             dimensions,
-            scale: checked_power(&self.scale, exponent)?,
-        })
+            checked_power(&self.scale, exponent)?,
+        ))
     }
 
     pub fn substitute(&self, symbol: &str, unit: &Unit) -> Result<Self, String> {
         let mut result = self.clone();
-        if let Some(n) = result.dimensions.remove(symbol) {
+        if let Some(dimensions) = &mut result.dimensions
+            && let Some(&n) = dimensions.get(symbol)
+        {
+            if dimensions.len() == 1 {
+                result.dimensions = None;
+            } else {
+                Arc::make_mut(dimensions).remove(symbol);
+            }
             result = result.product(&unit.power(n)?)?;
         }
         Ok(result)

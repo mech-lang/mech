@@ -142,30 +142,121 @@ fn source_and_decoded_relay_preserve_numeric_effect_and_replacement_boundaries()
         let mut program = Program::default();
         program.link(relay.clone()).unwrap();
         program.link(client).unwrap();
-        let exercise = |p: &mut Program| {
-            for optimized in [false, true] {
-                run(p, optimized);
-            }
-        };
+        exercise_backends(program, run);
+    }
+}
+
+fn exercise_backends(mut program: Program, check: fn(&mut Program, bool)) {
+    let exercise = |p: &mut Program| {
+        for optimized in [false, true] {
+            check(p, optimized);
+        }
+    };
+    exercise(&mut program);
+    program.set_backend(ResidentBackend::default());
+    exercise(&mut program);
+    #[cfg(feature = "draft16-native")]
+    {
+        program.set_backend(mech_gpu::draft16_native::NativeBackend::new().unwrap());
         exercise(&mut program);
-        program.set_backend(ResidentBackend::default());
-        exercise(&mut program);
-        #[cfg(feature = "draft16-native")]
-        {
-            program.set_backend(mech_gpu::draft16_native::NativeBackend::new().unwrap());
+    }
+    #[cfg(feature = "draft16-gpu")]
+    match mech_gpu::draft16_gpu::GpuBackend::new() {
+        Ok(gpu) => {
+            eprintln!("Testing {}", gpu.adapter_name());
+            program.set_backend(gpu);
             exercise(&mut program);
         }
-        #[cfg(feature = "draft16-gpu")]
-        match mech_gpu::draft16_gpu::GpuBackend::new() {
-            Ok(gpu) => {
-                eprintln!("Testing {}", gpu.adapter_name());
-                program.set_backend(gpu);
-                exercise(&mut program);
-            }
-            Err(reason) if std::env::var("MECH_REQUIRE_GPU").as_deref() != Ok("1") => {
-                eprintln!("Skipping GPU test: {reason}");
-            }
-            Err(reason) => panic!("required hardware execution unavailable: {reason}"),
+        Err(reason) if std::env::var("MECH_REQUIRE_GPU").as_deref() != Ok("1") => {
+            eprintln!("Skipping GPU test: {reason}");
         }
+        Err(reason) => panic!("required hardware execution unavailable: {reason}"),
     }
+}
+
+#[test]
+fn homogeneous_rows_share_plans_but_mixed_units_still_scale_every_lane() {
+    let module = Module::compile(
+        "rows",
+        r#"
+~a<[m_f64]:1,3> := [0.5 1 2]
+b<[m_f64]:1,3> := [1 0.5 3]
+sum := a + b
+negative<m_f32> := -0.0
+~x<[m_f32]:1,3> := [2 negative 3]
+y<[m_f32]:1,3> := [1 0 2]
+difference := x - y
+product := 0.5 * x
+~meters<[m_f64]:1,2> := [0.5 1]
+feet<[ft_f64]:1,2> := [1 2]
+mixed<[cm_f64]:1,2> := meters + feet
+@counter := test://counter{:read(n<f32>)}
+~total<[f32]:1,3> := [1 2 3]
+~> bump {
+  n := @counter/n
+  row<[f32]:1,3> := [1 n 3]
+  total = row + row
+}
+"#,
+        &[],
+    )
+    .unwrap();
+    let mut program = Program::default();
+    program.link(module).unwrap();
+    exercise_backends(program, |p, optimized| {
+        p.set_optimized(optimized);
+        let mut state = State::default();
+        let mut host = Host::default();
+        host.bind(
+            "test://counter",
+            "counter",
+            vec![Capability::read("n", "f32")],
+        )
+        .unwrap();
+        host.grant("counter", Operation::Read, "n", None).unwrap();
+        p.run("rows", &mut host, &mut state).unwrap();
+        let stats = p.execution_stats();
+        let backend = p.backend_name() != "interpreter";
+        if backend {
+            assert_eq!(stats.dispatched_lanes, 11);
+            assert_eq!(stats.dispatched_kernels, 4);
+            assert_eq!(stats.binary_plans, if optimized { 5 } else { 11 });
+        }
+        assert_eq!(
+            stats.hoisted_lanes,
+            if backend && optimized { 6 } else { 0 }
+        );
+        let bits = |state: &State, name| {
+            state
+                .get(name)
+                .unwrap()
+                .items()
+                .unwrap()
+                .iter()
+                .map(|v| v.number().unwrap().as_f64().unwrap().to_bits())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(bits(&state, "sum"), [1.5, 1.5, 5.0].map(f64::to_bits));
+        assert_eq!(
+            bits(&state, "difference"),
+            [1.0, -0.0, 1.0].map(f64::to_bits)
+        );
+        assert_eq!(bits(&state, "product"), [1.0, -0.0, 1.5].map(f64::to_bits));
+        assert_eq!(bits(&state, "mixed"), [80.48, 160.96].map(f64::to_bits));
+
+        // An overflow after the first lane must still abort the whole update.
+        host.input(
+            "counter",
+            "n",
+            "f32",
+            Value::numeric(Number::from_f32(f32::MAX).unwrap()),
+        )
+        .unwrap();
+        assert!(p.trigger("rows", "bump", &mut host, &mut state).is_err());
+        assert_eq!(bits(&state, "total"), [1.0, 2.0, 3.0].map(f64::to_bits));
+        assert_eq!(
+            p.execution_stats().hoisted_lanes,
+            if backend && optimized { 2 } else { 0 }
+        );
+    });
 }

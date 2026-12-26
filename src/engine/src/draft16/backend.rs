@@ -44,6 +44,10 @@ pub struct ExecutionStats {
     pub dispatched_lanes: usize,
     pub host_lanes: usize,
     pub folded_initializers: usize,
+    /// Calls to Number::prepare_binary for backend operands.
+    pub binary_plans: usize,
+    /// Additional lanes reusing the first lane's primitive and conversions.
+    pub hoisted_lanes: usize,
 }
 
 impl Program {
@@ -137,6 +141,7 @@ impl Program {
         target: Option<&NumericKind>,
         optimized: bool,
     ) -> super::Result<Value> {
+        self.record(|s| s.binary_plans += 1);
         let result = match a.prepare_binary(op, b, target)? {
             BinaryPlan::Evaluated(n) => n,
             BinaryPlan::Float { kind, left, right } => {
@@ -148,6 +153,49 @@ impl Program {
         };
         self.record(|s| s.host_lanes += 1);
         Ok(Value::numeric(result))
+    }
+}
+
+/// The first lane's plan is valid for every subsequent lane only when
+/// every varying input is already stored in the result representation
+/// and unit. Check the actual shape and lanes again on every invocation.
+fn share_float_plan(x: &Value, op: &str, y: &Value, output: &Kind, n: usize) -> bool {
+    let Kind::Matrix(element, axes) = output else {
+        return false;
+    };
+    let Kind::Numeric(result) = &**element else {
+        return false;
+    };
+    let extent = axes.iter().try_fold(1usize, |size, axis| {
+        let Size::Fixed(width) = axis else {
+            return None;
+        };
+        size.checked_mul(usize::try_from(*width).ok()?)
+    });
+    if n < 2 || extent != Some(n) || !result.repr.is_float() || result.interval.is_some() {
+        return false;
+    }
+    let matrix = |v: &Value| {
+        &v.kind == output
+            && v.items().is_some_and(|items| {
+                items.len() == n
+                    && items.iter().all(|item| {
+                        item.number()
+                            .is_some_and(|a| a.kind() == Some(result) && a.is_known())
+                    })
+            })
+    };
+    let scalar = |v: &Value| {
+        v.number().is_some_and(|a| {
+            a.unit().is_none_or(|u| u.is_scalar())
+                && a.kind()
+                    .is_none_or(|k| k.repr == result.repr && k.interval.is_none())
+        })
+    };
+    match op {
+        "+" | "-" => &y.kind == output && matrix(x) && matrix(y),
+        "*" => (scalar(x) && matrix(y)) || (scalar(y) && matrix(x)),
+        _ => false,
     }
 }
 
@@ -221,14 +269,39 @@ impl Frame<'_, '_, '_> {
             // Batch only independent operations at this one rounding point.
             let mut left = Vec::with_capacity(n);
             let mut right = Vec::with_capacity(n);
+            let shared = self.optimized && share_float_plan(x, op, y, &kind, n);
+            let mut plans = 0;
+            let mut hoisted = 0;
             for i in 0..n {
                 let (u, v) = pair(i);
                 let (Some(u), Some(v)) = (u.number(), v.number()) else {
                     return Err("invalid numeric matrix".into());
                 };
+                if shared && i != 0 {
+                    // Preserve the scalar conversion from lane zero, including
+                    // an open literal's rounding. The primitive still executes
+                    // in the ordinary checked kernel for every lane.
+                    let l = if x.items().is_some() {
+                        u.as_f64()
+                    } else {
+                        Some(left[0])
+                    };
+                    let r = if y.items().is_some() {
+                        v.as_f64()
+                    } else {
+                        Some(right[0])
+                    };
+                    if let (Some(l), Some(r)) = (l, r) {
+                        left.push(l);
+                        right.push(r);
+                        hoisted += 1;
+                        continue;
+                    }
+                }
                 // A later lane's failed preparation must not overtake an
                 // earlier arithmetic failure. Retry preparation in source order
                 // before any kernel has run.
+                plans += 1;
                 let Ok(BinaryPlan::Float {
                     kind,
                     left: l,
@@ -243,6 +316,10 @@ impl Frame<'_, '_, '_> {
                 left.push(l);
                 right.push(r);
             }
+            program.record(|s| {
+                s.binary_plans += plans;
+                s.hoisted_lanes += hoisted;
+            });
             if left.len() == n
                 && let Some(out) = program.dispatch(op, result, &left, &right, self.optimized)?
             {
