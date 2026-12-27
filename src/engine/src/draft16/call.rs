@@ -2,6 +2,81 @@
 use super::eval::schema;
 use super::*;
 
+/// These source names have the same floating overloads as ordinary calls.
+/// Require explicit normalization to a dimensionless quantity before
+/// exposing its representation to the storage-only catalog.
+fn catalog_signature(op: &str, args: &[Value]) -> Result<Signature> {
+    use mech_core::{
+        BuiltinScalarKind, KindExpr, ResolvedType, TypeConstraintOrigin, TypeOverloadCandidate,
+    };
+    let declaration = mech_core::maintained_source_type_declaration(op)
+        .map_err(|_| format!("missing type declaration for {op}"))?;
+    let candidates = declaration
+        .overloads
+        .iter()
+        .map(|candidate| TypeOverloadCandidate {
+            id: u64::from(candidate.id),
+            scheme: &candidate.scheme,
+        })
+        .collect::<Vec<_>>();
+    let mut inputs = Vec::with_capacity(args.len());
+    for (i, arg) in args.iter().enumerate() {
+        let numeric = match &arg.kind {
+            Kind::Numeric(k) => k.clone(),
+            Kind::Any => arg
+                .number()
+                .ok_or("expected a numeric literal")?
+                .resolved_kind(None)?,
+            _ => return Err(format!("argument {} of {op} must be numeric", i + 1)),
+        };
+        if !numeric.unit.is_scalar() {
+            return Err(format!(
+                "argument {} of {op}: incompatible dimensions",
+                i + 1
+            ));
+        }
+        let repr = numeric.repr.builtin().ok_or("expected a built-in scalar")?;
+        inputs
+            .push(ResolvedType::new(repr.kind_expr(), Box::default()).map_err(|e| e.to_string())?);
+    }
+    let selected = mech_core::resolve_type_overloads(
+        TypeConstraintOrigin::new(op.to_owned(), None),
+        &candidates,
+        &inputs,
+        None,
+    )
+    .map_err(|e| format!("incompatible-call-kind: {e}"))?;
+    let kind = |resolved: &ResolvedType| -> Result<Kind> {
+        let KindExpr::Named(id) = resolved.kind() else {
+            return Err(format!(
+                "expected a scalar in the selected overload for {op}"
+            ));
+        };
+        let repr = BuiltinScalarKind::from_kind_id(*id)
+            .and_then(Repr::from_builtin)
+            .ok_or("expected a numeric scalar")?;
+        Ok(Kind::Numeric(NumericKind::scalar(repr)))
+    };
+    let [result] = selected.outputs.as_ref() else {
+        return Err(format!("expected one result from {op}"));
+    };
+    Ok(Signature {
+        inputs: selected
+            .conversions
+            .iter()
+            .map(|c| {
+                Ok(Param {
+                    name: None,
+                    kind: kind(&c.target)?,
+                    consume: false,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?,
+        result: Box::new(kind(result)?),
+        writes: Some(0),
+    })
+}
+
 impl Frame<'_> {
     pub fn parameters(&mut self, sig: &Signature, values: Option<&[Value]>) -> Result<()> {
         for (i, p) in sig.inputs.iter().enumerate() {
@@ -335,35 +410,34 @@ impl Frame<'_> {
         } else {
             None
         };
-        // Transcendentals take dimensionless magnitudes. A call site
-        // explicitly divides out the reference unit (e.g. one radian).
-        // Use the normal parameter checks, including lossless admission.
+        // Source functions supply declared formals. Catalog overloads first
+        // need the argument kinds. In either case visit each argument once.
+        let mut raw = Vec::with_capacity(args.len());
         let target = if let Some(op) = catalog {
-            let kind = Kind::Numeric(NumericKind::scalar(Repr::F64));
-            let input = Param {
-                name: None,
-                kind: kind.clone(),
-                consume: false,
-            };
-            Value::unknown(&Kind::Function(Signature {
-                inputs: vec![input; if op == "math/atan2" { 2 } else { 1 }],
-                result: Box::new(kind),
-                writes: Some(0),
-            }))
+            for arg in args {
+                raw.push(self.expr(arg, None, Destination::Argument)?);
+            }
+            let signature = catalog_signature(op, &raw)?;
+            Value::unknown(&Kind::Function(signature))
         } else {
-            self.read(name)?
+            let target = self.read(name)?;
+            let Kind::Function(signature) = &target.kind else {
+                return Err(format!("{name} is not callable"));
+            };
+            if signature.inputs.len() != args.len() {
+                return Err(format!("incorrect arity for {name}"));
+            }
+            for (param, arg) in signature.inputs.iter().zip(args) {
+                raw.push(self.expr(arg, Some(&param.kind), Destination::Argument)?);
+            }
+            target
         };
         let Kind::Function(signature) = &target.kind else {
-            return Err(format!("{name} is not callable"));
+            unreachable!("validated callable")
         };
-        if signature.inputs.len() != args.len() {
-            return Err(format!("incorrect arity for {name}"));
-        }
-        let mut raw = vec![];
         let mut kinds = vec![];
         let mut sizes = BTreeMap::new();
-        for (p, arg) in signature.inputs.iter().zip(args) {
-            let v = self.expr(arg, Some(&p.kind), Destination::Argument)?;
+        for (p, v) in signature.inputs.iter().zip(&raw) {
             if let Some(n) = v.number().and_then(Number::as_u64)
                 && let Some(key) = &p.name
             {
@@ -375,7 +449,6 @@ impl Frame<'_> {
                 v.kind.clone()
             };
             kinds.push(k);
-            raw.push(v);
         }
         let specialized = signature.specialize(&kinds, &sizes)?;
         if stores_context(&specialized.result)

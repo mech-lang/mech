@@ -557,10 +557,22 @@ impl Scalars<'_> {
                     {
                         inputs.push(self.convert_kind(module, value, &param.kind, *site)?.edge());
                     }
-                    let (inputs, output) = self
+                    // The checker already selected this overload. Attest
+                    // the distribution's declaration and emit that result
+                    // directly, without re-inferring from converted edges.
+                    let declared = self
                         .builder
-                        .resolve_maintained_call(op, inputs, self.syntax)?
-                        .ok_or_else(|| self.error(format!("missing catalog operation {op}")))?;
+                        .source_type_declaration(op)
+                        .map_err(|_| self.error(format!("missing catalog operation {op}")))?;
+                    let canonical = mech_core::maintained_source_type_declaration(op)
+                        .map_err(|_| self.error(format!("missing type declaration for {op}")))?;
+                    if declared.overloads != canonical.overloads {
+                        return Err(
+                            self.error(format!("incompatible catalog declaration for {op}"))
+                        );
+                    }
+                    let result = self.numeric(&plan.signature.result)?;
+                    let output = builtin_schema_draft(self.schema(result.repr)?);
                     let edge = self.builder.emit_checked_operation(
                         op,
                         inputs,
@@ -569,10 +581,6 @@ impl Scalars<'_> {
                         "call",
                         None,
                     )?;
-                    let result = self.numeric(&plan.signature.result)?;
-                    if self.builder.schema_of(edge)? != Some(self.schema(result.repr)?) {
-                        return Err(self.error(format!("unexpected result kind for {op}")));
-                    }
                     return Ok(Scalar::stored(edge, result));
                 }
                 let function =
