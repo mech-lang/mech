@@ -11,7 +11,7 @@ pub(super) mod linear_map_body;
 mod rectangular_literals;
 
 use rectangular_literals::RectangularLiteral;
-use super::numeric_matrices::range_tail::{Tail, pipeline::Pipeline};
+use super::numeric_matrices::range_tail::{Tail, expansion::ExpansionChain, pipeline::Pipeline};
 
 use super::{
     arrays::{self, Arrays},
@@ -1060,6 +1060,7 @@ impl Collections {
         range_runs: &mut Vec<serde_json::Value>,
         tail: Option<&Tail>,
         pipeline: Option<&Pipeline<'_>>,
+        expansion: Option<&ExpansionChain<'_>>,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
         layout: &Layout,
@@ -1125,6 +1126,10 @@ impl Collections {
             b.ins().jump(exit, &[]);
             b.switch_to_block(copy);
         }
+        if let Some(chain) = expansion {
+            let first = b.use_var(cursor.start);
+            chain.emit(b, plan, layout, words, arrays, first, count, views[0], element, error)?;
+        }
         let reusable = tail.is_some_and(|tail| tail.reuse.is_some());
         let (combine, mut result) = if let Some(tail) = tail {
             let first = b.use_var(cursor.start);
@@ -1146,6 +1151,10 @@ impl Collections {
             module, range_runs, b, plan, region, self.linear_packet.expect("proved scalar map packet"),
             input, &views, &captures, result[0], combine, reusable, self.repeated_input, failed,
         )?;
+        if let Some(chain) = expansion {
+            let map = range_runs.last_mut().expect("checked expansion map");
+            map["expansion_chain"] = serde_json::json!(chain.headers());
+        }
         arrays.work(b, arrays::work_events::CELLS, |_| count);
         result[1] = count;
         result[4] = count;
@@ -1677,6 +1686,7 @@ impl Collections {
         range_runs: &mut Vec<serde_json::Value>,
         tail: Option<&Tail>,
         pipeline: Option<&Pipeline<'_>>,
+        expansion: Option<&ExpansionChain<'_>>,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
         layout: &Layout,
@@ -1803,7 +1813,7 @@ impl Collections {
                         )?;
                     }
                 } else if self.linear_maps.contains(&iteration) {
-                    self.linear_map(module, range_runs, tail, pipeline, b, words, layout, arrays, plan, region, cursor, exit, error)?;
+                    self.linear_map(module, range_runs, tail, pipeline, expansion, b, words, layout, arrays, plan, region, cursor, exit, error)?;
                 }
             }
             let index = b.use_var(cursor.index);

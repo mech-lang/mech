@@ -148,9 +148,7 @@ impl LargeScratch {
         const MAX_MAPPINGS: usize = 4;
         let bytes = layout.size();
         debug_assert!(layout.align() == 8 && bytes >= LARGE_BYTES && bytes % 8 == 0);
-        // Prefer a whole matching mapping. When splitting is necessary,
-        // pack smaller allocations in the largest mapping first, leaving
-        // other sizes available for subsequent whole-buffer requests.
+        // Prefer a whole matching mapping before splitting any extent.
         if let Some(mapping) = self
             .0
             .iter_mut()
@@ -158,7 +156,18 @@ impl LargeScratch {
         {
             return Ok(mapping.acquire(bytes));
         }
-        if let Some(data) = self.0.iter_mut().find_map(|m| m.acquire(bytes)) {
+        // Two mappings of the largest size suggest concurrent demand.
+        // Try smaller mappings first so alternating producers and consumers
+        // can recover both whole buffers. Otherwise pack
+        // the largest mapping first to preserve other exact sizes.
+        let paired = matches!(self.0.as_slice(), [a, b, ..] if a.bytes == b.bytes);
+        let mut mappings = self.0.iter_mut();
+        let available = if paired {
+            mappings.rev().find_map(|m| m.acquire(bytes))
+        } else {
+            mappings.find_map(|m| m.acquire(bytes))
+        };
+        if let Some(data) = available {
             return Ok(Some(data));
         }
         // Drop unused pages before increasing the working set. Additional
@@ -260,6 +269,27 @@ mod scratch_tests {
         assert_eq!(full[0], large[0]);
         retire(&mut heap, again);
         retire(&mut heap, full);
+        heap.discard_private();
+        assert_eq!(heap.counters.live_mapped_payload_bytes, 0);
+    }
+
+    #[test]
+    fn compact_large_scratch_keeps_a_pair_of_large_mappings_available() {
+        let mut storage = OwnerStorage::default();
+        let mut heap = Heap::with_owner_storage(&mut storage);
+        let n = LARGE_BYTES / 8;
+        let first = heap.allocate(4 * n, 8, 8, false).unwrap();
+        let second = heap.allocate(4 * n, 8, 8, false).unwrap();
+        let medium = heap.allocate(2 * n, 8, 8, false).unwrap();
+        retire(&mut heap, first);
+        retire(&mut heap, medium);
+        let small = heap.allocate(n, 8, 8, false).unwrap();
+        assert_eq!(small[0], medium[0]);
+        let full = heap.allocate(4 * n, 8, 8, false).unwrap();
+        assert_eq!(full[0], first[0]);
+        retire(&mut heap, second);
+        retire(&mut heap, full);
+        retire(&mut heap, small);
         heap.discard_private();
         assert_eq!(heap.counters.live_mapped_payload_bytes, 0);
     }

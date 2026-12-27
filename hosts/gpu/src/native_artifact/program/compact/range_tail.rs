@@ -18,6 +18,9 @@ use mech_engine::{
 };
 use std::collections::BTreeMap;
 
+#[path = "range_expansion.rs"]
+pub(in crate::native_artifact::program::compact) mod expansion;
+
 #[path = "periodic_pipeline.rs"]
 pub(in crate::native_artifact::program::compact) mod pipeline;
 

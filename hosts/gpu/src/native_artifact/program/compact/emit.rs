@@ -2515,11 +2515,11 @@ fn define_entry<M: Module>(
                                 region, &retire, after, error,
                             )?;
                         }
-                        let (tail, pipeline) = if worker.is_none() && memory && !partitioned && !is_helper
+                        let (tail, pipeline, expansion) = if worker.is_none() && memory && !partitioned && !is_helper
                             && automatic.is_none() && shared_products.is_none()
                             && let Some(region) = collections.linear_region(prepared, site, iteration)
                         {
-                            use super::numeric_matrices::range_tail::{Tail, pipeline::Pipeline};
+                            use super::numeric_matrices::range_tail::{Tail, expansion::ExpansionChain, pipeline::Pipeline};
                             let available = |at: usize| {
                                 owns_source(at) && cfg_reachable[at]
                                     && !product_views.contains_key(&at)
@@ -2544,13 +2544,24 @@ fn define_entry<M: Module>(
                             } else {
                                 None
                             };
-                            (tail, pipeline)
-                        } else { (None, None) };
+                            let expansion = if tail.is_none() && pipeline.is_none()
+                                && !arrays.as_ref().unwrap().observes_source_work()
+                            {
+                                ExpansionChain::derive(
+                                    prepared, &collections, region, actions, layout, &owner_flow,
+                                    &matrix_reuses, available, resume,
+                                )
+                            } else {
+                                None
+                            };
+                            (tail, pipeline, expansion)
+                        } else { (None, None, None) };
                         collections.header(
                             module,
                             &mut range_runs,
                             tail.as_ref(),
                             pipeline.as_ref(),
+                            expansion.as_ref(),
                             &mut b,
                             &words,
                             &layout,

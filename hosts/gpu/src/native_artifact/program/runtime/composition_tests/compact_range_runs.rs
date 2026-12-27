@@ -804,3 +804,126 @@ fn compact_range_runs_reconstruct_center_pairs_across_a_periodic_seam() {
         );
     }
 }
+
+const TWO_EXPANSIONS: &str = r#"update(grid<[f64]:1,_>, span<u64>, stride<u64>, i<u64>) => (out<f64>) :=
+  j := (i / (2u64 * stride)) * stride + i % stride
+  back := (j % span < stride? | true => j + span - stride | false => j - stride)
+  out := ((i / stride) % 2u64 == 1u64? | true => grid[j + 1u64] - 0.25 | false => (grid[back + 1u64] - grid[j + 1u64]) * 0.125).
+expand(grid<[f64]:1,_>, extent<u64>, step<u64>) => (out<[f64]:1,_>) :=
+  period := extent * step
+  out := [update(grid, period, step, i) | i <- 0u64..(sequence/length(grid) * 2u64)].
+a := data<[f64]:1,_>
+n := width<u64>
+m := expanded<u64>
+h := depth<u64>
+p := peer<[f64]:1,_>
+r := expand(a, m / 2u64, n)
+v := p - expand(r, h, n * m)
+v
+"#;
+
+#[test]
+fn compact_range_runs_fuse_adjacent_expansions_on_rectangular_inputs() {
+    compile_maps(TWO_EXPANSIONS, |entry, meta| {
+        let routes = meta["range_run_maps"].as_array().unwrap();
+        let chain = &routes[0]["expansion_chain"];
+        assert_eq!(
+            chain,
+            &serde_json::json!([routes[0]["header"], routes[1]["header"]]),
+            "{routes:?}"
+        );
+        assert_eq!(meta["output_words"], 6);
+        for (w, rows, depth, extra) in [
+            (2u64, 2u64, 1u64, 0),
+            (6, 10, 3, 0),
+            (8, 4, 7, 0),
+            (3, 8, 4, 0),
+            (6, 7, 4, 0),
+            (4, 4, 2, 1),
+        ] {
+            let n = (w * (rows / 2) * depth) as usize + extra;
+            let mut data = (0..n)
+                .map(|i| (((i * 17 + 1) % 67) as f64 / 7. - 4.).to_bits())
+                .collect::<Vec<_>>();
+            data[0] = (-0.0f64).to_bits();
+            for exceptional in [false, true] {
+                if exceptional {
+                    data[0] = 0x7ff8_0000_0000_1234;
+                    data[n / 2] = 0x7ff0_0000_0000_0002;
+                    data[n - 1] = 0xfff8_0000_0000_0001;
+                }
+                let original = data.clone();
+                let peer = (0..4 * n)
+                    .map(|i| ((i % 19) as f64 / 3.25 - 2.).to_bits())
+                    .collect::<Vec<_>>();
+                let mut packet = vec![0; meta["input_words"].as_u64().unwrap() as usize];
+                for port in meta["inputs"].as_array().unwrap() {
+                    let name =
+                        mech_engine::decode_source_input_name(port["name"].as_str().unwrap())
+                            .unwrap();
+                    let off = port["input_offset"].as_u64().unwrap() as usize;
+                    let n = data.len() as u64;
+                    match name.as_str() {
+                        "data" => packet[off..off + 6].copy_from_slice(&[
+                            data.as_ptr() as u64,
+                            n,
+                            n,
+                            1,
+                            n,
+                            0,
+                        ]),
+                        "peer" => packet[off..off + 6].copy_from_slice(&[
+                            peer.as_ptr() as u64,
+                            4 * n,
+                            4 * n,
+                            1,
+                            4 * n,
+                            0,
+                        ]),
+                        "width" => packet[off] = w,
+                        "expanded" => packet[off] = rows,
+                        "depth" => packet[off] = depth,
+                        _ => panic!("unknown input {name}"),
+                    }
+                }
+                let reference = workspace_run(4096 + n * 32, |heap| run(entry, heap, &packet));
+                let mut heap = runtime::Heap::new();
+                let actual = run(entry, &mut heap, &packet);
+                if rows % 2 == 0 && extra == 0 {
+                    assert_eq!(reference.0, 0);
+                    assert_eq!(reference.2.len(), 4 * n);
+                }
+                assert_eq!(
+                    actual, reference,
+                    "{w} x {rows} x {depth}, exceptional {exceptional}"
+                );
+                assert_eq!(data, original);
+                // A single allocation proves that the intermediate was
+                // omitted. An exceptional word or a failed shape guard
+                // needs the ordinary maps for these successful cases.
+                if actual.0 == 0 {
+                    let fused = w % 2 == 0 && rows % 2 == 0 && extra == 0 && !exceptional;
+                    assert_eq!(heap.counters.payload_requests == 1, fused);
+                }
+            }
+        }
+    });
+}
+
+#[test]
+fn compact_range_runs_keep_shared_expansion_and_wrong_wrap_separate() {
+    for code in [
+        TWO_EXPANSIONS.replace("\nv\n", "\n[v, r]\n"),
+        TWO_EXPANSIONS.replace("j + span - stride", "j + span - 2u64"),
+    ] {
+        compile_maps(&code, |_, meta| {
+            assert!(
+                meta["range_run_maps"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|r| r.get("expansion_chain").is_none())
+            );
+        });
+    }
+}

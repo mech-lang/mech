@@ -304,3 +304,135 @@ impl Expansion {
         masks.validate(b, miss);
     }
 }
+
+impl RangeRuns<'_> {
+    pub(in crate::native_artifact::program) fn expansion_axes(&self) -> Option<(bool, u32, u32)> {
+        let shape = Expansion::derive(self)?;
+        Some((shape.unit, shape.step, shape.span))
+    }
+
+    // Four input rows cover both dimensions of a two-by-two window.
+    // Apply each row phase at z-1 and z first. Feed the rounded values
+    // directly into the two plane phases without changing operand order.
+    pub(in crate::native_artifact::program) fn expand_pair(
+        b: &mut FunctionBuilder<'_>,
+        runs: [Self; 2],
+        row_cells: Value,
+        plane_cells: Value,
+        len: Value,
+        source: Value,
+        output: Value,
+        peer: (Value, Op, bool),
+        miss: Block,
+    ) {
+        let flags = MemFlags::new();
+        let programs = runs.each_ref().map(|r| {
+            let mut fixed = BTreeMap::new();
+            for c in r.plan.constants() {
+                if r.region.captures.contains(&c.value().get())
+                    && let ValueData::F64(bits) = c.constant().data()
+                {
+                    let x = b
+                        .ins()
+                        .f64const(cranelift_codegen::ir::immediates::Ieee64::with_bits(
+                            bits.bits(),
+                        ));
+                    fixed.insert(c.value().get(), b.ins().splat(types::F64X2, x));
+                }
+            }
+            (
+                Expansion::derive(r).expect("proved expansion phases"),
+                fixed,
+            )
+        });
+        let apply = |b: &mut FunctionBuilder<'_>, d: usize, prev: Value, current: Value| {
+            let (ex, values) = &programs[d];
+            ex.phases.each_ref().map(|phase| {
+                runs[d].evaluate(
+                    b,
+                    values.clone(),
+                    phase,
+                    |_, _, _| {},
+                    |_, site| if ex.taps[&site] { prev } else { current },
+                )
+            })
+        };
+        let zero = b.ins().iconst(types::I64, 0);
+        let width = b.ins().ishl_imm(row_cells, 3);
+        let plane = b.ins().ishl_imm(plane_cells, 3);
+        let size = b.ins().ishl_imm(len, 3);
+        let plane2 = b.ins().ishl_imm(plane, 1);
+        let masks = ResultMasks::new(b);
+        let planes = b.create_block();
+        let z = b.append_block_param(planes, types::I64);
+        let rows = b.create_block();
+        let y = b.append_block_param(rows, types::I64);
+        let cols = b.create_block();
+        let x = b.append_block_param(cols, types::I64);
+        let advance = b.create_block();
+        let up = b.create_block();
+        let done = b.create_block();
+        b.ins().jump(planes, &[zero.into()]);
+        b.switch_to_block(planes);
+        let first = b.ins().icmp_imm(IntCC::Equal, z, 0);
+        let before = b.ins().select(first, size, z);
+        let zp = b.ins().isub(before, plane);
+        let zd = b.ins().ishl_imm(z, 2);
+        b.ins().jump(rows, &[zero.into()]);
+        b.switch_to_block(rows);
+        let first = b.ins().icmp_imm(IntCC::Equal, y, 0);
+        let before = b.ins().select(first, plane, y);
+        let yp = b.ins().isub(before, width);
+        let yd = b.ins().ishl_imm(y, 1);
+        let start = b.ins().iadd(zd, yd);
+        let addresses = [zp, z].map(|p| {
+            [yp, y].map(|u| {
+                let at = b.ins().iadd(p, u);
+                b.ins().iadd(source, at)
+            })
+        });
+        let second = b.ins().iadd(start, plane2);
+        let dest = [start, second].map(|base| [base, b.ins().iadd(base, width)]);
+        let outputs = dest.map(|p| p.map(|off| b.ins().iadd(output, off)));
+        let peers = dest.map(|p| p.map(|off| b.ins().iadd(peer.0, off)));
+        b.ins().jump(cols, &[zero.into()]);
+        b.switch_to_block(cols);
+        // Keep the original operand order even at either periodic seam.
+        let lines = addresses.map(|row| {
+            let [low, high] = row.map(|addr| {
+                let p = b.ins().iadd(addr, x);
+                b.ins().load(types::F64X2, flags, p, 0)
+            });
+            apply(b, 0, low, high)
+        });
+        for j in 0..2 {
+            let vals = apply(b, 1, lines[0][j], lines[1][j]);
+            for k in 0..2 {
+                let v = packed::combine_cell(
+                    b,
+                    Some((peers[k][j], peer.1, peer.2)),
+                    x,
+                    1,
+                    true,
+                    vals[k],
+                );
+                masks.push(b, v, true);
+                let address = b.ins().iadd(outputs[k][j], x);
+                b.ins().store(flags, v, address, 0);
+            }
+        }
+        let next = b.ins().iadd_imm(x, 16);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, width);
+        b.ins().brif(more, cols, &[next.into()], advance, &[]);
+        b.switch_to_block(advance);
+        let next = b.ins().iadd(y, width);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, plane);
+        b.ins().brif(more, rows, &[next.into()], up, &[]);
+        b.switch_to_block(up);
+        let next = b.ins().iadd(z, plane);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, size);
+        b.ins().brif(more, planes, &[next.into()], done, &[]);
+        b.switch_to_block(done);
+        masks.validate(b, miss);
+    }
+}
