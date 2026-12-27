@@ -62,12 +62,12 @@ pub fn plan_call_memory(
         .map_err(|_| MemoryPlanError::DescriptorMismatch)?;
     validate_call_arities(&request)?;
     validate_call_target(request.bound_call, request.target)?;
+    // A malformed declaration still fails at planning, after the same
+    // descriptor, arity and target checks as an uncached request.
     let requirements = request
         .bound_call
-        .operation_descriptor()
-        .contract
-        .memory_requirements(request.bound_call.inputs().len())
-        .map_err(|_| MemoryPlanError::DescriptorMismatch)?;
+        .port_requirements()
+        .ok_or(MemoryPlanError::DescriptorMismatch)?;
 
     let mut next_object = 0_u32;
     let mut inputs = Vec::with_capacity(request.bound_call.inputs().len());
@@ -160,10 +160,10 @@ pub fn plan_call_memory(
         });
     }
 
-    let aliases = derive_aliases(&request, &requirements, &inputs, &outputs)?;
+    let aliases = derive_aliases(&request, requirements, &inputs, &outputs)?;
     let (transactions, transaction_bytes) = derive_transactions(
         &request,
-        &requirements,
+        requirements,
         &inputs,
         &outputs,
         &mut allocations,
@@ -172,7 +172,7 @@ pub fn plan_call_memory(
     )?;
     let scratch_bytes = derive_scratch_allocations(
         &request,
-        &requirements,
+        requirements,
         &inputs,
         &outputs,
         &mut allocations,
@@ -181,7 +181,7 @@ pub fn plan_call_memory(
     )?;
     let mut demand = derive_call_demand(
         &request,
-        &requirements,
+        requirements,
         &inputs,
         &outputs,
         transaction_bytes,

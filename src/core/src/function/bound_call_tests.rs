@@ -164,6 +164,16 @@ fn shared_bound_call_contract_updates_and_rejected_refresh_keep_retained_calls_i
     let mut contract = original.operation_descriptor().contract.clone();
     contract.outputs[0].change_detection = ChangeDetectionPolicy::AlwaysChanged;
     refreshed.resolve_operation_contract(&contract).unwrap();
+    assert_eq!(
+        refreshed.port_requirements(),
+        contract.memory_requirements(1).ok().as_ref()
+    );
+    assert_ne!(refreshed.port_requirements(), retained.port_requirements());
+    let mut wrong_arity = refreshed.clone();
+    contract.inputs = InputPortLayout::Fixed(Box::new([]));
+    wrong_arity.resolve_operation_contract(&contract).unwrap();
+    assert!(wrong_arity.port_requirements().is_none());
+    assert!(refreshed.port_requirements().is_some());
     assert_eq!(original, retained);
     assert_eq!(refreshed_retained, retained);
     assert_ne!(
