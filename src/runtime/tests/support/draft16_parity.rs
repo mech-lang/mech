@@ -16,7 +16,14 @@ fn builder() -> RuntimeBuilder {
 
 const RATE: &str = "rate(d<quantity(*L<unit(length)>, r64)>, t<s_r64>) => <(L / s)_r64> := d / t.\nx := rate(10<ft>, 2<s>)";
 
+#[path = "composable_options.rs"]
+mod composable_options;
+#[path = "composable_rows.rs"]
+mod composable_rows;
+
 pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
+    composable_options::check(executor, options);
+    composable_rows::check(executor, options);
     table_sources(executor, options);
     optional_literals(executor, options);
     aggregate_boundaries(executor, options);
@@ -838,6 +845,12 @@ fn retained_kinds(executor: &GraphNumericBackend, options: Optimizations) {
     };
     let meter = key("x<m> := 1");
     assert_eq!(meter, key("x<m_f64> := 1"));
+    for result in ["a - b", "subtract(a, b)"] {
+        let program = format!(
+            "subtract(x<[m]:1,2>, y<[m]:1,2>) => <[m]:1,2> := x - y.\na<[m]:1,2> := [4 6]\nb<[m]:1,2> := [1 2]\nout := {result}"
+        );
+        assert_eq!(meter, key(&program));
+    }
     assert_ne!(meter, key("x<cm> := 1"));
     assert_ne!(meter, key("x<s> := 1"));
     assert_eq!(meter, key("a := | d<m> t<s> | 1 2 |\nx := a[1].d"));

@@ -156,7 +156,8 @@ impl<'a> Frame<'a> {
     }
     pub(super) fn place_root(expr: &Expr) -> Option<&str> {
         let mut root = expr;
-        while let Expr::Index(parent, _) | Expr::Axis(parent, _, _) | Expr::Field(parent, _) = root
+        while let Expr::Index(parent, _, _) | Expr::Axis(parent, _, _, _) | Expr::Field(parent, _) =
+            root
         {
             root = parent;
         }
@@ -207,6 +208,17 @@ impl<'a> Frame<'a> {
         }
         Ok(())
     }
+    pub(super) fn record_value(&self, stmt: &Statement, kind: &Kind, site: Destination) {
+        if self.recording && self.checking() {
+            stmt.checked.get_or_init(|| {
+                Box::new(instruction::CheckedValue {
+                    kind: kind.clone(),
+                    site,
+                })
+            });
+        }
+    }
+
     pub fn statement(&mut self, stmt: &Statement, output: Option<(&str, &Kind)>) -> Result<()> {
         #[cfg(test)]
         if let Some(env) = self.environment {
@@ -244,6 +256,16 @@ impl<'a> Frame<'a> {
                     return Err(format!("missing specialization for {name}"));
                 }
                 self.transfer(value, &v, name)?;
+                // The producer can have a live axis even when the receiver
+                // requires a fixed width. Keep the receiving obligation.
+                let receiver = match dest {
+                    Some(Kind::Matrix(_, axes)) if axes.is_empty() || axes.contains(&Size::Any) => {
+                        &v.kind
+                    }
+                    Some(k) => k,
+                    None => &v.kind,
+                };
+                self.record_value(stmt, receiver, site);
                 let constant =
                     !*mutable && !v.kind.affine() && v.materialized() && value.constant(self);
                 #[cfg(test)]
@@ -292,12 +314,12 @@ impl<'a> Frame<'a> {
                     }
                     return Ok(());
                 }
-                if self.update_cell(target, operator, value)? {
+                if self.update_cell(target, operator, value, checked)? {
                     return Ok(());
                 }
                 let (name, index) = match target {
                     Expr::Name(name) => (name, None),
-                    Expr::Index(base, index) => {
+                    Expr::Index(base, index, _) => {
                         let Expr::Name(name) = base.as_ref() else {
                             return Err("expected a mutable indexed target".into());
                         };
@@ -319,7 +341,11 @@ impl<'a> Frame<'a> {
                 // the previous row. Preserve the target for indexed edits.
                 let indexed = index.as_ref().map(|_| b.value.clone());
                 let destination = if let Some(ix) = &index {
-                    self.selected(&b.value, ix)?.kind
+                    let selected = self.selected(&b.value, ix)?.kind;
+                    if let Expr::Index(_, _, site) = target {
+                        self.record_selection(site, &b.value.kind, Some(ix), &selected);
+                    }
+                    selected
                 } else {
                     b.dynamic_matrix.as_ref().unwrap_or(&b.value.kind).clone()
                 };
@@ -343,26 +369,13 @@ impl<'a> Frame<'a> {
                         b.value.clone()
                     };
                     let rhs = self.expr(value, None, Destination::Operand)?;
-                    let mut operation = None;
-                    let record =
-                        matches!(old.kind, Kind::Matrix(..)) && self.recording && self.checking();
-                    let result = self.binary_with_plan(
+                    let result = self.check_binary(
+                        checked,
                         &old,
                         operator.trim_end_matches('='),
                         &rhs,
                         Some(&destination),
-                        record.then_some(&mut operation),
                     )?;
-                    if record {
-                        checked.get_or_init(|| {
-                            Box::new(CheckedBinary {
-                                left: old.kind,
-                                right: rhs.kind.clone(),
-                                result: result.kind.clone(),
-                                operation,
-                            })
-                        });
-                    }
                     if ordered {
                         scatter_rhs = Some(rhs);
                     }
@@ -422,6 +435,7 @@ impl<'a> Frame<'a> {
             }
             Form::Evaluate(e) => {
                 let v = self.receive(e, None, Destination::Operand)?;
+                self.record_value(stmt, &v.kind, Destination::Operand);
                 self.locals.result_name = match e {
                     Expr::Name(name) => Some(name.clone()),
                     _ => None,
@@ -487,15 +501,40 @@ impl<'a> Frame<'a> {
             return Err("unresolved wildcard in a value destination".into());
         }
         if let Kind::Option(payload) = target
-            && matches!(payload.as_ref(), Kind::Numeric(_))
-            && !matches!(v.kind, Kind::Option(_))
+            && let Kind::Numeric(destination) = payload.as_ref()
         {
-            // Resolve the payload before wrapping. In particular an open
-            // literal must not acquire the default floating representation.
-            let inner = self.convert(v, payload, site)?;
+            if v.kind == *target {
+                return Ok(v);
+            }
+            // Map the destination conversion over the payload. An existing
+            // option is never unwrapped for arithmetic or wrapped twice.
+            let data = if let Kind::Option(source) = &v.kind {
+                let Kind::Numeric(from) = source.as_ref() else {
+                    return Err(format!("expected {target:?}, got {:?}", v.kind));
+                };
+                match v.data {
+                    Data::Items(mut items) if items.len() == 1 => {
+                        Data::Items(vec![self.convert(items.remove(0), payload, site)?])
+                    }
+                    Data::Items(items) if items.is_empty() => {
+                        // Even a known absence cannot erase the source unit.
+                        Number::unknown(from.clone()).convert(destination, site)?;
+                        Data::Items(items)
+                    }
+                    Data::Unknown => {
+                        self.convert(Value::unknown(source), payload, site)?;
+                        Data::Unknown
+                    }
+                    _ => return Err("invalid optional value".into()),
+                }
+            } else {
+                // Resolve a literal before wrapping it so it does not
+                // acquire the default floating representation.
+                Data::Items(vec![self.convert(v, payload, site)?])
+            };
             return Ok(Value {
                 kind: target.clone(),
-                data: Data::Items(vec![inner]),
+                data,
             });
         }
         let boundary = self.module.nominal_boundary(
@@ -688,33 +727,12 @@ impl<'a> Frame<'a> {
                 } else {
                     base.as_ref()
                 };
-                let mut operation = None;
-                let record = self.recording && self.checking() && resolved.get().is_none();
-                let result = self.binary_with_plan(
-                    &left,
-                    op,
-                    &right,
-                    dest,
-                    record.then_some(&mut operation),
-                )?;
-                if record && (operation.is_some() || matches!(result.kind, Kind::Matrix(..))) {
-                    // Only retain the first symbolic visit. A comprehension
-                    // may subsequently visit this site with individual lanes.
-                    resolved.get_or_init(|| {
-                        Box::new(instruction::CheckedBinary {
-                            left: left.kind,
-                            right: right.kind,
-                            result: result.kind.clone(),
-                            operation,
-                        })
-                    });
-                }
-                Ok(result)
+                self.check_binary(resolved, &left, op, &right, dest)
             }
             Expr::Call(name, args, plan) => self.checked_call(name, args, Some(plan)),
             Expr::Lambda(inputs, body) => self.lambda(inputs, body, expected),
-            Expr::Axis(base, axis, index) => self.axis_value(base, *axis, index),
-            Expr::Index(base, index) => self.indexed_value(base, index),
+            Expr::Axis(base, axis, index, checked) => self.axis_value(base, *axis, index, checked),
+            Expr::Index(base, index, checked) => self.indexed_value(base, index, checked),
             Expr::Field(base, key) => self.field(base, key),
             Expr::Pipe {
                 initial,
@@ -724,6 +742,33 @@ impl<'a> Frame<'a> {
             Expr::Project(name, key) => self.project(name, key),
             _ => self.aggregate(expr, expected, site),
         }
+    }
+
+    /// A binary expression and the arithmetic part of an update use the
+    /// same operation decision. Only the symbolic visit owns this record.
+    pub(super) fn check_binary(
+        &mut self,
+        site: &std::sync::OnceLock<Box<CheckedBinary>>,
+        left: &Value,
+        op: &str,
+        right: &Value,
+        dest: Option<&Kind>,
+    ) -> Result<Value> {
+        let mut operation = None;
+        let record = self.recording && self.checking() && site.get().is_none();
+        let result =
+            self.binary_with_plan(left, op, right, dest, record.then_some(&mut operation))?;
+        if record {
+            site.get_or_init(|| {
+                Box::new(CheckedBinary {
+                    left: left.kind.clone(),
+                    right: right.kind.clone(),
+                    result: result.kind.clone(),
+                    operation,
+                })
+            });
+        }
+        Ok(result)
     }
 
     pub fn binary(&mut self, x: &Value, op: &str, y: &Value, dest: Option<&Kind>) -> Result<Value> {

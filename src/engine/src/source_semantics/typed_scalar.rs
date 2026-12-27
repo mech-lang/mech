@@ -50,6 +50,7 @@ impl Scalar {
 }
 
 pub(super) struct Scalars<'g> {
+    pub(super) depth: usize,
     pub(super) aggregates: Option<&'g Scope<'g>>,
     pub(super) builder: &'g mut SemanticBuilder,
     pub(super) program: &'g Program,
@@ -234,7 +235,53 @@ impl Scalars<'_> {
         Ok(Scalar::stored(edge, target))
     }
 
-    pub(super) fn comparison(
+    /// A binding, result, or parameter consumes its checked destination. The
+    /// shape of the expression only determines which graph nodes to emit.
+    pub(super) fn value(
+        &mut self,
+        module: &Module,
+        locals: &Locals<'_>,
+        expr: &Expr,
+        kind: &Kind,
+        site: Destination,
+        slots: &super::tick::Slots<'_>,
+    ) -> Result<PendingValue> {
+        match kind {
+            Kind::Bool => self.boolean(module, locals, expr, self.depth, slots),
+            Kind::Option(_) => self.optional_store(module, locals, expr, kind, site, slots),
+            Kind::Matrix(..) | Kind::Table(..) => {
+                let scope = self
+                    .aggregates
+                    .ok_or_else(|| self.error("missing aggregate scope"))?;
+                self.aggregate(module, scope, locals, expr, kind)
+            }
+            _ => {
+                let raw = self.expression_in(module, locals, expr, self.depth, slots)?;
+                Ok(self.convert_kind(module, raw, kind, site)?.edge())
+            }
+        }
+    }
+
+    // A read accepts any producer. Only a write needs to reconstruct
+    // an addressable place and the chain of containing aggregate updates.
+    fn select_cell(
+        &mut self,
+        module: &Module,
+        locals: &Locals<'_>,
+        base: &Expr,
+        index: &Expr,
+        kind: &Kind,
+    ) -> Result<PendingValue> {
+        let scope = self
+            .aggregates
+            .ok_or_else(|| self.error("missing selection scope"))?;
+        let data = self.aggregate(module, scope, locals, base, kind)?;
+        let ordinal = self.index_ordinal(module, locals, index)?;
+        self.builder
+            .select_values(data, vec![Some(ordinal)], self.syntax)
+    }
+
+    pub(super) fn boolean(
         &mut self,
         module: &Module,
         locals: &Locals<'_>,
@@ -242,41 +289,76 @@ impl Scalars<'_> {
         depth: usize,
         slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
-        let Expr::Binary(lhs, op, rhs, site) = expr else {
-            return Err(self.error("expected a scalar comparison"));
+        let (lhs, op, rhs, site) = match expr {
+            Expr::Bool(b) => {
+                return Ok(self
+                    .builder
+                    .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(*b)));
+            }
+            Expr::Name(key) => {
+                if let Some(Operand::Numeric(edge, Kind::Bool)) =
+                    self.aggregates.and_then(|scope| scope.get(key.as_str()))
+                {
+                    return Ok(*edge);
+                }
+                if let Some(b) = module.capture(key).and_then(|v| v.boolean()) {
+                    return Ok(self
+                        .builder
+                        .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(b)));
+                }
+                return Err(self.error(format!("unknown Boolean {key}")));
+            }
+            Expr::Call(name, args, checked) => {
+                let plan = checked
+                    .get()
+                    .ok_or_else(|| self.error("missing Boolean call plan"))?;
+                return self.checked_call(module, name, args, plan, locals, slots);
+            }
+            Expr::Index(base, index, site)
+                if let Some(plan) = site.get()
+                    && matches!(plan.base, Kind::Matrix(..)) =>
+            {
+                return self.select_cell(module, locals, base, index, &plan.base);
+            }
+            Expr::Binary(lhs, op, rhs, site) => (lhs, op, rhs, site),
+            _ => return Err(self.error("unsupported Boolean expression")),
         };
-        let left = self.expression_in(
-            module,
-            locals,
-            lhs,
-            None,
-            Destination::Operand,
-            depth,
-            slots,
-        )?;
-        let right = self.expression_in(
-            module,
-            locals,
-            rhs,
-            None,
-            Destination::Operand,
-            depth,
-            slots,
-        )?;
+        if let Some(checked) = site.get()
+            && matches!(checked.left, Kind::Bool | Kind::String)
+            && matches!(op.as_str(), "==" | "!=")
+        {
+            let mut operand = |value: &Expr| match &checked.left {
+                Kind::Bool => self.boolean(module, locals, value, depth, slots),
+                _ => match value {
+                    Expr::Text(s) => Ok(self
+                        .builder
+                        .constant(BuiltinSchema::String, ValueDataDraft::String(s.clone()))),
+                    Expr::Name(key) if let Some(s) = module.capture(key).and_then(|v| v.text()) => {
+                        Ok(self
+                            .builder
+                            .constant(BuiltinSchema::String, ValueDataDraft::String(s.into())))
+                    }
+                    _ => Err(self.error("unavailable text comparison input")),
+                },
+            };
+            let a = operand(lhs)?;
+            let b = operand(rhs)?;
+            let op = if op == "==" {
+                CanonicalOperator::EqualTo
+            } else {
+                CanonicalOperator::NotEqual
+            };
+            return self.builder.emit_operator(op, a, b, self.syntax);
+        }
+        let left = self.expression_in(module, locals, lhs, depth, slots)?;
+        let right = self.expression_in(module, locals, rhs, depth, slots)?;
         if left.nominal.is_some() || right.nominal.is_some() {
             return Err(self.error("a nominal value cannot be compared as a number"));
         }
-        let specialized;
-        let comparison = match site.get().and_then(|p| p.operation.as_ref()) {
-            Some(CheckedOperation::Comparison(plan)) => plan,
-            Some(_) => return Err(self.error("expected a checked comparison")),
-            None => {
-                specialized = left
-                    .number
-                    .resolve_comparison(op, &right.number)
-                    .map_err(|e| self.error(e))?;
-                &specialized
-            }
+        let Some(CheckedOperation::Comparison(comparison)) =
+            site.get().and_then(|p| p.operation.as_ref())
+        else {
+            return Err(self.error("missing numeric comparison plan"));
         };
         let (a, b) = (&comparison.left, &comparison.right);
         let x = match left.edge {
@@ -310,22 +392,6 @@ impl Scalars<'_> {
         ))
     }
 
-    pub(super) fn binary(
-        &mut self,
-        left: Scalar,
-        op: &str,
-        right: Scalar,
-        expected: Option<&NumericKind>,
-    ) -> Result<Scalar> {
-        // Only a synthesized operation or a body with specialization-local
-        // operands reaches the planner here.
-        let plan = left
-            .number
-            .resolve_binary(op, &right.number, expected)
-            .map_err(|e| self.error(e))?;
-        self.lower_binary(left, op, right, &plan)
-    }
-
     pub(super) fn arithmetic_operator(&self, op: &str) -> Result<CanonicalOperator> {
         Ok(match op {
             "+" => CanonicalOperator::Add,
@@ -351,7 +417,7 @@ impl Scalars<'_> {
         }
         Ok(())
     }
-    fn lower_binary(
+    pub(super) fn lower_binary(
         &mut self,
         left: Scalar,
         op: &str,
@@ -416,19 +482,9 @@ impl Scalars<'_> {
         module: &Module,
         locals: &Locals<'_>,
         expr: &Expr,
-        expected: Option<&NumericKind>,
-        site: Destination,
         depth: usize,
     ) -> Result<Scalar> {
-        self.expression_in(
-            module,
-            locals,
-            expr,
-            expected,
-            site,
-            depth,
-            &BTreeMap::new(),
-        )
+        self.expression_in(module, locals, expr, depth, &BTreeMap::new())
     }
 
     pub(super) fn expression_in(
@@ -436,11 +492,10 @@ impl Scalars<'_> {
         module: &Module,
         locals: &Locals<'_>,
         expr: &Expr,
-        expected: Option<&NumericKind>,
-        site: Destination,
         depth: usize,
         slots: &super::tick::Slots<'_>,
     ) -> Result<Scalar> {
+        let depth = depth.max(self.depth);
         *self.remaining = self
             .remaining
             .checked_sub(1)
@@ -460,6 +515,14 @@ impl Scalars<'_> {
                     nominal: None,
                 };
                 self.convert_kind(module, raw, suffix, Destination::Initializer)
+            }
+            Expr::Index(base, index, site)
+                if let Some(plan) = site.get()
+                    && matches!(plan.base, Kind::Matrix(..)) =>
+            {
+                let cell = self.select_cell(module, locals, base, index, &plan.base)?;
+                Scalar::declared(cell, &plan.result)
+                    .ok_or_else(|| self.error("a nonnumeric matrix cell"))
             }
             Expr::Index(..) | Expr::Field(..) => {
                 let place = self.selected_place(module, locals, expr)?;
@@ -490,37 +553,14 @@ impl Scalars<'_> {
                 Err(self.error(format!("unknown scalar {name}")))
             }
             Expr::Binary(x, op, y, checked) => {
-                let a = self.expression_in(
-                    module,
-                    locals,
-                    x,
-                    None,
-                    Destination::Operand,
-                    depth,
-                    slots,
-                )?;
-                let b = self.expression_in(
-                    module,
-                    locals,
-                    y,
-                    None,
-                    Destination::Operand,
-                    depth,
-                    slots,
-                )?;
+                let a = self.expression_in(module, locals, x, depth, slots)?;
+                let b = self.expression_in(module, locals, y, depth, slots)?;
                 if let Some(CheckedOperation::Arithmetic(plan)) =
                     checked.get().and_then(|s| s.operation.as_ref())
                 {
                     return self.lower_binary(a, op, b, plan);
                 }
-                let hint = expected.map(|k| {
-                    if site.arithmetic_unit() {
-                        k.clone()
-                    } else {
-                        NumericKind::scalar(k.repr)
-                    }
-                });
-                self.binary(a, op, b, hint.as_ref())
+                Err(self.error(format!("missing checked arithmetic plan for {op}")))
             }
             Expr::Call(name, args, plan) if depth < 32 => {
                 if let Some(slot) = slots.get(name.as_str()) {
@@ -530,85 +570,57 @@ impl Scalars<'_> {
                     let [arg] = args.as_slice() else {
                         return Err(self.error("a constructor takes exactly one input"));
                     };
-                    let raw = self.expression_in(
-                        module,
-                        locals,
-                        arg,
-                        Some(self.numeric(repr)?),
-                        Destination::Argument,
-                        depth + 1,
-                        slots,
-                    )?;
+                    let raw = self.expression_in(module, locals, arg, depth + 1, slots)?;
                     let mut stored =
                         self.convert(raw, self.numeric(repr)?, Destination::Argument)?;
                     stored.nominal = Some(Box::new(kind.clone()));
                     return Ok(stored);
                 }
                 let plan = plan.get().map(Box::as_ref);
-                let function = module.callable(name);
-                let unresolved = || self.error(format!("unresolved function {name}"));
-                let params = &plan
-                    .map(|p| &p.signature)
-                    .or_else(|| function.map(|f| &f.signature))
-                    .ok_or_else(unresolved)?
-                    .inputs;
-                if args.len() != params.len() {
-                    return Err(self.error("function arity mismatch"));
-                }
-                let mut values = Vec::with_capacity(args.len());
-                for (arg, param) in args.iter().zip(params) {
-                    // As in the checker, a concrete formal guides open
-                    // numbers. Argument context never supplies a unit.
-                    let hint = match &param.kind {
-                        Kind::Numeric(k) => Some(k),
-                        _ => None,
-                    };
-                    values.push(self.expression_in(
-                        module,
-                        locals,
-                        arg,
-                        hint,
-                        Destination::Argument,
-                        depth + 1,
-                        slots,
-                    )?);
-                }
-                if let Some(plan) = plan
-                    && let Some(op) = plan.catalog
+                if let Some(site) = plan
+                    && site.catalog.is_none()
                 {
-                    let mut inputs = Vec::with_capacity(values.len());
-                    for ((value, param), site) in
-                        values.into_iter().zip(params).zip(&plan.conversions)
-                    {
-                        inputs.push(self.convert_kind(module, value, &param.kind, *site)?.edge());
-                    }
-                    self.verify_catalog(op)?;
-                    let result = self.numeric(&plan.signature.result)?;
-                    let output = builtin_schema_draft(self.schema(result.repr)?);
-                    let edge = self.builder.emit_checked_operation(
-                        op,
-                        inputs,
-                        output,
-                        self.syntax,
-                        "call",
-                        None,
-                    )?;
-                    return Ok(Scalar::stored(edge, result));
+                    let edge = self.checked_call(module, name, args, site, locals, slots)?;
+                    return Scalar::declared(edge, &site.signature.result)
+                        .ok_or_else(|| self.error("a non-numeric call result used as a scalar"));
                 }
-                let function =
-                    function.ok_or_else(|| self.error(format!("unresolved function {name}")))?;
-                self.call(module, &function.origin, values, plan, depth + 1)
+                let plan =
+                    plan.ok_or_else(|| self.error(format!("missing checked call {name}")))?;
+                let op = plan
+                    .catalog
+                    .ok_or_else(|| self.error("missing catalog operation"))?;
+                let mut inputs = Vec::with_capacity(args.len());
+                for ((arg, param), site) in args
+                    .iter()
+                    .zip(&plan.signature.inputs)
+                    .zip(&plan.conversions)
+                {
+                    inputs.push(self.value(module, locals, arg, &param.kind, *site, slots)?);
+                }
+                self.verify_catalog(op)?;
+                let result = self.numeric(&plan.signature.result)?;
+                let output = builtin_schema_draft(self.schema(result.repr)?);
+                let edge = self.builder.emit_checked_operation(
+                    op,
+                    inputs,
+                    output,
+                    self.syntax,
+                    "call",
+                    None,
+                )?;
+                Ok(Scalar::stored(edge, result))
             }
             _ => Err(self.error("unsupported scalar expression or recursive call")),
         }
     }
 
-    pub(super) fn call(
+    /// Replaceable slots have already admitted each concrete target. Their
+    /// argument edges belong to the caller, outside the selected arm.
+    pub(super) fn slot_target(
         &mut self,
         caller: &Module,
         origin: &str,
-        args: Vec<Scalar>,
-        plan: Option<&crate::draft16::CheckedCall>,
+        args: &[Scalar],
         depth: usize,
     ) -> Result<Scalar> {
         let (home, key) = origin
@@ -621,115 +633,189 @@ impl Scalars<'_> {
         let f = module
             .implementation(key)
             .ok_or_else(|| self.error("missing function implementation"))?;
-        // A generic unit witness comes from the original argument. Keep the
-        // magnitude open until conversion to the specialized parameter.
-        let mut actual = Vec::new();
-        if plan.is_none() {
-            for arg in &args {
-                actual.push(match arg.nominal.as_deref() {
-                    Some(kind) => kind.clone(),
-                    None => {
-                        Kind::Numeric(arg.number.resolved_kind(None).map_err(|e| self.error(e))?)
-                    }
-                });
+        let f = module
+            .checked_instance(key, &f.signature)
+            .ok_or_else(|| self.error(format!("missing checked specialization of {origin}")))?;
+        let mut values = Vec::with_capacity(args.len());
+        for (param, arg) in f.signature.inputs.iter().zip(args) {
+            values.push(
+                self.convert_kind(caller, arg.clone(), &param.kind, Destination::Argument)?
+                    .edge(),
+            );
+        }
+        let edge = self.inline_body(module, &f, values, depth)?;
+        Scalar::declared(edge, &f.signature.result)
+            .ok_or_else(|| self.error("non-numeric callback result"))
+    }
+
+    /// Lower each actual once in caller order. Only its converted edge
+    /// crosses the boundary to the concrete checked body.
+    pub(super) fn checked_call(
+        &mut self,
+        caller: &Module,
+        name: &str,
+        args: &[Expr],
+        plan: &crate::draft16::CheckedCall,
+        locals: &Locals<'_>,
+        slots: &super::tick::Slots<'_>,
+    ) -> Result<PendingValue> {
+        let (home, key) = caller
+            .callable_origin(name)
+            .and_then(|origin| origin.rsplit_once('/'))
+            .ok_or_else(|| self.error(format!("missing checked target {name}")))?;
+        let home = self
+            .program
+            .module(home)
+            .ok_or_else(|| self.error("unlinked function module"))?;
+        let body = home
+            .checked_instance(key, &plan.signature)
+            .ok_or_else(|| self.error(format!("missing checked specialization of {name}")))?;
+        let mut values = Vec::with_capacity(args.len());
+        for (i, arg) in args.iter().enumerate() {
+            let param = &plan.signature.inputs[i].kind;
+            let from = &plan.inputs[i];
+            let site = plan.conversions[i];
+            let edge = if matches!(param, Kind::Matrix(..)) {
+                let raw = self.value(caller, locals, arg, from, site, slots)?;
+                self.store_matrix(raw, from, param)?
+            } else {
+                self.value(caller, locals, arg, param, site, slots)?
+            };
+            values.push(edge);
+        }
+        for &(i, j) in &plan.equal_widths {
+            if values[i] != values[j] {
+                let left = self.row_width(values[i])?;
+                let right = self.row_width(values[j])?;
+                self.require_width(left, right)?;
             }
         }
-        let specialized;
-        let signature = if let Some(plan) = plan {
-            &plan.signature
-        } else {
-            specialized = f
-                .signature
-                .specialize(&actual, &BTreeMap::new())
-                .map_err(|e| self.error(e))?;
-            &specialized
-        };
-        let f = module
-            .checked_instance(key, signature)
-            .ok_or_else(|| self.error(format!("missing checked specialization of {origin}")))?;
+        // An invocation containing assertions must own a lexical block.
+        // In a tick or match the enclosing control block already orders the
+        // inlined operations. At document scope use a single total arm.
+        if self.builder.control_depth == 0
+            && matches!(&body.body, Body::Block(stmts) if stmts.iter().any(|s|matches!(s.form,Form::Assert(..))))
+        {
+            let pattern = crate::MatchPattern::Wildcard;
+            let trigger = self
+                .builder
+                .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true));
+            let mut inputs = vec![trigger];
+            let mut captures = Vec::new();
+            let syntax = self.syntax;
+            self.builder.next_control_block = 0;
+            let (block, schema) = self.builder.control_block_with(
+                syntax,
+                &pattern,
+                &BTreeMap::new(),
+                trigger,
+                &mut inputs,
+                &mut captures,
+                |builder| {
+                    let mut frame = Scalars {
+                        builder,
+                        depth: self.depth,
+                        syntax,
+                        program: self.program,
+                        remaining: self.remaining,
+                        aggregates: None,
+                    };
+                    frame.inline_body(home, &body, values, self.depth + 1)
+                },
+            )?;
+            let arm = PendingMatchArm {
+                pattern,
+                guard: None,
+                body: block,
+            };
+            return Ok(self.builder.push_selected(
+                false,
+                inputs,
+                captures,
+                vec![arm],
+                schema,
+                syntax,
+            ));
+        }
+        self.inline_body(home, &body, values, self.depth + 1)
+    }
+
+    fn inline_body(
+        &mut self,
+        module: &Module,
+        f: &crate::draft16::Function,
+        args: Vec<PendingValue>,
+        depth: usize,
+    ) -> Result<PendingValue> {
+        if depth > 32 {
+            return Err(self.error("excessive function specialization depth"));
+        }
+        *self.remaining = self
+            .remaining
+            .checked_sub(1)
+            .ok_or_else(|| self.error("excessive call specialization"))?;
+        let mut scope = Scope::new();
         let mut locals = Locals::new();
-        for (i, (param, arg)) in signature.inputs.iter().zip(args).enumerate() {
-            // The checker has already accounted for observations and moves
-            // in argument order. Reuse the single actual edge, including for
-            // an unused consuming parameter. No owner is published here.
+        for (param, edge) in f.signature.inputs.iter().zip(args) {
             let key = param
                 .name
                 .as_deref()
-                .ok_or_else(|| self.error("unnamed scalar input"))?;
-            let site = if let Some(plan) = plan {
-                plan.conversions[i]
-            } else {
-                Destination::Argument
-            };
-            let value = self.convert_kind(caller, arg, &param.kind, site)?;
-            locals.insert(key, value);
+                .ok_or_else(|| self.error("unnamed function input"))?;
+            scope.insert(key, Operand::Numeric(edge, &param.kind));
+            if let Some(value) = Scalar::declared(edge, &param.kind) {
+                locals.insert(key, value);
+            }
         }
-        // Arguments are evaluated in the caller. A callee starts with its
-        // own lexical bindings and no proof about same-named caller values.
-        let mut callee = Scalars {
-            builder: self.builder,
-            aggregates: None,
-            program: self.program,
-            syntax: self.syntax,
-            remaining: self.remaining,
-        };
-        let body = match &f.body {
-            Body::Block(body) => body,
+        let mut last = None;
+        let slots = BTreeMap::new();
+        let statements = match &f.body {
+            Body::Block(statements) => statements,
             Body::Match(arms) => {
-                return callee.match_result(module, &signature, &locals, arms, depth);
+                return self.match_result(module, &f.signature, &locals, &scope, arms, depth);
             }
         };
-        let mut last = None;
-        for (index, stmt) in body.iter().enumerate() {
-            let (expr, binding, annotation) = match &stmt.form {
-                Form::Evaluate(expr) => (expr, None, None),
+        for stmt in statements {
+            let mut callee = Scalars {
+                depth,
+                builder: self.builder,
+                aggregates: Some(&scope),
+                program: self.program,
+                syntax: self.syntax,
+                remaining: self.remaining,
+            };
+            let (expr, binding) = match &stmt.form {
+                Form::Evaluate(expr) => (expr, None),
                 Form::Define {
                     name,
                     mutable: false,
                     value,
-                    annotation,
-                } => (value, Some(name.as_str()), annotation.as_deref()),
-                _ => {
-                    return Err(
-                        callee.error("scalar specialization requires a pure expression body")
-                    );
+                    ..
+                } => (value, Some(name.as_str())),
+                Form::Assert(label, condition) => {
+                    let edge = callee.boolean(module, &locals, condition, depth, &slots)?;
+                    callee
+                        .builder
+                        .lexical_assertion(edge, label.clone(), callee.syntax)?;
+                    continue;
                 }
+                _ => return Err(callee.error("function requires a pure expression body")),
             };
-            let returns = match f.output.as_deref() {
-                Some(output) => binding == Some(output),
-                None => index + 1 == body.len(),
-            };
-            let site = if returns {
-                Destination::Return
-            } else {
-                Destination::Initializer
-            };
-            let dest = if returns {
-                Some(signature.result.as_ref())
-            } else {
-                annotation
-            };
-            let hint = dest.map(|k| callee.representation(k)).transpose()?;
-            let raw = callee.expression(module, &locals, expr, hint, site, depth)?;
-            let value = if let Some(k) = dest {
-                callee.convert_kind(module, raw, k, site)?
-            } else if raw.nominal.is_some() {
-                raw
-            } else {
-                let resolved = raw.number.resolve(None).map_err(|e| callee.error(e))?;
-                callee.convert(raw, resolved.kind().unwrap(), site)?
-            };
+            let checked = stmt
+                .checked
+                .get()
+                .ok_or_else(|| callee.error("missing checked function value"))?;
+            let edge = callee.value(module, &locals, expr, &checked.kind, checked.site, &slots)?;
             if let Some(name) = binding {
-                locals.insert(name, value.clone());
+                scope.insert(name, Operand::Numeric(edge, &checked.kind));
+                if let Some(value) = Scalar::declared(edge, &checked.kind) {
+                    locals.insert(name, value);
+                }
             }
-            last = Some(value);
+            if f.output.as_deref() == binding {
+                last = Some(edge);
+            }
         }
-        if let Some(name) = &f.output {
-            locals.remove(name.as_str())
-        } else {
-            last
-        }
-        .ok_or_else(|| callee.error("missing scalar return"))
+        last.ok_or_else(|| self.error("missing checked function result"))
     }
 }
 
@@ -742,18 +828,21 @@ impl Scalars<'_> {
         module: &Module,
         signature: &crate::draft16::Signature,
         locals: &Locals<'_>,
+        scope: &Scope<'_>,
         alternatives: &[crate::draft16::Arm],
         depth: usize,
-    ) -> Result<Scalar> {
+    ) -> Result<PendingValue> {
         use crate::{CollectionPattern, MatchPattern, MatchPatternValue};
-        let result = self.representation(&signature.result)?;
         let mut arguments = Vec::new();
         for param in &signature.inputs {
             let name = param
                 .name
                 .as_deref()
                 .ok_or_else(|| self.error("missing match input"))?;
-            arguments.push(locals[name].edge());
+            let Some(Operand::Numeric(edge, _)) = scope.get(name) else {
+                return Err(self.error("missing checked match input"));
+            };
+            arguments.push(*edge);
         }
         let subject = self.builder.pack_tuple(arguments, self.syntax)?;
         let mut inputs = vec![subject];
@@ -770,17 +859,14 @@ impl Scalars<'_> {
                     items.push(CollectionPattern::Wildcard);
                     continue;
                 };
-                let k = self.numeric(&param.kind)?;
-                let raw = self.expression(
+                let PendingValue::Constant(index) = self.value(
                     module,
                     locals,
                     literal,
-                    Some(k),
+                    &param.kind,
                     Destination::Argument,
-                    depth,
-                )?;
-                let PendingValue::Constant(index) =
-                    self.convert(raw, k, Destination::Argument)?.edge()
+                    &BTreeMap::new(),
+                )?
                 else {
                     return Err(self.error("a scalar pattern must be constant"));
                 };
@@ -808,26 +894,24 @@ impl Scalars<'_> {
                     &mut captures,
                     |builder| {
                         let mut graph = Scalars {
+                            depth,
                             builder,
-                            aggregates: None,
+                            aggregates: Some(scope),
                             program: self.program,
                             syntax: self.syntax,
                             remaining: self.remaining,
                         };
                         if guard {
-                            return graph.comparison(module, locals, expr, depth, &BTreeMap::new());
+                            return graph.boolean(module, locals, expr, depth, &BTreeMap::new());
                         }
-                        let raw = graph.expression(
+                        graph.value(
                             module,
                             locals,
                             expr,
-                            Some(result),
+                            &signature.result,
                             Destination::Return,
-                            depth,
-                        )?;
-                        Ok(graph
-                            .convert_kind(module, raw, &signature.result, Destination::Return)?
-                            .edge())
+                            &BTreeMap::new(),
+                        )
                     },
                 )
             };
@@ -848,6 +932,6 @@ impl Scalars<'_> {
         let edge = self
             .builder
             .push_selected(false, inputs, captures, arms, output, self.syntax);
-        Scalar::declared(edge, &signature.result).ok_or_else(|| self.error("invalid scalar result"))
+        Ok(edge)
     }
 }

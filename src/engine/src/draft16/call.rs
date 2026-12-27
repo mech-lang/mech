@@ -156,11 +156,14 @@ impl Frame<'_> {
         Ok(())
     }
 
-    fn returned(&mut self, e: &Expr, sig: &Signature) -> Result<Value> {
+    fn returned(&mut self, e: &Expr, sig: &Signature, stmt: Option<&Statement>) -> Result<Value> {
         let result = self.expr(e, Some(&sig.result), Destination::Return)?;
         let kind = sig.result_for(&result.kind)?;
         let converted = self.convert(result, &kind, Destination::Return)?;
         self.transfer(e, &converted, "return")?;
+        if let Some(stmt) = stmt {
+            self.record_value(stmt, &kind, Destination::Return);
+        }
         Ok(converted)
     }
 
@@ -196,7 +199,7 @@ impl Frame<'_> {
                     if !self.locals.bindings.contains_key(name) {
                         return Err(format!("missing named result {name}"));
                     }
-                    return self.returned(&Expr::Name(name.clone()), sig);
+                    return self.returned(&Expr::Name(name.clone()), sig, None);
                 }
                 let Some((last, statements)) = block.split_last() else {
                     return Err("missing return".into());
@@ -206,7 +209,7 @@ impl Frame<'_> {
                 };
                 self.block(statements, None)?;
                 self.line = last.line;
-                self.returned(e, sig)
+                self.returned(e, sig, Some(last))
             }
             Body::Match(arms) => {
                 let mut flow = Flow::default();
@@ -251,7 +254,7 @@ impl Frame<'_> {
                     if let Some(guard) = &arm.guard {
                         self.facts.enter(guard)?;
                     }
-                    let v = self.returned(&arm.value, sig)?;
+                    let v = self.returned(&arm.value, sig, None)?;
                     if self.selecting {
                         return Ok(v);
                     }
@@ -304,6 +307,7 @@ impl Frame<'_> {
             body: Body::Block(vec![Statement {
                 line: self.line,
                 form: Form::Evaluate(body.clone()),
+                checked: Default::default(),
             }]),
         };
         self.inline(function, signature)
@@ -535,7 +539,22 @@ impl Frame<'_> {
             && self.checking()
             && let Some(record) = site
         {
+            let mut equal_widths = Vec::new();
+            let mut witnesses = BTreeMap::new();
+            for (i, (param, concrete)) in
+                signature.inputs.iter().zip(&specialized.inputs).enumerate()
+            {
+                if let Kind::Matrix(_, axes) = &param.kind
+                    && let [Size::Fixed(1), Size::Bind(n) | Size::Name(n)] = axes.as_slice()
+                    && let Kind::Matrix(_, actual) = &concrete.kind
+                    && !matches!(actual.get(1), Some(Size::Fixed(_)))
+                    && let Some(previous) = witnesses.insert(n, i)
+                {
+                    equal_widths.push((previous, i));
+                }
+            }
             let checked = CheckedCall {
+                equal_widths,
                 catalog,
                 signature: specialized.clone(),
                 inputs: kinds,
@@ -589,11 +608,14 @@ impl Frame<'_> {
                 _ => None,
             }
         };
-        let specialization = if target.kind.has_parameters() && self.checking() {
-            self.check_specialization(&target, &specialized)?
-        } else {
-            None
-        };
+        // Size binders are independent of kind and unit parameters. A
+        // concrete width changes the body even for a fixed element type.
+        let specialization =
+            if self.checking() && (target.kind.has_parameters() || signature != &specialized) {
+                self.check_specialization(&target, &specialized)?
+            } else {
+                None
+            };
         let summary = if let Some(f) = closed {
             if self.module.functions.contains_key(name) {
                 self.flow.calls.insert(name.into());

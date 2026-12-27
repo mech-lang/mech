@@ -132,10 +132,20 @@ impl Frame<'_> {
 
     /// Both t[i].field and t.field[i] resolve the same cell. Evaluate the
     /// selector once, then check the RHS and convert before replacing the row.
-    pub fn update_cell(&mut self, target: &Expr, op: &str, rhs: &Expr) -> Result<bool> {
+    pub fn update_cell(
+        &mut self,
+        target: &Expr,
+        op: &str,
+        rhs: &Expr,
+        checked: &std::sync::OnceLock<Box<CheckedBinary>>,
+    ) -> Result<bool> {
         let (base, key, index) = match target {
-            Expr::Field(base, key) if let Expr::Index(table, i) = base.as_ref() => (table, key, i),
-            Expr::Index(base, i) if let Expr::Field(table, key) = base.as_ref() => (table, key, i),
+            Expr::Field(base, key) if let Expr::Index(table, i, _) = base.as_ref() => {
+                (table, key, i)
+            }
+            Expr::Index(base, i, _) if let Expr::Field(table, key) = base.as_ref() => {
+                (table, key, i)
+            }
             _ => return Ok(false),
         };
         let Expr::Name(name) = base.as_ref() else {
@@ -160,7 +170,13 @@ impl Frame<'_> {
             "+=" | "-=" | "*=" | "/=" | "%=" => {
                 let old = cell(&self.element(&table, i)?, j, kind)?;
                 let operand = self.expr(rhs, None, Destination::Operand)?;
-                let result = self.binary(&old, op.trim_end_matches('='), &operand, Some(kind))?;
+                let result = self.check_binary(
+                    checked,
+                    &old,
+                    op.trim_end_matches('='),
+                    &operand,
+                    Some(kind),
+                )?;
                 self.convert(result, kind, Destination::Compound)?
             }
             _ => return Err(format!("invalid table update {op}")),

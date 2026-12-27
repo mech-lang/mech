@@ -8,7 +8,7 @@ use super::*;
 pub(super) enum Selection {
     Scalar(Option<usize>),
     Indices {
-        axes: Vec<Size>,
+        kind: Kind,
         offsets: Option<Vec<usize>>,
     },
 }
@@ -75,7 +75,13 @@ impl Frame<'_> {
             .flatten()
     }
 
-    pub(super) fn axis_value(&mut self, base: &Expr, axis: usize, index: &Expr) -> Result<Value> {
+    pub(super) fn axis_value(
+        &mut self,
+        base: &Expr,
+        axis: usize,
+        index: &Expr,
+        site: &instruction::SelectionSite,
+    ) -> Result<Value> {
         let matrix = self.expr(base, None, Destination::Operand)?;
         let Kind::Matrix(element, axes) = self.repr(&matrix.kind)? else {
             return Err("axis selection requires a matrix".into());
@@ -110,13 +116,41 @@ impl Frame<'_> {
             }
             _ => Data::Unknown,
         };
-        Ok(Value {
+        let result = Value {
             kind: Kind::Matrix(element.clone(), shape),
             data,
-        })
+        };
+        self.record_selection(site, &matrix.kind, None, &result.kind);
+        Ok(result)
     }
 
-    pub(super) fn indexed_value(&mut self, base: &Expr, index: &Expr) -> Result<Value> {
+    pub(super) fn record_selection(
+        &self,
+        site: &instruction::SelectionSite,
+        base: &Kind,
+        selection: Option<&Selection>,
+        result: &Kind,
+    ) {
+        if self.recording && self.checking() {
+            site.get_or_init(|| {
+                Box::new(instruction::CheckedSelection {
+                    base: base.clone(),
+                    indices: match selection {
+                        Some(Selection::Indices { kind, .. }) => Some(kind.clone()),
+                        _ => None,
+                    },
+                    result: result.clone(),
+                })
+            });
+        }
+    }
+
+    pub(super) fn indexed_value(
+        &mut self,
+        base: &Expr,
+        index: &Expr,
+        site: &instruction::SelectionSite,
+    ) -> Result<Value> {
         // Selector evaluation can itself transfer the observed owner. Keep
         // only shape metadata across that call, then borrow the live binding
         // and copy just the selected element.
@@ -131,12 +165,16 @@ impl Frame<'_> {
             let value = self
                 .indexed_binding(name)
                 .ok_or("missing indexed binding")?;
-            return self.selected(value, &i);
+            let result = self.selected(value, &i)?;
+            self.record_selection(site, &kind, Some(&i), &result.kind);
+            return Ok(result);
         }
         let value = self.expr(base, None, Destination::Operand)?;
         let i = self.selection(index, &value)?;
         self.ensure_live_place(base)?;
-        self.selected(&value, &i)
+        let result = self.selected(&value, &i)?;
+        self.record_selection(site, &value.kind, Some(&i), &result.kind);
+        Ok(result)
     }
 
     pub fn index(&mut self, index: &Expr, value: &Value) -> Result<Option<usize>> {
@@ -153,7 +191,10 @@ impl Frame<'_> {
     pub(super) fn selected(&self, value: &Value, selector: &Selection) -> Result<Value> {
         match selector {
             Selection::Scalar(i) => self.element(value, *i),
-            Selection::Indices { axes, offsets } => {
+            Selection::Indices { kind, offsets } => {
+                let Kind::Matrix(_, axes) = kind else {
+                    unreachable!()
+                };
                 let Kind::Matrix(element, _) = self.repr(&value.kind)? else {
                     return Err("a gather requires a matrix".into());
                 };
@@ -216,7 +257,7 @@ impl Frame<'_> {
 
     fn index_parts(&mut self, index: &Expr, kind: &Kind, len: Option<usize>) -> Result<Selection> {
         let i = self.expr(index, None, Destination::Operand)?;
-        if let Kind::Matrix(element, axes) = &i.kind {
+        if let Kind::Matrix(element, _) = &i.kind {
             if !matches!(self.repr(kind)?,Kind::Matrix(elem,_) if !elem.affine())
                 || !matches!(element.as_ref(),Kind::Numeric(n) if n.unit.is_scalar() && n.repr.is_integer())
             {
@@ -240,7 +281,7 @@ impl Frame<'_> {
                 None
             };
             return Ok(Selection::Indices {
-                axes: axes.clone(),
+                kind: i.kind,
                 offsets,
             });
         }

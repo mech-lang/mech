@@ -234,9 +234,9 @@ impl<'a> Inliner<'a, '_> {
             }
             let Form::Define {
                 name,
-                annotation,
                 mutable,
                 value,
+                ..
             } = &stmt.form
             else {
                 return Err(self.unsupported("an executable tick initializer"));
@@ -266,8 +266,7 @@ impl<'a> Inliner<'a, '_> {
                 continue;
             }
             let kind = checked.kind();
-            let mut edge =
-                self.initial_value(module, &values, &locals, value, kind, annotation.is_some())?;
+            let mut edge = self.initial_value(module, &values, &locals, value, kind)?;
             let identity = aggregates::storage_key(kind);
             let opaque = matches!(kind, Kind::Nominal { .. });
             if *mutable {
@@ -308,7 +307,7 @@ impl<'a> Inliner<'a, '_> {
             if matches!(kind, Kind::Nominal { .. }) || kind.affine() {
                 return Err(self.unsupported("publication of a private representation"));
             }
-            let value = self.initial_value(module, &values, &locals, expr, kind, false)?;
+            let value = self.initial_value(module, &values, &locals, expr, kind)?;
             if let Some(key) = aggregates::storage_key(kind) {
                 output_keys.insert(self.builder.outputs.len() as u32, key);
             }
@@ -370,6 +369,7 @@ impl<'a> Inliner<'a, '_> {
             |builder| {
                 for stmt in body {
                     let mut graph = Scalars {
+                        depth: 0,
                         aggregates: Some(values),
                         builder,
                         program: self.modules,
@@ -377,7 +377,7 @@ impl<'a> Inliner<'a, '_> {
                         remaining: &mut self.remaining,
                     };
                     if let Form::Assert(label, condition) = &stmt.form {
-                        let edge = graph.comparison(module, locals, condition, 0, slots)?;
+                        let edge = graph.boolean(module, locals, condition, 0, slots)?;
                         graph
                             .builder
                             .lexical_assertion(edge, label.clone(), syntax)?;
@@ -417,21 +417,20 @@ impl<'a> Inliner<'a, '_> {
                             continue;
                         }
                     }
-                    let (target, expr, op, annotation) = match &stmt.form {
-                        Form::Evaluate(value) => (None, value, "", None),
+                    let (target, expr) = match &stmt.form {
+                        Form::Evaluate(value) => (None, value),
                         Form::Define {
                             name,
                             value,
                             mutable: false,
-                            annotation,
-                        } => (Some(name.as_str()), value, ":=", annotation.as_deref()),
+                            ..
+                        } => (Some(name.as_str()), value),
                         Form::Update {
                             target: Expr::Name(name),
-                            operator,
                             value,
                             ..
-                        } => (Some(name.as_str()), value, operator.as_str(), None),
-                        _ => return Err(graph.error("unsupported scalar tick statement")),
+                        } => (Some(name.as_str()), value),
+                        _ => return Err(graph.error("unsupported tick statement")),
                     };
                     if let Some(name) = target
                         && let Some(slot) = slots.get_mut(name)
@@ -455,58 +454,18 @@ impl<'a> Inliner<'a, '_> {
                         slot.selected = next;
                         continue;
                     }
-                    if op == "=" || (target.is_some() && op != ":=") {
-                        return Err(graph.error("unknown retained place"));
-                    }
-                    let inferred = match expr {
-                        Expr::Binary(_, _, _, plan) => plan.get().map(|p| &p.result),
-                        Expr::Call(_, _, plan) => plan.get().map(|p| p.signature.result.as_ref()),
-                        _ => None,
-                    };
-                    if let (Some(name), Some(kind @ Kind::Matrix(..))) =
-                        (target, annotation.or(inferred))
-                    {
-                        let edge = graph.aggregate(module, values, locals, expr, kind)?;
-                        values.insert(name, Operand::Numeric(edge, kind));
-                        outputs.insert(name, edge);
-                        continue;
-                    }
-                    if let (Some(name), Some(kind @ Kind::Option(_))) = (target, annotation) {
-                        let edge = graph.optional_store(
-                            module,
-                            locals,
-                            expr,
-                            kind,
-                            Destination::Initializer,
-                        )?;
-                        values.insert(name, Operand::Numeric(edge, kind));
-                        outputs.insert(name, edge);
-                        continue;
-                    }
-                    let expected = annotation.map(|k| graph.representation(k)).transpose()?;
-                    let raw = graph.expression_in(
-                        module,
-                        locals,
-                        expr,
-                        expected,
-                        Destination::Initializer,
-                        0,
-                        slots,
-                    )?;
+                    let binding = stmt
+                        .checked
+                        .get()
+                        .ok_or_else(|| graph.error("missing checked tick binding"))?;
+                    let edge =
+                        graph.value(module, locals, expr, &binding.kind, binding.site, slots)?;
                     if let Some(name) = target {
-                        let value = match annotation {
-                            Some(kind) => {
-                                graph.convert_kind(module, raw, kind, Destination::Initializer)?
-                            }
-                            None if raw.number.kind().is_some() => raw,
-                            None => {
-                                let k =
-                                    raw.number.resolved_kind(None).map_err(|e| graph.error(e))?;
-                                graph.convert(raw, &k, Destination::Initializer)?
-                            }
-                        };
-                        outputs.insert(name, value.edge());
-                        locals.insert(name, value);
+                        outputs.insert(name, edge);
+                        values.insert(name, Operand::Numeric(edge, &binding.kind));
+                        if let Some(scalar) = Scalar::declared(edge, &binding.kind) {
+                            locals.insert(name, scalar);
+                        }
                     }
                 }
                 builder.pack_activation_values(outputs.values().copied().collect(), syntax)
@@ -565,15 +524,7 @@ impl Slot<'_> {
         let mut values = Vec::new();
         for (p, arg) in self.signature.inputs.iter().zip(args) {
             let k = graph.numeric(&p.kind)?;
-            let raw = graph.expression_in(
-                module,
-                locals,
-                arg,
-                Some(k),
-                Destination::Argument,
-                depth,
-                slots,
-            )?;
+            let raw = graph.expression_in(module, locals, arg, depth, slots)?;
             values.push(graph.convert(raw, k, Destination::Argument)?);
         }
         let result = graph.numeric(&self.signature.result)?;
@@ -602,13 +553,14 @@ impl Slot<'_> {
                 &mut captures,
                 |builder| {
                     let mut arm = Scalars {
+                        depth: 0,
                         aggregates: None,
                         builder,
                         program: graph.program,
                         syntax: graph.syntax,
                         remaining: graph.remaining,
                     };
-                    let raw = arm.call(module, origin, values.clone(), None, depth)?;
+                    let raw = arm.slot_target(module, origin, &values, depth)?;
                     Ok(arm.convert(raw, result, Destination::Return)?.edge())
                 },
             )?;

@@ -307,42 +307,20 @@ impl<'a> Inliner<'a, '_> {
                     continue;
                 }
                 let numeric = match &statement.form {
-                    Form::Define { name, value, .. } => {
-                        module.storage_kind(name).map(|k| (Some(name), value, k))
-                    }
+                    Form::Define { name, value, .. } => statement
+                        .checked
+                        .get()
+                        .map(|v| (Some(name), value, &v.kind)),
                     Form::Evaluate(value) if i + 1 == statements.len() => {
-                        module.checked().last().map(|v| (None, value, v.kind()))
+                        statement.checked.get().map(|v| (None, value, &v.kind))
                     }
                     _ => None,
                 };
                 if let Some((name, expr, checked)) = numeric
-                    && checked == &Kind::Bool
-                    && matches!(expr, Expr::Binary(..))
-                {
-                    let mut graph = Scalars {
-                        builder: &mut self.builder,
-                        aggregates: Some(scope),
-                        program: self.modules,
-                        syntax: self.source,
-                        remaining: &mut self.remaining,
-                    };
-                    let result = Operand::Value(graph.comparison(
-                        module,
-                        &locals,
-                        expr,
-                        depth,
-                        &BTreeMap::new(),
-                    )?);
-                    if let Some(key) = name {
-                        scope.insert(key, result);
-                    }
-                    last = Some(result);
-                    continue;
-                }
-                if let Some((name, expr, checked)) = numeric
                     && matches!(
                         checked,
                         Kind::Numeric(_)
+                            | Kind::Bool
                             | Kind::Matrix(..)
                             | Kind::Table(..)
                             | Kind::Option(_)
@@ -350,15 +328,7 @@ impl<'a> Inliner<'a, '_> {
                     )
                 {
                     let kind = checked;
-                    let annotated = matches!(
-                        &statement.form,
-                        Form::Define {
-                            annotation: Some(_),
-                            ..
-                        }
-                    );
-                    let mut edge =
-                        self.initial_value(module, scope, &locals, expr, kind, annotated)?;
+                    let mut edge = self.initial_value(module, scope, &locals, expr, kind)?;
                     if let Form::Define {
                         name,
                         mutable: true,

@@ -6,6 +6,15 @@ use super::*;
 pub(crate) struct Statement {
     pub line: usize,
     pub form: Form,
+    /// The receiving boundary for a binding or expression statement.
+    /// Owned by the checked body, so two specializations never share a kind.
+    pub checked: std::sync::OnceLock<Box<CheckedValue>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedValue {
+    pub kind: Kind,
+    pub site: Destination,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -76,7 +85,20 @@ pub(crate) struct CheckedCall {
     pub signature: Signature,
     pub inputs: Vec<Kind>,
     pub conversions: Vec<Destination>,
+    /// Repeated input width binders whose equality depends on the actual
+    /// call. The same symbolic width on two producers is not a witness.
+    pub equal_widths: Vec<(usize, usize)>,
 }
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedSelection {
+    pub base: Kind,
+    /// A matrix index gathers, a scalar index selects a single ordinal.
+    pub indices: Option<Kind>,
+    pub result: Kind,
+}
+
+pub(crate) type SelectionSite = std::sync::OnceLock<Box<CheckedSelection>>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Expr {
@@ -103,9 +125,9 @@ pub(crate) enum Expr {
     Call(String, Vec<Expr>, std::sync::OnceLock<Box<CheckedCall>>),
     Lambda(Vec<(String, Option<Param>)>, Box<Expr>),
     Project(String, String),
-    Index(Box<Expr>, Box<Expr>),
+    Index(Box<Expr>, Box<Expr>, SelectionSite),
     /// A single selected row or column. The other axis is retained in full.
-    Axis(Box<Expr>, usize, Box<Expr>),
+    Axis(Box<Expr>, usize, Box<Expr>, SelectionSite),
     Field(Box<Expr>, String),
     Tuple(Vec<Expr>),
     Matrix(Vec<Vec<Expr>>),
@@ -160,7 +182,11 @@ impl Module {
                     S::Evaluate(value) => Form::Evaluate(self.lower_operand(value)?),
                     _ => return Err(format!("line {line}: expected a value statement")),
                 };
-                Ok(Statement { line, form })
+                Ok(Statement {
+                    line,
+                    form,
+                    checked: Default::default(),
+                })
             })
             .collect()
     }
@@ -236,8 +262,8 @@ impl Module {
                 boxed(body)?,
             ),
             S::Project(name, item) => Expr::Project(name, item),
-            S::Axis(base, axis, i) => Expr::Axis(boxed(base)?, axis, boxed(i)?),
-            S::Index(base, i) => Expr::Index(boxed(base)?, boxed(i)?),
+            S::Axis(base, axis, i) => Expr::Axis(boxed(base)?, axis, boxed(i)?, Default::default()),
+            S::Index(base, i) => Expr::Index(boxed(base)?, boxed(i)?, Default::default()),
             S::Field(base, k) => Expr::Field(boxed(base)?, k),
             S::Tuple(xs) => Expr::Tuple(many(xs)?),
             S::Matrix(rows) => Expr::Matrix(matrix(rows)?),

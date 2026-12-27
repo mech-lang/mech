@@ -40,7 +40,6 @@ impl<'a> Inliner<'a, '_> {
         locals: &Locals<'a>,
         expr: &'a Expr,
         kind: &'a Kind,
-        annotated: bool,
     ) -> Result<PendingValue> {
         if let Kind::Nominal { repr, .. } = kind
             && matches!(repr.as_ref(), Kind::Matrix(..) | Kind::Table(..))
@@ -63,21 +62,22 @@ impl<'a> Inliner<'a, '_> {
                 }
             }
         }
-        if !matches!(kind, Kind::Numeric(_) | Kind::Nominal { .. }) {
-            return self.aggregate(module, scope, locals, expr, kind);
-        }
         let mut graph = Scalars {
+            depth: 0,
             builder: &mut self.builder,
             aggregates: Some(scope),
             program: self.modules,
             syntax: self.source,
             remaining: &mut self.remaining,
         };
-        let expected = annotated.then_some(graph.representation(kind)?);
-        let raw = graph.expression(module, locals, expr, expected, Destination::Initializer, 0)?;
-        Ok(graph
-            .convert_kind(module, raw, kind, Destination::Initializer)?
-            .edge())
+        graph.value(
+            module,
+            locals,
+            expr,
+            kind,
+            Destination::Initializer,
+            &BTreeMap::new(),
+        )
     }
 
     pub(super) fn aggregate(
@@ -89,6 +89,7 @@ impl<'a> Inliner<'a, '_> {
         kind: &Kind,
     ) -> Result<PendingValue> {
         Scalars {
+            depth: 0,
             builder: &mut self.builder,
             program: self.modules,
             syntax: self.source,
@@ -102,7 +103,7 @@ impl<'a> Inliner<'a, '_> {
 impl Scalars<'_> {
     /// Matrix layout comes from the actual edge, never from a destination
     /// axis. Preserve the producer's representation until after arithmetic.
-    fn store_matrix(
+    pub(super) fn store_matrix(
         &mut self,
         edge: PendingValue,
         source: &Kind,
@@ -111,20 +112,59 @@ impl Scalars<'_> {
         if source == target {
             return Ok(edge);
         }
-        let (Kind::Matrix(a, _), Kind::Matrix(b, axes)) = (source, target) else {
+        let (Kind::Matrix(a, actual), Kind::Matrix(b, axes)) = (source, target) else {
             return Err(self.error("expected a checked matrix"));
         };
-        if let Kind::Matrix(_, actual) = source
-            && actual.iter().zip(axes).any(|(a, b)| {
-                matches!((a, b),
-                (Size::Fixed(x), Size::Fixed(y)) if x != y)
-            })
+        // An unranked parameter can hide an already known shape. Recover
+        // only constant axes from its producer, never from the receiver.
+        let physical;
+        let actual = if actual.is_empty() && !axes.is_empty() {
+            let schema = self.builder.schema_draft_of(edge)?;
+            let SchemaBody::Matrix { dimensions, .. } = &schema.body else {
+                return Err(self.error("expected a matrix operand"));
+            };
+            physical = dimensions
+                .iter()
+                .map(|d| {
+                    match mech_core::normalize_dimension(d, schema.dimension_parameters.len()) {
+                        Ok(DimensionExpr::Constant(n)) => Size::Fixed(n),
+                        _ => Size::Any,
+                    }
+                })
+                .collect::<Vec<_>>();
+            &physical
+        } else {
+            actual
+        };
+        if !axes.is_empty()
+            && (axes.len() != actual.len()
+                || actual
+                    .iter()
+                    .zip(axes)
+                    .any(|(a, b)| matches!((a,b),(Size::Fixed(x),Size::Fixed(y)) if x!=y)))
         {
             return Err(SourceSemanticError {
                 code: "source-semantics/shape-mismatch",
                 message: format!("matrix shape mismatch: expected {axes:?}, got {actual:?}"),
                 anchor: SourceSemanticAnchor::for_node(self.syntax),
             });
+        }
+        for (axis, (from, to)) in actual.iter().zip(axes).enumerate() {
+            if let Size::Fixed(width) = to
+                && !matches!(from, Size::Fixed(_))
+            {
+                if axis != 1 || !matches!(actual.as_slice(), [Size::Fixed(1), _]) {
+                    return Err(self.error("a live matrix axis without a checked extent"));
+                }
+                let measured = self.row_width(edge)?;
+                let expected = self
+                    .builder
+                    .constant(BuiltinSchema::U64, ValueDataDraft::U64(*width));
+                self.require_width(measured, expected)?;
+            }
+        }
+        if a == b {
+            return Ok(edge);
         }
         let (Kind::Numeric(a), Kind::Numeric(b)) = (&**a, &**b) else {
             return Err(self.error("a change of matrix element kind"));
@@ -147,40 +187,45 @@ impl Scalars<'_> {
         } else {
             result
         };
-        // A mask changes only the column axis of a row. A fresh result
-        // owns a live size. Never substitute the caller's requested width
-        // for the number of lanes actually selected this turn.
-        if let [Size::Fixed(1), Size::Fixed(width)] = axes.as_slice()
-            && let Kind::Matrix(_, from) = source
-            && matches!(from.as_slice(),[Size::Fixed(1),w] if !matches!(w, Size::Fixed(_)))
-        {
-            let (args, schema) = self
-                .builder
-                .resolve_maintained_call("sequence/length", vec![result], self.syntax)?
-                .ok_or_else(|| self.error("an unavailable sequence/length"))?;
-            let length = self.builder.emit_with_schema_draft(
-                "sequence/length",
-                args,
-                schema,
-                self.syntax,
-                "fresh-row-width",
-                None,
-            );
-            let expected = self
-                .builder
-                .constant(BuiltinSchema::U64, ValueDataDraft::U64(*width));
-            let value = self.builder.emit_operator(
-                CanonicalOperator::EqualTo,
-                length,
-                expected,
-                self.syntax,
-            )?;
-            self.builder.constraints.push(PendingConstraint {
-                name: format!("row-width-{}", self.builder.constraints.len()),
-                value,
-            });
-        }
         Ok(result)
+    }
+
+    pub(super) fn row_width(&mut self, row: PendingValue) -> Result<PendingValue> {
+        let (args, schema) = self
+            .builder
+            .resolve_maintained_call("sequence/length", vec![row], self.syntax)?
+            .ok_or_else(|| self.error("an unavailable sequence/length"))?;
+        Ok(self.builder.emit_with_schema_draft(
+            "sequence/length",
+            args,
+            schema,
+            self.syntax,
+            "fresh-row-width",
+            None,
+        ))
+    }
+
+    pub(super) fn require_width(
+        &mut self,
+        measured: PendingValue,
+        expected: PendingValue,
+    ) -> Result<()> {
+        let value = self.builder.emit_operator(
+            CanonicalOperator::EqualTo,
+            measured,
+            expected,
+            self.syntax,
+        )?;
+        if self.builder.control_depth != 0 {
+            return self
+                .builder
+                .lexical_assertion(value, "row-width".to_owned(), self.syntax);
+        }
+        self.builder.constraints.push(PendingConstraint {
+            name: format!("row-width-{}", self.builder.constraints.len()),
+            value,
+        });
+        Ok(())
     }
 
     pub(super) fn aggregate(
@@ -192,15 +237,21 @@ impl Scalars<'_> {
         kind: &Kind,
     ) -> Result<PendingValue> {
         match (expr, kind) {
+            (_, Kind::Bool) => self.boolean(module, locals, expr, self.depth, &BTreeMap::new()),
             (Expr::Call(name, args, checked), Kind::Matrix(..)) => {
                 let plan = checked
                     .get()
                     .ok_or_else(|| self.error("an unchecked aggregate call"))?;
                 self.matrix_call(module, scope, locals, name, args, plan, kind)
             }
-            (_, Kind::Option(_)) => {
-                self.optional_store(module, locals, expr, kind, Destination::Initializer)
-            }
+            (_, Kind::Option(_)) => self.optional_store(
+                module,
+                locals,
+                expr,
+                kind,
+                Destination::Initializer,
+                &BTreeMap::new(),
+            ),
             (Expr::Name(name), _) => match scope.get(name.as_str()) {
                 Some(Operand::Numeric(edge, actual)) if *actual == kind => Ok(*edge),
                 Some(Operand::Numeric(edge, Kind::Table(source, Size::Fixed(rows))))
@@ -241,28 +292,35 @@ impl Scalars<'_> {
                 }
                 _ => Err(self.error("a change of aggregate storage kind")),
             },
-            (Expr::Axis(base, axis, index), Kind::Matrix(..)) => {
-                let Expr::Name(name) = base.as_ref() else {
-                    return Err(self.error("a slice needs a bound matrix"));
-                };
-                let Some(Operand::Numeric(data, Kind::Matrix(element, axes))) =
-                    scope.get(name.as_str())
-                else {
-                    return Err(self.error("a slice needs a matrix"));
-                };
-                let i = self.cell(
-                    module,
-                    locals,
-                    index,
-                    &Kind::Numeric(NumericKind::scalar(Repr::U64)),
-                    Destination::Operand,
-                )?;
-                let mut selectors = vec![None; axes.len()];
-                let mut shape = axes.clone();
+            (Expr::Field(base, field), Kind::Matrix(..))
+                if let Expr::Name(table) = base.as_ref()
+                    && let Some(Operand::Numeric(edge, Kind::Table(columns, rows))) =
+                        scope.get(table.as_str()).copied() =>
+            {
+                let (_, element) = columns
+                    .iter()
+                    .find(|(key, _)| key == field)
+                    .ok_or_else(|| self.error("unresolved table column"))?;
+                // Physical table access produces a column. A checked field
+                // expression exposes those cells as a row, even if named.
+                let column = self.builder.select_field(edge, field, self.syntax)?;
+                let row = self.builder.transpose_value(column, self.syntax)?;
+                let source = Kind::Matrix(
+                    Box::new(element.clone()),
+                    vec![Size::Fixed(1), rows.clone()],
+                );
+                self.store_matrix(row, &source, kind)
+            }
+            (Expr::Axis(base, axis, index, site), Kind::Matrix(..)) => {
+                let plan = site
+                    .get()
+                    .ok_or_else(|| self.error("unchecked matrix axis"))?;
+                let data = self.aggregate(module, scope, locals, base, &plan.base)?;
+                let i = self.index_ordinal(module, locals, index)?;
+                let mut selectors = vec![None; 2];
                 selectors[*axis] = Some(i);
-                shape[*axis] = Size::Fixed(1);
-                let result = self.builder.select_values(*data, selectors, self.syntax)?;
-                self.store_matrix(result, &Kind::Matrix(element.clone(), shape), kind)
+                let result = self.builder.select_values(data, selectors, self.syntax)?;
+                self.store_matrix(result, &plan.result, kind)
             }
             (Expr::Binary(start, op, end, checked), Kind::Matrix(..))
                 if matches!(op.as_str(), "..=" | "..") =>
@@ -285,21 +343,36 @@ impl Scalars<'_> {
                 let edge = self.builder.emit_range(self.syntax, bounds, terminal)?;
                 self.store_matrix(edge, &plan.result, kind)
             }
-            (Expr::Index(base, idx), Kind::Matrix(..)) => {
-                let (Expr::Name(name), Expr::Name(key)) = (base.as_ref(), idx.as_ref()) else {
-                    return Err(self.error("a gather requires bound operands"));
+            (Expr::Index(base, idx, site), Kind::Matrix(..)) => {
+                let plan = site
+                    .get()
+                    .ok_or_else(|| self.error("unchecked matrix selection"))?;
+                let index_kind = plan
+                    .indices
+                    .as_ref()
+                    .ok_or_else(|| self.error("missing gather indices"))?;
+                let data = self.aggregate(module, scope, locals, base, &plan.base)?;
+                let indices = self.aggregate(module, scope, locals, idx, index_kind)?;
+                // Flat access produces a column. Preserve the index axes on
+                // the resulting edge, including when it enters retained state.
+                let row = |k: &Kind| matches!(k, Kind::Matrix(_, axes) if matches!(axes.as_slice(), [Size::Fixed(1), _]));
+                let edge = if row(&plan.result) && row(&plan.base) {
+                    self.builder
+                        .select_values(data, vec![None, Some(indices)], self.syntax)?
+                } else {
+                    let flat =
+                        self.builder
+                            .select_values(data, vec![Some(indices)], self.syntax)?;
+                    if row(&plan.result) {
+                        self.builder.transpose_value(flat, self.syntax)?
+                    } else if matches!(&plan.result,Kind::Matrix(_, axes) if matches!(axes.as_slice(), [_, Size::Fixed(1)]))
+                    {
+                        flat
+                    } else {
+                        return Err(self.error("a gather requiring a rectangular reshape"));
+                    }
                 };
-                let (
-                    Some(Operand::Numeric(data, Kind::Matrix(element, _))),
-                    Some(Operand::Numeric(indices, Kind::Matrix(_, axes))),
-                ) = (scope.get(name.as_str()), scope.get(key.as_str()))
-                else {
-                    return Err(self.error("a gather requires matrix operands"));
-                };
-                let edge = self
-                    .builder
-                    .select_values(*data, vec![Some(*indices)], self.syntax)?;
-                self.store_matrix(edge, &Kind::Matrix(element.clone(), axes.clone()), kind)
+                self.store_matrix(edge, &plan.result, kind)
             }
             (Expr::Binary(left, op, right, resolved), Kind::Matrix(..)) => {
                 let checked = resolved
@@ -328,14 +401,7 @@ impl Scalars<'_> {
                     if matches!(source, Kind::Matrix(..)) {
                         self.aggregate(module, scope, locals, expr, source)
                     } else {
-                        let scalar = self.expression(
-                            module,
-                            locals,
-                            expr,
-                            Some(expected),
-                            Destination::Operand,
-                            0,
-                        )?;
+                        let scalar = self.expression(module, locals, expr, 0)?;
                         Ok(self.convert(scalar, expected, Destination::Operand)?.edge())
                     }
                 };
@@ -349,6 +415,74 @@ impl Scalars<'_> {
                     return Err(self.error("catalog and matrix lane representations disagree"));
                 }
                 self.store_matrix(result, &checked.result, kind)
+            }
+            (
+                Expr::Comprehension {
+                    value,
+                    name,
+                    source,
+                    guard: Some(condition),
+                },
+                Kind::Matrix(..),
+            ) => {
+                let lookup = |name: &str| match scope.get(name).copied() {
+                    Some(Operand::Numeric(edge, k)) => Some((edge, k)),
+                    _ => None,
+                };
+                let Expr::Binary(lo, range, hi, _) = source.as_ref() else {
+                    return Err(self.error("an unindexed generator"));
+                };
+                let Expr::Project(receiver, member) = hi.as_ref() else {
+                    return Err(self.error("a non-axis generator extent"));
+                };
+                let indexed = |e: &Expr| match e {
+                    Expr::Index(base, idx, _) if matches!(idx.as_ref(),Expr::Name(n) if n==name) => {
+                        match base.as_ref() {
+                            Expr::Name(key) => lookup(key),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                let (Some((data, row)), Some((mask, mask_kind))) =
+                    (indexed(value), indexed(condition))
+                else {
+                    return Err(self.error("a non-positional mask or yield"));
+                };
+                let row_element = |k: &Kind| matches!(k, Kind::Matrix(_,axes) if matches!(axes.as_slice(), [Size::Fixed(1),_]));
+                if !row_element(row)
+                    || !row_element(mask_kind)
+                    || !matches!(mask_kind,Kind::Matrix(k,_) if **k==Kind::Bool)
+                    || !matches!(lo.as_ref(),Expr::Number(n,_) if n.as_u64()==Some(1))
+                    || range != "..="
+                    || member != "length"
+                    || !matches!(value.as_ref(),Expr::Index(base,_,_) if matches!(base.as_ref(),Expr::Name(n) if n==receiver))
+                {
+                    return Err(self.error("a mask without a matching input axis"));
+                }
+                // Filtering preserves the element type, not the population.
+                // Check the actual return before applying any caller context.
+                let (Kind::Matrix(element, axes), Kind::Matrix(_, mask_axes)) = (row, mask_kind)
+                else {
+                    unreachable!()
+                };
+                // The population of the entire mask is evidence only if
+                // this generator visits precisely that many positions.
+                let width = match (&axes[1], &mask_axes[1]) {
+                    (Size::Fixed(a), Size::Fixed(b)) if a == b => {
+                        self.builder.mask_population(mask)
+                    }
+                    _ => None,
+                }
+                .map_or(Size::Any, Size::Fixed);
+                let selected = if matches!(width, Size::Fixed(_)) {
+                    self.builder
+                        .select_values(data, vec![None, Some(mask)], self.syntax)?
+                } else {
+                    self.builder.filtered_row(data, mask, self.syntax)?
+                };
+                let fresh = Kind::Matrix(element.clone(), vec![Size::Fixed(1), width]);
+                self.store_matrix(selected, &fresh, kind)
             }
             (Expr::Matrix(rows), Kind::Matrix(element, axes)) => {
                 let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice() else {
@@ -488,109 +622,7 @@ impl Scalars<'_> {
             )?;
             return self.store_matrix(result, &plan.signature.result, target);
         }
-        let origin = module
-            .callable_origin(name)
-            .ok_or_else(|| self.error("an unresolved matrix function"))?;
-        let (home, key) = origin
-            .rsplit_once('/')
-            .ok_or_else(|| self.error("an invalid function origin"))?;
-        let f = self
-            .program
-            .module(home)
-            .and_then(|m| m.checked_instance(key, &plan.signature))
-            .ok_or_else(|| self.error("an unlinked matrix function"))?;
-        let Body::Block(body) = &f.body else {
-            return Err(self.error("a conditional matrix function"));
-        };
-        let [
-            Statement {
-                form: Form::Evaluate(result),
-                ..
-            },
-        ] = body.as_slice()
-        else {
-            return Err(self.error("a multi-statement matrix function"));
-        };
-        let mut bindings = BTreeMap::new();
-        for ((param, source), arg) in plan.signature.inputs.iter().zip(&plan.inputs).zip(args) {
-            let name = param
-                .name
-                .as_deref()
-                .ok_or_else(|| self.error("an unnamed matrix parameter"))?;
-            let raw = self.aggregate(module, scope, locals, arg, source)?;
-            let edge = self.store_matrix(raw, source, &param.kind)?;
-            bindings.insert(name, (edge, &param.kind));
-        }
-        let lookup = |name: &str| bindings.get(name).copied();
-        let edge = match result {
-            Expr::Name(name) => {
-                let (edge, from) =
-                    lookup(name).ok_or_else(|| self.error("a non-parameter row result"))?;
-                self.store_matrix(edge, from, &plan.signature.result)?
-            }
-            Expr::Comprehension {
-                value,
-                name,
-                source,
-                guard: Some(condition),
-            } => {
-                let Expr::Binary(lo, range, hi, _) = source.as_ref() else {
-                    return Err(self.error("an unindexed generator"));
-                };
-                let Expr::Project(receiver, member) = hi.as_ref() else {
-                    return Err(self.error("a non-axis generator extent"));
-                };
-                let indexed = |e: &Expr| match e {
-                    Expr::Index(base, idx) if matches!(idx.as_ref(),Expr::Name(n) if n==name) => {
-                        match base.as_ref() {
-                            Expr::Name(key) => lookup(key),
-                            _ => None,
-                        }
-                    }
-                    _ => None,
-                };
-                let (Some((data, row)), Some((mask, mask_kind))) =
-                    (indexed(value), indexed(condition))
-                else {
-                    return Err(self.error("a non-positional mask or yield"));
-                };
-                let row_element = |k: &Kind| matches!(k, Kind::Matrix(_,axes) if matches!(axes.as_slice(), [Size::Fixed(1),_]));
-                if !row_element(row)
-                    || !row_element(mask_kind)
-                    || !matches!(mask_kind,Kind::Matrix(k,_) if **k==Kind::Bool)
-                    || !matches!(lo.as_ref(),Expr::Number(n,_) if n.as_u64()==Some(1))
-                    || range != "..="
-                    || member != "length"
-                    || !matches!(value.as_ref(),Expr::Index(base,_) if matches!(base.as_ref(),Expr::Name(n) if n==receiver))
-                {
-                    return Err(self.error("a mask without a matching input axis"));
-                }
-                // Filtering preserves the element type, not the population.
-                // Check the actual return before applying any caller context.
-                let (Kind::Matrix(element, axes), Kind::Matrix(_, mask_axes)) = (row, mask_kind)
-                else {
-                    unreachable!()
-                };
-                // The population of the entire mask is evidence only if
-                // this generator visits precisely that many positions.
-                let width = match (&axes[1], &mask_axes[1]) {
-                    (Size::Fixed(a), Size::Fixed(b)) if a == b => {
-                        self.builder.mask_population(mask)
-                    }
-                    _ => None,
-                }
-                .map_or(Size::Any, Size::Fixed);
-                let selected = if matches!(width, Size::Fixed(_)) {
-                    self.builder
-                        .select_values(data, vec![None, Some(mask)], self.syntax)?
-                } else {
-                    self.builder.filtered_row(data, mask, self.syntax)?
-                };
-                let fresh = Kind::Matrix(element.clone(), vec![Size::Fixed(1), width]);
-                self.store_matrix(selected, &fresh, &plan.signature.result)?
-            }
-            _ => return Err(self.error("a matrix result outside the checked row operations")),
-        };
+        let edge = self.checked_call(module, name, args, plan, locals, &BTreeMap::new())?;
         self.store_matrix(edge, &plan.signature.result, target)
     }
 }
@@ -617,6 +649,7 @@ impl<'a> Inliner<'a, '_> {
             return Err(self.unsupported("an update without a retained owner"));
         };
         let mut graph = Scalars {
+            depth: 0,
             builder: &mut self.builder,
             aggregates: Some(scope),
             program: self.modules,
@@ -709,11 +742,11 @@ pub(super) struct Place<'a> {
 
 pub(super) fn address(expr: &Expr) -> Option<(&str, Option<&str>, &Expr)> {
     let (base, field, index) = match expr {
-        Expr::Index(base, index) => match base.as_ref() {
+        Expr::Index(base, index, _) => match base.as_ref() {
             Expr::Field(parent, key) => (parent, Some(key.as_str()), index),
             _ => (base, None, index),
         },
-        Expr::Field(base, key) if let Expr::Index(parent, index) = base.as_ref() => {
+        Expr::Field(base, key) if let Expr::Index(parent, index, _) = base.as_ref() => {
             (parent, Some(key.as_str()), index)
         }
         _ => return None,
@@ -744,23 +777,16 @@ impl<'g> Scalars<'g> {
         let scope = self
             .aggregates
             .ok_or_else(|| self.error("missing matrix scope"))?;
-        let selector = match target {
-            Expr::Name(_) => None,
-            Expr::Index(_, key)
-                if let Expr::Name(name) = key.as_ref()
-                    && let Some(Operand::Numeric(indices, Kind::Matrix(_, axes))) =
-                        scope.get(name.as_str()) =>
+        let (selector, target_kind) = match target {
+            Expr::Name(_) => (None, kind),
+            Expr::Index(_, key, site)
+                if let Some(plan) = site.get()
+                    && let Some(indices) = plan.indices.as_ref() =>
             {
-                Some((*indices, axes))
+                let edge = self.aggregate(module, scope, locals, key, indices)?;
+                (Some(edge), &plan.result)
             }
             _ => return Ok(None),
-        };
-        let selected;
-        let target_kind = if let Some((_, axes)) = selector {
-            selected = Kind::Matrix(element.clone(), axes.clone());
-            &selected
-        } else {
-            kind
         };
         if op != "=" {
             let proof = checked.ok_or_else(|| self.error("missing matrix update plan"))?;
@@ -776,7 +802,7 @@ impl<'g> Scalars<'g> {
                 return Err(self.error("a matrix compound update requiring a separate conversion"));
             }
         }
-        let Some((index, _)) = selector else {
+        let Some(index) = selector else {
             let replacement = self.aggregate(module, scope, locals, rhs, target_kind)?;
             if op == "=" {
                 return Ok(Some(replacement));
@@ -836,8 +862,11 @@ impl<'g> Scalars<'g> {
         {
             return Ok(next);
         }
+        if *kind == Kind::Bool && op == "=" && matches!(target, Expr::Name(_)) {
+            return self.boolean(module, locals, rhs, self.depth, slots);
+        }
         if matches!(kind, Kind::Option(_)) && op == "=" && matches!(target, Expr::Name(_)) {
-            return self.optional_store(module, locals, rhs, kind, Destination::Assignment);
+            return self.optional_store(module, locals, rhs, kind, Destination::Assignment, slots);
         }
         if matches!(kind, Kind::Nominal { .. }) {
             if op != "=" {
@@ -848,22 +877,14 @@ impl<'g> Scalars<'g> {
             {
                 return Ok(edge);
             }
-            let next = self.expression_in(
-                module,
-                locals,
-                rhs,
-                Some(self.representation(kind)?),
-                Destination::Assignment,
-                0,
-                slots,
-            )?;
+            let next = self.expression_in(module, locals, rhs, 0, slots)?;
             return Ok(self
                 .convert_kind(module, next, kind, Destination::Assignment)?
                 .edge());
         }
         if let Kind::Matrix(element, _) = kind
             && **element == Kind::Bool
-            && let Expr::Index(_, index) = target
+            && let Expr::Index(_, index, _) = target
             && op == "="
         {
             let ordinal = self.index_ordinal(module, locals, index)?;
@@ -895,22 +916,18 @@ impl<'g> Scalars<'g> {
         };
         let k = place.kind;
         let result = if op == "=" {
-            self.expression_in(
-                module,
-                locals,
-                rhs,
-                Some(k),
-                Destination::Assignment,
-                0,
-                slots,
-            )?
+            self.expression_in(module, locals, rhs, 0, slots)?
         } else {
-            let operand =
-                self.expression_in(module, locals, rhs, None, Destination::Operand, 0, slots)?;
+            let operand = self.expression_in(module, locals, rhs, 0, slots)?;
             let binary = op
                 .strip_suffix('=')
                 .ok_or_else(|| self.error("invalid update operator"))?;
-            self.binary(Scalar::stored(place.cell, k), binary, operand, Some(k))?
+            let Some(CheckedOperation::Arithmetic(plan)) =
+                checked.and_then(|p| p.operation.as_ref())
+            else {
+                return Err(self.error("missing checked compound operation"));
+            };
+            self.lower_binary(Scalar::stored(place.cell, k), binary, operand, plan)?
         };
         let mut value = self.convert(result, k, Destination::Assignment)?.edge();
         for (base, selectors, operation) in place.layers.into_iter().rev() {
@@ -978,6 +995,7 @@ impl<'g> Scalars<'g> {
         expr: &Expr,
         kind: &Kind,
         site: Destination,
+        slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
         let Kind::Option(payload) = kind else {
             return Err(self.error("expected an optional destination"));
@@ -985,22 +1003,30 @@ impl<'g> Scalars<'g> {
         // Existing options already carry their presence tag and payload.
         // An empty literal instead uses the ordinary absent-value store.
         let edge = match expr {
+            Expr::Call(name, args, checked)
+                if let Some(plan) = checked.get()
+                    && let Kind::Option(source) = plan.signature.result.as_ref() =>
+            {
+                let edge = self.checked_call(module, name, args, plan, locals, slots)?;
+                return self.store_optional_payload(edge, source, payload, site);
+            }
             Expr::Name(name)
-                if let Some(Operand::Numeric(edge, actual @ Kind::Option(_))) = self
+                if let Some(Operand::Numeric(edge, Kind::Option(source))) = self
                     .aggregates
                     .and_then(|scope| scope.get(name.as_str()))
                     .copied() =>
             {
-                if actual != kind {
-                    return Err(self.error("incompatible optional payload kind"));
-                }
-                return Ok(edge);
+                return self.store_optional_payload(edge, source, payload, site);
             }
             Expr::Empty => {
                 PendingValue::UnresolvedEmpty(SourceSemanticAnchor::for_node(self.syntax))
             }
-            _ => self.cell(module, locals, expr, payload, site)?,
+            _ => self.value(module, locals, expr, payload, site, slots)?,
         };
+        self.conform_optional(edge, payload)
+    }
+
+    fn conform_optional(&mut self, edge: PendingValue, payload: &Kind) -> Result<PendingValue> {
         let mut schema = self.cell_schema(payload)?;
         schema.body = SchemaBody::Option(Box::new(schema.body));
         self.builder.conform_schema_draft(
@@ -1010,6 +1036,114 @@ impl<'g> Scalars<'g> {
             "source-semantics/optional-payload",
             "value cannot be stored in this optional payload",
         )
+    }
+
+    /// Convert the payload of an already optional value. Its physical schema
+    /// suffices for ordinary checked stores, including the whole-number guard.
+    /// A scale, refinement or narrowing float needs the scalar conversion on
+    /// the present arm only. Never apply it to a surrogate for absence.
+    pub(super) fn store_optional_payload(
+        &mut self,
+        edge: PendingValue,
+        from: &Kind,
+        to: &Kind,
+        site: Destination,
+    ) -> Result<PendingValue> {
+        if from == to {
+            return Ok(edge);
+        }
+        let (source, target) = (self.numeric(from)?, self.numeric(to)?);
+        if source.unit == target.unit
+            && target.interval.is_none()
+            && (!target.repr.is_float() || source.repr.lossless_to(target.repr))
+        {
+            return self.conform_optional(edge, to);
+        }
+
+        let syntax = self.syntax;
+        let mut inputs = vec![edge];
+        let mut captures = Vec::new();
+        let schema = self.cell_schema(from)?;
+        let pattern = crate::MatchPattern::Structural(crate::CollectionPattern::Bind {
+            local: 0,
+            schema: schema.clone(),
+        });
+        // Like an ordinary option match, the lexical binding exists during
+        // block construction only. The artifact has a pattern parameter.
+        let binding = u32::try_from(self.builder.nodes.len())
+            .map_err(|_| self.error("too many option conversion bindings"))?;
+        self.builder.nodes.push(PendingNode {
+            body: PendingNodeBody::CollectionBinding,
+            inferable_projection: false,
+            inputs: Vec::new(),
+            schema: schema.into(),
+            exposes_output: true,
+            state: None,
+            semantic: SourceSemanticNode {
+                operation: String::new(),
+                role: "match-binding",
+                detail: None,
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            },
+        });
+        if self.builder.control_depth == 0 {
+            self.builder.next_control_block = 0;
+        }
+        let present = self.builder.control_block_with(
+            syntax,
+            &pattern,
+            &BTreeMap::from([(binding, 0)]),
+            edge,
+            &mut inputs,
+            &mut captures,
+            |builder| {
+                let mut graph = Scalars {
+                    depth: 0,
+                    builder,
+                    aggregates: None,
+                    program: self.program,
+                    syntax,
+                    remaining: self.remaining,
+                };
+                let value = Scalar::stored(PendingValue::Node(binding), source);
+                let converted = graph.convert(value, target, site)?;
+                graph.conform_optional(converted.edge(), to)
+            },
+        );
+        self.builder.nodes.truncate(binding as usize);
+        let (body, output) = present?;
+        let (empty, _) = self.builder.control_block_with(
+            syntax,
+            &crate::MatchPattern::Wildcard,
+            &BTreeMap::new(),
+            edge,
+            &mut inputs,
+            &mut captures,
+            |builder| {
+                builder.conform_schema_draft(
+                    PendingValue::UnresolvedEmpty(SourceSemanticAnchor::for_node(syntax)),
+                    &output,
+                    syntax,
+                    "source-semantics/optional-payload",
+                    "expected an absent option",
+                )
+            },
+        )?;
+        let arms = vec![
+            PendingMatchArm {
+                pattern,
+                guard: None,
+                body,
+            },
+            PendingMatchArm {
+                pattern: crate::MatchPattern::Wildcard,
+                guard: None,
+                body: empty,
+            },
+        ];
+        Ok(self
+            .builder
+            .push_selected(false, inputs, captures, arms, output, syntax))
     }
 
     fn cell_schema(&self, k: &Kind) -> Result<SchemaDraft> {
@@ -1033,32 +1167,23 @@ impl<'g> Scalars<'g> {
             (Expr::Text(s), Kind::String) => Ok(self
                 .builder
                 .constant(BuiltinSchema::String, ValueDataDraft::String(s.clone()))),
-            (Expr::Bool(b), Kind::Bool) => Ok(self
-                .builder
-                .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(*b))),
+            (_, Kind::Bool) => self.boolean(module, locals, expr, self.depth, &BTreeMap::new()),
             _ => {
                 let k = self.numeric(k)?;
-                let raw = self.expression(module, locals, expr, Some(k), site, 0)?;
+                let raw = self.expression(module, locals, expr, 0)?;
                 Ok(self.convert(raw, k, site)?.edge())
             }
         }
     }
 
-    fn index_ordinal(
+    pub(super) fn index_ordinal(
         &mut self,
         module: &Module,
         locals: &Locals<'_>,
         index: &Expr,
     ) -> Result<PendingValue> {
         let selector = NumericKind::scalar(Repr::U64);
-        let ordinal = self.expression(
-            module,
-            locals,
-            index,
-            Some(&selector),
-            Destination::Operand,
-            0,
-        )?;
+        let ordinal = self.expression(module, locals, index, 0)?;
         Ok(self
             .convert(ordinal, &selector, Destination::Operand)?
             .edge())

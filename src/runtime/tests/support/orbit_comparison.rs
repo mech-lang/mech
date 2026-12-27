@@ -192,12 +192,41 @@ fn check_pairs(rt: &MechRuntime) {
     assert!(left.into_iter().zip(right).eq(pairs));
 }
 
+/// Change one expression and leave the integration order, pair generator
+/// and other two axes untouched. Fail loudly if the fixture moves.
+fn array_variants() -> [(&'static str, String); 4] {
+    let (prefix, tick) = ARRAYS.split_once("~> tick {").unwrap();
+    let (start, end) = tick.split_once("dx := x[left] - x[right]").unwrap();
+    let variant = |declaration: &str, body: &str| {
+        format!("{prefix}{declaration}\n~> tick {{{start}{body}{end}")
+    };
+    [
+        ("N-body arrays", ARRAYS.to_owned()),
+        (
+            "N-body gather local",
+            variant("", "xl := x[left]\n  dx := xl - x[right]"),
+        ),
+        (
+            "N-body annotated gather",
+            variant("", "xl<[au]:1,45> := x[left]\n  dx := xl - x[right]"),
+        ),
+        (
+            "N-body difference call",
+            variant(
+                "difference(a<[au]:1,45>, b<[au]:1,45>) => <[au]:1,45> := a - b.",
+                "dx := difference(x[left], x[right])",
+            ),
+        ),
+    ]
+}
+
 pub(super) fn compare(executor: &GraphNumericBackend, options: Optimizations) {
     let reference = std::cell::RefCell::new(None);
-    for (label, source, arrays) in [
-        ("N-body scalar", ORBITS, false),
-        ("N-body arrays", ARRAYS, true),
-    ] {
+    let variants = array_variants();
+    let arrays = variants
+        .iter()
+        .map(|(label, source)| (*label, source.as_str(), true));
+    for (label, source, arrays) in std::iter::once(("N-body scalar", ORBITS, false)).chain(arrays) {
         run(executor, options, label, source, |rt| {
             let mut control = State::initial();
             if arrays {
@@ -242,29 +271,40 @@ pub(super) fn compare(executor: &GraphNumericBackend, options: Optimizations) {
 #[test]
 fn repeated_scatter_and_failure_before_drift() {
     use mech_engine::resident::ResidentBackend;
-    let source = ARRAYS
-        .replace("~> tick {", "~remaining<u64> := 1\n~> tick {")
-        .replace(
-            "  x += vx * step",
-            "  available! := remaining > 0u64\n  remaining -= 1u64\n  x += vx * step",
-        );
-    for (opt, options) in [(false, Optimizations::NONE), (true, Optimizations::ALL)] {
-        let executor =
-            GraphNumericBackend::new(Some(Box::new(ResidentBackend::default())), opt, opt);
-        on_routes(&executor, options, &source, |rt| {
-            rt.step_active_program().unwrap();
-            let mut control = State::initial();
-            control.advance();
-            let saved = State::snapshot(rt, true);
-            control.check(saved);
-            for _ in 0..2 {
-                let err = rt.step_active_program().expect_err("invalid drift");
-                assert!(format!("{err:?}").contains("LexicalIntegrity"), "{err:?}");
-                assert_eq!(State::snapshot(rt, true), saved);
-                assert_eq!(rt.resident_staged_effect_count().unwrap_or_default(), 0);
-                check_positions(rt, &[saved.position.map(|p| p[0])]);
-            }
-        });
+    for (label, variant) in array_variants() {
+        let source = variant
+            .replace("~> tick {", "go(n<u64>) => <u64> := 1u64.\nstop(n<u64>) => <u64> := 0u64.\n<+ go\n<+ stop\n~permit<u64 => u64> := go\n~> tick {")
+            .replace(
+                "  x += vx * step",
+                "  available! := permit(0u64) > 0u64\n  x += vx * step",
+            );
+        for (opt, options) in [(false, Optimizations::NONE), (true, Optimizations::ALL)] {
+            let executor =
+                GraphNumericBackend::new(Some(Box::new(ResidentBackend::default())), opt, opt);
+            on_routes(&executor, options, &source, |rt| {
+                rt.step_active_program().unwrap();
+                let mut control = State::initial();
+                control.advance();
+                let saved = State::snapshot(rt, true);
+                control.check(saved);
+                rt.select_callback("permit", "main", "stop").unwrap();
+                for _ in 0..2 {
+                    let err = rt.step_active_program().expect_err("invalid drift");
+                    assert!(format!("{err:?}").contains("LexicalIntegrity"), "{err:?}");
+                    assert_eq!(
+                        State::snapshot(rt, true),
+                        saved,
+                        "{label} published a partial scatter"
+                    );
+                    assert_eq!(rt.resident_staged_effect_count().unwrap_or_default(), 0);
+                    check_positions(rt, &[saved.position.map(|p| p[0])]);
+                }
+                rt.select_callback("permit", "main", "go").unwrap();
+                rt.step_active_program().unwrap();
+                control.advance();
+                control.check(State::snapshot(rt, true));
+            });
+        }
     }
 }
 
