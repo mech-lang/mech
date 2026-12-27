@@ -6,6 +6,8 @@ use crate::array_aot::{
     graph::{Expr, Graph, Id},
 };
 
+pub(crate) mod pairs;
+
 type Columns = Vec<Tensor>;
 
 fn inputs(f: &mut FusedProgram, name: &str, count: usize, lanes: usize) -> Columns {
@@ -122,11 +124,12 @@ impl<'a> Tile<'a> {
 
 pub(crate) fn lower(
     g: &Graph,
+    n: usize,
     width: usize,
     [matrix, column, index, terms]: [Id; 4],
     [p, v, a, dt]: [Id; 4],
     updates: [Id; 2],
-) -> Result<(Vec<u8>, Vec<u8>), String> {
+) -> Result<(Vec<u8>, Vec<u8>, Option<pairs::PairMap>), String> {
     let mut fold = Tile::new(g);
     let lanes = width * TILE;
     let f = &mut fold.program;
@@ -144,6 +147,7 @@ pub(crate) fn lower(
     if values.len() != width || !fold.source_dependent.contains(&terms) {
         return Err("reduction must visit all sources and preserve the carrier width".into());
     }
+    let pairs = pairs::PairMap::prove(&fold, &values, matrix, column, n);
     let f = &mut fold.program;
     for (j, x) in values.into_iter().enumerate() {
         let acc = Tensor {
@@ -179,5 +183,9 @@ pub(crate) fn lower(
             values,
         },
     );
-    Ok((object, step.program.aot_object_with_output("result", true)?))
+    Ok((
+        object,
+        step.program.aot_object_with_output("result", true)?,
+        pairs,
+    ))
 }

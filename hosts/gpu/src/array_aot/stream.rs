@@ -119,6 +119,14 @@ pub(super) fn plan(
         (rows, cols) == (n, 1) && t != bound,
         "incompatible source or loop bounds",
     )?;
+    let (map, update, pairs) = tile::lower(
+        g,
+        n,
+        width,
+        [p, m, index, terms],
+        [p, v, reduce, dt],
+        [next_p, next_v],
+    )?;
     let plan = Stream {
         n,
         width,
@@ -128,15 +136,8 @@ pub(super) fn plan(
         count: l.scalar(g, bound, "u64")?,
         turns: l.scalar(g, t, "u64")?,
         initial,
-        pairs: Pairs::prove(g, [p, m, index, terms], n, width, l.workers),
+        pairs: pairs.and_then(|map| Pairs::schedule(map, n, l.workers)),
     };
-    let (map, update) = tile::lower(
-        g,
-        width,
-        [p, m, index, terms],
-        [p, v, reduce, dt],
-        [next_p, next_v],
-    )?;
     objects.insert("reduce".into(), map);
     objects.insert("update".into(), update);
     l.schedule = "stream-reduce";
@@ -154,13 +155,8 @@ pub(super) fn plan(
     Ok(plan)
 }
 
-/// Under exchange of two rows, the difference is odd and the distance
-/// is even. Recognize powers by graph identity so that the emitted product
-/// uses exactly the source's sequence of rounded multiplies.
-#[derive(Clone, Copy)]
 pub(super) struct Pairs {
-    pub bias: f64,
-    pub power: usize,
+    pub map: tile::pairs::PairMap,
     pub block: usize,
 }
 
@@ -168,46 +164,12 @@ impl Pairs {
     // Put each publishing worker's progress on a separate cache line.
     pub(super) const COUNTER_STRIDE: usize = 128;
 
-    fn prove(
-        g: &Graph,
-        [matrix, weights, index, terms]: [Id; 4],
-        n: usize,
-        width: usize,
-        workers: usize,
-    ) -> Option<Self> {
-        if !(2..=3).contains(&width) || !n.is_multiple_of(TILE) || n < 64 * workers {
-            return None;
-        }
-        let [numerator, denominator] = g.args(terms, "math/div").ok()?;
-        let [a, b] = g.args(numerator, "math/mul").ok()?;
-        let delta = if a == weights {
-            b
-        } else if b == weights {
-            a
-        } else {
-            return None;
-        };
-        let [x, row] = g.args(delta, "math/sub").ok()?;
-        if x != matrix || g.args(row, "access/rows").ok()? != [matrix, index] {
-            return None;
-        }
-        let (base, power) = match g.args(denominator, "math/mul").ok() {
-            Some([a, b]) if a == b => (a, 2),
-            Some([sq, b]) if g.args(sq, "math/mul").ok()? == [b, b] => (b, 3),
-            None => (denominator, 1),
-            _ => return None,
-        };
-        let [norm, constant] = g.args(base, "math/add").ok()?;
-        let Expr::Float(bias) = *g.get(constant) else {
-            return None;
-        };
-        let [sum] = g.args(norm, "math/sqrt").ok()?;
-        let [squares] = g.args(sum, "stats/sum/column").ok()?;
-        if !(1e-60..=1e60).contains(&bias) || g.args(squares, "math/mul").ok()? != [delta, delta] {
+    fn schedule(map: tile::pairs::PairMap, n: usize, workers: usize) -> Option<Self> {
+        if !n.is_multiple_of(TILE) || n < 64 * workers {
             return None;
         }
         // Keep enough blocks in flight even for short streams.
         let block = (n / (8 * workers)).clamp(16, 128) / TILE * TILE;
-        Some(Self { bias, power, block })
+        Some(Self { map, block })
     }
 }

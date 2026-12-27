@@ -245,7 +245,12 @@ fn define_observer<M: Module>(
                 .iter()
                 .map(|x| value(*x, &registers, &mut builder))
                 .collect::<Vec<_>>();
-            registers.push(arithmetic(instruction.op, &inputs, &mut builder, pow_ref));
+            registers.push(arithmetic(
+                instruction.op,
+                &inputs,
+                &mut builder,
+                Some(pow_ref),
+            ));
         }
         for (i, operand) in values.iter().enumerate() {
             let scalar = value(*operand, &registers, &mut builder);
@@ -608,7 +613,7 @@ fn emit_instructions(
                     packed_pair(*a, *b, registers, packed, origins, builder)
                 })
                 .collect::<Vec<_>>();
-            let vector = arithmetic(instruction.op, &inputs, builder, pow_ref);
+            let vector = arithmetic(instruction.op, &inputs, builder, Some(pow_ref));
             let first_index = program.initial.len() + index;
             registers[first_index] = builder.ins().extractlane(vector, 0);
             registers[first_index + 1] = builder.ins().extractlane(vector, 1);
@@ -630,7 +635,7 @@ fn emit_instructions(
             .iter()
             .map(|operand| value(*operand, registers, builder))
             .collect::<Vec<_>>();
-        let result = arithmetic(instruction.op, &inputs, builder, pow_ref);
+        let result = arithmetic(instruction.op, &inputs, builder, Some(pow_ref));
         registers[program.initial.len() + index] = result;
         emitted.insert(index);
         cursor += 1;
@@ -644,11 +649,11 @@ fn operand_key(operand: Operand) -> (u8, u64) {
     }
 }
 
-fn arithmetic(
+pub(super) fn arithmetic(
     op: Op,
     inputs: &[Value],
     builder: &mut FunctionBuilder<'_>,
-    pow: cranelift_codegen::ir::FuncRef,
+    pow: Option<cranelift_codegen::ir::FuncRef>,
 ) -> Value {
     match op {
         Op::Add => builder.ins().fadd(inputs[0], inputs[1]),
@@ -746,7 +751,7 @@ fn arithmetic(
             builder.ins().fmul(inputs[0], cube)
         }
         Op::Pow => {
-            let call = builder.ins().call(pow, inputs);
+            let call = builder.ins().call(pow.expect("pow import"), inputs);
             builder.inst_results(call)[0]
         }
     }

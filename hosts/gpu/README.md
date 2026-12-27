@@ -449,13 +449,20 @@ the artifact. It accepts two families of row comprehensions.
   FP32 multiply-add contract. A widened selection may be narrowed only
   when it selects a member of the original row.
 
-For a two- or three-column difference divided by a positive, shifted
-Euclidean distance or its square or cube, the compiler can share an
-interaction between the two destination rows. It proves that swapping
-the row operands negates the numerator and preserves the denominator.
-Equal bounded source weights and bounded coordinates are checked on
-each snapshot. A failed check uses the ordinary ordered stream. The
-pointwise updates always use the same compiled graph.
+A streamed sum can share a term if swapping its source and destination
+rows negates the term. The [proof](src/fused_f64/tile/pairs.rs) tracks
+how each instruction changes under this exchange, including the sign
+of products and quotients. It computes conservative FP64 intervals to
+exclude nonfinite intermediates, unsafe square roots, zero divisors
+and overflow of the ordered sum. Signed zeros can differ only where
+adding either zero to a fold starting at +0 has the same result under
+round-to-nearest. Generated code reuses the lowered arithmetic in order.
+
+The checks apply across the supported stream widths. Each worker checks
+the same immutable snapshot for bit-identical bounded weights and bounded
+row values. If either the proof or a runtime check fails, the ordinary
+stream still computes both directions. A short stream or incomplete
+tile also uses the ordinary path.
 
 The paired path advances through the upper triangle in blocks. Each
 worker waits for the preceding block row to finish a column before

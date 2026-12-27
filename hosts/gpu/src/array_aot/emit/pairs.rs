@@ -1,14 +1,14 @@
 //! Ordered triangular traversal for antisymmetric row maps. The two
 //! accumulators for an unordered pair see their terms in source order.
 use super::*;
+use crate::fused_f64::tile::pairs::{PairMap, ROW_LIMIT, WEIGHT_LIMIT};
 use cranelift_codegen::ir::{Block, Endianness};
 use stream::{Pairs, Stream};
 
 impl Code<'_> {
     /// Every worker checks the same immutable snapshot after the barrier.
-    /// Equal finite weights make the numerator odd. With the proved
-    /// positive bias these bounds keep squares, powers, divisions and
-    /// all partial sums finite, even at the maximum admitted row count.
+    /// Enforce the premises used to prove exchange symmetry and finite
+    /// arithmetic. One outlier sends the whole team to the original fold.
     pub(super) fn checked_weight(&mut self, p: &Stream, src: Value, miss: Block) -> Value {
         let stride = 8 * (p.width + 1);
         let weight = self.load(I64, src, stride - 8);
@@ -16,7 +16,7 @@ impl Code<'_> {
         let ok = self.f.ins().icmp_imm(
             IntCC::UnsignedLessThanOrEqual,
             abs,
-            1e20f64.to_bits() as i64,
+            WEIGHT_LIMIT.to_bits() as i64,
         );
         let begin = self.f.create_block();
         self.f.ins().brif(ok, begin, &[], miss, &[]);
@@ -31,7 +31,7 @@ impl Code<'_> {
                 let small = c.f.ins().icmp_imm(
                     IntCC::UnsignedLessThanOrEqual,
                     abs,
-                    1e30f64.to_bits() as i64,
+                    ROW_LIMIT.to_bits() as i64,
                 );
                 valid = c.f.ins().band(valid, small);
             }
@@ -50,7 +50,7 @@ impl Code<'_> {
     pub(super) fn paired_stream(
         &mut self,
         p: &Stream,
-        pairs: Pairs,
+        pairs: &Pairs,
         turn: Value,
         src: Value,
         sums: Value,
@@ -61,8 +61,6 @@ impl Code<'_> {
         let blocks = p.n.div_ceil(k);
         let end = self.constant(blocks);
         let n = self.constant(p.n);
-        let bias = self.f.ins().f64const(pairs.bias);
-        let bias = self.f.ins().splat(F64X2, bias);
         let slots = self.offset(sums, p.n * p.width * 8 + 7);
         let slots = self.f.ins().band_imm(slots, -8);
         let mine = self.at(slots, self.worker, Pairs::COUNTER_STRIDE);
@@ -110,17 +108,7 @@ impl Code<'_> {
             let limit = c.f.ins().ushr_imm(limit, 1);
             c.range(a, stop, |c, r| {
                 let start = c.f.ins().umax(r, col);
-                c.pair_row(
-                    p.width,
-                    pairs.power,
-                    src,
-                    sums,
-                    weight,
-                    bias,
-                    r,
-                    start,
-                    limit,
-                );
+                c.pair_row(p.width, &pairs.map, src, sums, weight, r, start, limit);
             });
             if c.workers > 1 {
                 c.f.ins().atomic_store(MemFlags::new(), tick, mine);
@@ -137,17 +125,16 @@ impl Code<'_> {
 
     /// Evaluate two source rows against a vector of two destinations.
     /// Transposing these four terms provides both reverse contributions
-    /// without a second square root or division. An equal coordinate may
-    /// produce +0 in both directions. Starting the fold at +0 makes the
-    /// sign of an added zero unobservable under round-to-nearest.
+    /// without reevaluating the map. Exchange preserves parity up to
+    /// the sign of zero. No divisor can be zero, and a finite fold from
+    /// +0 cannot distinguish the sign of an added zero in round-to-nearest.
     fn pair_row(
         &mut self,
         width: usize,
-        power: usize,
+        map: &PairMap,
         src: Value,
         sums: Value,
         weight: Value,
-        bias: Value,
         row: Value,
         start: Value,
         end: Value,
@@ -176,30 +163,13 @@ impl Code<'_> {
         self.f.ins().jump(body, &init);
         self.f.switch_to_block(body);
         let terms = [0, stride].map(|offset| {
-            let mut delta = Vec::new();
-            let mut norm = None;
-            for (d, &x) in points.iter().enumerate() {
-                let y = self.load(F64, b, offset + 8 * d);
-                let broadcast = self.f.ins().splat(F64X2, y);
-                let diff = self.f.ins().fsub(broadcast, x);
-                delta.push(diff);
-                let square = self.f.ins().fmul(diff, diff);
-                norm = Some(match norm {
-                    None => square,
-                    Some(prev) => self.f.ins().fadd(prev, square),
-                });
-            }
-            let root = self.f.ins().sqrt(norm.unwrap());
-            let base = self.f.ins().fadd(root, bias);
-            let mut divisor = base;
-            for _ in 1..power {
-                divisor = self.f.ins().fmul(divisor, base);
-            }
-            for x in &mut delta {
-                let num = self.f.ins().fmul(*x, weight);
-                *x = self.f.ins().fdiv(num, divisor);
-            }
-            delta
+            let src = (0..width)
+                .map(|d| {
+                    let y = self.load(F64, b, offset + 8 * d);
+                    self.f.ins().splat(F64X2, y)
+                })
+                .collect();
+            map.emit(&mut self.f, src, &points, weight)
         });
         let flags = MemFlags::new().with_endianness(Endianness::Little);
         for (d, total) in acc.iter_mut().enumerate() {

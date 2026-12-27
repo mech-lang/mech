@@ -28,8 +28,7 @@ data := points<[f64]:_,2>
 #Evolve(data, 0.5 * data, weights<[f64]:_,1>, rate<f64>, length<u64>, runs<u64>)
 """
 
-# The two sources differ only in which side of the last multiplication
-# contains the squared distance. The second stays on the ordinary path.
+# Nonlinear field with an ordered sum over components.
 PAIRS = "+> math\n" + STREAM.replace(
     "  a := stats/sum/row(w * (x - x[j,:])).",
     """  d := x - x[j,:]
@@ -37,7 +36,6 @@ PAIRS = "+> math\n" + STREAM.replace(
   den := t * t * t
   a := stats/sum/row((d * w) / den).""",
 )
-ORDERED = PAIRS.replace("t * t * t", "t * (t * t)")
 
 
 # Use a minimum and a different unary transform. Both contractions are
@@ -137,13 +135,50 @@ def main(driver):
             dict(sample, points=[1e31] + vec[1:]),
             dict(sample, rate=[1e31], runs=[3]),
         ]
-        ordered = emit(ORDERED, sizes, workers=1)
+        # The schedule needs 64 rows per worker. Use the very same source
+        # and force the ordinary stream by giving it nine workers.
+        ordered = emit(PAIRS, sizes, workers=9)
+        assert ordered["scratch_bytes"] == rows * 8 * 8
         controls = [invoke(ordered, case, raw=True) for case in cases]
         for workers in (1, 3, 4):
             paired = emit(PAIRS, sizes, workers=workers)
             assert paired["scratch_bytes"] > ordered["scratch_bytes"]
             for index, (case, control) in enumerate(zip(cases, controls)):
                 assert invoke(paired, case, raw=True) == control, (workers, index)
+
+        # Sharing depends on exchange parity, independent of distance,
+        # exponent, spelling and column count. All formulas below go
+        # through the original stream as well as the paired schedule.
+        def field(expr):
+            return "+> math\n" + STREAM.replace(
+                "a := stats/sum/row(w * (x - x[j,:])).",
+                f"d := x - x[j,:]\n  a := stats/sum/row({expr}).",
+            )
+
+        for width, expr in [
+            (2, "w * d"),
+            (2, "d * w * (x + x[j,:])"),
+            (4, "((d * d) * d) * w"),
+            (3, "(d * w) / (stats/sum/column(d * d) + 0.75)"),
+        ]:
+            code = field(expr).replace("_,2>", f"_,{width}>")
+            geometry = dict(sizes, points=[rows, width])
+            xyz = [((i * 31) % 83 - 41) / 29 for i in range(rows * width)]
+            xyz[:2] = [0., -0.]
+            values = dict(sample, points=xyz, weights=[-0.7] * rows, rate=[0.00001], runs=[4])
+            ordinary = emit(code, geometry, workers=9)
+            ref = invoke(ordinary, values, raw=True)
+            paired = emit(code, geometry, workers=3)
+            assert paired["scratch_bytes"] > ordinary["scratch_bytes"], expr
+            assert invoke(paired, values, raw=True) == ref, expr
+
+        # Even terms, mixed parity, unproved divisors, invalid square
+        # roots and potentially nonfinite intermediates must decline.
+        for expr in ["(d * d) * w", "d * w + w", "(d * w) / (d * d)",
+                     "(d * w) / math/sqrt(d * d - 1.0)",
+                     "(d * w) * (d * d) * (d * d) * (d * d) * (d * d) * (d * d)"]:
+            code = field(expr)
+            assert emit(code, sizes)["scratch_bytes"] == ordered["scratch_bytes"], expr
 
         shapes = dict(first=[n,2], second=[11,2], third=[11,9])
         layout = emit(PRODUCTS, shapes)

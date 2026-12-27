@@ -310,7 +310,7 @@ impl Code<'_> {
                     c.store(invariant, write, offset);
                 }
             };
-            if let Some(pairs) = p.pairs {
+            if let Some(pairs) = &p.pairs {
                 let ordinary = c.f.create_block();
                 let done = c.f.create_block();
                 let sums = c.offset(local, n * w * 8);
