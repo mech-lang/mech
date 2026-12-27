@@ -157,7 +157,7 @@ impl<'a> Inliner<'a, '_> {
                 return Err(self.unsupported("a nonscalar tick state"));
             };
             let mut scalar = Scalars {
-                    facts: None,
+                facts: None,
                 aggregates: None,
                 builder: &mut self.builder,
                 program: self.modules,
@@ -189,7 +189,59 @@ impl<'a> Inliner<'a, '_> {
             last = Some(edge);
         }
 
-        let text_statements = self.writer_calls(module, &slots, text)?;
+        self.prepare_writer_view(module)?;
+        let body = &module.handlers["tick"];
+        let mut start = 0;
+        for (ordinal, statement) in body.iter().enumerate() {
+            let Some((expr, binding, keys)) = writer::writer_call(statement, &slots) else {
+                continue;
+            };
+            self.numeric_segment(
+                module,
+                &body[start..ordinal],
+                &mut slots,
+                &states,
+                &mut locals,
+            )?;
+            self.emit_writer_call(module, &mut text, &slots, expr, binding, &keys)?;
+            start = ordinal + 1;
+        }
+        self.numeric_segment(module, &body[start..], &mut slots, &states, &mut locals)?;
+        if self.writes > module.handler_writes("tick").unwrap_or(Bound::ZERO)
+            || module.requirements().iter().any(|a| {
+                !self
+                    .required
+                    .contains(&(a.provider.as_str(), a.access.path.as_str()))
+            })
+        {
+            return Err(self.unsupported("a tick exceeding its checked writer contract"));
+        }
+        self.retain_writer_view(module)?;
+        if last.is_none() {
+            // A callback binding has no publicly inspectable numeric value.
+            let unit = self.builder.pack_activation_values(vec![], self.source)?;
+            self.builder.publish("result", None, unit, self.source);
+        }
+        self.builder.order_document_state_writers();
+        let mut graph = self.builder.finish()?;
+        graph.callback_selectors = selectors;
+        graph.state_units = units;
+        graph.document_owner = Some(document.scope_id());
+        Ok(graph)
+    }
+    // Keep each fallible region in source order relative to provider actions.
+    // Only projected, already converted values can cross a block boundary.
+    fn numeric_segment(
+        &mut self,
+        module: &'a Module,
+        body: &'a [Statement],
+        slots: &mut Slots<'a>,
+        states: &BTreeMap<&'a str, u32>,
+        locals: &mut Locals<'a>,
+    ) -> Result<()> {
+        if body.is_empty() {
+            return Ok(());
+        }
         let trigger = self
             .builder
             .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true));
@@ -215,10 +267,7 @@ impl<'a> Inliner<'a, '_> {
                     syntax,
                     remaining: &mut self.remaining,
                 };
-                for (ordinal, stmt) in module.handlers["tick"].iter().enumerate() {
-                    if text_statements.contains(&ordinal) {
-                        continue;
-                    }
+                for stmt in body {
                     let (target, expr, op, annotation) = match &stmt.form {
                         Form::Evaluate(value) => (None, value, "", None),
                         Form::Define {
@@ -240,7 +289,7 @@ impl<'a> Inliner<'a, '_> {
                         let Expr::Name(key) = expr else {
                             return Err(graph.error("expected a linked replacement"));
                         };
-                        let Some(&id) = states.get(name) else {
+                        if !states.contains_key(name) {
                             return Err(graph.error("immutable callback"));
                         };
                         let index = slot
@@ -252,7 +301,7 @@ impl<'a> Inliner<'a, '_> {
                             SchemaBody::Index,
                             ValueDataDraft::Index(index as u64 + 1),
                         );
-                        outputs.insert(id, next);
+                        outputs.insert(name, next);
                         slot.selected = next;
                         continue;
                     }
@@ -282,7 +331,7 @@ impl<'a> Inliner<'a, '_> {
                             };
                             next = graph.convert(next, &kind, site)?;
                         } else {
-                            let Some(&id) = states.get(name) else {
+                            if !states.contains_key(name) {
                                 return Err(graph.error("invalid state update"));
                             };
                             let prior = current
@@ -296,8 +345,8 @@ impl<'a> Inliner<'a, '_> {
                                 next = graph.binary(prior.clone(), binary, next, Some(kind))?;
                             }
                             next = graph.convert(next, kind, Destination::Assignment)?;
-                            outputs.insert(id, next.edge());
                         }
+                        outputs.insert(name, next.edge());
                         locals.insert(name, next);
                     }
                 }
@@ -318,28 +367,24 @@ impl<'a> Inliner<'a, '_> {
             schema,
             syntax,
         );
-        for (i, &state) in outputs.keys().enumerate() {
+        for (i, &name) in outputs.keys().enumerate() {
             let index = self
                 .builder
                 .constant_exact(SchemaBody::Index, ValueDataDraft::Index(i as u64 + 1));
             let value = self
                 .builder
                 .select_values(activation, vec![Some(index)], syntax)?;
+            if let Some(local) = locals.get_mut(name) {
+                local.set_edge(value);
+            }
+            let Some(&state) = states.get(name) else {
+                continue;
+            };
             let writer = self.builder.states[state as usize].producer_node;
             self.builder.nodes[writer as usize].inputs[0] = value;
             self.builder.activation_publications.insert(state);
         }
-        if last.is_none() {
-            // A callback binding has no publicly inspectable numeric value.
-            let unit = self.builder.pack_activation_values(vec![], syntax)?;
-            self.builder.publish("result", None, unit, syntax);
-        }
-        self.builder.order_document_state_writers();
-        let mut graph = self.builder.finish()?;
-        graph.callback_selectors = selectors;
-        graph.state_units = units;
-        graph.document_owner = Some(document.scope_id());
-        Ok(graph)
+        Ok(())
     }
 }
 
@@ -397,7 +442,7 @@ impl Slot<'_> {
                 &mut captures,
                 |builder| {
                     let mut arm = Scalars {
-                    facts: None,
+                        facts: None,
                         aggregates: None,
                         builder,
                         program: graph.program,

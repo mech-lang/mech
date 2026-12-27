@@ -141,9 +141,7 @@ impl CanonicalSourceFrontend {
         if inliner.writes > module.writes() {
             return Err(inliner.unsupported("more sends than the checked write bound"));
         }
-        if inliner.required != inliner.emitted {
-            return Err(inliner.unsupported("inlining would erase a callback grant requirement"));
-        }
+        inliner.retain_writer_view(module)?;
         inliner.builder.publish("result", None, last, source);
         for (name, id) in inliner.retained {
             inliner
@@ -170,6 +168,49 @@ impl<'a> Inliner<'a, '_> {
             message: format!("cannot specialize checked calls with {cause}"),
             anchor: self.builder.anchor,
         }
+    }
+
+    /// An open view remains a load, replacement and commit requirement even
+    /// if no linked body uses one of its paths. An always-disabled send is
+    /// an ordinary typed requirement witness. It cannot stage an intent and
+    /// contributes zero to the activation plan on every load route.
+    fn retain_writer_view(&mut self, module: &Module) -> Result<(), SourceSemanticError> {
+        if !self.emitted.is_subset(&self.required) {
+            return Err(self.unsupported("an effect outside its checked view"));
+        }
+        for &(provider, path) in self.required.difference(&self.emitted) {
+            let (uri, name) = if let Some(terminal) = terminal(provider) {
+                terminal
+            } else {
+                let alias = module
+                    .context_for_provider(provider)
+                    .ok_or_else(|| self.unsupported("a writer without a resolved provider"))?;
+                (provider, alias.trim_start_matches('@'))
+            };
+            let payload = self
+                .builder
+                .constant(BuiltinSchema::String, ValueDataDraft::String("".into()));
+            let disabled = self
+                .builder
+                .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(false));
+            self.builder.emit_resource_effect(
+                &format!("@{name}/{path}"),
+                payload,
+                self.source,
+                "resource/send-if",
+                ExecutionResourceRequest {
+                    base_uri: uri.into(),
+                    path: path.into(),
+                    context_name: name.into(),
+                    operation: "write".into(),
+                    intent: ResourceIntent::Send,
+                    delivery: ResourceDelivery::Snapshot,
+                },
+                Some(disabled),
+            )?;
+        }
+        self.emitted.extend(self.required.iter().copied());
+        Ok(())
     }
 
     fn lookup(
@@ -243,7 +284,7 @@ impl<'a> Inliner<'a, '_> {
                     && matches!(expr, Expr::Binary(..))
                 {
                     let mut graph = Scalars {
-                    facts: None,
+                        facts: None,
                         builder: &mut self.builder,
                         aggregates: Some(scope),
                         program: self.modules,
@@ -274,7 +315,7 @@ impl<'a> Inliner<'a, '_> {
                     let kind = checked;
                     let mut edge = if matches!(kind, Kind::Numeric(_) | Kind::Nominal { .. }) {
                         let mut graph = Scalars {
-                    facts: None,
+                            facts: None,
                             builder: &mut self.builder,
                             aggregates: Some(scope),
                             program: self.modules,

@@ -40,6 +40,10 @@ impl Scalar {
         }
     }
 
+    pub(super) fn set_edge(&mut self, edge: PendingValue) {
+        self.edge = Some(edge);
+    }
+
     pub(super) fn edge(&self) -> PendingValue {
         self.edge.expect("converted scalar has an artifact edge")
     }
@@ -417,7 +421,8 @@ impl Scalars<'_> {
                 if let Some(value) = locals.get(name.as_str()) {
                     return Ok(value.clone());
                 }
-                if depth > 0 && let Some(capture) = module.capture(name)
+                if depth > 0
+                    && let Some(capture) = module.capture(name)
                     && let Kind::Numeric(_) = capture.kind()
                     && let Some(number) = capture.number()
                 {
@@ -584,7 +589,9 @@ impl Scalars<'_> {
                     annotation,
                 } => (value, Some(name.as_str()), annotation.as_deref()),
                 _ => {
-                    return Err(callee.error("scalar specialization requires a pure expression body"));
+                    return Err(
+                        callee.error("scalar specialization requires a pure expression body")
+                    );
                 }
             };
             let returns = match f.output.as_deref() {

@@ -165,19 +165,22 @@ pub fn writers(executor: &GraphNumericBackend, options: Optimizations) {
     }
 }
 
-fn rollback(executor: &GraphNumericBackend, options: Optimizations) {
-    let source = CLIENT
-        .replace("~> tick", "~d<m_u32> := 10\n~> tick")
-        .replace("slot(@out, \"x\")", "slot(@out, \"x\")\n  d /= 2");
-    let mut compiler = builder(Sink::default(), true)
+fn writer_routes(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+    source: &str,
+    check: impl Fn(&mut mech_runtime::MechRuntime, &Sink),
+) {
+    let product = builder(Sink::default(), true)
         .build_compiler()
         .unwrap()
-        .with_graph_optimizations(options);
-    let product = compiler.compile_source_artifact(&source).unwrap();
+        .with_graph_optimizations(options)
+        .compile_source_artifact(source)
+        .unwrap_or_else(|e| panic!("{source}: {e:?}"));
     let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
-    for decoded in [false, true] {
+    for route in ["source", "artifact", "bytecode"] {
         let sink = Sink::default();
-        let mut rt = builder(sink.clone(), !decoded).build().unwrap();
+        let mut rt = builder(sink.clone(), route == "source").build().unwrap();
         rt.set_graph_optimizations(options);
         let subject = rt.runtime_context().unwrap().subject().to_owned();
         rt.grant_capability(Arc::new(BasicCapability::from_keys(
@@ -188,22 +191,81 @@ fn rollback(executor: &GraphNumericBackend, options: Optimizations) {
         )))
         .unwrap();
         executor.with(|| {
-            if decoded {
-                rt.load_bytecode_program(&bytes, Retained)
-            } else {
-                rt.load_source_program(&source, Retained)
+            match route {
+                "source" => rt.load_source_program(source, Retained),
+                "artifact" => rt.load_compiled_program(product.artifact().clone(), Retained),
+                _ => rt.load_bytecode_program(&bytes, Retained),
             }
-            .unwrap();
-            rt.select_callback("slot", "relay", "log").unwrap();
-            rt.step_active_program().unwrap();
-            for _ in 0..2 {
-                assert!(rt.step_active_program().is_err());
-                assert!(matches!(
-                    rt.root_symbol_value("d").unwrap().value().data(),
-                    mech_core::ValueData::U32(5)
-                ));
-                assert_eq!(sink.0.lock().unwrap().concat(), "x\n");
-            }
+            .unwrap_or_else(|e| panic!("{route} {source}: {e:?}"));
+            check(&mut rt, &sink);
         });
     }
+}
+
+fn rollback(executor: &GraphNumericBackend, options: Optimizations) {
+    for (body, prefix) in [
+        ("slot(@out, \"x\")\n  d /= 2", 1),
+        ("d /= 2\n  slot(@out, \"x\")", 0),
+    ] {
+        for live in [false, true] {
+            let helper = if live {
+                "one(x<u32>) => <u32> := 1.\ntwo(x<u32>) => <u32> := 2.\n<+ one\n<+ two\n~divisor<u32 => u32> := two\n"
+            } else {
+                ""
+            };
+            let body = if live {
+                body.replace("/= 2", "/= divisor(0u32)")
+            } else {
+                body.to_owned()
+            };
+            let source = CLIENT
+                .replace("~> tick", &format!("{helper}~d<m_u32> := 10\n~> tick"))
+                .replace("slot(@out, \"x\")", &body);
+            writer_routes(executor, options, &source, |rt, sink| {
+                let committed = |rt: &mech_runtime::MechRuntime| {
+                    assert!(matches!(
+                        rt.root_symbol_value("d").unwrap().value().data(),
+                        mech_core::ValueData::U32(5)
+                    ))
+                };
+                rt.select_callback("slot", "relay", "log").unwrap();
+                rt.step_active_program().unwrap();
+                committed(rt);
+                for _ in 0..if live { 1 } else { 2 } {
+                    let err = rt.step_active_program().err().expect("fractional store");
+                    assert_eq!(
+                        rt.resident_staged_effect_count(),
+                        Some(prefix),
+                        "{source}: {err:?}"
+                    );
+                    assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
+                    committed(rt);
+                    assert_eq!(sink.0.lock().unwrap().concat(), "x\n");
+                }
+                if live {
+                    rt.select_callback("divisor", "main", "one").unwrap();
+                    rt.step_active_program().unwrap();
+                    committed(rt);
+                    assert_eq!(sink.0.lock().unwrap().concat(), "x\nx\n");
+                }
+            });
+        }
+    }
+    let silent = CLIENT.replace(", log, emit", ", emit");
+    writer_routes(executor, options, &silent, |rt, sink| {
+        rt.step_active_program().unwrap();
+        assert_eq!(rt.resident_staged_effect_count(), Some(0));
+        assert!(sink.0.lock().unwrap().is_empty());
+    });
+    let mut denied = builder(Sink::default(), true).build().unwrap();
+    denied.set_graph_optimizations(options);
+    let err = denied
+        .load_source_program(&silent, Retained)
+        .err()
+        .expect("missing write grant");
+    let reason = format!("{err:?}").to_lowercase();
+    assert!(
+        reason.contains("capability") || reason.contains("authority"),
+        "{reason}"
+    );
 }

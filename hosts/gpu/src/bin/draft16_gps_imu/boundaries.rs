@@ -174,22 +174,42 @@ fn grants() {
     // erase the second path, even after decoding the imported interface.
     let source=SOURCE.replace(":write(line<string>)",":write(line<string>), :write(audit<string>)")
         .replace("~status<limited>", "<wide> := <@{:write(line<string>), :write(audit<string>)}>\n<callback> := <(wide, string) => string>\n~status<writes-at-most(callback, 1)>");
-    let feed = Sensor::new();
+    use mech_runtime::{BasicCapability, CapabilityId};
     for options in [Optimizations::NONE, Optimizations::ALL] {
-        let mut compiler = graph_sensor::builder(&feed)
-            .build_compiler()
-            .unwrap()
-            .with_graph_optimizations(options);
-        let err = compiler
-            .compile_source_artifact(&source)
-            .err()
-            .expect("missing grant must prevent lowering");
-        let message = format!("{err:?}");
-        assert!(
-            message.contains("grant") && message.contains("audit"),
-            "{message}"
-        );
-        feed.assert_inactive();
+        let available=Sensor::new().with_writes(true,true);
+        let product=graph_sensor::builder(&available).build_compiler().unwrap()
+            .with_graph_optimizations(options).compile_source_artifact(&source).unwrap();
+        let bytes=encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+        for decoded in [false,true] {
+            for (support,grant,protocol,expected) in [
+                (false,true,true,Some("audit")),
+                (true,false,true,Some("authorization")),
+                (true,true,false,Some("contract")),
+                (true,true,true,None),
+            ] {
+                let feed = Sensor::new().with_writes(support,protocol);
+                let mut rt=graph_sensor::runtime(&feed,true,RuntimeConfig::default());
+                rt.set_graph_optimizations(options);
+                if grant {
+                    let subject=rt.runtime_context().unwrap().subject().to_owned();
+                    rt.grant_capability(std::sync::Arc::new(BasicCapability::from_keys(
+                        CapabilityId(414),subject,format!("{}/audit",sensor::BASE),["write"]
+                    ))).unwrap();
+                }
+                let load=if decoded {rt.load_bytecode_program(&bytes,Volatile)}
+                    else {rt.load_source_program(&source,Volatile)};
+                feed.assert_inactive();
+                if let Some(reason)=expected {
+                    let err=load.err().expect("required admission rejection");
+                    assert!(format!("{err:?}").to_lowercase().contains(reason),"{reason}: {err:?}");
+                }else{
+                    load.unwrap();
+                    let packet=Frame::new("granted","gps",vec![1,2],[0.;3],1.);
+                    graph_sensor::turn(&mut rt,&feed,&packet).unwrap();
+                    feed.verify(&packet,true);
+                }
+            }
+        }
     }
 }
 

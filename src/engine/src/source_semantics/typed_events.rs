@@ -460,6 +460,7 @@ impl<'a> Inliner<'a, '_> {
             if context.trigger.is_none() {
                 return Err(self.unsupported("missing or overlapping event sources"));
             }
+            self.retain_writer_view(module)?;
             for &(provider, path) in &self.emitted {
                 context.access(&self, provider, ":write", path)?;
             }

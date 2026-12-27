@@ -73,6 +73,7 @@ impl MechRuntime {
         let instance = match &mut self.active_program {
             ActiveProgramExecution::ResidentPure(active) => &mut active.instance,
             ActiveProgramExecution::ResidentExternal(active) => {
+                preflight_callback_sites(&self.resources, &active.artifact)?;
                 active.coordinator.selection_instance()?
             }
             ActiveProgramExecution::None => {
@@ -398,6 +399,7 @@ impl MechRuntime {
         let (activation_facts, authority) = if external {
             self.preflight_provider_contract_presence(&artifact)?;
             let authority = self.build_resident_authority(&artifact)?;
+            preflight_callback_sites(&self.resources, &artifact)?;
             let facts = self.plan_resident_activation_facts(&artifact)?;
             (facts, Some(authority))
         } else {
@@ -803,6 +805,44 @@ impl MechRuntime {
     ) -> MResult<ActivationFacts> {
         plan_resident_activation_facts(&self.resources, artifact)
     }
+}
+
+/// Decoding and replacing an implementation must re-admit all possible
+/// payloads, including paths unused by the currently selected alternative.
+fn preflight_callback_sites(
+    resources: &crate::RuntimeResourceRegistry,
+    artifact: &ProgramArtifact,
+) -> MResult<()> {
+    if !artifact.nodes().iter().any(|n| {
+        n.as_operation()
+            .is_some_and(|op| op.operation.is_guarded_send())
+    }) {
+        return Ok(());
+    }
+    crate::preflight_artifact_resource_schemas(artifact, |site| {
+        if !site.guarded_send {
+            return Ok(crate::ResourceSchemaPreflight::Validated);
+        }
+        let request = site.request;
+        let intent = RuntimeResourceWriteIntent::Send;
+        let provider = resources.resident_provider_binding(&request.base_uri)?;
+        crate::validate_artifact_resource_schema_contract(
+            &site,
+            provider.semantic_write_contract(intent)?,
+        )?;
+        resources.preflight_write_schema(
+            crate::RuntimeResourceWritePreflightRequest {
+                base_uri: request.base_uri.clone(),
+                path: request.path.clone(),
+                context_name: request.context_name.clone(),
+                operation: crate::RuntimeCapabilityOperation::from_name(request.operation.clone())?,
+                intent,
+            },
+            site.schema,
+        )
+    })
+    .map_err(classify_provider_preflight)?;
+    Ok(())
 }
 
 /// Provider-owned planning snapshots shared by loading and target preflight.

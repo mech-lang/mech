@@ -52,16 +52,7 @@ impl<'a> Inliner<'a, '_> {
         Ok(returns)
     }
 
-    /// Text arguments are pre-existing edges, never re-evaluated inside the
-    /// alternatives. A forwarded slot is substituted in the lexical scope of
-    /// the call, then goes through the same inliner as a direct invocation.
-    pub(super) fn writer_calls(
-        &mut self,
-        module: &'a Module,
-        slots: &Slots<'a>,
-        mut scope: Scope<'a>,
-    ) -> Result<BTreeSet<usize>> {
-        let mut handled = BTreeSet::new();
+    pub(super) fn prepare_writer_view(&mut self, module: &'a Module) -> Result<()> {
         for action in module.handler_requirements("tick").unwrap_or_default() {
             if action.assignment
                 || action.access.operation != ":write"
@@ -73,90 +64,60 @@ impl<'a> Inliner<'a, '_> {
             self.required
                 .insert((&action.provider, &action.access.path));
         }
-        let writers: BTreeMap<_, _> = slots
-            .iter()
-            .filter(|(_, s)| is_writer(s.signature))
-            .map(|(&k, v)| (k, v))
-            .collect();
-        let mut selected = BTreeMap::new();
-        for (ordinal, stmt) in module.handlers["tick"].iter().enumerate() {
-            let (expr, binding) = match &stmt.form {
-                Form::Update {
-                    target: Expr::Name(key),
-                    value: Expr::Name(name),
-                    operator,
-                } if operator == "=" && writers.contains_key(key.as_str()) => {
-                    // Also lowered by the state writer for the next turn.
-                    let slot = writers[key.as_str()];
-                    let ix = slot
-                        .origins
-                        .iter()
-                        .position(|&origin| module.callable_origin(name) == Some(origin))
-                        .ok_or_else(|| {
-                            self.unsupported("a replacement outside the writer contract")
-                        })?;
-                    selected.insert(
-                        key.as_str(),
-                        self.builder.constant_exact(
-                            SchemaBody::Index,
-                            ValueDataDraft::Index(ix as u64 + 1),
-                        ),
-                    );
-                    continue;
-                }
-                Form::Evaluate(expr) => (expr, None),
-                Form::Define {
-                    name,
-                    value,
-                    mutable: false,
-                    ..
-                } => (value, Some(name.as_str())),
-                _ => continue,
-            };
-            let Expr::Call(name, args) = expr else {
-                continue;
-            };
-            let mut references = std::iter::once(name.as_str())
-                .chain(args.iter().filter_map(|a| match a {
-                    Expr::Name(n) => Some(n.as_str()),
-                    _ => None,
-                }))
-                .filter(|n| writers.contains_key(n));
-            let Some(key) = references.next() else {
-                continue;
-            };
-            if references.any(|n| n != key)
-                || args
-                    .iter()
-                    .any(|a| !matches!(a, Expr::Name(_) | Expr::Text(_)))
-            {
-                return Err(self.unsupported("an argument requiring additional writer evaluation"));
-            }
-            let slot = writers[key];
-            let selector = selected.get(key).copied().unwrap_or(slot.selected);
-            let returns =
-                self.writer_alternatives(module, &mut scope, expr, key, slot, selector)?;
-            if let Some(binding) = binding {
-                let result = self
-                    .builder
-                    .writer_choice(selector, &returns, false, self.source)?;
-                scope.insert(binding, Operand::Value(result));
-            }
-            handled.insert(ordinal);
-        }
-        if self.writes > module.handler_writes("tick").unwrap_or(Bound::ZERO)
-            || self.emitted != self.required
-            || module.requirements().iter().any(|a| {
-                !self
-                    .required
-                    .contains(&(a.provider.as_str(), a.access.path.as_str()))
-            })
-        {
-            return Err(self
-                .unsupported("writer expansion would change a grant or exceed its checked bound"));
-        }
-        Ok(handled)
+        Ok(())
     }
+
+    pub(super) fn emit_writer_call(
+        &mut self,
+        module: &'a Module,
+        scope: &mut Scope<'a>,
+        slots: &Slots<'a>,
+        expr: &'a Expr,
+        binding: Option<&'a str>,
+        keys: &[&'a str],
+    ) -> Result<()> {
+        let [key] = keys else {
+            return Err(self.unsupported("multiple dynamic writer targets in one call"));
+        };
+        let slot = &slots[key];
+        let returns = self.writer_alternatives(module, scope, expr, key, slot, slot.selected)?;
+        if let Some(binding) = binding {
+            let result = self
+                .builder
+                .writer_choice(slot.selected, &returns, false, self.source)?;
+            scope.insert(binding, Operand::Value(result));
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn writer_call<'a>(
+    stmt: &'a Statement,
+    slots: &Slots<'a>,
+) -> Option<(&'a Expr, Option<&'a str>, Vec<&'a str>)> {
+    let (expr, binding) = match &stmt.form {
+        Form::Evaluate(expr) => (expr, None),
+        Form::Define {
+            name,
+            value,
+            mutable: false,
+            ..
+        } => (value, Some(name.as_str())),
+        _ => return None,
+    };
+    let Expr::Call(name, args) = expr else {
+        return None;
+    };
+    let mut keys = Vec::new();
+    for key in std::iter::once(name.as_str()).chain(args.iter().filter_map(|a| match a {
+        Expr::Name(n) => Some(n.as_str()),
+        _ => None,
+    })) {
+        if slots.get(key).is_some_and(|slot| is_writer(slot.signature)) && !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    (!keys.is_empty()).then_some((expr, binding, keys))
 }
 
 impl SemanticBuilder {

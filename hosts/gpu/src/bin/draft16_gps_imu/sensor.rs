@@ -146,6 +146,8 @@ struct Observations {
 
 #[derive(Debug, Clone)]
 pub struct Sensor {
+    audit: bool,
+    supports_send: bool,
     schema_sample: Rc<Frame>,
     driven_row: Option<Value>,
     observations: Rc<RefCell<Observations>>,
@@ -155,6 +157,8 @@ impl Sensor {
     pub fn new() -> Self {
         Self {
             schema_sample: Frame::new("plan", "both", vec![0; CAPACITY], [0.; 3], 1.0),
+            audit:false,
+            supports_send:true,
             driven_row: None,
             observations: Rc::default(),
         }
@@ -165,9 +169,17 @@ impl Sensor {
     pub(super) fn driven(&self, row: Value) -> Self {
         Self {
             schema_sample: Frame::new("idle", "both", vec![], [0.; 3], 0.0),
+            audit:self.audit,
+            supports_send:self.supports_send,
             driven_row: Some(row),
             observations: self.observations.clone(),
         }
+    }
+
+    pub(super) fn with_writes(mut self, audit: bool, supports_send: bool) -> Self {
+        self.audit = audit;
+        self.supports_send = supports_send;
+        self
     }
 
     pub(super) fn end_capture(&self) {
@@ -229,7 +241,8 @@ impl RuntimeResourceProvider for Sensor {
         &self,
         intent: RuntimeResourceWriteIntent,
     ) -> Option<&'static OperationContractDeclaration> {
-        (intent == RuntimeResourceWriteIntent::Send).then(compute_effect_contract)
+        (self.supports_send && intent == RuntimeResourceWriteIntent::Send)
+            .then(compute_effect_contract)
     }
 
     fn plan_read(&self, request: RuntimeResourceReadRequest) -> MResult<Value> {
@@ -259,7 +272,14 @@ impl RuntimeResourceProvider for Sensor {
 
     fn preflight_write(&self, request: RuntimeResourceWritePreflightRequest) -> MResult<()> {
         assert_eq!(request.base_uri, BASE);
-        assert_eq!(request.path, "line");
+        if request.path != "line" && !(self.audit && request.path == "audit") {
+            return Err(mech_core::MechError::new(
+                mech_core::GenericError {
+                    msg: format!("unsupported sensor path {}", request.path),
+                },
+                None,
+            ));
+        }
         assert_eq!(request.intent, RuntimeResourceWriteIntent::Send);
         Ok(())
     }

@@ -579,7 +579,7 @@ impl RuntimeResourceRegistry {
         )
     }
 
-    #[cfg(feature = "resident-routing-source")]
+    #[cfg(feature = "resident-routing")]
     pub(crate) fn preflight_write_schema(
         &self,
         request: RuntimeResourceWritePreflightRequest,

@@ -623,6 +623,13 @@ impl Module {
         }
     }
 
+    pub(crate) fn context_for_provider(&self, provider: &str) -> Option<&str> {
+        self.contexts
+            .keys()
+            .find(|name| self.context_provider(name) == Some(provider))
+            .map(String::as_str)
+    }
+
     pub(crate) fn context_provider(&self, name: &str) -> Option<&str> {
         match &self.contexts.get(name)?.data {
             Data::Context(provider) => Some(provider),
