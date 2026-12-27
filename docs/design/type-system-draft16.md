@@ -86,29 +86,43 @@ with their source and bytecode removed.
 
 ## Step the physical examples
 
-The [N-body example](../../examples/draft16/n-body.mec) advances the same
-ten bodies as the [resident scene](../../examples/resident-n-body/n-body.mec).
-A tick computes the 45 pair distances, updates both velocities for each
-interaction and advances positions by 0.01 model years. The initial
-velocities arrive in AU per day. The stored velocities use AU per year.
-The example defines one model year as 365.24 days. Each body's gravitational
-parameter `GM` carries units of volume per time squared.
+The [array program](../../examples/draft16/n-body-arrays.mec) advances
+the same ten bodies as the [resident scene](../../examples/resident-n-body/n-body.mec).
+Positions, velocities and gravitational parameters share a ten-element
+row shape. The input velocities use AU per day. Stored velocities use AU
+per model year of 365.24 days. Each body's gravitational parameter `GM`
+has units of volume per time squared.
+
+The immutable pair matrix supplies two index vectors shared across ticks.
 
 ```mech
-pair(dx<au>, dy<au>, dz<au>, dt<yr>) => (factor<step-factor>) :=
-  squared := dx * dx + dy * dy + dz * dz
-  distance := math/sqrt(squared / 1<area>) * 1<au>
-  factor := dt / (squared * distance).
+ids<bodies(u64)> := 1..=10
+pairs := combinatorics/n-choose-k(ids, 2u64)
+left := pairs[1,:]
+right := pairs[2,:]
 ```
 
-Here `area` is one square AU. The root takes a dimensionless number.
-Multiplying its result by one AU restores a length. Each velocity update
-uses a displacement times `GM` times this factor, giving AU per year.
-The example spells out the fixed pairs and publishes a 10 by 3 matrix
-in AU. It does not drive a timer or render a scene.
+Inside a tick, each column names one of 45 interactions.
+
+```mech
+  dx := x[left] - x[right]
+  dy := y[left] - y[right]
+  dz := z[left] - z[right]
+  squared := dx * dx + dy * dy + dz * dz
+  distance := math/sqrt(squared / 1<area>) * 1<au>
+  factor := step / (squared * distance)
+```
+
+Dividing by one square AU makes the root's argument dimensionless.
+Multiplication by one AU restores length. Multiplying displacement,
+`GM` and `factor` gives AU per year. Each occurrence in a repeated index
+adds its contribution to the current working velocity. Positions advance
+only after all velocities have been updated. The program exposes the
+six retained rows and publishes the x row. The [scalar comparison](../../examples/draft16/n-body.mec)
+publishes all positions in one 10 by 3 matrix.
 
 The [range and bearing EKF](../../examples/draft16/ekf.mec) cycles through
-the first three samples of the existing [sensor trace](../../tests/fixtures/resident-ekf/ekf-input-v1.bin).
+the first three deterministic synthetic frames of the [fixture](../../tests/fixtures/resident-ekf/ekf-input-v1.bin).
 The estimate stores two lengths and an angle. The six independent entries
 of the symmetric covariance have units of square meters, meter-radians
 or square radians. The filter predicts pose and covariance, computes
@@ -143,7 +157,10 @@ advances the model by 0.01 years. Each EKF step advances it by 0.05 s.
 | 3 | (−0.36014217, 0.90840571, −0.00000177) | (2.159106, 0.948413) | 0.16847558 |
 
 The [comparison tests](../../src/runtime/tests/support/typed_physics.rs)
-check the published state after every tick.
+check the published state after every tick. A separate input driver supplies
+each of 4,096 fixture frames to the same equations. See the
+[physics ledger](measurements/draft16-physics.md) for the thresholds,
+abort tests and hardware coverage.
 
 ```sh
 cargo test --locked -p mech-runtime --no-default-features \

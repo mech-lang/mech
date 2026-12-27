@@ -13,6 +13,14 @@ Its open operands default to binary64, giving 2.5. The product stores as
 An explicit peer in `5u32 / 2 * 2` selects integer division and gives
 `4u32`. The single rational token `1/2` remains distinct from division.
 
+## Physics and option follow-up at 14f52c001d
+
+See the [physics ledger](measurements/draft16-physics.md) for the original
+option failures, retained replacement checks, EKF validity tests, hardware
+coverage and array dispatch counts. The [examples](type-system-draft16.md#step-the-physical-examples)
+use the same checked operations and resident publication boundaries as other
+programs. The current qualification still requires a resident coordinator.
+
 ## Follow-up at 454918c512
 
 See the [follow-up ledger](measurements/draft16-follow-up.md) for the
