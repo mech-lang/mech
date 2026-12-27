@@ -42,6 +42,27 @@ impl<'a> Inliner<'a, '_> {
         kind: &'a Kind,
         annotated: bool,
     ) -> Result<PendingValue> {
+        if let Kind::Nominal { repr, .. } = kind
+            && matches!(repr.as_ref(), Kind::Matrix(..) | Kind::Table(..))
+        {
+            match expr {
+                Expr::Call(name, args, _) if module.constructor(name) == Some(kind) => {
+                    let [raw] = args.as_slice() else {
+                        return Err(self.unsupported("invalid aggregate constructor arity"));
+                    };
+                    return self.aggregate(module, scope, locals, raw, repr);
+                }
+                _ => {
+                    return forwarded_place(self.modules, module, scope, expr, kind).ok_or_else(
+                        || {
+                            self.unsupported(
+                                "a nominal aggregate requiring a representation change",
+                            )
+                        },
+                    );
+                }
+            }
+        }
         if !matches!(kind, Kind::Numeric(_) | Kind::Nominal { .. }) {
             return self.aggregate(module, scope, locals, expr, kind);
         }
@@ -433,6 +454,60 @@ impl<'a> Inliner<'a, '_> {
     }
 }
 
+/// Affinity and successor obligations are checked in source order. An
+/// exact whole-place transfer needs no physical copy. Do not drop a call
+/// if it contains another evaluation, a conversion, or a changed identity.
+fn forwarded_place(
+    program: &Program,
+    module: &Module,
+    scope: &Scope<'_>,
+    expr: &Expr,
+    target: &Kind,
+) -> Option<PendingValue> {
+    let mut expr = expr;
+    while let Expr::Call(name, args, checked) = expr {
+        let [arg] = args.as_slice() else {
+            return None;
+        };
+        let plan = checked.get()?;
+        let [param] = plan.signature.inputs.as_slice() else {
+            return None;
+        };
+        if &param.kind != target
+            || plan.signature.result.as_ref() != target
+            || (target.affine() && !param.consume)
+        {
+            return None;
+        }
+        let origin = module.callable_origin(name)?;
+        let (home, key) = origin.rsplit_once('/')?;
+        let implementation = program.module(home)?.implementation(key)?;
+        let Body::Block(body) = &implementation.body else {
+            return None;
+        };
+        let [
+            Statement {
+                form: Form::Evaluate(Expr::Name(binding)),
+                ..
+            },
+        ] = body.as_slice()
+        else {
+            return None;
+        };
+        if implementation.signature.inputs.first()?.name.as_ref() != Some(binding) {
+            return None;
+        }
+        expr = arg;
+    }
+    let Expr::Name(place) = expr else {
+        return None;
+    };
+    match scope.get(place.as_str())? {
+        Operand::Numeric(edge, k) if *k == target => Some(*edge),
+        _ => None,
+    }
+}
+
 /// A projection is evaluated once, then rebuilt from the inside out. The
 /// selector edges used by the read are also the ones used by the write.
 pub(super) struct Place<'a> {
@@ -473,6 +548,11 @@ impl<'g> Scalars<'g> {
         if matches!(kind, Kind::Nominal { .. }) {
             if op != "=" {
                 return Err(self.error("nominal values require whole-value replacement"));
+            }
+            if let Some(scope) = self.aggregates
+                && let Some(edge) = forwarded_place(self.program, module, scope, rhs, kind)
+            {
+                return Ok(edge);
             }
             let next = self.expression_in(
                 module,

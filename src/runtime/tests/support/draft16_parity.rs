@@ -862,31 +862,38 @@ fn retained_kinds(executor: &GraphNumericBackend, options: Optimizations) {
     assert_ne!(meter, key("x<s> := 1"));
     assert_eq!(meter, key("a := | d<m> t<s> | 1 2 |\nx := a[1].d"));
     let pass = "<ticket!> ::= <u32>\npass(x<ticket!>) => <ticket> := x.\n~owner := ticket(80)\n~d<m_u32> := 10\n~> tick { owner = pass(owner)\n  d /= 2 }";
-    on_routes(executor, options, pass, |rt| {
-        rt.step_active_program().unwrap();
-        for _ in 0..2 {
-            let err = rt.step_active_program().err().expect("fractional store");
-            assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
-            assert!(rt.root_symbol_value("owner").is_err());
-            assert!(matches!(
-                rt.root_symbol_value("d").unwrap().value().data(),
-                ValueData::U32(5)
-            ));
-        }
-    });
-    rejects(
-        options,
-        &pass.replace("owner = pass(owner)", "next := pass(owner)"),
-        "needs a successor",
-    );
-    rejects(
-        options,
-        &pass.replace(
-            "owner = pass(owner)",
-            "next := pass(owner)\n  old := pass(owner)\n  owner = next",
-        ),
-        "stale owner owner",
-    );
+    for source in [
+        pass.to_owned(),
+        pass.replace("<u32>\npass", "<[u32]:1,2>\npass")
+            .replace("ticket(80)", "ticket([80u32 81u32])"),
+    ] {
+        let pass = &source;
+        on_routes(executor, options, pass, |rt| {
+            rt.step_active_program().unwrap();
+            for _ in 0..2 {
+                let err = rt.step_active_program().err().expect("fractional store");
+                assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
+                assert!(rt.root_symbol_value("owner").is_err());
+                assert!(matches!(
+                    rt.root_symbol_value("d").unwrap().value().data(),
+                    ValueData::U32(5)
+                ));
+            }
+        });
+        rejects(
+            options,
+            &pass.replace("owner = pass(owner)", "next := pass(owner)"),
+            "needs a successor",
+        );
+        rejects(
+            options,
+            &pass.replace(
+                "owner = pass(owner)",
+                "next := pass(owner)\n  old := pass(owner)\n  owner = next",
+            ),
+            "stale owner owner",
+        );
+    }
 }
 
 fn fresh_rows(executor: &GraphNumericBackend, options: Optimizations) {
