@@ -2,7 +2,7 @@
 //! only when its body is the same ordered concatenation of those handlers.
 //! All clocks, samples and state writers are ordinary artifact dependencies.
 use super::*;
-use crate::draft16::{Optimizations, ProviderAccess, Value};
+use crate::draft16::{Number, Optimizations, ProviderAccess, Value};
 
 type Result<T> = std::result::Result<T, SourceSemanticError>;
 /// The physical snapshot schema carries u16 magnitudes. Keep the checked
@@ -67,7 +67,7 @@ impl SemanticBuilder {
     /// Each terminal branch has a real activation dependency. The control
     /// captures are pure graph producers, evaluated on demand. The gate
     /// protects the state write or send that consumes the result.
-    fn event_value(
+    pub(super) fn event_value(
         &mut self,
         event: &str,
         trigger: PendingValue,
@@ -200,56 +200,41 @@ impl<'a> Inliner<'a, '_> {
     ) -> Result<PendingValue> {
         let schema = self.event_schema(kind)?;
         let bad = || self.unsupported("a nonliteral event initializer");
+        let cell = |e: &Expr, k: &NumericKind, checked: &Value| {
+            let literal = e
+                .numeric_literal()
+                .map_err(|e| self.unsupported(&e))?
+                .ok_or_else(bad)?;
+            let resolved;
+            let value = if fold {
+                checked.number().ok_or_else(bad)?
+            } else {
+                resolved = literal
+                    .convert(k, Destination::Initializer)
+                    .map_err(|e| self.unsupported(&e))?;
+                &resolved
+            };
+            let schema = k.repr.builtin().and_then(builtin_schema).ok_or_else(bad)?;
+            numeric_boundaries::magnitude(schema, value).ok_or_else(bad)
+        };
         let data = match (kind, expr) {
             (Kind::Matrix(element, _), Expr::Matrix(rows)) => {
                 let Kind::Numeric(k) = element.as_ref() else {
                     return Err(bad());
                 };
                 let items = known.items().ok_or_else(bad)?;
-                if k.repr == Repr::U16 {
-                    if !items.is_empty() || rows.iter().any(|r| !r.is_empty()) {
-                        return Err(bad());
-                    }
-                    ValueDataDraft::Matrix(Box::new([]))
-                } else {
-                    let cells = rows
-                        .iter()
-                        .flatten()
-                        .zip(items)
-                        .map(|(expr, item)| {
-                            if !matches!(expr, Expr::Number(..) | Expr::Negate(_)) {
-                                return Err(bad());
-                            }
-                            if fold {
-                                Ok(ValueDataDraft::F64(F64Bits::from_f64(
-                                    item.number().and_then(|v| v.as_f64()).ok_or_else(bad)?,
-                                )))
-                            } else {
-                                self.literal(expr, k, Destination::Initializer)
-                            }
-                        })
-                        .collect::<Result<Vec<_>>>()?;
-                    ValueDataDraft::Matrix(cells.into_boxed_slice())
+                if rows.iter().map(Vec::len).sum::<usize>() != items.len() {
+                    return Err(bad());
                 }
+                let cells = rows
+                    .iter()
+                    .flatten()
+                    .zip(items)
+                    .map(|(expr, item)| cell(expr, k, item))
+                    .collect::<Result<Vec<_>>>()?;
+                ValueDataDraft::Matrix(cells.into_boxed_slice())
             }
-            (Kind::Numeric(k), Expr::Number(n, None)) => {
-                let resolved;
-                let n = if fold {
-                    known.number().ok_or_else(bad)?
-                } else {
-                    resolved = n
-                        .convert(k, Destination::Initializer)
-                        .map_err(|e| self.unsupported(&e))?;
-                    &resolved
-                };
-                match k.repr {
-                    Repr::U64 => ValueDataDraft::U64(n.as_u64().ok_or_else(bad)?),
-                    Repr::F64 => {
-                        ValueDataDraft::F64(F64Bits::from_f64(n.as_f64().ok_or_else(bad)?))
-                    }
-                    _ => return Err(bad()),
-                }
-            }
+            (Kind::Numeric(k), _) => cell(expr, k, known)?,
             _ => return Err(bad()),
         };
         Ok(self.builder.constant_draft(schema, data))
@@ -302,7 +287,8 @@ impl<'a> Inliner<'a, '_> {
     ) -> Result<CanonicalSourceProgram> {
         let handlers = schedule(module)
             .ok_or_else(|| self.unsupported("overlapping or non-compositional handlers"))?;
-        let mut symbols = Scope::new();
+        let mut slots = BTreeMap::new();
+        let mut selectors = BTreeMap::new();
         let mut globals = Bindings::new();
         let mut state_units = BTreeMap::new();
         let mut kinds = BTreeMap::new();
@@ -316,17 +302,20 @@ impl<'a> Inliner<'a, '_> {
             else {
                 return Err(self.unsupported("an untyped or executable event initializer"));
             };
-            if matches!(kind.as_ref(), Kind::Function(_)) {
-                // A mutable callback has a fixed target for the lifetime of
-                // this artifact only if no handler writes that slot. A new
-                // installed body must be rechecked and linked before use.
+            if let Kind::Function(signature) = kind.as_ref() {
                 let Expr::Name(target) = value else {
                     return Err(self.unsupported("a dynamic callback initializer"));
                 };
-                let origin = module
-                    .callable_origin(target)
-                    .ok_or_else(|| self.unsupported("an unlinked callback"))?;
-                symbols.insert(name, Operand::Function(origin));
+                if !tick::writer::is_writer(signature) {
+                    return Err(
+                        self.unsupported("an event callback outside the typed text protocol")
+                    );
+                }
+                let (id, slot, selector) = self.callback_slot(module, name, signature, target)?;
+                if *mutable {
+                    selectors.insert(id, selector);
+                }
+                slots.insert(name.as_str(), slot);
                 continue;
             }
             let checked = module
@@ -368,6 +357,17 @@ impl<'a> Inliner<'a, '_> {
                 .values
                 .retain(|_, v| !matches!(v.edge, PendingValue::State(s) if writers.contains(&s)));
             let before = self.writes;
+            self.required.clear();
+            self.emitted.clear();
+            for action in context.required {
+                if !action.assignment
+                    && action.access.operation == ":write"
+                    && action.access.payload == Some(Kind::String)
+                {
+                    self.required
+                        .insert((&action.provider, &action.access.path));
+                }
+            }
             for statement in body {
                 match &statement.form {
                     Form::Define {
@@ -395,7 +395,11 @@ impl<'a> Inliner<'a, '_> {
                             return Err(self.unsupported("multiple writers to one slot"));
                         }
                         let target_kind = kinds[name.as_str()];
-                        let rhs = context.expr(&mut self, value)?;
+                        let expected = match target_kind {
+                            Kind::Numeric(k) => Some(k),
+                            _ => None,
+                        };
+                        let rhs = context.expression(&mut self, value, expected)?;
                         let next = self.convert_event_store(rhs, target_kind)?;
                         let writer = self.builder.states[state as usize].producer_node as usize;
                         if self.builder.schema_draft_of(next)?.as_ref()
@@ -425,86 +429,39 @@ impl<'a> Inliner<'a, '_> {
                             .values
                             .insert(name, EventValue::new(next, target_kind));
                     }
-                    Form::Evaluate(Expr::Call(slot, args)) => {
+                    Form::Evaluate(expr @ Expr::Call(key, args)) => {
                         let trigger = context
                             .trigger
                             .ok_or_else(|| self.unsupported("an unconditional callback"))?;
-                        let Some(&Operand::Function(origin)) = symbols.get(slot.as_str()) else {
-                            return Err(self.unsupported("an unknown callback"));
-                        };
-                        let [Expr::Name(ctx), Expr::Text(text)] = args.as_slice() else {
-                            return Err(self.unsupported("a non-text callback"));
-                        };
-                        let provider = module
-                            .context_provider(ctx)
-                            .ok_or_else(|| self.unsupported("an unknown provider"))?;
-                        let (home, key) = origin
-                            .rsplit_once('/')
-                            .ok_or_else(|| self.unsupported("an invalid callback origin"))?;
-                        let function = self
-                            .modules
-                            .module(home)
-                            .and_then(|m| m.implementation(key))
-                            .ok_or_else(|| self.unsupported("an unlinked callback"))?;
-                        let Body::Block(block) = &function.body else {
-                            return Err(self.unsupported("a conditional callback"));
-                        };
-                        let [ctx_arg, arg] = function.signature.inputs.as_slice() else {
-                            return Err(self.unsupported("a callback with different arity"));
-                        };
-                        let [send, ret] = block.as_slice() else {
-                            return Err(
-                                self.unsupported("a callback without a single send and return")
-                            );
-                        };
-                        let Form::Update {
-                            target: Expr::Name(target),
-                            operator,
-                            value: Expr::Name(payload),
-                        } = &send.form
-                        else {
-                            return Err(self.unsupported("a non-send callback"));
-                        };
-                        let (receiver, path) = target
-                            .split_once('/')
-                            .ok_or_else(|| self.unsupported("a send without a path"))?;
-                        if operator != "<-"
-                            || ctx_arg.name.as_deref() != Some(receiver)
-                            || arg.name.as_ref() != Some(payload)
-                            || !matches!(&ret.form,Form::Define{name,value:Expr::Name(x),..} if function.output.as_ref()==Some(name)&&x==payload)
+                        let slot = slots
+                            .get(key.as_str())
+                            .ok_or_else(|| self.unsupported("an unknown callback"))?;
+                        if !args
+                            .iter()
+                            .all(|arg| matches!(arg, Expr::Name(_) | Expr::Text(_)))
                         {
-                            return Err(self.unsupported("an incompatible deferred send"));
+                            return Err(self
+                                .unsupported("an event argument requiring additional evaluation"));
                         }
-                        if context.access(&self, provider, ":write", path)? != &Kind::String {
-                            return Err(self.unsupported("an incompatible send payload"));
-                        }
-                        let text = self
-                            .builder
-                            .constant(BuiltinSchema::String, ValueDataDraft::String(text.clone()));
-                        let gated =
-                            self.builder
-                                .event_value(event, trigger, text, false, self.source)?;
-                        self.builder.emit_bound_resource_write(
-                            target,
-                            gated,
-                            self.source,
-                            "resource/send",
-                            ExecutionResourceRequest {
-                                base_uri: provider.into(),
-                                path: path.into(),
-                                context_name: ctx.trim_start_matches('@').into(),
-                                operation: "write".into(),
-                                intent: ResourceIntent::Send,
-                                delivery: ResourceDelivery::Snapshot,
-                            },
+                        self.event = Some((event, trigger));
+                        self.writer_alternatives(
+                            module,
+                            &mut Scope::new(),
+                            expr,
+                            key,
+                            slot,
+                            slot.selected,
                         )?;
-                        self.writes = self.writes.sequence(Bound::Finite(1));
+                        self.event = None;
                     }
                     _ => return Err(self.unsupported("an unsupported event statement")),
                 }
             }
             if context.trigger.is_none() {
                 return Err(self.unsupported("missing or overlapping event sources"));
+            }
+            for &(provider, path) in &self.emitted {
+                context.access(&self, provider, ":write", path)?;
             }
             // Check the complete view of this handler before merging paths.
             // Matching the write bound alone cannot justify deleting a grant.
@@ -517,10 +474,9 @@ impl<'a> Inliner<'a, '_> {
                 }
             }
             covered.extend(context.emitted);
-            if before.sequence(module.handler_writes(event).unwrap_or(Bound::Unknown))
-                != self.writes
+            if before.sequence(module.handler_writes(event).unwrap_or(Bound::Unknown)) < self.writes
             {
-                return Err(self.unsupported("an event without an exact send contract"));
+                return Err(self.unsupported("an event exceeding its checked send contract"));
             }
             observed.extend(context.read.into_values());
         }
@@ -539,6 +495,7 @@ impl<'a> Inliner<'a, '_> {
             graph = graph.bind_resource_input(&name, request)?;
         }
         graph.document_owner = Some(document.scope_id());
+        graph.callback_selectors = selectors;
         graph.state_units = state_units;
         Ok(graph)
     }
@@ -610,7 +567,34 @@ impl<'a> Handler<'a> {
     }
 
     fn expr(&mut self, graph: &mut Inliner<'a, '_>, e: &'a Expr) -> Result<EventValue<'a>> {
+        self.expression(graph, e, None)
+    }
+
+    fn literal_edge(graph: &mut Inliner<'a, '_>, number: &Number) -> Result<EventValue<'a>> {
+        let schema = number
+            .kind()
+            .filter(|k| k.unit.is_scalar() && k.interval.is_none())
+            .and_then(|k| k.repr.builtin())
+            .and_then(builtin_schema)
+            .ok_or_else(|| graph.unsupported("an unsupported event operand"))?;
+        let data = numeric_boundaries::magnitude(schema, number)
+            .ok_or_else(|| graph.unsupported("a literal outside the numeric representation"))?;
+        Ok(EventValue::plain(graph.builder.constant(schema, data)))
+    }
+
+    fn expression(
+        &mut self,
+        graph: &mut Inliner<'a, '_>,
+        e: &'a Expr,
+        expected: Option<&NumericKind>,
+    ) -> Result<EventValue<'a>> {
         let syntax = graph.source;
+        if let Some(number) = e.numeric_literal().map_err(|e| graph.unsupported(&e))? {
+            let number = number
+                .resolve(expected)
+                .map_err(|e| graph.unsupported(&e))?;
+            return Self::literal_edge(graph, &number);
+        }
         match e {
             Expr::Name(name) if name.starts_with('@') => {
                 if let Some((v, _)) = self.read.get(name.as_str()) {
@@ -665,16 +649,36 @@ impl<'a> Handler<'a> {
                 .get(name.as_str())
                 .copied()
                 .ok_or_else(|| graph.unsupported("an unbound event operand")),
-            Expr::Number(_, None) => {
-                let data =
-                    graph.literal(e, &NumericKind::scalar(Repr::F64), Destination::Operand)?;
-                Ok(EventValue::plain(
-                    graph.builder.constant(BuiltinSchema::F64, data),
-                ))
-            }
             Expr::Binary(x, op, y) => {
-                let lhs = self.expr(graph, x)?;
-                let rhs = self.expr(graph, y)?;
+                // Resolve both peers before materializing an open literal.
+                // Only already typed edges can carry observations or checks.
+                let mut operand = |expr: &'a Expr| -> Result<(Option<EventValue<'a>>, Number)> {
+                    if let Some(n) = expr.numeric_literal().map_err(|e| graph.unsupported(&e))? {
+                        return Ok((None, n));
+                    }
+                    let value = self.expr(graph, expr)?;
+                    let kind = graph
+                        .builder
+                        .numeric_peer(value.edge)?
+                        .and_then(|k| builtin_schema_for_body(&k.body))
+                        .and_then(builtin_kind)
+                        .and_then(Repr::from_builtin)
+                        .ok_or_else(|| graph.unsupported("a nonnumeric event operand"))?;
+                    Ok((Some(value), Number::unknown(NumericKind::scalar(kind))))
+                };
+                let (left, a) = operand(x)?;
+                let (right, b) = operand(y)?;
+                let plan = a
+                    .resolve_binary(op, &b, expected)
+                    .map_err(|e| graph.unsupported(&e))?;
+                let lhs = match left {
+                    Some(v) => v,
+                    None => Self::literal_edge(graph, &plan.left)?,
+                };
+                let rhs = match right {
+                    Some(v) => v,
+                    None => Self::literal_edge(graph, &plan.right)?,
+                };
                 if lhs.row.is_some() || rhs.row.is_some() {
                     return Err(graph.unsupported("arithmetic on unit-bearing integer rows"));
                 }
@@ -688,10 +692,10 @@ impl<'a> Handler<'a> {
                 };
                 let result = graph.builder.emit_operator(operator, left, right, syntax)?;
                 if operator == CanonicalOperator::Divide {
-                    let zero = graph.builder.constant(
-                        BuiltinSchema::F64,
-                        ValueDataDraft::F64(F64Bits::from_f64(0.0)),
-                    );
+                    let zero = Number::literal("0", None)
+                        .and_then(|n| n.resolve(plan.right.kind()))
+                        .map_err(|e| graph.unsupported(&e))?;
+                    let zero = Self::literal_edge(graph, &zero)?.edge;
                     let valid = graph.builder.emit_operator(
                         CanonicalOperator::NotEqual,
                         right,

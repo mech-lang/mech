@@ -480,6 +480,48 @@ mod tests {
 #[path = "../../../../src/runtime/tests/support/draft16_parity.rs"]
 mod graph_parity;
 
+#[cfg(test)]
+fn replace_sensor_writer(executor: &GraphNumericBackend, options: Optimizations, decoded: bool) {
+    let source = SOURCE.replace(
+        "{<limited>, log}",
+        r#"{<limited>, <logger>, log}
+
+echo(@dest<logger>, s<string>) => <string> := s.
+twice(@dest<logger>, s<string>) => (out<string>) :=
+  @dest/line <- "audit"
+  @dest/line <- s
+  out := s.
+<+ echo
+<+ twice"#,
+    );
+    let feed = Sensor::new();
+    let mut rt = graph_sensor::runtime(&feed, true, RuntimeConfig::default());
+    rt.set_graph_optimizations(options);
+    executor.with(|| {
+        if decoded {
+            let mut compiler = graph_sensor::builder(&feed)
+                .build_compiler()
+                .unwrap()
+                .with_graph_optimizations(options);
+            let product = compiler.compile_source_artifact(&source).unwrap();
+            let bytes = encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+            rt.load_bytecode_program(&bytes, Volatile).unwrap();
+        } else {
+            rt.load_source_program(&source, Volatile).unwrap();
+        }
+        feed.assert_inactive();
+        let sample = sensor::Frame::new("status", "gps", vec![42, 30001], [0.; 3], 0.5);
+        rt.select_callback("status", "main", "echo").unwrap();
+        graph_sensor::turn(&mut rt, &feed, &sample).unwrap();
+        feed.verify(&sample, false);
+        rt.select_callback("status", "relay", "log").unwrap();
+        assert!(rt.select_callback("status", "main", "twice").is_err());
+        feed.verify(&sample, false);
+        graph_sensor::turn(&mut rt, &feed, &sample).unwrap();
+        feed.verify(&sample, true);
+    });
+}
+
 #[test]
 fn source_and_bytecode_agree_across_graph_executors() {
     for name in BACKENDS {
@@ -496,6 +538,7 @@ fn source_and_bytecode_agree_across_graph_executors() {
             let mode = if optimized { "on" } else { "off" };
             let trace = sensor::trace();
             for decoded in [false, true] {
+                replace_sensor_writer(&executor, options, decoded);
                 Run::install(name, (mode, options), decoded).replay(&trace, Pass::Warm);
             }
             eprintln!("{name} optimized={optimized} source and decoded graph checks passed");

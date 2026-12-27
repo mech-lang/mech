@@ -11,6 +11,9 @@ pub(super) type Locals<'a> = BTreeMap<&'a str, Scalar>;
 pub(super) struct Scalar {
     pub(super) number: Number,
     edge: Option<PendingValue>,
+    // A nominal wrapper has the same storage width but remains distinct
+    // through specialization. No operation may inspect its numeric payload.
+    nominal: Option<Box<Kind>>,
 }
 
 impl Scalar {
@@ -18,6 +21,22 @@ impl Scalar {
         Self {
             number: Number::unknown(kind.clone()),
             edge: Some(edge),
+            nominal: None,
+        }
+    }
+
+    pub(super) fn declared(edge: PendingValue, kind: &Kind) -> Option<Self> {
+        match kind {
+            Kind::Numeric(k) => Some(Self::stored(edge, k)),
+            Kind::Nominal { repr, .. } => {
+                let Kind::Numeric(k) = repr.as_ref() else {
+                    return None;
+                };
+                let mut scalar = Self::stored(edge, k);
+                scalar.nominal = Some(Box::new(kind.clone()));
+                Some(scalar)
+            }
+            _ => None,
         }
     }
 
@@ -27,6 +46,7 @@ impl Scalar {
 }
 
 pub(super) struct Scalars<'g> {
+    pub(super) aggregates: Option<&'g Scope<'g>>,
     pub(super) builder: &'g mut SemanticBuilder,
     pub(super) program: &'g Program,
     pub(super) syntax: &'g SyntaxNode,
@@ -49,7 +69,7 @@ impl Scalars<'_> {
         }
     }
 
-    fn schema(&self, repr: Repr) -> Result<BuiltinSchema> {
+    pub(super) fn schema(&self, repr: Repr) -> Result<BuiltinSchema> {
         repr.builtin()
             .and_then(builtin_schema)
             .ok_or_else(|| self.error("unsupported scalar representation"))
@@ -60,22 +80,8 @@ impl Scalars<'_> {
             .kind()
             .ok_or_else(|| self.error("undetermined literal representation"))?;
         let schema = self.schema(k.repr)?;
-        let invalid = || self.error("magnitude outside the scalar representation");
-        let data = match k.repr {
-            Repr::F64 => ValueDataDraft::F64(F64Bits::from_f64(n.as_f64().ok_or_else(invalid)?)),
-            Repr::F32 => {
-                ValueDataDraft::F32(F32Bits::from_f32(n.as_f64().ok_or_else(invalid)? as f32))
-            }
-            Repr::R64 => {
-                let q = n.as_rational().ok_or_else(invalid)?;
-                ValueDataDraft::Rational64 {
-                    numerator: i64::try_from(q.numer()).map_err(|_| invalid())?,
-                    denominator: u64::try_from(q.denom()).map_err(|_| invalid())?,
-                }
-            }
-            _ => scalar_data(schema, &n.as_integer().ok_or_else(invalid)?.to_string())
-                .ok_or_else(invalid)?,
-        };
+        let data = numeric_boundaries::magnitude(schema, n)
+            .ok_or_else(|| self.error("magnitude outside the scalar representation"))?;
         Ok(self.builder.constant(schema, data))
     }
 
@@ -91,12 +97,49 @@ impl Scalars<'_> {
         }))
     }
 
+    pub(super) fn representation<'k>(&self, kind: &'k Kind) -> Result<&'k NumericKind> {
+        match kind {
+            Kind::Nominal { repr, .. } => self.numeric(repr),
+            _ => self.numeric(kind),
+        }
+    }
+
+    pub(super) fn convert_kind(
+        &mut self,
+        module: &Module,
+        mut value: Scalar,
+        target: &Kind,
+        site: Destination,
+    ) -> Result<Scalar> {
+        if value.nominal.is_some() || matches!(target, Kind::Nominal { .. }) {
+            let source = value.nominal.as_deref().unwrap_or(&Kind::Any);
+            module
+                .nominal_boundary(source, target, site, value.number.is_open())
+                .map_err(|e| self.error(e))?;
+            if value.nominal.is_some()
+                && matches!(target, Kind::Nominal { .. })
+                && !target.accepts(source)
+            {
+                return Err(self.error("nominal identity mismatch"));
+            }
+            value.nominal = None;
+        }
+        let mut result = self.convert(value, self.representation(target)?, site)?;
+        if matches!(target, Kind::Nominal { .. }) {
+            result.nominal = Some(Box::new(target.clone()));
+        }
+        Ok(result)
+    }
+
     pub(super) fn convert(
         &mut self,
         value: Scalar,
         target: &NumericKind,
         site: Destination,
     ) -> Result<Scalar> {
+        if value.nominal.is_some() {
+            return Err(self.error("a nominal value requires an explicit representation boundary"));
+        }
         let converted = value
             .number
             .convert(target, site)
@@ -140,18 +183,6 @@ impl Scalars<'_> {
             );
             return Ok(Scalar::stored(edge, target));
         }
-        if src.unit != target.unit
-            && src.repr != target.repr
-            && target.repr == Repr::F64
-            && src.repr.lossless_to(target.repr)
-        {
-            // Widening is exact over the whole source domain, so the scale
-            // kernel is the sole rounding point. Never cast a u64 here.
-            let widened =
-                NumericKind::new(target.repr, src.unit.clone()).map_err(|e| self.error(e))?;
-            let wide = self.convert(value, &widened, site)?;
-            return self.convert(wide, target, site);
-        }
         if src.unit != target.unit {
             let [n, d] = self.scale(&src.unit, &target.unit)?;
             edge = match (src.repr, target.repr) {
@@ -163,14 +194,17 @@ impl Scalars<'_> {
                     "conversion",
                     None,
                 ),
-                (repr, Repr::R64) if repr.is_integer() || repr == Repr::R64 => {
+                (from, to)
+                    if to.is_float()
+                        || (to == Repr::R64 && (from.is_integer() || from == Repr::R64)) =>
+                {
                     let one = self
                         .builder
                         .constant(BuiltinSchema::U64, ValueDataDraft::U64(1));
                     self.builder.emit(
                         "core/quantity-ratio",
                         vec![edge, one, n, d],
-                        BuiltinSchema::R64,
+                        self.schema(target.repr)?,
                         self.syntax,
                         "conversion",
                         None,
@@ -182,7 +216,7 @@ impl Scalars<'_> {
             let schema = self.schema(target.repr)?;
             edge = self
                 .builder
-                .require_whole_store(edge, schema, self.syntax)?;
+                .require_whole_store(edge, &schema_body(schema), self.syntax)?;
             edge = self.builder.emit(
                 "convert/kind",
                 vec![edge],
@@ -209,15 +243,16 @@ impl Scalars<'_> {
         let left = self.expression_in(module, locals, lhs, None, Destination::Operand, 0, slots)?;
         let right =
             self.expression_in(module, locals, rhs, None, Destination::Operand, 0, slots)?;
+        if left.nominal.is_some() || right.nominal.is_some() {
+            return Err(self.error("a nominal value cannot be compared as a number"));
+        }
         // Validate full-domain promotion, units and nominal restrictions.
         // Literal resolution rounds each magnitude in its own unit.
-        left.number
-            .compare(op, &right.number)
-            .map_err(|e| self.error(e))?;
-        let (a, b) = left
+        let comparison = left
             .number
-            .operands(&right.number, None, op)
+            .resolve_comparison(op, &right.number)
             .map_err(|e| self.error(e))?;
+        let (a, b) = (comparison.left, comparison.right);
         let x = match left.edge {
             Some(edge) => edge,
             None => self.constant(&a)?,
@@ -256,6 +291,9 @@ impl Scalars<'_> {
         right: Scalar,
         expected: Option<&NumericKind>,
     ) -> Result<Scalar> {
+        if left.nominal.is_some() || right.nominal.is_some() {
+            return Err(self.error("a nominal value cannot be used as a numeric operand"));
+        }
         let operator = match op {
             "+" => CanonicalOperator::Add,
             "-" => CanonicalOperator::Subtract,
@@ -267,18 +305,14 @@ impl Scalars<'_> {
         // Ask the semantic arithmetic planner before choosing the physical
         // operation. In particular the result annotation cannot choose the
         // representation of an already typed operand.
-        let result = left
+        let plan = left
             .number
-            .binary(op, &right.number, expected)
+            .resolve_binary(op, &right.number, expected)
             .map_err(|e| self.error(e))?;
-        let k = result
+        let k = plan
+            .result
             .kind()
             .ok_or_else(|| self.error("unresolved arithmetic result"))?;
-        let (x, y) = left
-            .number
-            .operands(&right.number, expected, op)
-            .map_err(|e| self.error(e))?;
-        let (a, b) = (x.kind().unwrap(), y.kind().unwrap());
         let make_operand =
             |this: &mut Self, input: Scalar, resolved: &Number| -> Result<PendingValue> {
                 let kind = resolved.kind().unwrap();
@@ -298,30 +332,24 @@ impl Scalars<'_> {
                 }
                 Ok(input.edge())
             };
-        let l = make_operand(self, left, &x)?;
-        let r = make_operand(self, right, &y)?;
-        if op == "/" && k.repr == Repr::R64 {
-            let unit = a.unit.quotient(&b.unit).map_err(|e| self.error(e))?;
-            let [n, d] = self.scale(&unit, &k.unit)?;
+        let l = make_operand(self, left, &plan.left)?;
+        let r = make_operand(self, right, &plan.right)?;
+        if (op == "/" && k.repr == Repr::R64) || !plan.residual.is_scalar() {
+            let [n, d] = self.scale(&plan.residual, &Unit::one())?;
+            let operation = if op == "*" {
+                "core/quantity-product"
+            } else {
+                "core/quantity-ratio"
+            };
             let edge = self.builder.emit(
-                "core/quantity-ratio",
+                operation,
                 vec![l, r, n, d],
-                BuiltinSchema::R64,
+                self.schema(k.repr)?,
                 self.syntax,
                 "operator",
                 None,
             );
             return Ok(Scalar::stored(edge, k));
-        }
-        if matches!(op, "*" | "/") && k.unit.is_scalar() {
-            let product = if op == "*" {
-                a.unit.product(&b.unit)
-            } else {
-                a.unit.quotient(&b.unit)
-            };
-            if !product.map_err(|e| self.error(e))?.is_scalar() {
-                return Err(self.error("a residual unit scale requires a fused numeric conversion"));
-            }
         }
         let edge = self.builder.emit_operator(operator, l, r, self.syntax)?;
         if self.builder.schema_of(edge)? != Some(self.schema(k.repr)?) {
@@ -364,21 +392,25 @@ impl Scalars<'_> {
             .remaining
             .checked_sub(1)
             .ok_or_else(|| self.error("excessive scalar specialization"))?;
+        if let Some(number) = expr.numeric_literal().map_err(|e| self.error(e))? {
+            return Ok(Scalar {
+                number,
+                edge: None,
+                nominal: None,
+            });
+        }
         match expr {
-            Expr::Number(n, suffix) => {
-                let number = if let Some(k) = suffix {
-                    n.convert(self.numeric(k)?, Destination::Initializer)
-                        .map_err(|e| self.error(e))?
-                } else {
-                    (**n).clone()
+            Expr::Number(n, Some(suffix)) if matches!(suffix.as_ref(), Kind::Nominal { .. }) => {
+                let raw = Scalar {
+                    number: (**n).clone(),
+                    edge: None,
+                    nominal: None,
                 };
-                Ok(Scalar { number, edge: None })
+                self.convert_kind(module, raw, suffix, Destination::Initializer)
             }
-            Expr::Negate(inner) if matches!(inner.as_ref(), Expr::Number(..)) => {
-                let mut v =
-                    self.expression_in(module, locals, inner, expected, site, depth, slots)?;
-                v.number = v.number.negate().map_err(|e| self.error(e))?;
-                Ok(v)
+            Expr::Index(..) | Expr::Field(..) if depth == 0 => {
+                let place = self.selected_place(module, locals, expr)?;
+                Ok(Scalar::stored(place.cell, place.kind))
             }
             Expr::Name(name) => locals
                 .get(name.as_str())
@@ -416,28 +448,62 @@ impl Scalars<'_> {
                 if let Some(slot) = slots.get(name.as_str()) {
                     return slot.call(self, module, locals, args, depth + 1, slots);
                 }
-                let origin = module
-                    .callable_origin(name)
+                if let Some(kind @ Kind::Nominal { repr, .. }) = module.constructor(name) {
+                    let [arg] = args.as_slice() else {
+                        return Err(self.error("a constructor takes exactly one input"));
+                    };
+                    let raw = self.expression_in(
+                        module,
+                        locals,
+                        arg,
+                        Some(self.numeric(repr)?),
+                        Destination::Argument,
+                        depth + 1,
+                        slots,
+                    )?;
+                    let mut stored =
+                        self.convert(raw, self.numeric(repr)?, Destination::Argument)?;
+                    stored.nominal = Some(Box::new(kind.clone()));
+                    return Ok(stored);
+                }
+                let function = module
+                    .callable(name)
                     .ok_or_else(|| self.error(format!("unresolved function {name}")))?;
-                let mut values = Vec::new();
-                for arg in args {
+                let params = &function.signature.inputs;
+                if args.len() != params.len() {
+                    return Err(self.error("function arity mismatch"));
+                }
+                let mut values = Vec::with_capacity(args.len());
+                for (arg, param) in args.iter().zip(params) {
+                    // As in the checker, a concrete formal guides open
+                    // numbers. Argument context never supplies a unit.
+                    let hint = match &param.kind {
+                        Kind::Numeric(k) => Some(k),
+                        _ => None,
+                    };
                     values.push(self.expression_in(
                         module,
                         locals,
                         arg,
-                        None,
+                        hint,
                         Destination::Argument,
                         depth + 1,
                         slots,
                     )?);
                 }
-                self.call(origin, values, depth + 1)
+                self.call(module, &function.origin, values, depth + 1)
             }
             _ => Err(self.error("unsupported scalar expression or recursive call")),
         }
     }
 
-    pub(super) fn call(&mut self, origin: &str, args: Vec<Scalar>, depth: usize) -> Result<Scalar> {
+    pub(super) fn call(
+        &mut self,
+        caller: &Module,
+        origin: &str,
+        args: Vec<Scalar>,
+        depth: usize,
+    ) -> Result<Scalar> {
         let (home, key) = origin
             .rsplit_once('/')
             .ok_or_else(|| self.error("missing function origin"))?;
@@ -448,16 +514,14 @@ impl Scalars<'_> {
         let f = module
             .implementation(key)
             .ok_or_else(|| self.error("missing function implementation"))?;
-        let Body::Block(body) = &f.body else {
-            return Err(self.error("conditional scalar function"));
-        };
         // A generic unit witness comes from the original argument. Keep the
         // magnitude open until conversion to the specialized parameter.
         let mut actual = Vec::new();
         for arg in &args {
-            actual.push(Kind::Numeric(
-                arg.number.resolved_kind(None).map_err(|e| self.error(e))?,
-            ));
+            actual.push(match arg.nominal.as_deref() {
+                Some(kind) => kind.clone(),
+                None => Kind::Numeric(arg.number.resolved_kind(None).map_err(|e| self.error(e))?),
+            });
         }
         let signature = f
             .signature
@@ -465,19 +529,24 @@ impl Scalars<'_> {
             .map_err(|e| self.error(e))?;
         let mut locals = Locals::new();
         for (param, arg) in signature.inputs.iter().zip(args) {
-            if param.consume {
-                return Err(self.error("consuming scalar parameter"));
-            }
+            // The checker has already accounted for observations and moves
+            // in argument order. Reuse the single actual edge, including for
+            // an unused consuming parameter. No owner is published here.
             let key = param
                 .name
                 .as_deref()
                 .ok_or_else(|| self.error("unnamed scalar input"))?;
-            let value = self.convert(arg, self.numeric(&param.kind)?, Destination::Argument)?;
+            let value = self.convert_kind(caller, arg, &param.kind, Destination::Argument)?;
             locals.insert(key, value);
         }
-        let result = self.numeric(&signature.result)?;
+        let body = match &f.body {
+            Body::Block(body) => body,
+            Body::Match(arms) => {
+                return self.match_result(module, &signature, &locals, arms, depth);
+            }
+        };
         let mut last = None;
-        for stmt in body {
+        for (index, stmt) in body.iter().enumerate() {
             let (expr, binding, annotation) = match &stmt.form {
                 Form::Evaluate(expr) => (expr, None, None),
                 Form::Define {
@@ -490,20 +559,26 @@ impl Scalars<'_> {
                     return Err(self.error("scalar specialization requires a pure expression body"));
                 }
             };
-            let returns = binding == f.output.as_deref();
+            let returns = match f.output.as_deref() {
+                Some(output) => binding == Some(output),
+                None => index + 1 == body.len(),
+            };
             let site = if returns {
                 Destination::Return
             } else {
                 Destination::Initializer
             };
             let dest = if returns {
-                Some(result)
+                Some(signature.result.as_ref())
             } else {
-                annotation.map(|k| self.numeric(k)).transpose()?
+                annotation
             };
-            let raw = self.expression(module, &locals, expr, dest, site, depth)?;
+            let hint = dest.map(|k| self.representation(k)).transpose()?;
+            let raw = self.expression(module, &locals, expr, hint, site, depth)?;
             let value = if let Some(k) = dest {
-                self.convert(raw, k, site)?
+                self.convert_kind(module, raw, k, site)?
+            } else if raw.nominal.is_some() {
+                raw
             } else {
                 let resolved = raw.number.resolve(None).map_err(|e| self.error(e))?;
                 self.convert(raw, resolved.kind().unwrap(), site)?
@@ -519,5 +594,124 @@ impl Scalars<'_> {
             last
         }
         .ok_or_else(|| self.error("missing scalar return"))
+    }
+}
+
+impl Scalars<'_> {
+    /// The subject is built once from the converted arguments, in declaration
+    /// order. Pattern literals have their input kinds. Only the selected body
+    /// executes its return conversion and any checks nested in that conversion.
+    fn match_result(
+        &mut self,
+        module: &Module,
+        signature: &crate::draft16::Signature,
+        locals: &Locals<'_>,
+        alternatives: &[crate::draft16::Arm],
+        depth: usize,
+    ) -> Result<Scalar> {
+        use crate::{CollectionPattern, MatchPattern, MatchPatternValue};
+        let result = self.representation(&signature.result)?;
+        let mut arguments = Vec::new();
+        for param in &signature.inputs {
+            let name = param
+                .name
+                .as_deref()
+                .ok_or_else(|| self.error("missing match input"))?;
+            arguments.push(locals[name].edge());
+        }
+        let subject = self.builder.pack_tuple(arguments, self.syntax)?;
+        let mut inputs = vec![subject];
+        let mut captures = Vec::new();
+        let mut arms = Vec::new();
+        let mut output = None;
+        for arm in alternatives {
+            if arm.patterns.len() != signature.inputs.len() {
+                return Err(self.error("a match pattern must cover every input"));
+            }
+            let mut items = Vec::new();
+            for (literal, param) in arm.patterns.iter().zip(&signature.inputs) {
+                let Some(literal) = literal else {
+                    items.push(CollectionPattern::Wildcard);
+                    continue;
+                };
+                let k = self.numeric(&param.kind)?;
+                let raw = self.expression(
+                    module,
+                    locals,
+                    literal,
+                    Some(k),
+                    Destination::Argument,
+                    depth,
+                )?;
+                let PendingValue::Constant(index) =
+                    self.convert(raw, k, Destination::Argument)?.edge()
+                else {
+                    return Err(self.error("a scalar pattern must be constant"));
+                };
+                items.push(CollectionPattern::Equal(MatchPatternValue::Literal(index)));
+            }
+            let pattern = match items.as_slice() {
+                _ if items
+                    .iter()
+                    .all(|item| matches!(item, CollectionPattern::Wildcard)) =>
+                {
+                    MatchPattern::Wildcard
+                }
+                [CollectionPattern::Equal(MatchPatternValue::Literal(index))] => {
+                    MatchPattern::Literal(*index)
+                }
+                _ => MatchPattern::Structural(CollectionPattern::Tuple(items.into_boxed_slice())),
+            };
+            let mut block = |expr: &Expr, guard: bool| {
+                self.builder.control_block_with(
+                    self.syntax,
+                    &pattern,
+                    &BTreeMap::new(),
+                    subject,
+                    &mut inputs,
+                    &mut captures,
+                    |builder| {
+                        let mut graph = Scalars {
+                            builder,
+                            aggregates: None,
+                            program: self.program,
+                            syntax: self.syntax,
+                            remaining: self.remaining,
+                        };
+                        if guard {
+                            return graph.comparison(module, locals, expr, &BTreeMap::new());
+                        }
+                        let raw = graph.expression(
+                            module,
+                            locals,
+                            expr,
+                            Some(result),
+                            Destination::Return,
+                            depth,
+                        )?;
+                        Ok(graph
+                            .convert_kind(module, raw, &signature.result, Destination::Return)?
+                            .edge())
+                    },
+                )
+            };
+            let guard = arm
+                .guard
+                .as_ref()
+                .map(|g| block(g, true).map(|(b, _)| b))
+                .transpose()?;
+            let (body, schema) = block(&arm.value, false)?;
+            output = Some(schema);
+            arms.push(PendingMatchArm {
+                pattern,
+                guard,
+                body,
+            });
+        }
+        let output = output.ok_or_else(|| self.error("empty function match"))?;
+        let edge = self
+            .builder
+            .push_selected(false, inputs, captures, arms, output, self.syntax);
+        Scalar::declared(edge, &signature.result).ok_or_else(|| self.error("invalid scalar result"))
     }
 }

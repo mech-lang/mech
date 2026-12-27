@@ -12,14 +12,73 @@ const RATE: &str = "rate(d<quantity(*L<unit(length)>, r64)>, t<s_r64>) => <(L / 
 pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
     checked_stores(executor, options);
     refined_stores(executor, options);
+    aggregate_stores(executor, options);
     enum Expected {
         Bits(u64),
         Bool(bool),
         Count(u32),
+        Signed(i64),
+        Single(u32),
         Ratio(i64, u64),
     }
     use Expected::*;
+    let ticket = "<ticket!> ::= <u64>\npass(v<ticket!>) => <ticket> := v.\nfinish(v<ticket!>) => <u32> := 7.\na := ticket(1)\nb := pass(a)";
+    let depth = "depth(level<u8>) => <m>\n  ├ 0u8 => 100\n  └ * => 200.";
+    let portion = "portion(k<u8>, x<m_u32>) => <m_u32>\n  ├ (0u8, *) => x / 2\n  └ (*, *) => x.";
     for (source, expected) in [
+        (
+            format!("{depth}\nx := depth(0u8)").as_str(),
+            Bits(100f64.to_bits()),
+        ),
+        (&format!("{depth}\nx := depth(1u8)"), Bits(200f64.to_bits())),
+        (&format!("{portion}\nx := portion(0u8, 6<m_u32>)"), Count(3)),
+        (&format!("{portion}\nx := portion(1u8, 5<m_u32>)"), Count(5)),
+        (
+            "<heading> ::= <u32:0..360>\nwrap(x<u32>) => <heading> := heading(x % 360).\ndegrees(h<heading>) => (out<u32>) :=\n  raw<u32:0..360> := h\n  out := raw.\nh := wrap(450)\nx := degrees(h)",
+            Count(90),
+        ),
+        (&format!("{ticket}\nx := finish(b)"), Count(7)),
+        (
+            &format!(
+                "{}\nx := finish(b)",
+                ticket.replace("pass(v<ticket!>) => <ticket>", "pass(v<*T!>) => <T>")
+            ),
+            Count(7),
+        ),
+        ("f(n<u32>) => <u32> := n.\nx := f(5 / 2)", Count(2)),
+        (
+            "d<m> := 1\nf(n<u32>) => <u32> := n.\nx := f(5 / 2)",
+            Count(2),
+        ),
+        ("n<u32> := 5\nx := n / 2", Count(2)),
+        ("d<m> := 1\nn<u32> := 5\nx := n / 2", Count(2)),
+        ("n<u32> := 2\nx := (5) / n", Count(2)),
+        ("n<u32> := 5\nx := n / 2<f64>", Bits(2.5f64.to_bits())),
+        (
+            "d<m> := 1\nn<i64> := -9223372036854775808i64",
+            Signed(i64::MIN),
+        ),
+        ("n<i64> := 9007199254740993", Signed(9007199254740993)),
+        (
+            "flag := true\nx := flag ? | true => 9007199254740993 | false => 0i64",
+            Signed(9007199254740993),
+        ),
+        (
+            "flag := true\nx := flag ? | false => 0i64 | true => -9007199254740993",
+            Signed(-9007199254740993),
+        ),
+        ("n<i64> := -9007199254740993", Signed(-9007199254740993)),
+        (
+            "n<i64> := 1\nx := 9007199254740994 - n",
+            Signed(9007199254740993),
+        ),
+        ("n<f32> := 1.000000059604644775390626", Single(0x3f800001)),
+        ("x<r64> := 0.1", Ratio(1, 10)),
+        ("x := 1 / 2", Bits(0.5f64.to_bits())),
+        ("d<m> := 1\nx := 1 / 2", Bits(0.5f64.to_bits())),
+        ("x<r64> := 1/2 + 1", Ratio(3, 2)),
+        ("x<i64> := 0.5 + 0.5", Signed(1)),
+        ("x := 1/2", Ratio(1, 2)),
         ("a<in> := 7\nb<m> := 0.1778\nx := a < b", Bool(true)),
         (
             "a<in> := 7.000000000000001\nb<m> := 0.1778\nx := b < a",
@@ -31,6 +90,40 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
         (
             "a<m_u64> := 18446744073709551615\nb<cm_u64> := 18446744073709551615\nx := a > b",
             Bool(true),
+        ),
+        (
+            "~measurements := | d<m> t<s> | 100 10 | 100<ft> 2 |\nmeasurements.d[1] += 2<m>\nmeasurements[2].t = 3000<ms>\nx := measurements[1].d",
+            Bits(102f64.to_bits()),
+        ),
+        (
+            "~measurements := | d<m> t<s> | 100 10 | 100<ft> 2 |\nx := measurements.d[2]",
+            Bits(30.48f64.to_bits()),
+        ),
+        (
+            "~measurements := | d<m> t<s> | 100 10 |\nmeasurements[1].t = 3000<ms>\nx := measurements.t[1]",
+            Bits(3f64.to_bits()),
+        ),
+        (
+            "a<m> := 1\np<[m]:1,2> := [a 100<cm>]\nx := p[2]",
+            Bits(1f64.to_bits()),
+        ),
+        ("~d<m> := 5\nd += 2<m>\nx := d", Bits(7f64.to_bits())),
+        ("a<cm_f32> := 125\nx<m_f32> := a", Single(1.25f32.to_bits())),
+        (
+            "a<cm_f32> := -0.0\nx<m_f32> := a",
+            Single((-0.0f32).to_bits()),
+        ),
+        (
+            "a<ft_f64> := 1\nb<m_f64> := 5\nx := a / b",
+            Bits(0x3faf36262cba732e),
+        ),
+        (
+            "a<ft_f32> := 1\nb<m_f32> := 5\nx := a / b",
+            Single(0.06096f32.to_bits()),
+        ),
+        (
+            "a<ft_f64> := 1\nb<(1 / m)_f64> := 0.5\nx := a * b",
+            Bits(0.1524f64.to_bits()),
         ),
         ("a<ft_u32> := 5\nx<m_f64> := a", Bits(1.524f64.to_bits())),
         (
@@ -100,6 +193,10 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
             );
             let v = loaded.initial_value.value();
             match (&expected, v.data()) {
+                (Signed(want), ValueData::I64(found)) => assert_eq!(want, found, "{source}"),
+                (Single(bits), ValueData::F32(n)) => {
+                    assert_eq!(*bits, n.to_f32().to_bits(), "{source}")
+                }
                 (Count(want), ValueData::U32(found)) => assert_eq!(want, found, "{source}"),
                 (Bool(want), ValueData::Bool(found)) => assert_eq!(want, found, "{source}"),
                 (Bits(bits), ValueData::F64(n)) => {
@@ -117,6 +214,17 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
     }
     for source in [
         "x := 1.0 / 0.0",
+        &format!("{ticket}\nx := finish(a)"),
+        &format!("{ticket}\nx := finish(b)\ny := finish(b)"),
+        &format!(
+            "{}\nx := finish(b)",
+            ticket.replace("pass(v<ticket!>)", "pass(v<ticket>)")
+        ),
+        "measurements := | d<m> t<s> | 50 + 50 10 |",
+        "measurements := | d<m> t<s> | 5<s> 10 |",
+        "~measurements := | d<m> t<s> | 5 10 |\nmeasurements.d[1] = 5",
+        &depth.replace("100", "50 + 50"),
+        &portion.replace("(0u8, *)", "0u8"),
         "take(x<f64>) => <f64> := x.\nn<u64> := 5\nx := take(n)",
         "x<cm_f64> := 1<s>",
         "x<m_u32> := 301<cm>",
@@ -320,4 +428,95 @@ fn refined_stores(executor: &GraphNumericBackend, options: Optimizations) {
             });
         }
     }
+}
+
+fn aggregate_stores(executor: &GraphNumericBackend, options: Optimizations) {
+    use mech_core::{ValueDataDraft as Data, snapshot::F64Bits};
+    let mut compiler = builder()
+        .build_compiler()
+        .unwrap()
+        .with_graph_optimizations(options);
+    for (source, successes) in [
+        // A valid first store must commit. A fractional lane must abort the
+        // next store, including any changes to the source in the same turn.
+        (
+            "~a<[f64]:1,2> := [1.0 2.0]\n~b<[i64]:1,2> := [0i64 0i64]\n~> tick {\n b = a\n a[2] += 0.5\n}\nb",
+            1,
+        ),
+        (
+            "~x<[i32]:1,2> := [1i32 2i32]\n~> tick { x[1] += 0.5<f64> }\nx",
+            0,
+        ),
+        // The second visit would map infinity back to a finite zero.
+        (
+            "~x<[f64]:1,2> := [1.0e-200 1.0]\nidx := [1 1]\n~> tick { x[idx] ^= -2.0 }\nx",
+            0,
+        ),
+        (
+            "~x<[f32]:1,2> := [1.0e-30 1.0]\nidx := [1 1]\n~> tick { x[idx] ^= -2.0 }\nx",
+            0,
+        ),
+    ] {
+        let product = compiler
+            .compile_source_artifact(source)
+            .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+        for decoded in [false, true] {
+            let mut rt = builder().build().unwrap();
+            rt.set_graph_optimizations(options);
+            executor.with(|| {
+                if decoded {
+                    rt.load_bytecode_program(&bytes, Retained)
+                } else {
+                    rt.load_source_program(source, Retained)
+                }
+                .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+                for _ in 0..successes {
+                    rt.step_active_program()
+                        .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+                }
+                let read = |rt: &mech_runtime::MechRuntime| {
+                    rt.program_output_value()
+                        .unwrap()
+                        .unwrap()
+                        .value()
+                        .canonical_data_draft()
+                        .unwrap()
+                };
+                let before = read(&rt);
+                if successes > 0 {
+                    assert_eq!(
+                        before,
+                        Data::Matrix(vec![Data::I64(1), Data::I64(2)].into())
+                    );
+                }
+                for _ in 0..2 {
+                    assert!(
+                        rt.step_active_program().is_err(),
+                        "{source}, decoded={decoded}"
+                    );
+                    assert_eq!(read(&rt), before);
+                }
+            });
+        }
+    }
+    let source = "~x<[f64]:1,2> := [2.0 1.0]\nidx := [1 1]\n~> tick { x[idx] ^= -2.0 }\nx";
+    let product = compiler.compile_source_artifact(source).unwrap();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+    let mut rt = builder().build().unwrap();
+    rt.set_graph_optimizations(options);
+    executor.with(|| {
+        rt.load_bytecode_program(&bytes, Retained).unwrap();
+        rt.step_active_program().unwrap();
+        let value = rt.program_output_value().unwrap().unwrap();
+        assert_eq!(
+            value.value().canonical_data_draft().unwrap(),
+            Data::Matrix(
+                [16.0, 1.0]
+                    .map(|x| Data::F64(F64Bits::from_f64(x)))
+                    .into_iter()
+                    .collect()
+            )
+        );
+    });
 }

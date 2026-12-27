@@ -2922,9 +2922,11 @@ fn patterned_activation_dispatches_first_successful_guard_and_samples_captures()
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn activation_reads_forwarded_output_from_the_current_input_turn() {
+    // Publish the input whose output slot is forwarded below. A bare
+    // read of selected may now be the state slot itself.
     let base = CanonicalSourceFrontend
         .compile_document(&document(
-            "event := event-source<f64>\n~selected := 0.0\n~> event\n  | value => { selected = value }\nselected\n",
+            "event := event-source<f64>\n~selected := 0.0\n~> event\n  | value => { selected = value }\nevent\n",
         ))
         .unwrap()
         .compile_artifact()
@@ -2942,16 +2944,12 @@ fn activation_reads_forwarded_output_from_the_current_input_turn() {
         })
         .expect("activation control");
     let output_slot = base.outputs()[0].source;
-    let mut slots = base.slots().to_vec();
-    let mech_engine::ProducerReference::Output { output, .. } =
-        slots[output_slot.get() as usize].producer
-    else {
-        panic!("published output slot")
-    };
-    slots[output_slot.get() as usize].producer = mech_engine::ProducerReference::Output {
-        output,
-        source: mech_engine::ArtifactSource::Slot(event),
-    };
+    assert!(matches!(
+        base.slots()[output_slot.get() as usize].producer,
+        mech_engine::ProducerReference::Output {
+            source: mech_engine::ArtifactSource::Slot(slot), ..
+        } if slot == event
+    ));
     let mut bindings = base.bindings().to_vec();
     let mech_engine::BindingDeclaration::Input { source, .. } = &mut bindings[activation.0] else {
         panic!("activation scrutinee binding")
@@ -2963,7 +2961,7 @@ fn activation_reads_forwarded_output_from_the_current_input_turn() {
         contracts: base.contracts().clone(),
         requirements: base.requirements().clone(),
         inputs: base.inputs().to_vec().into_boxed_slice(),
-        slots: slots.into_boxed_slice(),
+        slots: base.slots().to_vec().into_boxed_slice(),
         nodes: base.nodes().to_vec().into_boxed_slice(),
         bindings: bindings.into_boxed_slice(),
         outputs: base.outputs().to_vec().into_boxed_slice(),
@@ -3289,7 +3287,7 @@ fn published_activation_capture_dependencies_remain_turn_triggers() {
 fn unrelated_activation_keeps_computed_pattern_samples_dormant() {
     use mech_engine::__resident::CapturedValueInput;
 
-    let source = "event := event-source<[f64]:1,2>\nexpected := expected-source<f64>\nother := other-source<f64>\nshared := expected + 0\n~selected := 0\n~count := 0\n~> event\n  | [head, shared + 0] => { selected = head }\n  | * => { selected = -1 }\n~> other { count = count + 1 }\ncount + shared\n";
+    let source = "event := event-source<[f64]:1,2>\nexpected := expected-source<f64>\nother := other-source<f64>\nshared := expected + 0\n~selected := 0\n~count := 0\n~> event\n  | [head, shared / (shared - 2)] => { selected = head }\n  | * => { selected = -1 }\n~> other { count = count + 1 }\ncount + shared\n";
     let artifact = CanonicalSourceFrontend
         .compile_document(&document(source))
         .unwrap()
@@ -3341,19 +3339,34 @@ fn unrelated_activation_keeps_computed_pattern_samples_dormant() {
             value,
         })
         .collect::<Vec<_>>();
+    // The sampled division is invalid with these inputs. Test its
+    // reachability directly so inserting a finite check or state read
+    // cannot invalidate a node count or hide a scheduling regression.
+    let event_trigger = instance.plan.inputs[0].artifact_slot;
     let other_trigger = instance.plan.inputs[2].artifact_slot;
-    let initial = instance.prepare_initial_turn_values(&inputs).unwrap();
-    assert_eq!(initial.summary().dirty_nodes, 1);
-    initial.abort();
-    let prepared = instance
-        .prepare_turn_values_with_activation_triggers(&inputs, &[other_trigger])
+    instance
+        .prepare_initial_turn_values(&inputs)
+        .unwrap()
+        .publish()
         .unwrap();
-    // The shared producer, other scope, its update, state writer, and
-    // published add execute. The first scope's sampled add remains suppressed
-    // even though propagation from the shared producer reaches its ordinary
-    // edge; executing it would raise this count to six.
-    assert_eq!(prepared.summary().dirty_nodes, 5);
-    prepared.publish().unwrap();
+    assert_eq!(
+        instance
+            .copied_output(0)
+            .unwrap()
+            .canonical_data_draft()
+            .unwrap(),
+        ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(2.0))
+    );
+    instance
+        .prepare_turn_values_with_activation_triggers(&inputs, &[other_trigger])
+        .unwrap()
+        .publish()
+        .unwrap();
+    assert!(
+        instance
+            .prepare_turn_values_with_activation_triggers(&inputs, &[event_trigger])
+            .is_err()
+    );
     assert_eq!(
         instance
             .copied_output(0)
@@ -6303,11 +6316,14 @@ fn semantic_kind_edges_are_resolved_before_graph_emission() {
             .body(),
         SchemaBody::UnsignedInteger(IntegerWidth::W8)
     ));
+    // The later declaration fixes both occurrences of signal. Its u8
+    // representation also types the open peer before either addition.
+    assert!(!late_annotation.program().nodes.is_empty());
     assert!(late_annotation.program().nodes.iter().all(|node| {
         node.outputs.iter().all(|output| match output {
             mech_engine::SourceNodeOutput::Derived { schema } => matches!(
                 late_annotation.schemas().get(*schema).unwrap().body(),
-                SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
+                SchemaBody::UnsignedInteger(IntegerWidth::W8)
             ),
             mech_engine::SourceNodeOutput::State(_) => false,
         })

@@ -187,7 +187,7 @@ impl Sensor {
         assert!(observed.lines.is_empty());
     }
 
-    pub fn verify(&self, frame: &Frame, committed: bool) -> (usize, usize) {
+    pub fn verify(&self, frame: &Frame, expect_line: bool) -> (usize, usize) {
         let observed = self.observations.borrow();
         let gps = usize::from(frame.gps());
         assert_eq!(
@@ -196,7 +196,7 @@ impl Sensor {
             "{}",
             frame.name
         );
-        if frame.gps() && committed {
+        if frame.gps() && expect_line {
             assert_eq!(observed.lines.as_slice(), ["gps"]);
         } else {
             assert!(observed.lines.is_empty(), "{}", frame.name);

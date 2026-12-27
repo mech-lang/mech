@@ -607,6 +607,22 @@ impl Module {
         self.handlers.is_empty().then_some(self.globals.as_slice())
     }
 
+    /// A declaration retains its kind after a move. Lowering its producer
+    /// needs the declaration, never the right to read its former value.
+    pub(crate) fn storage_kind(&self, name: &str) -> Option<&Kind> {
+        self.checked
+            .bindings
+            .get(name)
+            .map(|binding| binding.value.kind())
+    }
+
+    pub(crate) fn constructor(&self, name: &str) -> Option<&Kind> {
+        match self.symbols.get(name)? {
+            Export::Constructor(decl) => Some(&decl.kind),
+            _ => None,
+        }
+    }
+
     pub(crate) fn context_provider(&self, name: &str) -> Option<&str> {
         match &self.contexts.get(name)?.data {
             Data::Context(provider) => Some(provider),
@@ -621,11 +637,15 @@ impl Module {
         })
     }
 
-    pub(crate) fn callable_origin(&self, name: &str) -> Option<&str> {
+    pub(crate) fn callable(&self, name: &str) -> Option<&Callable> {
         match self.symbols.get(name)? {
-            Export::Function(f) => Some(&f.origin),
+            Export::Function(f) => Some(f),
             _ => None,
         }
+    }
+
+    pub(crate) fn callable_origin(&self, name: &str) -> Option<&str> {
+        Some(&self.callable(name)?.origin)
     }
 
     pub(crate) fn implementation(&self, name: &str) -> Option<&Function> {

@@ -250,7 +250,9 @@ impl SemanticBuilder {
         )
     }
 
-    pub(in super::super::super) fn document_callback_plan(
+    // The value-argument context depends on the formal declaration.
+    // An unrelated callback parameter must never change literal typing.
+    pub(in super::super::super) fn document_call_plan(
         &mut self,
         name: &str,
     ) -> Result<Option<Arc<DocumentFunctionPlan>>, SourceSemanticError> {
@@ -265,10 +267,10 @@ impl SemanticBuilder {
         } else {
             return Ok(None);
         };
-        Ok((!plan.function_parameters.is_empty()).then_some(plan))
+        Ok(Some(plan))
     }
 
-    pub(in super::super::super) fn invoke_document_with_callbacks(
+    pub(in super::super::super) fn invoke_document_call(
         &mut self,
         name: &str,
         plan: &DocumentFunctionPlan,

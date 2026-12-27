@@ -230,3 +230,30 @@ impl Module {
         })
     }
 }
+
+impl Expr {
+    /// Apply the spelling's own suffix before the receiving context.
+    /// A signed minimum must be negated before checking the positive
+    /// magnitude against its representation. Nominals need lexical rights
+    /// and are resolved separately in their defining environment.
+    pub(crate) fn numeric_literal(&self) -> Result<Option<Number>> {
+        let (literal, negative) = match self {
+            Expr::Negate(inner) => (inner.as_ref(), true),
+            expr => (expr, false),
+        };
+        let Expr::Number(raw, suffix) = literal else {
+            return Ok(None);
+        };
+        let value = match suffix.as_deref() {
+            None => (**raw).clone(),
+            Some(Kind::Numeric(k)) => {
+                if negative && k.repr.domain().is_some_and(|d| d.lo < 0.into()) {
+                    return raw.negate()?.convert(k, Destination::Initializer).map(Some);
+                }
+                raw.convert(k, Destination::Initializer)?
+            }
+            Some(_) => return Ok(None),
+        };
+        Ok(Some(if negative { value.negate()? } else { value }))
+    }
+}

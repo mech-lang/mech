@@ -439,35 +439,18 @@ impl<'a> Frame<'a> {
         if unresolved_storage(target) {
             return Err("unresolved wildcard in a value destination".into());
         }
-        if let Kind::Nominal { origin, repr, .. } = target
-            && !matches!(&v.kind, Kind::Nominal { .. })
-        {
-            if !self
-                .module
-                .symbols
-                .values()
-                .any(|s| matches!(s,Export::Constructor(d) if d.origin()==origin))
-            {
-                return Err(format!("private constructor {origin}"));
-            }
-            if !v.number().is_some_and(Number::is_open) {
-                return Err(format!("use the explicit constructor {origin}"));
-            }
+        let boundary = self.module.nominal_boundary(
+            &v.kind,
+            target,
+            site,
+            v.number().is_some_and(Number::is_open),
+        )?;
+        if let Some(repr) = boundary {
             let mut wrapped = self.convert(v, repr, site)?;
             wrapped.kind = target.clone();
             return Ok(wrapped);
         }
-        if let Kind::Nominal { origin, repr, .. } = &v.kind
-            && !matches!(target, Kind::Nominal { .. })
-        {
-            if site != Destination::Initializer
-                || !self.owns(origin)
-                || v.kind.affine()
-                || repr.as_ref() != target
-                || !matches!(target, Kind::Numeric(_) | Kind::Bool | Kind::String)
-            {
-                return Err(format!("cannot unwrap {origin} into this destination"));
-            }
+        if matches!(v.kind, Kind::Nominal { .. }) && !matches!(target, Kind::Nominal { .. }) {
             if matches!(v.data, Data::Unknown) {
                 return Ok(Value::unknown(target));
             }
@@ -542,9 +525,7 @@ impl<'a> Frame<'a> {
     }
 
     pub fn owns(&self, origin: &str) -> bool {
-        origin
-            .rsplit_once('/')
-            .is_some_and(|(m, _)| m == self.module.name)
+        self.module.owns_origin(origin)
     }
 
     fn arithmetic_operand(&mut self, expr: &Expr, op: &str) -> Result<Value> {
@@ -569,6 +550,9 @@ impl<'a> Frame<'a> {
         expected: Option<&Kind>,
         site: Destination,
     ) -> Result<Value> {
+        if let Some(n) = expr.numeric_literal()? {
+            return Ok(Value::numeric(n));
+        }
         match expr {
             Expr::Name(name) if name.starts_with('@') && name.contains('/') => {
                 let (_resource, access) = self.access(name, ":read", false)?;
@@ -611,15 +595,6 @@ impl<'a> Frame<'a> {
                 }
             }
             Expr::Negate(e) => {
-                if let Expr::Number(raw, Some(suffix)) = e.as_ref()
-                    && let Kind::Numeric(k) = suffix.as_ref()
-                    && k.repr.is_integer()
-                    && k.repr.domain().is_some_and(|d| d.lo < 0.into())
-                {
-                    return Ok(Value::numeric(
-                        raw.negate()?.convert(k, Destination::Initializer)?,
-                    ));
-                }
                 let n = self.expr(e, expected, site)?;
                 if matches!(n.kind, Kind::Nominal { .. }) {
                     return Err("nominal arithmetic requires explicit unwrapping".into());
@@ -717,5 +692,52 @@ impl<'a> Frame<'a> {
             return self.matrix_binary(x, op, y, dest);
         }
         Err(format!("no {op} operation for these operands"))
+    }
+}
+
+impl Module {
+    /// Validate crossings of a nominal boundary in the lexical scope that
+    /// owns the expression. A returned representation is the destination
+    /// of a permitted implicit literal construction. Explicit constructor
+    /// calls resolve in the value namespace instead.
+    pub(crate) fn nominal_boundary<'k>(
+        &self,
+        source: &Kind,
+        target: &'k Kind,
+        site: Destination,
+        literal: bool,
+    ) -> Result<Option<&'k Kind>> {
+        if let Kind::Nominal { origin, repr, .. } = target
+            && !matches!(source, Kind::Nominal { .. })
+        {
+            if !self
+                .symbols
+                .values()
+                .any(|s| matches!(s,Export::Constructor(d) if d.origin()==origin))
+            {
+                return Err(format!("private constructor {origin}"));
+            }
+            if !literal {
+                return Err(format!("use the explicit constructor {origin}"));
+            }
+            return Ok(Some(repr));
+        }
+        if let Kind::Nominal { origin, repr, .. } = source
+            && !matches!(target, Kind::Nominal { .. })
+            && (site != Destination::Initializer
+                || !self.owns_origin(origin)
+                || source.affine()
+                || repr.as_ref() != target
+                || !matches!(target, Kind::Numeric(_) | Kind::Bool | Kind::String))
+        {
+            return Err(format!("cannot unwrap {origin} into this destination"));
+        }
+        Ok(None)
+    }
+
+    fn owns_origin(&self, origin: &str) -> bool {
+        origin
+            .rsplit_once('/')
+            .is_some_and(|(home, _)| home == self.name)
     }
 }

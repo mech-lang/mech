@@ -1880,16 +1880,7 @@ impl SemanticBuilder {
             );
             self.activation_assignment_depth -= 1;
             let value = value?;
-            for (ordinal, state) in states.iter().copied().enumerate() {
-                let selector = self.constant_exact(
-                    SchemaBody::Index,
-                    ValueDataDraft::Index((ordinal + 1) as u64),
-                );
-                let selected =
-                    self.select_values(value, vec![Some(selector)], activation.syntax())?;
-                let writer = self.states[state as usize].producer_node as usize;
-                self.nodes[writer].inputs[0] = selected;
-            }
+            self.publish_activation_states(value, &states, activation.syntax())?;
             return Ok(value);
         }
         let items = activation
@@ -2019,20 +2010,30 @@ impl SemanticBuilder {
             },
         });
         let activation_value = PendingValue::Node(index);
+        self.publish_activation_states(activation_value, &states, activation.syntax())?;
+        Ok(activation_value)
+    }
+
+    // A handler produces a candidate only when its trigger fires. Reads
+    // after the handler depend on the retained slot, which is available
+    // on every turn, including the initial publication and unrelated events.
+    fn publish_activation_states(
+        &mut self,
+        candidate: PendingValue,
+        states: &[u32],
+        syntax: &SyntaxNode,
+    ) -> Result<(), SourceSemanticError> {
         for (ordinal, state) in states.iter().copied().enumerate() {
             let selector = self.constant_exact(
                 SchemaBody::Index,
                 ValueDataDraft::Index((ordinal + 1) as u64),
             );
-            let selected =
-                self.select_values(activation_value, vec![Some(selector)], activation.syntax())?;
+            let selected = self.select_values(candidate, vec![Some(selector)], syntax)?;
             let writer = self.states[state as usize].producer_node as usize;
             self.nodes[writer].inputs[0] = selected;
-            if implicit_tick {
-                self.tick_publications.insert(state);
-            }
+            self.activation_publications.insert(state);
         }
-        Ok(activation_value)
+        Ok(())
     }
 
     /// A state reference in a statement reads the latest candidate produced by
@@ -2045,6 +2046,11 @@ impl SemanticBuilder {
     ) -> Result<PendingValue, SourceSemanticError> {
         let value = match binding {
             PendingBinding::Value(value) | PendingBinding::MutableLocal(value) => value,
+            // After the sole handler writer there can be no later version
+            // in this turn. A consumer can read the retained slot directly.
+            PendingBinding::MutableState(state) if self.activation_publications.contains(&state) => {
+                return Ok(PendingValue::State(state));
+            }
             PendingBinding::MutableState(state) => self.current_state_value(state),
         };
         if matches!(value, PendingValue::State(_)) {
@@ -2068,16 +2074,16 @@ impl SemanticBuilder {
     /// occur after all candidates without introducing another state writer.
     pub(super) fn order_document_state_writers(&mut self) {
         let mut order = (0..self.nodes.len()).collect::<Vec<_>>();
-        // A tick's scratch result is absent at activation. Place the state
+        // A handler's scratch result is absent at activation. Place the state
         // writer just after its selector, so later nodes read the published
         // initializer or successor even when the handler is dormant.
         order.sort_by_key(|&index| {
             let node = &self.nodes[index];
             match node.state {
                 None => (index, false),
-                Some(state) if self.tick_publications.contains(&state) => {
+                Some(state) if self.activation_publications.contains(&state) => {
                     let PendingValue::Node(selector) = node.inputs[0] else {
-                        unreachable!("a tick writer always takes its selector")
+                        unreachable!("an activation writer always takes its selector")
                     };
                     (selector as usize, true)
                 }
@@ -2125,7 +2131,7 @@ impl SemanticBuilder {
     }
 
     pub(super) fn current_state_value(&self, state: u32) -> PendingValue {
-        if self.tick_publications.contains(&state) {
+        if self.activation_publications.contains(&state) {
             return PendingValue::State(state);
         }
         let writer = self.states[state as usize].producer_node as usize;
@@ -2212,12 +2218,12 @@ impl SemanticBuilder {
             self.ordinary_written_states.insert(state);
         }
         let expected = self.schema_draft_of(PendingValue::State(state))?;
-        let mut value = if operation.is_none() && target.subscripts().is_none() {
-            self.expression_with_expected(&expression, Some(ExpectedSchema::Value(&expected)))?
-                .0
-        } else {
-            self.expression(&expression)?.0
-        };
+        let mut value = self.assignment_rhs(
+            &expression,
+            &expected,
+            target.subscripts().is_some(),
+            operation.is_some(),
+        )?;
         if let Some(subscripts) = target.subscripts() {
             value = self.document_selected_update(
                 self.current_state_value(state),

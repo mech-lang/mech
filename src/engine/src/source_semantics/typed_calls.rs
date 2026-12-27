@@ -12,13 +12,15 @@ enum Operand<'a> {
     Value(PendingValue),
     Numeric(PendingValue, &'a Kind),
     Function(&'a str),
-    Context(&'a str),
+    Context { provider: &'a str, name: &'a str },
 }
 
 #[path = "typed_scalar.rs"]
 mod scalar;
 use scalar::{Locals, Scalar, Scalars};
 
+#[path = "typed_aggregates.rs"]
+mod aggregates;
 #[path = "typed_events.rs"]
 mod events;
 #[path = "typed_tick.rs"]
@@ -35,6 +37,9 @@ struct Inliner<'a, 'd> {
     emitted: BTreeSet<(&'a str, &'a str)>,
     writes: Bound,
     send_guard: Option<PendingValue>,
+    event: Option<(&'a str, PendingValue)>,
+    state_units: BTreeMap<String, [u8; 32]>,
+    retained: BTreeMap<String, u32>,
     remaining: usize,
 }
 
@@ -78,6 +83,9 @@ impl CanonicalSourceFrontend {
             emitted: BTreeSet::new(),
             writes: Bound::ZERO,
             send_guard: None,
+            event: None,
+            state_units: BTreeMap::new(),
+            retained: BTreeMap::new(),
             // Cap expansion even for an acyclic but exponentially shared DAG.
             remaining: 4096,
         };
@@ -121,10 +129,12 @@ impl CanonicalSourceFrontend {
                 .insert((&action.provider, &action.access.path));
         }
         let mut scope = Scope::new();
-        let Some(Operand::Value(last) | Operand::Numeric(last, _)) =
-            inliner.block(module, &mut scope, body, 0)?
-        else {
-            return Err(inliner.unsupported("no concrete result"));
+        let last = match inliner.block(module, &mut scope, body, 0)? {
+            Some(Operand::Numeric(_, Kind::Nominal { .. })) => {
+                return Err(inliner.unsupported("publication of a private nominal representation"));
+            }
+            Some(Operand::Value(last) | Operand::Numeric(last, _)) => last,
+            _ => return Err(inliner.unsupported("no concrete result")),
         };
         // In particular, a silent implementation of a broad open writer
         // cannot remove its caller's grant requirement by being inlined.
@@ -135,7 +145,14 @@ impl CanonicalSourceFrontend {
             return Err(inliner.unsupported("inlining would erase a callback grant requirement"));
         }
         inliner.builder.publish("result", None, last, source);
+        for (name, id) in inliner.retained {
+            inliner
+                .builder
+                .publish_interactive_binding(&name, PendingValue::State(id), source);
+        }
+        inliner.builder.order_document_state_writers();
         let mut graph = inliner.builder.finish()?;
+        graph.state_units = inliner.state_units;
         graph.document_owner = Some(document.scope_id());
         graph.document_outputs = Box::new([SourceDocumentOutput {
             output: 0,
@@ -159,7 +176,7 @@ impl<'a> Inliner<'a, '_> {
         &self,
         module: &'a Module,
         scope: &Scope<'a>,
-        name: &str,
+        name: &'a str,
         depth: usize,
     ) -> Result<Operand<'a>, SourceSemanticError> {
         if let Some(value) = scope.get(name) {
@@ -168,7 +185,7 @@ impl<'a> Inliner<'a, '_> {
         if depth == 0
             && let Some(provider) = module.context_provider(name)
         {
-            return Ok(Operand::Context(provider));
+            return Ok(Operand::Context { provider, name });
         }
         module
             .callable_origin(name)
@@ -186,28 +203,40 @@ impl<'a> Inliner<'a, '_> {
         let mut last = None;
         let mut locals = Locals::new();
         for (i, statement) in statements.iter().enumerate() {
-            // Only closed bindings have a complete, checked storage kind.
-            // Never generate a plain f64 state slot for a mutable quantity:
-            // the state migration identity would lose its dimension.
-            if depth == 0 && module.views().next().is_none() {
-                let numeric = match &statement.form {
-                    Form::Define {
-                        name,
-                        mutable: false,
+            if depth == 0 {
+                if let Form::Update {
+                    target,
+                    operator,
+                    value,
+                } = &statement.form
+                    && let Some(updated) = self.update_numeric_place(
+                        module,
+                        scope,
+                        &mut locals,
+                        target,
+                        operator,
                         value,
-                        ..
-                    } => module.checked().get(name).map(|v| (Some(name), value, v)),
+                    )?
+                {
+                    last = Some(updated);
+                    continue;
+                }
+                let numeric = match &statement.form {
+                    Form::Define { name, value, .. } => {
+                        module.storage_kind(name).map(|k| (Some(name), value, k))
+                    }
                     Form::Evaluate(value) if i + 1 == statements.len() => {
-                        module.checked().last().map(|v| (None, value, v))
+                        module.checked().last().map(|v| (None, value, v.kind()))
                     }
                     _ => None,
                 };
                 if let Some((name, expr, checked)) = numeric
-                    && checked.kind() == &Kind::Bool
+                    && checked == &Kind::Bool
                     && matches!(expr, Expr::Binary(..))
                 {
                     let mut graph = Scalars {
                         builder: &mut self.builder,
+                        aggregates: Some(scope),
                         program: self.modules,
                         syntax: self.source,
                         remaining: &mut self.remaining,
@@ -225,12 +254,19 @@ impl<'a> Inliner<'a, '_> {
                     continue;
                 }
                 if let Some((name, expr, checked)) = numeric
-                    && matches!(checked.kind(), Kind::Numeric(_) | Kind::Matrix(..))
+                    && matches!(
+                        checked,
+                        Kind::Numeric(_)
+                            | Kind::Matrix(..)
+                            | Kind::Table(..)
+                            | Kind::Nominal { .. }
+                    )
                 {
-                    let kind = checked.kind();
-                    let edge = if let Kind::Numeric(k) = kind {
+                    let kind = checked;
+                    let mut edge = if matches!(kind, Kind::Numeric(_) | Kind::Nominal { .. }) {
                         let mut graph = Scalars {
                             builder: &mut self.builder,
+                            aggregates: Some(scope),
                             program: self.modules,
                             syntax: self.source,
                             remaining: &mut self.remaining,
@@ -242,7 +278,7 @@ impl<'a> Inliner<'a, '_> {
                                 ..
                             }
                         )
-                        .then_some(k);
+                        .then_some(graph.representation(kind)?);
                         let raw = graph.expression(
                             module,
                             &locals,
@@ -251,14 +287,34 @@ impl<'a> Inliner<'a, '_> {
                             Destination::Initializer,
                             0,
                         )?;
-                        graph.convert(raw, k, Destination::Initializer)?.edge()
+                        graph
+                            .convert_kind(module, raw, kind, Destination::Initializer)?
+                            .edge()
                     } else {
-                        self.quantity(scope, expr, kind, Destination::Initializer)?
+                        self.aggregate(module, scope, &locals, expr, kind)?
                     };
+                    if let Form::Define {
+                        name,
+                        mutable: true,
+                        ..
+                    } = &statement.form
+                    {
+                        if matches!(kind, Kind::Nominal { .. }) {
+                            return Err(self.unsupported("retained nominal storage"));
+                        }
+                        edge = self.builder.event_state(name, edge, self.source)?;
+                        let PendingValue::State(id) = edge else {
+                            unreachable!()
+                        };
+                        self.retained.insert(name.clone(), id);
+                        if let Some(key) = aggregates::storage_key(kind) {
+                            self.state_units.insert(name.clone(), key);
+                        }
+                    }
                     let operand = Operand::Numeric(edge, kind);
                     if let Some(key) = name {
-                        if let Kind::Numeric(k) = kind {
-                            locals.insert(key.as_str(), Scalar::stored(edge, k));
+                        if let Some(scalar) = Scalar::declared(edge, kind) {
+                            locals.insert(key.as_str(), scalar);
                         }
                         scope.insert(key, operand);
                     }
@@ -286,15 +342,30 @@ impl<'a> Inliner<'a, '_> {
                     let (context, path) = target
                         .split_once('/')
                         .ok_or_else(|| self.unsupported("an invalid send target"))?;
-                    let Operand::Context(provider) = self.lookup(module, scope, context, depth)?
+                    let Operand::Context {
+                        provider,
+                        name: alias,
+                    } = self.lookup(module, scope, context, depth)?
                     else {
                         return Err(self.unsupported("a dynamic send target"));
                     };
                     let Operand::Value(payload) = self.operand(module, scope, value, depth)? else {
                         return Err(self.unsupported("a non-text payload"));
                     };
-                    let (uri, name) = terminal(provider)
-                        .ok_or_else(|| self.unsupported("a non-terminal provider"))?;
+                    let (uri, name, payload) = if let Some((event, trigger)) = self.event {
+                        let payload = self.builder.event_value(
+                            event,
+                            trigger,
+                            payload,
+                            false,
+                            self.source,
+                        )?;
+                        (provider, alias.trim_start_matches('@'), payload)
+                    } else {
+                        let (uri, name) = terminal(provider)
+                            .ok_or_else(|| self.unsupported("a non-terminal provider"))?;
+                        (uri, name, payload)
+                    };
                     if !self.required.contains(&(provider, path)) {
                         return Err(
                             self.unsupported("a send not authorized by the checked interface")
@@ -327,113 +398,6 @@ impl<'a> Inliner<'a, '_> {
             }
         }
         Ok(last)
-    }
-
-    // A unit disappears from a machine operation only after comparing its
-    // normalized dimension, scale, representation and every axis on both
-    // inputs and the result. The ordinary builder still resolves the physical
-    // operation and owns its artifact contract.
-    fn quantity(
-        &mut self,
-        scope: &Scope<'a>,
-        expr: &'a Expr,
-        kind: &Kind,
-        site: Destination,
-    ) -> Result<PendingValue, SourceSemanticError> {
-        let element = match kind {
-            Kind::Matrix(element, _) => element.as_ref(),
-            scalar => scalar,
-        };
-        let Kind::Numeric(k) = element else {
-            return Err(self.unsupported("a non-numeric element"));
-        };
-        if k.repr != Repr::F64 || k.interval.is_some() {
-            return Err(self.unsupported("a non-f64 quantity"));
-        }
-        match expr {
-            Expr::Name(name) => match scope.get(name.as_str()) {
-                Some(Operand::Numeric(edge, actual)) if *actual == kind => Ok(*edge),
-                _ => Err(self.unsupported("a change of scale, representation or shape")),
-            },
-            Expr::Binary(left, op, right) if matches!(op.as_str(), "+" | "-") => {
-                let left = self.quantity(scope, left, kind, Destination::Operand)?;
-                let right = self.quantity(scope, right, kind, Destination::Operand)?;
-                let op = if op == "+" {
-                    CanonicalOperator::Add
-                } else {
-                    CanonicalOperator::Subtract
-                };
-                self.builder.emit_operator(op, left, right, self.source)
-            }
-            Expr::Matrix(rows) if let Kind::Matrix(_, axes) = kind => {
-                let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice() else {
-                    return Err(self.unsupported("dynamic quantity axes"));
-                };
-                if rows.len() as u64 != *h || rows.iter().any(|r| r.len() as u64 != *w) {
-                    return Err(self.unsupported("incompatible quantity axes"));
-                }
-                let items = rows
-                    .iter()
-                    .flatten()
-                    .map(|value| self.literal(value, k, site))
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(self.builder.constant_exact(
-                    SchemaBody::Matrix {
-                        element: Box::new(builtin_schema_draft(BuiltinSchema::F64).body),
-                        dimensions: Box::new([
-                            DimensionExpr::Constant(*h),
-                            DimensionExpr::Constant(*w),
-                        ]),
-                    },
-                    ValueDataDraft::Matrix(items.into_boxed_slice()),
-                ))
-            }
-            _ if matches!(kind, Kind::Numeric(_)) => {
-                let data = self.literal(expr, k, site)?;
-                Ok(self.builder.constant(BuiltinSchema::F64, data))
-            }
-            _ => Err(self.unsupported("an unsupported matrix expression")),
-        }
-    }
-
-    fn literal(
-        &self,
-        expr: &Expr,
-        k: &NumericKind,
-        site: Destination,
-    ) -> Result<ValueDataDraft, SourceSemanticError> {
-        let (value, negate) = match expr {
-            Expr::Negate(inner) => (inner.as_ref(), true),
-            _ => (expr, false),
-        };
-        let Expr::Number(n, suffix) = value else {
-            return Err(self.unsupported("a non-literal scalar initializer"));
-        };
-        if suffix
-            .as_deref()
-            .is_some_and(|suffix| !matches!(suffix, Kind::Numeric(actual) if actual == k))
-            || n.unit().is_some_and(|unit| unit != &k.unit)
-        {
-            return Err(self.unsupported("a literal requiring scale or representation conversion"));
-        }
-        let n = n
-            .convert(
-                k,
-                if suffix.is_some() {
-                    Destination::Initializer
-                } else {
-                    site
-                },
-            )
-            .map_err(|e| self.unsupported(&e))?;
-        let magnitude = n
-            .as_f64()
-            .ok_or_else(|| self.unsupported("an unknown quantity"))?;
-        Ok(ValueDataDraft::F64(F64Bits::from_f64(if negate {
-            -magnitude
-        } else {
-            magnitude
-        })))
     }
 
     fn operand(
@@ -484,7 +448,7 @@ impl<'a> Inliner<'a, '_> {
                             (&p.kind, value),
                             (Kind::String, Operand::Value(_))
                                 | (Kind::Function(_), Operand::Function(_))
-                                | (Kind::Context(_), Operand::Context(_))
+                                | (Kind::Context(_), Operand::Context { .. })
                         )
                     {
                         return Err(self.unsupported("a nontrivial parameter conversion"));

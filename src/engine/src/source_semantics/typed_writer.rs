@@ -3,7 +3,7 @@
 //! contributes intents to the turn.
 use super::*;
 
-pub(super) fn is_writer(sig: &Signature) -> bool {
+pub(in super::super) fn is_writer(sig: &Signature) -> bool {
     let [ctx, arg] = sig.inputs.as_slice() else {
         return false;
     };
@@ -12,11 +12,46 @@ pub(super) fn is_writer(sig: &Signature) -> bool {
         && arg.kind == Kind::String
         && *sig.result == Kind::String
         && matches!(&ctx.kind, Kind::Context(view) if view.iter().all(|a|
-            a.operation == ":write" && matches!(a.path.as_str(), "line" | "text")
+            a.operation == ":write"
                 && a.payload == Some(Kind::String)))
 }
 
 impl<'a> Inliner<'a, '_> {
+    /// The selector is a retained artifact slot. Each linked body has
+    /// already satisfied the same signature and write contract. Sequence
+    /// costs within a body, then join the mutually exclusive alternatives.
+    pub(in super::super) fn writer_alternatives(
+        &mut self,
+        module: &'a Module,
+        scope: &mut Scope<'a>,
+        expr: &'a Expr,
+        key: &'a str,
+        slot: &Slot<'a>,
+        selector: PendingValue,
+    ) -> Result<Vec<PendingValue>> {
+        let before = self.writes;
+        let mut worst = Bound::ZERO;
+        let mut returns = Vec::new();
+        for (i, &origin) in slot.origins.iter().enumerate() {
+            self.writes = Bound::ZERO;
+            self.send_guard =
+                Some(
+                    self.builder
+                        .writer_guard(selector, i, self.event.is_none(), self.source)?,
+                );
+            scope.insert(key, Operand::Function(origin));
+            let Operand::Value(result) = self.operand(module, scope, expr, 0)? else {
+                return Err(self.unsupported("a writer with a non-text result"));
+            };
+            returns.push(result);
+            worst = worst.max(self.writes);
+        }
+        self.writes = before.sequence(worst);
+        self.send_guard = None;
+        scope.remove(key);
+        Ok(returns)
+    }
+
     /// Text arguments are pre-existing edges, never re-evaluated inside the
     /// alternatives. A forwarded slot is substituted in the lexical scope of
     /// the call, then goes through the same inliner as a direct invocation.
@@ -99,22 +134,8 @@ impl<'a> Inliner<'a, '_> {
             }
             let slot = writers[key];
             let selector = selected.get(key).copied().unwrap_or(slot.selected);
-            let before = self.writes;
-            let mut worst = Bound::ZERO;
-            let mut returns = Vec::new();
-            for (i, &origin) in slot.origins.iter().enumerate() {
-                self.writes = Bound::ZERO;
-                self.send_guard = Some(self.builder.writer_guard(selector, i, self.source)?);
-                scope.insert(key, Operand::Function(origin));
-                let Operand::Value(result) = self.operand(module, &mut scope, expr, 0)? else {
-                    return Err(self.unsupported("a writer with a non-text result"));
-                };
-                returns.push(result);
-                worst = worst.max(self.writes);
-            }
-            self.writes = before.sequence(worst);
-            self.send_guard = None;
-            scope.remove(key);
+            let returns =
+                self.writer_alternatives(module, &mut scope, expr, key, slot, selector)?;
             if let Some(binding) = binding {
                 let result = self
                     .builder
@@ -143,11 +164,17 @@ impl SemanticBuilder {
         &mut self,
         selector: PendingValue,
         target: usize,
+        activation: bool,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue> {
         let yes = self.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true));
         let no = self.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(false));
-        self.writer_match(selector, [(Some(target), yes), (None, no)], true, syntax)
+        self.writer_match(
+            selector,
+            [(Some(target), yes), (None, no)],
+            activation,
+            syntax,
+        )
     }
 
     fn writer_choice(

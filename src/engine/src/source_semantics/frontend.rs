@@ -317,7 +317,6 @@ pub struct SourceDocumentExport {
 
 /// A predicate controls staging, never the provider's input schema or
 /// protocol. This operation is only supported for a deferred send.
-#[cfg(feature = "semantic-compiler")]
 fn guarded_send_contract(
     provider: &OperationContractDeclaration,
 ) -> Option<OperationContractDeclaration> {
@@ -1637,12 +1636,6 @@ fn is_absence_pattern(expression: &ExpressionSyntax) -> bool {
         .is_some_and(|literal| matches!(literal.value(), Some(LiteralValueSyntax::Empty(_))))
 }
 
-fn is_unannotated_number(expression: &ExpressionSyntax) -> bool {
-    standalone_literal(expression).is_some_and(|literal| {
-        literal.annotation().is_none() && matches!(literal.value(), Some(LiteralValueSyntax::Number(n)) if selected_integer_suffix(&n).is_ok_and(|s| s.is_none()))
-    })
-}
-
 fn contains_recovery_element(node: &mech_syntax::document::GreenNode) -> bool {
     use mech_syntax::document::{GreenElement, TokenFlags};
     node.children.iter().any(|child| match child {
@@ -2202,14 +2195,14 @@ impl<'schema> ExpectedSchema<'schema> {
     }
 }
 
-fn call_numeric_context(expected: Option<ExpectedSchema<'_>>) -> Option<BuiltinSchema> {
-    let ExpectedSchema::CallArgument(schema) = expected? else {
+fn literal_numeric_context(expected: Option<ExpectedSchema<'_>>) -> Option<BuiltinSchema> {
+    let schema = expected?.schema();
+    // A scalar here is never a whole matrix. Matrix literals receive a
+    // MatrixElement expectation at each element boundary instead.
+    if matches!(schema.body, SchemaBody::Matrix { .. }) {
         return None;
-    };
-    let builtin = builtin_schema_for_body(&schema.body)?;
-    builtin_kind(builtin)
-        .is_some_and(is_numeric)
-        .then_some(builtin)
+    }
+    numeric_boundaries::representation(&schema.body)
 }
 
 fn value_overload_accepts_arity(overload: &mech_core::FunctionTypeOverload, arity: usize) -> bool {
@@ -3794,7 +3787,7 @@ struct SemanticBuilder {
     // element invocation nested inside it.
     active_recursive_outputs: Vec<(String, SchemaDraft, usize, usize)>,
     activation_owned_states: BTreeSet<u32>,
-    tick_publications: BTreeSet<u32>,
+    activation_publications: BTreeSet<u32>,
     ordinary_written_states: BTreeSet<u32>,
     activation_assignment_depth: usize,
     patterns: Vec<SourceSemanticPattern>,
@@ -4003,7 +3996,7 @@ impl SemanticBuilder {
             active_fsms: Vec::new(),
             active_recursive_outputs: Vec::new(),
             activation_owned_states: BTreeSet::new(),
-            tick_publications: BTreeSet::new(),
+            activation_publications: BTreeSet::new(),
             ordinary_written_states: BTreeSet::new(),
             activation_assignment_depth: 0,
             patterns: Vec::new(),
@@ -4573,42 +4566,49 @@ impl SemanticBuilder {
         }
         let mut operands = operands.into_iter();
         let first = self.required(operands.next(), syntax, "a left operand")?;
-        let mut value =
-            self.formula_with_expected(&first, if operators.is_empty() { expected } else { None })?;
-        let mut left_literal = Some(first.syntax());
+        if operators.is_empty() {
+            return self.formula_with_expected(&first, expected);
+        }
+        let mut accumulated = None;
         for (operator, rhs) in operators.into_iter().zip(operands) {
             use CanonicalOperator::*;
             let operator = self.operator(&operator)?;
-            let mut right = self.formula(&rhs)?;
-            if matches!(
+            // A power's exponent has its own domain and cannot type the base.
+            let numeric = matches!(
                 operator,
-                Add | Subtract | Multiply | Divide | Modulus | Power | And | Or | Xor
+                Add | Subtract | Multiply | Divide | Modulus | And | Or | Xor
                     | EqualTo | NotEqual | GreaterThan | GreaterThanEqual | LessThan | LessThanEqual
-            ) {
-                let left_kind = self.schema_draft_of(value)?;
-                let right_kind = self.schema_draft_of(right)?;
-                let u64_operand = |kind: &SchemaBody| {
-                    let element = match kind {
-                        SchemaBody::Matrix { element, .. } => element.as_ref(),
-                        scalar => scalar,
-                    };
-                    matches!(element, SchemaBody::UnsignedInteger(IntegerWidth::W64))
+            );
+            let left_literal = accumulated.is_none().then(|| first.syntax());
+            let left_open = numeric && left_literal.is_some_and(numeric_boundaries::open_number);
+            let right_open = numeric && numeric_boundaries::open_number(rhs.syntax());
+            // Defer materializing an open left literal until its peer is
+            // resolved. Only the literal can move, never an effect or a check.
+            #[cfg(feature = "semantic-compiler")]
+            let pair = if left_open && right_open {
+                self.open_operands(first.syntax(),rhs.syntax(),expected)
+            } else { None };
+            #[cfg(not(feature = "semantic-compiler"))]
+            let pair = None;
+            let (value, right) = if let Some(pair) = pair {
+                pair
+            } else if left_open && !right_open {
+                let right = self.formula(&rhs)?;
+                let hint = self.numeric_peer(right)?;
+                (self.formula_with_expected(&first, hint.as_ref().map(ExpectedSchema::Value))?, right)
+            } else {
+                let both = expected.filter(|_| left_open && right_open);
+                let base = literal_numeric_context(both).map(builtin_schema_draft);
+                let context = base.as_ref().map(ExpectedSchema::Value);
+                let value = match accumulated {
+                    Some(value) => value,
+                    None => self.formula_with_expected(&first, context)?,
                 };
-                match (&left_kind.body, &right_kind.body) {
-                    (SchemaBody::FloatingPoint(FloatWidth::W64), other) if u64_operand(other) => {
-                        if let Some(integer) = left_literal.and_then(bare_unsigned_decimal) {
-                            value = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(integer));
-                        }
-                    }
-                    (other, SchemaBody::FloatingPoint(FloatWidth::W64)) if u64_operand(other) => {
-                        if let Some(integer) = bare_unsigned_decimal(rhs.syntax()) {
-                            right = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(integer));
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            value = if matches!(operator, ElementOf | NotElementOf)
+                let hint = if right_open && !left_open { self.numeric_peer(value)? } else { None };
+                let right = self.formula_with_expected(&rhs, hint.as_ref().map(ExpectedSchema::Value).or(context))?;
+                (value, right)
+            };
+            accumulated = Some(if matches!(operator, ElementOf | NotElementOf)
                 && let Some(interval) = self.constant_integer_interval(right)
             {
                 self.emit_integer_interval_membership(
@@ -4620,10 +4620,9 @@ impl SemanticBuilder {
                 )?
             } else {
                 self.emit_operator(operator, value, right, syntax)?
-            };
-            left_literal = None;
+            });
         }
-        Ok(value)
+        Ok(accumulated.expect("nonempty operator chain"))
     }
 
     fn operator<O: AstNode>(&self, operator: &O) -> Result<CanonicalOperator, SourceSemanticError> {
@@ -5202,8 +5201,8 @@ impl SemanticBuilder {
                     return self.map_replace_call(receiver, &values, &names, syntax);
                 }
             }
-            if let Some(plan) = self.document_callback_plan(function_name)? {
-                return self.invoke_document_with_callbacks(function_name, &plan, receiver, &values, &names, syntax);
+            if let Some(plan) = self.document_call_plan(function_name)? {
+                return self.invoke_document_call(function_name, &plan, receiver, &values, &names, syntax);
             }
         }
         let mut declaration = declaration;
@@ -6110,16 +6109,8 @@ impl SemanticBuilder {
         literal: &LiteralSyntax,
         contextual: Option<ExpectedSchema<'_>>,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let numeric_context = call_numeric_context(contextual);
+        let numeric_context = literal_numeric_context(contextual);
         let contextual = contextual.map(ExpectedSchema::schema);
-        if literal.annotation().is_none()
-            && contextual.is_some_and(|schema| {
-                builtin_schema_for_body(&schema.body) == Some(BuiltinSchema::U64)
-            })
-            && let Some(integer) = bare_unsigned_decimal(literal.syntax())
-        {
-            return Ok(self.constant(BuiltinSchema::U64, ValueDataDraft::U64(integer)));
-        }
         // Source empty has no runtime schema. An explicit optional annotation
         // may resolve it here; otherwise its source anchor travels in compiler IR.
         if let Some(LiteralValueSyntax::Empty(value)) = literal.value() {
@@ -6462,7 +6453,7 @@ impl SemanticBuilder {
         }
         if literal.annotation().is_none()
             && selected_integer_suffix(&number)?.is_none()
-            && let Some(annotation) = call_numeric_context(expected)
+            && let Some(annotation) = literal_numeric_context(expected)
         {
             let source = canonical_number_source(&number)?;
             if !source.ends_with(['i', 'j']) {
@@ -6747,18 +6738,28 @@ impl SemanticBuilder {
             }
             values.push(row_values);
         }
+        self.assemble_matrix(values, element, has_matrix_blocks, matrix.syntax())
+    }
+
+    fn assemble_matrix(
+        &mut self,
+        values: Vec<Vec<Option<PendingValue>>>,
+        element: Option<&SchemaDraft>,
+        has_matrix_blocks: bool,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
         let Some(first) = values.first() else {
             return Err(SourceSemanticError {
                 code: "source-semantics/empty-matrix-literal",
                 message: "matrix literals require at least one row".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(matrix.syntax()),
+                anchor: SourceSemanticAnchor::for_node(syntax),
             });
         };
         if first.is_empty() {
             return Err(SourceSemanticError {
                 code: "source-semantics/matrix-row-width",
                 message: "matrix literal rows require a nonempty source row".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(matrix.syntax()),
+                anchor: SourceSemanticAnchor::for_node(syntax),
             });
         }
         if values.iter().flatten().any(Option::is_none)
@@ -6767,7 +6768,7 @@ impl SemanticBuilder {
                 .is_some_and(|schema| matches!(schema.body, SchemaBody::Option(_)))
                 && !has_matrix_blocks)
         {
-            return self.optional_matrix(values, matrix.syntax(), element);
+            return self.optional_matrix(values, syntax, element);
         }
 
         // A rectangular matrix made entirely from already typed scalar
@@ -6835,10 +6836,10 @@ impl SemanticBuilder {
                 .map(|value| value.expect("absence handled above"))
                 .collect::<Vec<_>>();
             let Some((inputs, output)) =
-                self.resolve_maintained_call("matrix/horzcat", row, matrix.syntax())?
+                self.resolve_maintained_call("matrix/horzcat", row, syntax)?
             else {
                 return Err(internal(
-                    SourceSemanticAnchor::for_node(matrix.syntax()),
+                    SourceSemanticAnchor::for_node(syntax),
                     "horizontal matrix concatenation has no maintained type declaration".to_owned(),
                 ));
             };
@@ -6846,7 +6847,7 @@ impl SemanticBuilder {
                 "matrix/horzcat",
                 inputs,
                 output,
-                matrix.syntax(),
+                syntax,
                 "matrix-row",
                 None,
             ));
@@ -6855,10 +6856,10 @@ impl SemanticBuilder {
             return Ok(rows[0]);
         }
         let Some((inputs, output)) =
-            self.resolve_maintained_call("matrix/vertcat", rows, matrix.syntax())?
+            self.resolve_maintained_call("matrix/vertcat", rows, syntax)?
         else {
             return Err(internal(
-                SourceSemanticAnchor::for_node(matrix.syntax()),
+                SourceSemanticAnchor::for_node(syntax),
                 "vertical matrix concatenation has no maintained type declaration".to_owned(),
             ));
         };
@@ -6866,7 +6867,7 @@ impl SemanticBuilder {
             "matrix/vertcat",
             inputs,
             output,
-            matrix.syntax(),
+            syntax,
             "matrix",
             None,
         ))
@@ -7132,11 +7133,9 @@ impl SemanticBuilder {
                 }
             }
         }
-        let mut widths = Vec::new();
         let mut compiled_rows = Vec::new();
         let single_row = rows.len() == 1;
         for row in rows {
-            widths.push(row.len());
             compiled_rows.push(
                 row.into_iter()
                     .enumerate()
@@ -7157,7 +7156,19 @@ impl SemanticBuilder {
                     .collect::<Result<Vec<_>, _>>()?,
             );
         }
-        if widths.iter().any(|width| *width != headers.len()) {
+        self.assemble_table(headers, compiled_rows, syntax)
+    }
+
+    /// Both the document and the linked-module frontend supply cells in
+    /// evaluation order. Packing and schema embedding use column order.
+    fn assemble_table(
+        &mut self,
+        mut headers: Vec<(String, Option<SchemaDraft>)>,
+        mut compiled_rows: Vec<Vec<(PendingValue, SyntaxNode)>>,
+        syntax: SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let widths: Vec<_> = compiled_rows.iter().map(Vec::len).collect();
+        if widths.iter().any(|&width| width != headers.len()) {
             return Err(SourceSemanticError {
                 code: "source-semantics/table-row-width",
                 message: "table row width does not match the declared header".to_owned(),
@@ -8988,10 +8999,8 @@ impl SemanticBuilder {
         // Once a cast plan exists, preserve a concrete conversion failure.
         // Collapsing an out-of-range constant back into the generic annotation
         // mismatch hides the checked-cast contract and its positioned cause.
-        let value = if let ConversionSite::Destination { .. } = site
-            && let Some(target) = builtin_kind_from_resolved(&plan.target).and_then(builtin_schema)
-        {
-            self.require_whole_store(value, target, syntax)?
+        let value = if let ConversionSite::Destination { .. } = site {
+            self.require_whole_store(value, &expected.body, syntax)?
         } else {
             value
         };
@@ -9307,7 +9316,6 @@ impl SemanticBuilder {
         value.resolved()?;
         let mut inputs = vec![value];
         let mut contract = crate::function::external::RESOURCE_EFFECT_CONTRACT.clone();
-        #[cfg(feature = "semantic-compiler")]
         if let Some(guard) = guard {
             guard.resolved()?;
             inputs.push(guard);
@@ -11114,6 +11122,21 @@ fn decode_number(
         };
         return wrap_optional_number(option, schema, data);
     }
+    // Fix the representation before rounding. In particular no integer,
+    // rational or binary32 store passes through a default binary64 value.
+    #[cfg(feature = "semantic-compiler")]
+    if let Some(schema) = annotation.or(suffix)
+        && let Some(repr) =
+            builtin_kind(schema).and_then(mech_core::type_system::quantity::Repr::from_builtin)
+        && !repr.is_complex()
+    {
+        use mech_core::type_system::quantity::{Number, NumericKind};
+        let n = Number::literal(&source, None)
+            .ok()?
+            .resolve(Some(&NumericKind::scalar(repr)))
+            .ok()?;
+        return wrap_optional_number(option, schema, numeric_boundaries::magnitude(schema, &n)?);
+    }
     if let Some((numerator, denominator)) = source.split_once('/') {
         let schema = annotation
             .filter(|schema| *schema != BuiltinSchema::Dynamic)
@@ -11944,7 +11967,7 @@ impl SemanticBuilder {
         };
         let mut result_schema = None::<SchemaDraft>;
         let mut result_schema_identity = None::<mech_core::Schema>;
-        let mut unsigned_literals = Vec::new();
+        let mut open_results = Vec::<String>::new();
         for arm in arms {
             if activation && coverage.is_complete() {
                 return Err(SourceSemanticError {
@@ -12167,18 +12190,22 @@ impl SemanticBuilder {
                     None
                 };
                 let absent_literal_hint = identity_payload.as_ref().filter(|_| {
-                    matches!(&arm.body, SourceMatchBody::Expression(result) if is_unannotated_number(result))
+                    matches!(&arm.body, SourceMatchBody::Expression(result) if numeric_boundaries::open_number(result.syntax()))
                         && arm.pattern.as_ref().is_some_and(|p| matches!(p.value(), Some(PatternValueSyntax::Expression(e)) if is_absence_pattern(&e)))
                 });
-                let bare_unsigned_result = match &arm.body {
+                let open_result = match &arm.body {
                     SourceMatchBody::Expression(result) if expected_result.is_none() => {
-                        bare_unsigned_decimal(result.syntax())
+                        // In an undeclared match only a bare integer spelling
+                        // defers defaulting until another arm supplies a kind.
+                        // A declared output instead guides every arm above.
+                        bare_decimal(result.syntax())
                     }
                     _ => None,
                 };
-                let unsigned_result_hint = bare_unsigned_result
+                let peer_hint = open_result.as_ref()
+                    .filter(|_| lowered.len() > open_results.len())
                     .and(result_schema.as_ref())
-                    .filter(|schema| builtin_schema_for_body(&schema.body) == Some(BuiltinSchema::U64));
+                    .filter(|schema| builtin_schema_for_body(&schema.body).and_then(builtin_kind).is_some_and(is_numeric));
                 let (mut body, mut schema) = match &arm.body {
                     SourceMatchBody::Expression(result) => self.control_block(
                         result,
@@ -12187,7 +12214,7 @@ impl SemanticBuilder {
                         scrutinee,
                         &mut inputs,
                         &mut captures,
-                        expected_result.or(absent_literal_hint).or(unsigned_result_hint),
+                        expected_result.or(absent_literal_hint).or(peer_hint),
                     )?,
                     SourceMatchBody::Activation {
                         items,
@@ -12252,27 +12279,31 @@ impl SemanticBuilder {
                     }
                     schema = expected.clone();
                 }
-                // Bare decimals default to F64 until an exact U64 result supplies a kind.
-                // Retype only literal results, using their source spelling even above 2^53.
-                if builtin_schema_for_body(&schema.body) == Some(BuiltinSchema::U64)
-                    && !unsigned_literals.is_empty()
-                    && unsigned_literals.len() == lowered.len()
+                // When a typed arm follows open literals, resolve those
+                // literals from their original spelling, never rounded bits.
+                if open_result.is_none() && !open_results.is_empty()
+                    && open_results.len() == lowered.len()
+                    && let Some(base) = builtin_schema_for_body(&schema.body)
+                    && builtin_kind(base).is_some_and(is_numeric)
                 {
-                    for (prior, integer) in lowered.iter_mut().zip(unsigned_literals.drain(..)) {
-                        let PendingValue::Constant(index) =
-                            self.constant(BuiltinSchema::U64, ValueDataDraft::U64(integer))
-                        else {
-                            unreachable!("unsigned literal must be a constant");
+                    for (prior, source) in lowered.iter_mut().zip(open_results.drain(..)) {
+                        let (_, data) = decode_number(&source, Some(base), None).ok_or_else(|| SourceSemanticError {
+                            code: "source-semantics/invalid-number-literal",
+                            message: format!("match result {source} does not fit {base:?}"),
+                            anchor: SourceSemanticAnchor::for_node(&arm.syntax),
+                        })?;
+                        let PendingValue::Constant(index) = self.constant(base,data) else {
+                            unreachable!("numeric literal must be a constant");
                         };
                         prior.body.yield_value = PendingControlValue::Constant(index);
                     }
                     result_schema = Some(schema.clone());
                     result_schema_identity = None;
-                } else if let Some(integer) = bare_unsigned_result
-                    && matches!(schema.body, SchemaBody::FloatingPoint(FloatWidth::W64))
+                } else if let Some(source) = open_result
+                    && open_results.len() == lowered.len()
                     && matches!(body.yield_value, PendingControlValue::Constant(_))
                 {
-                    unsigned_literals.push(integer);
+                    open_results.push(source);
                 }
                 // Selection drafts can retain unused source-axis declarations.
                 // Match results require the exact canonical schema later used

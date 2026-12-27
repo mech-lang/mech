@@ -2,38 +2,148 @@
 //! a compound store or a selected read-modify-write bypasses operator syntax.
 use super::*;
 
+/// Only a literal (possibly parenthesized or negated) is still open to
+/// peer typing. A folded constant, a suffix and an expression are fixed.
+fn open_literal(node: &SyntaxNode) -> Option<(mech_syntax::document::NumberSyntax, bool)> {
+    use mech_syntax::document::{NegateFactorSyntax, ParentheticalExpressionSyntax};
+    if let Some(literal) = LiteralSyntax::cast(node.clone()) {
+        if let Some(LiteralValueSyntax::Number(n)) = literal.value()
+            && literal.annotation().is_none()
+            && selected_integer_suffix(&n).is_ok_and(|s| s.is_none())
+        {
+            return Some((n, false));
+        }
+        return None;
+    }
+    if let Some(group) = ParentheticalExpressionSyntax::cast(node.clone()) {
+        return open_literal(group.expression()?.syntax());
+    }
+    if let Some(negate) = NegateFactorSyntax::cast(node.clone()) {
+        let (number, negative) = open_literal(negate.operand()?.syntax())?;
+        return Some((number, !negative));
+    }
+    node.children().find_map(|child| {
+        (child.range() == node.range())
+            .then(|| open_literal(&child))
+            .flatten()
+    })
+}
+
+pub(super) fn open_number(node: &SyntaxNode) -> bool {
+    open_literal(node).is_some()
+}
+
+#[cfg(feature = "semantic-compiler")]
+fn literal_source(node: &SyntaxNode) -> Option<String> {
+    let (number, negative) = open_literal(node)?;
+    let source = canonical_number_source(&number).ok()?;
+    Some(if negative {
+        format!("-{source}")
+    } else {
+        source
+    })
+}
+
+/// A peer contributes just its base representation, never a refinement or shape.
+pub(super) fn representation(body: &SchemaBody) -> Option<BuiltinSchema> {
+    match body {
+        SchemaBody::Matrix { element, .. } => representation(element),
+        SchemaBody::IntegerInterval(interval) => representation(&interval.base_body()),
+        _ => builtin_schema_for_body(body).filter(|b| builtin_kind(*b).is_some_and(is_numeric)),
+    }
+}
+
+#[cfg(feature = "semantic-compiler")]
+pub(super) fn magnitude(
+    schema: BuiltinSchema,
+    n: &mech_core::type_system::quantity::Number,
+) -> Option<ValueDataDraft> {
+    Some(match schema {
+        BuiltinSchema::F64 => ValueDataDraft::F64(F64Bits::from_f64(n.as_f64()?)),
+        BuiltinSchema::F32 => ValueDataDraft::F32(F32Bits::from_f32(n.as_f64()? as f32)),
+        BuiltinSchema::R64 => {
+            let q = n.as_rational()?;
+            ValueDataDraft::Rational64 {
+                numerator: i64::try_from(q.numer()).ok()?,
+                denominator: u64::try_from(q.denom()).ok()?,
+            }
+        }
+        _ => scalar_data(schema, &n.as_integer()?.to_string())?,
+    })
+}
+
 impl SemanticBuilder {
-    /// Used by catalog conversions and linked quantity stores alike. Explicit
-    /// rounding operators and index selection own their separate semantics.
+    /// Open literals can inherit an expected base representation together.
+    /// Use the same fallback as the checked scalar planner if it cannot
+    /// represent both operands. A refinement applies only to the result.
+    #[cfg(feature = "semantic-compiler")]
+    pub(super) fn open_operands(
+        &mut self,
+        left: &SyntaxNode,
+        right: &SyntaxNode,
+        expected: Option<ExpectedSchema<'_>>,
+    ) -> Option<(PendingValue, PendingValue)> {
+        use mech_core::type_system::quantity::{Number, Repr};
+        let hint = literal_numeric_context(expected)
+            .and_then(builtin_kind)
+            .and_then(Repr::from_builtin);
+        let a = Number::literal(&literal_source(left)?, None).ok()?;
+        let b = Number::literal(&literal_source(right)?, None).ok()?;
+        let (a, b) = a.scalar_literals(&b, hint).ok()?;
+        let pack = |n: &Number| {
+            let schema = builtin_schema(n.kind()?.repr.builtin()?)?;
+            Some((schema, magnitude(schema, n)?))
+        };
+        let ((a, x), (b, y)) = (pack(&a)?, pack(&b)?);
+        Some((self.constant(a, x), self.constant(b, y)))
+    }
+
+    pub(super) fn assignment_rhs(
+        &mut self,
+        expression: &ExpressionSyntax,
+        expected: &SchemaDraft,
+        selected: bool,
+        compound: bool,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let peer = (compound && open_number(expression.syntax()))
+            .then(|| representation(&expected.body))
+            .flatten()
+            .map(builtin_schema_draft);
+        let target = if !selected && !compound {
+            Some(expected)
+        } else {
+            peer.as_ref()
+        };
+        Ok(self
+            .expression_with_expected(expression, target.map(ExpectedSchema::Value))?
+            .0)
+    }
+
+    pub(super) fn numeric_peer(
+        &self,
+        value: PendingValue,
+    ) -> Result<Option<SchemaDraft>, SourceSemanticError> {
+        Ok(representation(&self.schema_draft_of(value)?.body).map(builtin_schema_draft))
+    }
+
+    /// The check follows the element conversion. Scalar and matrix storage
+    /// have the same obligations regardless of how their extents were found.
     pub(super) fn require_whole_store(
         &mut self,
         value: PendingValue,
-        target: BuiltinSchema,
+        destination: &SchemaBody,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        if !matches!(
-            schema_body(target),
-            SchemaBody::UnsignedInteger(_) | SchemaBody::SignedInteger(_)
-        ) {
+        let source = self.schema_draft_of(value)?;
+        if !crate::numeric_store::requires_whole(&source.body, destination) {
             return Ok(value);
         }
-        let Some(source @ (BuiltinSchema::R64 | BuiltinSchema::F32 | BuiltinSchema::F64)) =
-            self.schema_of(value)?
-        else {
-            return Ok(value);
-        };
         if let Some(data) = self.numeric_evidence(value) {
-            let whole = match data {
-                ValueDataDraft::Rational64 { denominator, .. } => *denominator == 1,
-                ValueDataDraft::F32(v) => v.to_f32().fract() == 0.0,
-                ValueDataDraft::F64(v) => v.to_f64().fract() == 0.0,
-                _ => false,
-            };
-            if !whole {
+            if !crate::numeric_store::whole(data) {
                 return Err(SourceSemanticError {
                     code: "source-semantics/fractional-integer-store",
                     message: "integer storage requires a whole value. Round explicitly first"
-                        .to_string(),
+                        .to_owned(),
                     anchor: SourceSemanticAnchor::for_node(syntax),
                 });
             }
@@ -41,7 +151,7 @@ impl SemanticBuilder {
                 return Ok(value);
             }
         }
-        Ok(self.emit(
+        Ok(self.emit_with_schema_draft(
             "core/require-whole",
             vec![value],
             source,

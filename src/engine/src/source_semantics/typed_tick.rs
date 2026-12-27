@@ -7,20 +7,20 @@ use crate::draft16::Signature;
 use sha2::{Digest, Sha256};
 
 #[path = "typed_writer.rs"]
-mod writer;
+pub(super) mod writer;
 
 type Result<T> = std::result::Result<T, SourceSemanticError>;
 
 pub(super) type Slots<'a> = BTreeMap<&'a str, Slot<'a>>;
 
 pub(super) struct Slot<'a> {
-    selected: PendingValue,
+    pub(super) selected: PendingValue,
     signature: &'a Signature,
     origins: Vec<&'a str>,
 }
 
 impl<'a> Inliner<'a, '_> {
-    fn callback_slot(
+    pub(super) fn callback_slot(
         &mut self,
         module: &'a Module,
         name: &str,
@@ -61,7 +61,7 @@ impl<'a> Inliner<'a, '_> {
                     .function(key)
                     .is_ok_and(|d| d.origin == origin)
             });
-            let assigned = module.handlers["tick"].iter().any(|s| {
+            let assigned = module.handlers.values().flatten().any(|s| {
                 matches!(&s.form,Form::Update{
                 target:Expr::Name(n),value:Expr::Name(v),..
             } if n==name && module.callable_origin(v)==Some(origin))
@@ -157,6 +157,7 @@ impl<'a> Inliner<'a, '_> {
                 return Err(self.unsupported("a nonscalar tick state"));
             };
             let mut scalar = Scalars {
+                aggregates: None,
                 builder: &mut self.builder,
                 program: self.modules,
                 syntax: self.source,
@@ -206,6 +207,7 @@ impl<'a> Inliner<'a, '_> {
             &mut captures,
             |builder| {
                 let mut graph = Scalars {
+                    aggregates: None,
                     builder,
                     program: self.modules,
                     syntax,
@@ -323,7 +325,7 @@ impl<'a> Inliner<'a, '_> {
                 .select_values(activation, vec![Some(index)], syntax)?;
             let writer = self.builder.states[state as usize].producer_node;
             self.builder.nodes[writer as usize].inputs[0] = value;
-            self.builder.tick_publications.insert(state);
+            self.builder.activation_publications.insert(state);
         }
         if last.is_none() {
             // A callback binding has no publicly inspectable numeric value.
@@ -393,12 +395,13 @@ impl Slot<'_> {
                 &mut captures,
                 |builder| {
                     let mut arm = Scalars {
+                        aggregates: None,
                         builder,
                         program: graph.program,
                         syntax: graph.syntax,
                         remaining: graph.remaining,
                     };
-                    let raw = arm.call(origin, values.clone(), depth)?;
+                    let raw = arm.call(module, origin, values.clone(), depth)?;
                     Ok(arm.convert(raw, result, Destination::Return)?.edge())
                 },
             )?;

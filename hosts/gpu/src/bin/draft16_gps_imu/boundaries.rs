@@ -30,6 +30,25 @@ fn packet(readings: Vec<u16>, elapsed: f64) -> Rc<Frame> {
     Frame::new("edge", "gps", readings, [0.; 3], elapsed)
 }
 
+fn event_integer_peer() {
+    // A fresh result width is a live u64 witness. Its peer must be
+    // resolved before division, even with a floating handler alongside it.
+    let source = SOURCE.replace(
+        "current_length + lag-one_length + lag-two_length",
+        "current_length / 2",
+    );
+    installed(&source, |runtime, feed| {
+        let first = packet(vec![4, 5, 6], 0.5);
+        graph_sensor::turn(runtime, feed, &first).unwrap();
+        feed.verify(&first, true);
+        let points = runtime.root_symbol_value("points").unwrap();
+        assert!(matches!(
+            points.value().data(),
+            mech_core::ValueData::U64(1)
+        ));
+    });
+}
+
 fn conversion() {
     for (src, dst, input, output, invalid) in
         [("mm", "cm", 20, 2, 21), ("cm", "mm", 200, 2000, 10000)]
@@ -184,6 +203,7 @@ pub(super) fn check_numeric(name: &'static str) {
 }
 
 pub(super) fn check() {
+    event_integer_peer();
     conversion();
     guarded_product();
     finite();

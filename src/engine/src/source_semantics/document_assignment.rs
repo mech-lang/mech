@@ -45,7 +45,7 @@ impl SemanticBuilder {
         Ok(self.emit_addressed_update(map, replacement, selectors, operation, map_schema, syntax))
     }
 
-    fn emit_addressed_update(
+    pub(in super::super) fn emit_addressed_update(
         &mut self,
         base: PendingValue,
         replacement: PendingValue,
@@ -71,12 +71,12 @@ impl SemanticBuilder {
         statement: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
         let expected = self.schema_draft_of(current)?;
-        let mut value = if arithmetic.is_none() && target.subscripts().is_none() {
-            self.expression_with_expected(expression, Some(ExpectedSchema::Value(&expected)))?
-                .0
-        } else {
-            self.expression(expression)?.0
-        };
+        let mut value = self.assignment_rhs(
+            expression,
+            &expected,
+            target.subscripts().is_some(),
+            arithmetic.is_some(),
+        )?;
         if let Some(subscripts) = target.subscripts() {
             value = self.document_selected_update(
                 current,
@@ -420,7 +420,7 @@ impl SemanticBuilder {
         )
     }
 
-    fn document_assignment_selection(
+    pub(in super::super) fn document_assignment_selection(
         &mut self,
         base: PendingValue,
         selectors: Vec<Option<PendingValue>>,
