@@ -692,6 +692,9 @@ pub(crate) fn apply_observed_turn_demand(
 #[cfg(feature = "resident-artifact")]
 #[derive(Debug)]
 pub(crate) struct ResidentTurnMemoryIndex {
+    // Offsets in call_nodes order, followed by allocation positions.
+    // Non-call control sites can still select from the family index.
+    selections: Box<[u32]>,
     node_allocations: Box<[u32]>,
     payload_allocations: Box<[u32]>,
     stage_allocations: Box<[u32]>,
@@ -745,8 +748,25 @@ impl ResidentTurnMemoryIndex {
             transactions.clone().count(),
         ];
         let entries = counts.into_iter().try_fold(0_usize, usize::checked_add)?;
-        let bytes = u64::try_from(entries.checked_mul(core::mem::size_of::<u32>())?).ok()?;
-        let nodes = counts.into_iter().filter(|&entries| entries != 0).count() as u64;
+        // Each port/stage normally selects a primary and one companion.
+        // Bound optional metadata linearly even with many shared families.
+        // If a site would exceed that bound use the unindexed planner.
+        let offsets = plan.call_nodes.len().checked_add(1)?;
+        let capacity = plan
+            .calls
+            .iter()
+            .try_fold(offsets.checked_add(entries)?, |n, call| {
+                let ports = call.inputs.len().checked_add(call.outputs.len())?;
+                n.checked_add(ports.checked_add(call.transactions.len())?.checked_mul(2)?)
+            })?;
+        u32::try_from(capacity).ok()?;
+        let bytes = u64::try_from(
+            entries
+                .checked_add(capacity)?
+                .checked_mul(core::mem::size_of::<u32>())?,
+        )
+        .ok()?;
+        let nodes = counts.into_iter().filter(|&entries| entries != 0).count() as u64 + 1;
         let peak = checked_demand_add(
             plan.peak,
             ResourceDemand {
@@ -789,14 +809,30 @@ impl ResidentTurnMemoryIndex {
         stage_allocations.sort_unstable_by(by_owner);
         values_with_transactions
             .sort_unstable_by_key(|&at| (value_transaction_node(&plan.values[at as usize]), at));
-        Some(Self {
+        let mut index = Self {
+            selections: Box::new([]),
             node_allocations,
             payload_allocations,
             stage_allocations,
             values_with_transactions,
             _reservation: reservation,
             _nodes: nodes,
-        })
+        };
+        let mut table = Vec::new();
+        table.try_reserve_exact(capacity).ok()?;
+        table.resize(offsets, offsets as u32);
+        for (site, &node) in plan.call_nodes.iter().enumerate() {
+            let source = TurnPlanSource::program(plan, node);
+            let transactions = index.value_transactions(&source, node);
+            let positions = index.select_positions(&source, node, &transactions);
+            if positions.len() > capacity - table.len() {
+                return None;
+            }
+            table.extend_from_slice(&positions);
+            table[site + 1] = table.len() as u32;
+        }
+        index.selections = table.into_boxed_slice();
+        Some(index)
     }
 
     fn value_transactions(
@@ -812,12 +848,12 @@ impl ResidentTurnMemoryIndex {
         .collect()
     }
 
-    fn select(
+    fn select_positions(
         &self,
         plan: &TurnPlanSource<'_>,
         node: NodeId,
         value_transactions: &[TransactionRequirement],
-    ) -> Vec<AllocationPlan> {
+    ) -> Vec<u32> {
         let mut positions = matching_turn_positions(&self.node_allocations, |at| {
             owner_node(&plan.allocations[at].owner).cmp(&Some(node))
         })
@@ -848,9 +884,6 @@ impl ResidentTurnMemoryIndex {
         positions.sort_unstable();
         positions.dedup();
         positions
-            .into_iter()
-            .map(|at| plan.allocations[at as usize].clone())
-            .collect()
     }
 }
 
@@ -941,7 +974,22 @@ fn plan_resident_turn_with_text(
     let mut current = if let Some(index) = index {
         let source = TurnPlanSource::program(plan, node);
         let transactions = index.value_transactions(&source, node);
-        let allocations = index.select(&source, node, &transactions);
+        let control;
+        let positions = match plan.call_nodes.binary_search(&node) {
+            Ok(site) => {
+                let start = index.selections[site] as usize;
+                let end = index.selections[site + 1] as usize;
+                &index.selections[start..end]
+            }
+            Err(_) => {
+                control = index.select_positions(&source, node, &transactions);
+                &control[..]
+            }
+        };
+        let allocations = positions
+            .iter()
+            .map(|&at| source.allocations[at as usize].clone())
+            .collect();
         derive_selected_turn_memory(source, node, Cow::Owned(facts), allocations, transactions)?
     } else {
         plan_turn_memory_with_facts(plan, node, Cow::Owned(facts))?

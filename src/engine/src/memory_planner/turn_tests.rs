@@ -619,8 +619,9 @@ fn repeated_turn_plans_require_current_input_and_publication_footprints() {
             .published_footprints
             .insert((node, 0), footprint(&call, published));
         facts.additional_demand.turn_peak_bytes = live_bytes;
+        // Compare activation selection against the independent full scan.
         let expected =
-            super::plan_indexed_resident_turn(&program, Some(&index), node, facts.clone()).unwrap();
+            super::plan_indexed_resident_turn(&program, None, node, facts.clone()).unwrap();
         let actual = super::plan_repeated_resident_turn(&program, &index, node, facts, &mut cache)
             .unwrap();
         assert_eq!(*actual, expected);
