@@ -244,6 +244,7 @@ fn primitive(body: &SchemaBody) -> bool {
         body,
         SchemaBody::Bool
             | SchemaBody::Index
+            | SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W16)
             | SchemaBody::SignedInteger(mech_core::IntegerWidth::W64)
             | SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
     )

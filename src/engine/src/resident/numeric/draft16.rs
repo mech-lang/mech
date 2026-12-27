@@ -57,6 +57,10 @@ fn arithmetic(op: FloatOp) -> SemanticArithmetic {
 /// The borrowed vectors have already been admitted by the caller. Account for
 /// the private candidate and one invocation of the arithmetic leaf per lane.
 pub fn admit_float_lanes<T>(len: usize) -> Result<(), String> {
+    admit_float_buffers::<T>(len, 0)
+}
+
+pub(super) fn admit_float_buffers<T>(len: usize, temporary: u64) -> Result<(), String> {
     let cells = u64::try_from(len).map_err(|_| "resident element count overflow")?;
     let bytes = cells
         .checked_mul(size_of::<T>() as u64)
@@ -64,6 +68,9 @@ pub fn admit_float_lanes<T>(len: usize) -> Result<(), String> {
     let demand = ResourceDemand {
         output_elements: cells,
         persistent_bytes: bytes,
+        turn_peak_bytes: bytes
+            .checked_mul(temporary)
+            .ok_or("resident scratch size overflow")?,
         transaction_peak_bytes: bytes,
         retained_nodes: u64::from(len != 0),
         work: WorkDemand {

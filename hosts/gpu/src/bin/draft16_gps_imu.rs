@@ -1,278 +1,80 @@
-//! Replay examples/draft16/gps-imu.mec through the explicit Draft 16 reference runtime.
-//! Run with --backend all --samples 9, or select a single backend. Stdout is
-//! CSV. Each sample pairs a separate allocation replay with a timing replay.
+//! Compile the typed GPS/IMU program, then replay the ordinary bytecode graph.
+//! Timed turns include acquisition, packet admission, commit and delivery.
+//! A separate replay measures allocation traffic with the same pinned reader.
 #[allow(dead_code)]
 #[path = "../../../../src/core/tests/support/allocation_probe.rs"]
 mod allocation_probe;
+#[path = "draft16_gps_imu/common.rs"]
+mod common;
+#[path = "draft16_gps_imu/graph_sensor.rs"]
+mod graph_sensor;
 #[path = "draft16_gps_imu/sensor.rs"]
 mod sensor;
 
-use mech_core::ValueData;
+use common::*;
+use graph_sensor::Sensor;
 use mech_engine::{
-    draft16::{NumericBackend, Optimizations},
-    resident::ResidentBackend,
+    draft16::Optimizations,
+    encode_program_artifact_bytecode_v1,
+    resident::{GraphNumericBackend, with_filter_reservation},
 };
-use mech_gpu::{draft16_gpu::GpuBackend, draft16_native::NativeBackend};
 use mech_runtime::{
-    BasicCapability, CapabilityId, InMemorySourceResolver, MechRuntime,
-    ResidentDurabilityPolicy::Volatile, RuntimeBuilder, RuntimeConfig, RuntimeValueSnapshot,
+    MechRuntime, ResidentDurabilityPolicy::Volatile, RuntimeConfig, RuntimeProgramRoute,
 };
-use sensor::{BASE, Frame, Sensor};
-use std::{
-    rc::Rc,
-    sync::{Arc, Once},
-    time::Instant,
-};
+use sensor::Frame;
+use std::{rc::Rc, time::Instant};
 
 #[global_allocator]
 static ALLOCATOR: allocation_probe::ProbeAllocator = allocation_probe::ProbeAllocator;
-
-const SOURCE: &str = include_str!("../../../../examples/draft16/gps-imu.mec");
-const RELAY: &str = include_str!("../../../../examples/draft16/relay.mec");
-const BACKENDS: [&str; 4] = ["interpreter", "resident", "native", "gpu"];
-const NONE: Optimizations = Optimizations::NONE;
-
-// Only "off" changes kernel policy. Every single-pass
-// measurement compares with "baseline" under the same optimized kernel.
-const MODES: [(&str, Optimizations); 9] = [
-    ("off", NONE),
-    ("baseline", NONE),
-    (
-        "folding",
-        Optimizations {
-            folding: true,
-            ..NONE
-        },
-    ),
-    (
-        "tagging",
-        Optimizations {
-            tagging: true,
-            ..NONE
-        },
-    ),
-    (
-        "capacity",
-        Optimizations {
-            capacity: true,
-            ..NONE
-        },
-    ),
-    (
-        "history",
-        Optimizations {
-            history: true,
-            ..NONE
-        },
-    ),
-    (
-        "staging",
-        Optimizations {
-            staging: true,
-            ..NONE
-        },
-    ),
-    (
-        "lanes",
-        Optimizations {
-            lanes: true,
-            ..NONE
-        },
-    ),
-    ("on", Optimizations::ALL),
-];
-
-fn backend(name: &str) -> Option<Box<dyn NumericBackend>> {
-    match name {
-        "interpreter" => None,
-        "resident" => Some(Box::new(ResidentBackend::default())),
-        "native" => Some(Box::new(NativeBackend::new().expect("native JIT"))),
-        "gpu" => {
-            let gpu = GpuBackend::new().expect("a compatible GPU is required");
-            static REPORT: Once = Once::new();
-            REPORT.call_once(|| eprintln!("GPU adapter: {}", gpu.adapter_name()));
-            Some(Box::new(gpu))
-        }
-        _ => unreachable!(),
-    }
-}
-
-fn runtime(sensor: &Sensor, write: bool, config: RuntimeConfig) -> MechRuntime {
-    let mut runtime = RuntimeBuilder::new()
-        .config(config)
-        .resource_provider(Box::new(sensor.clone()))
-        .source_resolver(InMemorySourceResolver::new().with_string("./relay.mec", RELAY))
-        .build()
-        .unwrap();
-    let subject = runtime.runtime_context().unwrap().subject().to_owned();
-    for (id, path, op) in [
-        (410, "row", "read"),
-        (411, "accel", "read"),
-        (412, "elapsed", "read"),
-        (413, "line", "write"),
-    ] {
-        if !write && op == "write" {
-            continue;
-        }
-        let grant = BasicCapability::from_keys(
-            CapabilityId(id),
-            subject.clone(),
-            format!("{BASE}/{path}"),
-            [op],
-        );
-        runtime.grant_capability(Arc::new(grant)).unwrap();
-    }
-    runtime.enable_draft16_reference();
-    runtime
-}
-
-// Cross-check against ordinary Rust arithmetic outside measured regions.
-// Row comparisons include order and every element, not just the widths.
-#[derive(Default)]
-struct Expected {
-    rows: [Vec<u16>; 3],
-    velocity: [f64; 3],
-    rate: f64,
-}
-
-impl Expected {
-    fn commit(&mut self, frame: &Frame) {
-        if frame.imu() {
-            for (i, bias) in [0.125, 0.25, 0.5].into_iter().enumerate() {
-                self.velocity[i] += (frame.acceleration[i] - bias) * 0.125;
-            }
-        }
-        if frame.gps() {
-            self.rows.rotate_right(1);
-            self.rows[0] = frame
-                .readings
-                .iter()
-                .copied()
-                .filter(|&v| v <= 30000)
-                .collect();
-            self.rate = 1.0 / frame.elapsed;
-        }
-    }
-
-    fn retained_bytes(&self) -> usize {
-        self.rows.iter().map(Vec::len).sum::<usize>() * size_of::<u16>()
-    }
-
-    fn check_row(row: &RuntimeValueSnapshot, expected: &[u16]) {
-        let ValueData::Matrix(matrix) = row.value().data() else {
-            panic!("expected GPS row")
-        };
-        let cells = matrix.elements();
-        assert_eq!(cells.len(), expected.len());
-        for (i, &value) in expected.iter().enumerate() {
-            let Some(ValueData::U16(actual)) = cells.value_at(i) else {
-                panic!("expected u16 GPS sample {i}")
-            };
-            assert_eq!(actual, value, "GPS sample {i}");
-        }
-    }
-
-    fn verify(&self, runtime: &MechRuntime) {
-        let read = |name| runtime.root_symbol_value(name).unwrap();
-        for (name, row) in ["current", "lag-one", "lag-two"]
-            .into_iter()
-            .zip(&self.rows)
-        {
-            Self::check_row(&read(name), row);
-        }
-        let points = self.rows.iter().map(Vec::len).sum::<usize>();
-        let count = read("points");
-        let ValueData::U64(actual) = count.value().data() else {
-            panic!("expected u64 point count")
-        };
-        assert_eq!(*actual, points as u64);
-        let velocity = read("velocity");
-        let ValueData::Matrix(matrix) = velocity.value().data() else {
-            panic!("expected velocity")
-        };
-        let cells = matrix.elements();
-        assert_eq!(cells.len(), self.velocity.len());
-        for (i, expected) in self.velocity.iter().enumerate() {
-            let Some(ValueData::F64(value)) = cells.value_at(i) else {
-                panic!("expected f64")
-            };
-            assert_eq!(
-                value.to_f64().to_bits(),
-                expected.to_bits(),
-                "velocity[{i}]"
-            );
-        }
-        let rate = read("rate");
-        let ValueData::F64(value) = rate.value().data() else {
-            panic!("expected rate")
-        };
-        assert_eq!(value.to_f64().to_bits(), self.rate.to_bits());
-        assert!(runtime.pending_platform_action().is_none());
-    }
-}
-
-fn negative_controls(frames: &[Rc<Frame>]) {
-    let feed = Sensor::new();
-    let mut denied = runtime(&feed, false, RuntimeConfig::default());
-    denied.configure_platform(None, true);
-    assert!(denied.load_source_program(SOURCE, Volatile).is_err());
-    feed.assert_inactive();
-
-    // Permit the 24-byte IMU vector and status payload but prevent
-    // publication of a full GPS row after staging a line.
-    let mut config = RuntimeConfig::default();
-    config.limits.max_output_bytes = Some(24);
-    let mut limited = runtime(&feed, true, config);
-    limited.configure_platform(None, true);
-    limited.load_source_program(SOURCE, Volatile).unwrap();
-    let full = frames.iter().find(|f| f.name == "both-full").unwrap();
-    feed.set(full);
-    let error = limited.trigger_platform(full.event).unwrap_err();
-    assert!(format!("{error:?}").contains("exceeds limit"), "{error:?}");
-    assert_eq!(limited.platform_staging_stats().unwrap().staged_actions, 1);
-    Expected::default().verify(&limited);
-    feed.verify(full, false);
-
-    // The plan declared 1x3. Recheck each live sample before the kernel can run.
-    let malformed = sensor::short_imu();
-    feed.set(&malformed);
-    let error = limited.trigger_platform(malformed.event).unwrap_err();
-    assert!(
-        format!("{error:?}").contains("invalid provider value"),
-        "{error:?}"
-    );
-    Expected::default().verify(&limited);
-    feed.verify(&malformed, false);
-}
 
 struct Run {
     runtime: MechRuntime,
     feed: Sensor,
     expected: Expected,
-    name: &'static str,
+    numeric: GraphNumericBackend,
     mode: &'static str,
     passes: Optimizations,
+    compile_ns: u128,
+    encode_ns: u128,
     load_ns: u128,
-    folded: usize,
+    bytecode_bytes: usize,
+    nodes: usize,
+    constants: usize,
 }
 
 impl Run {
     fn load(name: &'static str, (mode, passes): (&'static str, Optimizations)) -> Self {
         let feed = Sensor::new();
-        let mut runtime = runtime(&feed, true, RuntimeConfig::default());
-        runtime.configure_platform(backend(name), mode != "off");
-        runtime.set_platform_optimizations(passes);
+        let numeric = GraphNumericBackend::new(backend(name), mode != "off", passes.lanes);
+        assert_eq!(numeric.name(), name);
+        let mut compiler = graph_sensor::builder(&feed)
+            .build_compiler()
+            .unwrap()
+            .with_draft16()
+            .with_draft16_graph_options(passes);
         let start = Instant::now();
-        runtime
-            .load_source_program(SOURCE, Volatile)
-            .unwrap_or_else(|error| panic!("{name}/{mode}: {error:?}"));
+        let product = compiler
+            .compile_source_artifact(SOURCE)
+            .unwrap_or_else(|e| panic!("{name}/{mode} compilation: {e:?}"));
+        let compile_ns = start.elapsed().as_nanos();
+        let artifact = product.artifact();
+        let nodes = artifact.nodes().len();
+        let constants = artifact.constants().len();
+        let start = Instant::now();
+        let bytes = encode_program_artifact_bytecode_v1(artifact).unwrap();
+        let encode_ns = start.elapsed().as_nanos();
+        let mut runtime = graph_sensor::runtime(&feed, true, RuntimeConfig::default());
+        let start = Instant::now();
+        let info = numeric
+            .with(|| runtime.load_bytecode_program(&bytes, Volatile))
+            .unwrap_or_else(|e| panic!("{name}/{mode} bytecode activation: {e:?}"))
+            .info;
+        runtime.set_resident_effect_reservation(passes.staging);
         let load_ns = start.elapsed().as_nanos();
-        let (actual, activation) = runtime.platform_stats().unwrap();
-        assert_eq!(actual, name);
-        let folded = activation.folded_initializers;
-        assert_eq!(folded > 0, passes.folding);
-        let info = runtime.program_execution_info();
+        assert_eq!(info.route, RuntimeProgramRoute::ResidentExternal);
+        assert_eq!(info.program_revision, Some(artifact.revision()));
         assert_eq!((info.observation_count, info.effect_count), (3, 1));
+        assert!(runtime.platform_stats().is_none());
         feed.assert_inactive();
         let expected = Expected::default();
         expected.verify(&runtime);
@@ -280,23 +82,34 @@ impl Run {
             runtime,
             feed,
             expected,
-            name,
+            numeric,
             mode,
             passes,
+            compile_ns,
+            encode_ns,
             load_ns,
-            folded,
+            bytecode_bytes: bytes.len(),
+            nodes,
+            constants,
         }
     }
 
     fn replay(&mut self, frames: &[Rc<Frame>], mut pass: Pass<'_>) {
         for (i, frame) in frames.iter().enumerate() {
-            self.feed.set(frame);
+            let name = self.numeric.name();
+            let mode = self.mode;
+            let event = frame.name;
             let before = self.runtime.program_execution_info();
-            // Keep a detached reader alive while the producer moves to its
-            // successor or aborts. Snapshot access stays outside the timer.
             let previous = self.runtime.root_symbol_value("current").unwrap();
-            let mut trigger = || self.runtime.trigger_platform(frame.event);
-            let (result, ns) = match pass {
+            self.numeric.reset_stats();
+            let mut trigger = || {
+                self.numeric.with(|| {
+                    with_filter_reservation(self.passes.capacity, || {
+                        graph_sensor::turn(&mut self.runtime, &self.feed, frame)
+                    })
+                })
+            };
+            let ((result, filter), ns) = match pass {
                 Pass::Probe(ref mut alloc) => {
                     let (result, calls, bytes) = allocation_probe::measured_with_bytes(trigger);
                     alloc[i] = (calls, bytes);
@@ -308,17 +121,15 @@ impl Run {
                     (result, start.elapsed().as_nanos())
                 }
             };
-            let event = frame.name;
             let committed = !frame.abort();
+            let error = self.numeric.take_error();
             if let Err(e) = result {
                 assert!(
-                    !committed && format!("{e:?}").contains("zero"),
-                    "{}/{} {event}: {e:?}",
-                    self.name,
-                    self.mode
+                    !committed && error.as_deref().is_some_and(|e| e.contains("zero")),
+                    "{name}/{mode} {event}: {e:?}, numeric {error:?}"
                 );
             } else {
-                assert!(committed, "{event} should abort");
+                assert!(committed && error.is_none(), "{event} should abort");
             }
             let after = self.runtime.program_execution_info();
             assert_eq!(
@@ -329,50 +140,44 @@ impl Run {
                 after.resident_rejected_turns,
                 before.resident_rejected_turns + u64::from(!committed)
             );
-            let (_, work) = self.runtime.platform_stats().unwrap();
-            let stage = self.runtime.platform_staging_stats().unwrap();
             let (delivered, bytes) = self.feed.verify(frame, committed);
             Expected::check_row(&previous, &self.expected.rows[0]);
-            let retained = self.expected.retained_bytes();
+            let work = self.numeric.stats();
+            let imu = usize::from(frame.imu());
+            let gps = usize::from(frame.gps());
+            let staged = self.runtime.resident_staged_effect_count().unwrap();
+            assert_eq!(staged, gps, "{name}/{mode} {event} staged effects");
             assert_eq!(
-                work.history_bytes_copied + work.history_bytes_shared,
-                retained + size_of::<[f64; 3]>()
+                work.calls,
+                [imu, imu, imu, gps],
+                "{name}/{mode} {event}: {work:?}"
             );
-            assert_eq!(
-                work.filter_emitted,
-                frame.readings.iter().filter(|&&v| v <= 30000).count()
-            );
-            assert_eq!(
-                work.filter_reserved,
-                if self.passes.capacity {
-                    frame.readings.len()
-                } else {
-                    0
-                }
-            );
-            assert_eq!(
-                work.tagged_products,
-                if self.passes.tagging {
-                    work.filter_emitted
-                } else {
-                    0
-                }
-            );
-            assert_eq!(stage.staged_actions, usize::from(frame.gps()));
-            assert_eq!(
-                stage.reserved_slots,
-                usize::from(self.passes.staging && frame.gps())
-            );
-            if self.name == "interpreter" {
-                assert_eq!(work.dispatched_lanes, 0);
-            } else if frame.imu() {
-                assert!(
-                    work.dispatched_lanes >= 9,
-                    "IMU vector did not execute on {}",
-                    self.name
-                );
-                assert_eq!(work.hoisted_lanes, if self.passes.lanes { 6 } else { 0 });
+            let success_lanes = 9 * imu + gps * usize::from(committed);
+            if name == "interpreter" {
+                assert_eq!(work.host_lanes, success_lanes);
+                assert_eq!(work.dispatched_kernels, 0);
+            } else {
+                assert_eq!(work.dispatched_lanes, success_lanes, "{event}");
+                assert_eq!(work.host_lanes, 0);
             }
+            assert_eq!(
+                work.hoisted_lanes,
+                if self.passes.lanes { 6 * imu } else { 0 }
+            );
+            assert_eq!(filter.visited, frame.readings.len() as u64, "{event}");
+            assert_eq!(
+                filter.emitted,
+                frame.readings.iter().filter(|&&v| v <= 30000).count() as u64,
+                "{event}"
+            );
+            assert_eq!(
+                filter.reserved_elements,
+                if self.passes.capacity {
+                    filter.visited
+                } else {
+                    0
+                }
+            );
             if committed {
                 self.expected.commit(frame);
             }
@@ -384,57 +189,97 @@ impl Run {
             if let Pass::Time(sample, alloc) = pass {
                 let (calls, requested) = alloc[i];
                 print!(
-                    "{},{},{sample},{event},{},{ns},{calls},{requested}",
-                    self.name, self.mode, self.load_ns
+                    "{name},{mode},{sample},{event},{},{},{},{ns},{calls},{requested}",
+                    self.compile_ns, self.encode_ns, self.load_ns
                 );
-                for counter in [
-                    work.filter_growths,
-                    work.filter_emitted,
-                    work.filter_reserved,
-                    work.history_copies,
-                    work.history_shared,
-                    work.history_bytes_copied,
-                    work.history_bytes_shared,
+                for count in [
+                    self.bytecode_bytes,
+                    self.nodes,
+                    self.constants,
                     work.binary_plans,
                     work.hoisted_lanes,
+                    work.dispatched_kernels,
                     work.dispatched_lanes,
                     work.host_lanes,
-                    stage.staged_actions,
-                    stage.reserved_slots,
-                    stage.capacity_growths,
-                    stage.commit_moves,
-                    delivered,
-                    bytes,
-                    retained,
-                    self.folded,
-                    work.tagged_products,
                 ] {
-                    print!(",{counter}");
+                    print!(",{count}");
                 }
-                println!();
+                for count in work.calls {
+                    print!(",{count}");
+                }
+                for count in [
+                    filter.visited,
+                    filter.emitted,
+                    filter.reservations,
+                    filter.reserved_elements,
+                    filter.growths,
+                    filter.growth_slots,
+                ] {
+                    print!(",{count}");
+                }
+                println!(
+                    ",{staged},{delivered},{bytes},{retained},{}",
+                    usize::from(committed)
+                );
             }
         }
     }
 }
 
-enum Pass<'a> {
-    Warm,
-    Probe(&'a mut [(usize, usize)]),
-    Time(usize, &'a [(usize, usize)]),
+/// Check direct source loading and the default resident scheduler, without
+/// any of the scoped numeric executors or instrumentation under test.
+fn source_control(frames: &[Rc<Frame>]) {
+    let feed = Sensor::new();
+    let mut runtime = graph_sensor::runtime(&feed, true, RuntimeConfig::default());
+    let info = runtime.load_source_program(SOURCE, Volatile).unwrap().info;
+    assert_eq!(info.route, RuntimeProgramRoute::ResidentExternal);
+    assert!(runtime.platform_stats().is_none());
+    feed.assert_inactive();
+    let mut expected = Expected::default();
+    expected.verify(&runtime);
+    for frame in frames {
+        let result = graph_sensor::turn(&mut runtime, &feed, frame);
+        assert_eq!(result.is_err(), frame.abort(), "{}: {result:?}", frame.name);
+        feed.verify(frame, !frame.abort());
+        if !frame.abort() {
+            expected.commit(frame);
+        }
+        expected.verify(&runtime);
+    }
 }
 
-fn measure(name: &'static str, samples: usize, frames: &[Rc<Frame>]) {
-    // Prime process-wide caches first. Each sample below gets its own
-    // independently timed load, including source checking and activation.
-    Run::load(name, ("on", Optimizations::ALL)).replay(frames, Pass::Warm);
-    let mut modes = MODES;
+fn negative_controls() {
+    let feed = Sensor::new();
+    let mut denied = graph_sensor::runtime(&feed, false, RuntimeConfig::default());
+    assert!(denied.load_source_program(SOURCE, Volatile).is_err());
+    feed.assert_inactive();
+
+    // An invalid acceleration shape must fail before an arithmetic kernel.
+    let mut runtime = graph_sensor::runtime(&feed, true, RuntimeConfig::default());
+    runtime.load_source_program(SOURCE, Volatile).unwrap();
+    let malformed = sensor::short_imu();
+    let numeric = GraphNumericBackend::new(None, false, false);
+    let error = numeric
+        .with(|| graph_sensor::turn(&mut runtime, &feed, &malformed))
+        .unwrap_err();
+    assert!(format!("{error:?}").contains("schema"), "{error:?}");
+    assert_eq!(numeric.stats().calls, [0; 4]);
+    Expected::default().verify(&runtime);
+    feed.verify(&malformed, false);
+}
+
+fn measure(name: &'static str, selected_mode: &str, samples: usize, frames: &[Rc<Frame>]) {
+    let mut modes: Vec<_> = MODES
+        .into_iter()
+        .filter(|(mode, _)| selected_mode == "all" || *mode == selected_mode)
+        .collect();
+    assert!(!modes.is_empty(), "unknown mode {selected_mode}");
+    Run::load(name, *modes.last().unwrap()).replay(frames, Pass::Warm);
     let mut allocations = vec![(0, 0); frames.len()];
     for sample in 1..=samples {
-        // Rotate the order so each mode takes a turn going first. Every
-        // measurement starts with the same two lags and current GPS row.
-        for mode in modes {
-            // A fresh warmed instance for each pass keeps velocity,
-            // committed lags and provider history identical. Send IDs are fresh.
+        // Rotate order while keeping the same starting history, even for
+        // the allocation replay. Each new instance receives one warm trace.
+        for &mode in &modes {
             let mut probe = Run::load(name, mode);
             probe.replay(frames, Pass::Warm);
             probe.replay(frames, Pass::Probe(&mut allocations));
@@ -450,15 +295,19 @@ fn measure(name: &'static str, samples: usize, frames: &[Rc<Frame>]) {
 
 fn main() {
     let mut selected = "all".to_owned();
+    let mut mode = "all".to_owned();
     let mut samples = 9;
+    let mut check = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--backend" => selected = args.next().expect("backend name"),
+            "--mode" => mode = args.next().expect("mode name"),
             "--samples" => samples = args.next().expect("sample count").parse().unwrap(),
+            "--check" => check = true,
             "--help" | "-h" => {
                 println!(
-                    "draft16-gps-imu [--backend all|interpreter|resident|native|gpu] [--samples N]"
+                    "draft16-gps-imu [--backend all|interpreter|resident|native|gpu] [--mode all|off|baseline|folding|tagging|capacity|history|staging|lanes|on] [--samples N] [--check]"
                 );
                 return;
             }
@@ -467,16 +316,57 @@ fn main() {
     }
     assert!(samples > 0 && (selected == "all" || BACKENDS.contains(&selected.as_str())));
     let frames = sensor::trace();
-    negative_controls(&frames);
+    if check || selected == "all" {
+        negative_controls();
+        source_control(&frames);
+    }
     println!(concat!(
-        "backend,mode,sample,event,load_ns,turn_ns,allocation_requests,requested_bytes,",
-        "filter_growths,filter_emitted,filter_reserved,history_copies,history_shared,",
-        "history_bytes_copied,history_bytes_shared,binary_plans,hoisted_lanes,dispatched_lanes,host_lanes,",
-        "staged_actions,reserved_slots,queue_growths,commit_moves,delivered_actions,payload_bytes,retained_bytes,folded_initializers,tagged_products"
+        "backend,mode,sample,event,compile_ns,encode_ns,load_ns,turn_ns,allocation_requests,requested_bytes,",
+        "bytecode_bytes,graph_nodes,constants,binary_plans,hoisted_lanes,dispatched_kernels,dispatched_lanes,host_lanes,",
+        "add_calls,sub_calls,mul_calls,div_calls,filter_visited,filter_emitted,filter_reservations,filter_reserved,",
+        "filter_growths,filter_growth_slots,staged_actions,delivered_actions,payload_bytes,retained_bytes,committed"
     ));
     for name in BACKENDS {
         if selected == "all" || selected == name {
-            measure(name, samples, &frames);
+            measure(name, &mode, samples, &frames);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_and_decoded_packets_match_with_and_without_passes() {
+        let trace = sensor::trace();
+        negative_controls();
+        source_control(&trace);
+        for mode in MODES {
+            Run::load("resident", mode).replay(&trace, Pass::Warm);
+        }
+    }
+
+    #[test]
+    fn distinct_combined_handler_cannot_be_silently_decomposed() {
+        let feed = Sensor::new();
+        let mut compiler = graph_sensor::builder(&feed)
+            .build_compiler()
+            .unwrap()
+            .with_draft16();
+        let changed = SOURCE.replacen("1.0 / @feed/elapsed", "2.0 / @feed/elapsed", 1);
+        assert_ne!(changed, SOURCE);
+        for opts in [Optimizations::NONE, Optimizations::ALL] {
+            compiler = compiler.with_draft16_graph_options(opts);
+            let error = compiler
+                .compile_source_artifact(&changed)
+                .err()
+                .expect("non-compositional events");
+            assert!(
+                format!("{error:?}").contains("non-compositional"),
+                "{error:?}"
+            );
+        }
+        feed.assert_inactive();
     }
 }

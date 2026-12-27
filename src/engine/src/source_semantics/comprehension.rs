@@ -247,14 +247,14 @@ pub(super) fn canonical_component_schema_draft(
     })
 }
 
-fn array_rest_schema(
+pub(super) fn dynamic_row_schema(
     element: &SchemaDraft,
     syntax: &SyntaxNode,
 ) -> Result<SchemaDraft, SourceSemanticError> {
     let mut parameters = element.dimension_parameters.to_vec();
     let extent =
         DimensionParameterId::new(u32::try_from(parameters.len()).map_err(|_| {
-            unsupported(syntax, "array-rest dimension identity space was exhausted")
+            unsupported(syntax, "row dimension identity space was exhausted")
         })?);
     parameters.push(DimensionParameterDeclaration {
         id: extent,
@@ -274,7 +274,7 @@ fn array_rest_schema(
 }
 
 impl SemanticBuilder {
-    fn collection_block_id(
+    pub(super) fn collection_block_id(
         &mut self,
         syntax: &SyntaxNode,
     ) -> Result<crate::ControlBlockId, SourceSemanticError> {
@@ -1435,7 +1435,7 @@ impl SemanticBuilder {
         Some((index, *source))
     }
 
-    fn emit_collection(
+    pub(super) fn emit_collection(
         &mut self,
         syntax: &SyntaxNode,
         operation: &'static str,
@@ -1597,7 +1597,7 @@ impl SemanticBuilder {
                     let mut suffix = Vec::new();
                     let mut rest = None;
                     let mut bind_rest = false;
-                    let rest_schema = array_rest_schema(&element, array.syntax())?;
+                    let rest_schema = dynamic_row_schema(&element, array.syntax())?;
                     for item in array.elements() {
                         if item.spread().is_some() || item.rest().is_some() {
                             if rest.is_some() || bind_rest {

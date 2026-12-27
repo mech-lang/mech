@@ -1,9 +1,7 @@
 //! Draft 16 compiler. Checking a client requires only the interfaces of its
 //! dependencies. Implementations are linked separately and only run in a turn.
 mod backend;
-pub use backend::{
-    ExecutionStats, FloatOp, FloatOutput, FloatSlice, NumericBackend, Optimizations,
-};
+pub use backend::{ExecutionStats, FloatOp, FloatOutput, FloatSlice, NumericBackend, Optimizations};
 mod effects;
 mod guards;
 mod replacement;
@@ -20,9 +18,7 @@ use effects::Flow;
 pub use effects::{Bound, ProviderAccess, Recovery, Requirement, Summary};
 pub(crate) use instruction::{Body, Expr, Form, Function, Statement};
 use mech_core::type_system::kind::identifier;
-pub use mech_core::type_system::kind::{
-    Access, Kind, KindDeclaration, Kinds, Param, Signature, Size,
-};
+pub use mech_core::type_system::kind::{Access, Kind, KindDeclaration, Kinds, Param, Signature, Size};
 pub use mech_core::type_system::quantity::{Destination, Number, NumericKind, Repr, Unit};
 use mech_core::type_system::turn::Turn;
 pub use mech_core::type_system::turn::{Capability, Delivery, Host, Operation};
@@ -120,8 +116,8 @@ pub struct Module {
     specializations: Vec<(String, Signature)>,
     contexts: BTreeMap<String, Value>,
     requirements: Vec<ProviderAccess>,
-    globals: Vec<Statement>,
-    handlers: BTreeMap<String, Vec<Statement>>,
+    pub(crate) globals: Vec<Statement>,
+    pub(crate) handlers: BTreeMap<String, Vec<Statement>>,
     handler_writes: BTreeMap<String, Bound>,
     instance: Arc<()>,
     constants: BTreeMap<String, Value>,

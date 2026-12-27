@@ -197,6 +197,8 @@ fn admit_resolved_canonical_source(mut resolved: ResolvedSource) -> MResult<Reso
 /// ownership.
 pub struct ProgramCompiler {
     pub(super) source_mode: super::SourceMode,
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(super) graph_options: mech_engine::draft16::Optimizations,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
     function_catalog: Arc<mech_core::FunctionCatalog>,
     source_resolver: Box<dyn SourceResolver>,
@@ -313,6 +315,8 @@ impl ProgramCompiler {
     ) -> Self {
         Self {
             source_mode: Default::default(),
+            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            graph_options: Default::default(),
             retained_result_boundary: None,
             function_catalog,
             source_resolver,
@@ -328,6 +332,17 @@ impl ProgramCompiler {
     /// Enable the supported Draft 16 extensions in the canonical graph compiler.
     pub fn with_draft16(mut self) -> Self {
         self.source_mode = super::SourceMode::Draft16;
+        self
+    }
+
+    /// Choose independent graph rewrites after checking. Execution policies
+    /// such as kernel batching are selected by the activated host.
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub fn with_draft16_graph_options(
+        mut self,
+        options: mech_engine::draft16::Optimizations,
+    ) -> Self {
+        self.graph_options = options;
         self
     }
 
@@ -671,6 +686,10 @@ impl ProgramCompiler {
             self.runtime_limits.max_source_bytes,
         );
         view.source_mode = self.source_mode;
+        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+        {
+            view.graph_options = self.graph_options;
+        }
         view.retained_result_boundary = self.retained_result_boundary;
         view
     }
@@ -680,6 +699,8 @@ impl ProgramCompiler {
 /// source through the same compiler implementation.
 pub(crate) struct ProgramCompilerView<'a> {
     pub(super) source_mode: super::SourceMode,
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    pub(super) graph_options: mech_engine::draft16::Optimizations,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
     function_catalog: Arc<mech_core::FunctionCatalog>,
     source_resolver: &'a dyn SourceResolver,
@@ -785,6 +806,8 @@ impl<'a> ProgramCompilerView<'a> {
     ) -> Self {
         Self {
             source_mode: Default::default(),
+            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            graph_options: Default::default(),
             retained_result_boundary: None,
             function_catalog,
             source_resolver,

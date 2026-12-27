@@ -49,6 +49,12 @@ pub enum RuntimeHostInputValue {
     F32(f32),
     F64(f64),
     Index(usize),
+    /// Detached row-major integer samples. Zero-width rows are valid.
+    U16Matrix {
+        rows: usize,
+        columns: usize,
+        values: Vec<u16>,
+    },
     BoolMatrix {
         rows: usize,
         columns: usize,
@@ -167,6 +173,14 @@ impl RuntimeHostInputValue {
                 ));
             }
             RuntimeHostInputValue::Index(value) => scalar::index(value),
+            #[cfg(all(feature = "matrix", feature = "u16"))]
+            RuntimeHostInputValue::U16Matrix {
+                rows,
+                columns,
+                values,
+            } => u16_matrix_input(rows, columns, values),
+            #[cfg(not(all(feature = "matrix", feature = "u16")))]
+            RuntimeHostInputValue::U16Matrix { .. } => Err(unsupported_host_input("u16 matrix")),
             #[cfg(feature = "matrix")]
             RuntimeHostInputValue::BoolMatrix {
                 rows,
@@ -277,6 +291,12 @@ impl RuntimeHostInputValue {
                         )
                     })?;
                 match matrix.elements() {
+                    #[cfg(feature = "u16")]
+                    SequenceView::U16(values) => Ok(Self::U16Matrix {
+                        rows,
+                        columns,
+                        values: values.to_vec(),
+                    }),
                     #[cfg(feature = "f32")]
                     SequenceView::F32(values) => Ok(Self::F32Matrix {
                         rows,
@@ -328,6 +348,50 @@ fn unsupported_host_input(name: &str) -> MechError {
         "RuntimeHostInputValueUnsupported",
         format!("{name} host input values require the corresponding runtime feature"),
     )
+}
+
+/// Transfer the packet buffer directly into a canonical row-major snapshot.
+/// A live width of zero must survive ingress as an observed empty row.
+#[cfg(all(feature = "matrix", feature = "u16"))]
+fn u16_matrix_input(rows: usize, columns: usize, values: Vec<u16>) -> MResult<Value> {
+    use mech_core::{
+        DimensionExpr, IntegerWidth, SchemaDraft, SchemaTableBuilder, ValueCellSnapshotFailure,
+        snapshot::UnsignedMatrixBuffer,
+    };
+    if rows.checked_mul(columns) != Some(values.len()) {
+        return Err(input_error(
+            "RuntimeHostInputMatrixInvalid",
+            "u16 host input dimensions must match the cell count without overflow",
+        ));
+    }
+    let mut builder = SchemaTableBuilder::new();
+    let handle = builder.insert(
+        SchemaDraft {
+            dimension_parameters: Box::new([]),
+            body: SchemaBody::Matrix {
+                element: Box::new(SchemaBody::UnsignedInteger(IntegerWidth::W16)),
+                dimensions: Box::new([
+                    DimensionExpr::Constant(rows as u64),
+                    DimensionExpr::Constant(columns as u64),
+                ]),
+            },
+        }
+        .finalize()?,
+    )?;
+    let built = builder.finish()?;
+    let id = built.resolve(handle)?;
+    let shape = built
+        .table
+        .get(id)
+        .expect("inserted matrix schema")
+        .instantiate_shape(Box::new([]))?;
+    Value::from_unsigned_matrix_buffer(
+        id,
+        shape,
+        UnsignedMatrixBuffer::U16(values),
+        Arc::new(built.table),
+    )
+    .map_err(|error| MechError::new(ValueCellSnapshotFailure { error }, None))
 }
 
 #[cfg(feature = "matrix")]
@@ -836,6 +900,28 @@ mod tests {
                 .collect::<Vec<_>>(),
             f64_values,
         );
+    }
+
+    #[cfg(all(feature = "matrix", feature = "u16"))]
+    #[test]
+    fn packed_u16_inputs_keep_empty_rows_and_validate_cardinality() {
+        let packet = |rows, columns, values| RuntimeHostInputValue::U16Matrix {
+            rows,
+            columns,
+            values,
+        };
+        for input in [
+            packet(1, 0, vec![]),
+            packet(2, 3, vec![0, u16::MAX, 3, 4, 5, 6]),
+        ] {
+            let value = input.clone().into_value().unwrap();
+            assert_eq!(
+                RuntimeHostInputValue::from_numeric_value(&value).unwrap(),
+                input
+            );
+        }
+        assert!(packet(1, 3, vec![1, 2]).into_value().is_err());
+        assert!(packet(usize::MAX, 2, vec![]).into_value().is_err());
     }
 
     #[test]

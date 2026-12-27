@@ -37,7 +37,13 @@ pub(crate) mod native_semantics;
 #[cfg(feature = "resident-artifact")]
 pub(crate) mod numeric;
 #[cfg(all(feature = "compiler", feature = "resident-artifact", not(feature = "no_std")))]
-pub use numeric::draft16::{admit_float_lanes, ResidentBackend};
+pub use numeric::draft16::{ResidentBackend, admit_float_lanes};
+#[cfg(all(
+    feature = "compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
+pub use numeric::graph_backend::{GraphNumericBackend, GraphNumericStats};
 #[cfg(feature = "resident-artifact")]
 mod packed_word_matrix;
 #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
@@ -105,3 +111,8 @@ pub use general::{
 mod canonical_text_tests;
 #[cfg(test)]
 mod tests;
+
+#[cfg(feature = "resident-artifact")]
+mod filter_reservation;
+#[cfg(feature = "resident-artifact")]
+pub use filter_reservation::{FilterStats, with_filter_reservation};

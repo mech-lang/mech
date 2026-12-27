@@ -1,5 +1,6 @@
 use super::*;
 use crate::resident::budget::{self, PreparedKernel, ResidentBudgetMeter};
+use crate::resident::filter_reservation;
 use crate::resident::general::{
     ActivatedCollectionStep, ActivatedComprehensionNode, ActivatedPatternBinding,
     ActivatedPatternValue,
@@ -4934,6 +4935,46 @@ fn draft_capacity_overlap_bytes(
         .ok_or(ResidentKernelError::InvalidShape)
 }
 
+/// One candidate per generator element, and at most one ordinary scalar
+/// yield per candidate. Filters can only decrease the realized length.
+/// Re-establish this proof on the current node after decoding, without
+/// depending on a source name, nominal unit or previous turn's width.
+fn scalar_filter_policy(
+    control: &ActivatedComprehensionNode,
+    schemas: &SchemaTable,
+) -> Option<bool> {
+    let enabled = filter_reservation::policy()?;
+    let [
+        ActivatedCollectionStep::Generator { source_schema, .. },
+        rest @ ..,
+    ] = control.steps.as_ref()
+    else {
+        return None;
+    };
+    if control.kind != crate::ComprehensionKind::Matrix
+        || !matches!(
+            schemas.get(*source_schema)?.body(),
+            SchemaBody::Matrix { .. }
+        )
+        || !matches!(
+            schemas.get(control.yield_schema)?.body(),
+            SchemaBody::UnsignedInteger(_)
+                | SchemaBody::SignedInteger(_)
+                | SchemaBody::FloatingPoint(_)
+                | SchemaBody::Bool
+        )
+        || !rest
+            .iter()
+            .any(|s| matches!(s, ActivatedCollectionStep::Filter(_)))
+        || rest
+            .iter()
+            .any(|s| matches!(s, ActivatedCollectionStep::Generator { .. }))
+    {
+        return None;
+    }
+    Some(enabled)
+}
+
 fn comprehension_nested_live_demand(
     count: usize,
     current_capacity: usize,
@@ -8727,6 +8768,35 @@ impl ReactiveInstance {
                         .ok_or_else(|| fail(ResidentKernelError::InvalidOutput))?
                         .dimension_parameters()
                         .len();
+                    let policy = (position == 0)
+                        .then(|| scalar_filter_policy(control, schemas))
+                        .flatten();
+                    let mut filter = policy.map(|_| filter_reservation::FilterStats::default());
+                    // This reservation holds drafts only. The actual number
+                    // of output elements remains zero until the first yield.
+                    // If the optional capacity cannot be admitted, retain the
+                    // ordinary per-yield admission and allocation path.
+                    if policy == Some(true)
+                        && count > 0
+                        && let Some(bytes) = live_context_bytes
+                            .checked_add(captured_total.retained_bytes)
+                            .and_then(|n| n.checked_add(inherited_live_bytes))
+                        && admit_output(
+                            0,
+                            count,
+                            *footprint,
+                            retained_shape_parameter_count,
+                            bytes,
+                            ValueFootprint::zero(),
+                            *meter,
+                        )
+                        .is_ok()
+                        && values.try_reserve_exact(count).is_ok()
+                    {
+                        let stats = filter.as_mut().expect("filter policy");
+                        stats.reservations = 1;
+                        stats.reserved_elements = count as u64;
+                    }
                     let mut graphemes = owned_text
                         .as_ref()
                         .map(|(text, _)| grapheme::Graphemes::from_usvs(text).iter());
@@ -8745,6 +8815,10 @@ impl ReactiveInstance {
                         meter.charge_compute_work(1).map_err(fail)?;
                         let mut iteration_end = usize::try_from(*binding_end)
                             .map_err(|_| fail(ResidentKernelError::InvalidShape))?;
+                        let capacity = values.capacity();
+                        if let Some(stats) = &mut filter {
+                            stats.visited += 1;
+                        }
                         let matched = if let Some(text) = grapheme {
                             if matches!(pattern, crate::CollectionPattern::Wildcard) {
                                 true
@@ -8779,6 +8853,18 @@ impl ReactiveInstance {
                         } else if let Some((element_schema, element, element_shape_values)) =
                             &element
                         {
+                            // Pattern binding charges retained elements. Any
+                            // spare reservation stays live until the next yield.
+                            let binding_context = if policy == Some(true) {
+                                live_context_bytes
+                                    .checked_add(
+                                        draft_capacity_overlap_bytes(values.len(), capacity)
+                                            .map_err(fail)?,
+                                    )
+                                    .ok_or_else(|| fail(ResidentKernelError::InvalidShape))?
+                            } else {
+                                live_context_bytes
+                            };
                             self.match_collection_pattern(
                                 control.artifact_node,
                                 &control.locals,
@@ -8796,7 +8882,7 @@ impl ReactiveInstance {
                                 retained_shape_parameter_count,
                                 schemas,
                                 projections,
-                                live_context_bytes,
+                                binding_context,
                                 working,
                                 meter,
                             )?
@@ -8829,6 +8915,14 @@ impl ReactiveInstance {
                                 inherited_live_nodes,
                             )?;
                         }
+                        if let Some(stats) = &mut filter {
+                            if values.capacity() > capacity {
+                                stats.growths += 1;
+                                stats.growth_slots =
+                                    stats.growth_slots.saturating_add(stats.emitted);
+                            }
+                            stats.emitted = values.len() as u64;
+                        }
                         // A later operation or generator can still own its
                         // previous iteration's payload. Release the whole
                         // lexical suffix before the next element; only the
@@ -8845,6 +8939,9 @@ impl ReactiveInstance {
                         ordinal = ordinal
                             .checked_add(1)
                             .ok_or_else(|| fail(ResidentKernelError::InvalidShape))?;
+                    }
+                    if let Some(stats) = filter {
+                        filter_reservation::record(stats);
                     }
                     drop(graphemes);
                     drop(owned_text);

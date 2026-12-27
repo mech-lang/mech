@@ -2,13 +2,13 @@
 //! reference evaluator. Only the resident graph crosses the bytecode boundary.
 use super::*;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Statement {
     pub line: usize,
     pub form: Form,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Form {
     Define {
         name: String,
@@ -25,7 +25,7 @@ pub(crate) enum Form {
     Evaluate(Expr),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Function {
     pub name: String,
     pub signature: Signature,
@@ -33,20 +33,20 @@ pub(crate) struct Function {
     pub body: Body,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Body {
     Block(Vec<Statement>),
     Match(Vec<Arm>),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Arm {
     pub patterns: Vec<Option<Expr>>,
     pub guard: Option<Expr>,
     pub value: Expr,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Expr {
     Pipe {
         initial: Box<Expr>,

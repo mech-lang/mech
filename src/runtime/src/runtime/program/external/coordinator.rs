@@ -190,6 +190,9 @@ enum ResidentExternalReplayLoadingPhase {
 }
 
 pub struct ResidentExternalCoordinator {
+    // Only empty storage crosses a turn boundary. The frozen plan bounds
+    // the number of distinct effect sites, never their payload sizes.
+    effect_workspace: Option<Vec<MaterializedEffect>>,
     instance: Option<ReactiveInstance>,
     publication_authority: RuntimeResidentPublicationAuthority,
     instance_id: ReactiveInstanceId,
@@ -240,6 +243,11 @@ pub(crate) struct ResidentExternalTurnAdmission {
 }
 
 impl ResidentExternalCoordinator {
+    #[cfg(feature = "resident-routing")]
+    pub(crate) fn reserve_effect_workspace(&mut self, enabled: bool) {
+        self.effect_workspace = enabled.then(|| Vec::with_capacity(self.bound.effects().len()));
+    }
+
     pub fn new_live(
         instance: ReactiveInstance,
         artifact: Arc<ProgramArtifact>,
@@ -372,6 +380,7 @@ impl ResidentExternalCoordinator {
         let pending_live_input_bytes = vec![0; bound.observations().len()];
         Ok(Self {
             instance: Some(instance),
+            effect_workspace: None,
             publication_authority,
             instance_id,
             program_revision,
@@ -1913,7 +1922,9 @@ impl ResidentExternalCoordinator {
         F: FnOnce(&PreparedResidentTurn<'_>) -> MResult<()>,
     {
         let before_epoch = prepared_turn.summary().before_epoch;
-        let materialized = match materialize_effects(
+        let workspace = self.effect_workspace.as_mut().map(std::mem::take);
+        let mut materialized = match materialize_effects_in(
+            workspace,
             &prepared_turn,
             &self.artifact,
             self.bound.effects(),
@@ -1975,6 +1986,11 @@ impl ResidentExternalCoordinator {
                 );
             }
         };
+
+        if let Some(workspace) = self.effect_workspace.as_mut() {
+            materialized.clear();
+            *workspace = materialized;
+        }
 
         if let Err(step) = journal.prepare_transactional() {
             let cleanup = journal.abort_all();
@@ -3217,7 +3233,18 @@ fn materialize_effects(
     instance: ReactiveInstanceId,
     turn: TurnId,
 ) -> MResult<Vec<MaterializedEffect>> {
-    let mut effects = Vec::with_capacity(bound.len());
+    materialize_effects_in(None, prepared, artifact, bound, instance, turn)
+}
+
+fn materialize_effects_in(
+    workspace: Option<Vec<MaterializedEffect>>,
+    prepared: &PreparedResidentTurn<'_>,
+    artifact: &ProgramArtifact,
+    bound: &[BoundResidentEffect],
+    instance: ReactiveInstanceId,
+    turn: TurnId,
+) -> MResult<Vec<MaterializedEffect>> {
+    let mut effects = workspace.unwrap_or_else(|| Vec::with_capacity(bound.len()));
     for intent in prepared.effect_intents() {
         let binding = bound
             .iter()

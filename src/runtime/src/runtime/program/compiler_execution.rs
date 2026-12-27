@@ -108,11 +108,12 @@ impl ProgramCompilerView<'_> {
         }
         let (graph, entry) = self.link_typed_modules(document, root)?;
         let program = canonical_frontend(document)
-            .compile_checked_calls(
+            .compile_checked_graph(
                 &document.document(),
                 &graph.program,
                 &entry,
                 Arc::clone(&self.function_catalog),
+                self.graph_options,
             )
             .map_err(|e| canonical_compilation_error(e.to_string()))?;
         self.validate_canonical_planning_step_limit(&program)?;

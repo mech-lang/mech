@@ -6,6 +6,9 @@ pub use typed_module::CanonicalTypedModule;
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 #[path = "typed_calls.rs"]
 mod typed_calls;
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[path = "typed_filter.rs"]
+mod typed_filter;
 
 #[path = "dimension_remap.rs"]
 mod dimension_remap;
@@ -9409,7 +9412,17 @@ impl SemanticBuilder {
             let shape_values = if constant_schema.dimension_parameters().is_empty() {
                 Box::new([]) as Box<[u64]>
             } else {
-                mech_core::shape_for_value_data(constant_schema, &data, &[], None)
+                // A row literal witnesses its live width, including zero.
+                // Do not infer either axis from a flattened rectangle.
+                let extents: &[u64] = match (constant_schema.body(), &data) {
+                    (SchemaBody::Matrix { dimensions, .. }, ValueDataDraft::Matrix(cells))
+                        if matches!(dimensions.as_ref(), [DimensionExpr::Constant(1), _]) =>
+                    {
+                        &[1, cells.len() as u64]
+                    }
+                    _ => &[],
+                };
+                mech_core::shape_for_value_data(constant_schema, &data, extents, None)
                     .map_err(|failure| SourceSemanticError {
                         code: "source-semantics/unresolved-constant-shape",
                         message: format!("unable to resolve constant shape: {failure}"),

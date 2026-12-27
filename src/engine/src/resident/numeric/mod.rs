@@ -6,6 +6,8 @@ mod compact_string_access;
 mod direct_float_binary;
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 pub(super) mod draft16;
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub(super) mod graph_backend;
 pub mod linkage_factories;
 mod nested_assignment;
 mod packed_indexed_assign;
@@ -12300,6 +12302,16 @@ fn binary_f64(
     output: ResidentValueMut<'_>,
     operation: impl Fn(f64, f64) -> f64,
 ) -> Result<bool, ResidentKernelError> {
+    binary_f64_leaf(kernel, inputs, output, None, operation)
+}
+
+fn binary_f64_leaf(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+    _arithmetic: Option<SemanticArithmetic>,
+    operation: impl Fn(f64, f64) -> f64,
+) -> Result<bool, ResidentKernelError> {
     if inputs.len() != 2 {
         return Err(ResidentKernelError::InvalidInput);
     }
@@ -12334,11 +12346,21 @@ fn binary_f64(
     }
     validate_binary_broadcast_input(left, *left_mode, rows, columns)?;
     validate_binary_broadcast_input(right, *right_mode, rows, columns)?;
-    Ok(replace_f64(output, |index| {
-        operation(
+    let pair = |index| {
+        (
             binary_broadcast_value(left, *left_mode, index, rows),
             binary_broadcast_value(right, *right_mode, index, rows),
         )
+    };
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    if let Some(op) = _arithmetic
+        && let Some(values) = graph_backend::dispatch(op, output_len, |index| Ok(pair(index)))?
+    {
+        return Ok(replace_f64(output, |index| values[index]));
+    }
+    Ok(replace_f64(output, |index| {
+        let (left, right) = pair(index);
+        operation(left, right)
     }))
 }
 
@@ -12388,7 +12410,13 @@ fn subtract(
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
-    binary_f64(kernel, inputs, output, |left, right| left - right)
+    binary_f64_leaf(
+        kernel,
+        inputs,
+        output,
+        Some(SemanticArithmetic::Subtract),
+        |left, right| left - right,
+    )
 }
 
 fn add(
@@ -12396,7 +12424,13 @@ fn add(
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
-    binary_f64(kernel, inputs, output, |left, right| left + right)
+    binary_f64_leaf(
+        kernel,
+        inputs,
+        output,
+        Some(SemanticArithmetic::Add),
+        |left, right| left + right,
+    )
 }
 
 fn multiply(
@@ -12404,7 +12438,13 @@ fn multiply(
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
-    binary_f64(kernel, inputs, output, |left, right| left * right)
+    binary_f64_leaf(
+        kernel,
+        inputs,
+        output,
+        Some(SemanticArithmetic::Multiply),
+        |left, right| left * right,
+    )
 }
 
 fn divide(
@@ -12412,7 +12452,13 @@ fn divide(
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
-    binary_f64(kernel, inputs, output, |left, right| left / right)
+    binary_f64_leaf(
+        kernel,
+        inputs,
+        output,
+        Some(SemanticArithmetic::Divide),
+        |left, right| left / right,
+    )
 }
 
 fn remainder(
@@ -19450,13 +19496,48 @@ fn snapshot_numeric_binary(
     }
     let left = BorrowedNumericOperand::new(left, left_schema, left_input, left_dimensions)?;
     let right = BorrowedNumericOperand::new(right, right_schema, right_input, right_dimensions)?;
-    let apply = |row, column| {
+    let operands = |row, column| {
         let left = left.at(snapshot_binary_broadcast_index(
             left_mode, row, column, columns,
         ))?;
         let right = right.at(snapshot_binary_broadcast_index(
             right_mode, row, column, columns,
         ))?;
+        Ok::<_, ResidentKernelError>((left, right))
+    };
+    // The binder accepts a mix of dense column-major and canonical
+    // row-major storage. BorrowedNumericOperand addresses both by row and
+    // column. Gather in snapshot order and reuse the usual output writer.
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    let dispatched = if !rational_power
+        && [left_schema, right_schema]
+            .into_iter()
+            .flatten()
+            .all(|schema| {
+                matches!(
+                    comparison_element_body(schema.body()),
+                    SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
+                )
+            }) {
+        graph_backend::dispatch(arithmetic, output_len, |index| {
+            let (ValueDataDraft::F64(a), ValueDataDraft::F64(b)) =
+                operands(index / columns, index % columns)?
+            else {
+                return Err(ResidentKernelError::InvalidInput);
+            };
+            Ok((a.to_f64(), b.to_f64()))
+        })?
+    } else {
+        None
+    };
+    let apply = |row, column| {
+        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+        if let Some(values) = &dispatched {
+            return Ok(ValueDataDraft::F64(F64Bits::from_f64(
+                values[row * columns + column],
+            )));
+        }
+        let (left, right) = operands(row, column)?;
         if rational_power {
             numeric_rational_power(left, right)
         } else {
@@ -19488,7 +19569,10 @@ fn snapshot_numeric_binary(
         }
     }
     if let Some(shape) = &output_shape {
-        if !rational_power
+        let direct = !rational_power;
+        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+        let direct = direct && dispatched.is_none();
+        if direct
             && let Some(next) = direct_float_binary::try_construct(
                 kernel, shape, rows, columns, arithmetic, &left, left_mode, &right, right_mode,
             )

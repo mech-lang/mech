@@ -1964,7 +1964,14 @@ impl ReactiveInstance {
         Ok(())
     }
 
+    /// Counts logical sends staged on the last executed path, including
+    /// the prefix of a failed attempt. No payload is retained on abort.
+    pub fn last_staged_effect_count(&self) -> usize {
+        self.workspace.staged_this_attempt
+    }
+
     fn begin_scheduler_workspace(&mut self) {
+        self.workspace.staged_this_attempt = 0;
         if self.ready_continuations.is_empty() {
             self.completed_continuation_roots.fill(0);
         }
@@ -4994,6 +5001,7 @@ impl ReactiveInstance {
                     node: artifact_node,
                 })
             })?;
+        self.workspace.staged_this_attempt += 1;
         self.workspace.effect_intents.push(ResidentEffectIntent {
             artifact_node,
             requirement,

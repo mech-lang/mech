@@ -15,6 +15,9 @@ enum Operand<'a> {
     Context(&'a str),
 }
 
+#[path = "typed_events.rs"]
+mod events;
+
 type Scope<'a> = BTreeMap<&'a str, Operand<'a>>;
 
 struct Inliner<'a, 'd> {
@@ -46,6 +49,17 @@ impl CanonicalSourceFrontend {
         entry: &str,
         catalog: Arc<mech_core::FunctionCatalog>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+        self.compile_checked_graph(document, program, entry, catalog, Default::default())
+    }
+
+    pub fn compile_checked_graph(
+        &self,
+        document: &DocumentSyntax,
+        program: &Program,
+        entry: &str,
+        catalog: Arc<mech_core::FunctionCatalog>,
+        options: crate::draft16::Optimizations,
+    ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(document)?;
         let source = document.syntax();
         let anchor = SourceSemanticAnchor::for_node(source);
@@ -62,6 +76,9 @@ impl CanonicalSourceFrontend {
         let module = program
             .module(entry)
             .ok_or_else(|| inliner.unsupported("unlinked entry"))?;
+        if !module.handlers.is_empty() {
+            return inliner.events(document, module, options);
+        }
         let body = module
             .straight_line_entry()
             .ok_or_else(|| inliner.unsupported("reactive handlers"))?;

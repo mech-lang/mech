@@ -147,6 +147,7 @@ struct Observations {
 #[derive(Debug, Clone)]
 pub struct Sensor {
     schema_sample: Rc<Frame>,
+    driven_row: Option<Value>,
     observations: Rc<RefCell<Observations>>,
 }
 
@@ -154,8 +155,23 @@ impl Sensor {
     pub fn new() -> Self {
         Self {
             schema_sample: Frame::new("plan", "both", vec![0; CAPACITY], [0.; 3], 1.0),
+            driven_row: None,
             observations: Rc::default(),
         }
+    }
+
+    /// The graph receives observations through ingress. Before the first
+    /// packet of a given path, the coordinator can request its held seed.
+    pub(super) fn driven(&self, row: Value) -> Self {
+        Self {
+            schema_sample: Frame::new("idle", "both", vec![], [0.; 3], 0.0),
+            driven_row: Some(row),
+            observations: self.observations.clone(),
+        }
+    }
+
+    pub(super) fn end_capture(&self) {
+        self.observations.borrow_mut().frame = None;
     }
 
     pub fn set(&self, frame: &Rc<Frame>) {
@@ -206,7 +222,7 @@ impl RuntimeResourceProvider for Sensor {
     }
 
     fn observation_requires_input_driver(&self, _: &RuntimeResourceReadRequest) -> bool {
-        false
+        self.driven_row.is_some()
     }
 
     fn semantic_write_contract(
@@ -217,12 +233,21 @@ impl RuntimeResourceProvider for Sensor {
     }
 
     fn plan_read(&self, request: RuntimeResourceReadRequest) -> MResult<Value> {
-        Ok(self.schema_sample.inputs[index(&request)].clone())
+        let path = index(&request);
+        if path == 0
+            && let Some(row) = &self.driven_row
+        {
+            return Ok(row.clone());
+        }
+        Ok(self.schema_sample.inputs[path].clone())
     }
 
     fn read(&self, request: RuntimeResourceReadRequest) -> MResult<Value> {
         let mut observations = self.observations.borrow_mut();
         let path = index(&request);
+        if self.driven_row.is_some() && observations.frame.is_none() {
+            return Ok(self.schema_sample.inputs[path].clone());
+        }
         observations.reads[path] += 1;
         let frame = observations
             .frame

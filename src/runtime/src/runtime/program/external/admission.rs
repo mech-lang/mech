@@ -202,6 +202,22 @@ impl MechRuntime {
         Ok(grant_set)
     }
 
+    /// Check the installed observation and its live grant before an input
+    /// driver samples its provider. Ingress rechecks the packet at admission.
+    #[cfg(feature = "resident-routing")]
+    pub fn authorize_resident_input(&self, source: &crate::RuntimeHostInputSource) -> MResult<()> {
+        let super::super::ActiveProgramExecution::ResidentExternal(active) = &self.active_program
+        else {
+            return Err(denied("no external resident input plan"));
+        };
+        if !active.input_sources.contains(source) {
+            return Err(denied(
+                "source is not a driven observation in the installed artifact",
+            ));
+        }
+        active.grants.revalidate(self)
+    }
+
     #[cfg(feature = "resident-routing")]
     pub(crate) fn revalidate_active_resident_grants(&self) -> MResult<()> {
         let super::super::ActiveProgramExecution::ResidentExternal(execution) =

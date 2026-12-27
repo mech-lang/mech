@@ -17,6 +17,11 @@ gps-imu = [
   "mech-runtime/resident-routing-source", "mech-runtime/bool", "mech-runtime/u16",
   "mech-runtime/u64", "mech-runtime/f64", "mech-runtime/row_vectord",
   "mech-runtime/matrixd", "mech-core/full",
+  "dep:mech-stdlib", "mech-stdlib/compiler", "mech-stdlib/standard_values",
+  "mech-stdlib/u16", "mech-stdlib/u64", "mech-stdlib/matrix_comprehensions",
+  "mech-engine/pure_text", "mech-engine/convert",
+  "mech-stdlib/math_add", "mech-stdlib/math_sub", "mech-stdlib/math_mul",
+  "mech-stdlib/math_div", "mech-stdlib/compare_lte", "mech-stdlib/compare_neq",
 ]
 draft16-native = ["jit", "mech-engine/compiler", "mech-engine/serde"]
 draft16-gpu = ["native", "mech-engine/compiler", "mech-engine/serde"]
@@ -227,4 +232,9 @@ required-features = ["canonical-native-program"]
 [[bin]]
 name = "draft16-gps-imu"
 path = "src/bin/draft16_gps_imu.rs"
+required-features = ["gps-imu"]
+
+[[bin]]
+name = "draft16-reference-gps-imu"
+path = "src/bin/draft16_reference_gps_imu.rs"
 required-features = ["gps-imu"]

@@ -421,3 +421,13 @@ impl MechRuntime {
         Ok(())
     }
 }
+
+impl MechRuntime {
+    /// Reuse empty intent storage sized by the installed graph's verified
+    /// effect sites. This leaves authorization and outbox byte limits intact.
+    pub fn set_resident_effect_reservation(&mut self, enabled: bool) {
+        if let ActiveProgramExecution::ResidentExternal(active) = &mut self.active_program {
+            active.coordinator.reserve_effect_workspace(enabled);
+        }
+    }
+}

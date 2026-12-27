@@ -488,6 +488,14 @@ impl MechRuntime {
     }
 
     #[cfg(feature = "resident-routing")]
+    /// Logical effects staged during the last resident execution attempt,
+    /// before any abort or provider delivery.
+    pub fn resident_staged_effect_count(&self) -> Option<usize> {
+        self.resident_artifact_and_instance()
+            .map(|(_, instance)| instance.last_staged_effect_count())
+    }
+
+    #[cfg(feature = "resident-routing")]
     fn resident_artifact_and_instance(
         &self,
     ) -> Option<(

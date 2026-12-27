@@ -1428,6 +1428,7 @@ pub struct TurnWorkspace {
     pub(crate) touched_slots: Vec<SlotIndex>,
     pub(crate) changed_slots: Vec<SlotIndex>,
     pub(crate) effect_intents: Vec<ResidentEffectIntent>,
+    pub(crate) staged_this_attempt: usize,
     pub(crate) effect_payloads: TypedResidentArena,
     pub(crate) rmw_previous: TypedResidentArena,
     state_f64_arena_by_slot: Box<[u8]>,
@@ -1478,6 +1479,7 @@ impl TurnWorkspace {
             all_outputs_initialized: false,
             touched_slots: Vec::with_capacity(plan.state_slots.len()),
             changed_slots: Vec::with_capacity(plan.state_slots.len()),
+            staged_this_attempt: 0,
             effect_intents: Vec::with_capacity(
                 plan.steps
                     .iter()
@@ -3531,6 +3533,22 @@ fn node_output_requires_runtime_control_shape(artifact: &ProgramArtifact, node: 
         })
 }
 
+/// A snapshot holds its current geometry. The empty (or nonempty) row in
+/// a state initializer seeds the first publication only. Reusing that width
+/// for later assignments or their consumers would turn a filter's first
+/// result into an accidental shape restriction. Immutable constants remain
+/// activation-fixed even when their backing uses the same schema.
+fn snapshot_state_has_live_axes(artifact: &ProgramArtifact, schema: SchemaId) -> bool {
+    artifact.schemas().get(schema).is_some_and(|schema| {
+        matches!(schema.body(), SchemaBody::Matrix { element, .. }
+            if dense_resident_kind(element).is_none())
+            && schema
+                .dimension_parameters()
+                .iter()
+                .any(|p| p.lifetime() == DimensionLifetime::Turn)
+    })
+}
+
 fn source_has_activation_shape_fact(
     artifact: &ProgramArtifact,
     source: ArtifactSource,
@@ -3541,6 +3559,9 @@ fn source_has_activation_shape_fact(
     };
     let declaration = &artifact.slots()[slot.get() as usize];
     if declaration.role == SlotRole::State {
+        if snapshot_state_has_live_axes(artifact, declaration.schema) {
+            return false;
+        }
         return match declaration.initializer {
             Some(InitializerReference::Constant(_)) => true,
             Some(InitializerReference::Activation(source)) => {
@@ -12899,6 +12920,9 @@ fn slot_has_activation_fixed_shape(
     // aggregate shape only while activation executes, so those states retain
     // the canonical value (and its shape) in snapshot storage.
     if declaration.role == SlotRole::State {
+        if snapshot_state_has_live_axes(artifact, declaration.schema) {
+            return false;
+        }
         return match declaration.initializer {
             Some(InitializerReference::Constant(_)) => true,
             Some(InitializerReference::Activation(source)) => {
