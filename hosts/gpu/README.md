@@ -429,3 +429,57 @@ source is qualified at the two sizes recorded above; this does not qualify other
 programs or future revisions. Release comparisons must identify the exact
 source, input, execution route and finite policy. The production shell is
 secured-only; legacy trusted-mode environment settings do not change its grants.
+
+## Experimental CPU array schedules
+
+With `canonical-native-program`, `ComputeLowerer::aot_array` takes an ordinary
+pure `ProgramArtifact`, a map from matrix input names to concrete shapes,
+and a worker count. It returns a buffer layout and a set of linkable native
+objects. The compiler follows operand identities and lexical bindings in
+the artifact. It accepts two families of row comprehensions.
+
+* A decreasing FP64 recurrence over two matrices with a mapped sum over
+  all source rows. Each destination sees the original source order.
+  Workers reuse their team for the whole call. A barrier separates snapshots.
+  The source field, scalar broadcast, initializer and pointwise updates
+  come from the graph. The first carrier has at most eight columns.
+* Two FP32 matrix products with a selection fold, elementwise transform,
+  ordered sum and final pointwise map in between. Only eight rows of the
+  intermediate per worker need storage. Products use the existing batched
+  FP32 multiply-add contract. A widened selection may be narrowed only
+  when it selects a member of the original row.
+
+The planner checks the complete recurrence or row chain, including
+selection and exit arms, and rejects unsupported graphs. It admits pure
+operations with no retained state, external requirements, integrity constraints
+or mixed-placement regions. This standalone qualification entry returns one
+result per call. There is no resident publication or GPU dispatch.
+
+Build and test from the workspace root.
+
+```sh
+cargo build --locked --release -p mech-gpu --no-default-features \
+  --features canonical-native-program --example fused_qualification
+driver=target/release/examples/fused_qualification
+python3 scripts/test-array-aot.py "$driver"
+python3 scripts/test-packed-f32.py "$driver"
+python3 scripts/test-fused-stream.py "$driver"
+```
+
+Invoke `fused_qualification SOURCE.mec DIR array SHAPES_JSON WORKERS` on a
+64-bit little-endian host. For instance, the shape map for two inputs
+can be `'{"points":[19,2],"weights":[19,1]}'`. Scalar arguments stay in
+the input frame. The command writes the objects and a single generic
+[runner](src/array_aot/runner.rs) to DIR and prints JSON with the layout
+and object stems. Link the listed objects with the runner using one
+`-C link-arg=FILE.o` per object. Use the object list from this compilation
+to avoid accidentally linking stale objects from a reused directory.
+
+The exported `mech_array` takes disjoint input, output and zeroed scratch
+buffers with their byte lengths, a zero-based worker index, worker count
+and a shared barrier pointer. Use the returned input offsets and row-major
+geometry. Launch the entire team with identical buffers and exactly one
+call per index. The entry checks lengths, counts and iteration limits
+before stores. Read the output after all workers return zero. Compilation
+and linking are separate from runner timings. Allocation, dispatch, packing,
+kernel execution, synchronization and output assembly are included.

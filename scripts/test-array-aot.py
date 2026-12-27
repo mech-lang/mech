@@ -1,0 +1,128 @@
+"""Check graph-derived CPU schedules independently of the benchmark files."""
+import json
+import math
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+# A two-component linear interaction with a nonzero initial carrier. This
+# exercises the same scheduling class as inverse-distance interactions.
+STREAM = """+> stats
+field(x<[f64]:_,2>, w<[f64]:_,1>, j<u64>) => (a<[f64]>) :=
+  a := stats/sum/row(w * (x - x[j,:])).
+
+#Evolve(x<[f64]:_,2>, y<[f64]:_,2>, w<[f64]:_,1>, h<f64>, size<u64>, k<u64>) => <[f64]:_,2>
+  | :Again(a<[f64]:_,2>, b<[f64]:_,2>, left<u64>)
+  | :End(z<[f64]:_,2>).
+#Evolve(x, y, w, h, size, k) -> :Again(x, y, k)
+  :Again(a, b, left)
+    | left > 0u64 -> {
+        z := [field(a, w, j)' | j <- 1u64..=size]'
+      } -> :Again(a - h * b, b + h * z, left - 1u64)
+    | * -> :End(a)
+  :End(z) => z.
+
+data := points<[f64]:_,2>
+#Evolve(data, 0.5 * data, weights<[f64]:_,1>, rate<f64>, length<u64>, runs<u64>)
+"""
+
+# Use a minimum and a different unary transform. Both contractions are
+# rectangular, so the logical axes cannot be exchanged accidentally.
+PRODUCTS = """+> math
++> stats
+smaller(x<f64>, y<f64>) => <f64> := (x < y? | true => x | false => y).
+mix(a<[f32]>, b<[f32]>, c<[f32]>) => (out<[f32]>) :=
+  s := a ** b
+  u<[f64]> := s
+  low := sequence/fold(u, u[1u64], smaller)
+  m := [low]
+  t<[f32]> := m
+  w := math/sqrt(s - t)
+  out := (w / stats/sum/column(w)) ** c.
+
+x := first<[f32]>
+y := second<[f32]>'
+z := third<[f32]>
+[mix(x[i,:], y, z)' | i <- 1u64..=rows<u64>]'
+"""
+
+
+def main(driver):
+    if not __debug__:
+        raise ValueError("checks require Python assertions")
+    with tempfile.TemporaryDirectory() as work:
+        tmp = Path(work)
+        src = tmp/"unnamed.mec"
+
+        def emit(code, shapes, workers=3, reject=False):
+            src.write_text(code)
+            result = subprocess.run([driver, src, tmp, "array", json.dumps(shapes), str(workers)],
+                                    capture_output=True, text=True)
+            if reject:
+                assert result.returncode != 0 and "panicked" not in result.stderr, result
+                return
+            assert result.returncode == 0, result.stderr
+            meta = json.loads(result.stdout)
+            args = ["rustc", "--edition=2024", "-Dwarnings", "-O", tmp/"runner.rs", "-o", tmp/"run"]
+            for name in meta["objects"]:
+                args += ["-C", f"link-arg={tmp / (name+'.o')}"]
+            subprocess.run(args, check=True)
+            return meta["layout"]
+
+        def invoke(layout, inputs, reject=False, truncate=False):
+            buf = bytearray(layout["input_bytes"])
+            fmt = {"f32": "f", "f64": "d", "u64": "Q"}
+            for port in layout["inputs"]:
+                words = inputs[port["name"]]
+                struct.pack_into(f"<{len(words)}"+fmt[port["element"]], buf, port["offset"], *words)
+            if truncate:
+                buf.pop()
+            run = subprocess.run([tmp/"run", str(layout["output_bytes"]), str(layout["scratch_bytes"]),
+                                  str(layout["workers"]), "2"], input=buf, capture_output=True, timeout=10)
+            if reject:
+                assert run.returncode and not run.stdout, run
+                return
+            assert run.returncode == 0, run.stderr
+            return [x for x, in struct.iter_unpack("<"+fmt[layout["element"]], run.stdout[16:])]
+
+        n = 19
+        shapes = dict(points=[n,2], weights=[n,1])
+        x = list(range(-n, n))
+        weights = [(i % 5 - 1)/8 for i in range(n)]
+        inputs = dict(points=x, weights=weights, length=[n], rate=[0.25], runs=[4])
+        layout = emit(STREAM, shapes)
+        assert invoke(layout, dict(inputs, runs=[0])) == x
+        a, b = x, [v*0.5 for v in x]
+        for _ in range(4):
+            z = [sum(w*(a[2*i+j%2]-v) for i,w in enumerate(weights)) for j,v in enumerate(a)]
+            a, b = [v-0.25*w for v,w in zip(a,b)], [v+0.25*w for v,w in zip(b,z)]
+        assert invoke(layout, inputs) == a
+        invoke(layout, dict(inputs, length=[n-1]), reject=True)
+        invoke(layout, dict(inputs, runs=[2**64-1]), reject=True)
+        invoke(layout, inputs, reject=True, truncate=True)
+        emit(STREAM, dict(shapes, weights=[n-1,1]), reject=True)
+        emit(STREAM.replace("left - 1u64", "left - 2u64"), shapes, reject=True)
+        emit(STREAM.replace(":End(a)", ":End(b)"), shapes, reject=True)
+        emit(STREAM.replace("1u64..=", "2u64..="), shapes, reject=True)
+        emit(STREAM.replace("x[j,:]", "x[1u64,:]"), shapes, reject=True)
+        shapes = dict(first=[n,2], second=[11,2], third=[11,9])
+        layout = emit(PRODUCTS, shapes)
+        data = dict(first=[1,2]*n, second=[j for i in range(11) for j in (i*i,1)],
+                    third=list(range(99)), rows=[n])
+        output = invoke(layout, data)
+        assert len(output) == n*9
+        for j,v in enumerate(output):
+            assert math.isclose(v, sum(i*(9*i+j%9) for i in range(11))/55, rel_tol=2e-6), v
+        invoke(layout, dict(data, rows=[n+1]), reject=True)
+        emit(PRODUCTS, dict(shapes, second=[11,3]), reject=True)
+        emit(PRODUCTS, dict(shapes, third=[10,9]), reject=True)
+        emit(PRODUCTS.replace("u[1u64]", "u[2u64]"), shapes, reject=True)
+        emit(PRODUCTS.replace("sum/column(w)", "sum/column(s)"), shapes, reject=True)
+        emit(PRODUCTS, shapes, workers=0, reject=True)
+        print("checked streamed recurrence, rectangular products, multiple workers, tails and rejections")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

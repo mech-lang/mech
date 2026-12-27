@@ -38,6 +38,8 @@ use serde::{Deserialize, Serialize};
 
 #[cfg(any(feature = "canonical-native", feature = "native-build"))]
 mod application_manifest;
+#[cfg(feature = "canonical-native-program")]
+pub mod array_aot;
 mod batched;
 #[cfg(feature = "draft16-native")]
 pub mod draft16_native;

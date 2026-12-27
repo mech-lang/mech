@@ -1,4 +1,4 @@
-//! Compile fixed-shape FP64 turns, FP32 register tiles or scalar FP32 rows.
+//! Compile fixed-shape FP64 turns, FP32 register tiles, scalar FP32 rows or complete array programs.
 //! The row and product profiles reuse the batched backend’s scalar IR.
 //! The fast profile uses the optional arithmetic and scheduling passes of
 //! the five-body campaign. Its rounding contract differs from strict FP64.
@@ -21,11 +21,11 @@ fn main() -> Result<(), String> {
     if a.len() < 4
         || !matches!(
             a[3].as_str(),
-            "strict" | "fast" | "product" | "map" | "fold"
+            "strict" | "fast" | "product" | "map" | "fold" | "array"
         )
     {
         return Err(
-            "usage: fused_qualification SOURCE.mec OUTPUT.o strict|fast|product|map|fold [STREAM_INPUT ...]"
+            "usage: fused_qualification SOURCE.mec OUTPUT.o strict|fast|product|map|fold [STREAM_INPUT ...] or SOURCE.mec DIR array SHAPES_JSON WORKERS"
                 .into(),
         );
     }
@@ -44,6 +44,29 @@ fn main() -> Result<(), String> {
         .map_err(err)?
         .compile_artifact()
         .map_err(err)?;
+    if a[3] == "array" {
+        if a.len() != 6 {
+            return Err("array takes a matrix shape map and worker count".into());
+        }
+        let shapes = serde_json::from_str(&a[4]).map_err(err)?;
+        let compiled =
+            mech_gpu::ComputeLowerer.aot_array(&art, &shapes, a[5].parse().map_err(err)?)?;
+        let dir = std::path::Path::new(&a[2]);
+        std::fs::create_dir_all(dir).map_err(err)?;
+        std::fs::write(
+            dir.join("runner.rs"),
+            include_bytes!("../src/array_aot/runner.rs"),
+        )
+        .map_err(err)?;
+        for (name, object) in &compiled.objects {
+            std::fs::write(dir.join(format!("{name}.o")), object).map_err(err)?;
+        }
+        println!(
+            "{}",
+            json!({"profile":"array","layout":compiled.layout,"objects":compiled.objects.keys().collect::<Vec<_>>()})
+        );
+        return Ok(());
+    }
     if matches!(a[3].as_str(), "map" | "fold") {
         if a.len() != 6 {
             return Err("row lowering needs the varying input and exported symbol".into());

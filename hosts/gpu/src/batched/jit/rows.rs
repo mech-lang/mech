@@ -69,6 +69,44 @@ impl crate::ComputeLowerer {
             return Err(cranelift_error("expected a pure binary scalar expression"));
         }
         let output = plan.operand(source, 0).map_err(cranelift_error)?;
+        let [a, b] = plan.inputs.as_slice() else {
+            unreachable!()
+        };
+        let (item, other) = if a.1 == varying { (a, b) } else { (b, a) };
+        let object = RowProgram {
+            instructions: &plan.instructions,
+            register_count: plan.register_count,
+            output,
+            item_register: plan.register_offsets[&item.0],
+            other_register: plan.register_offsets[&other.0],
+            fold,
+            keep_if_true: false,
+        }
+        .emit(name)?;
+        Ok((object, plan.inputs.into_iter().map(|(_, n, _)| n).collect()))
+    }
+}
+
+pub(crate) struct RowProgram<'a> {
+    pub instructions: &'a [mech_compute::ScalarInstruction],
+    pub register_count: usize,
+    pub output: ScalarOperand,
+    pub item_register: usize,
+    pub other_register: usize,
+    pub fold: bool,
+    pub keep_if_true: bool,
+}
+impl RowProgram<'_> {
+    pub(crate) fn emit(self, name: &str) -> Result<Vec<u8>, BatchedExecutionError> {
+        let Self {
+            instructions,
+            register_count,
+            output,
+            item_register,
+            other_register,
+            fold,
+            keep_if_true,
+        } = self;
         let object = aot::emit_native_object(name, |module| {
             let ptr = module.target_config().pointer_type();
             let mut ctx = module.make_context();
@@ -101,16 +139,10 @@ impl crate::ComputeLowerer {
             f.switch_to_block(body);
             let functions = import_math(module, &mut f, aot::LIBM)?;
             let item = load_component(&mut f, args[0], i, 1, 0, ptr);
-            let mut registers = vec![None; plan.register_count];
-            for (slot, input, _) in &plan.inputs {
-                let r = plan.register_offsets[slot];
-                registers[r] = Some(NativeRegister::F32(if input == varying {
-                    item
-                } else {
-                    previous
-                }));
-            }
-            for ins in &plan.instructions {
+            let mut registers = vec![None; register_count];
+            registers[item_register] = Some(NativeRegister::F32(item));
+            registers[other_register] = Some(NativeRegister::F32(previous));
+            for ins in instructions {
                 registers[ins.output] = Some(lower_computation(
                     &mut f,
                     &ins.computation,
@@ -120,6 +152,9 @@ impl crate::ComputeLowerer {
             }
             let result = match lower_operand(&mut f, output, &registers)? {
                 NativeRegister::F32(v) => v,
+                NativeRegister::Bool(c) if fold && keep_if_true => {
+                    f.ins().select(c, previous, item)
+                }
                 NativeRegister::Bool(c) if fold => f.ins().select(c, item, previous),
                 _ => return Err(cranelift_error("map result must be numeric")),
             };
@@ -138,6 +173,6 @@ impl crate::ComputeLowerer {
                 .map_err(cranelift_error)?;
             Ok(())
         })?;
-        Ok((object, plan.inputs.into_iter().map(|(_, n, _)| n).collect()))
+        Ok(object)
     }
 }

@@ -225,7 +225,7 @@ pub(super) struct NativeMathSymbols<'a> {
 }
 
 #[cfg(feature = "aot")]
-mod rows;
+pub(crate) mod rows;
 
 fn import_math<M: Module>(
     module: &mut M,

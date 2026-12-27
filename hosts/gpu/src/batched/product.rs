@@ -86,83 +86,7 @@ impl FixedShapeKernel {
             })
             .ok_or("unproved dense product or operand order")?;
         let depth = left.shape.columns;
-        let symbol = format!("mech_product_{rows}_{depth}_{columns}");
-        let object = aot::emit_native_object(&symbol, |module| {
-            let error =
-                |e: cranelift_module::ModuleError| BatchedExecutionError::Native(e.to_string());
-            let ptr = module.target_config().pointer_type();
-            let mut ctx = module.make_context();
-            ctx.func.signature = module.make_signature();
-            ctx.func
-                .signature
-                .params
-                .extend((0..3).map(|_| AbiParam::new(ptr)));
-            let entry_id = module
-                .declare_function(&symbol, Linkage::Export, &ctx.func.signature)
-                .map_err(error)?;
-            let mut fctx = FunctionBuilderContext::new();
-            let mut f = FunctionBuilder::new(&mut ctx.func, &mut fctx);
-            let entry = f.create_block();
-            let body = f.create_block();
-            let exit = f.create_block();
-            f.append_block_params_for_function_params(entry);
-            f.append_block_param(body, ptr);
-            let groups = rows / SIMD_LANES;
-            for _ in 0..groups * columns {
-                f.append_block_param(body, types::F32X4);
-            }
-            f.switch_to_block(entry);
-            let [lhs, rhs, dst] = f.block_params(entry) else {
-                unreachable!()
-            };
-            let (lhs, rhs, dst) = (*lhs, *rhs, *dst);
-            let start = f.ins().iconst(ptr, 0);
-            let zero = f.ins().f32const(0.0);
-            let zero = f.ins().splat(types::F32X4, zero);
-            let mut args = vec![zero.into(); 1 + groups * columns];
-            args[0] = start.into();
-            f.ins().jump(body, &args);
-            f.switch_to_block(body);
-            let k = f.block_params(body)[0];
-            let x = f.ins().imul_imm(k, (4 * rows) as i64);
-            let y = f.ins().imul_imm(k, (4 * columns) as i64);
-            let x = f.ins().iadd(lhs, x);
-            let y = f.ins().iadd(rhs, y);
-            let xs = (0..groups)
-                .map(|g| {
-                    f.ins()
-                        .load(types::F32X4, MemFlags::new(), x, (16 * g) as i32)
-                })
-                .collect::<Vec<_>>();
-            let mut acc = Vec::new();
-            for j in 0..columns {
-                let v = f.ins().load(types::F32, MemFlags::new(), y, (4 * j) as i32);
-                let v = f.ins().splat(types::F32X4, v);
-                for &u in &xs {
-                    let old = f.block_params(body)[1 + acc.len()];
-                    // Match the fixed-shape native SumProducts contract.
-                    let sum = f.ins().fma(u, v, old);
-                    args[1 + acc.len()] = sum.into();
-                    acc.push(sum);
-                }
-            }
-            let next = f.ins().iadd_imm(k, 1);
-            args[0] = next.into();
-            let more = f
-                .ins()
-                .icmp_imm(IntCC::UnsignedLessThan, next, depth as i64);
-            f.ins().brif(more, body, &args, exit, &[]);
-            f.switch_to_block(exit);
-            for (i, v) in acc.into_iter().enumerate() {
-                f.ins().store(MemFlags::new(), v, dst, (i * 16) as i32);
-            }
-            f.ins().return_(&[]);
-            f.seal_all_blocks();
-            f.finalize();
-            module.define_function(entry_id, &mut ctx).map_err(error)?;
-            Ok(())
-        })
-        .map_err(|e| format!("{e:?}"))?;
+        let object = emit_product(rows, depth, columns)?;
         Ok(PackedProduct {
             rows,
             depth,
@@ -172,4 +96,87 @@ impl FixedShapeKernel {
             object,
         })
     }
+}
+
+// The array planner has already proved the two matrix shapes and the
+// ordered contraction at the tensor level. Do not expand a long reduction
+// to millions of scalar operands just to rediscover its induction variable.
+pub(crate) fn emit_product(rows: usize, depth: usize, columns: usize) -> Result<Vec<u8>, String> {
+    let symbol = format!("mech_product_{rows}_{depth}_{columns}");
+    let object = aot::emit_native_object(&symbol, |module| {
+        let error = |e: cranelift_module::ModuleError| BatchedExecutionError::Native(e.to_string());
+        let ptr = module.target_config().pointer_type();
+        let mut ctx = module.make_context();
+        ctx.func.signature = module.make_signature();
+        ctx.func
+            .signature
+            .params
+            .extend((0..3).map(|_| AbiParam::new(ptr)));
+        let entry_id = module
+            .declare_function(&symbol, Linkage::Export, &ctx.func.signature)
+            .map_err(error)?;
+        let mut fctx = FunctionBuilderContext::new();
+        let mut f = FunctionBuilder::new(&mut ctx.func, &mut fctx);
+        let entry = f.create_block();
+        let body = f.create_block();
+        let exit = f.create_block();
+        f.append_block_params_for_function_params(entry);
+        f.append_block_param(body, ptr);
+        let groups = rows / SIMD_LANES;
+        for _ in 0..groups * columns {
+            f.append_block_param(body, types::F32X4);
+        }
+        f.switch_to_block(entry);
+        let [lhs, rhs, dst] = f.block_params(entry) else {
+            unreachable!()
+        };
+        let (lhs, rhs, dst) = (*lhs, *rhs, *dst);
+        let start = f.ins().iconst(ptr, 0);
+        let zero = f.ins().f32const(0.0);
+        let zero = f.ins().splat(types::F32X4, zero);
+        let mut args = vec![zero.into(); 1 + groups * columns];
+        args[0] = start.into();
+        f.ins().jump(body, &args);
+        f.switch_to_block(body);
+        let k = f.block_params(body)[0];
+        let x = f.ins().imul_imm(k, (4 * rows) as i64);
+        let y = f.ins().imul_imm(k, (4 * columns) as i64);
+        let x = f.ins().iadd(lhs, x);
+        let y = f.ins().iadd(rhs, y);
+        let xs = (0..groups)
+            .map(|g| {
+                f.ins()
+                    .load(types::F32X4, MemFlags::new(), x, (16 * g) as i32)
+            })
+            .collect::<Vec<_>>();
+        let mut acc = Vec::new();
+        for j in 0..columns {
+            let v = f.ins().load(types::F32, MemFlags::new(), y, (4 * j) as i32);
+            let v = f.ins().splat(types::F32X4, v);
+            for &u in &xs {
+                let old = f.block_params(body)[1 + acc.len()];
+                // Match the fixed-shape native SumProducts contract.
+                let sum = f.ins().fma(u, v, old);
+                args[1 + acc.len()] = sum.into();
+                acc.push(sum);
+            }
+        }
+        let next = f.ins().iadd_imm(k, 1);
+        args[0] = next.into();
+        let more = f
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThan, next, depth as i64);
+        f.ins().brif(more, body, &args, exit, &[]);
+        f.switch_to_block(exit);
+        for (i, v) in acc.into_iter().enumerate() {
+            f.ins().store(MemFlags::new(), v, dst, (i * 16) as i32);
+        }
+        f.ins().return_(&[]);
+        f.seal_all_blocks();
+        f.finalize();
+        module.define_function(entry_id, &mut ctx).map_err(error)?;
+        Ok(())
+    })
+    .map_err(|e| format!("{e:?}"))?;
+    Ok(object)
 }

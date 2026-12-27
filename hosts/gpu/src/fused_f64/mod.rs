@@ -12,6 +12,8 @@ use mech_engine::{
 };
 
 mod native;
+#[cfg(feature = "canonical-native-program")]
+pub(crate) mod tile;
 pub use native::{GridKernel, JitKernel, MapKernel};
 mod resident;
 pub use resident::{ResidentGrid, ResidentKernel};
@@ -116,6 +118,23 @@ pub struct FusedProgram {
 }
 
 impl FusedProgram {
+    fn empty() -> Self {
+        Self {
+            states: Vec::new(),
+            initial: Vec::new(),
+            inputs: Vec::new(),
+            instructions: Vec::new(),
+            updates: Vec::new(),
+            simd_pairs: BTreeSet::new(),
+            state_shapes: Vec::new(),
+            outputs: BTreeMap::new(),
+            boolean_outputs: BTreeSet::new(),
+            schedule: false,
+            pack_state_tails: false,
+            schedule_regions: 0,
+        }
+    }
+
     /// Permit FMA in state-dependent recurrence arithmetic, preserving the
     /// rounding of immutable input expressions such as coordinate mapping.
     pub fn contract_loop_fma(&mut self) {
@@ -973,20 +992,7 @@ impl FusedProgram {
                 "fused experiment requires a pure program without integrity constraints".into(),
             );
         }
-        let mut program = Self {
-            states: Vec::new(),
-            initial: Vec::new(),
-            inputs: Vec::new(),
-            instructions: Vec::new(),
-            updates: Vec::new(),
-            simd_pairs: BTreeSet::new(),
-            state_shapes: Vec::new(),
-            outputs: BTreeMap::new(),
-            boolean_outputs: BTreeSet::new(),
-            schedule: false,
-            pack_state_tails: false,
-            schedule_regions: 0,
-        };
+        let mut program = Self::empty();
         let mut slots = BTreeMap::new();
         for slot in artifact
             .slots()
@@ -1297,17 +1303,17 @@ impl FusedProgram {
                     values,
                 })
             }
-            "math/neg" | "logic/not" if inputs.len() == 1 => {
+            "math/neg" | "math/sqrt" | "logic/not" if inputs.len() == 1 => {
                 let mut out = inputs[0].clone();
                 for group in element_groups(out.rows, out.columns) {
                     let values = group
                         .iter()
                         .map(|i| {
                             out.values[*i] = self.emit(
-                                if name == "logic/not" {
-                                    Op::Not
-                                } else {
-                                    Op::Neg
+                                match name {
+                                    "logic/not" => Op::Not,
+                                    "math/sqrt" => Op::Sqrt,
+                                    _ => Op::Neg,
                                 },
                                 vec![inputs[0].values[*i]],
                             );

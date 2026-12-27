@@ -27,7 +27,7 @@ use super::{
 };
 
 #[cfg(feature = "aot")]
-mod product;
+pub(crate) mod product;
 #[cfg(feature = "aot")]
 pub use product::PackedProduct;
 
@@ -35,7 +35,7 @@ mod array_cpu;
 pub use array_cpu::*;
 
 #[cfg(feature = "jit")]
-mod jit;
+pub(crate) mod jit;
 #[cfg(feature = "jit")]
 pub use jit::*;
 #[cfg(feature = "aot")]
