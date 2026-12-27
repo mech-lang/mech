@@ -88,44 +88,12 @@ pub fn writers(executor: &GraphNumericBackend, options: Optimizations) {
         let source = CLIENT
             .replace("slot<limited>", &format!("slot<{kind}>"))
             .replace("slot(@out, \"x\")", call);
-        let mut compiler = builder(Sink::default(), true)
-            .build_compiler()
-            .unwrap()
-            .with_graph_optimizations(options);
-        let product = compiler
-            .compile_source_artifact(&source)
-            .unwrap_or_else(|e| panic!("{source}: {e:?}"));
-        let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
-        if kind != "quiet" {
-            let mut denied = builder(Sink::default(), false).build().unwrap();
-            assert!(denied.load_bytecode_program(&bytes, Retained).is_err());
-        }
-        for decoded in [false, true] {
-            let sink = Sink::default();
-            let mut rt = builder(sink.clone(), !decoded).build().unwrap();
-            rt.set_graph_optimizations(options);
-            let id = CapabilityId(71);
-            let enabled = Arc::new(AtomicBool::new(true));
-            if kind != "quiet" {
-                let subject = rt.runtime_context().unwrap().subject().to_owned();
-                rt.grant_capability(Arc::new(MutableResidentCapability {
-                    capability: BasicCapability::from_keys(
-                        id,
-                        subject,
-                        "cli://cli/stdout/line",
-                        ["write"],
-                    ),
-                    enabled: enabled.clone(),
-                }))
-                .unwrap();
-            }
-            executor.with(|| {
-                if decoded {
-                    rt.load_bytecode_program(&bytes, Retained)
-                } else {
-                    rt.load_source_program(&source, Retained)
-                }
-                .unwrap_or_else(|e| panic!("{kind} decoded={decoded}: {e:?}"));
+        writer_routes(
+            executor,
+            options,
+            &source,
+            kind != "quiet",
+            |rt, sink, enabled| {
                 let output = || sink.0.lock().unwrap().concat();
                 assert!(output().is_empty());
                 rt.step_active_program().unwrap();
@@ -161,8 +129,8 @@ pub fn writers(executor: &GraphNumericBackend, options: Optimizations) {
                 assert!(rt.select_callback("slot", "relay", "log").is_err());
                 assert!(rt.step_active_program().is_err());
                 assert_eq!(output(), expected);
-            });
-        }
+            },
+        );
     }
 }
 
@@ -170,7 +138,8 @@ fn writer_routes(
     executor: &GraphNumericBackend,
     options: Optimizations,
     source: &str,
-    check: impl Fn(&mut mech_runtime::MechRuntime, &Sink),
+    requires_write: bool,
+    check: impl Fn(&mut mech_runtime::MechRuntime, &Sink, &AtomicBool),
 ) {
     let product = builder(Sink::default(), true)
         .build_compiler()
@@ -179,26 +148,68 @@ fn writer_routes(
         .compile_source_artifact(source)
         .unwrap_or_else(|e| panic!("{source}: {e:?}"));
     let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
-    for route in ["source", "artifact", "bytecode"] {
-        let sink = Sink::default();
-        let mut rt = builder(sink.clone(), route == "source").build().unwrap();
-        rt.set_graph_optimizations(options);
-        let subject = rt.runtime_context().unwrap().subject().to_owned();
-        rt.grant_capability(Arc::new(BasicCapability::from_keys(
-            CapabilityId(83),
-            subject,
-            "cli://cli/stdout/line",
-            ["write"],
-        )))
+    if requires_write {
+        // A well-formed envelope with its grant list stripped must not
+        // authorize a compiled graph, even when all its sites are dormant.
+        let sections = mech_engine::encode_program_artifact_sections(product.artifact()).unwrap();
+        let stripped = mech_core::write_bytecode_with_artifact(
+            &mech_core::BytecodeProgram {
+                register_count: 0,
+                constants: Vec::new(),
+                symbols: Default::default(),
+                mutable_symbols: Default::default(),
+                instructions: Vec::new(),
+                dictionary: Default::default(),
+                requirements: Vec::new(),
+            },
+            &sections,
+        )
         .unwrap();
-        executor.with(|| {
+        assert!(matches!(
+            mech_engine::decode_program_artifact_bytecode_v1(&stripped),
+            Err(mech_engine::ArtifactBytecodeError::RequirementTableMismatch)
+        ));
+    }
+    for route in ["source", "artifact", "bytecode"] {
+        let load = |rt: &mut mech_runtime::MechRuntime| {
+            rt.set_graph_optimizations(options);
             match route {
                 "source" => rt.load_source_program(source, Retained),
                 "artifact" => rt.load_compiled_program(product.artifact().clone(), Retained),
                 _ => rt.load_bytecode_program(&bytes, Retained),
             }
-            .unwrap_or_else(|e| panic!("{route} {source}: {e:?}"));
-            check(&mut rt, &sink);
+        };
+        executor.with(|| {
+            let sink = Sink::default();
+            let new_runtime = || builder(sink.clone(), route == "source").build().unwrap();
+            let mut rt = new_runtime();
+            let enabled = Arc::new(AtomicBool::new(true));
+            if requires_write {
+                let denial = load(&mut new_runtime()).err().expect("missing write grant");
+                let reason = format!("{denial:?}").to_lowercase();
+                assert!(
+                    reason.contains("capability") || reason.contains("authority"),
+                    "{route} {source}: {reason}"
+                );
+                assert!(sink.0.lock().unwrap().is_empty());
+                let subject = rt.runtime_context().unwrap().subject().to_owned();
+                rt.grant_capability(Arc::new(MutableResidentCapability {
+                    capability: BasicCapability::from_keys(
+                        CapabilityId(71),
+                        subject,
+                        "cli://cli/stdout/line",
+                        ["write"],
+                    ),
+                    enabled: enabled.clone(),
+                }))
+                .unwrap();
+            }
+            let loaded = load(&mut rt).unwrap_or_else(|e| panic!("{route} {source}: {e:?}"));
+            assert_eq!(
+                loaded.info.program_revision,
+                Some(product.artifact().revision())
+            );
+            check(&mut rt, &sink, &enabled);
         });
     }
 }
@@ -222,7 +233,7 @@ fn rollback(executor: &GraphNumericBackend, options: Optimizations) {
             let source = CLIENT
                 .replace("~> tick", &format!("{helper}~d<m_u32> := 10\n~> tick"))
                 .replace("slot(@out, \"x\")", &body);
-            writer_routes(executor, options, &source, |rt, sink| {
+            writer_routes(executor, options, &source, true, |rt, sink, _| {
                 let committed = |rt: &mech_runtime::MechRuntime| {
                     assert!(matches!(
                         rt.root_symbol_value("d").unwrap().value().data(),
@@ -253,22 +264,11 @@ fn rollback(executor: &GraphNumericBackend, options: Optimizations) {
         }
     }
     let silent = CLIENT.replace(", log, emit", ", emit");
-    writer_routes(executor, options, &silent, |rt, sink| {
+    writer_routes(executor, options, &silent, true, |rt, sink, _| {
         rt.step_active_program().unwrap();
         assert_eq!(rt.resident_staged_effect_count(), Some(0));
         assert!(sink.0.lock().unwrap().is_empty());
     });
-    let mut denied = builder(Sink::default(), true).build().unwrap();
-    denied.set_graph_optimizations(options);
-    let err = denied
-        .load_source_program(&silent, Retained)
-        .err()
-        .expect("missing write grant");
-    let reason = format!("{err:?}").to_lowercase();
-    assert!(
-        reason.contains("capability") || reason.contains("authority"),
-        "{reason}"
-    );
 }
 
 fn independent_arguments(executor: &GraphNumericBackend, options: Optimizations) {
@@ -287,7 +287,7 @@ both(f<limited>, g<limited>, @dest<logger>, banner<string>) => (out<string>) :=
 ~slot<limited>"#,
         )
         .replace("slot(@out, \"x\")", "both(slot, second, @out, \"x\")");
-    writer_routes(executor, options, &source, |rt, sink| {
+    writer_routes(executor, options, &source, true, |rt, sink, _| {
         rt.select_callback("slot", "relay", "log").unwrap();
         rt.select_callback("second", "main", "report").unwrap();
         rt.step_active_program().unwrap();
