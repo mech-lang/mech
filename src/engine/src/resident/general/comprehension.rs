@@ -1157,11 +1157,17 @@ pub(super) fn bind_inner(
                         0
                     } else if !string_set
                         && name == "access/scalar"
-                        && input_layouts.first().is_some_and(|port| port.kind != ResidentValueKind::Snapshot)
+                        && input_layouts
+                            .first()
+                            .is_some_and(|port| port.kind != ResidentValueKind::Snapshot)
                         && input_layouts[1..].iter().all(|port| {
-                            crate::is_control_scalar_schema(artifact.schemas().get(port.schema_id).unwrap())
+                            crate::is_control_scalar_schema(
+                                artifact.schemas().get(port.schema_id).unwrap(),
+                            )
                         })
-                        && crate::is_control_scalar_schema(artifact.schemas().get(output.schema).unwrap())
+                        && crate::is_control_scalar_schema(
+                            artifact.schemas().get(output.schema).unwrap(),
+                        )
                     {
                         // Dense scalar reads do bounded work even when an
                         // integer range binds the selector in a snapshot.

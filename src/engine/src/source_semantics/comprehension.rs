@@ -1185,14 +1185,18 @@ impl SemanticBuilder {
                 }
                 ExpectedSchema::MatrixElement(_) => None,
             });
-            if !matches!(kind, crate::ComprehensionKind::MatrixHorizontalBlocks { .. })
-                && let Some(expected) = declared_columns
+            if !matches!(
+                kind,
+                crate::ComprehensionKind::MatrixHorizontalBlocks { .. }
+            ) && let Some(expected) = declared_columns
                 && let Some(actual) = self.indexed_mask_population(&events)
                 && expected != actual
             {
                 return Err(SourceSemanticError {
                     code: "source-semantics/shape-mismatch",
-                    message: format!("matrix shape mismatch: expected {expected} columns, got {actual}"),
+                    message: format!(
+                        "matrix shape mismatch: expected {expected} columns, got {actual}"
+                    ),
                     anchor: SourceSemanticAnchor::for_node(syntax),
                 });
             }
