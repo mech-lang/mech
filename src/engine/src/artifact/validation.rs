@@ -830,6 +830,19 @@ fn validate_node_requirement(
         // resident contract is declared. Resident external admission rejects them.
         return Ok(());
     };
+    if node.operation.is_guarded_send()
+        && !(matches!(requirement, Some(ApplicationRequirement::Resource(request))
+            if request.intent == ResourceIntent::Send)
+            && matches!(&contract.interaction, ExternalInteraction::Effect(_))
+            && matches!(&*contract.inputs, [_, guard]
+                if guard.access == mech_core::AccessMode::Read
+                    && guard.delivery == mech_core::DeliveryMode::Signal
+                    && matches!(draft.schemas.get(guard.schema).map(|s|s.body()), Some(mech_core::SchemaBody::Bool))))
+    {
+        return Err(
+            ArtifactBuildError::ApplicationRequirementInteractionMismatch { node: node_id },
+        );
+    }
     match (&contract.interaction, requirement) {
         (ExternalInteraction::Pure, None) => Ok(()),
         (ExternalInteraction::Pure, Some(_)) => {

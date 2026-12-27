@@ -562,6 +562,14 @@ pub(super) fn unit_key(kind: &NumericKind) -> [u8; 32] {
         hash.update((bytes.len() as u64).to_le_bytes());
         hash.update(bytes);
     }
+    if let Some(bounds) = &kind.interval {
+        hash.update(b"integer-refinement-v1");
+        for endpoint in [&bounds.lo, &bounds.hi] {
+            let bytes = endpoint.to_signed_bytes_le();
+            hash.update((bytes.len() as u64).to_le_bytes());
+            hash.update(bytes);
+        }
+    }
     hash.finalize().into()
 }
 

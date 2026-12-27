@@ -5013,6 +5013,17 @@ impl ReactiveInstance {
         let artifact_node = node.artifact_node;
         let requirement = node.requirement;
         let ordinal = node.effect_ordinal;
+        if let Some(guard) = node.guard {
+            match self.read_location(guard, working_epoch) {
+                Some(ResidentValueRef::Bool([0])) => return Ok(()),
+                Some(ResidentValueRef::Bool([1])) => (),
+                _ => {
+                    return Err(ResidentExecutionError::InvalidWrite {
+                        node: artifact_node,
+                    });
+                }
+            }
+        }
         let source = node.payload;
         let captured = node.captured_payload;
         let suspended = self.plan.steps.iter().enumerate().any(|(index, step)| {

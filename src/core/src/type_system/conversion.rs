@@ -564,21 +564,15 @@ pub fn plan_numeric_promotion(
             {
                 return Ok(None);
             }
-            let candidates = promotion_candidates(left_kind, right_kind);
-            for candidate in candidates {
-                let result = ResolvedType::new(candidate.kind_expr(), Box::new([]))?;
-                if let (Ok(left_plan), Ok(right_plan)) = (
-                    plan_implicit_conversion(left, &result),
-                    plan_implicit_conversion(right, &result),
-                ) {
-                    return Ok(Some(PromotionPlan {
-                        result,
-                        left: left_plan,
-                        right: right_plan,
-                    }));
-                }
-            }
-            Ok(None)
+            let Some(candidate) = promoted_scalar(left_kind, right_kind) else {
+                return Ok(None);
+            };
+            let result = ResolvedType::new(candidate.kind_expr(), Box::new([]))?;
+            Ok(Some(PromotionPlan {
+                left: plan_implicit_conversion(left, &result)?,
+                right: plan_implicit_conversion(right, &result)?,
+                result,
+            }))
         }
         _ => Ok(None),
     }
@@ -591,14 +585,19 @@ pub fn numeric_promotion(
     Ok(plan_numeric_promotion(left, right)?.map(|plan| plan.result))
 }
 
-fn promotion_candidates(
+/// The representation decision is independent of the graph schema, scale,
+/// literal magnitude and value evidence. Use the same order for quantities,
+/// scalar operators and the elements of structural conversions.
+pub(super) fn promoted_scalar(
     left: BuiltinScalarKind,
     right: BuiltinScalarKind,
-) -> Vec<BuiltinScalarKind> {
+) -> Option<BuiltinScalarKind> {
     use BuiltinScalarKind as K;
-    let mut candidates = Vec::new();
-    if integer_description(left).is_some() && integer_description(right).is_some() {
-        candidates.extend([
+    let candidates: &[K] = match (left, right) {
+        (K::C32 | K::C64, _) | (_, K::C32 | K::C64) => &[K::C32, K::C64],
+        (K::F32 | K::F64, _) | (_, K::F32 | K::F64) => &[K::F32, K::F64],
+        (K::R64, _) | (_, K::R64) => &[K::R64],
+        _ => &[
             K::U8,
             K::I8,
             K::U16,
@@ -609,18 +608,11 @@ fn promotion_candidates(
             K::I64,
             K::U128,
             K::I128,
-        ]);
-    }
-    if left == K::R64 || right == K::R64 {
-        candidates.push(K::R64);
-    }
-    if matches!(left, K::F32 | K::F64) || matches!(right, K::F32 | K::F64) {
-        candidates.extend([K::F32, K::F64]);
-    }
-    if matches!(left, K::C32 | K::C64) || matches!(right, K::C32 | K::C64) {
-        candidates.extend([K::C32, K::C64]);
-    }
-    candidates
+        ],
+    };
+    candidates.iter().copied().find(|&candidate| {
+        implicit_scalar_allowed(left, candidate) && implicit_scalar_allowed(right, candidate)
+    })
 }
 
 #[path = "conversion_declared.rs"]

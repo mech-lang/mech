@@ -34,6 +34,7 @@ struct Inliner<'a, 'd> {
     required: BTreeSet<(&'a str, &'a str)>,
     emitted: BTreeSet<(&'a str, &'a str)>,
     writes: Bound,
+    send_guard: Option<PendingValue>,
     remaining: usize,
 }
 
@@ -76,6 +77,7 @@ impl CanonicalSourceFrontend {
             required: BTreeSet::new(),
             emitted: BTreeSet::new(),
             writes: Bound::ZERO,
+            send_guard: None,
             // Cap expansion even for an acyclic but exponentially shared DAG.
             remaining: 4096,
         };
@@ -84,7 +86,7 @@ impl CanonicalSourceFrontend {
             .ok_or_else(|| inliner.unsupported("unlinked entry"))?;
         if module.handlers.len() == 1
             && module.has_handler("tick")
-            && module.views().next().is_none()
+            && module.views().all(|(p, _)| terminal(p).is_some())
         {
             return inliner.tick(document, module);
         }
@@ -201,6 +203,28 @@ impl<'a> Inliner<'a, '_> {
                     _ => None,
                 };
                 if let Some((name, expr, checked)) = numeric
+                    && checked.kind() == &Kind::Bool
+                    && matches!(expr, Expr::Binary(..))
+                {
+                    let mut graph = Scalars {
+                        builder: &mut self.builder,
+                        program: self.modules,
+                        syntax: self.source,
+                        remaining: &mut self.remaining,
+                    };
+                    let result = Operand::Value(graph.comparison(
+                        module,
+                        &locals,
+                        expr,
+                        &BTreeMap::new(),
+                    )?);
+                    if let Some(key) = name {
+                        scope.insert(key, result);
+                    }
+                    last = Some(result);
+                    continue;
+                }
+                if let Some((name, expr, checked)) = numeric
                     && matches!(checked.kind(), Kind::Numeric(_) | Kind::Matrix(..))
                 {
                     let kind = checked.kind();
@@ -286,12 +310,17 @@ impl<'a> Inliner<'a, '_> {
                         intent: ResourceIntent::Send,
                         delivery: ResourceDelivery::Snapshot,
                     };
-                    self.builder.emit_bound_resource_write(
+                    self.builder.emit_resource_effect(
                         &format!("@{name}/{path}"),
                         payload,
                         self.source,
-                        "resource/send",
+                        if self.send_guard.is_some() {
+                            "resource/send-if"
+                        } else {
+                            "resource/send"
+                        },
                         request,
+                        self.send_guard,
                     )?;
                 }
                 _ => return Err(self.unsupported("a mutable binding or local declaration")),

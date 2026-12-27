@@ -32,6 +32,60 @@ fn bind(
     })
 }
 
+/// Implicit stores must prove integrality before the general conversion
+/// primitive can discard a fractional component. Preserve the source bits.
+pub(super) fn bind_whole(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    if !matches!(
+        (
+            request.output.kind,
+            request
+                .schemas
+                .get(request.output.schema_id)
+                .map(|s| s.body())
+        ),
+        (
+            ResidentValueKind::Snapshot,
+            Some(SchemaBody::Rational64 | SchemaBody::FloatingPoint(mech_core::FloatWidth::W32))
+        ) | (
+            ResidentValueKind::F64,
+            Some(SchemaBody::FloatingPoint(mech_core::FloatWidth::W64))
+        )
+    ) {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    }
+    bind(request, 1, whole)
+}
+
+fn whole(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    PreparedKernel::new(
+        (),
+        budget::resident_cost! {
+            compute_work: 1, ..budget::KernelCostEstimate::default()
+        },
+    )
+    .admit()?
+    .into_plan();
+    let valid = match input(inputs, 0)? {
+        ResidentValueRef::F64([v]) => v.is_finite() && v.fract() == 0.0,
+        ResidentValueRef::Snapshot([Some(v)]) => match v.data() {
+            ValueData::F32(x) => x.to_f32().is_finite() && x.to_f32().fract() == 0.0,
+            ValueData::Rational64(x) => x.denominator() == 1,
+            _ => return Err(ResidentKernelError::InvalidInput),
+        },
+        _ => return Err(ResidentKernelError::InvalidInput),
+    };
+    if !valid {
+        return Err(ResidentKernelError::Arithmetic);
+    }
+    hold_state(kernel, inputs, output)
+}
+
 pub(super) fn bind_finite(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
@@ -304,6 +358,14 @@ fn scale_f64(x: f64, n: u64, d: u64) -> Result<f64, ResidentKernelError> {
         .ok_or(ResidentKernelError::Arithmetic)
 }
 
+#[path = "quantity_integer.rs"]
+mod integer;
+pub(super) use integer::bind_integer;
+
+#[path = "quantity_compare.rs"]
+mod compare;
+pub(super) use compare::bind_compare;
+
 pub(super) fn bind_quantity_ratio(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
@@ -394,10 +456,7 @@ fn quantity_ratio(
     let mut bottom = [b, c, u128::from(d)];
     for numerator in &mut top {
         for denominator in &mut bottom {
-            let (mut u, mut v) = (*numerator, *denominator);
-            while v != 0 {
-                (u, v) = (v, u % v);
-            }
+            let u = rational_gcd(*numerator, *denominator);
             *numerator /= u;
             *denominator /= u;
         }

@@ -26,6 +26,37 @@ impl CanonicalTypedModule {
 }
 
 impl CanonicalSourceFrontend {
+    /// Determine which declarations need a linked type environment. A plain
+    /// scalar kirby can name a unit (also inside a matrix or literal suffix).
+    /// Only look up kind positions, never expression names or source text.
+    pub fn needs_type_environment(&self, document: &DocumentSyntax) -> bool {
+        use mech_syntax::document::{AstNode, KindDefineSyntax, KindScalarSyntax};
+        use std::collections::BTreeSet;
+        if mech_syntax::draft16::uses_extensions(document) {
+            return true;
+        }
+        // Collect both sides before resolving a bare name. Local aliases
+        // such as <A> shadow built-in units regardless of declaration order.
+        let mut declared = BTreeSet::new();
+        let mut units = BTreeSet::new();
+        let mut pending = vec![document.syntax().clone()];
+        while let Some(node) = pending.pop() {
+            if let Some(name) = KindDefineSyntax::cast(node.clone()).and_then(|k| k.name())
+                && let Ok(name) = name.syntax().text()
+            {
+                declared.insert(name);
+            }
+            if let Some(name) = KindScalarSyntax::cast(node.clone()).and_then(|k| k.name())
+                && let Ok(name) = name.syntax().text()
+                && crate::draft16::Unit::builtin(&name).is_some()
+            {
+                units.insert(name);
+            }
+            pending.extend(node.children());
+        }
+        !units.is_subset(&declared)
+    }
+
     /// Lower an explicitly requested module, including source dependencies.
     pub fn lower_typed_module(
         &self,

@@ -2,6 +2,8 @@
 //! are also used by the CPU-only runtime suite and the GPS/IMU replay.
 #[path = "../../../src/runtime/tests/support/draft16_parity.rs"]
 mod graph;
+#[path = "../../../src/runtime/tests/support/writer_parity.rs"]
+mod writer_parity;
 
 use mech_engine::{
     draft16::{NumericBackend, Optimizations},
@@ -14,6 +16,7 @@ fn verify(name: &str, backend: impl Fn() -> Option<Box<dyn NumericBackend>>) {
         assert_eq!(executor.name(), name);
         graph::quantities(&executor, options);
         graph::callbacks(&executor, options);
+        writer_parity::writers(&executor, options);
     }
 }
 

@@ -765,6 +765,13 @@ factory!(
     NativeCollectionPrimitive::MatrixTranspose
 );
 factory!(
+    NUMERIC_REQUIRE_WHOLE,
+    &["core"],
+    "require-whole",
+    CanonicalFinalize,
+    super::checked_boundary::bind_whole
+);
+factory!(
     NUMERIC_REQUIRE_FINITE,
     &["core"],
     "require-finite",
@@ -777,6 +784,20 @@ factory!(
     "rescale-f64",
     CanonicalFinalize,
     super::checked_boundary::bind_float_scale
+);
+factory!(
+    NUMERIC_QUANTITY_INTEGER,
+    &["core"],
+    "quantity-integer",
+    CanonicalFinalize,
+    super::checked_boundary::bind_integer
+);
+factory!(
+    NUMERIC_QUANTITY_COMPARE,
+    &["core"],
+    "quantity-compare",
+    CanonicalFinalize,
+    super::checked_boundary::bind_compare
 );
 factory!(
     NUMERIC_QUANTITY_RATIO,

@@ -459,6 +459,21 @@ impl ResidentExternalCoordinator {
             .expect("resident instance is present")
     }
 
+    /// Selection changes the next turn's dispatch. Never change the active
+    /// implementation under a prepared turn or outstanding delivery.
+    pub(crate) fn selection_instance(&mut self) -> MResult<&mut ReactiveInstance> {
+        self.ensure_healthy()?;
+        if self.has_active_candidate() || self.pending_outbox_count() != 0 {
+            return invalid_coordinator(
+                "cannot replace a callback during a turn or pending delivery",
+            );
+        }
+        Ok(self
+            .instance
+            .as_mut()
+            .expect("resident instance is present"))
+    }
+
     #[cfg(feature = "resident-routing-source")]
     pub(crate) fn instance_mut(&mut self) -> &mut ReactiveInstance {
         self.instance

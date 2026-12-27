@@ -6,9 +6,14 @@ use crate::artifact::CallbackSelector;
 use crate::draft16::Signature;
 use sha2::{Digest, Sha256};
 
+#[path = "typed_writer.rs"]
+mod writer;
+
 type Result<T> = std::result::Result<T, SourceSemanticError>;
 
-struct Slot<'a> {
+pub(super) type Slots<'a> = BTreeMap<&'a str, Slot<'a>>;
+
+pub(super) struct Slot<'a> {
     selected: PendingValue,
     signature: &'a Signature,
     origins: Vec<&'a str>,
@@ -22,13 +27,15 @@ impl<'a> Inliner<'a, '_> {
         signature: &'a Signature,
         initial: &str,
     ) -> Result<(u32, Slot<'a>, CallbackSelector)> {
-        if signature
-            .inputs
-            .iter()
-            .any(|p| p.consume || !matches!(p.kind, Kind::Numeric(_)))
-            || !matches!(*signature.result, Kind::Numeric(_))
+        let writer = writer::is_writer(signature);
+        if !writer
+            && (signature
+                .inputs
+                .iter()
+                .any(|p| p.consume || !matches!(p.kind, Kind::Numeric(_)))
+                || !matches!(*signature.result, Kind::Numeric(_)))
         {
-            return Err(self.unsupported("a non-scalar callback in a pure tick"));
+            return Err(self.unsupported("a callback outside the scalar or text writer contracts"));
         }
         let first = module
             .callable_origin(initial)
@@ -40,8 +47,8 @@ impl<'a> Inliner<'a, '_> {
         for f in module.linked_callables() {
             let origin = f.origin.as_str();
             if !signature.accepts(&f.signature)
-                || f.summary.writes != Bound::ZERO
-                || !f.summary.requires.is_empty()
+                || f.summary.check_slot_protocol().is_err()
+                || (!writer && (f.summary.writes != Bound::ZERO || !f.summary.requires.is_empty()))
                 || origins.contains(&origin)
             {
                 continue;
@@ -68,7 +75,7 @@ impl<'a> Inliner<'a, '_> {
         let start = origins
             .iter()
             .position(|v| *v == first)
-            .ok_or_else(|| self.unsupported("a callback without a compatible pure contract"))?;
+            .ok_or_else(|| self.unsupported("a callback without a compatible contract"))?;
         origins.swap(0, start);
         targets.swap(0, start);
         // An index must not survive a signature change or a reordering of
@@ -105,9 +112,7 @@ impl<'a> Inliner<'a, '_> {
         document: &DocumentSyntax,
         module: &'a Module,
     ) -> Result<CanonicalSourceProgram> {
-        if !module.requirements().is_empty() || module.handler_writes("tick") != Some(Bound::ZERO) {
-            return Err(self.unsupported("a provider action in a pure tick"));
-        }
+        let mut text = Scope::new();
         let mut slots = BTreeMap::new();
         let mut selectors = BTreeMap::new();
         let mut locals = Locals::new();
@@ -140,6 +145,14 @@ impl<'a> Inliner<'a, '_> {
                 slots.insert(name.as_str(), slot);
                 continue;
             }
+            if checked.kind() == &Kind::String && !*mutable {
+                let v = self.operand(module, &mut text, value, 0)?;
+                if !matches!(v, Operand::Value(_)) {
+                    return Err(self.unsupported("a non-text initializer"));
+                }
+                text.insert(name.as_str(), v);
+                continue;
+            }
             let Kind::Numeric(k) = checked.kind() else {
                 return Err(self.unsupported("a nonscalar tick state"));
             };
@@ -164,7 +177,7 @@ impl<'a> Inliner<'a, '_> {
                     unreachable!()
                 };
                 states.insert(name.as_str(), id);
-                if !k.unit.is_scalar() {
+                if !k.unit.is_scalar() || k.interval.is_some() {
                     units.insert(name.clone(), events::unit_key(k));
                 }
             }
@@ -174,6 +187,7 @@ impl<'a> Inliner<'a, '_> {
             last = Some(edge);
         }
 
+        let text_statements = self.writer_calls(module, &slots, text)?;
         let trigger = self
             .builder
             .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true));
@@ -182,6 +196,7 @@ impl<'a> Inliner<'a, '_> {
         let mut captures = Vec::new();
         let mut outputs = BTreeMap::new();
         let syntax = self.source;
+        self.builder.next_control_block = 0;
         let (block, schema) = self.builder.control_block_with(
             syntax,
             &pattern,
@@ -196,7 +211,10 @@ impl<'a> Inliner<'a, '_> {
                     syntax,
                     remaining: &mut self.remaining,
                 };
-                for stmt in &module.handlers["tick"] {
+                for (ordinal, stmt) in module.handlers["tick"].iter().enumerate() {
+                    if text_statements.contains(&ordinal) {
+                        continue;
+                    }
                     let (target, expr, op, annotation) = match &stmt.form {
                         Form::Evaluate(value) => (None, value, "", None),
                         Form::Define {
@@ -247,13 +265,8 @@ impl<'a> Inliner<'a, '_> {
                     } else {
                         None
                     };
-                    let mut next = if let Expr::Call(name, args) = expr
-                        && let Some(slot) = slots.get(name.as_str())
-                    {
-                        slot.call(&mut graph, module, &locals, args)?
-                    } else {
-                        graph.expression(module, &locals, expr, expected, site, 0)?
-                    };
+                    let mut next =
+                        graph.expression_in(module, &locals, expr, expected, site, 0, &slots)?;
                     if let Some(name) = target {
                         if op == ":=" {
                             let kind = match expected {
@@ -327,12 +340,14 @@ impl<'a> Inliner<'a, '_> {
 }
 
 impl Slot<'_> {
-    fn call(
+    pub(super) fn call(
         &self,
         graph: &mut Scalars<'_>,
         module: &Module,
         locals: &Locals<'_>,
         args: &[Expr],
+        depth: usize,
+        slots: &Slots<'_>,
     ) -> Result<Scalar> {
         if self.signature.inputs.len() != args.len() {
             return Err(graph.error("callback arity mismatch"));
@@ -341,7 +356,15 @@ impl Slot<'_> {
         let mut values = Vec::new();
         for (p, arg) in self.signature.inputs.iter().zip(args) {
             let k = graph.numeric(&p.kind)?;
-            let raw = graph.expression(module, locals, arg, Some(k), Destination::Argument, 0)?;
+            let raw = graph.expression_in(
+                module,
+                locals,
+                arg,
+                Some(k),
+                Destination::Argument,
+                depth,
+                slots,
+            )?;
             values.push(graph.convert(raw, k, Destination::Argument)?);
         }
         let result = graph.numeric(&self.signature.result)?;
@@ -375,7 +398,7 @@ impl Slot<'_> {
                         syntax: graph.syntax,
                         remaining: graph.remaining,
                     };
-                    let raw = arm.call(origin, values.clone(), 1)?;
+                    let raw = arm.call(origin, values.clone(), depth)?;
                     Ok(arm.convert(raw, result, Destination::Return)?.edge())
                 },
             )?;
@@ -399,7 +422,7 @@ impl Slot<'_> {
 }
 
 impl SemanticBuilder {
-    fn push_selected(
+    pub(super) fn push_selected(
         &mut self,
         activation: bool,
         inputs: Vec<PendingValue>,

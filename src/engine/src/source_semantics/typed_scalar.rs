@@ -109,14 +109,48 @@ impl Scalars<'_> {
             .number
             .kind()
             .ok_or_else(|| self.error("untyped scalar edge"))?;
-        if target.interval.is_some()
-            && src.interval != target.interval
+        let checked_bounds = target.interval.is_some()
             && !target
                 .bounds()
                 .zip(src.bounds())
-                .is_some_and(|(t, s)| t.lo <= s.lo && t.hi >= s.hi && src.unit == target.unit)
+                .is_some_and(|(t, s)| s.is_subset_of(&t) && src.unit == target.unit);
+        if target.repr.is_integer() && (checked_bounds || src.unit != target.unit) {
+            if !(src.repr.is_integer() || src.repr == Repr::R64) {
+                return Err(self.error("unsupported live floating scale to refined integer"));
+            }
+            let schema = self.schema(target.repr)?;
+            let bounds = target
+                .bounds()
+                .ok_or_else(|| self.error("missing integer domain"))?;
+            let [n, d] = self.scale(&src.unit, &target.unit)?;
+            let mut inputs = vec![edge];
+            for bound in [bounds.lo, bounds.hi] {
+                let value = scalar_data(schema, &bound.to_string())
+                    .ok_or_else(|| self.error("invalid integer endpoint"))?;
+                inputs.push(self.builder.constant(schema, value));
+            }
+            inputs.extend([n, d]);
+            edge = self.builder.emit(
+                "core/quantity-integer",
+                inputs,
+                schema,
+                self.syntax,
+                "conversion",
+                None,
+            );
+            return Ok(Scalar::stored(edge, target));
+        }
+        if src.unit != target.unit
+            && src.repr != target.repr
+            && target.repr == Repr::F64
+            && src.repr.lossless_to(target.repr)
         {
-            return Err(self.error("a live scalar refinement requires a checked conversion"));
+            // Widening is exact over the whole source domain, so the scale
+            // kernel is the sole rounding point. Never cast a u64 here.
+            let widened =
+                NumericKind::new(target.repr, src.unit.clone()).map_err(|e| self.error(e))?;
+            let wide = self.convert(value, &widened, site)?;
+            return self.convert(wide, target, site);
         }
         if src.unit != target.unit {
             let [n, d] = self.scale(&src.unit, &target.unit)?;
@@ -129,7 +163,7 @@ impl Scalars<'_> {
                     "conversion",
                     None,
                 ),
-                (Repr::R64, Repr::R64) => {
+                (repr, Repr::R64) if repr.is_integer() || repr == Repr::R64 => {
                     let one = self
                         .builder
                         .constant(BuiltinSchema::U64, ValueDataDraft::U64(1));
@@ -146,6 +180,9 @@ impl Scalars<'_> {
             };
         } else if src.repr != target.repr {
             let schema = self.schema(target.repr)?;
+            edge = self
+                .builder
+                .require_whole_store(edge, schema, self.syntax)?;
             edge = self.builder.emit(
                 "convert/kind",
                 vec![edge],
@@ -157,6 +194,59 @@ impl Scalars<'_> {
             edge = self.builder.require_finite(edge, self.syntax)?;
         }
         Ok(Scalar::stored(edge, target))
+    }
+
+    pub(super) fn comparison(
+        &mut self,
+        module: &Module,
+        locals: &Locals<'_>,
+        expr: &Expr,
+        slots: &super::tick::Slots<'_>,
+    ) -> Result<PendingValue> {
+        let Expr::Binary(lhs, op, rhs) = expr else {
+            return Err(self.error("expected a scalar comparison"));
+        };
+        let left = self.expression_in(module, locals, lhs, None, Destination::Operand, 0, slots)?;
+        let right =
+            self.expression_in(module, locals, rhs, None, Destination::Operand, 0, slots)?;
+        // Validate full-domain promotion, units and nominal restrictions.
+        // Literal resolution rounds each magnitude in its own unit.
+        left.number
+            .compare(op, &right.number)
+            .map_err(|e| self.error(e))?;
+        let (a, b) = left
+            .number
+            .operands(&right.number, None, op)
+            .map_err(|e| self.error(e))?;
+        let x = match left.edge {
+            Some(edge) => edge,
+            None => self.constant(&a)?,
+        };
+        let y = match right.edge {
+            Some(edge) => edge,
+            None => self.constant(&b)?,
+        };
+        let [n, d] = self.scale(&a.kind().unwrap().unit, &b.kind().unwrap().unit)?;
+        let mask = match op.as_str() {
+            "<" => 1,
+            "==" | "=" => 2,
+            "<=" | "≤" => 3,
+            ">" => 4,
+            "!=" | "≠" => 5,
+            ">=" | "≥" => 6,
+            _ => return Err(self.error("unknown comparison")),
+        };
+        let mask = self
+            .builder
+            .constant(BuiltinSchema::U64, ValueDataDraft::U64(mask));
+        Ok(self.builder.emit(
+            "core/quantity-compare",
+            vec![x, y, mask, n, d],
+            BuiltinSchema::Bool,
+            self.syntax,
+            "operator",
+            None,
+        ))
     }
 
     pub(super) fn binary(
@@ -171,6 +261,7 @@ impl Scalars<'_> {
             "-" => CanonicalOperator::Subtract,
             "*" => CanonicalOperator::Multiply,
             "/" => CanonicalOperator::Divide,
+            "%" => CanonicalOperator::Modulus,
             _ => return Err(self.error(format!("unsupported scalar operator {op}"))),
         };
         // Ask the semantic arithmetic planner before choosing the physical
@@ -248,6 +339,27 @@ impl Scalars<'_> {
         site: Destination,
         depth: usize,
     ) -> Result<Scalar> {
+        self.expression_in(
+            module,
+            locals,
+            expr,
+            expected,
+            site,
+            depth,
+            &BTreeMap::new(),
+        )
+    }
+
+    pub(super) fn expression_in(
+        &mut self,
+        module: &Module,
+        locals: &Locals<'_>,
+        expr: &Expr,
+        expected: Option<&NumericKind>,
+        site: Destination,
+        depth: usize,
+        slots: &super::tick::Slots<'_>,
+    ) -> Result<Scalar> {
         *self.remaining = self
             .remaining
             .checked_sub(1)
@@ -263,7 +375,8 @@ impl Scalars<'_> {
                 Ok(Scalar { number, edge: None })
             }
             Expr::Negate(inner) if matches!(inner.as_ref(), Expr::Number(..)) => {
-                let mut v = self.expression(module, locals, inner, expected, site, depth)?;
+                let mut v =
+                    self.expression_in(module, locals, inner, expected, site, depth, slots)?;
                 v.number = v.number.negate().map_err(|e| self.error(e))?;
                 Ok(v)
             }
@@ -272,8 +385,24 @@ impl Scalars<'_> {
                 .cloned()
                 .ok_or_else(|| self.error(format!("unknown scalar {name}"))),
             Expr::Binary(x, op, y) => {
-                let a = self.expression(module, locals, x, None, Destination::Operand, depth)?;
-                let b = self.expression(module, locals, y, None, Destination::Operand, depth)?;
+                let a = self.expression_in(
+                    module,
+                    locals,
+                    x,
+                    None,
+                    Destination::Operand,
+                    depth,
+                    slots,
+                )?;
+                let b = self.expression_in(
+                    module,
+                    locals,
+                    y,
+                    None,
+                    Destination::Operand,
+                    depth,
+                    slots,
+                )?;
                 let hint = expected.map(|k| {
                     if site.arithmetic_unit() {
                         k.clone()
@@ -284,18 +413,22 @@ impl Scalars<'_> {
                 self.binary(a, op, b, hint.as_ref())
             }
             Expr::Call(name, args) if depth < 32 => {
+                if let Some(slot) = slots.get(name.as_str()) {
+                    return slot.call(self, module, locals, args, depth + 1, slots);
+                }
                 let origin = module
                     .callable_origin(name)
                     .ok_or_else(|| self.error(format!("unresolved function {name}")))?;
                 let mut values = Vec::new();
                 for arg in args {
-                    values.push(self.expression(
+                    values.push(self.expression_in(
                         module,
                         locals,
                         arg,
                         None,
                         Destination::Argument,
-                        depth,
+                        depth + 1,
+                        slots,
                     )?);
                 }
                 self.call(origin, values, depth + 1)

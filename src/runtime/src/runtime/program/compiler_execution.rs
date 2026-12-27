@@ -65,15 +65,15 @@ impl ProgramCompilerView<'_> {
         Ok((graph, name.to_owned()))
     }
 
-    /// Specialize a closed typed call graph before artifact selection. No
-    /// lexical interpreter or serialized module is installed in the result.
+    /// Resolve imported contracts and specialize into the same semantic graph
+    /// as local declarations. No artifact is constructed at this boundary.
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-    pub(super) fn lower_draft16_calls(
+    pub(super) fn lower_linked_types(
         &self,
         document: &SourceDocument,
         root: Option<&ResolvedSource>,
-    ) -> MResult<Option<(ProgramArtifact, BTreeMap<String, u64>)>> {
-        if !mech_syntax::draft16::uses_extensions(&document.document()) {
+    ) -> MResult<Option<(CanonicalSourceProgram, BTreeMap<String, u64>)>> {
+        if !canonical_frontend(document).needs_type_environment(&document.document()) {
             return Ok(None);
         }
         let (graph, entry) = self.link_typed_modules(document, root)?;
@@ -87,13 +87,7 @@ impl ProgramCompilerView<'_> {
             )
             .map_err(|e| canonical_compilation_error(e.to_string()))?;
         self.validate_canonical_planning_step_limit(&program)?;
-        let artifact = program.compile_artifact_with_external_contracts(
-            &ResidentExternalContractResolver::new(self.resources),
-        )?;
-        if Self::has_canonical_resource_write(&program) {
-            self.preflight_canonical_artifact(&artifact, 0)?;
-        }
-        Ok(Some((artifact, graph.dependencies)))
+        Ok(Some((program, graph.dependencies)))
     }
 
     pub(in crate::runtime::program) fn compile_inline_executable(

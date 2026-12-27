@@ -403,3 +403,14 @@ fn live_callbacks_use_retained_control_and_keep_prior_state_on_failure() {
         );
     }
 }
+
+#[path = "support/writer_parity.rs"]
+mod writer_parity;
+
+#[test]
+fn linked_writers_keep_bounds_grants_and_order_after_decoding() {
+    use mech_engine::{draft16::Optimizations, resident::GraphNumericBackend};
+    for (opt, options) in [(false, Optimizations::NONE), (true, Optimizations::ALL)] {
+        writer_parity::writers(&GraphNumericBackend::new(None, opt, opt), options);
+    }
+}

@@ -206,6 +206,12 @@ pub struct OperationReference {
 }
 
 impl OperationReference {
+    /// The second input gates staging. It is internal to the graph and is
+    /// never part of the resource payload or its provider schema.
+    pub fn is_guarded_send(&self) -> bool {
+        self.module_path.as_ref() == ["resource"] && self.operation_name == "send-if"
+    }
+
     pub fn canonical_name(&self) -> String {
         if self.module_path.is_empty() {
             return self.operation_name.clone();

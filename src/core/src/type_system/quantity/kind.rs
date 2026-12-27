@@ -1,6 +1,6 @@
 use super::*;
 use crate::BuiltinScalarKind;
-use crate::type_system::conversion::{implicit_scalar_allowed, integer_description};
+use crate::type_system::conversion::{implicit_scalar_allowed, integer_description, promoted_scalar};
 #[cfg(feature = "no_std")]
 use alloc::sync::Arc;
 #[cfg(not(feature = "no_std"))]
@@ -19,6 +19,13 @@ macro_rules! representations {
                 match self {
                     $(Self::$kind => Some(BuiltinScalarKind::$kind),)+
                     Self::Cr64 => None,
+                }
+            }
+
+            fn from_builtin(kind: BuiltinScalarKind) -> Option<Self> {
+                match kind {
+                    $(BuiltinScalarKind::$kind => Some(Self::$kind),)+
+                    _ => None,
                 }
             }
 
@@ -87,18 +94,18 @@ impl Repr {
     pub fn promote(self, other: Self) -> Result<Self, String> {
         use Repr::*;
         let (a, b) = (self.component(), other.component());
-        let result = [
-            U8, I8, U16, I16, U32, I32, U64, I64, U128, I128, R64, F32, F64,
-        ]
-        .into_iter()
-        .find(|&r| a.lossless_to(r) && b.lossless_to(r))
-        .ok_or_else(|| {
-            format!(
-                "no lossless promotion for {} and {}",
-                self.name(),
-                other.name()
-            )
-        })?;
+        let result = a
+            .builtin()
+            .zip(b.builtin())
+            .and_then(|(a, b)| promoted_scalar(a, b))
+            .and_then(Self::from_builtin)
+            .ok_or_else(|| {
+                format!(
+                    "no lossless promotion for {} and {}",
+                    self.name(),
+                    other.name()
+                )
+            })?;
         if self.is_complex() || other.is_complex() {
             match result {
                 R64 => Ok(Cr64),

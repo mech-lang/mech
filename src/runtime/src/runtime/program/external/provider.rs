@@ -278,7 +278,10 @@ fn compare_contract(
     else {
         return Err(contract_mismatch(node, "artifact contract is not declared"));
     };
-    if !contract_matches(artifact_contract, provider) {
+    let guarded = declaration
+        .as_operation()
+        .is_some_and(|op| op.operation.is_guarded_send());
+    if !contract_matches(artifact_contract, provider, guarded) {
         return Err(contract_mismatch(
             node,
             "provider semantic contract differs from artifact",
@@ -290,8 +293,20 @@ fn compare_contract(
 pub(super) fn contract_matches(
     artifact: &DeclaredOperationContract,
     provider: &OperationContractDeclaration,
+    guarded: bool,
 ) -> bool {
-    let Ok(inputs) = provider.inputs.resolve(artifact.inputs.len()) else {
+    // Artifact validation and resident admission only allow the second
+    // read-only Bool input for a conditional send. Its provider receives
+    // exactly one payload regardless of which branch runs.
+    let arity = if guarded
+        && artifact.inputs.len() == 2
+        && matches!(artifact.interaction, ExternalInteraction::Effect(_))
+    {
+        1
+    } else {
+        artifact.inputs.len()
+    };
+    let Ok(inputs) = provider.inputs.resolve(arity) else {
         return false;
     };
     inputs

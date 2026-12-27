@@ -108,7 +108,7 @@ impl Summary {
     // The public open writer contract carries deferred sends only. Keep
     // assignment requirements on concrete calls and reject any conversion
     // that would discard the protocol bit, even at an unlimited count.
-    pub(super) fn check_slot_protocol(&self) -> Result<()> {
+    pub(crate) fn check_slot_protocol(&self) -> Result<()> {
         if let Some(action) = self.requires.iter().find(|req| req.assignment) {
             return Err(format!(
                 "assignment to {} cannot fill a send-only callback slot",

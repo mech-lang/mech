@@ -3,6 +3,54 @@
 use super::*;
 
 impl SemanticBuilder {
+    /// Used by catalog conversions and linked quantity stores alike. Explicit
+    /// rounding operators and index selection own their separate semantics.
+    pub(super) fn require_whole_store(
+        &mut self,
+        value: PendingValue,
+        target: BuiltinSchema,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        if !matches!(
+            schema_body(target),
+            SchemaBody::UnsignedInteger(_) | SchemaBody::SignedInteger(_)
+        ) {
+            return Ok(value);
+        }
+        let Some(source @ (BuiltinSchema::R64 | BuiltinSchema::F32 | BuiltinSchema::F64)) =
+            self.schema_of(value)?
+        else {
+            return Ok(value);
+        };
+        if let Some(data) = self.numeric_evidence(value) {
+            let whole = match data {
+                ValueDataDraft::Rational64 { denominator, .. } => *denominator == 1,
+                ValueDataDraft::F32(v) => v.to_f32().fract() == 0.0,
+                ValueDataDraft::F64(v) => v.to_f64().fract() == 0.0,
+                _ => false,
+            };
+            if !whole {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/fractional-integer-store",
+                    message: "integer storage requires a whole value. Round explicitly first"
+                        .to_string(),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
+            if matches!(value, PendingValue::Constant(_)) {
+                return Ok(value);
+            }
+        }
+        Ok(self.emit(
+            "core/require-whole",
+            vec![value],
+            source,
+            syntax,
+            "check",
+            None,
+        ))
+    }
+
     pub(super) fn check_finite_literal(
         &self,
         data: &ValueDataDraft,

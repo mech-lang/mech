@@ -69,14 +69,19 @@ impl MechRuntime {
     /// Select an already checked target from a linked callback slot.
     #[cfg(feature = "resident-routing")]
     pub fn select_callback(&mut self, slot: &str, module: &str, export: &str) -> MResult<()> {
-        let ActiveProgramExecution::ResidentPure(active) = &mut self.active_program else {
-            return Err(super::unsupported_route(
-                "callback selection requires a pure resident instance",
-            ));
+        self.revalidate_active_resident_grants()?;
+        let instance = match &mut self.active_program {
+            ActiveProgramExecution::ResidentPure(active) => &mut active.instance,
+            ActiveProgramExecution::ResidentExternal(active) => {
+                active.coordinator.selection_instance()?
+            }
+            ActiveProgramExecution::None => {
+                return Err(invalid_active_program(
+                    "callback selection requires an active program",
+                ));
+            }
         };
-        active
-            .instance
-            .select_callback(slot, module, export)
+        instance.select_callback(slot, module, export)
             .map_err(|_| {
                 route_failure(
                     ResidentRouteFailureClass::SemanticUnsupported,

@@ -942,9 +942,12 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     linkage_factories::NUMERIC_MATRIX_SOLVE.install(builder)?;
     linkage_factories::NUMERIC_MATRIX_TRANSPOSE.install(builder)?;
     linkage_factories::NUMERIC_REQUIRE_FINITE.install(builder)?;
+    linkage_factories::NUMERIC_REQUIRE_WHOLE.install(builder)?;
     linkage_factories::NUMERIC_RESCALE_U16.install(builder)?;
     linkage_factories::NUMERIC_RESCALE_F64.install(builder)?;
     linkage_factories::NUMERIC_QUANTITY_RATIO.install(builder)?;
+    linkage_factories::NUMERIC_QUANTITY_COMPARE.install(builder)?;
+    linkage_factories::NUMERIC_QUANTITY_INTEGER.install(builder)?;
     linkage_factories::NUMERIC_CORE_ASSIGN.install(builder)?;
     linkage_factories::NUMERIC_CORE_ASSIGN_WHOLE_VALUE.install(builder)?;
     #[cfg(any(
@@ -19867,7 +19870,6 @@ struct CanonicalRational {
     denominator: u64,
 }
 
-#[cfg(feature = "r64")]
 fn rational_gcd(mut left: u128, mut right: u128) -> u128 {
     while right != 0 {
         let remainder = left % right;

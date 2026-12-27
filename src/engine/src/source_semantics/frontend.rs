@@ -315,6 +315,30 @@ pub struct SourceDocumentExport {
     pub name: String,
 }
 
+/// A predicate controls staging, never the provider's input schema or
+/// protocol. This operation is only supported for a deferred send.
+#[cfg(feature = "semantic-compiler")]
+fn guarded_send_contract(
+    provider: &OperationContractDeclaration,
+) -> Option<OperationContractDeclaration> {
+    if !matches!(
+        provider.interaction,
+        mech_core::ExternalInteraction::Effect(_)
+    ) || !provider.outputs.is_empty()
+    {
+        return None;
+    }
+    let mut ports = provider.inputs.resolve(1).ok()?.into_vec();
+    ports.push(mech_core::InputPortPolicy {
+        access: mech_core::AccessMode::Read,
+        delivery: mech_core::DeliveryMode::Signal,
+    });
+    Some(OperationContractDeclaration {
+        inputs: mech_core::InputPortLayout::Fixed(ports.into_boxed_slice()),
+        ..provider.clone()
+    })
+}
+
 impl CanonicalSourceProgram {
     /// Original retained scope selected by document/Mika compilation.
     /// Expression-only programs do not claim a document presentation owner.
@@ -487,7 +511,15 @@ impl CanonicalSourceProgram {
                         .map(|requirement| resolver.resolve_external_contract(requirement))
                         .transpose()?
                         .flatten();
-                    resolved.or(contract.as_ref()).map(Some).ok_or_else(|| {
+                    if operation.is_guarded_send() {
+                        let full = resolved.and_then(guarded_send_contract);
+                        return full.map(|d| Some(std::borrow::Cow::Owned(d))).ok_or_else(|| {
+                            mech_core::MechError::new(mech_core::GenericError {
+                                msg: "a conditional send requires a single deferred provider input".into(),
+                            }, None)
+                        });
+                    }
+                    resolved.or(contract.as_ref()).map(|d| Some(std::borrow::Cow::Borrowed(d))).ok_or_else(|| {
                         mech_core::MechError::new(
                             mech_core::GenericError {
                                 msg: format!(
@@ -505,6 +537,7 @@ impl CanonicalSourceProgram {
                 | crate::SourceNodeBody::Fsm(_) => Ok(None),
             })
             .collect::<mech_core::MResult<Vec<_>>>()?;
+        let contracts = contracts.iter().map(Option::as_deref).collect::<Vec<_>>();
         let mut artifact_program = self.program.clone();
         for input in &mut artifact_program.inputs {
             input.name = crate::encode_source_input_name(&input.name);
@@ -3770,6 +3803,14 @@ struct SemanticBuilder {
     retained_result: Option<(PendingValue, SyntaxNode)>,
 }
 
+/// An occurrence cast explicitly requests the catalog conversion, including
+/// truncation. A receiving kind can guide inference but requires a whole value.
+#[derive(Clone, Copy)]
+enum ConversionSite {
+    Destination { annotated: bool },
+    Cast,
+}
+
 impl SemanticBuilder {
     fn annotation_schema_draft(
         &self,
@@ -4924,7 +4965,8 @@ impl SemanticBuilder {
             result = self.conform_schema_with_annotation(
                 result, &target, annotation.syntax(),
                 "source-semantics/incompatible-expression-kind",
-                "expression does not satisfy the cast kind", true,
+                "expression does not satisfy the cast kind",
+                ConversionSite::Cast,
             )?;
         }
         if factor.transpose().is_some() {
@@ -5833,7 +5875,7 @@ impl SemanticBuilder {
                     variable.syntax(),
                     "source-semantics/incompatible-local-kind",
                     "local value does not satisfy its occurrence annotation",
-                    true,
+                    ConversionSite::Cast,
                 )
             });
         }
@@ -5980,7 +6022,9 @@ impl SemanticBuilder {
                 definition.syntax(),
                 "source-semantics/incompatible-definition-kind",
                 "definition value does not satisfy the declared kind",
-                has_annotation,
+                ConversionSite::Destination {
+                    annotated: has_annotation,
+                },
             )?;
             #[cfg(all(feature = "resident-artifact", feature = "convert", feature = "pure_text"))]
             {
@@ -8760,7 +8804,14 @@ impl SemanticBuilder {
         code: &'static str,
         message: &str,
     ) -> Result<PendingValue, SourceSemanticError> {
-        self.conform_schema_with_annotation(value, expected, syntax, code, message, false)
+        self.conform_schema_with_annotation(
+            value,
+            expected,
+            syntax,
+            code,
+            message,
+            ConversionSite::Destination { annotated: false },
+        )
     }
 
     fn conform_schema_with_annotation(
@@ -8770,8 +8821,9 @@ impl SemanticBuilder {
         syntax: &SyntaxNode,
         code: &'static str,
         message: &str,
-        has_annotation: bool,
+        site: ConversionSite,
     ) -> Result<PendingValue, SourceSemanticError> {
+        let has_annotation = !matches!(site, ConversionSite::Destination { annotated: false });
         if let PendingValue::UnresolvedEmpty(anchor) = value {
             if matches!(expected.body, SchemaBody::Option(_)) {
                 return Ok(self.constant_draft(
@@ -8807,7 +8859,8 @@ impl SemanticBuilder {
                 None
             };
             let matrix = self.tuple_matrix(value, fields.len(), &element, unit_axis, syntax)?;
-            return self.conform_schema_with_annotation(matrix, expected, syntax, code, message, true);
+            return self
+                .conform_schema_with_annotation(matrix, expected, syntax, code, message, site);
         }
         if matches!(actual.body, SchemaBody::Set { .. })
             && let SchemaBody::Matrix { dimensions, .. } = &expected.body
@@ -8815,7 +8868,7 @@ impl SemanticBuilder {
         {
             let row = self.set_row(value, actual.clone(), columns, syntax)?;
             return self.conform_schema_with_annotation(
-                row, expected, syntax, code, message, has_annotation,
+                row, expected, syntax, code, message, site,
             );
         }
         if matches!(&actual.body, SchemaBody::Set { element, .. }
@@ -8887,7 +8940,12 @@ impl SemanticBuilder {
                     dimension_parameters: expected.dimension_parameters.clone(),
                 };
                 let value = self.conform_schema_with_annotation(
-                    value, &payload_schema, syntax, code, message, has_annotation,
+                    value,
+                    &payload_schema,
+                    syntax,
+                    code,
+                    message,
+                    site,
                 )?;
                 if let PendingValue::Constant(index) = value {
                     let wrap_dynamic = matches!(payload.as_ref(), SchemaBody::Dynamic)
@@ -8939,6 +8997,13 @@ impl SemanticBuilder {
         // Once a cast plan exists, preserve a concrete conversion failure.
         // Collapsing an out-of-range constant back into the generic annotation
         // mismatch hides the checked-cast contract and its positioned cause.
+        let value = if let ConversionSite::Destination { .. } = site
+            && let Some(target) = builtin_kind_from_resolved(&plan.target).and_then(builtin_schema)
+        {
+            self.require_whole_store(value, target, syntax)?
+        } else {
+            value
+        };
         // Map entries can have independent cardinalities. Rebuilding their
         // kinds from dimension parameters would impose a shared exact extent.
         let declared_target = plan.step.contains_matrix_to_map().then_some(expected);
@@ -8980,7 +9045,10 @@ impl SemanticBuilder {
         };
         self.conform_schema_with_annotation(
             value, &target, syntax, "source-semantics/incompatible-matrix-element-kind",
-            "matrix element does not satisfy its declared kind", has_annotation,
+            "matrix element does not satisfy its declared kind",
+            ConversionSite::Destination {
+                annotated: has_annotation,
+            },
         )
     }
 
@@ -9233,16 +9301,36 @@ impl SemanticBuilder {
         operation: &str,
         request: mech_core::ExecutionResourceRequest,
     ) -> Result<PendingValue, SourceSemanticError> {
+        self.emit_resource_effect(target_name, value, syntax, operation, request, None)
+    }
+
+    fn emit_resource_effect(
+        &mut self,
+        target_name: &str,
+        value: PendingValue,
+        syntax: &SyntaxNode,
+        operation: &str,
+        request: mech_core::ExecutionResourceRequest,
+        guard: Option<PendingValue>,
+    ) -> Result<PendingValue, SourceSemanticError> {
         value.resolved()?;
+        let mut inputs = vec![value];
+        let mut contract = crate::function::external::RESOURCE_EFFECT_CONTRACT.clone();
+        #[cfg(feature = "semantic-compiler")]
+        if let Some(guard) = guard {
+            guard.resolved()?;
+            inputs.push(guard);
+            contract = guarded_send_contract(&contract).expect("deferred resource send");
+        }
         self.nodes.push(PendingNode {
             body: PendingNodeBody::Operation {
                 operation: operation_reference(operation),
-                contract: Some(crate::function::external::RESOURCE_EFFECT_CONTRACT.clone()),
+                contract: Some(contract),
                 requirement: Some(mech_core::ApplicationRequirement::Resource(request)),
                 known_scalar: None,
             },
             inferable_projection: false,
-            inputs: vec![value],
+            inputs,
             schema: SchemaDraft {
                 body: SchemaBody::Tuple(Box::new([])),
                 dimension_parameters: Box::new([]),

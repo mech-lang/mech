@@ -55,6 +55,10 @@ audit
 x
 ```
 
+The `run` Cargo feature includes `check`. The command compiles file and
+inline source roots. For a configured compute host use the project's
+normal run command or build target.
+
 The last source argument to `check` is the root. The compiler resolves
 its imports. Optional preceding files must be dependencies of that root.
 Checking alone reports the dependency count. Use `--run` to execute
@@ -95,6 +99,41 @@ checks write limits before specializing the calls into ordinary
 `resource/send` operations. The graph still needs the host's stdout grant.
 Running the client with `--deny-default-capabilities` fails before
 delivering a line.
+
+## Replace a linked writer
+
+The [replaceable writer](../../examples/draft16/replaceable.mec) imports a
+separately checked `log` from `relay`. Its retained slot starts with `echo`.
+
+```mech
+~slot<limited> := echo
+~> tick {
+  slot(@out, "x")
+}
+```
+
+Load this source or its bytecode with the stdout line grant. Activation
+publishes the initial state. An embedding can then drive the turns.
+
+```rust
+runtime.step_active_program()?;                         // echo, no send
+runtime.select_callback("slot", "relay", "log")?;
+runtime.step_active_program()?;                         // x
+assert!(runtime.select_callback("slot", "main", "twice").is_err());
+runtime.step_active_program()?;                         // still x
+```
+
+Each admitted choice is a linked implementation. The compiler verifies its
+signature, transfer modes, write bound and provider protocol before assigning
+an index. A resident match enables the `resource/send-if` operations for that
+choice. The Boolean input stays within the graph. Each provider sees only
+the checked text payload. The host must authorize every possible path even
+when `echo` is selected. A `quiet` slot needs no write grant.
+
+The [writer tests](../../src/runtime/tests/support/writer_parity.rs) check
+receipt counts, a two-line unrestricted writer, revocation, and rollback
+when the same turn would store a fractional meter count. They run the
+decoded graph in an instance with no source resolver for `relay`.
 
 ## Run the resident examples
 
@@ -241,9 +280,13 @@ publication. Isolated participant recovery remains a test model.
 
 ## Coverage and boundaries
 
-The canonical document parser retains extended annotations as syntax
-nodes. The kind resolver interprets their spelling. Closed typed calls
-specialize before artifact generation. A type error ends compilation.
+The canonical document parser retains annotations as syntax nodes. The
+compiler checks scalar kind names for units, including bare `m` in an
+annotation or suffix. The [promotion rule](../../src/core/src/type_system/conversion.rs)
+is shared by physical scalars, matrix elements and quantity components.
+Specialization of linked declarations still covers fewer language forms
+than the checker. Both local and linked graphs pass through artifact
+construction and provider preflight. A type error ends compilation.
 
 The [ordinary Draft 16 arithmetic builder](../../src/engine/src/source_semantics/numeric_boundaries.rs)
 checks known f32 and f64 results at the operation precision. It inspects
@@ -261,6 +304,19 @@ functions with unit parameters, and emits checked `core/rescale-f64`
 and `core/quantity-ratio` operations where needed. Live ratios of unit
 scales use positive u64 factors. Rational division cross-cancels factors
 before validating the reduced signed numerator and positive denominator.
+A lossless change such as `ft_u32` to `m_f64` widens before scaling.
+`core/quantity-compare` compares exact scaled real magnitudes, including
+stored binary fractions, without rounding one side to the other. A checked
+integer store rejects a fractional input before conversion. Scaled integer
+stores cancel factors before testing both endpoints in the target unit.
+For `~d<m_u32> := 10` and `~> tick { d /= 2 }`, the first step stores 5 and
+the second aborts. No retry can publish 2.
+
+An explicit occurrence cast still requests a conversion. For a plain
+scalar `value := 3.9`, the expression `value<i32>` truncates to 3.
+An integer destination such as `count<i32> := value` checks for a
+whole number. The compiler keeps this distinction through lowering.
+
 Fixed f64 matrices support same-unit addition and subtraction. The public
 numeric snapshot describes physical storage. A complete exported semantic
 quantity schema is still pending.
@@ -283,9 +339,13 @@ An unbound `tick` is an explicit resident step trigger. A declared trigger
 keeps its existing event identity. Bytecode and AOT consume ordinary
 graph operations. Backend restrictions on those operations still apply.
 
-The release graph rejects general effectful callback replacement and
-unsupported typed views. Imported generics with borrowed affine parameters
-require additional evidence. Guard inference recognizes a direct
+Linked writer selection currently supports straight-line text callbacks
+using terminal sends and explicit tick handlers. Arbitrary new code, other
+effectful signatures and providers, and unrestricted composition of
+higher-order functions still need compiler work. The selector is a
+between-turn host edit. Replaying a sequence of edits requires the host to
+reapply them. Pending deliveries block edits. Imported generics with
+borrowed affine parameters require additional evidence. Guard inference recognizes a direct
 remainder-equals-zero proof. More general proofs may need a checked
 binding. Durable recovery and automatic scheduling and history planning
 remain integration work.

@@ -197,6 +197,7 @@ pub struct ActivatedExternalNode {
     pub requirement: ApplicationRequirementId,
     pub interaction: ExternalInteraction,
     pub payload: ResidentReadLocation,
+    pub guard: Option<ResidentReadLocation>,
     pub captured_payload: ResidentRegion,
     pub effect_ordinal: u32,
     pub payload_schema: SchemaId,
@@ -3517,7 +3518,7 @@ fn classify_nodes(
                 }
             }
             NodeClass::External => {
-                if contract.inputs.len() != 1
+                if contract.inputs.len() != 1 + usize::from(node.operation.is_guarded_send())
                     || !contract.outputs.is_empty()
                     || !node.output_bindings.is_empty()
                     || node.requirement.is_none()
@@ -5679,7 +5680,12 @@ fn closed_producer_disposition(
         || operation.module_path.as_ref() == ["core"]
             && matches!(
                 operation.operation_name.as_str(),
-                "rescale-u16" | "rescale-f64" | "quantity-ratio"
+                "rescale-u16"
+                    | "rescale-f64"
+                    | "quantity-ratio"
+                    | "quantity-compare"
+                    | "quantity-integer"
+                    | "require-whole"
             )
         || operation.module_path.as_ref() == ["sequence"]
             && matches!(
@@ -13597,8 +13603,18 @@ fn build_plan(
             unreachable!()
         };
         if class == NodeClass::External {
-            let [source] = input_sources.as_slice() else {
-                return Err(ResidentActivationError::InvalidExternalNode { node: node.node });
+            let (source, guard) = match input_sources.as_slice() {
+                [source] if !node.operation.is_guarded_send() => (source, None),
+                [source, predicate] if node.operation.is_guarded_send() => {
+                    let guard = resolve_read(&layout, *predicate)?;
+                    if guard.region().kind != ResidentValueKind::Bool || guard.region().len != 1 {
+                        return Err(ResidentActivationError::InvalidExternalNode {
+                            node: node.node,
+                        });
+                    }
+                    (source, Some(guard))
+                }
+                _ => return Err(ResidentActivationError::InvalidExternalNode { node: node.node }),
             };
             let requirement = node
                 .requirement
@@ -13632,6 +13648,7 @@ fn build_plan(
                 requirement,
                 interaction: contract.interaction.clone(),
                 payload,
+                guard,
                 captured_payload,
                 effect_ordinal,
                 payload_schema: payload_layout.schema_id,
