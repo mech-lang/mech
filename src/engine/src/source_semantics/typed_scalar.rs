@@ -242,7 +242,7 @@ impl Scalars<'_> {
         expr: &Expr,
         slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
-        let Expr::Binary(lhs, op, rhs, _) = expr else {
+        let Expr::Binary(lhs, op, rhs, site) = expr else {
             return Err(self.error("expected a scalar comparison"));
         };
         let left = self.expression_in(module, locals, lhs, None, Destination::Operand, 0, slots)?;
@@ -251,20 +251,26 @@ impl Scalars<'_> {
         if left.nominal.is_some() || right.nominal.is_some() {
             return Err(self.error("a nominal value cannot be compared as a number"));
         }
-        // Validate full-domain promotion, units and nominal restrictions.
-        // Literal resolution rounds each magnitude in its own unit.
-        let comparison = left
-            .number
-            .resolve_comparison(op, &right.number)
-            .map_err(|e| self.error(e))?;
-        let (a, b) = (comparison.left, comparison.right);
+        let specialized;
+        let comparison = match site.get().and_then(|p| p.operation.as_ref()) {
+            Some(CheckedOperation::Comparison(plan)) => plan,
+            Some(_) => return Err(self.error("expected a checked comparison")),
+            None => {
+                specialized = left
+                    .number
+                    .resolve_comparison(op, &right.number)
+                    .map_err(|e| self.error(e))?;
+                &specialized
+            }
+        };
+        let (a, b) = (&comparison.left, &comparison.right);
         let x = match left.edge {
             Some(edge) => edge,
-            None => self.constant(&a)?,
+            None => self.constant(a)?,
         };
         let y = match right.edge {
             Some(edge) => edge,
-            None => self.constant(&b)?,
+            None => self.constant(b)?,
         };
         let [n, d] = self.scale(&a.kind().unwrap().unit, &b.kind().unwrap().unit)?;
         let mask = match op.as_str() {
@@ -296,6 +302,22 @@ impl Scalars<'_> {
         right: Scalar,
         expected: Option<&NumericKind>,
     ) -> Result<Scalar> {
+        // Only a synthesized operation or a body with specialization-local
+        // operands reaches the planner here.
+        let plan = left
+            .number
+            .resolve_binary(op, &right.number, expected)
+            .map_err(|e| self.error(e))?;
+        self.lower_binary(left, op, right, &plan)
+    }
+
+    fn lower_binary(
+        &mut self,
+        left: Scalar,
+        op: &str,
+        right: Scalar,
+        plan: &mech_core::type_system::quantity::ResolvedBinary<Number>,
+    ) -> Result<Scalar> {
         if left.nominal.is_some() || right.nominal.is_some() {
             return Err(self.error("a nominal value cannot be used as a numeric operand"));
         }
@@ -307,13 +329,6 @@ impl Scalars<'_> {
             "%" => CanonicalOperator::Modulus,
             _ => return Err(self.error(format!("unsupported scalar operator {op}"))),
         };
-        // Ask the semantic arithmetic planner before choosing the physical
-        // operation. In particular the result annotation cannot choose the
-        // representation of an already typed operand.
-        let plan = left
-            .number
-            .resolve_binary(op, &right.number, expected)
-            .map_err(|e| self.error(e))?;
         let k = plan
             .result
             .kind()
@@ -434,7 +449,7 @@ impl Scalars<'_> {
                 }
                 Err(self.error(format!("unknown scalar {name}")))
             }
-            Expr::Binary(x, op, y, _) => {
+            Expr::Binary(x, op, y, checked) => {
                 let a = self.expression_in(
                     module,
                     locals,
@@ -453,6 +468,11 @@ impl Scalars<'_> {
                     depth,
                     slots,
                 )?;
+                if let Some(CheckedOperation::Arithmetic(plan)) =
+                    checked.get().and_then(|s| s.operation.as_ref())
+                {
+                    return self.lower_binary(a, op, b, plan);
+                }
                 let hint = expected.map(|k| {
                     if site.arithmetic_unit() {
                         k.clone()

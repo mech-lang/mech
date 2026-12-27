@@ -701,36 +701,25 @@ impl<'a> Handler<'a> {
                 .get(name.as_str())
                 .copied()
                 .ok_or_else(|| graph.unsupported("an unbound event operand")),
-            Expr::Binary(x, op, y, _) => {
-                // Resolve both peers before materializing an open literal.
-                // Only already typed edges can carry observations or checks.
-                let mut operand = |expr: &'a Expr| -> Result<(Option<EventValue<'a>>, Number)> {
-                    if let Some(n) = expr.numeric_literal().map_err(|e| graph.unsupported(&e))? {
-                        return Ok((None, n));
+            Expr::Binary(x, op, y, checked) => {
+                // Both matrix lanes and scalar operands have already been
+                // resolved by the checker. Keep the order of the live edges.
+                let Some(CheckedOperation::Arithmetic(plan)) =
+                    checked.get().and_then(|s| s.operation.as_ref())
+                else {
+                    return Err(graph.unsupported("an unchecked event operation"));
+                };
+                let mut operand = |e: &'a Expr, literal: &Number| {
+                    if matches!(e, Expr::Number(..))
+                        || matches!(e,Expr::Negate(x) if matches!(x.as_ref(),Expr::Number(..)))
+                    {
+                        Self::literal_edge(graph, literal)
+                    } else {
+                        self.expr(graph, e)
                     }
-                    let value = self.expr(graph, expr)?;
-                    let kind = graph
-                        .builder
-                        .numeric_peer(value.edge)?
-                        .and_then(|k| builtin_schema_for_body(&k.body))
-                        .and_then(builtin_kind)
-                        .and_then(Repr::from_builtin)
-                        .ok_or_else(|| graph.unsupported("a nonnumeric event operand"))?;
-                    Ok((Some(value), Number::unknown(NumericKind::scalar(kind))))
                 };
-                let (left, a) = operand(x)?;
-                let (right, b) = operand(y)?;
-                let plan = a
-                    .resolve_binary(op, &b, expected)
-                    .map_err(|e| graph.unsupported(&e))?;
-                let lhs = match left {
-                    Some(v) => v,
-                    None => Self::literal_edge(graph, &plan.left)?,
-                };
-                let rhs = match right {
-                    Some(v) => v,
-                    None => Self::literal_edge(graph, &plan.right)?,
-                };
+                let lhs = operand(x, &plan.left)?;
+                let rhs = operand(y, &plan.right)?;
                 if lhs.row.is_some() || rhs.row.is_some() {
                     return Err(graph.unsupported("arithmetic on unit-bearing integer rows"));
                 }

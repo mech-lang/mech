@@ -133,6 +133,7 @@ impl Frame<'_> {
         op: &str,
         y: &Value,
         dest: Option<&Kind>,
+        record: Option<&mut Option<super::CheckedOperation>>,
     ) -> super::Result<Value> {
         let matrix = |v: &Value| match &v.kind {
             Kind::Matrix(k, axes) => Some((Value::unknown(k), axes.clone())),
@@ -163,7 +164,7 @@ impl Frame<'_> {
             Some(Kind::Matrix(element, _)) => Some(element.as_ref()),
             _ => None,
         };
-        let element = self.binary(&a, op, &b, target)?.kind;
+        let element = self.binary_with_plan(&a, op, &b, target, record)?.kind;
         let kind = Kind::Matrix(Box::new(element), axes);
         if (matches!(x.kind, Kind::Matrix(..)) && x.items().is_none())
             || (matches!(y.kind, Kind::Matrix(..)) && y.items().is_none())

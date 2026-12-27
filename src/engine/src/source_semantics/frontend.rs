@@ -513,10 +513,15 @@ impl CanonicalSourceProgram {
                         .transpose()?
                         .flatten();
                     if operation.is_guarded_send() {
-                        let full = resolved.and_then(guarded_send_contract);
+                        let provider = resolved.ok_or_else(|| {
+                            mech_core::MechError::new(mech_core::GenericError {
+                                msg: format!("conditional send at node {index} has no provider contract"),
+                            }, None)
+                        })?;
+                        let full = guarded_send_contract(provider);
                         return full.map(|d| Some(std::borrow::Cow::Owned(d))).ok_or_else(|| {
                             mech_core::MechError::new(mech_core::GenericError {
-                                msg: "a conditional send requires a single deferred provider input".into(),
+                                msg: format!("conditional send at node {index} requires a deferred provider contract with one input"),
                             }, None)
                         });
                     }

@@ -30,7 +30,9 @@ use effects::Flow;
 pub use effects::{Bound, ProviderAccess, Recovery, Requirement, Summary};
 #[cfg(test)]
 pub use host::{Capability, Delivery, Host, Operation};
-pub(crate) use instruction::{Arm, Body, CheckedCall, Expr, Form, Function, Statement};
+pub(crate) use instruction::{
+    Arm, Body, CheckedCall, CheckedOperation, Expr, Form, Function, Statement,
+};
 use mech_core::type_system::kind::identifier;
 pub use mech_core::type_system::kind::{
     Access, Kind, KindDeclaration, Kinds, Param, Signature, Size,

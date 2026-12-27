@@ -14,6 +14,7 @@ pub enum BinaryPlan {
 /// Semantic decisions that must survive lowering. The left and right
 /// magnitudes have their own rounding points. A residual scale belongs
 /// to the *operation*, before its result is rounded or checked for fit.
+#[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedBinary<T> {
     pub left: Number,
     pub right: Number,

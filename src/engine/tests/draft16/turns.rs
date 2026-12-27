@@ -1046,6 +1046,24 @@ answer := forward(twice, @out, record-line(one, @out, "x"))
     assert_eq!(decoded.nodes(), artifact.nodes());
     assert_eq!(decoded.requirements(), artifact.requirements());
     assert_eq!(decoded.nodes().len(), 3);
-    assert!(compile(r#"forward(echo, @out, "x")"#).is_err());
+    // Specialization to a silent implementation must preserve the open
+    // slot's grant through serialization without emitting a live send.
+    let silent = compile(r#"forward(echo, @out, "x")"#).unwrap();
+    assert_eq!(silent.program().requirements, source.requirements);
+    assert_eq!(silent.program().nodes.len(), 1);
+    assert_eq!(silent.source_map().nodes[0].operation, "resource/send-if");
+    let crate::SourceValue::Constant(disabled) = silent.program().nodes[0].inputs[1] else {
+        panic!("a dormant requirement must be disabled");
+    };
+    assert!(matches!(
+        silent.constants().get(disabled).unwrap().data(),
+        mech_core::ValueData::Bool(false)
+    ));
+    let silent = silent.compile_artifact().unwrap();
+    let decoded =
+        decode_program_artifact_bytecode_v1(&encode_program_artifact_bytecode_v1(&silent).unwrap())
+            .unwrap();
+    assert_eq!(decoded.requirements(), artifact.requirements());
+    assert_eq!(decoded.nodes(), silent.nodes());
     assert!(compile("~slot<limited> := log\nslot(@out, \"x\")").is_err());
 }

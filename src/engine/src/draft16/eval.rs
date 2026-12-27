@@ -616,16 +616,26 @@ impl<'a> Frame<'a> {
                 } else {
                     base.as_ref()
                 };
-                let result = self.binary(&left, op, &right, dest)?;
-                if self.depth == 0 && self.checking() && matches!(result.kind, Kind::Matrix(..)) {
-                    let kinds = instruction::CheckedBinary {
-                        left: left.kind,
-                        right: right.kind,
-                        result: result.kind.clone(),
-                    };
-                    if *resolved.get_or_init(|| Box::new(kinds.clone())).as_ref() != kinds {
-                        return Err("inconsistent kinds for a monomorphic operation".into());
-                    }
+                let mut operation = None;
+                let record = self.depth == 0 && self.checking() && resolved.get().is_none();
+                let result = self.binary_with_plan(
+                    &left,
+                    op,
+                    &right,
+                    dest,
+                    record.then_some(&mut operation),
+                )?;
+                if record && (operation.is_some() || matches!(result.kind, Kind::Matrix(..))) {
+                    // Only retain the first symbolic visit. A comprehension
+                    // may subsequently visit this site with individual lanes.
+                    resolved.get_or_init(|| {
+                        Box::new(instruction::CheckedBinary {
+                            left: left.kind,
+                            right: right.kind,
+                            result: result.kind.clone(),
+                            operation,
+                        })
+                    });
                 }
                 Ok(result)
             }
@@ -644,6 +654,16 @@ impl<'a> Frame<'a> {
     }
 
     pub fn binary(&mut self, x: &Value, op: &str, y: &Value, dest: Option<&Kind>) -> Result<Value> {
+        self.binary_with_plan(x, op, y, dest, None)
+    }
+    pub(super) fn binary_with_plan(
+        &mut self,
+        x: &Value,
+        op: &str,
+        y: &Value,
+        dest: Option<&Kind>,
+        record: Option<&mut Option<CheckedOperation>>,
+    ) -> Result<Value> {
         if matches!(x.kind, Kind::Nominal { .. }) || matches!(y.kind, Kind::Nominal { .. }) {
             return Err("nominal arithmetic requires explicit unwrapping".into());
         }
@@ -662,9 +682,12 @@ impl<'a> Frame<'a> {
         }
         if let (Some(a), Some(b)) = (x.number(), y.number()) {
             if matches!(op, "==" | "!=" | "<" | ">" | "<=" | ">=") {
-                return Ok(a
-                    .compare(op, b)?
-                    .map_or_else(|| Value::unknown(&Kind::Bool), Value::bool));
+                let plan = a.resolve_comparison(op, b)?;
+                let result = plan.result;
+                if let Some(cell) = record {
+                    *cell = Some(CheckedOperation::Comparison(plan));
+                }
+                return Ok(result.map_or_else(|| Value::unknown(&Kind::Bool), Value::bool));
             }
             if matches!(op, ".." | "..=") {
                 return self.range(a, op, b);
@@ -688,6 +711,14 @@ impl<'a> Frame<'a> {
                 }
                 program.record(|s| s.host_lanes += 1);
             }
+            if let Some(cell) = record
+                && op != "^"
+            {
+                let plan = a.resolve_binary(op, b, target)?;
+                let value = Value::numeric(plan.result.clone());
+                *cell = Some(CheckedOperation::Arithmetic(plan));
+                return Ok(value);
+            }
             return Ok(Value::numeric(a.binary(op, b, target)?));
         }
         if op == "⊊" {
@@ -700,7 +731,7 @@ impl<'a> Frame<'a> {
             });
         }
         if matches!(x.kind, Kind::Matrix(..)) || matches!(y.kind, Kind::Matrix(..)) {
-            return self.matrix_binary(x, op, y, dest);
+            return self.matrix_binary(x, op, y, dest, record);
         }
         Err(format!("no {op} operation for these operands"))
     }

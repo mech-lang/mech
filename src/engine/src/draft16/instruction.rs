@@ -54,6 +54,15 @@ pub(crate) struct CheckedBinary {
     pub left: Kind,
     pub right: Kind,
     pub result: Kind,
+    // Matrix operations carry the same scalar lane plan. Graph edges
+    // supply live operands, only immediate literals use the stored values.
+    pub operation: Option<CheckedOperation>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum CheckedOperation {
+    Arithmetic(mech_core::type_system::quantity::ResolvedBinary<Number>),
+    Comparison(mech_core::type_system::quantity::ResolvedBinary<Option<bool>>),
 }
 
 /// Argument roles and conversions at a checked call site. Open literals

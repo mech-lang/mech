@@ -3,7 +3,8 @@
 //! and deferred sends use the same operations as unannotated source.
 use super::*;
 use crate::draft16::{
-    Body, Bound, Destination, Expr, Form, Kind, Module, NumericKind, Program, Repr, Size, Statement,
+    Body, Bound, CheckedOperation, Destination, Expr, Form, Kind, Module, NumericKind, Program,
+    Repr, Size, Statement,
 };
 use mech_core::{ExecutionResourceRequest, ResourceDelivery, ResourceIntent};
 
