@@ -12,36 +12,47 @@ from collections import Counter
 from statistics import median
 
 
-PHASES = ("admission", "grants", "validation", "scheduling", "planning", "history",
+LEGACY = ("admission", "grants", "validation", "scheduling", "planning", "history",
           "filter", "execution", "staging", "publication", "delivery", "other")
+PLANNING = ("footprint", "derivation", "refinement")
+PHASES = (*LEGACY[:4], *PLANNING, *LEGACY[5:])
 EVENTS = ("imu-only", "gps-empty", "gps-none", "gps-alternating", "both-inverse",
           "gps-full", "both-full", "gps-peak", "both-abort", "both-retry",
           "imu-held", "gps-short")
 METRICS = ("ns", "requests", "bytes")
-FIELDS = ["backend", "mode", "sample", "event", "committed", "turn_ns",
-          *(f"{phase}_{metric}" for phase in PHASES for metric in METRICS)]
+
+
+def fields_for(phases):
+    return ["backend", "mode", "sample", "event", "committed", "turn_ns",
+            *(f"{phase}_{metric}" for phase in phases for metric in METRICS)]
+
+
+FIELDS = fields_for(PHASES)
 
 
 def order(sample):
     return ("before", "after") if sample % 2 else ("after", "before")
 
 
-def read_turns(rows, sample, variant):
+def read_turns(rows, sample, variant, phases=PHASES):
     """Check event order, the aborted prefix and exclusive accounting."""
+    fields = fields_for(phases)
     turns = {}
     for event in EVENTS:
         record = next(rows, None)
-        if not record or len(record) != len(FIELDS):
+        if not record or len(record) != len(fields):
             raise ValueError(f"missing or malformed {variant} {sample} {event}")
         expected = ["resident", "on", str(sample), event, str(int(event != "both-abort"))]
         if record[:5] != expected:
             raise ValueError(f"{variant} expected {expected}, received {record[:5]}")
-        costs = Counter(dict(zip(FIELDS[5:], map(int, record[5:]))))
+        costs = Counter(dict(zip(fields[5:], map(int, record[5:]))))
         for metric in METRICS:
-            total = sum(costs[f"{phase}_{metric}"] for phase in PHASES)
+            total = sum(costs[f"{phase}_{metric}"] for phase in phases)
             if metric == "ns" and (total != costs["turn_ns"] or not total):
                 raise ValueError(f"invalid phase times for {variant} {sample} {event}")
             costs[f"turn_{metric}"] = total
+            if phases == PHASES:
+                costs[f"planning_{metric}"] = sum(costs[f"{p}_{metric}"] for p in PLANNING)
         if min(costs.values()) < 0:
             raise ValueError("negative profile counter")
         turns[event] = costs
@@ -72,7 +83,8 @@ def report(args):
     with open(args.csv, newline="") as source:
         header, *rows = csv.reader(source)
     size = 2 * len(EVENTS)
-    if header != ["variant", *FIELDS] or not rows or len(rows) % size:
+    phases = LEGACY if header == ["variant", *fields_for(LEGACY)] else PHASES
+    if header != ["variant", *fields_for(phases)] or not rows or len(rows) % size:
         raise ValueError("expected complete paired profiles")
     runs = {"before": [], "after": []}
     for start in range(0, len(rows), size):
@@ -82,7 +94,7 @@ def report(args):
             block = rows[first:first + len(EVENTS)]
             if not all(row and row[0] == variant for row in block):
                 raise ValueError(f"unexpected variant order in pair {sample}")
-            turns = read_turns((row[1:] for row in block), sample, variant)
+            turns = read_turns((row[1:] for row in block), sample, variant, phases)
             turns["replay"] = sum(turns.values(), Counter())
             runs[variant].append(turns)
 
@@ -106,8 +118,10 @@ def report(args):
               "Allocation requests | Requested bytes |")
         print("|---|---:|---:|---:|---:|---:|---:|")
         if dimension == "Phase":
-            for phase in PHASES:
+            for phase in phases:
                 show(phase, "replay", phase)
+                if phase == PLANNING[-1]:
+                    show("Planning subtotal", "replay", "planning")
         else:
             for event in EVENTS:
                 show(event, event, "turn")
