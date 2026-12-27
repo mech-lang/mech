@@ -5,7 +5,10 @@
 use super::*;
 use mech_core::ValueData;
 
+mod bands;
 mod emit;
+mod reuse;
+pub(super) const SCRATCH_BYTES: u32 = 64 * 1024;
 
 const MIN: i32 = 4;
 const MAX: i64 = 1 << 18;

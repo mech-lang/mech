@@ -85,6 +85,24 @@ the row loop. It computes the neighboring row addresses once, reuses
 adjacent pairs and wraps the last pair back to the first column. Other
 extents retain the ordinary checked runs.
 
+In a cube, the compiler can also reuse expressions across adjacent
+planes. It matches the input array, in-plane offsets and ordered tree of
+FP64 operations. It considers expressions with copies on both neighboring
+planes. For each candidate it counts the operations that would disappear
+from the live result, including any work needed to save the next value.
+It keeps up to two candidates, each saving at least three operations per
+pair. It never changes the grouping of the arithmetic.
+
+A band of rows moves through the planes with two alternating buffers per
+expression. The first two planes in each band or depth tile run the full
+calculation. Subsequent planes read the saved pairs before overwriting
+them. The buffers share a 64 KiB stack reservation in the outlined map.
+If four rows per buffer would exceed that budget, the map runs its
+ordinary periodic loop. The `shared_expressions`, `saved_vector_ops` and
+`rolling_scratch_bytes` fields describe this schedule. Saved operations
+are per steady-state SIMD pair. The map's `code_bytes` and `stack_bytes`
+include the generated paths and the complete frame respectively.
+
 A sole immediate addition, subtraction or multiplication of equal-sized
 rows can run inside the map. A periodic traversal may write its answer
 over the other operand if that operand is an exclusive last use with the

@@ -1,7 +1,7 @@
 //! Closed scalar maps use a synchronous numeric leaf. The caller owns the
 //! immutable bindings and result storage, including all replay and cleanup.
 use super::*;
-use crate::native_artifact::compiler::offset;
+use crate::native_artifact::compiler::{compiled_stack_bytes, offset};
 use crate::native_artifact::program::codegen::RangeRuns;
 use cranelift_codegen::ir::AbiParam;
 use cranelift_frontend::FunctionBuilderContext;
@@ -58,20 +58,23 @@ fn define<M: Module>(
         .iter()
         .map(|&id| Ok((id, load(&mut b)?)))
         .collect::<Result<BTreeMap<_, _>, NativeCompileError>>()?;
-    if let Some(runs) = RangeRuns::derive(plan, region) {
+    let report = if let Some(runs) = RangeRuns::derive(plan, region) {
         let peer = combine.map(|(op, first)| (b.block_params(entry)[4], op, first));
         let periodic = runs.emit(
             &mut b, source, count, output, &matrices, &captures, peer, reusable, miss,
         )?;
-        range_runs.push(serde_json::json!({
+        Some(serde_json::json!({
             "header": region.header,
             "steps": region.steps.len(),
             "reads": region.reads.len(),
             "lanes": 2,
-            "periodic_dimensions": periodic,
+            "periodic_dimensions": periodic.map(|p| p.dimensions),
+            "shared_expressions": periodic.map_or(0, |p| p.expressions),
+            "saved_vector_ops": periodic.map_or(0, |p| p.saved_ops),
+            "rolling_scratch_bytes": periodic.map_or(0, |p| p.scratch_bytes),
             "pointwise": combine.is_some(),
             "reuse": reusable,
-        }));
+        }))
     } else {
         if combine.is_some() {
             return Err(backend("pointwise consumer lost its checked range"));
@@ -105,7 +108,8 @@ fn define<M: Module>(
             None,
             miss,
         )?;
-    }
+        None
+    };
     let complete = b.ins().iconst(types::I64, 0);
     b.ins().return_(&[complete]);
     b.switch_to_block(miss);
@@ -116,6 +120,14 @@ fn define<M: Module>(
     module
         .define_function(function, &mut context)
         .map_err(backend)?;
+    if let Some(mut map) = report {
+        let compiled = context
+            .compiled_code()
+            .ok_or_else(|| backend("range map lacks native code"))?;
+        map["code_bytes"] = compiled.code_info().total_size.into();
+        map["stack_bytes"] = compiled_stack_bytes(&compiled.buffer)?.into();
+        range_runs.push(map);
+    }
     Ok(function)
 }
 

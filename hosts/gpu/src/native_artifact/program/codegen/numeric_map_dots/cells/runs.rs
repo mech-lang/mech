@@ -23,6 +23,14 @@ mod packed;
 mod periodic;
 pub(in crate::native_artifact::program) use periodic::PeriodicShape;
 
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact::program) struct PeriodicStats {
+    pub dimensions: u8,
+    pub expressions: usize,
+    pub saved_ops: usize,
+    pub scratch_bytes: u32,
+}
+
 pub(in crate::native_artifact::program) struct RangeRuns<'a> {
     plan: &'a Plan,
     region: &'a Region,
@@ -264,7 +272,7 @@ impl<'a> RangeRuns<'a> {
         combine: Option<(Value, Op, bool)>,
         reusable: bool,
         miss: Block,
-    ) -> Result<Option<u8>, NativeCompileError> {
+    ) -> Result<Option<PeriodicStats>, NativeCompileError> {
         for (matrix, &view) in self.region.matrices.iter().zip(matrices) {
             let (_, rows, columns) =
                 crate::native_artifact::program::codegen::numeric_map::guard_matrix_view(
@@ -286,13 +294,27 @@ impl<'a> RangeRuns<'a> {
         let periodic = periodic::Periodic::derive(self).map(|grid| {
             let fallback = b.create_block();
             let done = b.create_block();
-            grid.emit(
-                self, b, first, count, output, matrices, captures, combine, reusable, fallback,
-                miss,
-            );
+            let (expressions, saved_ops) = grid
+                .emit(
+                    self, b, first, count, output, matrices, captures, combine, reusable, fallback,
+                    miss,
+                )
+                .unwrap_or_default();
             b.ins().jump(done, &[]);
             b.switch_to_block(fallback);
-            (done, grid.shape.dimensions)
+            (
+                done,
+                PeriodicStats {
+                    dimensions: grid.shape.dimensions,
+                    expressions,
+                    saved_ops,
+                    scratch_bytes: if expressions > 0 {
+                        periodic::SCRATCH_BYTES
+                    } else {
+                        0
+                    },
+                },
+            )
         });
         // Generic runs may decline after making progress. They must
         // never write into a borrowed final-use operand.
@@ -435,7 +457,7 @@ impl<'a> RangeRuns<'a> {
             b.ins().jump(done, &[]);
             b.switch_to_block(done);
         }
-        Ok(periodic.map(|(_, dim)| dim))
+        Ok(periodic.map(|(_, stats)| stats))
     }
 }
 

@@ -59,6 +59,18 @@ fn verify(
     tail: Tail,
     cases: &[(u64, u64, u64, bool)],
 ) {
+    verify_sharing(source, Some(large), rank, periodic, tail, (0, 0), cases);
+}
+
+fn verify_sharing(
+    source: &str,
+    large: Option<bool>,
+    rank: u32,
+    periodic: Option<u8>,
+    tail: Tail,
+    reuse: (u64, u64),
+    cases: &[(u64, u64, u64, bool)],
+) {
     let catalog = mech_stdlib::source_catalog();
     for artifact in super::artifacts(source) {
         let plan = mech_engine::native_artifact::lower_native_program_artifact(&artifact, &catalog)
@@ -87,7 +99,20 @@ fn verify(
             .as_array()
             .expect("expected a native range map");
         assert_eq!(routes.len(), 1);
-        assert_eq!(routes[0]["steps"].as_u64().unwrap() > 64, large);
+        if let Some(large) = large {
+            assert_eq!(routes[0]["steps"].as_u64().unwrap() > 64, large);
+        }
+        assert!(routes[0]["code_bytes"].as_u64().unwrap() > 0);
+        assert!(
+            routes[0]["stack_bytes"].as_u64().unwrap()
+                >= routes[0]["rolling_scratch_bytes"].as_u64().unwrap()
+        );
+        assert_eq!(routes[0]["shared_expressions"], reuse.0);
+        assert_eq!(routes[0]["saved_vector_ops"], reuse.1);
+        assert_eq!(
+            routes[0]["rolling_scratch_bytes"],
+            if reuse.0 == 0 { 0 } else { 65536 }
+        );
         assert_eq!(
             routes[0]["periodic_dimensions"],
             serde_json::json!(periodic)
@@ -142,10 +167,11 @@ fn verify(
                         _ => panic!("unexpected input {name}"),
                     }
                 }
-                let mut storage = [MaybeUninit::<u64>::uninit(); 4096];
+                let mut storage = vec![MaybeUninit::<u64>::uninit(); 4096.max(8 * n as usize)];
                 let mut owners: [runtime::WorkspaceSlot; 32] =
                     std::array::from_fn(|_| Default::default());
-                let bound = runtime::WorkspaceRequirements::from_limits(32768, 32, 8).unwrap();
+                let bound =
+                    runtime::WorkspaceRequirements::from_limits(storage.len() * 8, 32, 8).unwrap();
                 let mut workspace =
                     runtime::Workspace::new(bound, &mut storage, &mut owners).unwrap();
                 let reference = run(
@@ -156,7 +182,17 @@ fn verify(
                 assert_eq!(reference.0 == 0, ok, "range {lo}..{hi} width {width}");
                 let mut heap = runtime::Heap::new();
                 let actual = run(entry, &mut heap, &input);
-                assert_eq!(actual, reference, "range {lo}..{hi} width {width}");
+                assert_eq!(
+                    (actual.0, actual.1, actual.2.len()),
+                    (reference.0, reference.1, reference.2.len()),
+                    "range {lo}..{hi} width {width}"
+                );
+                for (cell, (x, y)) in actual.2.iter().zip(&reference.2).enumerate() {
+                    assert_eq!(
+                        x, y,
+                        "range {lo}..{hi} width {width} sample {sample} cell {cell}"
+                    );
+                }
                 assert_eq!(a, original);
                 let borrowed = tail == Tail::LastUse && width >= 4 && width % 2 == 0;
                 if ok && hi > lo && (sample == 0 || borrowed) {
@@ -337,5 +373,101 @@ fn compact_range_runs_failed_constant_read_preserves_borrowed_storage() {
         Some(2),
         Tail::LastUse,
         &[(0, 16, 4, false), (0, 36, 6, true)],
+    );
+}
+
+const NEIGHBORS: &str = r#"mix(g<[f64]:1,_>, w<u64>, i<u64>) => (out<f64>) :=
+  x := i % w
+  plane := w * w
+  y := i % plane - x
+  z := i - y - x
+  below := (z < plane? | true => z + plane * w - plane | false => z - plane)
+  above := (z + plane >= plane * w? | true => z + plane - plane * w | false => z + plane)
+  north := (y < w? | true => y + plane - w | false => y - w)
+  west := (x < 1u64? | true => x + w | false => x)
+  east := (x + 1u64 >= w? | true => x + 2u64 - w | false => x + 2u64)
+  col := x + 1u64
+  low := (g[below + y + west] - g[below + y + east]) + (g[below + y + col] * g[below + north + col])
+  high := (g[above + y + west] - g[above + y + east]) + (g[above + y + col] * g[above + north + col])
+  mid := (g[z + y + west] - g[z + y + east]) + (g[z + y + col] * g[z + north + col])
+  out := (low + mid) - high.
+a := data<[f64]:1,_>
+[mix(a, width<u64>, i) | i <- lo<u64>..hi<u64>]
+"#;
+
+#[test]
+fn compact_range_runs_share_ordered_subtrees_in_periodic_planes() {
+    verify_sharing(
+        NEIGHBORS,
+        None,
+        3,
+        Some(3),
+        Tail::None,
+        (1, 6),
+        &[
+            (0, 64, 4, true),
+            (0, 125, 5, true),
+            (0, 216, 6, true),
+            (0, 512, 8, true),
+            (0, 66u64.pow(3), 66, true),
+            (2, 55, 4, true),
+            (0, 65, 4, false),
+        ],
+    );
+}
+
+#[test]
+fn compact_range_runs_repair_exceptional_pairs_after_reuse() {
+    let code = NEIGHBORS.replace("[mix(a,", "b := 0.5 * a\nb - [mix(a,");
+    verify_sharing(
+        &code,
+        None,
+        3,
+        Some(3),
+        Tail::LastUse,
+        (1, 6),
+        &[
+            (0, 64, 4, true),
+            (0, 216, 6, true),
+            (0, 512, 8, true),
+            (0, 1000, 10, true),
+        ],
+    );
+}
+
+#[test]
+fn compact_range_runs_never_reassociate_or_swap_partial_operands() {
+    let high = "(g[above + y + west] - g[above + y + east]) + (g[above + y + col] * g[above + north + col])";
+    for changed in [
+        "(g[above + y + east] - g[above + y + west]) + (g[above + y + col] * g[above + north + col])",
+        "g[above + y + west] - (g[above + y + east] - (g[above + y + col] * g[above + north + col]))",
+        "(g[above + y + west] - g[above + y + east]) + (g[above + north + col] * g[above + y + col])",
+    ] {
+        let code = NEIGHBORS.replace(high, changed);
+        verify_sharing(
+            &code,
+            None,
+            3,
+            Some(3),
+            Tail::None,
+            (0, 0),
+            &[(0, 216, 6, true)],
+        );
+    }
+}
+
+#[test]
+fn compact_range_runs_keep_independent_plane_expressions_and_short_bands() {
+    let code=NEIGHBORS.replace("  out := (low + mid) - high.",r#"  lo2 := (g[below + north + west] + g[below + north + east]) + (g[below + y + col] - g[below + north + col])
+  hi2 := (g[above + north + west] + g[above + north + east]) + (g[above + y + col] - g[above + north + col])
+  out := ((low + mid) - high) + (lo2 - hi2)."#);
+    verify_sharing(
+        &code,
+        None,
+        3,
+        Some(3),
+        Tail::None,
+        (2, 9),
+        &[(0, 4u64.pow(3), 4, true), (0, 48u64.pow(3), 48, true)],
     );
 }

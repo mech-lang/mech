@@ -54,9 +54,11 @@ impl Periodic {
         runs: &RangeRuns<'_>,
         b: &mut FunctionBuilder<'_>,
         mut values: BTreeMap<u32, Value>,
+        list: &[u32],
+        mut computed: impl FnMut(&mut FunctionBuilder<'_>, u32, Value),
         mut read: impl FnMut(&mut FunctionBuilder<'_>, u32) -> Value,
     ) -> Value {
-        for &site in &self.floats {
+        for &site in list {
             let (id, value) = match runs.plan.blocks()[site as usize].action() {
                 Action::LibraryCall { output, .. } => (output.get(), read(b, site)),
                 Action::Scalar(Scalar::Primitive {
@@ -80,6 +82,7 @@ impl Periodic {
                 }
                 _ => unreachable!(),
             };
+            computed(b, id, value);
             values.insert(id, value);
         }
         values[&runs.region.result]
@@ -94,7 +97,7 @@ impl Periodic {
         b: &mut FunctionBuilder<'_>,
         v: Value,
         fixed: &BTreeMap<u32, Value>,
-        reads: &BTreeMap<u32, Value>,
+        mut read: impl FnMut(&mut FunctionBuilder<'_>, u32, u8) -> Value,
         peer: Option<(Value, Op, bool)>,
         i: Value,
     ) -> Value {
@@ -112,9 +115,14 @@ impl Periodic {
                 .iter()
                 .map(|(&id, &v)| (id, b.ins().extractlane(v, lane)))
                 .collect();
-            let value = self.evaluate(runs, b, captures, |b, site| {
-                b.ins().extractlane(reads[&site], lane)
-            });
+            let value = self.evaluate(
+                runs,
+                b,
+                captures,
+                &self.floats,
+                |_, _, _| {},
+                |b, site| read(b, site, lane),
+            );
             let offset = b.ins().iadd_imm(i, i64::from(lane) * 8);
             packed::combine_cell(b, peer, offset, 1, false, value)
         });
@@ -138,7 +146,7 @@ impl Periodic {
         reusable: bool,
         fallback: Block,
         miss: Block,
-    ) {
+    ) -> Option<(usize, usize)> {
         let valid = self.shape.matches(b, captures, first, count);
         require(b, valid, fallback);
         let n = captures[&self.shape.side];
@@ -175,86 +183,149 @@ impl Periodic {
             }
         }
         let flags = MemFlags::new();
+        let plan = self.reuse(runs);
         let masks = ResultMasks::new(b);
-        let rows = b.create_block();
-        let row = b.append_block_param(rows, types::I64);
-        let inner = b.create_block();
-        let i = b.append_block_param(inner, types::I64);
-        let end = b.create_block();
-        let done = b.create_block();
-        let zero = b.ins().iconst(types::I64, 0);
         let bytes = b.ins().ishl_imm(n, 3);
         let stop = b.ins().iadd_imm(bytes, -16);
         b.func.preserve_value_placement(stop);
-        b.ins().jump(rows, &[zero.into()]);
-        b.switch_to_block(rows);
-        let y = b.ins().urem(row, plane);
-        let z = b.ins().isub(row, y);
-        let ys = neighbors(b, y, n, plane);
-        let zs = neighbors(b, z, plane, size);
-        let row_bytes = b.ins().ishl_imm(row, 3);
-        let result = b.ins().iadd(output, row_bytes);
-        let peer = combine.map(|(base, op, left)| (b.ins().iadd(base, row_bytes), op, left));
+        bands::emit(b, plan.as_ref(), n, plane, size, |b, y, z, band| {
+            let zero = b.ins().iconst(types::I64, 0);
+            let row = b.ins().iadd(y, z);
+            let ys = neighbors(b, y, n, plane);
+            let zs = neighbors(b, z, plane, size);
+            let row_bytes = b.ins().ishl_imm(row, 3);
+            let result = b.ins().iadd(output, row_bytes);
+            let peer = combine.map(|(base, op, left)| (b.ins().iadd(base, row_bytes), op, left));
 
-        let mut bases = BTreeMap::new();
-        for &(key @ (matrix, dy, dz), _) in taps.values() {
-            bases.entry(key).or_insert_with(|| {
-                let offset = b.ins().iadd(ys[(dy + 1) as usize], zs[(dz + 1) as usize]);
-                let position = b.ins().ishl_imm(offset, 3);
-                b.ins().iadd(matrices[matrix][0], position)
-            });
-        }
-        let mut seeds = vec![zero.into()];
-        let mut carry = BTreeMap::new();
-        let mut wrap = BTreeMap::new();
-        for (&key, &base) in &bases {
-            if !taps.values().any(|&(k, d)| k == key && d != 0) {
-                continue;
+            let mut bases = BTreeMap::new();
+            for &(key @ (matrix, dy, dz), _) in taps.values() {
+                bases.entry(key).or_insert_with(|| {
+                    let offset = b.ins().iadd(ys[(dy + 1) as usize], zs[(dz + 1) as usize]);
+                    let position = b.ins().ishl_imm(offset, 3);
+                    b.ins().iadd(matrices[matrix][0], position)
+                });
             }
-            let last = b.ins().iadd(base, bytes);
-            let last = b.ins().load(types::F64, flags, last, -8);
-            let first = b.ins().load(types::F64, flags, base, 0);
-            let x = b.ins().splat(types::F64X2, last);
-            let pair = b.ins().insertlane(x, first, 1);
-            wrap.insert(key, pair);
-            if taps.values().any(|&(k, d)| k == key && d < 0) {
-                seeds.push(pair.into());
-                carry.insert(key, b.append_block_param(inner, types::F64X2));
+            let list = band
+                .as_ref()
+                .filter(|cache| cache.steady)
+                .map_or(&self.floats, |cache| &cache.plan.steady);
+            let inner = b.create_block();
+            let i = b.append_block_param(inner, types::I64);
+            let end = b.create_block();
+            let mut seeds = vec![zero.into()];
+            let mut carry = BTreeMap::new();
+            let mut wrap = BTreeMap::new();
+            for (&key, &base) in &bases {
+                if !taps
+                    .iter()
+                    .any(|(&site, &(k, d))| list.contains(&site) && k == key && d != 0)
+                {
+                    continue;
+                }
+                let last = b.ins().iadd(base, bytes);
+                let last = b.ins().load(types::F64, flags, last, -8);
+                let first = b.ins().load(types::F64, flags, base, 0);
+                let x = b.ins().splat(types::F64X2, last);
+                let pair = b.ins().insertlane(x, first, 1);
+                wrap.insert(key, pair);
+                if taps
+                    .iter()
+                    .any(|(&site, &(k, d))| list.contains(&site) && k == key && d < 0)
+                {
+                    seeds.push(pair.into());
+                    carry.insert(key, b.append_block_param(inner, types::F64X2));
+                }
             }
-        }
 
-        let cell =
-            |b: &mut FunctionBuilder<'_>, i: Value, left: &BTreeMap<_, Value>, tail: bool| {
+            let cell = |b: &mut FunctionBuilder<'_>,
+                        i: Value,
+                        left: &BTreeMap<_, Value>,
+                        tail: bool| {
                 let mut reads = BTreeMap::new();
                 let right = b.ins().iadd_imm(i, 8);
                 b.func.preserve_value_placement(right);
                 let mut next = BTreeMap::new();
-                let value = self.evaluate(runs, b, fixed.clone(), |b, site| {
-                    let v = if let Some(&(key, dx)) = taps.get(&site) {
-                        match dx {
-                            -1 => left[&key],
-                            1 if tail => wrap[&key],
-                            _ => {
-                                let addr =
-                                    b.ins().iadd(bases[&key], if dx == 1 { right } else { i });
-                                let v = b.ins().load(types::F64X2, flags, addr, 0);
-                                if dx == 1 {
-                                    next.insert(key, v);
-                                }
-                                v
-                            }
-                        }
-                    } else {
-                        constants[&site]
-                    };
-                    if reusable {
-                        reads.insert(site, v);
+                let mut initial = fixed.clone();
+                // Read every delayed operand before overwriting the oldest bank.
+                if let Some(cache) = &band
+                    && cache.steady
+                {
+                    for (&key, &(i_cache, z)) in &cache.plan.fetch {
+                        let ptr = b.ins().iadd(cache.slots[i_cache][z], i);
+                        let v = b.ins().load(types::F64X2, flags, ptr, 0);
+                        initial.insert(key, v);
                     }
-                    v
-                });
+                }
+                let value = self.evaluate(
+                    runs,
+                    b,
+                    initial,
+                    list,
+                    |b, id, v| {
+                        if let Some(cache) = &band
+                            && let Some(&k) = cache.plan.save.get(&id)
+                        {
+                            let ptr = b.ins().iadd(cache.slots[k][0], i);
+                            b.ins().store(flags, v, ptr, 0);
+                        }
+                    },
+                    |b, site| {
+                        let v = if let Some(&(key, dx)) = taps.get(&site) {
+                            match dx {
+                                -1 => left[&key],
+                                1 if tail => wrap[&key],
+                                _ => {
+                                    let addr =
+                                        b.ins().iadd(bases[&key], if dx == 1 { right } else { i });
+                                    let v = b.ins().load(types::F64X2, flags, addr, 0);
+                                    if dx == 1 {
+                                        next.insert(key, v);
+                                    }
+                                    v
+                                }
+                            }
+                        } else {
+                            constants[&site]
+                        };
+                        if reusable {
+                            reads.insert(site, v);
+                        }
+                        v
+                    },
+                );
                 let v = packed::combine_cell(b, peer, i, 1, true, value);
                 let v = if reusable {
-                    self.repair(runs, b, v, &fixed, &reads, peer, i)
+                    self.repair(
+                        runs,
+                        b,
+                        v,
+                        &fixed,
+                        |b, site, lane| {
+                            // Reuse eliminates some input reads. For an exceptional pair,
+                            // reload their original words before either destination store.
+                            if let Some(&v) = reads.get(&site).or_else(|| constants.get(&site)) {
+                                return b.ins().extractlane(v, lane);
+                            }
+                            let &(key, dx) = &taps[&site];
+                            let shift = (dx as i64 + i64::from(lane)) * 8;
+                            let base = bases[&key];
+                            let offset = b.ins().iadd_imm(i, shift);
+                            let addr = b.ins().iadd(base, offset);
+                            let bound = b.ins().iadd(base, bytes);
+                            let addr = if shift < 0 {
+                                let front = b.ins().icmp_imm(IntCC::Equal, i, 0);
+                                let last = b.ins().iadd_imm(bound, -8);
+                                b.ins().select(front, last, addr)
+                            } else if shift == 16 && tail {
+                                base
+                            } else {
+                                addr
+                            };
+                            b.ins().load(types::F64, flags, addr, 0)
+                        },
+                        peer,
+                        i,
+                    )
                 } else {
                     masks.push(b, v, true);
                     v
@@ -271,24 +342,22 @@ impl Periodic {
                 }
                 next
             };
-        b.ins().jump(inner, &seeds);
-        b.switch_to_block(inner);
-        let next = cell(b, i, &carry, false);
-        let j = b.ins().iadd_imm(i, 16);
-        let more = b.ins().icmp(IntCC::UnsignedLessThan, j, stop);
-        let mut args = vec![j.into()];
-        for key in carry.keys() {
-            args.push(next[key].into());
-        }
-        b.ins().brif(more, inner, &args, end, &[]);
-        b.switch_to_block(end);
-        cell(b, stop, &next, true);
-        let next_row = b.ins().iadd(row, n);
-        let more = b.ins().icmp(IntCC::UnsignedLessThan, next_row, count);
-        b.ins().brif(more, rows, &[next_row.into()], done, &[]);
-        b.switch_to_block(done);
+            b.ins().jump(inner, &seeds);
+            b.switch_to_block(inner);
+            let next = cell(b, i, &carry, false);
+            let j = b.ins().iadd_imm(i, 16);
+            let more = b.ins().icmp(IntCC::UnsignedLessThan, j, stop);
+            let mut args = vec![j.into()];
+            for key in carry.keys() {
+                args.push(next[key].into());
+            }
+            b.ins().brif(more, inner, &args, end, &[]);
+            b.switch_to_block(end);
+            cell(b, stop, &next, true);
+        });
         if !reusable {
             masks.validate(b, miss);
         }
+        plan.map(|p| (p.save.len(), p.saved_ops))
     }
 }
