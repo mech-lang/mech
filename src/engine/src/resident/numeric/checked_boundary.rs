@@ -489,7 +489,7 @@ fn quantity_ratio(
 #[cfg(all(test, feature = "compiler", not(feature = "no_std")))]
 #[test]
 fn resident_scale_agrees_with_exact_conversion_at_float_boundaries() {
-    use mech_core::type_system::quantity::{Number, Unit, NumericKind, Repr, Destination};
+    use mech_core::type_system::quantity::{Destination, Number, NumericKind, Repr, Unit};
     let unit = Unit::base("length");
     let dest = NumericKind::new(Repr::F64, unit.clone()).unwrap();
     let mut samples = vec![

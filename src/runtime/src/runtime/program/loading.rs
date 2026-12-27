@@ -81,13 +81,12 @@ impl MechRuntime {
                 ));
             }
         };
-        instance.select_callback(slot, module, export)
-            .map_err(|_| {
-                route_failure(
-                    ResidentRouteFailureClass::SemanticUnsupported,
-                    format!("no compatible linked replacement {module}/{export} for {slot}"),
-                )
-            })
+        instance.select_callback(slot, module, export).map_err(|_| {
+            route_failure(
+                ResidentRouteFailureClass::SemanticUnsupported,
+                format!("no compatible linked replacement {module}/{export} for {slot}"),
+            )
+        })
     }
 
     #[cfg(feature = "resident-routing-source")]
@@ -330,14 +329,10 @@ impl MechRuntime {
     {
         self.ensure_program_slot_available()?;
         super::ensure_supported_durability(durability)?;
-        let result = self
-            .config
-            .limits
-            .resident_limits()
-            .with(|| {
-                let artifact = resident(self)?;
-                self.install_resident_artifact(artifact, durability, initial_value_projection)
-            });
+        let result = self.config.limits.resident_limits().with(|| {
+            let artifact = resident(self)?;
+            self.install_resident_artifact(artifact, durability, initial_value_projection)
+        });
         if result.is_err() && matches!(self.active_program, ActiveProgramExecution::None) {
             self.program_execution_info = RuntimeProgramExecutionInfo::default();
         }

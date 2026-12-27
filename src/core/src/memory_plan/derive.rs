@@ -179,13 +179,8 @@ pub fn plan_call_memory(
         &mut arena_offsets,
         &mut next_object,
     )?;
-    let mut demand = derive_call_demand(
-        &request,
-        requirements,
-        &inputs,
-        &outputs,
-        transaction_bytes,
-    )?;
+    let mut demand =
+        derive_call_demand(&request, requirements, &inputs, &outputs, transaction_bytes)?;
     // Scratch is physical plan data, not a second demand-only estimate.
     demand.turn_peak_bytes = checked_add(
         demand.turn_peak_bytes,

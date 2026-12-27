@@ -28,12 +28,14 @@ mod turn;
 
 use effects::Flow;
 pub use effects::{Bound, ProviderAccess, Recovery, Requirement, Summary};
-pub(crate) use instruction::{Body, Expr, Form, Function, Statement};
-use mech_core::type_system::kind::identifier;
-pub use mech_core::type_system::kind::{Access, Kind, KindDeclaration, Kinds, Param, Signature, Size};
-pub use mech_core::type_system::quantity::{Destination, Number, NumericKind, Repr, Unit};
 #[cfg(test)]
 pub use host::{Capability, Delivery, Host, Operation};
+pub(crate) use instruction::{Body, Expr, Form, Function, Statement};
+use mech_core::type_system::kind::identifier;
+pub use mech_core::type_system::kind::{
+    Access, Kind, KindDeclaration, Kinds, Param, Signature, Size,
+};
+pub use mech_core::type_system::quantity::{Destination, Number, NumericKind, Repr, Unit};
 #[cfg(feature = "compiler")]
 use mech_syntax::draft16 as syntax;
 use serde::{Deserialize, Serialize};

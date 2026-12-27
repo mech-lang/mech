@@ -252,10 +252,10 @@ pub(super) fn dynamic_row_schema(
     syntax: &SyntaxNode,
 ) -> Result<SchemaDraft, SourceSemanticError> {
     let mut parameters = element.dimension_parameters.to_vec();
-    let extent =
-        DimensionParameterId::new(u32::try_from(parameters.len()).map_err(|_| {
-            unsupported(syntax, "row dimension identity space was exhausted")
-        })?);
+    let extent = DimensionParameterId::new(
+        u32::try_from(parameters.len())
+            .map_err(|_| unsupported(syntax, "row dimension identity space was exhausted"))?,
+    );
     parameters.push(DimensionParameterDeclaration {
         id: extent,
         origin: DimensionParameterOrigin::Inferred,
@@ -2098,7 +2098,9 @@ mod tests {
     #[cfg(all(feature = "resident-artifact", feature = "convert", feature = "u16"))]
     #[test]
     fn ordinary_filters_select_packed_loops_after_bytecode_decode() {
-        use crate::resident::{ActivationFacts, CapturedSignalInput, activate, with_filter_options};
+        use crate::resident::{
+            ActivationFacts, CapturedSignalInput, activate, with_filter_options,
+        };
         use mech_core::{FunctionCatalogBuilder, ReactiveInstanceId, ResidentValueRef};
 
         let mut catalog = FunctionCatalogBuilder::new();

@@ -912,9 +912,7 @@ twice(x<f64>) => <f64> := x * 2.
 "#;
     for decoded in [false, true] {
         let mut previous = load(source, decoded);
-        previous
-            .select_callback("slot", "main", "twice")
-            .unwrap();
+        previous.select_callback("slot", "main", "twice").unwrap();
         previous.step_active_program().unwrap();
         for (edit, expected) in [
             (source.to_owned(), 8.0),

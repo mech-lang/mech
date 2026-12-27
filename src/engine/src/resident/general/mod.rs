@@ -2052,9 +2052,7 @@ impl ReactiveInstance {
                 self.plan
                     .slots
                     .get(source_id.get() as usize)
-                    .filter(|source| {
-                        replacement.plan.can_migrate(target, &self.plan, source)
-                    })
+                    .filter(|source| replacement.plan.can_migrate(target, &self.plan, source))
             });
             if let Some(source) = compatible {
                 replacement.state.install_migrated(
@@ -5702,8 +5700,14 @@ fn closed_producer_disposition(
         || operation.module_path.as_ref() == ["text"]
             && matches!(
                 operation.operation_name.as_str(),
-                "join" | "lines" | "joined-length" | "joined-first-position"
-                    | "byte-length" | "replace" | "split" | "split-once"
+                "join"
+                    | "lines"
+                    | "joined-length"
+                    | "joined-first-position"
+                    | "byte-length"
+                    | "replace"
+                    | "split"
+                    | "split-once"
             )
         || operation.module_path.as_ref() == ["access"]
             && matches!(
@@ -5715,11 +5719,12 @@ fn closed_producer_disposition(
                     | "selector-range-inclusive-increment"
             )
         || operation.module_path.as_ref() == ["convert"]
-            && matches!(operation.operation_name.as_str(), "joined-graphemes" | "map")
-        || operation.module_path.as_ref() == ["stats"]
-            && operation.operation_name == "sum"
-        || operation.module_path.as_ref() == ["table"]
-            && operation.operation_name == "sort-indices"
+            && matches!(
+                operation.operation_name.as_str(),
+                "joined-graphemes" | "map"
+            )
+        || operation.module_path.as_ref() == ["stats"] && operation.operation_name == "sum"
+        || operation.module_path.as_ref() == ["table"] && operation.operation_name == "sort-indices"
     {
         return Some(ClosedProducerDisposition::DeferredPureValue);
     }

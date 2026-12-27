@@ -203,9 +203,10 @@ impl SourceIndex {
                     // Keep the brackets in a kind-only selector. Stripping
                     // them would also export construction rights.
                     let selector = required(
-                        export.name().map(|name| name.syntax().clone()).or_else(|| {
-                            export.kind_selector().map(|kind| kind.syntax().clone())
-                        }),
+                        export
+                            .name()
+                            .map(|name| name.syntax().clone())
+                            .or_else(|| export.kind_selector().map(|kind| kind.syntax().clone())),
                         &node,
                     )?;
                     let occurrence = range(&locations, &selector)?;

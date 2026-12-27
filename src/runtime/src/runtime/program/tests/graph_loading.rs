@@ -1,12 +1,12 @@
 use crate::MechRuntime;
-use mech_core::MResult;
-use mech_engine::draft16::Optimizations;
 use crate::{
     BasicCapability, BasicConstraints, CapabilityId, InMemorySourceResolver,
     ResidentDurabilityPolicy::Volatile, RuntimeBuilder, RuntimeResourceProvider,
     RuntimeResourceReadRequest,
 };
+use mech_core::MResult;
 use mech_core::{OperationContractDeclaration, ValueCell, ValueData};
+use mech_engine::draft16::Optimizations;
 use std::sync::{
     Arc,
     atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst},

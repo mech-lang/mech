@@ -19,10 +19,10 @@ enum Operand<'a> {
 mod scalar;
 use scalar::{Locals, Scalar, Scalars};
 
-#[path = "typed_tick.rs"]
-mod tick;
 #[path = "typed_events.rs"]
 mod events;
+#[path = "typed_tick.rs"]
+mod tick;
 
 type Scope<'a> = BTreeMap<&'a str, Operand<'a>>;
 

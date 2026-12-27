@@ -318,9 +318,9 @@ impl crate::runtime::MechRuntime {
             #[cfg(feature = "runtime_bench_probes")]
             drop(admission_phase);
             let before = execution.coordinator.structural_probe();
-            let turn = execution.coordinator.execute_admitted_host_turn(
-                admission,
-                move |_| {
+            let turn = execution
+                .coordinator
+                .execute_admitted_host_turn(admission, move |_| {
                     super::super::limits::enforce_turn_duration_limit(
                         max_turn_duration_ms,
                         turn_started,

@@ -4,10 +4,10 @@
 //! finalization. Only immutable compilation products and detached typed
 //! initialization values escape this module.
 
-#[path = "compiler_retained_input.rs"]
-mod retained_input;
 #[path = "compiler_execution.rs"]
 mod execution;
+#[path = "compiler_retained_input.rs"]
+mod retained_input;
 pub use execution::ExecutableProgram;
 pub use retained_input::{
     CanonicalCompilationSource, CanonicalCompilationSources, RetainedCanonicalCompilation,

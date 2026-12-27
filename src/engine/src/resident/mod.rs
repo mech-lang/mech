@@ -36,7 +36,11 @@ pub(crate) mod native_factory_linkage;
 pub(crate) mod native_semantics;
 #[cfg(feature = "resident-artifact")]
 pub(crate) mod numeric;
-#[cfg(all(feature = "compiler", feature = "resident-artifact", not(feature = "no_std")))]
+#[cfg(all(
+    feature = "compiler",
+    feature = "resident-artifact",
+    not(feature = "no_std")
+))]
 pub use numeric::draft16::{ResidentBackend, admit_float_lanes};
 #[cfg(all(
     feature = "compiler",
@@ -44,6 +48,9 @@ pub use numeric::draft16::{ResidentBackend, admit_float_lanes};
     not(feature = "no_std")
 ))]
 pub use numeric::graph_backend::{GraphNumericBackend, GraphNumericStats};
+#[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
+#[doc(hidden)]
+pub mod collection_reductions;
 #[cfg(feature = "resident-artifact")]
 mod packed_word_matrix;
 #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
@@ -56,9 +63,6 @@ pub(crate) mod sequence_sort;
 pub(crate) mod set;
 #[cfg(all(feature = "resident-artifact", feature = "convert"))]
 pub(crate) mod set_conversion;
-#[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
-#[doc(hidden)]
-pub mod collection_reductions;
 #[cfg(any(feature = "resident-artifact", feature = "native-artifact"))]
 pub(crate) mod structural_values;
 #[cfg(all(feature = "resident-artifact", feature = "table"))]

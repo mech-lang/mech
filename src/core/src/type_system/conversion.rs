@@ -432,7 +432,10 @@ const fn scalar_width_rank(kind: BuiltinScalarKind) -> u32 {
     }
 }
 
-pub(super) fn implicit_scalar_allowed(source: BuiltinScalarKind, target: BuiltinScalarKind) -> bool {
+pub(super) fn implicit_scalar_allowed(
+    source: BuiltinScalarKind,
+    target: BuiltinScalarKind,
+) -> bool {
     use BuiltinScalarKind as K;
     if source == target {
         return true;

@@ -983,11 +983,11 @@ dec(x<f64>) => <f64> := x - 1.
 
 #[test]
 fn closed_callbacks_compile_to_ordered_send_edges_in_canonical_bytecode() {
-    use mech_core::{ApplicationRequirement, FunctionCatalog, ResourceIntent};
     use crate::{
         CanonicalSourceFrontend, decode_program_artifact_bytecode_v1,
         encode_program_artifact_bytecode_v1,
     };
+    use mech_core::{ApplicationRequirement, FunctionCatalog, ResourceIntent};
 
     let compile = |body: &str| {
         let doc = mech_syntax::draft16::parse_document(&format!("{CLIENT}\n{body}")).unwrap();

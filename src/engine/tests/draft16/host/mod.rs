@@ -2,11 +2,11 @@
 mod authority;
 mod participant;
 
-pub use authority::{Capability, Grants, Operation};
-pub use participant::{Decision, Participant};
 use authority::{Access, View};
+pub use authority::{Capability, Grants, Operation};
 use mech_core::type_system::turn::validate_path;
 use participant::Prepared;
+pub use participant::{Decision, Participant};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 

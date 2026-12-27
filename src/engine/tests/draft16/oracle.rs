@@ -1,7 +1,7 @@
 //! Unit-test oracle for the language specification. This code is absent
 //! from the library, CLI, runtime, generated programs and backend binaries.
-use super::*;
 use super::host::Turn;
+use super::*;
 use mech_core::type_system::quantity::BinaryPlan;
 
 /// An embedding runtime supplies live samples on demand, then validates

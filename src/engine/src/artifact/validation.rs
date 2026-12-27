@@ -1169,7 +1169,9 @@ mod operation_identity_tests {
             let old = operation(old);
             let current = operation(current);
             let Err(ArtifactBuildError::StaleOperationIdentity {
-                stale_id, replacement, ..
+                stale_id,
+                replacement,
+                ..
             }) = validate_operation(&old)
             else {
                 panic!("accepted stale {}", old.canonical_name());

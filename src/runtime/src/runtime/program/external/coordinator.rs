@@ -1,10 +1,10 @@
-#[cfg(feature = "runtime_bench_probes")]
-use mech_engine::resident::turn_profile::{enter, Phase};
 use mech_core::{
-    CellSlotId, ExternalInteraction, InstanceEpoch, MResult, MechError, MechErrorKind,
-    NodeId, ProgramRevision, ReactiveInstanceId, ResidentValueKind, TransactionalEffectProtocol, Value,
+    CellSlotId, ExternalInteraction, InstanceEpoch, MResult, MechError, MechErrorKind, NodeId,
+    ProgramRevision, ReactiveInstanceId, ResidentValueKind, TransactionalEffectProtocol, Value,
     ValueHash,
 };
+#[cfg(feature = "runtime_bench_probes")]
+use mech_engine::resident::turn_profile::{Phase, enter};
 use mech_engine::{
     ProgramArtifact,
     resident::{
@@ -30,9 +30,9 @@ use crate::{
     },
 };
 
+use super::input_facts::{LiveInputBatch, LiveInputFact};
 #[cfg(feature = "resident-routing")]
 use super::retained_input_value_bytes;
-use super::input_facts::{LiveInputBatch, LiveInputFact};
 use super::{
     BoundResidentEffect, BoundResidentExternalPlan, CapturedInputBatch, CapturedInputFact,
     ResidentExternalAuthority, ResidentExternalTurnMode, ResidentOutboxPayload,

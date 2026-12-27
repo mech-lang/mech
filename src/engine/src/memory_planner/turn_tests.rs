@@ -98,8 +98,14 @@ fn borrowed_turn_template_preserves_limits_and_uses_each_current_payload() {
             ((PortDirection::Input, 0), footprint(&call, bytes + 1)),
             ((PortDirection::Output, 0), footprint(&call, bytes)),
         ]);
-        let result =
-            derive_turn_call(&call, call.implementation_memory, &call.output_regions, CallFootprints::Ports(&resolved), Some(&published)).unwrap();
+        let result = derive_turn_call(
+            &call,
+            call.implementation_memory,
+            &call.output_regions,
+            CallFootprints::Ports(&resolved),
+            Some(&published),
+        )
+        .unwrap();
         assert_eq!(result.inputs[0].value.payload.current_bytes, bytes + 1);
         assert_eq!(result.outputs[0].value.payload.current_bytes, bytes);
         assert_eq!(result.target, original.target);
@@ -151,8 +157,14 @@ fn borrowed_turn_template_preserves_limits_after_rejections_and_retries() {
             Err(expected)
         );
         assert_eq!(call, original);
-        let recovered =
-            derive_turn_call(&call, call.implementation_memory, &call.output_regions, CallFootprints::Ports(&resolved), Some(&published)).unwrap();
+        let recovered = derive_turn_call(
+            &call,
+            call.implementation_memory,
+            &call.output_regions,
+            CallFootprints::Ports(&resolved),
+            Some(&published),
+        )
+        .unwrap();
         assert_eq!(recovered.outputs[0].value.payload.current_bytes, 13);
         assert_eq!(recovered.target, original.target);
         assert_eq!(call, original);
@@ -649,7 +661,6 @@ fn repeated_turn_plans_require_current_input_and_publication_footprints() {
         last = Some(actual);
     }
 }
-
 
 #[cfg(feature = "resident-artifact")]
 #[test]

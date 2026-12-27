@@ -179,7 +179,9 @@ impl SemanticBuilder {
                     break;
                 };
                 sum = match sum {
-                    Some(previous) => scalar("math/add", &previous, &product).map_err(|_| error())?,
+                    Some(previous) => {
+                        scalar("math/add", &previous, &product).map_err(|_| error())?
+                    }
                     None => Some(product),
                 };
             }

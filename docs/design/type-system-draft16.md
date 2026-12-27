@@ -113,7 +113,10 @@ separately checked `log` from `relay`. Its retained slot starts with `echo`.
 ```
 
 Load this source or its bytecode with the stdout line grant. Activation
-publishes the initial state. An embedding can then drive the turns.
+publishes the initial state. This example uses an inline root named
+`main`. For a root compiled from `replaceable.mec`, pass `"replaceable"`
+for local exports such as `twice`. The imported `log` belongs to `relay`
+in either case.
 
 ```rust
 runtime.step_active_program()?;                         // echo, no send

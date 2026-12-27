@@ -1175,7 +1175,9 @@ mod tests {
     #[cfg(all(feature = "full_compiler", not(feature = "no_std")))]
     #[test]
     fn event_state_migration_requires_matching_units_and_explicit_row_axes() {
-        use mech_engine::{decode_program_artifact_bytecode_v1, encode_program_artifact_bytecode_v1};
+        use mech_engine::{
+            decode_program_artifact_bytecode_v1, encode_program_artifact_bytecode_v1,
+        };
         #[derive(Debug)]
         struct Feed;
         impl crate::RuntimeResourceProvider for Feed {

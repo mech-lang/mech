@@ -5326,14 +5326,7 @@ impl SemanticBuilder {
             } else {
                 inputs
             };
-            self.emit_checked_operation(
-                &function_name,
-                inputs,
-                output,
-                syntax,
-                "call",
-                detail,
-            )
+            self.emit_checked_operation(&function_name, inputs, output, syntax, "call", detail)
         } else {
             self.inline_document_function(function_name, inputs, &names, syntax)
         }
@@ -8867,9 +8860,7 @@ impl SemanticBuilder {
             && let [_, columns] = dimensions.as_ref()
         {
             let row = self.set_row(value, actual.clone(), columns, syntax)?;
-            return self.conform_schema_with_annotation(
-                row, expected, syntax, code, message, site,
-            );
+            return self.conform_schema_with_annotation(row, expected, syntax, code, message, site);
         }
         if matches!(&actual.body, SchemaBody::Set { element, .. }
             if crate::artifact::is_u64_row_key(element))

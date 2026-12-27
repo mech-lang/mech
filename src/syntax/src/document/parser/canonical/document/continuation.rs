@@ -337,7 +337,9 @@ impl<'g> Continuation<'g> {
                 parser.checkpoint(),
             ));
         } else {
-            self.push(Frame::Expression(super::platform::expression(specification)));
+            self.push(Frame::Expression(super::platform::expression(
+                specification,
+            )));
         }
     }
 

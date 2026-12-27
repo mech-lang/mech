@@ -1,6 +1,8 @@
 use super::*;
 use crate::BuiltinScalarKind;
-use crate::type_system::conversion::{implicit_scalar_allowed, integer_description, promoted_scalar};
+use crate::type_system::conversion::{
+    implicit_scalar_allowed, integer_description, promoted_scalar,
+};
 #[cfg(feature = "no_std")]
 use alloc::sync::Arc;
 #[cfg(not(feature = "no_std"))]

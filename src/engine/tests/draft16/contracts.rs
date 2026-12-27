@@ -651,8 +651,8 @@ fn qualified_calls_resolve_only_to_imported_declarations() {
 
 #[test]
 fn closed_quantity_graphs_share_the_f64_operator_only_at_identical_scale() {
-    use mech_core::FunctionCatalog;
     use crate::CanonicalSourceFrontend;
+    use mech_core::FunctionCatalog;
     use std::sync::Arc;
     let frontend = CanonicalSourceFrontend::default();
     let catalog = Arc::new(FunctionCatalog::empty());

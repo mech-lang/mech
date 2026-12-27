@@ -9,8 +9,8 @@ use clap::{Arg, ArgAction, Command};
 use mech_core::*;
 use mech_runtime::{FS_LIST, FS_READ, MECH_TOOL_SUBJECT};
 
-use crate::cli::capabilities;
 use super::graph;
+use crate::cli::capabilities;
 use crate::cli::config;
 use crate::cli::outcome::CliOutcome;
 use crate::cli::run::{
@@ -505,9 +505,7 @@ fn execute_plan(
 
     // Execution policy only affects checked primitives. Keep the same
     // policy through activation, live turns and decoded artifact loading.
-    let graph = if configured_compute_hosts == 0
-        && (requested.is_some() || !plan.optimized)
-    {
+    let graph = if configured_compute_hosts == 0 && (requested.is_some() || !plan.optimized) {
         if !plan.optimized {
             runtime.set_graph_optimizations(mech_engine::draft16::Optimizations::NONE);
         }
@@ -520,32 +518,33 @@ fn execute_plan(
         None
     };
     let execute = || {
-        let result: MResult<RuntimeValueSnapshot> = if let Some(coordinator) = checked.or(coordinator) {
-            runtime
-                .load_compiled_program(coordinator, plan.resident_durability)
-                .map(|outcome| outcome.initial_value)
-        } else {
-            match &plan.input_mode {
-                RunInputMode::InlineSource(source) => runtime
-                    .load_source_program(source.trim(), plan.resident_durability)
-                    .map(|outcome| outcome.initial_value),
-                _ => {
-                    if targets.is_none() {
-                        Ok(RuntimeValueSnapshot::empty())
-                    } else {
-                        let targets = targets.as_ref().expect("target presence was checked");
-                        let canonical_target = canonical_run_target(&targets[0])?;
-                        runtime
-                            .load_root_program(
-                                SourceRequest::from_filesystem_path(canonical_target)?,
-                                cli_module_options(),
-                                plan.resident_durability,
-                            )
-                            .map(|outcome| outcome.initial_value)
+        let result: MResult<RuntimeValueSnapshot> =
+            if let Some(coordinator) = checked.or(coordinator) {
+                runtime
+                    .load_compiled_program(coordinator, plan.resident_durability)
+                    .map(|outcome| outcome.initial_value)
+            } else {
+                match &plan.input_mode {
+                    RunInputMode::InlineSource(source) => runtime
+                        .load_source_program(source.trim(), plan.resident_durability)
+                        .map(|outcome| outcome.initial_value),
+                    _ => {
+                        if targets.is_none() {
+                            Ok(RuntimeValueSnapshot::empty())
+                        } else {
+                            let targets = targets.as_ref().expect("target presence was checked");
+                            let canonical_target = canonical_run_target(&targets[0])?;
+                            runtime
+                                .load_root_program(
+                                    SourceRequest::from_filesystem_path(canonical_target)?,
+                                    cli_module_options(),
+                                    plan.resident_durability,
+                                )
+                                .map(|outcome| outcome.initial_value)
+                        }
                     }
                 }
-            }
-        };
+            };
 
         match result {
             Ok(value) => {

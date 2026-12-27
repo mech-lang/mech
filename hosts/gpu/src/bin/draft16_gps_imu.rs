@@ -458,9 +458,7 @@ mod tests {
     #[test]
     fn distinct_combined_handler_cannot_be_silently_decomposed() {
         let feed = Sensor::new();
-        let mut compiler = graph_sensor::builder(&feed)
-            .build_compiler()
-            .unwrap();
+        let mut compiler = graph_sensor::builder(&feed).build_compiler().unwrap();
         let changed = SOURCE.replacen("1.0 / @feed/elapsed", "2.0 / @feed/elapsed", 1);
         assert_ne!(changed, SOURCE);
         for opts in [Optimizations::NONE, Optimizations::ALL] {
