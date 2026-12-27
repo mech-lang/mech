@@ -173,7 +173,7 @@ impl<'a> Inliner<'a, '_> {
     }
 
     fn lookup(
-        &self,
+        &mut self,
         module: &'a Module,
         scope: &Scope<'a>,
         name: &'a str,
@@ -181,6 +181,14 @@ impl<'a> Inliner<'a, '_> {
     ) -> Result<Operand<'a>, SourceSemanticError> {
         if let Some(value) = scope.get(name) {
             return Ok(*value);
+        }
+        if depth > 0
+            && let Some(text) = module.capture(name).and_then(|v| v.text())
+        {
+            return Ok(Operand::Value(self.builder.constant(
+                BuiltinSchema::String,
+                ValueDataDraft::String(text.into()),
+            )));
         }
         if depth == 0
             && let Some(provider) = module.context_provider(name)
@@ -235,6 +243,7 @@ impl<'a> Inliner<'a, '_> {
                     && matches!(expr, Expr::Binary(..))
                 {
                     let mut graph = Scalars {
+                    facts: None,
                         builder: &mut self.builder,
                         aggregates: Some(scope),
                         program: self.modules,
@@ -265,6 +274,7 @@ impl<'a> Inliner<'a, '_> {
                     let kind = checked;
                     let mut edge = if matches!(kind, Kind::Numeric(_) | Kind::Nominal { .. }) {
                         let mut graph = Scalars {
+                    facts: None,
                             builder: &mut self.builder,
                             aggregates: Some(scope),
                             program: self.modules,

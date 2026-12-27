@@ -18,6 +18,7 @@ const RATE: &str = "rate(d<quantity(*L<unit(length)>, r64)>, t<s_r64>) => <(L / 
 
 pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
     aggregate_boundaries(executor, options);
+    evidence_boundaries(executor, options);
     selected_and_nested_stores(executor, options);
     checked_stores(executor, options);
     refined_stores(executor, options);
@@ -762,4 +763,48 @@ fn selected_and_nested_stores(executor: &GraphNumericBackend, options: Optimizat
             }
         },
     );
+}
+
+fn evidence_boundaries(executor: &GraphNumericBackend, options: Optimizations) {
+    use mech_core::{ValueDataDraft as Data, snapshot::F64Bits};
+    let guarded = "whole(x<m_u32>) => <m_u32> := x.\nguarded(c<cm_u32>) => <m_u32>\n  ├ * if c % 100<cm_u32> == 0 => whole(c)\n  └ * => 0.";
+    for (n, m) in [(100, 1), (101, 0), (200, 2)] {
+        let source = format!("{guarded}\nx := guarded({n}<cm_u32>)");
+        on_routes(executor, options, &source, |rt| {
+            assert_eq!(output(rt), Data::U32(m))
+        });
+    }
+    for source in [
+        guarded.replace("100<cm_u32>", "10<cm_u32>"),
+        guarded.replace("=> 0.", "=> whole(c)."),
+    ] {
+        rejects(
+            options,
+            &format!("{source}\nx := guarded(100<cm_u32>)"),
+            "unproved scaling or refinement",
+        );
+    }
+    for (from, to) in [("ft_u64", "m_f64"), ("ft_f64", "m_f32")] {
+        rejects(
+            options,
+            &format!("f(x<{to}>) => <{to}> := x.\n~d<{from}> := 1\nx := f(d)"),
+            "cannot be passed losslessly",
+        );
+    }
+    for expr in [
+        "identity(a[1].d)",
+        "identity(v)",
+        "identity(identity(a[1].d))",
+    ] {
+        let source = format!(
+            "a := | d<m> t<s> | 100 10 |\nidentity(d<m>) => <m> := d.\nv := a[1].d\nx := {expr}"
+        );
+        on_routes(executor, options, &source, |rt| {
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(100.0)))
+        });
+    }
+    let capture = "base<m> := 2\nadd(x<m>) => <m> := x + base.\nouter(base<m>) => <m> := add(base).\nx := outer(8<m>)";
+    on_routes(executor, options, capture, |rt| {
+        assert_eq!(output(rt), Data::F64(F64Bits::from_f64(10.0)))
+    });
 }

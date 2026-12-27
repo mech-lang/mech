@@ -46,6 +46,7 @@ impl Scalar {
 }
 
 pub(super) struct Scalars<'g> {
+    pub(super) facts: Option<&'g crate::draft16::guards::Facts>,
     pub(super) aggregates: Option<&'g Scope<'g>>,
     pub(super) builder: &'g mut SemanticBuilder,
     pub(super) program: &'g Program,
@@ -408,14 +409,26 @@ impl Scalars<'_> {
                 };
                 self.convert_kind(module, raw, suffix, Destination::Initializer)
             }
-            Expr::Index(..) | Expr::Field(..) if depth == 0 => {
+            Expr::Index(..) | Expr::Field(..) => {
                 let place = self.selected_place(module, locals, expr)?;
                 Ok(Scalar::stored(place.cell, place.kind))
             }
-            Expr::Name(name) => locals
-                .get(name.as_str())
-                .cloned()
-                .ok_or_else(|| self.error(format!("unknown scalar {name}"))),
+            Expr::Name(name) => {
+                if let Some(value) = locals.get(name.as_str()) {
+                    return Ok(value.clone());
+                }
+                if depth > 0 && let Some(capture) = module.capture(name)
+                    && let Kind::Numeric(_) = capture.kind()
+                    && let Some(number) = capture.number()
+                {
+                    return Ok(Scalar {
+                        number: number.clone(),
+                        edge: Some(self.constant(number)?),
+                        nominal: None,
+                    });
+                }
+                Err(self.error(format!("unknown scalar {name}")))
+            }
             Expr::Binary(x, op, y, _) => {
                 let a = self.expression_in(
                     module,
@@ -491,7 +504,7 @@ impl Scalars<'_> {
                         slots,
                     )?);
                 }
-                self.call(module, &function.origin, values, depth + 1)
+                self.call(module, &function.origin, values, args, depth + 1)
             }
             _ => Err(self.error("unsupported scalar expression or recursive call")),
         }
@@ -502,6 +515,7 @@ impl Scalars<'_> {
         caller: &Module,
         origin: &str,
         args: Vec<Scalar>,
+        expressions: &[Expr],
         depth: usize,
     ) -> Result<Scalar> {
         let (home, key) = origin
@@ -528,7 +542,7 @@ impl Scalars<'_> {
             .specialize(&actual, &BTreeMap::new())
             .map_err(|e| self.error(e))?;
         let mut locals = Locals::new();
-        for (param, arg) in signature.inputs.iter().zip(args) {
+        for (i, (param, arg)) in signature.inputs.iter().zip(args).enumerate() {
             // The checker has already accounted for observations and moves
             // in argument order. Reuse the single actual edge, including for
             // an unused consuming parameter. No owner is published here.
@@ -536,13 +550,27 @@ impl Scalars<'_> {
                 .name
                 .as_deref()
                 .ok_or_else(|| self.error("unnamed scalar input"))?;
-            let value = self.convert_kind(caller, arg, &param.kind, Destination::Argument)?;
+            let site = match (self.facts, expressions.get(i)) {
+                (Some(facts), Some(expr)) => facts.argument_site(expr, &actual[i], &param.kind),
+                _ => Destination::Argument,
+            };
+            let value = self.convert_kind(caller, arg, &param.kind, site)?;
             locals.insert(key, value);
         }
+        // Arguments are evaluated in the caller. A callee starts with its
+        // own lexical bindings and no proof about same-named caller values.
+        let mut callee = Scalars {
+            builder: self.builder,
+            aggregates: None,
+            facts: None,
+            program: self.program,
+            syntax: self.syntax,
+            remaining: self.remaining,
+        };
         let body = match &f.body {
             Body::Block(body) => body,
             Body::Match(arms) => {
-                return self.match_result(module, &signature, &locals, arms, depth);
+                return callee.match_result(module, &signature, &locals, arms, depth);
             }
         };
         let mut last = None;
@@ -556,7 +584,7 @@ impl Scalars<'_> {
                     annotation,
                 } => (value, Some(name.as_str()), annotation.as_deref()),
                 _ => {
-                    return Err(self.error("scalar specialization requires a pure expression body"));
+                    return Err(callee.error("scalar specialization requires a pure expression body"));
                 }
             };
             let returns = match f.output.as_deref() {
@@ -573,15 +601,15 @@ impl Scalars<'_> {
             } else {
                 annotation
             };
-            let hint = dest.map(|k| self.representation(k)).transpose()?;
-            let raw = self.expression(module, &locals, expr, hint, site, depth)?;
+            let hint = dest.map(|k| callee.representation(k)).transpose()?;
+            let raw = callee.expression(module, &locals, expr, hint, site, depth)?;
             let value = if let Some(k) = dest {
-                self.convert_kind(module, raw, k, site)?
+                callee.convert_kind(module, raw, k, site)?
             } else if raw.nominal.is_some() {
                 raw
             } else {
-                let resolved = raw.number.resolve(None).map_err(|e| self.error(e))?;
-                self.convert(raw, resolved.kind().unwrap(), site)?
+                let resolved = raw.number.resolve(None).map_err(|e| callee.error(e))?;
+                callee.convert(raw, resolved.kind().unwrap(), site)?
             };
             if let Some(name) = binding {
                 locals.insert(name, value.clone());
@@ -593,7 +621,7 @@ impl Scalars<'_> {
         } else {
             last
         }
-        .ok_or_else(|| self.error("missing scalar return"))
+        .ok_or_else(|| callee.error("missing scalar return"))
     }
 }
 
@@ -662,6 +690,13 @@ impl Scalars<'_> {
                 }
                 _ => MatchPattern::Structural(CollectionPattern::Tuple(items.into_boxed_slice())),
             };
+            let mut arm_facts = crate::draft16::guards::Facts::default();
+            if let Some(guard) = &arm.guard {
+                for name in locals.keys() {
+                    arm_facts.update(name);
+                }
+                arm_facts.enter(guard).map_err(|e| self.error(e))?;
+            }
             let mut block = |expr: &Expr, guard: bool| {
                 self.builder.control_block_with(
                     self.syntax,
@@ -672,6 +707,7 @@ impl Scalars<'_> {
                     &mut captures,
                     |builder| {
                         let mut graph = Scalars {
+                            facts: (!guard).then_some(&arm_facts),
                             builder,
                             aggregates: None,
                             program: self.program,

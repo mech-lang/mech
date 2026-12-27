@@ -11,7 +11,7 @@ mod oracle;
 #[cfg(test)]
 pub use oracle::{ExecutionStats, TurnEnvironment};
 mod effects;
-mod guards;
+pub(crate) mod guards;
 #[cfg(test)]
 #[path = "../../tests/draft16/replacement.rs"]
 mod replacement;
@@ -330,6 +330,11 @@ impl Module {
     pub fn interface(&self) -> &Interface {
         &self.exports
     }
+    /// Only closed, copyable values admitted by lexical capture checking.
+    pub(crate) fn capture(&self, name: &str) -> Option<&Value> {
+        self.constants.get(name)
+    }
+
     pub fn checked(&self) -> &State {
         &self.checked
     }

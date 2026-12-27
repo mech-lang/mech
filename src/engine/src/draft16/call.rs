@@ -339,13 +339,7 @@ impl Frame<'_> {
         }
         let mut values = vec![];
         for (p, v) in specialized.inputs.iter().zip(raw) {
-            let site = if self.facts.proves_scale(&args[values.len()], &v, &p.kind) {
-                // The guard discharges the static integral scaling obligation.
-                // A concrete invocation still checks its actual value.
-                Destination::Assignment
-            } else {
-                Destination::Argument
-            };
+            let site = self.facts.argument_site(&args[values.len()], &v.kind, &p.kind);
             let value = self
                 .convert(v, &p.kind, site)
                 .map_err(|why| format!("argument {} of {name}: {why}", values.len() + 1))?;

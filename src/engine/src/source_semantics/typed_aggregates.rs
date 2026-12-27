@@ -110,7 +110,7 @@ impl<'a> Inliner<'a, '_> {
                     );
                 }
                 let mut graph = Scalars {
-
+                    facts: None,
                     builder: &mut self.builder,
                     aggregates: Some(scope),
                     program: self.modules,
@@ -150,7 +150,7 @@ impl<'a> Inliner<'a, '_> {
             }
             (Expr::Table { columns: source, rows }, Kind::Table(columns, _)) => {
                 let mut graph = Scalars {
-
+                    facts: None,
                     builder: &mut self.builder,
                     aggregates: Some(scope),
                     program: self.modules,
@@ -217,7 +217,7 @@ impl<'a> Inliner<'a, '_> {
             return Err(self.unsupported("an update without a retained owner"));
         };
         let mut graph = Scalars {
-
+                    facts: None,
             builder: &mut self.builder,
             aggregates: Some(scope),
             program: self.modules,

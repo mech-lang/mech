@@ -157,6 +157,7 @@ impl<'a> Inliner<'a, '_> {
                 return Err(self.unsupported("a nonscalar tick state"));
             };
             let mut scalar = Scalars {
+                    facts: None,
                 aggregates: None,
                 builder: &mut self.builder,
                 program: self.modules,
@@ -207,6 +208,7 @@ impl<'a> Inliner<'a, '_> {
             &mut captures,
             |builder| {
                 let mut graph = Scalars {
+                    facts: None,
                     aggregates: None,
                     builder,
                     program: self.modules,
@@ -395,13 +397,14 @@ impl Slot<'_> {
                 &mut captures,
                 |builder| {
                     let mut arm = Scalars {
+                    facts: None,
                         aggregates: None,
                         builder,
                         program: graph.program,
                         syntax: graph.syntax,
                         remaining: graph.remaining,
                     };
-                    let raw = arm.call(module, origin, values.clone(), depth)?;
+                    let raw = arm.call(module, origin, values.clone(), &[], depth)?;
                     Ok(arm.convert(raw, result, Destination::Return)?.edge())
                 },
             )?;

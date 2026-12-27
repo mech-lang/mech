@@ -5,7 +5,7 @@ use mech_core::type_system::quantity::{BigInt, BigRational};
 use mech_core::{DimensionLifetime, type_system::turn::Evidence};
 
 #[derive(Clone, Debug, Default)]
-pub(super) struct Facts {
+pub(crate) struct Facts {
     evidence: Evidence<(String, u64), String>,
     divisors: BTreeMap<String, u64>,
 }
@@ -33,9 +33,18 @@ impl Facts {
         }
         Ok(())
     }
-    pub fn proves_scale(&self, expr: &Expr, source: &Value, dest: &Kind) -> bool {
-        let (Expr::Name(key), Kind::Numeric(a), Kind::Numeric(b)) = (expr, &source.kind, dest)
-        else {
+    pub fn argument_site(&self, expr: &Expr, source: &Kind, dest: &Kind) -> Destination {
+        if self.proves_scale(expr, source, dest) {
+            // Only the static obligation is discharged. The resulting edge
+            // still checks the actual magnitude at the call boundary.
+            Destination::Assignment
+        } else {
+            Destination::Argument
+        }
+    }
+
+    fn proves_scale(&self, expr: &Expr, source: &Kind, dest: &Kind) -> bool {
+        let (Expr::Name(key), Kind::Numeric(a), Kind::Numeric(b)) = (expr, source, dest) else {
             return false;
         };
         let Some(&multiple) = self.divisors.get(key) else {
