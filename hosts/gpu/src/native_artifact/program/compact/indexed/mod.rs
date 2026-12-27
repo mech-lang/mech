@@ -296,6 +296,16 @@ fn check(b: &mut FunctionBuilder, ok: Value, miss: Block) {
     b.switch_to_block(yes);
 }
 
+// A checked unique row has spare capacity for the whole group. A
+// rejected index leaves its slot unpublished for the next candidate.
+fn put_index(b: &mut FunctionBuilder, ptr: Value, len: Value, item: Value, keep: Value) -> Value {
+    let offset = b.ins().ishl_imm(len, 3);
+    let dst = b.ins().iadd(ptr, offset);
+    b.ins().store(MemFlags::new(), item, dst, 0);
+    let inc = b.ins().uextend(types::I64, keep);
+    b.ins().iadd(len, inc)
+}
+
 fn row_address(
     b: &mut FunctionBuilder,
     ptr: Value,

@@ -178,14 +178,6 @@ impl Filter {
         (item, f64_comparison(b, op, values[l], values[r]))
     }
 
-    fn put(b: &mut FunctionBuilder, ptr: Value, len: Value, item: Value, keep: Value) -> Value {
-        let offset = b.ins().ishl_imm(len, 3);
-        let dst = b.ins().iadd(ptr, offset);
-        b.ins().store(MemFlags::new(), item, dst, 0);
-        let inc = b.ins().uextend(types::I64, keep);
-        b.ins().iadd(len, inc)
-    }
-
     fn kernel(
         &self,
         b: &mut FunctionBuilder,
@@ -238,7 +230,7 @@ impl Filter {
             }
             let mut out = len;
             for (item, keep) in items {
-                out = Self::put(b, dst, out, item, keep);
+                out = put_index(b, dst, out, item, keep);
             }
             let next = b.ins().iadd_imm(i, group);
             b.ins().jump(test, &[next.into(), out.into()]);

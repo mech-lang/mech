@@ -21,10 +21,13 @@ enum Word {
     Length,
     Next,
     Score(usize),
+    State(usize),
+    Pushed(usize),
 }
 
 #[derive(Default)]
 struct Visit {
+    batch: Option<batch::Trace>,
     order: Option<Order>,
     values: BTreeMap<u32, Vec<Word>>,
     source: Option<Id>,
@@ -100,7 +103,32 @@ impl Visit {
                     })
                     .collect::<Option<Vec<_>>>()?,
             ),
+            Recipe::Buffer {
+                operation: mech_engine::native_artifact::NativeCollectionPrimitive::SequenceAppend,
+                operands,
+                output,
+            } if self.batch.is_some() => {
+                let &[view, item] = operands.as_ref() else {
+                    return None;
+                };
+                if self.word(input, item)? != Id {
+                    return None;
+                }
+                let fields = self.value(input, view)?;
+                let State(start) = *fields.first()? else {
+                    return None;
+                };
+                if fields != (start..start + 6).map(State).collect::<Vec<_>>()
+                    || !self.batch.as_mut()?.writes.insert(start)
+                {
+                    return None;
+                }
+                (*output, (start..start + 6).map(Pushed).collect())
+            }
             Recipe::Length { source, output } if self.order.is_none() && self.source.is_none() => {
+                if self.values.contains_key(&source.get()) {
+                    return None;
+                }
                 self.source = Some(*source);
                 (*output, vec![Length])
             }
@@ -205,6 +233,20 @@ impl Visit {
                             self.formula.extend(input, at, self.item?)?;
                             Score(*self.formula.slots.get(&output.get())?)
                         }
+                        Op::F64Gt | Op::F64Ge | Op::F64Lt | Op::F64Le if self.batch.is_some() => {
+                            let Score(score) = self.word(input, a)? else {
+                                return None;
+                            };
+                            let bound = if self.values.contains_key(&b.get()) {
+                                let State(pos) = self.word(input, b)? else {
+                                    return None;
+                                };
+                                batch::Limit::Top(pos)
+                            } else {
+                                batch::Limit::Fixed(self.formula.operand(input, b)?)
+                            };
+                            self.batch.as_mut()?.test(*op, score, bound)?
+                        }
                         Op::F64Gt | Op::F64Ge | Op::F64Lt | Op::F64Le
                             if self.compare.is_none() && self.word(input, b)? == Top =>
                         {
@@ -225,6 +267,41 @@ impl Visit {
         self.values.insert(id.get(), value);
         Some(())
     }
+    fn follow(&mut self, input: &Input, tail: &NativeTailLoop, current: &[Word]) -> Option<()> {
+        self.values.insert(tail.carrier().get(), current.to_vec());
+        let mut site = tail.body();
+        while site != tail.latch() {
+            let at = site as usize;
+            if self.sites.len() >= 192 || !self.sites.insert(at) {
+                return None;
+            }
+            self.step(input, at)?;
+            site = match input.plan.blocks()[at].terminator() {
+                Term::Scalar(Branch::Jump(s)) => s,
+                Term::Scalar(Branch::Branch { condition, yes, no }) => {
+                    if self.test(input, condition)? != 0 {
+                        yes
+                    } else {
+                        no
+                    }
+                }
+                Term::Scalar(Branch::LiteralBranch {
+                    left,
+                    right,
+                    yes,
+                    no,
+                }) => {
+                    if self.test(input, left)? == self.test(input, right)? {
+                        yes
+                    } else {
+                        no
+                    }
+                }
+                _ => return None,
+            };
+        }
+        Some(())
+    }
     fn trace(
         input: &Input,
         tail: &NativeTailLoop,
@@ -239,38 +316,7 @@ impl Visit {
         };
         let mut current = vec![Bits(0), Cursor, Best, Top];
         current.resize(input.layout.ty(tail.carrier().get()).words, Bits(0));
-        visit.values.insert(tail.carrier().get(), current.clone());
-        let mut site = tail.body();
-        while site != tail.latch() {
-            let at = site as usize;
-            if visit.sites.len() >= 96 || !visit.sites.insert(at) {
-                return None;
-            }
-            visit.step(input, at)?;
-            site = match input.plan.blocks()[at].terminator() {
-                Term::Scalar(Branch::Jump(s)) => s,
-                Term::Scalar(Branch::Branch { condition, yes, no }) => {
-                    if visit.test(input, condition)? != 0 {
-                        yes
-                    } else {
-                        no
-                    }
-                }
-                Term::Scalar(Branch::LiteralBranch {
-                    left,
-                    right,
-                    yes,
-                    no,
-                }) => {
-                    if visit.test(input, left)? == visit.test(input, right)? {
-                        yes
-                    } else {
-                        no
-                    }
-                }
-                _ => return None,
-            };
-        }
+        visit.follow(input, tail, &current)?;
         if let Some(order) = &visit.order {
             order.table?;
             order.keys?;
@@ -354,6 +400,10 @@ impl Input<'_> {
                 &self.layout.ty(tail.carrier().get()).owners,
             );
             return Ok(Some("lexicographic-extrema"));
+        }
+        if let Some(scan) = batch::Scan::prove(self, tail) {
+            scan.emit(module, b, words, self.layout.slot(tail.carrier().get()))?;
+            return Ok(Some("indexed-batch"));
         }
         let Some(visit) = self.reduction(tail) else {
             return Ok(None);
@@ -482,3 +532,5 @@ impl Visit {
         b.ins().return_(&[zero, zero]);
     }
 }
+
+mod batch;

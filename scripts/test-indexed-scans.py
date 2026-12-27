@@ -51,6 +51,30 @@ lt(a<u64>, b<u64>) => <bool> :=
 """
 
 
+# Stable selection and minimum cost in the same pass. The winning
+# row need not pass the filter.
+BATCH = """+> sequence
+p := P<[f64]>
+#Offers(ids<[u64]:1,_>) => <[u64]:1,_>
+  | :Scan(j<u64>, best<u64>, low<f64>, saved<[u64]:1,_>)
+  | :Done(result<[u64]:1,_>).
+#Offers(ids) -> :Scan(1u64, 1u64, 1000.0, sequence/with-capacity(0u64, 4u64))
+  :Scan(j, best, low, saved)
+    | j <= sequence/length(ids) -> {
+        i := ids[j]
+        cost := p[i,1u64] * p[i,2u64]
+        take := cost <= low
+        pick := (take? | true => i | false => best)
+        score := (take? | true => cost | false => low)
+        out := (cost > 1.0? | true => sequence/append(saved, i) | false => saved)
+      } -> :Scan(j + 1u64, pick, score, out)
+    | * -> :Done(sequence/append(saved, best))
+  :Done(result) => result.
+n := count<u64>
+#Offers([i | i <- 1u64..=n])
+"""
+
+
 def check(driver, source, rows, expected, scans, *, excess=0, scalar=False, invalid=False):
     inputs = dict(P=dict(shape=[len(rows), len(rows[0])], values=[x for row in rows for x in row]),
                   count=dict(u64=len(rows) + excess))
@@ -127,6 +151,24 @@ def main(driver):
     # produce the original checked failure when its turn arrives.
     check(driver, FILTER.replace("<- ids", "<- [ids, [1025u64]]"), sparse, [],
           [keep, keep], invalid=True)
+    # A short last group, growth, ties, and the independent minimum.
+    combined = ["indexed-batch"]
+    repeated = ROWS * 21
+    costs = [x * y for x, y in repeated]
+    kept = [i for i, x in enumerate(costs, 1) if x > 1]
+    wins = [i for i, x in enumerate(costs, 1) if x == min(costs)]
+    check(driver, BATCH, repeated, kept + [wins[-1]], combined)
+    check(driver, BATCH.replace("cost <= low", "cost < low"), repeated, kept + [wins[0]], combined)
+    check(driver, BATCH.replace("4u64))", "256u64))"), repeated, kept + [wins[-1]], combined)
+    check(driver, BATCH, repeated, [], combined, excess=1)
+    # Source error after several speculative appends must still be reported.
+    check(driver, BATCH.replace("4u64))", "256u64))"), repeated, [], combined, excess=1)
+    # An observable change in either one's append or the other's
+    # tie path must decline the fused schedule.
+    check(driver, BATCH.replace("append(saved, i)", "append(saved, 2u64)"),
+          repeated, [2] * len(kept) + [wins[-1]], [])
+    check(driver, BATCH.replace("false => best", "false => i"), repeated,
+          kept + [len(repeated)], [])
     print("Original and decoded checked scans passed")
 
 

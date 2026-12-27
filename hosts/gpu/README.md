@@ -536,5 +536,16 @@ reductions can prefetch sparse rows, with independent bounds checks on
 the actual reads. The lookahead distance and density threshold affect
 scheduling only.
 
+A single counted recurrence can express several independent filters
+and ordered selections. The compiler symbolically checks all combinations
+of up to four comparisons, including the unchanged fields on each path.
+It requires a common index stream and identical row arithmetic across
+paths. Conditional appends must preserve the selected index. Each index
+and score pair must follow the same comparison. The generated loop
+evaluates each row once and advances only while every destination has
+spare capacity and unique ownership. The original code handles growth,
+aliasing, checked errors, unsupported transitions and the exit branch.
+The compiler records these combined scans as `indexed-batch`.
+
 Run `python3 scripts/test-indexed-scans.py target/release/examples/polybench_qualification`
 to check both original and decoded objects, including failed guards.
