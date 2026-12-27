@@ -17,8 +17,8 @@ The reference evaluator requires source and volatile execution. Unsupported
 graph programs fail compilation. Bytecode always loads through the ordinary
 graph runtime.
 
-The [implementation plan](draft16-implementation-plan.md) tracks conformance
-work. The [GPS/IMU graph measurements](measurements/gps-imu-graph.md)
+The [default readiness checks](draft16-implementation-plan.md#default-readiness)
+list programs the graph compiler cannot yet lower. The [GPS/IMU graph measurements](measurements/gps-imu-graph.md)
 exercise decoded bytecode. The earlier [callback and row measurements](measurements/draft16.md)
 and [GPS/IMU reference measurements](measurements/gps-imu.md) exercise the
 reference evaluator and its numeric backends.
@@ -180,10 +180,16 @@ Retained event rows have a migration key derived from the normalized
 dimensions and exact scale. A replacement with matching units can inherit
 its predecessor's row when the other state checks pass. A change from
 millimeters to centimeters or seconds keeps the replacement's initializer.
-There is no implicit conversion of old history. The key participates in
-program identity and survives bytecode encoding. Graphs that need it use
-wire graph revision 15 so an older loader cannot silently drop the check.
-Graphs without state unit keys continue to use revision 14.
+An explicit state map follows the same rule. Strict reactivation rejects
+an incompatible map without advancing the epoch. Reset mode keeps the
+new initializer. Neither policy rescales old history. Pending, sampled
+and published input rows also require a matching observation unit to
+survive a live edit.
+
+These keys participate in program identity. Graphs carrying observation
+units require wire graph revision 16. State-only unit evidence uses
+revision 15. Untagged graphs keep revision 14. This lets older loaders
+refuse graphs whose migration rules they cannot enforce.
 
 On activation, the [resident planner](../../src/engine/src/resident/general/packed_filter.rs)
 recognizes a single unsigned row generator, a comparison against a literal
@@ -192,7 +198,8 @@ bound implementations again after decoding. The packed loop reserves up to
 the current input length and publishes the actual output length. Other
 forms and hosts with custom per-call limits keep the ordinary builder.
 
-See the [resident phase profile](measurements/gps-imu-turns.md),
+See the [planning measurements](measurements/gps-imu-planning.md),
+the [resident phase profile](measurements/gps-imu-turns.md),
 the [packed loop measurements](measurements/gps-imu-packed.md) and
 the [earlier graph results](measurements/gps-imu-graph.md).
 Use the separate `draft16-reference-gps-imu` binary for the historical evaluator.
@@ -264,9 +271,10 @@ reference compilation use the retained tree. On a type error neither
 mode retries the program under different semantics.
 
 The [ordinary Draft 16 arithmetic builder](../../src/engine/src/source_semantics/numeric_boundaries.rs)
-checks known f32 and f64 results at the operation precision. It retains
-`core/require-finite` on unproved floating results including compound
-updates and selected matrix stores. The [source and decoded tests](../../src/runtime/tests/draft16_graph.rs)
+checks known f32 and f64 results at the operation precision. It inspects
+the result schema of calls and operators, including `matrix/dot` and
+`math/sqrt`. It retains `core/require-finite` on unproved floating results
+including compound updates and selected matrix stores. The [source and decoded tests](../../src/runtime/tests/draft16_graph.rs)
 check that failed updates leave the previous publication readable.
 
 The [closed-call lowering](../../src/engine/src/source_semantics/typed_calls.rs)
