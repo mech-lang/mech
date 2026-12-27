@@ -1,7 +1,8 @@
+#[cfg(test)]
 use super::eval::schema;
 use super::*;
 
-impl Frame<'_, '_, '_> {
+impl Frame<'_> {
     pub fn parameters(&mut self, sig: &Signature, values: Option<&[Value]>) -> Result<()> {
         for (i, p) in sig.inputs.iter().enumerate() {
             let key = p.name.as_deref().ok_or("missing parameter name")?;
@@ -157,7 +158,7 @@ impl Frame<'_, '_, '_> {
                 binding.constant.then(|| binding.value.clone()),
             );
         }
-        let mut inner = Frame::new(self.module, None, None, self.depth + 1);
+        let mut inner = Frame::new(self.module, self.depth + 1);
         inner.captures = captures.clone();
         inner.active = self.active.clone();
         inner.parameters(&signature, None)?;
@@ -211,7 +212,7 @@ impl Frame<'_, '_, '_> {
             }
             return Ok(None);
         }
-        let mut frame = Frame::new(self.module, None, None, self.depth + 1);
+        let mut frame = Frame::new(self.module, self.depth + 1);
         frame.active = self.active.clone();
         frame.active.insert(id.clone(), args);
         frame.parameters(sig, None)?;
@@ -247,7 +248,7 @@ impl Frame<'_, '_, '_> {
         Ok(v)
     }
 
-    fn authorize(&mut self, summary: &Summary, values: &[Value], open: bool) -> Result<()> {
+    fn authorize(&mut self, summary: &Summary, values: &[Value], _open: bool) -> Result<()> {
         self.flow.may_fail |= summary.may_fail;
         self.flow.add(summary.writes);
         for req in &summary.requires {
@@ -264,17 +265,19 @@ impl Frame<'_, '_, '_> {
             }
             effects::check_protocol(id, req.assignment)?;
             self.flow.access(id, a.clone(), req.assignment);
-            if open && let Some(tx) = self.tx.as_mut() {
+            #[cfg(test)]
+            if _open && let Some(tx) = self.tx.as_mut() {
                 let op = match req.recovery {
                     Recovery::Observe => Operation::Read,
                     Recovery::Deferred => Operation::Write,
                     Recovery::Prepared => Operation::Consume,
                 };
-                tx.require(
+                tx.check(
                     id,
                     op,
                     &a.path,
                     &schema(a.payload.as_ref().ok_or("unresolved payload")?),
+                    true,
                 )?;
             }
         }
@@ -346,6 +349,7 @@ impl Frame<'_, '_, '_> {
             let value = self
                 .convert(v, &p.kind, site)
                 .map_err(|why| format!("argument {} of {name}: {why}", values.len() + 1))?;
+            #[cfg(test)]
             if let (Kind::Context(view), Data::Context(id), Some(tx)) =
                 (&value.kind, &value.data, self.tx.as_mut())
             {
@@ -356,11 +360,12 @@ impl Frame<'_, '_, '_> {
                         ":consume" => Operation::Consume,
                         _ => return Err("unsupported provider protocol".into()),
                     };
-                    tx.check_view(
+                    tx.check(
                         id,
                         op,
                         &a.path,
                         &schema(a.payload.as_ref().ok_or("unresolved context path schema")?),
+                        false,
                     )?;
                 }
             }
@@ -374,7 +379,7 @@ impl Frame<'_, '_, '_> {
                 _ => None,
             }
         };
-        let specialization = if target.kind.has_parameters() && self.program.is_none() {
+        let specialization = if target.kind.has_parameters() && self.checking() {
             self.check_specialization(&target, &specialized)?
         } else {
             None
@@ -411,7 +416,7 @@ impl Frame<'_, '_, '_> {
             }
         }
 
-        if self.program.is_none()
+        if self.checking()
             && (closed.is_none()
                 || self.depth != 0
                 || !summary.requires.is_empty()
@@ -420,6 +425,7 @@ impl Frame<'_, '_, '_> {
         {
             return Ok(Value::unknown(&specialized.result));
         }
+        #[cfg(test)]
         if let Some(env) = self.environment {
             env.charge(1)?;
         }
@@ -427,16 +433,11 @@ impl Frame<'_, '_, '_> {
             return Err("call depth exceeds this turn's execution budget".into());
         }
         let (module, body) = match &target.data {
+            #[cfg(test)]
             Data::Host(foreign) => return self.foreign(foreign, &values, &specialized),
             Data::Function(id) => {
                 let (module, key) = id.rsplit_once('/').ok_or("invalid callable origin")?;
-                let module = if module == self.module.name {
-                    self.module
-                } else if let Some(p) = self.program {
-                    p.modules
-                        .get(module)
-                        .ok_or_else(|| format!("unlinked module {module}"))?
-                } else {
+                let Some(module) = self.defining_module(module) else {
                     return Ok(Value::unknown(&specialized.result));
                 };
                 (
@@ -448,13 +449,9 @@ impl Frame<'_, '_, '_> {
                 )
             }
             Data::Lambda(inline) => {
-                let home = if self.module.name == inline.module {
-                    self.module
-                } else {
-                    self.program
-                        .and_then(|p| p.modules.get(&inline.module))
-                        .ok_or("unlinked inline function")?
-                };
+                let home = self
+                    .defining_module(&inline.module)
+                    .ok_or("unlinked inline function")?;
                 (home, &inline.body)
             }
             _ => return Err(format!("unresolved target {name}")),
@@ -476,12 +473,19 @@ impl Frame<'_, '_, '_> {
         } else {
             specialized.clone()
         };
-        let mut frame = Frame::new(module, self.program, self.tx.as_deref_mut(), self.depth + 1);
+        let mut frame = Frame::new(module, self.depth + 1);
         // Every arm has already been checked with symbolic parameters.
         // Constant evaluation, like execution, checks only the selected path.
         frame.selecting = true;
-        frame.optimized = self.optimized;
-        frame.environment = self.environment;
+        #[cfg(test)]
+        {
+            frame.program = self.program;
+            frame.optimized = self.optimized;
+            frame.environment = self.environment;
+            if let Some(tx) = self.tx.as_mut() {
+                frame.tx = Some(&mut **tx);
+            }
+        }
         if let Data::Lambda(inline) = &target.data {
             frame.captures = inline.captures.clone();
         }

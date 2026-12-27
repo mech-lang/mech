@@ -43,14 +43,14 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
         let mut compiler = builder()
             .build_compiler()
             .unwrap()
-            .with_draft16_graph_options(options);
+            .with_graph_optimizations(options);
         let compiled = compiler
             .compile_source_artifact(source)
             .unwrap_or_else(|e| panic!("{source}: {e:?}"));
         let bytes = mech_engine::encode_program_artifact_bytecode_v1(compiled.artifact()).unwrap();
         for decode in [false, true] {
             let mut rt = builder().build().unwrap();
-            rt.set_platform_optimizations(options);
+            rt.set_graph_optimizations(options);
             executor.reset_stats();
             let loaded = executor
                 .with(|| {
@@ -65,7 +65,6 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
                 loaded.info.program_revision,
                 Some(compiled.artifact().revision())
             );
-            assert!(rt.platform_stats().is_none());
             let v = loaded.initial_value.value();
             match (&expected, v.data()) {
                 (Bits(bits), ValueData::F64(n)) => {
@@ -92,7 +91,7 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
         let mut compiler = builder()
             .build_compiler()
             .unwrap()
-            .with_draft16_graph_options(options);
+            .with_graph_optimizations(options);
         assert!(
             compiler.compile_source_artifact(source).is_err(),
             "{source}"
@@ -132,14 +131,14 @@ pub fn callbacks(executor: &GraphNumericBackend, options: Optimizations) {
         let mut compiler = builder()
             .build_compiler()
             .unwrap()
-            .with_draft16_graph_options(options);
+            .with_graph_optimizations(options);
         let product = compiler
             .compile_source_artifact(source)
             .unwrap_or_else(|e| panic!("{source}: {e:?}"));
         let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
         for decode in [false, true] {
             let mut rt = builder().build().unwrap();
-            rt.set_platform_optimizations(options);
+            rt.set_graph_optimizations(options);
             executor.reset_stats();
             let initial = executor
                 .with(|| {
@@ -154,7 +153,6 @@ pub fn callbacks(executor: &GraphNumericBackend, options: Optimizations) {
                 initial.info.program_revision,
                 Some(product.artifact().revision())
             );
-            assert!(rt.platform_stats().is_none());
             assert_eq!(executor.stats().calls, [0; 4], "tick ran at activation");
             let read = |rt: &mech_runtime::MechRuntime| {
                 let output = rt.root_symbol_value("value").unwrap();
@@ -171,23 +169,22 @@ pub fn callbacks(executor: &GraphNumericBackend, options: Optimizations) {
             if source == SLOT {
                 assert_eq!(read(&rt), 3.0);
                 assert!(
-                    rt.replace_platform_callback("slot", "main", "wrong")
+                    rt.select_callback("slot", "main", "wrong")
                         .is_err()
                 );
                 assert!(
-                    rt.replace_platform_callback("slot", "unknown", "twice")
+                    rt.select_callback("slot", "unknown", "twice")
                         .is_err()
                 );
                 executor.with(|| rt.step_active_program()).unwrap();
                 assert_eq!(read(&rt), 4.0);
-                rt.replace_platform_callback("slot", "main", "twice")
-                    .unwrap();
+                rt.select_callback("slot", "main", "twice").unwrap();
                 executor.with(|| rt.step_active_program()).unwrap();
                 assert_eq!(read(&rt), 8.0);
-                rt.replace_platform_callback("slot", "main", "bad").unwrap();
+                rt.select_callback("slot", "main", "bad").unwrap();
                 assert!(executor.with(|| rt.step_active_program()).is_err());
                 assert_eq!(read(&rt), 8.0);
-                rt.replace_platform_callback("slot", "main", "inc").unwrap();
+                rt.select_callback("slot", "main", "inc").unwrap();
                 executor.with(|| rt.step_active_program()).unwrap();
                 assert_eq!(read(&rt), 9.0);
             } else if source.contains("slot = twice") {

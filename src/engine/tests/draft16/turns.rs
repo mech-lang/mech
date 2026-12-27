@@ -2,12 +2,12 @@
 //! rely on seeing the relay implementation or on the installed provider.
 #![cfg(all(feature = "compiler", feature = "serde", not(feature = "no_std")))]
 
-use mech_engine::draft16::{
+use crate::draft16::{
     Bound, Capability, Delivery, Host, Interface, Module, Operation, Program, Recovery, State,
     Value,
 };
 
-const RELAY: &str = include_str!("../../../examples/draft16/relay.mec");
+const RELAY: &str = include_str!("../../../../examples/draft16/relay.mec");
 
 const CLIENT: &str = r#"
 +> relay/{<logger>, <writer>, <limited>, <quiet>, log, emit}
@@ -401,7 +401,7 @@ fn a_write_limit_does_not_reserve_payload_bytes_or_delivery_slots() {
 
 #[test]
 fn a_failed_replacement_preserves_the_previous_source_or_host_implementation() {
-    use mech_engine::draft16::SendIntent;
+    use crate::draft16::SendIntent;
     let relay = relay();
     let api = decoded(&relay);
     let client = Module::compile(
@@ -463,7 +463,7 @@ fn a_failed_replacement_preserves_the_previous_source_or_host_implementation() {
 
 #[test]
 fn closed_initializer_reuse_preserves_rounding_and_ordered_actions() {
-    let source = include_str!("../../../examples/draft16/client.mec");
+    let source = include_str!("../../../../examples/draft16/client.mec");
     let relay = relay();
     let client = Module::compile(
         "client",
@@ -509,7 +509,7 @@ indirect<cm_f64> := meters
     }
 }
 
-const SENSORS: &str = include_str!("../../../examples/draft16/sensors.mec");
+const SENSORS: &str = include_str!("../../../../examples/draft16/sensors.mec");
 const LINES: [&str; 8] = ["1", "2", "3", "4", "5", "6", "7", "8"];
 
 fn sensor_program(source: &str, limited: bool) -> Program {
@@ -673,9 +673,7 @@ fn sensor_budget_aborts_and_replacements_preserve_the_advertised_slot() {
 
 #[test]
 fn dynamic_row_capacity_snapshot_and_abort_are_independent() {
-    use mech_engine::draft16::{
-        Kind, Number, NumericKind, Optimizations, Repr, Size, provider_schema,
-    };
+    use crate::draft16::{Kind, Number, NumericKind, Optimizations, Repr, Size, provider_schema};
     let fixture = r#"
 @feed := sensor://flight/events{:read(row<[u16]>), :read(elapsed<f64>)}
 ~current<[mm_u16]> := []
@@ -847,7 +845,7 @@ fn dynamic_row_capacity_snapshot_and_abort_are_independent() {
 
 #[test]
 fn folding_and_integer_unit_products_can_be_selected_independently() {
-    use mech_engine::draft16::Optimizations;
+    use crate::draft16::Optimizations;
     let module = Module::compile(
         "units",
         r#"
@@ -986,14 +984,14 @@ dec(x<f64>) => <f64> := x - 1.
 #[test]
 fn closed_callbacks_compile_to_ordered_send_edges_in_canonical_bytecode() {
     use mech_core::{ApplicationRequirement, FunctionCatalog, ResourceIntent};
-    use mech_engine::{
+    use crate::{
         CanonicalSourceFrontend, decode_program_artifact_bytecode_v1,
         encode_program_artifact_bytecode_v1,
     };
 
     let compile = |body: &str| {
         let doc = mech_syntax::draft16::parse_document(&format!("{CLIENT}\n{body}")).unwrap();
-        let frontend = CanonicalSourceFrontend::default().with_draft16(true);
+        let frontend = CanonicalSourceFrontend::default();
         let provider = relay();
         let client = frontend
             .lower_typed_module(&doc)

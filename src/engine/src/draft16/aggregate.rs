@@ -44,7 +44,7 @@ fn unique(items: &[Value]) -> Result<()> {
     Ok(())
 }
 
-impl Frame<'_, '_, '_> {
+impl Frame<'_> {
     pub fn repr<'k>(&self, kind: &'k Kind) -> Result<&'k Kind> {
         match kind {
             Kind::Nominal { origin, repr, .. } if self.owns(origin) => Ok(repr),
@@ -388,7 +388,7 @@ impl Frame<'_, '_, '_> {
                     .filter(|(_, b)| b.moved.is_some())
                     .map(|(name, _)| name.clone())
                     .collect();
-                let mut body = Frame::new(self.module, None, None, self.depth);
+                let mut body = Frame::new(self.module, self.depth);
                 body.locals = std::mem::take(&mut self.locals);
                 body.captures = std::mem::take(&mut self.captures);
                 body.active = self.active.clone();
@@ -422,12 +422,15 @@ impl Frame<'_, '_, '_> {
                     // Matrix comprehensions produce exactly one element per
                     // selected input. No assumption about the eventual result
                     // width or any function returning a fresh axis is needed.
+                    #[cfg(test)]
                     let filter = self.program.filter(|_| guard.is_some());
                     if guard.is_none() {
                         items
                             .try_reserve_exact(xs.len())
                             .map_err(|_| "comprehension capacity overflow")?;
-                    } else if let Some(p) = filter
+                    }
+                    #[cfg(test)]
+                    if let Some(p) = filter
                         && p.optimizations.capacity
                         && items.try_reserve_exact(xs.len()).is_ok()
                     {
@@ -439,6 +442,7 @@ impl Frame<'_, '_, '_> {
                     // iteration. Cloning the outer frame here is quadratic
                     // when the input row is itself a local binding.
                     for (i, x) in xs.iter().enumerate() {
+                        #[cfg(test)]
                         if let Some(env) = self.environment {
                             env.charge(1)?;
                         }
@@ -457,7 +461,7 @@ impl Frame<'_, '_, '_> {
                             {
                                 Some(false) => continue,
                                 Some(true) => (),
-                                None if self.program.is_none() => {
+                                None if self.checking() => {
                                     // The predicate depends on a live value. Treating
                                     // it as false would manufacture a width witness.
                                     known_width = false;
@@ -474,6 +478,7 @@ impl Frame<'_, '_, '_> {
                                 .map_err(|_| "comprehension capacity overflow")?;
                         }
                         items.push(value);
+                        #[cfg(test)]
                         if let Some(p) = filter {
                             p.record(|s| {
                                 s.filter_emitted += 1;
@@ -519,9 +524,10 @@ impl Frame<'_, '_, '_> {
                 .ok_or("range overflow")?
         };
         let kind = Kind::Matrix(elem, vec![Size::Fixed(1), Size::Fixed(width)]);
-        if self.program.is_none() && (!self.selecting || width > 4096) {
+        if self.checking() && (!self.selecting || width > 4096) {
             return Ok(Value::unknown(&kind));
         }
+        #[cfg(test)]
         if let Some(env) = self.environment {
             env.charge(usize::try_from(width).map_err(|_| "range overflow")?)?;
         }

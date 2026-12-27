@@ -7618,12 +7618,11 @@ mod tests {
     fn control_locals_retain_distinct_certified_turn_call_plans() {
         let instance =
             source_instance("flag<bool> ? | true => signal<f64> + 1 | false => signal<f64> * 2");
-        let mut locals = 0;
+        let mut arities = Vec::new();
         for (index, step) in instance.plan.steps.iter().enumerate() {
             let ActivatedTurnStep::Kernel(kernel) = step else {
                 continue;
             };
-            locals += 1;
             assert_ne!(kernel.memory_node, kernel.artifact_node);
             let turn = instance.workspace.fixed_turn_plans[index].as_ref().unwrap();
             assert_eq!(turn.node, kernel.memory_node);
@@ -7631,10 +7630,11 @@ mod tests {
                 .call
                 .as_ref()
                 .expect("a local operation cannot use an empty enclosing-node plan");
-            assert_eq!(call.inputs.len(), 2);
+            arities.push(call.inputs.len());
             assert_eq!(call.outputs.len(), 1);
         }
-        assert_eq!(locals, 2);
+        // A binary operation and its own finite-result check in each arm.
+        assert_eq!(arities, [2, 1, 2, 1]);
     }
 
     #[cfg(feature = "source")]
@@ -8378,8 +8378,8 @@ mod tests {
             Ok(true)
         }
         for source in [
-            "flag<bool> ? | true => math/neg(signal<f64>) + 1 | false => signal",
-            "flag<bool> ? | true => (signal<f64> ? | item => math/neg(item)) + 1 | false => signal",
+            "flag<bool> ? | true => (signal<f64> + 1) + 1 | false => signal",
+            "flag<bool> ? | true => (signal<f64> ? | item => item + 1) + 1 | false => signal",
         ] {
             let mut instance = source_instance(source);
             let slots = instance
@@ -8403,7 +8403,10 @@ mod tests {
             let install = |instance: &mut ReactiveInstance, work| {
                 let mut calls = 0;
                 for step in &mut instance.plan.steps {
-                    if let ActivatedTurnStep::Kernel(kernel) = step {
+                    // Meter only the arithmetic. Leave the unary checks live.
+                    if let ActivatedTurnStep::Kernel(kernel) = step
+                        && kernel.reads.len() == 2
+                    {
                         kernel.kernel =
                             mech_core::BoundResidentKernel::new(metered, Box::new([work]));
                         calls += 1;
@@ -8435,11 +8438,8 @@ mod tests {
                     .unwrap(),
                 mech_core::ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(7.0))
             );
-            // The selected control body itself contributes eight units of
-            // compute work before the two installed calls. Split the
-            // remaining allowance exactly so the fixture tests accumulation
-            // and per-turn reset instead of accidentally exceeding the limit.
-            const CONTROL_BODY_COMPUTE_WORK: u64 = 8;
+            // Account for control work and one checked lane per result.
+            const CONTROL_BODY_COMPUTE_WORK: u64 = 8 + 2;
             install(
                 &mut instance,
                 (mech_core::RESIDENT_MAX_COMPUTE_WORK - CONTROL_BODY_COMPUTE_WORK) / 2,

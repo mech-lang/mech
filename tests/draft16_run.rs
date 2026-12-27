@@ -3,13 +3,17 @@
 #![cfg(all(feature = "run", not(feature = "no_std")))]
 
 use std::process::{Command, Output};
-fn reference(args: &[&str]) -> Output {
-    run(&[&["--draft16-reference"][..], args].concat())
+fn run(args: &[&str]) -> Output {
+    invoke("run", args)
 }
 
-fn run(args: &[&str]) -> Output {
+fn check(args: &[&str]) -> Output {
+    invoke("check", args)
+}
+
+fn invoke(command: &str, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_mech"))
-        .args(["run", "--quiet"])
+        .args([command, "--quiet"])
         .args(args)
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .output()
@@ -41,87 +45,82 @@ fn rejected(output: Output, why: &str) {
     assert!(stderr.contains(why), "{stderr}");
 }
 
+const BACKENDS: &[&str] = &[
+    "interpreter",
+    "resident",
+    #[cfg(feature = "draft16-native")]
+    "native",
+    #[cfg(feature = "draft16-gpu")]
+    "gpu",
+];
+
 const CLIENT: &str = "examples/draft16/client.mec";
 #[test]
-fn reference_run_resolves_relay_and_uses_runtime_authority() {
-    assert_eq!(success(reference(&[CLIENT])), "hello\naudit\nx\n");
+fn check_uses_the_same_product_without_publishing_until_requested() {
+    let relay = "examples/draft16/relay.mec";
+    assert!(success(check(&[CLIENT])).is_empty());
+    assert!(success(check(&[relay, CLIENT])).is_empty());
     rejected(
-        reference(&["--deny-default-capabilities", CLIENT]),
+        check(&["examples/draft16/counter.mec", CLIENT]),
+        "not a dependency",
+    );
+    let output = success(run(&["--runtime-info", CLIENT]));
+    assert_eq!(
+        success(check(&["--run", "--runtime-info", relay, CLIENT])),
+        output
+    );
+    assert!(output.starts_with("hello\naudit\nx\n"));
+    rejected(
+        check(&["--run", "--deny-default-capabilities", CLIENT]),
         "AuthorizationDenied",
     );
-    rejected(
-        reference(&["+> @out := cli/stdout\n@out/line <- \"hidden\"\nx := 1.0 / 0.0"]),
-        "division by zero",
-    );
-    rejected(reference(&["ab_cd := 3"]), "ab-cd");
-    rejected(
-        reference(&[
-            "+> @args := cli/args\n@one := @args{:read(1)}\nx := @one/2",
-            "--capabilities",
-            ":cli/args",
-            "--",
-            "yes",
-            "no",
-        ]),
-        "does not permit",
-    );
+    rejected(check(&["--backend", "gpu", CLIENT]), "--run");
 }
+
 #[test]
-fn reference_routes_both_modes_to_requested_executors() {
-    let source = "~a<m_f64> := 0.5\nb<ft_f64> := 1\ny<cm_f64> := a + b";
-    let invalid = "<logger> := <@{:write(line<string>)}>\n<writer> := <(logger,string) => string>\n<limited> := <writes-at-most(writer,1)>\ntwice(@o<logger>, s<string>) => (y<string>) :=\n  @o/line <- s\n  @o/line <- s\n  y := s.\nf<limited> := twice";
-    for flags in [&["--draft16"][..], &["--draft16", "--no-opt"]] {
-        rejected(run(&[flags, &[invalid]].concat()), "limit");
-        rejected(
-            run(&[flags, &[source]].concat()),
-            "unsupported-checked-call",
-        );
+fn check_only_does_not_read_live_arguments_and_run_preserves_payload_flags() {
+    let echo = "+> @args := cli/args\n+> @out := cli/stdout\n@out/line <- @args/1\n0u64";
+    assert!(success(check(&[echo])).is_empty());
+    rejected(check(&[echo, "--", "input"]), "--run");
+    for payload in ["--legacy-types", "--draft16-reference", "--no-opt"] {
+        let arguments = ["--capabilities", ":cli/args", echo, "--", payload];
+        let output = success(check(&[&["--run"][..], &arguments].concat()));
+        assert_eq!(output, format!("{payload}\n"));
+        assert_eq!(output, success(run(&arguments)));
     }
-    for backend in [
-        "resident",
-        "interpreter",
-        #[cfg(feature = "draft16-native")]
-        "native",
-        #[cfg(feature = "draft16-gpu")]
-        "gpu",
-    ] {
-        for optimized in [false, true] {
-            let mut args = vec!["--backend", backend];
-            if !optimized {
-                args.push("--no-opt");
+}
+
+#[test]
+fn check_run_and_run_reject_incompatible_contracts_before_effects() {
+    let invalid = "<logger> := <@{:write(line<string>)}>\n<writer> := <(logger,string) => string>\n<limited> := <writes-at-most(writer,1)>\ntwice(@o<logger>, s<string>) => (y<string>) :=\n  @o/line <- s\n  @o/line <- s\n  y := s.\nf<limited> := twice";
+    for flags in [&[][..], &["--no-opt"]] {
+        for (source, reason) in [
+            (invalid, "limit"),
+            (
+                "+> @out := cli/stdout\n@out/line <- \"hidden\"\nx := 1.0 / 0.0",
+                "nonzero divisor",
+            ),
+            ("ab_cd := 3", "ab-cd"),
+        ] {
+            let args = [flags, &[source]].concat();
+            rejected(run(&args), reason);
+            rejected(check(&args), reason);
+            rejected(check(&[&["--run"][..], &args].concat()), reason);
+        }
+        for args in [
+            "+> @out := cli/stdout\n@out/line = \"invalid\"",
+            "+> @args := cli/args\n@one := @args{:read(1)}\nx := @one/2",
+        ] {
+            for outcome in [run(&[args]), check(&["--run", args])] {
+                assert!(!outcome.status.success());
+                assert!(outcome.stdout.is_empty());
             }
-            let mut trial = args.clone();
-            trial.extend(["--runtime-info", source]);
-            let output = reference(&trial);
-            if unavailable_optional_gpu(backend, &output) {
-                continue;
-            }
-            let info = success(output);
-            let stats: serde_json::Value =
-                serde_json::from_str(info.trim().strip_prefix("MECH_RUNTIME_INFO ").unwrap())
-                    .unwrap();
-            assert_eq!(stats["route"], "draft16-reference");
-            assert_eq!(stats["routing_policy"], "draft16-reference");
-            assert!(stats["program_revision"].is_null());
-            assert_eq!(stats["backend"], backend);
-            assert_eq!(stats["optimized"], optimized);
-            assert_eq!(
-                stats["dispatched_lanes"],
-                usize::from(backend != "interpreter")
-            );
-            assert_eq!(stats["host_lanes"], usize::from(backend == "interpreter"));
-            assert_eq!(stats["folded_initializers"], usize::from(optimized));
-            assert_eq!(
-                success(reference(&[args.as_slice(), &[CLIENT]].concat())),
-                "hello\naudit\nx\n"
-            );
-            rejected(reference(&[args.as_slice(), &[invalid]].concat()), "limit");
         }
     }
 }
 
 #[test]
-fn checked_slot_controls_reservation_and_grants_independently() {
+fn callback_specialization_must_preserve_grant_obligations() {
     let source = r#"+> @out := cli/stdout
 <logger> := <@{:write(line<string>)}>
 <writer> := <(logger,string) => string>
@@ -133,29 +132,22 @@ log(@o<logger>, x<string>) => (y<string>) :=
 observe(f<slot>, @dest<logger>, s<string>) => <string> := f(@dest,s).
 observe(echo,@out,"x")"#;
     let quiet = source.replace("writes-at-most(writer,1)", "no-writes(writer)");
-    assert!(success(reference(&["--deny-default-capabilities", &quiet])).is_empty());
+    assert!(success(run(&["--deny-default-capabilities", &quiet])).is_empty());
     rejected(
-        reference(&["--deny-default-capabilities", source]),
-        "AuthorizationDenied",
+        run(&["--deny-default-capabilities", source]),
+        "grant requirement",
     );
     let send = source.replace("observe(echo,", "observe(log,");
-    for (code, slots) in [
-        (&send, 1),
-        (&send.replace("writes-at-most(writer,1)", "writer"), 0),
-    ] {
-        for optimized in [false, true] {
-            let mut args = vec!["--runtime-info", code.as_str()];
-            if !optimized {
-                args.push("--no-opt");
-            }
-            let output = success(reference(&args));
+    for code in [&send, &send.replace("writes-at-most(writer,1)", "writer")] {
+        for flags in [&[][..], &["--no-opt"]] {
+            let args = [flags, &["--runtime-info", code.as_str()]].concat();
+            let output = success(run(&args));
+            assert_eq!(success(check(&[&["--run"][..], &args].concat())), output);
             let info: serde_json::Value =
                 serde_json::from_str(output.trim().strip_prefix("x\nMECH_RUNTIME_INFO ").unwrap())
                     .unwrap();
-            assert_eq!(info["staged_actions"], 1);
-            let reserved = if optimized { slots } else { 0 };
-            assert_eq!(info["reserved_slots"], reserved);
-            assert_eq!(info["commit_moves"], 1 - reserved);
+            assert_eq!(info["route"], "resident-external");
+            assert_eq!(info["effects"], 1);
         }
     }
 }
@@ -190,8 +182,7 @@ fn ordinary_source_keeps_its_graph_across_flags_and_annotations() {
         for flags in [
             &["--no-opt"][..],
             &["--backend", "resident"],
-            &["--draft16"],
-            &["--draft16", "--no-opt", "--backend", "resident"],
+            &["--no-opt", "--backend", "resident"],
         ] {
             assert_eq!(
                 graph_revision(&[flags, &[source]].concat()),
@@ -204,7 +195,7 @@ fn ordinary_source_keeps_its_graph_across_flags_and_annotations() {
 
 #[cfg(feature = "pretty_print")]
 #[test]
-fn default_and_explicit_graphs_preserve_literals_layout_and_catalog_calls() {
+fn graph_policies_preserve_literals_layout_and_catalog_calls() {
     for (expression, expected) in [
         ("1 / 2", "f64\n0.5"),
         ("1/2", "r64\n1/2"),
@@ -215,7 +206,7 @@ fn default_and_explicit_graphs_preserve_literals_layout_and_catalog_calls() {
     ] {
         for prefix in ["", "tag<u8> := 1\n"] {
             let source = format!("{prefix}answer := {expression}");
-            for flags in [&[][..], &["--draft16", "--no-opt", "--backend", "resident"]] {
+            for flags in [&[][..], &["--no-opt", "--backend", "resident"]] {
                 let output = success(
                     Command::new(env!("CARGO_BIN_EXE_mech"))
                         .args(["--no-config", "run"])
@@ -234,21 +225,16 @@ fn default_and_explicit_graphs_preserve_literals_layout_and_catalog_calls() {
 fn executor_selection_cannot_opt_into_reference_evaluation() {
     let source = "a<m_f64> := 0.5\nb<ft_f64> := 1\nx<cm_f64> := a + b";
     let expected = graph_revision(&[source]);
-    for backend in [
-        "interpreter",
-        "resident",
-        #[cfg(feature = "draft16-native")]
-        "native",
-        #[cfg(feature = "draft16-gpu")]
-        "gpu",
-    ] {
-        for mode in [&[][..], &["--draft16", "--no-opt"][..]] {
+    for &backend in BACKENDS {
+        for mode in [&[][..], &["--no-opt"][..]] {
             let args = [mode, &["--runtime-info", "--backend", backend, source]].concat();
             let result = run(&args);
             if unavailable_optional_gpu(backend, &result) {
                 continue;
             }
             let text = success(result);
+            let checked = success(check(&[&["--run"][..], &args].concat()));
+            assert_eq!(text, checked, "check --run and run diverged on {backend}");
             let info: serde_json::Value =
                 serde_json::from_str(text.trim().strip_prefix("MECH_RUNTIME_INFO ").unwrap())
                     .unwrap();
@@ -274,36 +260,26 @@ fn executor_selection_cannot_opt_into_reference_evaluation() {
         run(&["--backend", "gpu", source]),
         "GPU backend unavailable",
     );
-    for flag in ["--draft16", "--legacy-types"] {
-        rejected(
-            run(&[flag, "--draft16-reference", "x := 1"]),
-            "--draft16-reference",
-        );
-    }
 }
 
 #[test]
-fn migration_requires_an_explicit_source_override() {
+fn obsolete_language_switches_fail_and_cannot_disable_checks() {
+    for flag in ["--draft16", "--draft16-reference", "--legacy-types"] {
+        for command in ["check", "run"] {
+            rejected(invoke(command, &[flag, "x := 1"]), flag);
+        }
+    }
     for source in [
         "x := 1.0 / 0.0",
         "take(x<f64>) => <f64> := x.\nn<u64> := 5\ny := take(n)",
     ] {
-        for flags in [&[][..], &["--no-opt"], &["--draft16"]] {
+        for flags in [&[][..], &["--no-opt"]] {
             assert!(
                 !run(&[flags, &[source]].concat()).status.success(),
                 "{source}"
             );
         }
-        success(run(&["--legacy-types", source]));
     }
-    assert_eq!(
-        client_revision(&[CLIENT]),
-        client_revision(&["--draft16", CLIENT])
-    );
-    assert_eq!(
-        graph_revision(&["x<cm_f64> := 1<m>"]),
-        graph_revision(&["--draft16", "x<cm_f64> := 1<m>"])
-    );
 }
 
 fn client_revision(args: &[&str]) -> String {
@@ -325,13 +301,10 @@ fn client_revision(args: &[&str]) -> String {
 
 #[test]
 fn draft16_closed_calls_use_the_resident_external_graph() {
-    let revision = client_revision(&["--draft16", CLIENT]);
-    assert_eq!(
-        revision,
-        client_revision(&["--draft16", "--no-opt", CLIENT])
-    );
+    let revision = client_revision(&[CLIENT]);
+    assert_eq!(revision, client_revision(&["--no-opt", CLIENT]));
     rejected(
-        run(&["--draft16", "--deny-default-capabilities", CLIENT]),
+        run(&["--deny-default-capabilities", CLIENT]),
         "AuthorizationDenied",
     );
 }
@@ -355,15 +328,14 @@ fn build_uses_the_same_default_graph_and_bytecode_needs_no_source_flags() {
             .output()
             .unwrap()
     };
-    assert!(
-        !build("--draft16-reference", source, bytecode)
-            .status
-            .success()
-    );
+    for flag in ["--draft16-reference", "--draft16", "--legacy-types"] {
+        assert!(!build(flag, source, bytecode).status.success());
+        assert!(!std::path::Path::new(bytecode).exists());
+    }
     success(build("", source, bytecode));
-    let revision = graph_revision(&["--draft16", source]);
+    let revision = graph_revision(&[source]);
     assert_eq!(revision, graph_revision(&[bytecode]));
-    rejected(reference(&[bytecode]), "requires a Mech source root");
+    rejected(check(&[bytecode]), "expected Mech source");
 
     std::fs::write(
         source,
@@ -375,16 +347,23 @@ fn build_uses_the_same_default_graph_and_bytecode_needs_no_source_flags() {
     success(build("", source, typed));
     let rev = graph_revision(&[source]);
     assert_eq!(rev, graph_revision(&[typed]));
-    assert_eq!(rev, graph_revision(&["--legacy-types", typed]));
-    assert_eq!(
-        rev,
-        graph_revision(&["--backend", "interpreter", "--no-opt", typed])
-    );
+    for &backend in BACKENDS {
+        for mode in [&[][..], &["--no-opt"][..]] {
+            let args = |input| [mode, &["--runtime-info", "--backend", backend, input]].concat();
+            let exec = run(&args(typed));
+            if unavailable_optional_gpu(backend, &exec) {
+                continue;
+            }
+            let decoded = success(exec);
+            assert_eq!(decoded, success(run(&args(source))));
+            assert_eq!(
+                decoded,
+                success(check(&[&["--run"][..], &args(source)].concat()))
+            );
+        }
+    }
     let client = directory.path().join("client.mecb");
     let client = client.to_str().unwrap();
     success(build("", CLIENT, client));
-    assert_eq!(
-        client_revision(&["--draft16", CLIENT]),
-        client_revision(&[client])
-    );
+    assert_eq!(client_revision(&[CLIENT]), client_revision(&[client]));
 }

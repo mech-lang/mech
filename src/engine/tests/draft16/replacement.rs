@@ -51,7 +51,7 @@ impl Program {
             kind: Kind::Function(contract.signature.clone()),
             data: implementation,
         };
-        let mut frame = Frame::new(module, None, None, 0);
+        let mut frame = Frame::new(module, 0);
         let next = frame
             .convert(candidate, &binding.value.kind, Destination::Assignment)
             .map_err(|e| format!("replacement of {slot} with {}: {e}", contract.origin))?;
@@ -110,7 +110,7 @@ impl Program {
     }
 }
 
-impl Frame<'_, '_, '_> {
+impl Frame<'_> {
     pub(super) fn foreign(
         &mut self,
         foreign: &Foreign,
@@ -153,7 +153,7 @@ impl Frame<'_, '_, '_> {
             self.tx
                 .as_deref_mut()
                 .ok_or("missing provider turn")?
-                .send(id, &action.path, &tag, action.payload)?;
+                .write(id, &action.path, &tag, action.payload, false)?;
         }
         let kind = contract.signature.result_for(&returned.kind)?;
         if !kind.accepts(&returned.kind) {

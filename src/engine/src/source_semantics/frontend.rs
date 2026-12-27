@@ -258,7 +258,6 @@ impl CanonicalSourceFrontend {
             reject_recovered_syntax(&root.document)?;
         }
         document_lowering::compile_ordered_documents(
-            self.draft16,
             documents,
             catalog,
             &self.imported_enum_qualifiers,
@@ -804,7 +803,6 @@ impl std::error::Error for SourceSemanticError {}
 /// Engine entry point for canonical typed source.
 #[derive(Clone, Debug)]
 pub struct CanonicalSourceFrontend {
-    draft16: bool,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
     nominal_origin: Option<CanonicalNominalPath>,
     imported_enum_qualifiers: BTreeMap<NominalKey, String>,
@@ -815,7 +813,6 @@ pub struct CanonicalSourceFrontend {
     reason = "preserve unit-style frontend construction while adding explicit nominal provenance"
 )]
 pub const CanonicalSourceFrontend: CanonicalSourceFrontend = CanonicalSourceFrontend {
-    draft16: cfg!(all(feature = "compiler", not(feature = "no_std"))),
     retained_result_boundary: None,
     nominal_origin: None,
     imported_enum_qualifiers: BTreeMap::new(),
@@ -828,15 +825,8 @@ impl Default for CanonicalSourceFrontend {
 }
 
 impl CanonicalSourceFrontend {
-    /// Select source semantics before resolving any declarations or operations.
-    pub fn with_draft16(mut self, enabled: bool) -> Self {
-        self.draft16 = enabled;
-        self
-    }
-
     pub fn with_nominal_origin(&self, origin: CanonicalNominalPath) -> Self {
         Self {
-            draft16: self.draft16,
             retained_result_boundary: self.retained_result_boundary,
             nominal_origin: Some(origin),
             imported_enum_qualifiers: self.imported_enum_qualifiers.clone(),
@@ -845,7 +835,6 @@ impl CanonicalSourceFrontend {
 
     pub fn with_imported_enum_qualifiers(&self, qualifiers: BTreeMap<NominalKey, String>) -> Self {
         Self {
-            draft16: self.draft16,
             retained_result_boundary: self.retained_result_boundary,
             nominal_origin: self.nominal_origin.clone(),
             imported_enum_qualifiers: qualifiers,
@@ -1130,7 +1119,6 @@ impl CanonicalSourceFrontend {
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(document)?;
         let mut program = document_lowering::compile_document_with_catalog_and_resources(
-            self.draft16,
             document,
             self.nominal_origin.as_ref(),
             catalog,
@@ -1278,7 +1266,6 @@ impl CanonicalSourceFrontend {
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(document)?;
         document_lowering::compile_document_with_capture_options(
-            self.draft16,
             document,
             self.nominal_origin.as_ref(),
             &self.imported_enum_qualifiers,
@@ -1306,7 +1293,6 @@ impl CanonicalSourceFrontend {
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         reject_recovered_syntax(document)?;
         document_lowering::compile_document_with_capture_options(
-            self.draft16,
             document,
             self.nominal_origin.as_ref(),
             &self.imported_enum_qualifiers,
@@ -3733,7 +3719,6 @@ struct PendingNominalDeclaration {
 }
 
 struct SemanticBuilder {
-    draft16: bool,
     function_catalog: Option<Arc<mech_core::FunctionCatalog>>,
     function_environment: Option<crate::FunctionEnvironment>,
     input_schema_overrides: BTreeMap<String, SchemaDraft>,
@@ -3982,7 +3967,6 @@ impl SemanticBuilder {
             activation_assignment_depth: 0,
             patterns: Vec::new(),
             resource_writes: BTreeMap::new(),
-            draft16: false,
             retained_result_boundary: None,
             retained_result: None,
         }
@@ -5031,25 +5015,17 @@ impl SemanticBuilder {
                             anchor: SourceSemanticAnchor::for_node(value.syntax()),
                         });
                     }
-                    if matches!(schema.body, SchemaBody::Matrix { .. }) {
-                        self.emit_with_schema_draft(
-                            "math/neg",
-                            vec![operand],
-                            schema,
-                            value.syntax(),
-                            "unary",
-                            None,
-                        )
-                    } else {
-                        self.emit(
-                            "math/neg",
-                            vec![operand],
-                            scalar.expect("validated scalar negation"),
-                            value.syntax(),
-                            "unary",
-                            None,
-                        )
-                    }
+                    let output = scalar
+                        .map(|kind| builtin_schema_draft(kind).into())
+                        .unwrap_or(schema);
+                    self.emit_checked_operation(
+                        "math/neg",
+                        vec![operand],
+                        output,
+                        value.syntax(),
+                        "unary",
+                        None,
+                    )?
                 }
             }
             FactorValueSyntax::Not(value) => {
@@ -8714,7 +8690,7 @@ impl SemanticBuilder {
                 builtin_kind(target).unwrap().canonical_name()
             )),
         );
-        if self.draft16 && target == BuiltinSchema::F32 {
+        if target == BuiltinSchema::F32 {
             return self.require_finite(result, syntax);
         }
         Ok(result)

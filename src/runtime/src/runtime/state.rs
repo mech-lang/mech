@@ -45,8 +45,6 @@ pub struct MechRuntime {
     pub(super) id: RuntimeId,
     pub(super) event_sequence: u64,
     pub(super) config: RuntimeConfig,
-    #[cfg(feature = "resident-routing-source")]
-    pub(super) source_mode: super::program::SourceMode,
     #[cfg(feature = "resident-routing")]
     pub(super) function_catalog: Arc<FunctionCatalog>,
     #[cfg(feature = "resident-routing")]
@@ -56,7 +54,7 @@ pub struct MechRuntime {
         feature = "resident-routing-source",
         not(feature = "no_std")
     ))]
-    pub(super) platform_options: super::program::draft16::Options,
+    pub(super) graph_options: mech_engine::draft16::Optimizations,
     #[cfg(feature = "resident-routing")]
     pub(super) program_execution_info: RuntimeProgramExecutionInfo,
     #[cfg(feature = "resident-routing")]

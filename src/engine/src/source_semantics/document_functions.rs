@@ -646,28 +646,26 @@ impl SemanticBuilder {
         // A numeric store can round. At a Draft 16 call the entire
         // argument representation must fit, even for a known small value.
         // Check before either recursive capture or inlining can convert it.
-        if self.draft16 {
-            for ((parameter, expected), &argument) in parameters.iter().zip(&selected) {
-                if matches!(argument, PendingValue::UnresolvedEmpty(_)) {
-                    continue;
-                }
-                let actual = self.schema_draft_of(argument)?;
-                if let (Some(from), Some(to)) = (
-                    argument_representation(&actual.body),
-                    argument_representation(&expected.body),
-                ) && !mech_core::permitted_conversion(
-                    &resolved_builtin_type(from, call)?,
-                    &resolved_builtin_type(to, call)?,
-                ) {
-                    return Err(error(
-                        "source-semantics/lossy-function-argument",
-                        format!(
-                            "{} cannot be passed losslessly to {name} parameter {parameter} of kind {}. Convert in an explicit binding first.",
-                            from.canonical_name(),
-                            to.canonical_name(),
-                        ),
-                    ));
-                }
+        for ((parameter, expected), &argument) in parameters.iter().zip(&selected) {
+            if matches!(argument, PendingValue::UnresolvedEmpty(_)) {
+                continue;
+            }
+            let actual = self.schema_draft_of(argument)?;
+            if let (Some(from), Some(to)) = (
+                argument_representation(&actual.body),
+                argument_representation(&expected.body),
+            ) && !mech_core::permitted_conversion(
+                &resolved_builtin_type(from, call)?,
+                &resolved_builtin_type(to, call)?,
+            ) {
+                return Err(error(
+                    "source-semantics/lossy-function-argument",
+                    format!(
+                        "{} cannot be passed losslessly to {name} parameter {parameter} of kind {}. Convert in an explicit binding first.",
+                        from.canonical_name(),
+                        to.canonical_name(),
+                    ),
+                ));
             }
         }
         let body = plan.body.clone().ok_or_else(|| {

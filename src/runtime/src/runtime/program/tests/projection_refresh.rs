@@ -812,7 +812,6 @@ fn draft16_tick_updates_derived_outputs_and_migrates_the_state_slot() {
         ))
         .replace("2u64", &format!("{multiple}u64"));
         let mut active = runtime();
-        active.enable_draft16();
         active
             .load_interactive_source_program(&source, Retained)
             .unwrap();
@@ -888,7 +887,6 @@ fn annotations_and_options_never_intercept_standard_recurrences() {
         let source = format!("~state{annotation} := 1.0\nstate = state + 1.0\nstate\n");
         for decoded in [false, true] {
             let mut active = load(&source, decoded);
-            assert!(active.platform_stats().is_none());
             for expected in [2., 3., 4.] {
                 assert_eq!(
                     canonical_f64(active.root_symbol_value("state").unwrap().value()),
@@ -915,7 +913,7 @@ twice(x<f64>) => <f64> := x * 2.
     for decoded in [false, true] {
         let mut previous = load(source, decoded);
         previous
-            .replace_platform_callback("slot", "main", "twice")
+            .select_callback("slot", "main", "twice")
             .unwrap();
         previous.step_active_program().unwrap();
         for (edit, expected) in [

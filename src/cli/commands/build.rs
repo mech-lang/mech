@@ -53,8 +53,6 @@ impl From<BuildProfile> for NativeBuildProfile {
 
 pub(crate) fn command() -> Command {
     Command::new("build")
-        .arg(super::draft16_graph_arg())
-        .arg(super::legacy_types_arg())
         .about("Build a Mech program as a native application, bytecode, plan, or Cargo project.")
         .arg(
             Arg::new("mech_build_file_paths")
@@ -227,7 +225,6 @@ impl PreparedBuildInput {
 pub(crate) struct BuildOptions {
     pub paths: Vec<String>,
     pub emit: BuildEmit,
-    pub legacy_types: bool,
     pub cranelift: bool,
     pub compact: bool,
     pub thin_host: bool,
@@ -269,7 +266,6 @@ impl BuildOptions {
                 .get_many::<String>("mech_build_file_paths")
                 .map_or_else(Vec::new, |files| files.cloned().collect()),
             emit,
-            legacy_types: matches.get_flag("legacy-types"),
             compact: matches
                 .get_one::<String>("build_backend")
                 .is_some_and(|b| b == "compact"),
@@ -382,9 +378,6 @@ fn prepare_build_input(
             None,
             &source_roots,
         )?;
-        if options.legacy_types {
-            compiler = compiler.with_legacy_types();
-        }
         let requests = roots
             .iter()
             .map(|root| SourceRequest::from_filesystem_path(root))
@@ -1005,7 +998,6 @@ mod tests {
             let result = run_cranelift(BuildOptions {
                 paths: vec![source.to_string_lossy().into_owned()],
                 emit: BuildEmit::Native,
-                legacy_types: false,
                 cranelift: true,
                 compact: false,
                 thin_host: false,

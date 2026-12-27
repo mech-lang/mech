@@ -68,7 +68,6 @@ fn closed_relay_uses_the_resident_coordinator_and_rechecks_grants_after_decode()
     decoded.load_bytecode_program(&bytes, Retained).unwrap();
     for (mut runtime, sink) in [(source, original), (decoded, replay)] {
         assert_eq!(&*sink.0.lock().unwrap(), "hello\naudit\nx\n");
-        assert!(runtime.platform_stats().is_none());
         let evidence = runtime.drain_resident_evidence().unwrap();
         assert_eq!(evidence.receipts.len(), 1);
         let body = &evidence.receipts[0].1.body;
@@ -165,7 +164,6 @@ fn rectangular_quantity_addition_decodes_as_one_ordinary_matrix_operation() {
             }
             .unwrap();
             assert_eq!(loaded.info.program_revision, Some(artifact.revision()));
-            assert!(runtime.platform_stats().is_none());
             let ValueData::Matrix(matrix) = loaded.initial_value.value().data() else {
                 panic!("missing matrix result for {element}")
             };
@@ -312,55 +310,52 @@ fn floating_catalog_results_fail_before_publication_even_outside_basic_arithmeti
 }
 
 #[test]
-fn ordinary_and_draft_graphs_agree_on_shared_expressions_before_and_after_decode() {
+fn shared_expressions_have_one_meaning_in_source_compiled_and_decoded_programs() {
     use mech_engine::draft16::Optimizations;
     use mech_runtime::{ResidentDurabilityPolicy::Retained, RuntimeBuilder};
 
     let builder = || RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog());
-    for source in [
-        "plain := 1 / 2",
-        "tag<u8> := 1\nplain := 1 / 2",
-        "same := \"a\" == \"a\"",
-        "values := [8 -11 -3]",
-        "values := [8 - 11 - 3]",
+    use mech_core::ValueDataDraft::{Bool, F64, Matrix};
+    let real = |x| F64(mech_core::snapshot::F64Bits::from_f64(x));
+    for (source, expected) in [
+        ("plain := 1 / 2", real(0.5)),
+        ("tag<u8> := 1\nplain := 1 / 2", real(0.5)),
+        ("same := \"a\" == \"a\"", Bool(true)),
+        (
+            "values := [8 -11 -3]",
+            Matrix(Box::new([real(8.), real(-11.), real(-3.)])),
+        ),
+        ("values := [8 - 11 - 3]", Matrix(Box::new([real(-6.)]))),
     ] {
-        let mut ordinary = builder().build().unwrap();
-        ordinary.use_legacy_types();
-        let baseline = ordinary.load_source_program(source, Retained).unwrap();
-        let expected = baseline
-            .initial_value
-            .value()
-            .canonical_data_draft()
-            .unwrap();
         for options in [Optimizations::NONE, Optimizations::ALL] {
             let mut compiler = builder()
                 .build_compiler()
                 .unwrap()
-                .with_draft16()
-                .with_draft16_graph_options(options);
+                .with_graph_optimizations(options);
             let product = compiler.compile_source_artifact(source).unwrap();
             let bytes =
                 mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
-            for decoded in [false, true] {
+            for route in ["source", "compiled", "decoded"] {
                 let mut instance = builder().build().unwrap();
-                let loaded = if decoded {
-                    instance.load_bytecode_program(&bytes, Retained)
-                } else {
-                    instance.load_compiled_program(product.artifact().clone(), Retained)
+                instance.set_graph_optimizations(options);
+                let loaded = match route {
+                    "source" => instance.load_source_program(source, Retained),
+                    "compiled" => {
+                        instance.load_compiled_program(product.artifact().clone(), Retained)
+                    }
+                    _ => instance.load_bytecode_program(&bytes, Retained),
                 }
-                .unwrap_or_else(|error| panic!("{source}, decoded={decoded}: {error:?}"));
+                .unwrap_or_else(|error| panic!("{source}, {route}: {error:?}"));
                 assert_eq!(
                     loaded.info.program_revision,
                     Some(product.artifact().revision())
                 );
-                let actual = loaded.initial_value.value();
+                let actual = loaded.initial_value;
                 assert_eq!(
-                    actual.shape(),
-                    baseline.initial_value.value().shape(),
-                    "{source}"
+                    actual.value().canonical_data_draft().unwrap(),
+                    expected,
+                    "{source}, {route}"
                 );
-                assert_eq!(actual.canonical_data_draft().unwrap(), expected, "{source}");
-                assert!(instance.platform_stats().is_none());
             }
         }
     }

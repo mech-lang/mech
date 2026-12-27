@@ -7416,7 +7416,41 @@ fn reviewed_exact_source_authorities_cover_matches_kinds_logic_and_matrices() {
         let concatenated = CanonicalSourceFrontend
             .compile_expression(&expression(source))
             .unwrap_or_else(|error| panic!("{source:?}: {error}"));
-        let contract = concatenated.contracts().last().unwrap().as_ref().unwrap();
+        // Concatenation builds the matrix. A separate unary boundary validates
+        // the resulting floating lanes before publication.
+        let guard = concatenated.program().nodes.last().unwrap();
+        assert_eq!(
+            guard.operation().unwrap().canonical_name(),
+            "core/require-finite"
+        );
+        let [
+            SourceValue::NodeOutput {
+                node,
+                output_ordinal: 0,
+            },
+        ] = guard.inputs.as_ref()
+        else {
+            panic!("expected a checked concatenation for {source}");
+        };
+        let producer = &concatenated.program().nodes[*node as usize];
+        assert_eq!(
+            producer.operation().unwrap().canonical_name(),
+            source.split_once('(').unwrap().0
+        );
+        assert_eq!(
+            concatenated
+                .contracts()
+                .last()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .outputs[0]
+                .construction,
+            OutputConstruction::FullWrite {
+                shape: ShapeRule::SameAsInput { input: 0 }
+            }
+        );
+        let contract = concatenated.contracts()[*node as usize].as_ref().unwrap();
         assert!(matches!(
             contract.inputs,
             mech_core::InputPortLayout::Variadic { .. }

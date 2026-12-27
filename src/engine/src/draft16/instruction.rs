@@ -1,5 +1,5 @@
-//! Normalized terms for checking, static specialization and the opt-in
-//! reference evaluator. Only the resident graph crosses the bytecode boundary.
+//! Compiler terms for checking and specialization. Only the resident graph
+//! crosses the bytecode boundary.
 use super::*;
 
 #[derive(Clone, Debug, PartialEq)]

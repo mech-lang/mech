@@ -1,12 +1,11 @@
 //! Draft 16 §5.5.3. Every column is an initializer. Updating a cell is a store.
 #![cfg(all(feature = "compiler", feature = "serde", not(feature = "no_std")))]
-use mech_engine::draft16::{
+use crate::draft16::{
     Capability, Destination, Host, Interface, Kind, Module, Number, NumericKind, Operation,
     Program, Repr, Size, State, Unit, Value,
 };
 
-mod draft16_support;
-use draft16_support::run;
+use super::support::run;
 
 fn number<'a>(state: &'a State, name: &str) -> &'a Number {
     state.get(name).unwrap().number().unwrap()

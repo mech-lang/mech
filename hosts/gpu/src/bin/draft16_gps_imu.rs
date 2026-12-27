@@ -62,7 +62,7 @@ impl Run {
         let mut compiler = graph_sensor::builder(&feed)
             .build_compiler()
             .unwrap()
-            .with_draft16_graph_options(passes);
+            .with_graph_optimizations(passes);
         let start = Instant::now();
         let product = compiler
             .compile_source_artifact(SOURCE)
@@ -75,7 +75,7 @@ impl Run {
         let bytes = encode_program_artifact_bytecode_v1(artifact).unwrap();
         let encode_ns = start.elapsed().as_nanos();
         let mut runtime = graph_sensor::runtime(&feed, true, RuntimeConfig::default());
-        runtime.set_platform_optimizations(passes);
+        runtime.set_graph_optimizations(passes);
         let start = Instant::now();
         let info = numeric
             .with(|| {
@@ -92,7 +92,6 @@ impl Run {
         assert_eq!(info.route, RuntimeProgramRoute::ResidentExternal);
         assert_eq!(info.program_revision, Some(artifact.revision()));
         assert_eq!((info.observation_count, info.effect_count), (3, 1));
-        assert!(runtime.platform_stats().is_none());
         feed.assert_inactive();
         let expected = Expected::default();
         expected.verify(&runtime);
@@ -291,7 +290,6 @@ fn source_control(frames: &[Rc<Frame>]) {
     let mut runtime = graph_sensor::runtime(&feed, true, RuntimeConfig::default());
     let info = runtime.load_source_program(SOURCE, Volatile).unwrap().info;
     assert_eq!(info.route, RuntimeProgramRoute::ResidentExternal);
-    assert!(runtime.platform_stats().is_none());
     feed.assert_inactive();
     let mut expected = Expected::default();
     expected.verify(&runtime);
@@ -466,7 +464,7 @@ mod tests {
         let changed = SOURCE.replacen("1.0 / @feed/elapsed", "2.0 / @feed/elapsed", 1);
         assert_ne!(changed, SOURCE);
         for opts in [Optimizations::NONE, Optimizations::ALL] {
-            compiler = compiler.with_draft16_graph_options(opts);
+            compiler = compiler.with_graph_optimizations(opts);
             let error = compiler
                 .compile_source_artifact(&changed)
                 .err()

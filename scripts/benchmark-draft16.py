@@ -1,31 +1,12 @@
 #!/usr/bin/env python3
-"""Run the paired resident probe, save its raw CSV and summarize paired samples."""
+"""Recalculate the archived pre-graph measurements from raw paired samples."""
 
 import argparse
 import csv
 from pathlib import Path
 import statistics
-import subprocess
 
-ROOT = Path(__file__).resolve().parents[1]
 CASES = ("Limited", "Open", "Plain", "Meters", "Mixed")
-
-
-def measure(binary, repeats):
-    rows = []
-    for run in range(1, repeats + 1):
-        # Alternate between measuring with a fixed kernel and the production
-        # optimization switch first. The Rust probe alternates each pair.
-        modes = [[], ["--full"]]
-        if run % 2 == 0:
-            modes.reverse()
-        for args in modes:
-            output = subprocess.check_output([binary, *args], cwd=ROOT, text=True)
-            batch = list(csv.DictReader(output.splitlines()))
-            if len(batch) != 2 * len(CASES):
-                raise ValueError("incomplete benchmark run")
-            rows.extend({"run": str(run), **row} for row in batch)
-    return rows
 
 
 def spread(values):
@@ -61,22 +42,10 @@ def summarize(rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("csv", type=Path, help="path for raw results")
-    parser.add_argument("--read", action="store_true", help="summarize a saved CSV without running")
-    parser.add_argument("--repeats", type=int, default=3, help="processes per comparison")
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/examples/draft16_measure")
+    parser.add_argument("csv", type=Path, help="path to archived measurements")
     args = parser.parse_args()
-    if args.read:
-        with args.csv.open(newline="") as source:
-            rows = list(csv.DictReader(source))
-    else:
-        if args.repeats < 1:
-            parser.error("--repeats must be positive")
-        rows = measure(args.binary.resolve(), args.repeats)
-        with args.csv.open("w", newline="") as output:
-            writer = csv.DictWriter(output, fieldnames=rows[0], lineterminator="\n")
-            writer.writeheader()
-            writer.writerows(rows)
+    with args.csv.open(newline="") as source:
+        rows = list(csv.DictReader(source))
     summarize(rows)
 
 

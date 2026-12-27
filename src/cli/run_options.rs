@@ -8,14 +8,6 @@ use crate::{LoadedMechConfig, resolve_config_path};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum SourceMode {
-    #[default]
-    Standard,
-    Legacy,
-    Draft16Reference,
-}
-
 pub(crate) struct RunCliArgs {
     pub input_mode: RunInputMode,
     pub explicit_run_command: bool,
@@ -25,7 +17,6 @@ pub(crate) struct RunCliArgs {
     pub quiet: bool,
     pub runtime_info: bool,
     pub max_live_turns: Option<usize>,
-    pub source_mode: SourceMode,
     pub optimized: bool,
     pub backend_override: Option<String>,
     pub payload_arguments: Vec<OsString>,
@@ -62,11 +53,6 @@ impl RunCliArgs {
                 .unwrap_or(false),
             max_live_turns: run_matches
                 .and_then(|matches| matches.get_one::<usize>("max-live-turns").copied()),
-            source_mode: match run_matches {
-                Some(m) if m.get_flag("draft16-reference") => SourceMode::Draft16Reference,
-                Some(m) if m.get_flag("legacy-types") => SourceMode::Legacy,
-                _ => SourceMode::Standard,
-            },
             optimized: !run_matches.is_some_and(|matches| matches.get_flag("no-opt")),
             backend_override: run_matches
                 .and_then(|matches| matches.get_one::<String>("backend").cloned()),
@@ -89,7 +75,6 @@ pub(crate) struct PreparedRunOptions {
     pub quiet: bool,
     pub runtime_info: bool,
     pub max_live_turns: Option<usize>,
-    pub source_mode: SourceMode,
     pub optimized: bool,
     pub backend_override: Option<String>,
     pub payload_arguments: Vec<OsString>,
@@ -121,7 +106,6 @@ pub(crate) fn prepare_run_options(
         quiet: args.quiet,
         runtime_info: args.runtime_info,
         max_live_turns: args.max_live_turns,
-        source_mode: args.source_mode,
         optimized: args.optimized,
         backend_override: args.backend_override,
         payload_arguments: args.payload_arguments,

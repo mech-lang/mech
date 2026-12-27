@@ -50,17 +50,19 @@ Only the first case requires the new public guarantee. A replaceable slot remain
 
 ### Review gate for PR #1030
 
-Full source builds use Draft 16 in the canonical graph compiler. The
-`--draft16` flag remains a compatibility alias. The separate `--draft16-reference` flag runs the conformance oracle.
-A failed graph compile cannot switch to the oracle. No bytecode variant embeds
-a module, a reference frame or a turn evaluator.
+The release architecture has a single executable boundary.
+The CLI, embedders, interactive loaders and generated hosts consume the same
+resident graph. A source root reaches it through canonical parsing, type
+checking, specialization and graph compilation. Bytecode reaches it through
+decode and validation. Activation checks grants and resource limits before
+any provider access. Only engine unit tests can run the language oracle.
 
 | Review findings | Evidence and scope |
 | --- | --- |
 | 1–3, 12 | [CLI](../../tests/draft16_run.rs) compares selectors and revisions. [Retained tests](../../src/runtime/src/runtime/program/tests/projection_refresh.rs) exercise annotated recurrence and a tick with a dependent matrix, abort, decode and edit migration. Bare digits default to f64, so `1 / 2` gives 0.5. The distinct token `1/2` is rational. |
 | 4–5 | [Resolver tests](../../src/runtime/src/resolver/file.rs) exercise root and import permissions. The [relay test](../../src/runtime/tests/draft16_graph.rs) checks one receipt for three ordered sends and denial without a grant. A send-only callback contract cannot accept an assignment. |
-| 6–9, 13–14 | [Checker regressions](../../src/engine/tests/draft16_contracts.rs) cover consumed aggregate roots, pending observations, wildcard erasure and opaque projections. A local declaration cannot masquerade as a qualified function. The checker keeps a mutable target open. Mutable callback execution remains reference-only. |
-| 10–11, 15–16 | [Numeric tests](../../src/engine/tests/draft16_numbers.rs) cover column-major selection, storage bounds independent of sampled values, open-literal scaling, and an indexed filter over 64, 128 and 256 elements. These tests exercise the reference arithmetic and evaluator. |
+| 6–9, 13–14 | [Checker regressions](../../src/engine/tests/draft16/contracts.rs) cover consumed aggregate roots, pending observations, wildcard erasure and opaque projections. A local declaration cannot masquerade as a qualified function. The checker keeps a mutable target open. Pure linked callbacks use retained selectors. |
+| 10–11, 15–16 | [Numeric tests](../../src/engine/tests/draft16/numbers.rs) cover column-major selection, storage bounds independent of sampled values, open-literal scaling, and an indexed filter over 64, 128 and 256 elements. These tests exercise the unit-test oracle. |
 | 17 | Locked fixture projects carry the new numeric dependency edges. All nine locks resolved under locked mode. The isolated full-source fixture passed 14 catalog cases. Keep the source and native owner builds in the gate. |
 
 ### Default readiness
@@ -90,15 +92,11 @@ The resident coordinator always runs control flow. The interpreter, resident
 CPU, Cranelift JIT and GPU options select eligible floating arithmetic.
 Standalone AOT is separate.
 
-The shared-expression controls keep the earlier type rules explicitly
-and compare `1 / 2` with and without an unrelated annotation, string
-equality, `[8 -11 -3]` and `[8 - 11 - 3]`. For migration, `--legacy-types`
-retains the earlier rules for source. The default rejects `1.0 / 0.0`
-and a typed `u64` passed directly to an `f64` parameter. Use a checked
-divisor or an explicit rounding store as appropriate. Already compiled
-artifacts retain their operations. The reference evaluator remains
-explicit. See the [run notes](type-system-draft16.md) for commands and
-remaining graph limitations.
+The shared-expression controls compare `1 / 2` with and without an unrelated
+annotation, string equality, `[8 -11 -3]` and `[8 - 11 - 3]`. Compilation
+rejects `1.0 / 0.0` and a typed `u64` passed directly to an `f64` parameter.
+Use a checked divisor or an explicit rounding store as appropriate. See the
+[migration notes](type-system-draft16.md) for commands and graph coverage.
 
 The stored callback table uses graph wire revision 17. A host may only
 select compatible linked exports. The [edit tests](../../src/runtime/src/runtime/program/tests/projection_refresh.rs)
@@ -138,15 +136,15 @@ Use one GPS producer and an independent IMU producer. Replay a trace containing 
 | Compatibility | Re-run CLI, retained documents, resolver, bytecode, interactive migration, N-body, EKF and particle fixtures. Preserve authorized provider paths. Track any remaining unsupported programs and compare every failure with the parent. |
 | Performance | Verify each result and action sequence before comparing costs. Report compile, activation and warmed turn measurements separately. Require a deterministic reduction in the targeted work counter. Claim a latency improvement only if repeated paired samples support it. |
 
-### Test ownership and current results
+### Test ownership and earlier measurements
 
 The following runs cover specific fixtures at different revisions. The complete proposed conformance matrix remains a release gate. Build commands and feature choices are in the [run notes](type-system-draft16.md).
 
 | Suite | Verification on this branch |
 | --- | --- |
 | [Syntax](../../src/syntax/tests/canonical_draft16.rs) and [core](../../src/core/src/type_system) | 555 syntax unit tests, 48 focused syntax integration tests and 489 core tests passed. Includes canonical dimensions across the wire, interval arithmetic, version invalidation, authorization, turn rollback and queue reuse. |
-| [Contracts](../../src/engine/tests/draft16_contracts.rs), [numbers](../../src/engine/tests/draft16_numbers.rs), [tables](../../src/engine/tests/draft16_tables.rs) and [turns](../../src/engine/tests/draft16_turns.rs) | All 67 Draft 16 cases and the 22 canonical structure tests passed. The [shared pure-source harness](../../src/engine/tests/draft16_support/mod.rs) compares visible bindings, aggregate fields and signed numeric results between interpreter and resident runs under both optimization policies. Check negative cases once at the common compiler boundary. |
-| [Runtime](../../src/runtime/src/runtime/program/draft16) and [CLI](../../tests/draft16_run.rs) | 891 runtime tests passed and one was ignored. Nine [graph integration tests](../../src/runtime/tests/draft16_graph.rs) passed, including [rectangular matrix addition](../../examples/draft16/matrix.mec). All 194 CLI and host tests passed with run, build and both hardware backends enabled. The counter, matrix and relay produced byte-for-byte identical CLI output from source and decoded bytecode. |
+| [Contracts](../../src/engine/tests/draft16/contracts.rs), [numbers](../../src/engine/tests/draft16/numbers.rs), [tables](../../src/engine/tests/draft16/tables.rs) and [turns](../../src/engine/tests/draft16/turns.rs) | All 67 Draft 16 cases and the 22 canonical structure tests passed. The [shared pure-source harness](../../src/engine/tests/draft16/support.rs) compares visible bindings, aggregate fields and signed numeric results between interpreter and resident runs under both optimization policies. Check negative cases once at the common compiler boundary. |
+| [Runtime](../../src/runtime/src/runtime/program/tests/graph_loading.rs) and [CLI](../../tests/draft16_run.rs) | 891 runtime tests passed and one was ignored. Nine [graph integration tests](../../src/runtime/tests/draft16_graph.rs) passed, including [rectangular matrix addition](../../examples/draft16/matrix.mec). All 194 CLI and host tests passed with run, build and both hardware backends enabled. The counter, matrix and relay produced byte-for-byte identical CLI output from source and decoded bytecode. |
 | [Backend matrix](../../hosts/gpu/tests/draft16_conformance.rs) | With GPU execution required, 66 library and three cross-backend tests passed. The reference evaluator has separate Apple M3 Metal coverage. The four executors matched the raw results for both 1,080-element rows over two ticks and both optimization settings. Tests also covered decoded interfaces, invalid replacement, overflow after staging and ordered delivery. |
 | [GPS/IMU bytecode](measurements/gps-imu-planning.md) | The release build verified 5,808 attempts across four numeric executors, including 484 aborts. The paired profile isolates four planner changes on top of the [packed loop](measurements/gps-imu-packed.md) and [admission change](measurements/gps-imu-turns.md). Three release harness tests passed. The separate source control checked the stock scheduler against the same oracle. The [first graph report](measurements/gps-imu-graph.md) preserves the original 3,888 observations. |
 | [GPS/IMU reference](measurements/gps-imu.md) | The historical reference benchmark timed 3,888 attempted turns. Four backends ran nine configurations over nine paired replays of 12 events. The host checked each attempt against an independent reference, including the aborted turn and retry. |

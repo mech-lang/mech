@@ -25,6 +25,7 @@ impl Module {
             builtins: BTreeMap::new(),
             handlers: BTreeMap::new(),
             handler_contracts: BTreeMap::new(),
+            #[cfg(test)]
             instance: Arc::new(()),
             contexts: BTreeMap::new(),
             requirements: vec![],
@@ -453,7 +454,7 @@ impl Module {
     pub(super) fn check(&mut self) -> Result<()> {
         // Only immutable, closed initializers can enter the lexical environment
         // of a named function. Never capture a context or a sampled value.
-        let mut frame = Frame::new(self, None, None, 0);
+        let mut frame = Frame::new(self, 0);
         for stmt in &self.globals {
             if let Form::Define {
                 mutable: false,
@@ -483,7 +484,7 @@ impl Module {
                     unreachable!()
                 };
                 let sig = &f.signature;
-                let mut frame = Frame::new(self, None, None, 1);
+                let mut frame = Frame::new(self, 1);
                 frame.parameters(sig, None)?;
                 if Kind::Function(sig.clone()).has_parameters() {
                     // Check the actual operations at specialization. A generic
@@ -521,7 +522,7 @@ impl Module {
         if !stable {
             return Err("unable to establish recursive function effects".into());
         }
-        let mut frame = Frame::new(self, None, None, 0);
+        let mut frame = Frame::new(self, 0);
         frame.block(&self.globals, None)?;
         let writes = frame.flow.writes();
         let mut requirements = frame.flow.actions.clone();

@@ -8,9 +8,6 @@ impl SemanticBuilder {
         data: &ValueDataDraft,
         syntax: &SyntaxNode,
     ) -> Result<(), SourceSemanticError> {
-        if !self.draft16 {
-            return Ok(());
-        }
         let data = match data {
             ValueDataDraft::Option(OptionDraft {
                 value: Some(inner), ..
@@ -68,8 +65,7 @@ impl SemanticBuilder {
                 operation,
                 Some("add" | "sub" | "mul" | "div" | "mod" | "pow")
             );
-        if self.draft16
-            && (arithmetic || selected)
+        if (arithmetic || selected)
             && matches!(operation, Some("div" | "mod"))
             && let Some(divisor) = inputs.get(1).and_then(|p| self.numeric_evidence(*p))
         {
@@ -100,14 +96,12 @@ impl SemanticBuilder {
         // A catalog name is not evidence of finiteness. Every call or
         // operator producing floating storage needs a checked edge unless
         // all results were proved finite at the operation's precision.
-        let mut check = self.draft16;
         let error = || SourceSemanticError {
             code: "source-semantics/non-finite-result",
             message: format!("{name} produces a non-finite result"),
             anchor: SourceSemanticAnchor::for_node(syntax),
         };
-        if check
-            && name == "math/sqrt"
+        if name == "math/sqrt"
             && let [input] = inputs.as_slice()
             && let Some(input) = self.numeric_evidence(*input)
         {
@@ -123,8 +117,7 @@ impl SemanticBuilder {
                 return Err(error());
             }
         }
-        if check
-            && name == "matrix/dot"
+        if name == "matrix/dot"
             && let [PendingValue::Constant(a), PendingValue::Constant(b)] = inputs.as_slice()
             && let (ValueDataDraft::Matrix(xs), ValueDataDraft::Matrix(ys)) =
                 (&self.constants[*a].data, &self.constants[*b].data)
@@ -143,8 +136,7 @@ impl SemanticBuilder {
                 };
             }
         }
-        if check
-            && arithmetic
+        if arithmetic
             && let [left, right] = inputs.as_slice()
             && let (Some(x), Some(y)) =
                 (self.numeric_evidence(*left), self.numeric_evidence(*right))
@@ -164,8 +156,8 @@ impl SemanticBuilder {
             *known_scalar = Some(Box::new(number));
             return Ok(value);
         }
-        if check
-            && arithmetic
+        let mut needs_guard = true;
+        if arithmetic
             && let [PendingValue::Constant(a), PendingValue::Constant(b)] = inputs.as_slice()
         {
             let (a, b) = (&self.constants[*a], &self.constants[*b]);
@@ -189,7 +181,7 @@ impl SemanticBuilder {
                 _ => None,
             };
             if let Some((xs, ys)) = pairs {
-                check = false;
+                needs_guard = false;
                 for (l, r) in xs
                     .iter()
                     .cycle()
@@ -197,14 +189,14 @@ impl SemanticBuilder {
                     .take(xs.len().max(ys.len()))
                 {
                     if evaluate(l, r)?.is_none() {
-                        check = true;
+                        needs_guard = true;
                         break;
                     }
                 }
             }
         }
         let value = self.emit_with_schema_draft(name, inputs, output, syntax, role, detail);
-        if check {
+        if needs_guard {
             self.require_finite(value, syntax)
         } else {
             Ok(value)

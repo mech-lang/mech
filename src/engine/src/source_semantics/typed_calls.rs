@@ -79,9 +79,6 @@ impl CanonicalSourceFrontend {
             // Cap expansion even for an acyclic but exponentially shared DAG.
             remaining: 4096,
         };
-        // Checked extensions use the same producer evidence and live
-        // finite-result checks as ordinary arithmetic, including in arms.
-        inliner.builder.draft16 = true;
         let module = program
             .module(entry)
             .ok_or_else(|| inliner.unsupported("unlinked entry"))?;

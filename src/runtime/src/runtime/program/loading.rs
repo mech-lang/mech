@@ -18,17 +18,11 @@ use mech_engine::{
 #[cfg(feature = "resident-routing-source")]
 use super::compiler::ExecutableProgram;
 #[cfg(feature = "resident-routing-source")]
-use super::compiler::Plan;
-#[cfg(feature = "resident-routing-source")]
 use crate::{ModuleBuildOptions, SourceRequest};
 use crate::{
     ResidentExternalCoordinator, ResidentExternalLimits, RuntimeResourceReadRequest,
     RuntimeResourceWriteIntent, runtime::MechRuntime,
 };
-#[cfg(not(feature = "resident-routing-source"))]
-enum Plan {
-    Artifact(Arc<ProgramArtifact>),
-}
 
 use super::diagnostics::activation_failure_for_artifact;
 use super::value::{initial_prepared_value, initial_value};
@@ -61,28 +55,34 @@ fn initial_output_index(
 }
 
 impl MechRuntime {
-    /// Compile subsequent source using the pre-Draft 16 rules. This does
-    /// not affect the active instance or reinterpret bytecode.
-    #[cfg(feature = "resident-routing-source")]
-    pub fn use_legacy_types(&mut self) {
-        self.source_mode = super::SourceMode::Canonical;
-    }
-
-    /// Restore Draft 16 for subsequent source compilation.
-    #[cfg(feature = "resident-routing-source")]
-    pub fn enable_draft16(&mut self) {
-        self.source_mode = super::SourceMode::Draft16;
-    }
-
-    /// Select the in-memory conformance oracle explicitly. Never selected
-    /// by an annotation, catalog entry, backend or optimization switch.
+    /// Choose optional graph rewrites for subsequent source compilations.
+    /// Admission and the active instance are unaffected.
     #[cfg(all(
         feature = "compiler",
         feature = "resident-routing-source",
         not(feature = "no_std")
     ))]
-    pub fn enable_draft16_reference(&mut self) {
-        self.source_mode = super::SourceMode::Reference;
+    pub fn set_graph_optimizations(&mut self, passes: mech_engine::draft16::Optimizations) {
+        self.graph_options = passes;
+    }
+
+    /// Select an already checked target from a linked callback slot.
+    #[cfg(feature = "resident-routing")]
+    pub fn select_callback(&mut self, slot: &str, module: &str, export: &str) -> MResult<()> {
+        let ActiveProgramExecution::ResidentPure(active) = &mut self.active_program else {
+            return Err(super::unsupported_route(
+                "callback selection requires a pure resident instance",
+            ));
+        };
+        active
+            .instance
+            .select_callback(slot, module, export)
+            .map_err(|_| {
+                route_failure(
+                    ResidentRouteFailureClass::SemanticUnsupported,
+                    format!("no compatible linked replacement {module}/{export} for {slot}"),
+                )
+            })
     }
 
     #[cfg(feature = "resident-routing-source")]
@@ -98,7 +98,7 @@ impl MechRuntime {
                 Ok(runtime
                     .compiler_view()?
                     .compile_inline_executable(source, false)?
-                    .0)
+                    .artifact)
             },
         )
     }
@@ -120,7 +120,7 @@ impl MechRuntime {
                 Ok(runtime
                     .compiler_view()?
                     .compile_inline_executable(source, true)?
-                    .0)
+                    .artifact)
             },
         )
     }
@@ -205,10 +205,10 @@ impl MechRuntime {
             MechSourceCode::String(_) => Ok(runtime
                 .compiler_view()?
                 .compile_root_executable(root, interactive, module_options)?
-                .0),
+                .artifact),
             MechSourceCode::ByteCode(bytecode) => {
                 runtime.enforce_source_byte_limit(bytecode.len() as u64)?;
-                runtime.decode_artifact(bytecode).map(Plan::Artifact)
+                runtime.decode_artifact(bytecode)
             }
             _ => Err(route_failure(
                 ResidentRouteFailureClass::SemanticUnsupported,
@@ -226,12 +226,12 @@ impl MechRuntime {
     ) -> MResult<RuntimeProgramLoadOutcome> {
         self.load_production_with_projection(
             durability,
-            if product.1 {
+            if product.interactive {
                 InitialValueProjection::InteractiveRootResult
             } else {
                 InitialValueProjection::FirstPublishedOutput
             },
-            |_| Ok(product.0),
+            |_| Ok(product.artifact),
         )
     }
 
@@ -275,7 +275,7 @@ impl MechRuntime {
                 Ok(runtime
                     .compiler_view()?
                     .compile_executable(document, false, None)?
-                    .0)
+                    .artifact)
             },
         )
     }
@@ -295,7 +295,7 @@ impl MechRuntime {
                 Ok(runtime
                     .compiler_view()?
                     .compile_executable(document, true, None)?
-                    .0)
+                    .artifact)
             },
         )
     }
@@ -310,7 +310,7 @@ impl MechRuntime {
         self.load_production_with_projection(
             durability,
             InitialValueProjection::FirstPublishedOutput,
-            |runtime| resident(runtime).map(Plan::Artifact),
+            resident,
         )
     }
 
@@ -321,7 +321,7 @@ impl MechRuntime {
         resident: Resident,
     ) -> MResult<RuntimeProgramLoadOutcome>
     where
-        Resident: FnOnce(&mut Self) -> MResult<Plan>,
+        Resident: FnOnce(&mut Self) -> MResult<Arc<ProgramArtifact>>,
     {
         self.ensure_program_slot_available()?;
         super::ensure_supported_durability(durability)?;
@@ -329,29 +329,9 @@ impl MechRuntime {
             .config
             .limits
             .resident_limits()
-            .with(|| match resident(self)? {
-                Plan::Artifact(artifact) => {
-                    #[cfg(all(
-                        feature = "compiler",
-                        feature = "resident-routing-source",
-                        not(feature = "no_std")
-                    ))]
-                    self.require_artifact_executor()?;
-                    self.install_resident_artifact(artifact, durability, initial_value_projection)
-                }
-                #[cfg(all(
-                    feature = "compiler",
-                    feature = "resident-routing-source",
-                    not(feature = "no_std")
-                ))]
-                Plan::Reference { program, entry } => {
-                    if durability != crate::ResidentDurabilityPolicy::Volatile {
-                        return Err(super::unsupported_route(
-                            "the Draft 16 reference evaluator supports volatile execution only",
-                        ));
-                    }
-                    self.install_platform(*program, &entry)
-                }
+            .with(|| {
+                let artifact = resident(self)?;
+                self.install_resident_artifact(artifact, durability, initial_value_projection)
             });
         if result.is_err() && matches!(self.active_program, ActiveProgramExecution::None) {
             self.program_execution_info = RuntimeProgramExecutionInfo::default();
@@ -361,7 +341,7 @@ impl MechRuntime {
 
     #[cfg(feature = "resident-routing-source")]
     fn compiler_view(&self) -> MResult<super::ProgramCompilerView<'_>> {
-        let mut view = super::ProgramCompilerView::new(
+        let view = super::ProgramCompilerView::new(
             Arc::clone(&self.function_catalog),
             self.source_resolver.as_ref(),
             &self.resources,
@@ -370,12 +350,9 @@ impl MechRuntime {
             &self.module_manifests,
             self.config.limits.max_steps_per_turn_as_usize()?,
             self.config.limits.max_source_bytes,
+            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            self.graph_options,
         );
-        view.source_mode = self.source_mode;
-        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-        if let Some(options) = self.platform_options.passes {
-            view.graph_options = options;
-        }
         Ok(view)
     }
 
@@ -635,12 +612,6 @@ impl MechRuntime {
                 ActiveProgramExecution::ResidentExternal(execution) => {
                     initial_value(execution.coordinator.instance(), initial_output)
                 }
-                #[cfg(all(
-                    feature = "compiler",
-                    feature = "resident-routing-source",
-                    not(feature = "no_std")
-                ))]
-                ActiveProgramExecution::Platform(_) => unreachable!(),
                 ActiveProgramExecution::None => unreachable!(),
             },
         };

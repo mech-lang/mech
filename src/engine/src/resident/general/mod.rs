@@ -4823,6 +4823,7 @@ fn closed_arithmetic_compute_work(
 
 #[derive(Clone, Copy)]
 enum ClosedUnaryNumericOperation {
+    RequireFinite,
     Negate,
     Absolute,
     Float(super::numeric::SemanticFloatUnary),
@@ -4861,6 +4862,9 @@ fn closed_binary_numeric_operation(
 fn closed_unary_numeric_operation(
     operation: &OperationReference,
 ) -> Option<ClosedUnaryNumericOperation> {
+    if operation.module_path.as_ref() == ["core"] && operation.operation_name == "require-finite" {
+        return Some(ClosedUnaryNumericOperation::RequireFinite);
+    }
     if operation.module_path.as_ref() == ["math"] {
         match operation.operation_name.as_str() {
             "neg" => return Some(ClosedUnaryNumericOperation::Negate),
@@ -5675,7 +5679,7 @@ fn closed_producer_disposition(
         || operation.module_path.as_ref() == ["core"]
             && matches!(
                 operation.operation_name.as_str(),
-                "require-finite" | "rescale-u16" | "rescale-f64" | "quantity-ratio"
+                "rescale-u16" | "rescale-f64" | "quantity-ratio"
             )
         || operation.module_path.as_ref() == ["sequence"]
             && matches!(
@@ -9198,7 +9202,8 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                     ClosedUnaryNumericOperation::Absolute => {
                         super::numeric::snapshot_abs_element_supported(target_element)
                     }
-                    ClosedUnaryNumericOperation::Float(_) => matches!(
+                    ClosedUnaryNumericOperation::RequireFinite
+                    | ClosedUnaryNumericOperation::Float(_) => matches!(
                         target_element,
                         SchemaBody::FloatingPoint(
                             mech_core::FloatWidth::W32 | mech_core::FloatWidth::W64
@@ -9259,6 +9264,13 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                             super::numeric::numeric_negate(value)
                         }
                         ClosedUnaryNumericOperation::Absolute => super::numeric::numeric_abs(value),
+                        // The guard remains in the graph. Only a successful
+                        // lane can establish a downstream shape or mask fact.
+                        ClosedUnaryNumericOperation::RequireFinite => match &value {
+                            ValueDataDraft::F32(x) if x.to_f32().is_finite() => Ok(value),
+                            ValueDataDraft::F64(x) if x.to_f64().is_finite() => Ok(value),
+                            _ => Err(ResidentKernelError::Arithmetic),
+                        },
                         ClosedUnaryNumericOperation::Float(operation) => {
                             if snapshot_numeric_semantics {
                                 super::numeric::numeric_float_unary_snapshot(operation, value)

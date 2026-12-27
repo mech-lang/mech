@@ -211,11 +211,10 @@ AOT and a device-resident sensor pipeline.
 
 ```sh
 cargo build --release --locked -p mech-gpu --features gps-imu \
-  --bin draft16-gps-imu --bin draft16-reference-gps-imu
+  --bin draft16-gps-imu
 target/release/draft16-gps-imu --backend all --samples 11 > graph.csv
 python3 scripts/summarize-gps-imu.py graph.csv
-target/release/draft16-reference-gps-imu --backend resident --samples 9 > reference.csv
-python3 scripts/summarize-gps-imu.py --backend resident reference.csv
+python3 scripts/summarize-gps-imu.py --backend resident docs/design/measurements/gps-imu-reference-resident-apple-m3.csv
 ```
 
 The [graph harness](../../../hosts/gpu/src/bin/draft16_gps_imu.rs) checks

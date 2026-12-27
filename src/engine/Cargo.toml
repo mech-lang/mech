@@ -553,7 +553,3 @@ required-features = ["semantic-compiler", "resident-artifact"]
 [[test]]
 name = "resident_ekf_program_execution"
 required-features = ["semantic-compiler", "resident-artifact"]
-
-[[example]]
-name = "draft16_measure"
-required-features = ["compiler", "resident-artifact"]

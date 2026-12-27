@@ -100,6 +100,7 @@ pub(in crate::native_artifact) const fn primitive_work(op: NativeScalarOp) -> u6
         | NativeScalarOp::F64Div
         | NativeScalarOp::F64Neg
         | NativeScalarOp::F64Sqrt
+        | NativeScalarOp::F64RequireFinite
         | NativeScalarOp::F64Eq
         | NativeScalarOp::F64Ne
         | NativeScalarOp::F64Lt

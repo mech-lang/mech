@@ -11,18 +11,6 @@ mod bundle;
 mod compiler;
 #[cfg(feature = "resident-routing")]
 mod diagnostics;
-#[cfg(all(
-    feature = "compiler",
-    feature = "resident-routing-source",
-    not(feature = "no_std")
-))]
-pub(crate) mod draft16;
-#[cfg(all(
-    feature = "compiler",
-    feature = "resident-routing-source",
-    not(feature = "no_std")
-))]
-mod draft16_value;
 mod drivers;
 #[cfg(feature = "canonical-native-resources")]
 mod execution_info;
@@ -91,12 +79,6 @@ use external::ResidentAdmissionProof;
 #[cfg(feature = "resident-routing")]
 pub(crate) enum ActiveProgramExecution {
     None,
-    #[cfg(all(
-        feature = "compiler",
-        feature = "resident-routing-source",
-        not(feature = "no_std")
-    ))]
-    Platform(Box<draft16::Session>),
     ResidentPure(ResidentPureExecution),
     ResidentExternal(ResidentExternalExecution),
 }
@@ -121,18 +103,4 @@ impl Default for ActiveProgramExecution {
     fn default() -> Self {
         Self::None
     }
-}
-
-/// Source semantics are independent of execution policy. Full source builds
-/// use Draft 16. Reduced builds retain the subset compiled into them.
-/// Only the two graph modes produce portable artifacts.
-#[cfg(feature = "resident-routing-source")]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum SourceMode {
-    #[cfg_attr(not(all(feature = "compiler", not(feature = "no_std"))), default)]
-    Canonical,
-    #[cfg_attr(all(feature = "compiler", not(feature = "no_std")), default)]
-    Draft16,
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-    Reference,
 }

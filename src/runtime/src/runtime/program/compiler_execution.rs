@@ -1,6 +1,4 @@
-//! Immediate execution products of the resident source compiler. The
-//! bytecode v1 codec cannot encode a replaceable callback or typed view.
-//! Never discard these obligations to produce an ordinary artifact.
+//! A detached source compilation owns the same artifact as bytecode activation.
 use super::*;
 
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
@@ -11,35 +9,9 @@ use mech_engine::{
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 use mech_syntax::draft16::identifier;
 
-pub struct ExecutableProgram(
-    pub(in crate::runtime::program) Plan,
-    pub(in crate::runtime::program) bool,
-);
-pub(in crate::runtime::program) enum Plan {
-    Artifact(Arc<ProgramArtifact>),
-    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-    Reference {
-        program: Box<Program>,
-        entry: String,
-    },
-}
-
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
-impl ExecutableProgram {
-    /// Adopt a dependency-ordered set of checked modules. Activation still
-    /// requires the receiving runtime's provider schemas and live grants.
-    pub fn from_linked_modules(program: Program, entry: &str) -> MResult<Self> {
-        if program.module(entry).is_none() {
-            return Err(canonical_compilation_error("missing entry module"));
-        }
-        Ok(Self(
-            Plan::Reference {
-                program: Box::new(program),
-                entry: entry.to_owned(),
-            },
-            false,
-        ))
-    }
+pub struct ExecutableProgram {
+    pub(in crate::runtime::program) artifact: Arc<ProgramArtifact>,
+    pub(in crate::runtime::program) interactive: bool,
 }
 
 impl ProgramCompiler {
@@ -74,7 +46,7 @@ impl ProgramCompilerView<'_> {
         &self,
         document: &SourceDocument,
         root: Option<&ResolvedSource>,
-    ) -> MResult<(Graph, String)> {
+    ) -> MResult<(TypedModuleLinker, String)> {
         let module = canonical_frontend(document)
             .lower_typed_module(&document.document())
             .map_err(canonical_compilation_error)?;
@@ -82,7 +54,7 @@ impl ProgramCompilerView<'_> {
             .and_then(|r| std::path::Path::new(&r.name).file_stem()?.to_str())
             .filter(|n| identifier(n).is_ok())
             .unwrap_or("main");
-        let mut graph = Graph::default();
+        let mut graph = TypedModuleLinker::default();
         let uri = root
             .map(|r| r.canonical_uri.as_str())
             .or_else(|| document.canonical_uri());
@@ -101,9 +73,7 @@ impl ProgramCompilerView<'_> {
         document: &SourceDocument,
         root: Option<&ResolvedSource>,
     ) -> MResult<Option<(ProgramArtifact, BTreeMap<String, u64>)>> {
-        if self.source_mode != super::super::SourceMode::Draft16
-            || !mech_syntax::draft16::uses_extensions(&document.document())
-        {
+        if !mech_syntax::draft16::uses_extensions(&document.document()) {
             return Ok(None);
         }
         let (graph, entry) = self.link_typed_modules(document, root)?;
@@ -163,12 +133,6 @@ impl ProgramCompilerView<'_> {
             u64::from(document.source().byte_len().0),
         )?;
         document.index_with_diagnostics()?;
-        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-        if self.source_mode == super::super::SourceMode::Reference {
-            let (graph, entry) =
-                self.link_typed_modules(document, root.as_ref().map(|(r, _)| *r))?;
-            return ExecutableProgram::from_linked_modules(graph.program, &entry);
-        }
         let artifact = match root {
             Some((r, options)) => {
                 self.compile_canonical_resolved_root_artifact(
@@ -180,16 +144,16 @@ impl ProgramCompilerView<'_> {
             }
             None => self.canonical_document_artifact_with_projection(document, interactive)?,
         };
-        Ok(ExecutableProgram(
-            Plan::Artifact(Arc::new(artifact)),
+        Ok(ExecutableProgram {
+            artifact: Arc::new(artifact),
             interactive,
-        ))
+        })
     }
 }
 
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 #[derive(Default)]
-struct Graph {
+struct TypedModuleLinker {
     active: BTreeSet<String>,
     origins: BTreeMap<String, String>,
     dependencies: BTreeMap<String, u64>,
@@ -197,7 +161,7 @@ struct Graph {
     program: Program,
 }
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-impl Graph {
+impl TypedModuleLinker {
     fn link(
         &mut self,
         compiler: &ProgramCompilerView<'_>,

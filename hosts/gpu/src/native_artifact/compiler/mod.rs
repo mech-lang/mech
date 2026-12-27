@@ -533,8 +533,8 @@ pub(in crate::native_artifact) fn primitive(
             };
             return b.ins().bitcast(types::I64, MemFlags::new(), value);
         }
-        F64ToU64 | F64ToI64 => {
-            // The actual core executor rejects nonfinite before truncation.
+        F64RequireFinite | F64ToU64 | F64ToI64 => {
+            // Guard the original word before any conversion or publication.
             // Inspect raw exponent bits first, so even signaling NaN reaches
             // the checked error without executing a floating instruction.
             let exponent = b.ins().band_imm(args[0], 0x7ff0_0000_0000_0000_i64);
@@ -542,6 +542,9 @@ pub(in crate::native_artifact) fn primitive(
                 .ins()
                 .icmp_imm(IntCC::NotEqual, exponent, 0x7ff0_0000_0000_0000_i64);
             guard(b, finite, error, STATUS_ARITHMETIC);
+            if op == F64RequireFinite {
+                return args[0];
+            }
             let value = b.ins().bitcast(types::F64, MemFlags::new(), args[0]);
             let truncated = b.ins().trunc(value);
             let signed = op == F64ToI64;
@@ -779,7 +782,7 @@ pub(in crate::native_artifact) fn primitive(
         U8ToU16 | U8ToU32 | U8ToU64 | U16ToU8 | U16ToU32 | U16ToU64 | U32ToU8 | U32ToU16
         | U32ToU64 | U64ToU8 | U64ToU16 | U64ToU32 | U64ToI64 | I64ToU64 | U64ToF64 | I64ToF64
         | F64ToU64 | F64ToI64 | BoolToF64 | BoolNot | I64Neg | F64Add | F64Sub | F64Mul | F64Div | F64Neg
-        | F64Sqrt | F64Eq | F64Ne | F64Lt | F64Le | F64Gt | F64Ge => unreachable!(),
+        | F64Sqrt | F64RequireFinite | F64Eq | F64Ne | F64Lt | F64Le | F64Gt | F64Ge => unreachable!(),
     }
 }
 

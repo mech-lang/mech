@@ -1,14 +1,26 @@
-//! Draft 16 compiler. Checking a client requires only the interfaces of its
-//! dependencies. Implementations are linked separately and only run in a turn.
+//! Semantic checking, specialization and typed module interfaces.
+//! Only resident graph lowering consumes a linked program in production.
 mod backend;
-pub use backend::{ExecutionStats, FloatOp, FloatOutput, FloatSlice, NumericBackend, Optimizations};
+pub use backend::{FloatOp, FloatOutput, FloatSlice, NumericBackend, Optimizations};
+#[cfg(test)]
+#[path = "../../tests/draft16/host/mod.rs"]
+mod host;
+#[cfg(test)]
+#[path = "../../tests/draft16/oracle.rs"]
+mod oracle;
+#[cfg(test)]
+pub use oracle::{ExecutionStats, TurnEnvironment};
 mod effects;
 mod guards;
+#[cfg(test)]
+#[path = "../../tests/draft16/replacement.rs"]
 mod replacement;
-pub use replacement::{HostBody, SendIntent};
+#[cfg(test)]
+pub use replacement::SendIntent;
 mod aggregate;
 mod call;
 mod eval;
+#[cfg(test)]
 pub use eval::schema as provider_schema;
 mod instruction;
 mod module;
@@ -20,8 +32,8 @@ pub(crate) use instruction::{Body, Expr, Form, Function, Statement};
 use mech_core::type_system::kind::identifier;
 pub use mech_core::type_system::kind::{Access, Kind, KindDeclaration, Kinds, Param, Signature, Size};
 pub use mech_core::type_system::quantity::{Destination, Number, NumericKind, Repr, Unit};
-use mech_core::type_system::turn::Turn;
-pub use mech_core::type_system::turn::{Capability, Delivery, Host, Operation};
+#[cfg(test)]
+pub use host::{Capability, Delivery, Host, Operation};
 #[cfg(feature = "compiler")]
 use mech_syntax::draft16 as syntax;
 use serde::{Deserialize, Serialize};
@@ -125,6 +137,7 @@ pub struct Module {
     pub(crate) globals: Vec<Statement>,
     pub(crate) handlers: BTreeMap<String, Vec<Statement>>,
     handler_contracts: BTreeMap<String, HandlerContract>,
+    #[cfg(test)]
     instance: Arc<()>,
     constants: BTreeMap<String, Value>,
     checked: State,
@@ -133,6 +146,7 @@ pub struct Module {
 
 #[derive(Clone, Debug, Default)]
 pub struct State {
+    #[cfg(test)]
     instance: Option<Arc<()>>,
     bindings: BTreeMap<String, Binding>,
     last: Option<Value>,
@@ -186,12 +200,11 @@ enum Data {
     Bool(bool),
     Text(String),
     Items(Vec<Value>),
-    // Only mutable numeric matrix slots qualify for retained sharing. All
-    // writers detach before mutation, including through aliases and snapshots.
     SharedMatrix(Arc<Vec<Value>>),
     Context(String),
     Function(String),
     Lambda(Arc<Inline>),
+    #[cfg(test)]
     Host(Arc<replacement::Foreign>),
     Kind,
 }
@@ -251,27 +264,6 @@ impl Value {
             Data::SharedMatrix(xs) => Some(xs),
             _ => None,
         }
-    }
-
-    /// Construct a typed one-row provider sample, including width zero.
-    /// The caller supplies already represented numbers. This checks the
-    /// schema without implicitly narrowing or rescaling a host value.
-    pub fn numeric_row(kind: NumericKind, values: Vec<Number>) -> Result<Self> {
-        kind.validate()?;
-        if values
-            .iter()
-            .any(|x| !x.is_known() || x.kind() != Some(&kind))
-        {
-            return Err("invalid or mismatched numeric row element".into());
-        }
-        let width = u64::try_from(values.len()).map_err(|_| "row width overflow")?;
-        Ok(Self {
-            kind: Kind::Matrix(
-                Box::new(Kind::Numeric(kind)),
-                vec![Size::Fixed(1), Size::Fixed(width)],
-            ),
-            data: Data::Items(values.into_iter().map(Self::numeric).collect()),
-        })
     }
 
     /// Use the checked element kind to exclude owners and other values
@@ -401,25 +393,18 @@ impl Module {
     }
 }
 
-/// An embedding runtime supplies live samples on demand, then validates
-/// authorization, limits and output projection before the turn can commit.
-pub trait TurnEnvironment {
-    fn read(&self, resource: &str, path: &str) -> Result<Value>;
-    fn before_write(&self, _assignment: bool) -> Result<()> {
-        Ok(())
-    }
-    fn before_commit(&self, state: &State) -> Result<()>;
-    fn charge(&self, _steps: usize) -> Result<()> {
-        Ok(())
-    }
-}
-
+/// Linked semantic modules. Lower these into a resident artifact before
+/// passing them to an execution host. Linking runs no provider operations.
 #[derive(Default)]
 pub struct Program {
     modules: BTreeMap<String, Module>,
+    #[cfg(test)]
     backend: Option<Box<dyn NumericBackend>>,
+    #[cfg(test)]
     unoptimized: bool,
+    #[cfg(test)]
     optimizations: Optimizations,
+    #[cfg(test)]
     stats: std::cell::Cell<ExecutionStats>,
 }
 impl Program {
@@ -450,7 +435,7 @@ impl Program {
                 .modules
                 .get(module)
                 .ok_or_else(|| format!("missing implementation {id}"))?;
-            let mut frame = Frame::new(module, None, None, 0);
+            let mut frame = Frame::new(module, 0);
             let target = Value {
                 kind: Kind::Function(signature.clone()),
                 data: Data::Function(id.clone()),
@@ -480,105 +465,26 @@ impl Program {
         Ok(())
     }
 
-    /// All visible values and pending actions change at the same commit point.
-    pub fn run(&self, entry: &str, host: &mut Host<Value>, state: &mut State) -> Result<()> {
-        self.run_with_constant_reuse(entry, host, state, self.optimizations.folding)
-    }
-    /// Disable reuse to compare execution with all initializers evaluated
-    /// from source. This option never changes module checking or admission.
-    pub fn run_with_constant_reuse(
-        &self,
-        entry: &str,
-        host: &mut Host<Value>,
-        state: &mut State,
-        reuse: bool,
-    ) -> Result<()> {
-        self.activate(entry, host, state, reuse, None)
-    }
-
     pub fn module(&self, name: &str) -> Option<&Module> {
         self.modules.get(name)
-    }
-    pub fn run_in(
-        &self,
-        entry: &str,
-        host: &mut Host<Value>,
-        state: &mut State,
-        environment: &dyn TurnEnvironment,
-    ) -> Result<()> {
-        self.activate(
-            entry,
-            host,
-            state,
-            self.optimizations.folding,
-            Some(environment),
-        )
-    }
-    fn activate(
-        &self,
-        entry: &str,
-        host: &mut Host<Value>,
-        state: &mut State,
-        reuse: bool,
-        environment: Option<&dyn TurnEnvironment>,
-    ) -> Result<()> {
-        let module = self
-            .modules
-            .get(entry)
-            .ok_or_else(|| format!("unknown module {entry}"))?;
-        self.stats.set(ExecutionStats::default());
-        let mut tx = host.begin();
-        if self.optimizations.staging
-            && let Bound::Finite(upper) = module.writes()
-        {
-            tx.reserve_writes(upper);
-        }
-        let mut frame = Frame::new(module, Some(self), Some(&mut tx), 0);
-        frame.environment = environment;
-        for stmt in &module.globals {
-            if reuse
-                && let Form::Define {
-                    name,
-                    mutable: false,
-                    ..
-                } = &stmt.form
-                && let Some(value) = module.constants.get(name)
-            {
-                if let Some(env) = environment {
-                    env.charge(1)?;
-                }
-                self.record(|s| s.folded_initializers += 1);
-                frame.line = stmt.line;
-                frame.bind(name, value.clone(), false, false)?;
-                frame.locals.bindings.get_mut(name).unwrap().constant = true;
-                frame.locals.last = Some(value.clone());
-                frame.locals.result_name = Some(name.clone());
-            } else {
-                frame
-                    .statement(stmt, None)
-                    .map_err(|e| format!("line {}: {e}", stmt.line))?;
-            }
-        }
-        let mut next = frame.finish()?;
-        next.instance = Some(module.instance.clone());
-        if let Some(env) = environment {
-            env.before_commit(&next)?;
-        }
-        tx.commit(state, next)
     }
 }
 
 // A blocked name shadows an outer constant without retaining its value.
 type Captures = BTreeMap<String, Option<Value>>;
 
-struct Frame<'a, 't, 'h> {
+struct Frame<'a> {
     captures: Captures,
     module: &'a Module,
+    #[cfg(test)]
     program: Option<&'a Program>,
+    #[cfg(test)]
     environment: Option<&'a dyn TurnEnvironment>,
-    tx: Option<&'t mut Turn<'h, Value>>,
+    #[cfg(test)]
+    tx: Option<&'a mut dyn oracle::Transaction>,
     depth: usize,
     selecting: bool,
+    #[cfg(test)]
     optimized: bool,
     active: BTreeMap<String, Vec<Kind>>,
     specializations: Vec<(String, Signature)>,

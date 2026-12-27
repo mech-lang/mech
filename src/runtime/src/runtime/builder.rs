@@ -317,8 +317,6 @@ impl RuntimeBuilder {
             id: runtime_id,
             event_sequence: 0,
             config: self.config,
-            #[cfg(feature = "resident-routing-source")]
-            source_mode: Default::default(),
             #[cfg(feature = "resident-routing")]
             function_catalog: Arc::clone(&self.function_catalog),
             #[cfg(feature = "resident-routing")]
@@ -328,7 +326,7 @@ impl RuntimeBuilder {
                 feature = "resident-routing-source",
                 not(feature = "no_std")
             ))]
-            platform_options: Default::default(),
+            graph_options: Default::default(),
             #[cfg(feature = "resident-routing")]
             program_execution_info: Default::default(),
             #[cfg(feature = "resident-routing")]

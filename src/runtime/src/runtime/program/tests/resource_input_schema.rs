@@ -537,7 +537,6 @@ fn replacing_an_event_program_never_relabels_committed_magnitudes() {
     let reads = Arc::new(AtomicUsize::new(0));
     let load = |program: &str, decoded| {
         let mut runtime = configured(plan.clone(), reads.clone());
-        runtime.enable_draft16();
         runtime.load_source_program(program, Retained).unwrap();
         if decoded {
             let bytes = encode_program_artifact_bytecode_v1(&execution(&runtime).artifact).unwrap();

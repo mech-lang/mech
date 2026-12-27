@@ -1,12 +1,11 @@
 #![cfg(all(feature = "compiler", feature = "serde", not(feature = "no_std")))]
-use mech_engine::draft16::{Bound, Host, Interface, Module, Program, State};
+use crate::draft16::{Bound, Host, Interface, Module, Program, State};
 
 fn check(source: &str) -> Module {
     Module::compile("test", source, &[]).unwrap_or_else(|e| panic!("{e}\n{source}"))
 }
 
-mod draft16_support;
-use draft16_support::run;
+use super::support::run;
 
 fn reject(source: &str) {
     assert!(
@@ -251,9 +250,7 @@ b(@o<logger>, x<string>) => (y<string>) :=
 
 #[test]
 fn retained_owners_and_intents_commit_together_or_retry_from_the_old_version() {
-    use mech_engine::draft16::{
-        Capability, Destination, Number, NumericKind, Operation, Repr, Value,
-    };
+    use crate::draft16::{Capability, Destination, Number, NumericKind, Operation, Repr, Value};
     let source = r#"
 +> @out := cli/stdout
 @counter := test://counter{:read(n<u32>)}
@@ -379,7 +376,7 @@ y := call((@o<logger>) => helper(@o), @out)
     host.bind(
         "cli/stdout",
         "out",
-        vec![mech_engine::draft16::Capability::write("line", "string")],
+        vec![crate::draft16::Capability::write("line", "string")],
     )
     .unwrap();
     let mut state = State::default();
@@ -655,9 +652,9 @@ fn qualified_calls_resolve_only_to_imported_declarations() {
 #[test]
 fn closed_quantity_graphs_share_the_f64_operator_only_at_identical_scale() {
     use mech_core::FunctionCatalog;
-    use mech_engine::CanonicalSourceFrontend;
+    use crate::CanonicalSourceFrontend;
     use std::sync::Arc;
-    let frontend = CanonicalSourceFrontend::default().with_draft16(true);
+    let frontend = CanonicalSourceFrontend::default();
     let catalog = Arc::new(FunctionCatalog::empty());
     let compile = |source: &str| {
         let document = mech_syntax::draft16::parse_document(source).unwrap();
@@ -685,7 +682,7 @@ fn closed_quantity_graphs_share_the_f64_operator_only_at_identical_scale() {
             quantity.program().nodes[0].operation(),
             control.program().nodes[0].operation()
         );
-        let output = |p: &mech_engine::CanonicalSourceProgram| {
+        let output = |p: &crate::CanonicalSourceProgram| {
             p.schemas()
                 .get(p.program().outputs[0].schema)
                 .unwrap()

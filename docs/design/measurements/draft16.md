@@ -61,19 +61,17 @@ Separate client startup measurements follow, in microseconds. Each cell is the m
 
 ## Reproduce
 
-Run these commands from the repository root. Keep compilation and other heavy jobs out of the measurement window.
+Recalculate the paired results from the archived CSV.
 
 ```sh
-cargo build --locked --release -p mech-engine --features compiler,serde,resident-artifact --example draft16_measure
-python3 scripts/benchmark-draft16.py /tmp/draft16.csv
-python3 scripts/benchmark-draft16.py --read docs/design/measurements/draft16-apple-m3.csv
+python3 scripts/benchmark-draft16.py docs/design/measurements/draft16-apple-m3.csv
 ```
 
-The [runner](../../../scripts/benchmark-draft16.py) starts three processes per comparison. Each [probe](../../../src/engine/examples/draft16_measure.rs) warms both modes for three turns, then alternates which mode goes first for nine pairs of batches. A callback batch contains 200 turns including dispatch to an in-memory sink. A numeric batch contains three turns. Each turn includes state management. Results are checked against an independent numeric expression after every batch. The probe checks action order, count and bytes on every turn. An extra untimed turn counts gross requests to the Rust system allocator, including the full new size on reallocations. It excludes compiler and activation work. Process samples are correlated and were gathered on one machine without CPU isolation. Use the counters for regression tests and repeat timing on deployment hardware.
+To reproduce the original experiment, use the [runner](https://github.com/mech-lang/mech/blob/2606b87d88/scripts/benchmark-draft16.py) at the measured revision. It starts three processes per comparison. Each [probe](https://github.com/mech-lang/mech/blob/2606b87d88/src/engine/examples/draft16_measure.rs) warms both modes for three turns, then alternates which mode goes first for nine pairs of batches. A callback batch contains 200 turns including dispatch to an in-memory sink. A numeric batch contains three turns. Each turn includes state management. Results are checked against an independent numeric expression after every batch. The probe checks action order, count and bytes on every turn. An extra untimed turn counts gross requests to the Rust system allocator, including the full new size on reallocations. It excludes compiler and activation work. Process samples are correlated and were gathered on one machine without CPU isolation. Use the counters for regression tests and repeat timing on deployment hardware.
 
 ## Indexed filter regression check
 
-The [filter regression](../../../src/engine/tests/draft16_numbers.rs) measures
+The [filter regression](../../../src/engine/tests/draft16/numbers.rs) measures
 the reference evaluator with a 2,048-element unrelated retained row. It
 indexes the input twice per selected element. A half-budget turn aborts after
 32, 64 or 128 visits, respectively, with the previous empty output intact.
@@ -101,5 +99,5 @@ whole environment on each iteration. It makes no latency claim.
 ```sh
 CARGO_PROFILE_TEST_DEBUG=0 cargo test --locked -p mech-engine \
   --features full_compiler,serde,resident-artifact,mech-core/full \
-  --test draft16_numbers indexed_filter_scaling_and_step_budget_rollback -- --nocapture
+  --lib indexed_filter_scaling_and_step_budget_rollback -- --nocapture
 ```

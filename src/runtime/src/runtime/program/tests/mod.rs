@@ -30,6 +30,8 @@ use crate::{
 
 use super::*;
 
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+mod graph_loading;
 mod projection_refresh;
 mod published_inputs;
 
@@ -46,8 +48,6 @@ fn resident_parts(
         ActiveProgramExecution::ResidentExternal(execution) => {
             (&execution.artifact, execution.coordinator.instance())
         }
-        #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
-        ActiveProgramExecution::Platform(_) => panic!("fixture must own an artifact"),
         ActiveProgramExecution::None => panic!("fixture must own a resident program"),
     }
 }

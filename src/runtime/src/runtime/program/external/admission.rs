@@ -48,52 +48,6 @@ impl ResidentExternalAuthority for ResidentAdmissionProof {
 }
 
 impl ResidentAdmissionProof {
-    /// Preserve the admitted grant through a Platform resource operation.
-    /// Re-selecting from ambient authority during delivery could charge a
-    /// different, finite-use capability added after the turn was accepted.
-    #[cfg(all(feature = "compiler", feature = "resident-routing-source", not(feature = "no_std")))]
-    pub(crate) fn platform_context(
-        &self,
-        runtime: &MechRuntime,
-        base_uri: &str,
-        path: &str,
-        intent: mech_core::ResourceIntent,
-    ) -> MResult<crate::RuntimeContext> {
-        self.revalidate(runtime)?;
-        let (grant, resource) = self
-            .grants
-            .iter()
-            .filter_map(|grant| match &grant.requirement {
-                ApplicationRequirement::Resource(resource)
-                    if resource.intent == intent
-                        && resource.base_uri == base_uri
-                        && mech_core::type_system::turn::path_covers(&resource.path, path) =>
-                {
-                    Some((grant, resource))
-                }
-                _ => None,
-            })
-            .max_by_key(|(_, resource)| (resource.path == path, resource.path.len()))
-            .ok_or_else(|| denied("operation is absent from the admitted Platform grants"))?;
-
-        let mut context = runtime.runtime_context()?;
-        context.authority = RuntimeAuthorityScope::allow_list([grant.capability]);
-        if resource.path != path {
-            // An open callback can require a pattern. Check its concrete
-            // path under the same grant before letting the provider see it.
-            let key = RuntimeResourceKey::new(base_uri, path)?;
-            let request = CapabilityRequest::from_keys(
-                &context.subject,
-                &resource.operation,
-                key.capability_resource(),
-            );
-            if runtime.preview_capability_for_execution(&context, &request)? != grant.capability {
-                return Err(denied("Platform access selected a different capability"));
-            }
-        }
-        Ok(context)
-    }
-
     pub(crate) fn revalidate(&self, runtime: &MechRuntime) -> MResult<()> {
         #[cfg(feature = "runtime_bench_probes")]
         let _phase = mech_engine::resident::turn_profile::enter(

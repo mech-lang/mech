@@ -5,7 +5,7 @@ use mech_core::{
     snapshot::{F64Bits, SnapshotValidationContext, ValueDraft},
 };
 use mech_engine::native_artifact::{
-    NativeScalarKind, NativeScalarValue, lower_pure_native_artifact,
+    NativeScalarKind, NativeScalarOp, NativeScalarValue, lower_pure_native_artifact,
 };
 use mech_engine::resident::{ActivationFacts, CapturedValueInput, activate};
 use mech_engine::{CanonicalSourceFrontend, ProgramArtifact, SourceDocumentOutputKind};
@@ -151,21 +151,51 @@ fn evaluate(jit: &JitArtifact, arguments: &[NativeScalarValue]) -> Vec<NativeSca
     output
 }
 
+fn checked_result(
+    artifact: &ProgramArtifact,
+    jit: &JitArtifact,
+    arguments: &[NativeScalarValue],
+    result: usize,
+    expected: f64,
+) {
+    let resident = reference(artifact, arguments);
+    if expected.is_finite() {
+        let values = resident.unwrap();
+        assert_eq!(values[result], fp(expected.to_bits()));
+        assert_eq!(evaluate(jit, arguments), values);
+    } else {
+        assert!(resident.unwrap_err().contains("Arithmetic"));
+        let mut output = vec![fp(17); jit.descriptor().outputs().len()];
+        let before = output.clone();
+        let &(guard, op) = jit.descriptor().lets().last().unwrap();
+        assert_eq!(op, NativeScalarOp::F64RequireFinite);
+        assert!(matches!(
+            jit.evaluate_into(arguments, &mut output, NativeExecutionLimits::default(), None),
+            Err(NativeExecutionError::Arithmetic { node }) if node == guard
+        ));
+        assert_eq!(output, before);
+    }
+}
+
 #[test]
 fn dense_f64_arithmetic_and_platform_sqrt_match_resident_bits() {
     for operator in ["+", "-", "*", "/"] {
-        let (artifacts, _) = source_artifacts(&format!("left<f64> {operator} right<f64>\n"));
+        let (artifacts, result) = source_artifacts(&format!("left<f64> {operator} right<f64>\n"));
         for artifact in artifacts {
             let plan =
                 lower_pure_native_artifact(&artifact, &mech_stdlib::source_catalog()).unwrap();
             let jit = JitArtifact::compile(&plan).unwrap();
             for &(label, left, right) in cases::PAIRS {
                 let arguments = inputs(&artifact, &[("left", fp(left)), ("right", fp(right))]);
-                assert_eq!(
-                    evaluate(&jit, &arguments),
-                    reference(&artifact, &arguments).unwrap(),
-                    "{operator}/{label}: left={left:016x} right={right:016x}"
-                );
+                let (a, b) = (f64::from_bits(left), f64::from_bits(right));
+                let expected = match operator {
+                    "+" => a + b,
+                    "-" => a - b,
+                    "*" => a * b,
+                    "/" => a / b,
+                    _ => unreachable!("{label}"),
+                };
+                checked_result(&artifact, &jit, &arguments, result, expected);
             }
         }
     }
@@ -180,15 +210,9 @@ fn dense_f64_arithmetic_and_platform_sqrt_match_resident_bits() {
             let jit = JitArtifact::compile(&plan).unwrap();
             for &bits in cases::UNARY_BITS {
                 let arguments = inputs(&artifact, &[("left", fp(bits))]);
-                let expected = reference(&artifact, &arguments).unwrap();
-                if negate {
-                    assert_eq!(expected[result], fp(bits ^ (1u64 << 63)));
-                }
-                assert_eq!(
-                    evaluate(&jit, &arguments),
-                    expected,
-                    "{source}: input={bits:016x}"
-                );
+                let x = f64::from_bits(bits);
+                let expected = if negate { -x } else { x.sqrt() };
+                checked_result(&artifact, &jit, &arguments, result, expected);
             }
         }
     }
@@ -243,7 +267,7 @@ fn f64_ordered_nodes_are_not_fused_reassociated_or_dropped() {
         for artifact in artifacts {
             let plan =
                 lower_pure_native_artifact(&artifact, &mech_stdlib::source_catalog()).unwrap();
-            assert_eq!(plan.lets().len(), 2);
+            assert_eq!(plan.lets().len(), 4);
             let jit = JitArtifact::compile(&plan).unwrap();
             let arguments = inputs(
                 &artifact,
@@ -258,12 +282,18 @@ fn f64_ordered_nodes_are_not_fused_reassociated_or_dropped() {
             assert_eq!(evaluate(&jit, &arguments), expected);
         }
     }
-    let (artifacts, _) = source_artifacts("unused := value<f64> / 0.0\n-value<f64>\n");
+    let (artifacts, _) = source_artifacts("unused := value<f64> / divisor<f64>\n-value<f64>\n");
     for artifact in artifacts {
         let plan = lower_pure_native_artifact(&artifact, &mech_stdlib::source_catalog()).unwrap();
-        assert_eq!(plan.lets().len(), 2);
+        assert_eq!(plan.lets().len(), 4);
         let jit = JitArtifact::compile(&plan).unwrap();
-        let arguments = inputs(&artifact, &[("value", fp(1.0f64.to_bits()))]);
+        let arguments = inputs(
+            &artifact,
+            &[
+                ("value", fp(1.0f64.to_bits())),
+                ("divisor", fp(1.0f64.to_bits())),
+            ],
+        );
         assert_eq!(
             evaluate(&jit, &arguments),
             reference(&artifact, &arguments).unwrap()
@@ -276,7 +306,7 @@ fn f64_ordered_nodes_are_not_fused_reassociated_or_dropped() {
         assert_eq!(output, before);
     }
     let (artifacts, _) =
-        source_artifacts("+> math\nunused := integer<u64> / 0u64\nmath/sqrt(value<f64>)\n");
+        source_artifacts("+> math\nunused := integer<u64> / divisor<u64>\nmath/sqrt(value<f64>)\n");
     for artifact in artifacts {
         let plan = lower_pure_native_artifact(&artifact, &mech_stdlib::source_catalog()).unwrap();
         let jit = JitArtifact::compile(&plan).unwrap();
@@ -284,6 +314,7 @@ fn f64_ordered_nodes_are_not_fused_reassociated_or_dropped() {
             &artifact,
             &[
                 ("integer", NativeScalarValue::U64(1)),
+                ("divisor", NativeScalarValue::U64(0)),
                 ("value", fp(0x7ff0000000000042)),
             ],
         );
@@ -307,9 +338,9 @@ fn f64_setup_completion_memory_and_type_denials_are_atomic_and_recover() {
     for artifact in artifacts {
         let plan = lower_pure_native_artifact(&artifact, &mech_stdlib::source_catalog()).unwrap();
         assert_eq!(plan.inputs().len(), 1);
-        assert_eq!(plan.lets().len(), 1);
+        assert_eq!(plan.lets().len(), 2);
         let jit = JitArtifact::compile(&plan).unwrap();
-        let arguments = inputs(&artifact, &[("value", fp(0x7ff0000000000042))]);
+        let arguments = inputs(&artifact, &[("value", fp(4.0_f64.to_bits()))]);
         let mut output = vec![fp(0x8000000000000000); plan.outputs().len()];
         let before = output.clone();
         let words = (plan.inputs().len() + plan.lets().len() + plan.outputs().len()) as u64;

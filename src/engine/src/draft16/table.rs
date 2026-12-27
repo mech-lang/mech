@@ -22,7 +22,7 @@ fn cell(row: &Value, position: usize, kind: &Kind) -> Result<Value> {
     }
 }
 
-impl Frame<'_, '_, '_> {
+impl Frame<'_> {
     pub(super) fn table(&mut self, header: &[(String, Kind)], rows: &[Vec<Expr>]) -> Result<Value> {
         let mut fields = Vec::with_capacity(header.len());
         for (name, kind) in header {

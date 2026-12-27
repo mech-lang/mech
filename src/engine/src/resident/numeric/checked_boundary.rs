@@ -48,7 +48,13 @@ pub(super) fn bind_finite(
     ) {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
-    bind(request, 1, finite)
+    let kernel = bind(request, 1, finite)?;
+    // Only the dense scalar layout can seal this native instruction.
+    Ok(crate::resident::native_semantics::certify(
+        request,
+        kernel,
+        crate::resident::native_semantics::NativeScalarOp::F64RequireFinite,
+    ))
 }
 
 fn finite(

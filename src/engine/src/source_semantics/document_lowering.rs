@@ -194,7 +194,6 @@ pub(super) fn compile_document_with_catalog_and_input_schemas(
 }
 
 pub(super) fn compile_document_with_catalog_and_resources(
-    draft16: bool,
     document: &DocumentSyntax,
     nominal_origin: Option<&CanonicalNominalPath>,
     catalog: Arc<mech_core::FunctionCatalog>,
@@ -203,7 +202,6 @@ pub(super) fn compile_document_with_catalog_and_resources(
     interactive: bool,
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
     compile_document_with_capture_options(
-        draft16,
         document,
         nominal_origin,
         &BTreeMap::new(),
@@ -252,7 +250,6 @@ impl CanonicalCoordinatorPlan {
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         self.input_schemas.extend(additional_input_schemas);
         compile_collected_document(
-            false,
             self.owner,
             self.anchor,
             self.nominal_origin.as_ref(),
@@ -363,7 +360,6 @@ pub(super) fn prepare_mixed_document_with_catalog_and_resources(
 
     compute_units.extend(region_units);
     let compute = compile_collected_document(
-        false,
         document.scope_id(),
         anchor,
         nominal_origin,
@@ -389,7 +385,6 @@ pub(super) fn prepare_mixed_document_with_catalog_and_resources(
         &mut initializer_exports,
     )?;
     let compute_initializers = compile_collected_document(
-        false,
         document.scope_id(),
         anchor,
         nominal_origin,
@@ -430,7 +425,6 @@ pub(super) fn compile_document_with_options(
     resolved_source_modules: &BTreeSet<String>,
 ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
     compile_document_with_capture_options(
-        false,
         document,
         nominal_origin,
         imported_enum_qualifiers,
@@ -446,7 +440,6 @@ pub(super) fn compile_document_with_options(
 }
 
 pub(super) fn compile_document_with_capture_options(
-    draft16: bool,
     document: &DocumentSyntax,
     nominal_origin: Option<&CanonicalNominalPath>,
     imported_enum_qualifiers: &BTreeMap<NominalKey, String>,
@@ -464,7 +457,6 @@ pub(super) fn compile_document_with_capture_options(
     let mut exports = Vec::new();
     collect_document_units(document.syntax(), &mut units, &mut exports)?;
     compile_collected_document(
-        draft16,
         document.scope_id(),
         anchor,
         nominal_origin,
@@ -530,7 +522,6 @@ fn compile_named_scope(
     }
     reject_isolated_nominal_declarations(&units)?;
     compile_collected_document(
-        false,
         owner,
         anchor,
         nominal_origin,
@@ -566,7 +557,6 @@ pub(super) fn compile_mika_section(
     collect_document_units(body.syntax(), &mut units, &mut exports)?;
     reject_isolated_nominal_declarations(&units)?;
     compile_collected_document(
-        false,
         section.scope_id(),
         anchor,
         nominal_origin,
@@ -599,7 +589,6 @@ fn reject_isolated_nominal_declarations(units: &[DocumentUnit]) -> Result<(), So
 }
 
 fn compile_collected_document(
-    draft16: bool,
     owner: DocumentScopeId,
     anchor: SourceSemanticAnchor,
     nominal_origin: Option<&CanonicalNominalPath>,
@@ -627,7 +616,6 @@ fn compile_collected_document(
         Some(catalog) => SemanticBuilder::with_function_catalog(anchor, catalog)?,
         None => SemanticBuilder::new(anchor),
     };
-    builder.draft16 = draft16;
     builder.retained_result_boundary = retained_result_boundary;
     builder.resource_writes = resource_writes;
     builder.imported_enum_qualifiers = imported_enum_qualifiers.clone();
@@ -1799,8 +1787,7 @@ impl SemanticBuilder {
         // An unbound Draft 16 tick runs once on each explicit resident step.
         // A declared trigger retains its own event identity. The ordinary
         // activation block skips its state writers during publication zero.
-        let implicit_tick = self.draft16
-            && trigger_name == "tick"
+        let implicit_tick = trigger_name == "tick"
             && !self.bindings.contains_key(&trigger_name)
             && !self.input_schema_overrides.contains_key(&trigger_name);
         let trigger = if implicit_tick {
@@ -2448,7 +2435,6 @@ impl OrderedDocumentScope {
 }
 
 pub(super) fn compile_ordered_documents(
-    draft16: bool,
     documents: &[CanonicalOrderedDocument<SchemaDraft>],
     catalog: Arc<mech_core::FunctionCatalog>,
     imported_enum_qualifiers: &BTreeMap<NominalKey, String>,
@@ -2465,7 +2451,6 @@ pub(super) fn compile_ordered_documents(
     })?;
     let anchor = SourceSemanticAnchor::for_node(first.document.syntax());
     let mut builder = SemanticBuilder::with_function_catalog(anchor, catalog)?;
-    builder.draft16 = draft16;
     builder.imported_enum_qualifiers = imported_enum_qualifiers.clone();
     let mut exports_by_root = BTreeMap::<usize, BTreeMap<String, OrderedRootExport>>::new();
     let mut constants = BTreeMap::new();

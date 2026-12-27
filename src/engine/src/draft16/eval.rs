@@ -38,6 +38,7 @@ fn unresolved_storage(k: &Kind) -> bool {
 
 /// Provider tag of a declared path. For matrices with open axes the
 /// concrete sample width is validated separately at the read boundary.
+#[cfg(test)]
 pub fn schema(kind: &Kind) -> String {
     match kind {
         Kind::String => "string".into(),
@@ -47,21 +48,39 @@ pub fn schema(kind: &Kind) -> String {
     }
 }
 
-impl<'a, 't, 'h> Frame<'a, 't, 'h> {
-    pub fn new(
-        module: &'a Module,
-        program: Option<&'a Program>,
-        tx: Option<&'t mut Turn<'h, Value>>,
-        depth: usize,
-    ) -> Self {
+impl<'a> Frame<'a> {
+    pub(super) fn checking(&self) -> bool {
+        #[cfg(test)]
+        if self.program.is_some() {
+            return false;
+        }
+        true
+    }
+
+    pub(super) fn defining_module(&self, name: &str) -> Option<&'a Module> {
+        if name == self.module.name {
+            return Some(self.module);
+        }
+        #[cfg(test)]
+        if let Some(program) = self.program {
+            return program.modules.get(name);
+        }
+        None
+    }
+
+    pub fn new(module: &'a Module, depth: usize) -> Self {
         Self {
             module,
-            program,
+            #[cfg(test)]
+            program: None,
+            #[cfg(test)]
             environment: None,
-            tx,
+            #[cfg(test)]
+            tx: None,
             depth,
-            selecting: program.is_some(),
-            optimized: program.is_some_and(|p| !p.unoptimized),
+            selecting: false,
+            #[cfg(test)]
+            optimized: false,
             line: 0,
             facts: guards::Facts::default(),
             captures: Captures::new(),
@@ -186,6 +205,7 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
         Ok(())
     }
     pub fn statement(&mut self, stmt: &Statement, output: Option<(&str, &Kind)>) -> Result<()> {
+        #[cfg(test)]
         if let Some(env) = self.environment {
             env.charge(1)?;
         }
@@ -211,7 +231,7 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                 } else {
                     Destination::Initializer
                 };
-                let mut v = self
+                let v = self
                     .receive(value, dest, site)
                     .map_err(|e| format!("binding {name}: {e}"))?;
                 if stores_context(&v.kind) {
@@ -223,9 +243,8 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                 self.transfer(value, &v, name)?;
                 let constant =
                     !*mutable && !v.kind.affine() && v.materialized() && value.constant(self);
-                if *mutable && self.program.is_some_and(|p| p.optimizations.history) {
-                    v.share_matrix();
-                }
+                #[cfg(test)]
+                let v = self.snapshot_value(v, *mutable);
                 self.bind(name, v.clone(), *mutable, false)?;
                 let binding = self.locals.bindings.get_mut(name).unwrap();
                 binding.constant = constant;
@@ -249,7 +268,7 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                     if !matches!(operator.as_str(), "=" | "<-") {
                         return Err("unsupported provider update".into());
                     }
-                    let (resource, access) = self.access(path, ":write", operator == "=")?;
+                    let (_resource, access) = self.access(path, ":write", operator == "=")?;
                     let payload =
                         self.receive(value, access.payload.as_ref(), Destination::Argument)?;
                     if payload.kind.affine() {
@@ -258,16 +277,14 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                         );
                     }
                     self.flow.add(Bound::Finite(1));
+                    #[cfg(test)]
                     if let Some(env) = self.environment {
                         env.before_write(operator == "=")?;
                     }
+                    #[cfg(test)]
                     if let Some(tx) = self.tx.as_mut() {
                         let tag = schema(&payload.kind);
-                        if operator == "<-" {
-                            tx.send(&resource, &access.path, &tag, payload)?;
-                        } else {
-                            tx.assign(&resource, &access.path, &tag, payload)?;
-                        }
+                        tx.write(&_resource, &access.path, &tag, payload, operator == "=")?;
                     }
                     return Ok(());
                 }
@@ -329,7 +346,7 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                 if index.is_some() || operator != "=" {
                     self.ensure_live_place(target)?;
                 }
-                let mut next = if let (Some(ix), Some(mut before)) = (index, indexed) {
+                let next = if let (Some(ix), Some(mut before)) = (index, indexed) {
                     match (ix, &mut before.data) {
                         (Some(i), Data::Items(xs)) => xs[i] = next,
                         (Some(i), Data::SharedMatrix(xs)) => Arc::make_mut(xs)[i] = next,
@@ -339,9 +356,8 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
                 } else {
                     next
                 };
-                if self.program.is_some_and(|p| p.optimizations.history) {
-                    next.share_matrix();
-                }
+                #[cfg(test)]
+                let next = self.snapshot_value(next, true);
                 let b = self.locals.bindings.get_mut(name).unwrap();
                 b.value = next.clone();
                 b.moved = None;
@@ -555,23 +571,18 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
     ) -> Result<Value> {
         match expr {
             Expr::Name(name) if name.starts_with('@') && name.contains('/') => {
-                let (resource, access) = self.access(name, ":read", false)?;
+                let (_resource, access) = self.access(name, ":read", false)?;
                 let kind = access.payload.as_ref().unwrap();
+                #[cfg(test)]
                 if let Some(tx) = self.tx.as_mut() {
-                    let value = if let Some(env) = self.environment {
-                        tx.read_with(&resource, &access.path, &schema(kind), || {
-                            env.read(&resource, &access.path)
-                        })?
-                    } else {
-                        tx.read(&resource, &access.path, &schema(kind))?
-                    };
+                    let value =
+                        tx.sample(&_resource, &access.path, &schema(kind), self.environment)?;
                     if !kind.accepts(&value.kind) || !value.materialized() {
                         return Err(format!("invalid provider value at {name}"));
                     }
-                    Ok(value)
-                } else {
-                    Ok(Value::unknown(kind))
+                    return Ok(value);
                 }
+                Ok(Value::unknown(kind))
             }
             Expr::Name(name) => {
                 let value = self.read(name)?;
@@ -674,6 +685,7 @@ impl<'a, 't, 'h> Frame<'a, 't, 'h> {
             }
             self.flow.may_fail |= !a.is_known() || !b.is_known();
             let target = dest.and_then(numeric);
+            #[cfg(test)]
             if let Some(program) = self.program
                 && a.is_known()
                 && b.is_known()

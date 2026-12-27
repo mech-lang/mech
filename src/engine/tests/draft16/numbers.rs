@@ -1,17 +1,16 @@
 //! Source conformance for number resolution, quantities and checked stores.
 #![cfg(all(feature = "compiler", feature = "serde", not(feature = "no_std")))]
 
-use mech_engine::draft16::{Host, Interface, Module, Number, Program, Repr, State, Unit};
+use crate::draft16::{Host, Interface, Module, Number, Program, Repr, State, Unit};
 
 #[allow(dead_code)]
-#[path = "../../core/tests/support/allocation_probe.rs"]
+#[path = "../../../core/tests/support/allocation_probe.rs"]
 mod allocation_probe;
 
 #[global_allocator]
 static ALLOCATOR: allocation_probe::ProbeAllocator = allocation_probe::ProbeAllocator;
 
-mod draft16_support;
-use draft16_support::run;
+use super::support::run;
 
 fn reject(source: &str) {
     assert!(
@@ -285,7 +284,7 @@ one := z / z
 
 #[test]
 fn a_failed_live_conversion_preserves_the_committed_value() {
-    use mech_engine::draft16::{Capability, Destination, NumericKind, Operation, Value};
+    use crate::draft16::{Capability, Destination, NumericKind, Operation, Value};
     let source = r#"
 @counter := test://counter{:read(n<u32>)}
 ~d<m_u32> := @counter/n * 1<m_u32>
@@ -346,7 +345,7 @@ tall<[u8]:3,2> := [1 2; 3 4; 5 6]
 
 #[test]
 fn column_major_storage_preserves_initializer_action_order() {
-    use mech_engine::draft16::{Capability, Operation};
+    use crate::draft16::{Capability, Operation};
     let source = r#"
 +> @out := cli/stdout
 <logger> := <@{:write(line<string>)}>
@@ -450,7 +449,7 @@ t := {"a", "a", "b"}
 
 #[test]
 fn indexed_filter_scaling_and_step_budget_rollback() {
-    use mech_engine::draft16::{TurnEnvironment, Value};
+    use crate::draft16::{TurnEnvironment, Value};
     use std::cell::Cell;
     struct Steps {
         used: Cell<usize>,

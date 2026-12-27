@@ -2053,14 +2053,14 @@ mod capability_tests {
         not(feature = "no_std")
     ))]
     #[test]
-    fn reference_graph_checks_inline_imports_and_uses_the_retained_document_uri() {
+    fn resident_graph_checks_inline_imports_and_uses_the_retained_document_uri() {
         use crate::{RuntimeBuilder, SourceDocument};
         use mech_syntax::document::{DocumentId, Revision, TextSnapshot};
 
-        let root = temp_root("reference-import");
+        let root = temp_root("resident-import");
         let sub = root.join("sub");
         std::fs::create_dir_all(&sub).unwrap();
-        let client = include_str!("../../../../examples/draft16/client.mec");
+        let client = "+> relay/{<quiet>}\nx<m_f64> := 1";
         let relay = include_str!("../../../../examples/draft16/relay.mec");
         std::fs::write(root.join("relay.mec"), relay).unwrap();
 
@@ -2069,7 +2069,6 @@ mod capability_tests {
                 .source_resolver(resolver)
                 .build_compiler()
                 .unwrap()
-                .with_draft16_reference()
         };
         let inline = SourceDocument::parse(
             TextSnapshot::new(DocumentId(1), Revision(0), client).unwrap(),
@@ -2080,7 +2079,6 @@ mod capability_tests {
             .source_resolver(restricted.clone())
             .build()
             .unwrap();
-        runtime.enable_draft16_reference();
         let error = runtime
             .load_source_program(client, crate::ResidentDurabilityPolicy::Volatile)
             .unwrap_err();

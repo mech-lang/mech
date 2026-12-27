@@ -34,7 +34,8 @@ pub trait NumericBackend {
     ) -> Result<Option<FloatOutput>, String>;
 }
 
-use super::{Data, Frame, Kind, Number, NumericKind, Program, Repr, Size, Value};
+use super::{Data, Frame, Kind, Size, Value};
+#[cfg(test)]
 use mech_core::type_system::quantity::BinaryPlan;
 
 /// Independent type-directed choices. These affect execution only, after
@@ -81,150 +82,7 @@ impl Default for Optimizations {
     }
 }
 
-/// Counts actual execution, never dry runs of the checker.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct ExecutionStats {
-    pub dispatched_kernels: usize,
-    pub dispatched_lanes: usize,
-    pub host_lanes: usize,
-    pub folded_initializers: usize,
-    /// Products that required no magnitude arithmetic.
-    pub tagged_products: usize,
-    /// Calls to Number::prepare_binary for backend operands.
-    pub binary_plans: usize,
-    /// Additional lanes reusing the first lane's primitive and conversions.
-    pub hoisted_lanes: usize,
-    /// Successful advance reservation, actual appends, and unplanned capacity
-    /// increases during guarded comprehensions, including an aborted prefix.
-    pub filter_reserved: usize,
-    pub filter_emitted: usize,
-    pub filter_growths: usize,
-    /// Snapshot work for nonempty mutable numeric matrices at turn entry.
-    /// Bytes are logical payload bytes, distinct from heap allocation sizes.
-    pub history_copies: usize,
-    pub history_shared: usize,
-    pub history_bytes_copied: usize,
-    pub history_bytes_shared: usize,
-}
-
-impl Program {
-    pub fn set_backend(&mut self, backend: impl NumericBackend + 'static) {
-        self.backend = Some(Box::new(backend));
-    }
-    pub fn set_executor(&mut self, backend: Option<Box<dyn NumericBackend>>) {
-        self.backend = backend;
-    }
-    pub fn set_boxed_backend(&mut self, backend: Box<dyn NumericBackend>) {
-        self.backend = Some(backend);
-    }
-    pub fn set_optimized(&mut self, enabled: bool) {
-        self.unoptimized = !enabled;
-        self.optimizations = if enabled {
-            Optimizations::ALL
-        } else {
-            Optimizations::NONE
-        };
-    }
-    /// Change individual passes without changing backend kernel policy.
-    pub fn set_optimizations(&mut self, options: Optimizations) {
-        self.optimizations = options;
-    }
-    pub fn backend_name(&self) -> &'static str {
-        self.backend.as_ref().map_or("interpreter", |b| b.name())
-    }
-    pub fn execution_stats(&self) -> ExecutionStats {
-        self.stats.get()
-    }
-    pub(super) fn record(&self, update: impl FnOnce(&mut ExecutionStats)) {
-        let mut stats = self.stats.get();
-        update(&mut stats);
-        self.stats.set(stats);
-    }
-
-    fn dispatch(
-        &self,
-        op: &str,
-        kind: &NumericKind,
-        left: &[f64],
-        right: &[f64],
-        optimized: bool,
-    ) -> super::Result<Option<Vec<Value>>> {
-        let Some(backend) = self.backend.as_ref() else {
-            return Ok(None);
-        };
-        let op = match op {
-            "+" => FloatOp::Add,
-            "-" => FloatOp::Sub,
-            "*" => FloatOp::Mul,
-            "/" => FloatOp::Div,
-            _ => return Err("unsupported floating primitive".into()),
-        };
-        let n = left.len();
-        let result = match kind.repr {
-            Repr::F32 => {
-                let narrow = |xs: &[f64]| xs.iter().map(|&x| x as f32).collect::<Vec<_>>();
-                backend.execute(
-                    op,
-                    FloatSlice::F32(&narrow(left)),
-                    FloatSlice::F32(&narrow(right)),
-                    optimized,
-                )?
-            }
-            Repr::F64 => {
-                backend.execute(op, FloatSlice::F64(left), FloatSlice::F64(right), optimized)?
-            }
-            _ => return Err("expected floating operands".into()),
-        };
-        let Some(result) = result else {
-            return Ok(None);
-        };
-        self.record(|s| {
-            s.dispatched_kernels += 1;
-            s.dispatched_lanes += n;
-        });
-        let lane = |x| Number::from_float_lane(kind.clone(), x).map(Value::numeric);
-        match result {
-            FloatOutput::F32(xs) if kind.repr == Repr::F32 && xs.len() == n => xs
-                .into_iter()
-                .map(f64::from)
-                .map(lane)
-                .collect::<super::Result<Vec<_>>>()
-                .map(Some),
-            FloatOutput::F64(xs) if kind.repr == Repr::F64 && xs.len() == n => xs
-                .into_iter()
-                .map(lane)
-                .collect::<super::Result<Vec<_>>>()
-                .map(Some),
-            _ => Err(format!(
-                "{} returned incompatible shape or representation",
-                backend.name()
-            )),
-        }
-    }
-
-    pub(super) fn scalar(
-        &self,
-        op: &str,
-        a: &Number,
-        b: &Number,
-        target: Option<&NumericKind>,
-        optimized: bool,
-    ) -> super::Result<Value> {
-        self.record(|s| s.binary_plans += 1);
-        let result = match a.prepare_binary(op, b, target)? {
-            BinaryPlan::Evaluated(n) => n,
-            BinaryPlan::Float { kind, left, right } => {
-                if let Some(mut values) = self.dispatch(op, &kind, &[left], &[right], optimized)? {
-                    return Ok(values.pop().expect("validated scalar output"));
-                }
-                a.binary(op, b, target)?
-            }
-        };
-        self.record(|s| s.host_lanes += 1);
-        Ok(Value::numeric(result))
-    }
-}
-
+#[cfg(test)]
 /// The first lane's plan is valid for every subsequent lane only when
 /// every varying input is already stored in the result representation
 /// and unit. Check the actual shape and lanes again on every invocation.
@@ -268,7 +126,7 @@ fn share_float_plan(x: &Value, op: &str, y: &Value, output: &Kind, n: usize) -> 
     }
 }
 
-impl Frame<'_, '_, '_> {
+impl Frame<'_> {
     pub(super) fn matrix_binary(
         &mut self,
         x: &Value,
@@ -326,6 +184,7 @@ impl Frame<'_, '_, '_> {
                 y.items().map_or(y, |ys| &ys[i]),
             )
         };
+        #[cfg(test)]
         if let Some(program) = self.program
             && program.backend.is_some()
             && matches!(op, "+" | "-" | "*" | "/")

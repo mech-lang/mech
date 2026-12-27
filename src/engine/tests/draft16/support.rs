@@ -1,6 +1,6 @@
 //! Compare every observable binding of pure examples, including fields and
 //! lanes that are not individually mentioned by a fixture's assertions.
-use mech_engine::draft16::{Host, Module, Program, State, Value};
+use crate::draft16::{Host, Module, Program, State, Value};
 
 fn compare_value(a: &Value, b: &Value) {
     assert_eq!(a.kind(), b.kind());
@@ -55,7 +55,7 @@ pub fn run(source: &str) -> State {
     compare(&reference, &execute(&mut program, true));
     #[cfg(feature = "resident-artifact")]
     {
-        program.set_backend(mech_engine::resident::ResidentBackend::default());
+        program.set_backend(crate::resident::ResidentBackend::default());
         for optimized in [false, true] {
             compare(&reference, &execute(&mut program, optimized));
         }

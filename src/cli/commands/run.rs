@@ -10,13 +10,12 @@ use mech_core::*;
 use mech_runtime::{FS_LIST, FS_READ, MECH_TOOL_SUBJECT};
 
 use crate::cli::capabilities;
-use crate::cli::commands::draft16;
+use super::graph;
 use crate::cli::config;
 use crate::cli::outcome::CliOutcome;
 use crate::cli::run::{
     RunInputMode, cli_module_options, cli_runtime_builder_with_cli_host_factory,
 };
-use crate::cli::run_options::SourceMode;
 use crate::cli::runtime_plan::RunExecutionPlan;
 use crate::source_discovery::{
     DiscoveryOptions, MissingPathPolicy, SkipReason, SourceDiscoveryEvent,
@@ -41,10 +40,10 @@ impl MechErrorKind for CliRunError {
 
 pub(crate) fn command() -> Command {
     // GPU is also a configured compute-host selector.
-    let selectors = draft16::BACKENDS.into_iter().chain(
+    let selectors = graph::BACKENDS.into_iter().chain(
         crate::cli::STABLE_COMPUTE_BACKEND_SELECTORS
             .into_iter()
-            .filter(|name| !draft16::BACKENDS.contains(name)),
+            .filter(|name| !graph::BACKENDS.contains(name)),
     );
     let command = Command::new("run")
     .about("Run Mech source files, project inputs, or inline Mech code.")
@@ -82,14 +81,7 @@ pub(crate) fn command() -> Command {
       .value_parser(crate::cli::rounds_per_step_value_parser())
       .help("Stop after this many accepted live turns")
       .required(false))
-    .arg(super::draft16_graph_arg())
-    .arg(super::legacy_types_arg())
-    .arg(Arg::new("draft16-reference")
-      .long("draft16-reference")
-      .conflicts_with_all(["draft16", "legacy-types"])
-      .action(ArgAction::SetTrue)
-      .help("Run source with the in-memory Draft 16 reference evaluator"))
-    .arg(draft16::no_opt_arg())
+    .arg(graph::no_opt_arg())
     .arg(Arg::new("backend")
       .long("backend")
       .value_name("BACKEND")
@@ -97,6 +89,20 @@ pub(crate) fn command() -> Command {
       .help("Select a numeric graph executor (default resident) or override a configured compute host")
       .required(false));
     command
+}
+
+pub(crate) fn check_command() -> Command {
+    command()
+        .name("check")
+        .about("Compile a Mech source root without activating it")
+        .mut_arg("mech_run_paths", |arg| arg.index(1).required(true)
+            .help("Inline source or one .mec root. Earlier paths must be dependencies of the final root."))
+        .mut_arg("payload_arguments", |arg| arg.index(2).requires("run"))
+        .mut_arg("backend", |arg| arg.requires("run"))
+        .mut_arg("runtime-info", |arg| arg.requires("run"))
+        .mut_arg("max-live-turns", |arg| arg.requires("run"))
+        .arg(Arg::new("run").long("run").action(ArgAction::SetTrue)
+            .help("Activate the checked artifact using the regular run policy and grants"))
 }
 
 pub(crate) fn add_cli_host_capability_args(command: Command) -> Command {
@@ -185,7 +191,77 @@ fn render_discovery_events(events: &[SourceDiscoveryEvent]) {
 }
 
 pub(crate) fn run(plan: RunExecutionPlan) -> MResult<CliOutcome> {
-    execute_plan(plan)
+    execute_plan(plan, None)
+}
+
+/// Compile without opening a device or activating a program. Dependencies
+/// are resolved by the compiler under exactly the same import policy as run.
+pub(crate) fn check(plan: RunExecutionPlan, execute: bool) -> MResult<CliOutcome> {
+    let invalid = |reason: String| {
+        MechError::new(
+            CliRunError {
+                operation: "check".to_owned(),
+                reason,
+            },
+            None,
+        )
+    };
+    if plan
+        .configured_hosts
+        .iter()
+        .any(|host| host.provider == "compute")
+    {
+        return Err(invalid(
+            "checking a configured compute project requires its build target".into(),
+        ));
+    }
+    let mut compiler = runtime_builder(&plan, Vec::new())?.build_compiler()?;
+    if !plan.optimized {
+        compiler = compiler.with_graph_optimizations(mech_engine::draft16::Optimizations::NONE);
+    }
+    let product = match &plan.input_mode {
+        RunInputMode::InlineSource(source) => compiler.compile_source(source.trim())?,
+        _ => {
+            let paths = discover_targets(&plan)?.unwrap_or_default();
+            let (root, dependencies) = paths
+                .split_last()
+                .ok_or_else(|| invalid("expected a Mech source root".into()))?;
+            if paths
+                .iter()
+                .any(|p| SourceKind::from_path(p) == SourceKind::MechBytecode)
+            {
+                return Err(invalid("expected Mech source, received bytecode".into()));
+            }
+            let request =
+                |path: &Path| SourceRequest::from_filesystem_path(canonical_run_target(path)?);
+            let product = compiler
+                .compile_canonical_root_with_options(request(root)?, cli_module_options())?;
+            for dep in dependencies {
+                if !product
+                    .source_dependencies()
+                    .contains_key(&request(dep)?.specifier)
+                {
+                    return Err(invalid(format!(
+                        "{} is not a dependency of {}",
+                        dep.display(),
+                        root.display()
+                    )));
+                }
+            }
+            product
+        }
+    };
+    if execute {
+        execute_plan(plan, Some(product.into_parts().0))
+    } else {
+        if !plan.quiet {
+            eprintln!(
+                "Checked resident graph ({} dependencies)",
+                product.source_dependencies().len()
+            );
+        }
+        Ok(CliOutcome::success())
+    }
 }
 
 fn render_capability_events(events: &[capabilities::FilesystemCapabilityEvent]) {
@@ -258,23 +334,43 @@ fn enforce_production_resident_target_shape(targets: &[PathBuf]) -> MResult<()> 
     Ok(())
 }
 
-fn print_value(runtime: &mech_runtime::MechRuntime, value: &RuntimeValueSnapshot) {
-    if let Some(kind) = runtime.platform_result_kind() {
-        println!("{kind}");
-        if let Some(number) = runtime.platform_result_number() {
-            println!("{number}");
-            return;
-        }
-    } else {
-        println!("{}", value.kind());
-    }
+fn print_value(value: &RuntimeValueSnapshot) {
+    println!("{}", value.kind());
     #[cfg(feature = "pretty_print")]
     println!("{}", value.format_canonical_inline());
     #[cfg(not(feature = "pretty_print"))]
     println!("{:#?}", value);
 }
 
-fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
+fn source_resolver(plan: &RunExecutionPlan) -> MResult<mech_runtime::FileSourceResolver> {
+    Ok(
+        mech_runtime::FileSourceResolver::new(&std::env::current_dir()?)
+            .with_bundled_modules(mech_stdlib::SOURCE_MODULES)
+            .with_capabilities(plan.filesystem_access.kernel.clone(), MECH_TOOL_SUBJECT),
+    )
+}
+
+fn runtime_builder(
+    plan: &RunExecutionPlan,
+    host_factories: Vec<Box<dyn mech_runtime::RuntimeHostFactory>>,
+) -> MResult<mech_runtime::RuntimeBuilder> {
+    Ok(cli_runtime_builder_with_cli_host_factory(
+        plan.runtime_config.clone(),
+        &plan.cli_grants,
+        &plan.configured_hosts,
+        &plan.configured_run_grants,
+        host_factories,
+        Box::new(mech_terminal::CliHostFactory::with_arguments(
+            plan.payload_arguments.clone(),
+        )?),
+    )?
+    .source_resolver(source_resolver(plan)?))
+}
+
+fn execute_plan(
+    plan: RunExecutionPlan,
+    checked: Option<mech_engine::ProgramArtifact>,
+) -> MResult<CliOutcome> {
     if !plan.quiet {
         render_config_event(&plan.config_event);
         render_capability_events(&plan.filesystem_access.events);
@@ -289,10 +385,13 @@ fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
         ));
     }
 
-    let resolver = mech_runtime::FileSourceResolver::new(&std::env::current_dir()?)
-        .with_bundled_modules(mech_stdlib::SOURCE_MODULES)
-        .with_capabilities(plan.filesystem_access.kernel.clone(), MECH_TOOL_SUBJECT);
-    let targets = collect_execution_targets(&plan)?;
+    #[cfg(feature = "compute_backends_native")]
+    let resolver = source_resolver(&plan)?;
+    let targets = if checked.is_some() {
+        None
+    } else {
+        collect_execution_targets(&plan)?
+    };
     let configured_compute_hosts = plan
         .configured_hosts
         .iter()
@@ -310,11 +409,6 @@ fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
         .with_compiler_loc()
     };
     if configured_compute_hosts != 0 {
-        if plan.source_mode != SourceMode::Standard {
-            return Err(selection_error(
-                "A configured compute host requires the default source mode".to_owned(),
-            ));
-        }
         if !plan.optimized {
             return Err(selection_error(
                 "--no-opt is unavailable for a configured compute host".to_owned(),
@@ -328,24 +422,12 @@ fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
             )));
         }
     } else if let Some(name) = requested {
-        if !draft16::BACKENDS.contains(&name) {
+        if !graph::BACKENDS.contains(&name) {
             return Err(selection_error(format!(
                 "--backend {name} requires one configured compute host"
             )));
         }
     }
-    if plan.source_mode == SourceMode::Draft16Reference
-        && targets.as_ref().is_some_and(|paths| {
-            paths
-                .iter()
-                .any(|p| SourceKind::from_path(p) == SourceKind::MechBytecode)
-        })
-    {
-        return Err(selection_error(
-            "--draft16-reference requires a Mech source root".to_owned(),
-        ));
-    }
-
     #[cfg(feature = "compute_backends_native")]
     let compiled_compute = if crate::cli::compute::configured_compute_host(&plan)?.is_some() {
         Some(match &plan.input_mode {
@@ -419,41 +501,18 @@ fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
     };
     #[cfg(not(feature = "compute_backends_native"))]
     let (host_factories, coordinator) = (Vec::new(), compiled_compute);
-    let mut runtime = cli_runtime_builder_with_cli_host_factory(
-        plan.runtime_config.clone(),
-        &plan.cli_grants,
-        &plan.configured_hosts,
-        &plan.configured_run_grants,
-        host_factories,
-        Box::new(mech_terminal::CliHostFactory::with_arguments(
-            plan.payload_arguments.clone(),
-        )?),
-    )?
-    .source_resolver(resolver)
-    .build()?;
-
-    // A backend selector and optimization policy cannot change source semantics.
-    match plan.source_mode {
-        SourceMode::Standard => {}
-        SourceMode::Legacy => runtime.use_legacy_types(),
-        SourceMode::Draft16Reference => {
-            let backend = draft16::select_backend(requested).map_err(selection_error)?;
-            runtime.enable_draft16_reference();
-            runtime.configure_platform(backend, plan.optimized);
-        }
-    }
+    let mut runtime = runtime_builder(&plan, host_factories)?.build()?;
 
     // Execution policy only affects checked primitives. Keep the same
     // policy through activation, live turns and decoded artifact loading.
     let graph = if configured_compute_hosts == 0
-        && plan.source_mode != SourceMode::Draft16Reference
         && (requested.is_some() || !plan.optimized)
     {
         if !plan.optimized {
-            runtime.set_platform_optimizations(mech_engine::draft16::Optimizations::NONE);
+            runtime.set_graph_optimizations(mech_engine::draft16::Optimizations::NONE);
         }
         Some(mech_engine::resident::GraphNumericBackend::new(
-            draft16::select_backend(requested).map_err(selection_error)?,
+            graph::select_backend(requested).map_err(selection_error)?,
             plan.optimized,
             plan.optimized,
         ))
@@ -461,7 +520,7 @@ fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
         None
     };
     let execute = || {
-        let result: MResult<RuntimeValueSnapshot> = if let Some(coordinator) = coordinator {
+        let result: MResult<RuntimeValueSnapshot> = if let Some(coordinator) = checked.or(coordinator) {
             runtime
                 .load_compiled_program(coordinator, plan.resident_durability)
                 .map(|outcome| outcome.initial_value)
@@ -494,13 +553,13 @@ fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
                     if let Some(value) = run_live_runtime(&mut runtime, plan.max_live_turns)?
                         && !plan.quiet
                     {
-                        print_value(&runtime, &value);
+                        print_value(&value);
                     }
                 } else if !plan.quiet {
-                    print_value(&runtime, &value);
+                    print_value(&value);
                 }
                 if plan.runtime_info {
-                    let mut info = runtime_info_json(&runtime, plan.optimized);
+                    let mut info = runtime_info_json(&runtime);
                     if let Some(executor) = &graph {
                         let stats = executor.stats();
                         info["backend"] = executor.name().into();
@@ -526,6 +585,14 @@ fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
 }
 
 fn collect_execution_targets(plan: &RunExecutionPlan) -> MResult<Option<Vec<PathBuf>>> {
+    let targets = discover_targets(plan)?;
+    if let Some(paths) = &targets {
+        enforce_production_resident_target_shape(paths)?;
+    }
+    Ok(targets)
+}
+
+fn discover_targets(plan: &RunExecutionPlan) -> MResult<Option<Vec<PathBuf>>> {
     if matches!(plan.input_mode, RunInputMode::InlineSource(_)) || plan.run_paths.is_empty() {
         return Ok(None);
     }
@@ -537,7 +604,6 @@ fn collect_execution_targets(plan: &RunExecutionPlan) -> MResult<Option<Vec<Path
             &fs_kernel,
         )?);
     }
-    enforce_production_resident_target_shape(&targets)?;
     Ok(Some(targets))
 }
 
@@ -633,14 +699,10 @@ fn successful_live_turn_count(outcomes: &[mech_runtime::RuntimeHostInputOutcome]
         .count()
 }
 
-pub(super) fn runtime_info_json(
-    runtime: &mech_runtime::MechRuntime,
-    optimized: bool,
-) -> serde_json::Value {
+fn runtime_info_json(runtime: &mech_runtime::MechRuntime) -> serde_json::Value {
     let info = runtime.program_execution_info();
     let route = match info.route {
         mech_runtime::RuntimeProgramRoute::None => "none",
-        mech_runtime::RuntimeProgramRoute::Draft16Reference => "draft16-reference",
         mech_runtime::RuntimeProgramRoute::ResidentPure => "resident-pure",
         mech_runtime::RuntimeProgramRoute::ResidentExternal => "resident-external",
     };
@@ -651,13 +713,9 @@ pub(super) fn runtime_info_json(
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>()
     });
-    let mut report = serde_json::json!({
+    serde_json::json!({
         "route": route,
-        "routing_policy": if info.route == mech_runtime::RuntimeProgramRoute::Draft16Reference {
-            "draft16-reference"
-        } else {
-            "require-resident"
-        },
+        "routing_policy": "require-resident",
         "program_revision": revision,
         "plan_generation": info.plan_generation.map(|generation| generation.get().saturating_add(1)),
         "layout_generation": info.layout_generation.map(|generation| generation.get().saturating_add(1)),
@@ -668,14 +726,7 @@ pub(super) fn runtime_info_json(
         "resident_rejected_turns": info.resident_rejected_turns,
         "coalesced_host_packets": info.coalesced_host_packets,
         "ignored_host_packets": info.ignored_host_packets,
-    });
-    if let Some((backend, stats)) = runtime.platform_stats() {
-        draft16::add_runtime_info(&mut report, backend, optimized, stats);
-        if let Some(staging) = runtime.platform_staging_stats() {
-            draft16::add_staging_info(&mut report, staging);
-        }
-    }
-    report
+    })
 }
 
 #[cfg(test)]
@@ -690,7 +741,13 @@ mod command_outcome_tests {
 
     #[test]
     fn production_run_command_exposes_no_executor_selection_flags() {
-        for flag in ["--resident", "--legacy"] {
+        for flag in [
+            "--resident",
+            "--legacy",
+            "--legacy-types",
+            "--draft16-reference",
+            "--draft16",
+        ] {
             let error = command()
                 .try_get_matches_from(["run", flag, "program.mec"])
                 .expect_err("shipping run command must not expose executor selection");
@@ -841,7 +898,6 @@ mod command_outcome_tests {
             quiet: false,
             runtime_info: false,
             max_live_turns: None,
-            source_mode: SourceMode::Standard,
             optimized: true,
             backend_override: None,
             payload_arguments: Vec::new(),
@@ -852,7 +908,7 @@ mod command_outcome_tests {
         })
         .unwrap();
 
-        let outcome = execute_plan(plan).unwrap();
+        let outcome = execute_plan(plan, None).unwrap();
 
         assert!(matches!(outcome, CliOutcome::Exit(0)));
         drop(guard);

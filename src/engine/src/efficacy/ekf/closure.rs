@@ -93,6 +93,8 @@ pub struct FrozenEkfArtifactClosure {
     pub constants: FrozenEkfConstantClosure,
     pub observation_adapter_nodes: Box<[NodeId]>,
     pub structural_alias_nodes: Box<[NodeId]>,
+    /// One checked edge per floating kernel, in kernel order.
+    pub finite_checks: Box<[NodeId]>,
     pub output: FrozenEkfOutputClosure,
 }
 
@@ -163,6 +165,7 @@ impl FrozenEkfArtifactClosure {
         let mut state_updates = Vec::with_capacity(2);
         let mut structural_alias_nodes = Vec::new();
         let mut structural_aliases = std::collections::BTreeMap::new();
+        let mut guards = std::collections::BTreeMap::new();
         let mut output_by_operation = std::collections::BTreeMap::new();
 
         for node in artifact.nodes() {
@@ -188,6 +191,27 @@ impl FrozenEkfArtifactClosure {
                     return Err(FrozenEkfArtifactClosureError::InvalidObservationBoundary);
                 }
                 observation = Some((node.node, outputs[0]));
+                continue;
+            }
+
+            if node.operation.module_path.as_ref() == ["core"]
+                && node.operation.operation_name == "require-finite"
+            {
+                let invalid = || FrozenEkfArtifactClosureError::UnsupportedNodeContract {
+                    node: node.node,
+                    contract: node.contract,
+                };
+                let ([ArtifactSource::Slot(raw)], [checked]) = (inputs.as_ref(), outputs.as_ref())
+                else {
+                    return Err(invalid());
+                };
+                if !is_unary_copy_contract(declared)
+                    || slot_schema(artifact, *raw)? != slot_schema(artifact, *checked)?
+                    || artifact.slots()[checked.get() as usize].role != crate::SlotRole::Derived
+                    || guards.insert(*raw, (node.node, *checked)).is_some()
+                {
+                    return Err(invalid());
+                }
                 continue;
             }
 
@@ -233,7 +257,7 @@ impl FrozenEkfArtifactClosure {
             if node.operation.module_path.as_ref() == ["core"]
                 && node.operation.operation_name == "assign"
             {
-                if inputs.len() != 1 || outputs.len() != 1 || !is_state_update_contract(declared) {
+                if inputs.len() != 1 || outputs.len() != 1 || !is_unary_copy_contract(declared) {
                     return Err(FrozenEkfArtifactClosureError::InvalidStateUpdate);
                 }
                 let target = outputs[0];
@@ -297,6 +321,26 @@ impl FrozenEkfArtifactClosure {
             return Err(FrozenEkfArtifactClosureError::InvalidStateUpdate);
         }
 
+        // Validate consumers against the checked result, never the raw edge.
+        // A missing, duplicated or misplaced check is not an equivalent graph.
+        let mut finite_checks = Vec::with_capacity(kernels.len());
+        for kernel in &mut kernels {
+            let spec =
+                super::operation::operation_spec(FrozenEkfOperation::Kernel(kernel.operation));
+            let (check, output) = guards.remove(&kernel.output).ok_or(
+                FrozenEkfArtifactClosureError::InvalidOperationWiring {
+                    node: kernel.node,
+                    operation: spec.canonical_name,
+                },
+            )?;
+            finite_checks.push(check);
+            kernel.output = output;
+            output_by_operation.insert(spec.canonical_name, Some(output));
+        }
+        if !guards.is_empty() {
+            return Err(FrozenEkfArtifactClosureError::InvalidStateUpdate);
+        }
+
         let (observation_node, observation_slot) =
             observation.ok_or(FrozenEkfArtifactClosureError::InvalidObservationBoundary)?;
         validate_resource_request(request)
@@ -337,6 +381,7 @@ impl FrozenEkfArtifactClosure {
             constants,
             observation_adapter_nodes: Box::new([]),
             structural_alias_nodes: structural_alias_nodes.into_boxed_slice(),
+            finite_checks: finite_checks.into_boxed_slice(),
             output,
         })
     }
@@ -546,7 +591,7 @@ fn validate_frozen_operation(
     Ok(())
 }
 
-fn is_state_update_contract(contract: &mech_core::DeclaredOperationContract) -> bool {
+fn is_unary_copy_contract(contract: &mech_core::DeclaredOperationContract) -> bool {
     contract.interaction == ExternalInteraction::Pure
         && contract.inputs.len() == 1
         && contract.inputs[0].access == AccessMode::Read

@@ -85,7 +85,7 @@ its send before dividing by a live zero. The harness checks the previous
 velocity, GPS rows, point count and rate, then retries the same sensor data
 with a corrected interval. The failed turn advances neither state nor delivery.
 
-The [harness](../../../hosts/gpu/src/bin/draft16_reference_gps_imu.rs) compares every
+The [harness](https://github.com/mech-lang/mech/blob/dbe8bd485c/hosts/gpu/src/bin/draft16_reference_gps_imu.rs) compares every
 retained reading in order, all floating bits, observed paths, delivered text
 and commit counts to an independent reference after each event. It holds a
 reader across each attempt. Startup controls independently fail a missing
@@ -94,8 +94,9 @@ after staging. A device error or unavailable hardware fails the run.
 
 ## How to reproduce
 
-Use a release build from this branch on a machine with hardware wgpu support.
-The commands below write a new CSV in the working directory.
+The archived host was removed from the release build. Use revision
+`dbe8bd485c` for the commands below. To recalculate the committed data on
+the current branch, run `python3 scripts/summarize-gps-imu.py docs/design/measurements/gps-imu-apple-m3.csv`.
 
 ```sh
 cargo build --release --locked -p mech-gpu --features gps-imu --bin draft16-reference-gps-imu

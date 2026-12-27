@@ -1,0 +1,355 @@
+use crate::MechRuntime;
+use mech_core::MResult;
+use mech_engine::draft16::Optimizations;
+use crate::{
+    BasicCapability, BasicConstraints, CapabilityId, InMemorySourceResolver,
+    ResidentDurabilityPolicy::Volatile, RuntimeBuilder, RuntimeResourceProvider,
+    RuntimeResourceReadRequest,
+};
+use mech_core::{OperationContractDeclaration, ValueCell, ValueData};
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst},
+};
+
+fn value(runtime: &MechRuntime, name: &str) -> f64 {
+    let snapshot = runtime.root_symbol_value(name).unwrap();
+    let ValueData::F64(x) = snapshot.value().data() else {
+        panic!("expected f64")
+    };
+    x.to_f64()
+}
+
+#[test]
+fn graph_loaders_share_diagnostics_and_rounded_outputs() {
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let mut runtime = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .build()
+            .unwrap();
+        runtime.set_graph_optimizations(options);
+        for source in [
+            "ab_cd := 1",
+            "x := 1.0 / 0.0",
+            "wide<u64> := 5\ny := wide + 1.0<f64>",
+            "<bad> := <no-writes(string)>",
+        ] {
+            assert!(
+                runtime.load_source_program(source, Volatile).is_err(),
+                "{source}"
+            );
+            assert!(runtime.program_execution_info().program_revision.is_none());
+        }
+        let source = "a<m_f64> := 0.5\nb<ft_f64> := 1\ny<cm_f64> := a + b";
+        let outcome = runtime.load_source_program(source, Volatile).unwrap();
+        assert!(outcome.info.program_revision.is_some());
+        assert_eq!(value(&runtime, "result").to_bits(), 0x40541eb851eb851f);
+        assert_eq!(
+            runtime.program_output_value().unwrap(),
+            Some(outcome.initial_value)
+        );
+        assert!(runtime.load_source_program(source, Volatile).is_err());
+        runtime.unload_active_program().unwrap();
+        assert!(runtime.program_execution_info().program_revision.is_none());
+    }
+}
+
+#[test]
+fn independent_modules_go_through_the_runtime_resolver_and_checked_interface() {
+    let relay = include_str!("../../../../../../examples/draft16/relay.mec");
+    let mut runtime = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .source_resolver(InMemorySourceResolver::new().with_string("./relay.mec", relay))
+        .build()
+        .unwrap();
+    let header = "+> relay/{<writer>, <limited>, <quiet>, log}\n";
+    let error = runtime
+        .load_source_program(&format!("{header}bad<quiet> := log"), Volatile)
+        .unwrap_err();
+    assert!(format!("{error:?}").contains("limit"), "{error:?}");
+    assert!(runtime.program_execution_info().program_revision.is_none());
+}
+
+#[derive(Debug, Clone, Default)]
+struct Sensor {
+    planned: Arc<AtomicUsize>,
+    reads: Arc<AtomicUsize>,
+    bits: Arc<AtomicU64>,
+}
+impl RuntimeResourceProvider for Sensor {
+    fn scheme(&self) -> &str {
+        "test"
+    }
+    fn base_uris(&self) -> Vec<String> {
+        vec!["test://a/frame".into()]
+    }
+    fn semantic_read_contract(&self) -> Option<&'static OperationContractDeclaration> {
+        Some(crate::resource_observation_contract())
+    }
+    fn plan_read(&self, _: RuntimeResourceReadRequest) -> MResult<mech_core::Value> {
+        self.planned.fetch_add(1, SeqCst);
+        ValueCell::from_exact(1.0f64)?.snapshot()
+    }
+    fn read(&self, _: RuntimeResourceReadRequest) -> MResult<mech_core::Value> {
+        self.reads.fetch_add(1, SeqCst);
+        ValueCell::from_exact(f64::from_bits(self.bits.load(SeqCst)))?.snapshot()
+    }
+}
+
+fn deliver(runtime: &mut MechRuntime, sensor: &Sensor, sample: f64) -> MResult<()> {
+    use crate::{
+        RuntimeHostInput, RuntimeHostInputSource, RuntimeHostInputUpdate, RuntimeHostInputValue,
+    };
+    let source = RuntimeHostInputSource::new("test://a/frame", "n")?;
+    runtime.authorize_resident_input(&source)?;
+    sensor.bits.store(sample.to_bits(), SeqCst);
+    let value = sensor.read(RuntimeResourceReadRequest {
+        base_uri: "test://a/frame".into(),
+        path: "n".into(),
+        context_name: "src".into(),
+    })?;
+    runtime
+        .ingress()
+        .submit(RuntimeHostInput::new(vec![RuntimeHostInputUpdate {
+            source,
+            value: RuntimeHostInputValue::from_numeric_value(&value)?,
+        }])?)?;
+    let turns = runtime.drain_host_inputs(1)?;
+    assert_eq!(turns.len(), 1);
+    assert!(turns[0].resident_turn.is_some());
+    Ok(())
+}
+
+fn sensor_runtime(uses: Option<u64>) -> (MechRuntime, Sensor) {
+    let mut runtime = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .input_driver(super::ResidentTestInputDriver)
+        .build()
+        .unwrap();
+    let sensor = Sensor::default();
+    runtime
+        .register_resource_provider(Box::new(sensor.clone()))
+        .unwrap();
+    let subject = runtime.runtime_context().unwrap().subject;
+    let capability =
+        BasicCapability::from_keys(CapabilityId(410), subject, "test://a/frame/n", ["read"])
+            .with_constraints(BasicConstraints {
+                max_uses: uses,
+                ..Default::default()
+            });
+    runtime.grant_capability(Arc::new(capability)).unwrap();
+    (runtime, sensor)
+}
+const TURN: &str = r#"
+@src := test://a/frame{:read(n<f64>)}
+~total<f64> := 5
+~> tick {
+  total = (total + @src/n) / @src/n
+}
+"#;
+#[test]
+fn lazy_samples_rollback_retry_and_admission() {
+    let (mut limited, sensor) = sensor_runtime(Some(5));
+    assert!(limited.load_source_program(TURN, Volatile).is_err());
+    assert_eq!(sensor.planned.load(SeqCst), 0);
+    assert_eq!(sensor.reads.load(SeqCst), 0);
+
+    for opt in [false, true] {
+        let (mut runtime, sensor) = sensor_runtime(None);
+        runtime.set_graph_optimizations(if opt {
+            Optimizations::ALL
+        } else {
+            Optimizations::NONE
+        });
+        runtime.load_source_program(TURN, Volatile).unwrap();
+        // The declared observation schema supplies the plan without a sample.
+        assert_eq!(sensor.planned.load(SeqCst), 0);
+        assert_eq!(sensor.reads.load(SeqCst), 0);
+        let before = runtime.program_execution_info().clone();
+        for (i, (sample, expected, success)) in [
+            (0.0f64, 5., false),
+            (2., 3.5, true),
+            (-0.0, 3.5, false),
+            (1., 4.5, true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert_eq!(deliver(&mut runtime, &sensor, sample).is_ok(), success);
+            assert_eq!(sensor.reads.load(SeqCst), i + 1);
+            assert_eq!(value(&runtime, "total"), expected);
+        }
+        assert_eq!(
+            runtime.program_execution_info().resident_rejected_turns,
+            before.resident_rejected_turns + 2
+        );
+        assert_eq!(
+            runtime.program_execution_info().resident_accepted_turns,
+            before.resident_accepted_turns + 2
+        );
+    }
+}
+
+fn retained(source: &str) -> crate::SourceDocument {
+    crate::SourceDocument::parse_resolved(
+        "memory:example.mec",
+        mech_syntax::document::Revision(29),
+        source,
+        Default::default(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn one_retained_revision_feeds_compiler_interactive_and_production_loaders() {
+    let source = "a<m_f64> := 0.5\nb<ft_f64> := 1\ny<cm_f64> := a + b";
+    let doc = retained(source);
+    assert!(doc.is_strictly_clean());
+    let compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .build_compiler()
+        .unwrap();
+    for optimized in [true, false] {
+        for route in 0..5 {
+            let mut runtime = RuntimeBuilder::new()
+                .function_catalog(mech_stdlib::source_catalog())
+                .build()
+                .unwrap();
+            runtime.set_graph_optimizations(if optimized {
+                Optimizations::ALL
+            } else {
+                Optimizations::NONE
+            });
+            match route {
+                0 => runtime.load_document_program(&doc, Volatile),
+                1 => runtime.load_interactive_document_program(&doc, Volatile),
+                2 => runtime.load_source_program(source, Volatile),
+                3 => runtime.load_interactive_source_program(source, Volatile),
+                _ => runtime
+                    .load_executable(compiler.compile_executable(&doc, false).unwrap(), Volatile),
+            }
+            .unwrap();
+            assert_eq!(value(&runtime, "result").to_bits(), 0x40541eb851eb851f);
+        }
+    }
+    for invalid in ["<bad> := <no-writes(string)>", "x<u8> := 1\ny<"] {
+        let doc = retained(invalid);
+        assert!(
+            compiler.compile_executable(&doc, false).is_err(),
+            "{invalid}"
+        );
+        let mut runtime = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .build()
+            .unwrap();
+        assert!(runtime.load_document_program(&doc, Volatile).is_err());
+        assert!(runtime.load_source_program(invalid, Volatile).is_err());
+        assert!(runtime.program_execution_info().program_revision.is_none());
+    }
+}
+
+#[test]
+fn executable_rechecks_its_activating_hosts_grants() {
+    let compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .resource_provider(Box::<Sensor>::default())
+        .build_compiler()
+        .unwrap();
+    let doc = retained(TURN);
+    let mut denied = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .resource_provider(Box::<Sensor>::default())
+        .input_driver(super::ResidentTestInputDriver)
+        .build()
+        .unwrap();
+    assert!(
+        denied
+            .load_executable(compiler.compile_executable(&doc, false).unwrap(), Volatile)
+            .is_err()
+    );
+    let (mut allowed, sensor) = sensor_runtime(None);
+    allowed
+        .load_executable(compiler.compile_executable(&doc, false).unwrap(), Volatile)
+        .unwrap();
+    deliver(&mut allowed, &sensor, 2.0).unwrap();
+    assert_eq!(value(&allowed, "total"), 3.5);
+    assert_eq!(sensor.reads.load(SeqCst), 1);
+}
+
+#[test]
+fn retained_resolver_keeps_kind_and_value_exports_distinct() {
+    use crate::{SourceRequest, SourceResolver};
+    let resolver = InMemorySourceResolver::new().with_string(
+        "./relay.mec",
+        include_str!("../../../../../../examples/draft16/relay.mec"),
+    );
+    let relay = resolver
+        .resolve(&SourceRequest::new("./relay.mec"))
+        .unwrap()
+        .unwrap()
+        .admit_canonical_document()
+        .unwrap();
+    assert!(relay.source_document().unwrap().is_strictly_clean());
+    assert!(
+        relay
+            .exports
+            .iter()
+            .any(|export| export.name == "<limited>")
+    );
+    assert!(!relay.exports.iter().any(|export| export.name == "limited"));
+    let doc = retained(include_str!(
+        "../../../../../../examples/draft16/gps-imu.mec"
+    ));
+    assert!(doc.is_strictly_clean());
+}
+
+#[test]
+fn typed_literals_and_mixed_statements_cannot_bypass_checking() {
+    for optimized in [true, false] {
+        for source in ["x := 1u64 + 0.5<f64>", "x := 1.0 / 0.0\ny := [1 2]"] {
+            let mut runtime = RuntimeBuilder::new()
+                .function_catalog(mech_stdlib::source_catalog())
+                .build()
+                .unwrap();
+            runtime.set_graph_optimizations(if optimized {
+                Optimizations::ALL
+            } else {
+                Optimizations::NONE
+            });
+            assert!(
+                runtime.load_source_program(source, Volatile).is_err(),
+                "{source}"
+            );
+        }
+        let mut runtime = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .build()
+            .unwrap();
+        runtime.set_graph_optimizations(if optimized {
+            Optimizations::ALL
+        } else {
+            Optimizations::NONE
+        });
+        runtime
+            .load_source_program("x := 1<m_f64>", Volatile)
+            .unwrap();
+        assert_eq!(value(&runtime, "result"), 1.0);
+    }
+}
+
+#[test]
+fn detached_artifact_preserves_interactive_projection() {
+    let doc = retained("x := 2\ny := 3\nx + y");
+    let builder = || {
+        RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .function_catalog(mech_stdlib::source_catalog())
+    };
+    let compiler = builder().build_compiler().unwrap();
+    let mut runtime = builder().build().unwrap();
+    let result = runtime
+        .load_executable(compiler.compile_executable(&doc, true).unwrap(), Volatile)
+        .unwrap();
+    assert_eq!(result.initial_value.to_string(), "5");
+    runtime.unload_active_program().unwrap();
+}
