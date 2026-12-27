@@ -3,6 +3,16 @@ mod table;
 
 use super::*;
 
+/// A selector is evaluated once. For a gather the selector axes, not the
+/// source extent, describe the result. A missing offset needs a live check.
+pub(super) enum Selection {
+    Scalar(Option<usize>),
+    Indices {
+        axes: Vec<Size>,
+        offsets: Option<Vec<usize>>,
+    },
+}
+
 fn common(items: &[Value]) -> Result<Kind> {
     let mut k = items.first().map_or(Kind::Any, |v| v.kind.clone());
     for x in items.iter().skip(1) {
@@ -65,6 +75,47 @@ impl Frame<'_> {
             .flatten()
     }
 
+    pub(super) fn axis_value(&mut self, base: &Expr, axis: usize, index: &Expr) -> Result<Value> {
+        let matrix = self.expr(base, None, Destination::Operand)?;
+        let Kind::Matrix(element, axes) = self.repr(&matrix.kind)? else {
+            return Err("axis selection requires a matrix".into());
+        };
+        if axes.len() != 2 || axis >= axes.len() || element.affine() {
+            return Err("axis selection requires a copyable rectangular matrix".into());
+        }
+        let i = self.expr(index, None, Destination::Operand)?;
+        let extent = Kind::Matrix(element.clone(), vec![axes[axis].clone()]);
+        let selected = self.ordinal(&i, &extent, None)?;
+        self.ensure_live_place(base)?;
+        let mut shape = axes.clone();
+        shape[axis] = Size::Fixed(1);
+        let data = match (matrix.items(), selected, axes.as_slice()) {
+            (Some(items), Some(offset), [Size::Fixed(h), Size::Fixed(w)]) => {
+                // Matrix values use column-major offsets.
+                let height = usize::try_from(*h).map_err(|_| "matrix extent overflow")?;
+                let width = usize::try_from(*w).map_err(|_| "matrix extent overflow")?;
+                if height.checked_mul(width) != Some(items.len()) {
+                    return Err("inconsistent matrix storage".into());
+                }
+                let (start, stride, count) = if axis == 0 {
+                    (offset, height, width)
+                } else {
+                    (offset * height, 1, height)
+                };
+                Data::Items(
+                    (0..count)
+                        .map(|i| items[start + i * stride].clone())
+                        .collect(),
+                )
+            }
+            _ => Data::Unknown,
+        };
+        Ok(Value {
+            kind: Kind::Matrix(element.clone(), shape),
+            data,
+        })
+    }
+
     pub(super) fn indexed_value(&mut self, base: &Expr, index: &Expr) -> Result<Value> {
         // Selector evaluation can itself transfer the observed owner. Keep
         // only shape metadata across that call, then borrow the live binding
@@ -80,25 +131,123 @@ impl Frame<'_> {
             let value = self
                 .indexed_binding(name)
                 .ok_or("missing indexed binding")?;
-            return self.element(value, i);
+            return self.selected(value, &i);
         }
         let value = self.expr(base, None, Destination::Operand)?;
-        let i = self.index(index, &value)?;
+        let i = self.selection(index, &value)?;
         self.ensure_live_place(base)?;
-        self.element(&value, i)
+        self.selected(&value, &i)
     }
 
     pub fn index(&mut self, index: &Expr, value: &Value) -> Result<Option<usize>> {
+        match self.selection(index, value)? {
+            Selection::Scalar(i) => Ok(i),
+            _ => Err("expected a scalar selector".into()),
+        }
+    }
+
+    pub(super) fn selection(&mut self, index: &Expr, value: &Value) -> Result<Selection> {
         self.index_parts(index, &value.kind, value.items().map(<[_]>::len))
     }
 
-    fn index_parts(
+    pub(super) fn selected(&self, value: &Value, selector: &Selection) -> Result<Value> {
+        match selector {
+            Selection::Scalar(i) => self.element(value, *i),
+            Selection::Indices { axes, offsets } => {
+                let Kind::Matrix(element, _) = self.repr(&value.kind)? else {
+                    return Err("a gather requires a matrix".into());
+                };
+                let data = match (offsets, value.items()) {
+                    (Some(indices), Some(values)) => Data::Items(
+                        indices
+                            .iter()
+                            .map(|&i| {
+                                values
+                                    .get(i)
+                                    .cloned()
+                                    .ok_or_else(|| "index out of bounds".to_owned())
+                            })
+                            .collect::<Result<_>>()?,
+                    ),
+                    _ => Data::Unknown,
+                };
+                Ok(Value {
+                    kind: Kind::Matrix(element.clone(), axes.clone()),
+                    data,
+                })
+            }
+        }
+    }
+
+    /// For known values check each intermediate store in occurrence order.
+    /// Unknown inputs keep the ordered update and its checks in the graph.
+    pub(super) fn apply_indices(
         &mut self,
-        index: &Expr,
-        kind: &Kind,
-        len: Option<usize>,
-    ) -> Result<Option<usize>> {
+        data: &mut Data,
+        indices: &[usize],
+        source: &Value,
+        operator: &str,
+    ) -> Result<()> {
+        if matches!(source.kind, Kind::Matrix(..)) && source.items().is_none() {
+            *data = Data::Unknown;
+            return Ok(());
+        }
+        let cells = match data {
+            Data::Items(cells) => cells,
+            Data::SharedMatrix(cells) => Arc::make_mut(cells),
+            _ => return Ok(()),
+        };
+        if source.items().is_some_and(|xs| xs.len() != indices.len()) {
+            return Err("selector and update lengths differ".into());
+        }
+        for (k, &i) in indices.iter().enumerate() {
+            let rhs = source.items().map_or(source, |xs| &xs[k]);
+            let lane = cells.get_mut(i).ok_or("index out of bounds")?;
+            *lane = if operator == "=" {
+                rhs.clone()
+            } else {
+                let result =
+                    self.binary(lane, operator.trim_end_matches('='), rhs, Some(&lane.kind))?;
+                self.convert(result, &lane.kind, Destination::Compound)?
+            };
+        }
+        Ok(())
+    }
+
+    fn index_parts(&mut self, index: &Expr, kind: &Kind, len: Option<usize>) -> Result<Selection> {
         let i = self.expr(index, None, Destination::Operand)?;
+        if let Kind::Matrix(element, axes) = &i.kind {
+            if !matches!(self.repr(kind)?,Kind::Matrix(elem,_) if !elem.affine())
+                || !matches!(element.as_ref(),Kind::Numeric(n) if n.unit.is_scalar() && n.repr.is_integer())
+            {
+                return Err(
+                    "gather requires integer selectors and copyable matrix elements".into(),
+                );
+            }
+            let offsets = if let Some(items) = i.items() {
+                let mut known = Some(Vec::with_capacity(items.len()));
+                for item in items {
+                    let offset = self.ordinal(item, kind, len)?;
+                    if let (Some(offset), Some(indices)) = (offset, &mut known) {
+                        indices.push(offset);
+                    } else {
+                        known = None;
+                    }
+                }
+                known
+            } else {
+                self.flow.may_fail = true;
+                None
+            };
+            return Ok(Selection::Indices {
+                axes: axes.clone(),
+                offsets,
+            });
+        }
+        self.ordinal(&i, kind, len).map(Selection::Scalar)
+    }
+
+    fn ordinal(&mut self, i: &Value, kind: &Kind, len: Option<usize>) -> Result<Option<usize>> {
         if matches!(i.kind, Kind::Nominal { .. }) {
             return Err("a nominal value is not an integer selector".into());
         }

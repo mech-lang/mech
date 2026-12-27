@@ -45,6 +45,47 @@ impl SemanticBuilder {
         Ok(self.emit_addressed_update(map, replacement, selectors, operation, map_schema, syntax))
     }
 
+    pub(in super::super) fn emit_indexed_compound(
+        &mut self,
+        base: PendingValue,
+        replacement: PendingValue,
+        selectors: Vec<PendingValue>,
+        operation: &str,
+        arithmetic: &str,
+        selected_schema: SchemaDraft,
+        statement: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let schema = self.schema_draft_of(base)?;
+        // A gather followed by arithmetic and replacement loses repeated
+        // selector occurrences. Carry the update into the addressed RMW
+        // owner so each occurrence reads the current candidate value.
+        let declaration = self.source_type_declaration(arithmetic).map_err(|_| {
+            internal(
+                SourceSemanticAnchor::for_node(statement),
+                format!("assignment operation {arithmetic} has no maintained type declaration"),
+            )
+        })?;
+        let (inputs, _) = self.resolve_declared_call_with_destination(
+            arithmetic,
+            vec![base, replacement],
+            statement,
+            declaration,
+            Some(selected_schema),
+        )?;
+        let replacement = inputs[1];
+        let operation = format!("{operation}/{}", arithmetic.strip_prefix("math/").unwrap());
+        let mut inputs = vec![base, replacement];
+        inputs.extend(selectors);
+        self.emit_checked_operation(
+            &operation,
+            inputs,
+            schema,
+            statement,
+            "state-update",
+            None,
+        )
+    }
+
     pub(in super::super) fn emit_addressed_update(
         &mut self,
         base: PendingValue,
@@ -268,34 +309,9 @@ impl SemanticBuilder {
                     | "core/assign/indexed-rectangle"
             )
         {
-            // A gather followed by arithmetic and replacement loses repeated
-            // selector occurrences. Carry the update into the addressed RMW
-            // owner so each occurrence reads the current candidate value.
-            let declaration = self.source_type_declaration(arithmetic).map_err(|_| {
-                internal(
-                    SourceSemanticAnchor::for_node(statement),
-                    format!("assignment operation {arithmetic} has no maintained type declaration"),
-                )
-            })?;
             let replacement = self.assignment_rhs(expression, &selected_schema, true)?;
-            let (inputs, _) = self.resolve_declared_call_with_destination(
-                arithmetic,
-                vec![base, replacement],
-                statement,
-                declaration,
-                Some(selected_schema),
-            )?;
-            let replacement = inputs[1];
-            let operation = format!("{operation}/{}", arithmetic.strip_prefix("math/").unwrap());
-            let mut inputs = vec![base, replacement];
-            inputs.extend(selectors);
-            return self.emit_checked_operation(
-                &operation,
-                inputs,
-                schema,
-                statement,
-                "state-update",
-                None,
+            return self.emit_indexed_compound(
+                base, replacement, selectors, operation, arithmetic, selected_schema, statement,
             );
         }
         let replacement = if remaining.is_empty() && arithmetic.is_none() {

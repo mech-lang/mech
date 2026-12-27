@@ -423,6 +423,7 @@ impl<'a> Inliner<'a, '_> {
                         target: Expr::Name(name),
                         operator,
                         value,
+                        ..
                     } if operator == "=" => {
                         let Some(&EventValue {
                             edge: PendingValue::State(state),
@@ -473,6 +474,7 @@ impl<'a> Inliner<'a, '_> {
                         target: Expr::Name(target),
                         operator,
                         value,
+                        ..
                     } if operator == "<-" => {
                         let (ctx, path) = target
                             .split_once('/')

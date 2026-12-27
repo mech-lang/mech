@@ -6152,19 +6152,7 @@ fn bind_snapshot_n_choose_k_matrix(
     .with_snapshot_schemas(request.schemas.clone()))
 }
 
-pub(super) fn checked_combination_count(n: usize, k: usize) -> Option<usize> {
-    if k > n {
-        return None;
-    }
-    let k = k.min(n - k);
-    let mut result = 1_u128;
-    for divisor in 1..=k {
-        result = result
-            .checked_mul((n - k + divisor) as u128)?
-            .checked_div(divisor as u128)?;
-    }
-    usize::try_from(result).ok()
-}
+pub(super) use crate::combinations::checked_combination_count;
 
 fn validate_dense_gather(
     request: &ResidentKernelBindRequest<'_>,
@@ -16547,14 +16535,20 @@ fn sequence_for_each_access_index(
             Ok(())
         }
         values => {
-            mech_core::visit_canonical_positional_sequence(values, upper, visit).map_err(|error| {
-                match error {
-                    mech_core::CanonicalSelectorVisitError::Selector(_) => {
-                        ResidentKernelError::InvalidInput
-                    }
-                    mech_core::CanonicalSelectorVisitError::Visitor(error) => error,
-                }
-            })
+            for offset in 0..values.len() {
+                let index = mech_core::selector::canonical_positional_index_at(values, offset, upper)
+                    .or_else(|error| match error {
+                        // Only numeric lanes can be out of range. Preserve the
+                        // scalar diagnostic without materializing the selector.
+                        mech_core::selector::CanonicalSelectorError::OutOfRange => {
+                            let lane = values.value_at(offset).ok_or(ResidentKernelError::InvalidInput)?;
+                            access_index(&lane, upper)
+                        }
+                        _ => Err(ResidentKernelError::InvalidInput),
+                    })?;
+                visit(index)?;
+            }
+            Ok(())
         }
     }
 }

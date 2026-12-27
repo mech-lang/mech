@@ -458,6 +458,19 @@ fn expr(n: &Node) -> Result<Expr> {
                     }
                     K::SubscriptList => {
                         for sub in s.children() {
+                            if sub.kind() == K::BracketSubscript {
+                                let axes = sub.children().collect::<Vec<_>>();
+                                if let [row, col] = axes.as_slice() {
+                                    let (axis, item) = match (row.kind(), col.kind()) {
+                                        (K::FormulaSubscript, K::SelectAllSubscript) => (0, row),
+                                        (K::SelectAllSubscript, K::FormulaSubscript) => (1, col),
+                                        _ => return Err(unsupported(&sub)),
+                                    };
+                                    value =
+                                        Expr::Axis(Box::new(value), axis, Box::new(expr(item)?));
+                                    continue;
+                                }
+                            }
                             let item = only(&sub)?;
                             value = match sub.kind() {
                                 K::DotSubscript => Expr::Field(Box::new(value), text(&item)?),

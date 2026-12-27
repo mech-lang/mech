@@ -156,7 +156,8 @@ impl<'a> Frame<'a> {
     }
     pub(super) fn place_root(expr: &Expr) -> Option<&str> {
         let mut root = expr;
-        while let Expr::Index(parent, _) | Expr::Field(parent, _) = root {
+        while let Expr::Index(parent, _) | Expr::Axis(parent, _, _) | Expr::Field(parent, _) = root
+        {
             root = parent;
         }
         match root {
@@ -263,6 +264,7 @@ impl<'a> Frame<'a> {
                 target,
                 operator,
                 value,
+                checked,
             } => {
                 if let Expr::Name(path) = target
                     && path.starts_with('@')
@@ -299,7 +301,7 @@ impl<'a> Frame<'a> {
                         let Expr::Name(name) = base.as_ref() else {
                             return Err("expected a mutable indexed target".into());
                         };
-                        let ix = self.index(index, &self.read(name)?)?;
+                        let ix = self.selection(index, &self.read(name)?)?;
                         self.ensure_live_place(base)?;
                         (name, Some(ix))
                     }
@@ -315,12 +317,13 @@ impl<'a> Frame<'a> {
                 }
                 // A replacement needs the declared kind, not a copy of
                 // the previous row. Preserve the target for indexed edits.
-                let indexed = index.map(|_| b.value.clone());
-                let destination = if let Some(ix) = index {
-                    self.element(&b.value, ix)?.kind
+                let indexed = index.as_ref().map(|_| b.value.clone());
+                let destination = if let Some(ix) = &index {
+                    self.selected(&b.value, ix)?.kind
                 } else {
                     b.dynamic_matrix.as_ref().unwrap_or(&b.value.kind).clone()
                 };
+                let mut scatter_rhs = None;
                 let next = if operator == "=" {
                     let v = self.receive(value, Some(&destination), Destination::Assignment)?;
                     self.transfer(value, &v, name)?;
@@ -329,18 +332,40 @@ impl<'a> Frame<'a> {
                     if b.moved.is_some() {
                         return Err(format!("stale owner {name}"));
                     }
-                    let old = if let Some(ix) = index {
-                        self.element(&b.value, ix)?
+                    let ordered = matches!(&index, Some(aggregate::Selection::Indices { .. }));
+                    let old = if ordered {
+                        // Resolve the lane contract without sampling the old
+                        // lane twice when a selector repeats.
+                        Value::unknown(&destination)
+                    } else if let Some(ix) = &index {
+                        self.selected(&b.value, ix)?
                     } else {
                         b.value.clone()
                     };
                     let rhs = self.expr(value, None, Destination::Operand)?;
-                    let result = self.binary(
+                    let mut operation = None;
+                    let record =
+                        matches!(old.kind, Kind::Matrix(..)) && self.recording && self.checking();
+                    let result = self.binary_with_plan(
                         &old,
                         operator.trim_end_matches('='),
                         &rhs,
                         Some(&destination),
+                        record.then_some(&mut operation),
                     )?;
+                    if record {
+                        checked.get_or_init(|| {
+                            Box::new(CheckedBinary {
+                                left: old.kind,
+                                right: rhs.kind.clone(),
+                                result: result.kind.clone(),
+                                operation,
+                            })
+                        });
+                    }
+                    if ordered {
+                        scatter_rhs = Some(rhs);
+                    }
                     self.convert(result, &destination, Destination::Compound)?
                 };
                 // A whole-slot assignment can install a successor. An edit
@@ -349,9 +374,22 @@ impl<'a> Frame<'a> {
                     self.ensure_live_place(target)?;
                 }
                 let next = if let (Some(ix), Some(mut before)) = (index, indexed) {
+                    use super::aggregate::Selection;
                     match (ix, &mut before.data) {
-                        (Some(i), Data::Items(xs)) => xs[i] = next,
-                        (Some(i), Data::SharedMatrix(xs)) => Arc::make_mut(xs)[i] = next,
+                        (Selection::Scalar(Some(i)), Data::Items(xs)) => xs[i] = next,
+                        (Selection::Scalar(Some(i)), Data::SharedMatrix(xs)) => {
+                            Arc::make_mut(xs)[i] = next
+                        }
+                        (
+                            Selection::Indices {
+                                offsets: Some(indices),
+                                ..
+                            },
+                            data,
+                        ) => {
+                            let input = scatter_rhs.as_ref().unwrap_or(&next);
+                            self.apply_indices(data, &indices, input, operator)?;
+                        }
                         _ => before.data = Data::Unknown,
                     }
                     before
@@ -675,6 +713,7 @@ impl<'a> Frame<'a> {
             }
             Expr::Call(name, args, plan) => self.checked_call(name, args, Some(plan)),
             Expr::Lambda(inputs, body) => self.lambda(inputs, body, expected),
+            Expr::Axis(base, axis, index) => self.axis_value(base, *axis, index),
             Expr::Index(base, index) => self.indexed_value(base, index),
             Expr::Field(base, key) => self.field(base, key),
             Expr::Pipe {

@@ -18,6 +18,12 @@ pub use mech_core::{
     CompiledNodeKind, CompiledSymbolDefinition,
 };
 
+#[cfg(any(
+    feature = "resident-artifact",
+    feature = "resident-ekf",
+    all(feature = "compiler", not(feature = "no_std"))
+))]
+mod combinations;
 #[cfg(feature = "resident-ekf")]
 mod efficacy;
 #[cfg(feature = "functions")]

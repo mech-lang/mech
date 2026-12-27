@@ -88,6 +88,8 @@ pub enum Expr {
     Lambda(Vec<(String, Option<String>)>, Box<Expr>),
     Project(String, String),
     Index(Box<Expr>, Box<Expr>),
+    /// A single selected row or column. The other axis is retained in full.
+    Axis(Box<Expr>, usize, Box<Expr>),
     Field(Box<Expr>, String),
     Tuple(Vec<Expr>),
     Matrix(Vec<Vec<Expr>>),

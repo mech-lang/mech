@@ -19,8 +19,20 @@ fn read(runtime: &MechRuntime, name: &str) -> MResult<f64> {
     Ok(number.to_f64())
 }
 
+fn earth(runtime: &MechRuntime, axis: &str) -> MResult<f64> {
+    let positions = runtime.root_symbol_value(axis)?;
+    let ValueData::Matrix(row) = positions.value().data() else {
+        panic!("expected position row {axis}");
+    };
+    // The fourth body is Earth. Snapshot offsets are zero based.
+    let Some(ValueData::F64(coordinate)) = row.elements().value_at(3) else {
+        panic!("missing Earth coordinate {axis}");
+    };
+    Ok(coordinate.to_f64())
+}
+
 fn main() -> MResult<()> {
-    let mut orbits = load(include_str!("../../../examples/draft16/n-body.mec"))?;
+    let mut orbits = load(include_str!("../../../examples/draft16/n-body-arrays.mec"))?;
     let mut pose = load(include_str!("../../../examples/draft16/ekf.mec"))?;
     println!(
         "tick    Earth (AU)                                EKF position (m)       heading (rad)"
@@ -32,9 +44,9 @@ fn main() -> MResult<()> {
         }
         println!(
             "{tick:4}    ({:11.8}, {:11.8}, {:11.8})    ({:9.6}, {:9.6})    {:11.8}",
-            read(&orbits, "x3")?,
-            read(&orbits, "y3")?,
-            read(&orbits, "z3")?,
+            earth(&orbits, "x")?,
+            earth(&orbits, "y")?,
+            earth(&orbits, "z")?,
             read(&pose, "x")?,
             read(&pose, "y")?,
             read(&pose, "heading")?,

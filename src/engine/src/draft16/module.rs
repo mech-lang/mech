@@ -13,6 +13,7 @@ impl Module {
             "sequence" => &["sequence/length"],
             "set" => &["set/proper-subset", "set/not-equals"],
             "math" => mech_core::DIMENSIONLESS_MATH_FUNCTIONS,
+            "combinatorics" => &["combinatorics/n-choose-k"],
             _ => &[],
         }
     }

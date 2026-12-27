@@ -291,6 +291,7 @@ impl<'a> Inliner<'a, '_> {
                     target,
                     operator,
                     value,
+                    checked,
                 } = &statement.form
                     && let Some(updated) = self.update_numeric_place(
                         module,
@@ -299,6 +300,7 @@ impl<'a> Inliner<'a, '_> {
                         target,
                         operator,
                         value,
+                        checked.get().map(Box::as_ref),
                     )?
                 {
                     last = Some(updated);
@@ -399,6 +401,7 @@ impl<'a> Inliner<'a, '_> {
                     target: Expr::Name(target),
                     operator,
                     value,
+                    ..
                 } if operator == "<-" => {
                     let (context, path) = target
                         .split_once('/')

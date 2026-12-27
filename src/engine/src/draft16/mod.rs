@@ -31,7 +31,7 @@ pub use effects::{Bound, ProviderAccess, Recovery, Requirement, Summary};
 #[cfg(test)]
 pub use host::{Capability, Delivery, Host, Operation};
 pub(crate) use instruction::{
-    Arm, Body, CheckedCall, CheckedOperation, Expr, Form, Function, Statement,
+    Arm, Body, CheckedBinary, CheckedCall, CheckedOperation, Expr, Form, Function, Statement,
 };
 use mech_core::type_system::kind::identifier;
 pub use mech_core::type_system::kind::{

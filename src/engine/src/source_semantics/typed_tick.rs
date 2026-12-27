@@ -387,6 +387,7 @@ impl<'a> Inliner<'a, '_> {
                         target,
                         operator,
                         value,
+                        checked,
                     } = &stmt.form
                     {
                         let root = match target {
@@ -398,7 +399,15 @@ impl<'a> Inliner<'a, '_> {
                                 return Err(graph.error("invalid state update"));
                             }
                             let next = graph.updated_value(
-                                module, locals, target, operator, value, current, kind, slots,
+                                module,
+                                locals,
+                                target,
+                                operator,
+                                value,
+                                current,
+                                kind,
+                                slots,
+                                checked.get().map(Box::as_ref),
                             )?;
                             outputs.insert(root, next);
                             if let Some(scalar) = Scalar::declared(next, kind) {
@@ -420,6 +429,7 @@ impl<'a> Inliner<'a, '_> {
                             target: Expr::Name(name),
                             operator,
                             value,
+                            ..
                         } => (Some(name.as_str()), value, operator.as_str(), None),
                         _ => return Err(graph.error("unsupported scalar tick statement")),
                     };
@@ -447,6 +457,19 @@ impl<'a> Inliner<'a, '_> {
                     }
                     if op == "=" || (target.is_some() && op != ":=") {
                         return Err(graph.error("unknown retained place"));
+                    }
+                    let inferred = match expr {
+                        Expr::Binary(_, _, _, plan) => plan.get().map(|p| &p.result),
+                        Expr::Call(_, _, plan) => plan.get().map(|p| p.signature.result.as_ref()),
+                        _ => None,
+                    };
+                    if let (Some(name), Some(kind @ Kind::Matrix(..))) =
+                        (target, annotation.or(inferred))
+                    {
+                        let edge = graph.aggregate(module, values, locals, expr, kind)?;
+                        values.insert(name, Operand::Numeric(edge, kind));
+                        outputs.insert(name, edge);
+                        continue;
                     }
                     if let (Some(name), Some(kind @ Kind::Option(_))) = (target, annotation) {
                         let edge = graph.optional_store(

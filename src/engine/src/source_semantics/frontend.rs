@@ -5766,6 +5766,15 @@ impl SemanticBuilder {
         values: Vec<PendingValue>,
         terminal: CanonicalOperator,
     ) -> Result<PendingValue, SourceSemanticError> {
+        self.emit_range(range.syntax(), values, terminal)
+    }
+
+    fn emit_range(
+        &mut self,
+        syntax: &SyntaxNode,
+        values: Vec<PendingValue>,
+        terminal: CanonicalOperator,
+    ) -> Result<PendingValue, SourceSemanticError> {
         let name = match (terminal, values.len()) {
             (CanonicalOperator::RangeInclusive, 2) => "range/inclusive",
             (CanonicalOperator::RangeExclusive, 2) => "range/exclusive",
@@ -5775,11 +5784,11 @@ impl SemanticBuilder {
                 return Err(SourceSemanticError {
                     code: "source-semantics/invalid-range-operator",
                     message: "range contains a non-range operator".to_owned(),
-                    anchor: SourceSemanticAnchor::for_node(range.syntax()),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
                 });
             }
         };
-        let (values, element_schema) = self.conform_range_bounds(range.syntax(), values)?;
+        let (values, element_schema) = self.conform_range_bounds(syntax, values)?;
         let constant_extent = values
             .iter()
             .map(|value| self.constant_value(*value))
@@ -5799,16 +5808,16 @@ impl SemanticBuilder {
             .map_err(|error| SourceSemanticError {
                 code: "source-semantics/invalid-range",
                 message: format!("constant range cardinality is invalid: {error:?}"),
-                anchor: SourceSemanticAnchor::for_node(range.syntax()),
+                anchor: SourceSemanticAnchor::for_node(syntax),
             })?;
         let extent = DimensionParameterId::new(0);
-        let range_endpoint = resolved_schema_type(element_schema, range.syntax())?
+        let range_endpoint = resolved_schema_type(element_schema, syntax)?
             .is_some_and(|kind| kind.satisfies(BuiltinKindPredicate::RangeEndpoint));
         if !range_endpoint {
             return Err(SourceSemanticError {
                 code: "source-semantics/invalid-range-endpoint-kind",
                 message: "range endpoints require a range-endpoint kind".to_owned(),
-                anchor: SourceSemanticAnchor::for_node(range.syntax()),
+                anchor: SourceSemanticAnchor::for_node(syntax),
             });
         }
         Ok(self.emit_with_schema_draft(
@@ -5838,7 +5847,7 @@ impl SemanticBuilder {
                     .into_boxed_slice(),
                 },
             },
-            range.syntax(),
+            syntax,
             "range",
             None,
         ))

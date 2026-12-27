@@ -326,6 +326,31 @@ impl Scalars<'_> {
         self.lower_binary(left, op, right, &plan)
     }
 
+    pub(super) fn arithmetic_operator(&self, op: &str) -> Result<CanonicalOperator> {
+        Ok(match op {
+            "+" => CanonicalOperator::Add,
+            "-" => CanonicalOperator::Subtract,
+            "*" => CanonicalOperator::Multiply,
+            "/" => CanonicalOperator::Divide,
+            "%" => CanonicalOperator::Modulus,
+            _ => return Err(self.error(format!("unsupported scalar operator {op}"))),
+        })
+    }
+    pub(super) fn verify_catalog(&self, op: &str) -> Result<()> {
+        // The checker already selected this overload. Attest
+        // the distribution's declaration and emit that result
+        // directly, without re-inferring from converted edges.
+        let declared = self
+            .builder
+            .source_type_declaration(op)
+            .map_err(|_| self.error(format!("missing catalog operation {op}")))?;
+        let canonical = mech_core::maintained_source_type_declaration(op)
+            .map_err(|_| self.error(format!("missing type declaration for {op}")))?;
+        if declared.overloads != canonical.overloads {
+            return Err(self.error(format!("incompatible catalog declaration for {op}")));
+        }
+        Ok(())
+    }
     fn lower_binary(
         &mut self,
         left: Scalar,
@@ -336,14 +361,7 @@ impl Scalars<'_> {
         if left.nominal.is_some() || right.nominal.is_some() {
             return Err(self.error("a nominal value cannot be used as a numeric operand"));
         }
-        let operator = match op {
-            "+" => CanonicalOperator::Add,
-            "-" => CanonicalOperator::Subtract,
-            "*" => CanonicalOperator::Multiply,
-            "/" => CanonicalOperator::Divide,
-            "%" => CanonicalOperator::Modulus,
-            _ => return Err(self.error(format!("unsupported scalar operator {op}"))),
-        };
+        let operator = self.arithmetic_operator(op)?;
         let k = plan
             .result
             .kind()
@@ -564,20 +582,7 @@ impl Scalars<'_> {
                     {
                         inputs.push(self.convert_kind(module, value, &param.kind, *site)?.edge());
                     }
-                    // The checker already selected this overload. Attest
-                    // the distribution's declaration and emit that result
-                    // directly, without re-inferring from converted edges.
-                    let declared = self
-                        .builder
-                        .source_type_declaration(op)
-                        .map_err(|_| self.error(format!("missing catalog operation {op}")))?;
-                    let canonical = mech_core::maintained_source_type_declaration(op)
-                        .map_err(|_| self.error(format!("missing type declaration for {op}")))?;
-                    if declared.overloads != canonical.overloads {
-                        return Err(
-                            self.error(format!("incompatible catalog declaration for {op}"))
-                        );
-                    }
+                    self.verify_catalog(op)?;
                     let result = self.numeric(&plan.signature.result)?;
                     let output = builtin_schema_draft(self.schema(result.repr)?);
                     let edge = self.builder.emit_checked_operation(

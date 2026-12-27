@@ -20,6 +20,7 @@ pub(crate) enum Form {
         target: Expr,
         operator: String,
         value: Expr,
+        checked: std::sync::OnceLock<Box<CheckedBinary>>,
     },
     Function(Function),
     Assert(String, Expr),
@@ -103,6 +104,8 @@ pub(crate) enum Expr {
     Lambda(Vec<(String, Option<Param>)>, Box<Expr>),
     Project(String, String),
     Index(Box<Expr>, Box<Expr>),
+    /// A single selected row or column. The other axis is retained in full.
+    Axis(Box<Expr>, usize, Box<Expr>),
     Field(Box<Expr>, String),
     Tuple(Vec<Expr>),
     Matrix(Vec<Vec<Expr>>),
@@ -148,6 +151,7 @@ impl Module {
                         value,
                     } => Form::Update {
                         target: self.lower_operand(target)?,
+                        checked: Default::default(),
                         operator,
                         value: self.lower_operand(value)?,
                     },
@@ -232,6 +236,7 @@ impl Module {
                 boxed(body)?,
             ),
             S::Project(name, item) => Expr::Project(name, item),
+            S::Axis(base, axis, i) => Expr::Axis(boxed(base)?, axis, boxed(i)?),
             S::Index(base, i) => Expr::Index(boxed(base)?, boxed(i)?),
             S::Field(base, k) => Expr::Field(boxed(base)?, k),
             S::Tuple(xs) => Expr::Tuple(many(xs)?),

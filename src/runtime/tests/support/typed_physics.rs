@@ -30,9 +30,15 @@ fn run(
     on_routes_configured(executor, options, source, config, |rt| {
         // Activation can do arithmetic too. Count only the live steps.
         executor.reset_stats();
+        let start = std::time::Instant::now();
         check(rt);
+        let elapsed = start.elapsed();
         let stats = executor.stats();
-        eprintln!("{label} {} {options:?} {stats:?}", executor.name());
+        eprintln!(
+            "{label} {} optimized={} elapsed={elapsed:?} {stats:?}",
+            executor.name(),
+            options.lanes
+        );
         if executor.name() == "gpu" {
             assert_eq!(stats.device_readbacks, stats.dispatched_kernels);
         }
@@ -135,72 +141,32 @@ fn invalid_covariance_and_singular_solve_cannot_publish() {
             optimized,
             optimized,
         );
-        for source in [&singular, &negative] {
+        // The singular solve stops before the six gain divisions. The
+        // negative posterior is detected only after the gain was applied.
+        for (source, divisions) in [(&singular, 12), (&negative, 18)] {
             on_routes(&executor, options, source, |rt| {
                 let before = trace::state(rt, 0);
                 for _ in 0..2 {
+                    executor.reset_stats();
                     let err = rt
                         .step_active_program()
                         .expect_err("invalid covariance candidate");
                     assert!(format!("{err:?}").contains("LexicalIntegrity"), "{err:?}");
-                    assert_eq!(before, trace::state(rt, 0));
+                    assert_eq!(
+                        before.map(f64::to_bits),
+                        trace::state(rt, 0).map(f64::to_bits)
+                    );
+                    assert_eq!(executor.stats().calls[3], divisions);
                 }
             });
         }
     }
 }
 
+#[path = "orbit_comparison.rs"]
+mod orbits;
 pub(super) fn n_body(executor: &GraphNumericBackend, options: Optimizations) {
-    // The original resident example uses these mass ratios and its own
-    // value for pi. Keep those inputs fixed when comparing integrations.
-    let ratios = [
-        1.0,
-        1.660120e-7,
-        2.447838e-6,
-        3.003489e-6,
-        3.227151e-7,
-        0.0009547919384243266,
-        0.0002858859806661308,
-        0.00004366244043351563,
-        0.000051513890204661145,
-        6.547e-9,
-    ];
-    let pi = 3_141_592_654_f64 / 1_000_000_000.0;
-    let mu = ratios.map(|m| m * 4.0 * pi * pi);
-    run(executor, options, "N-body", ORBITS, |rt| {
-        let vector = |prefix: &str| -> [[f64; 3]; 10] {
-            std::array::from_fn(|i| {
-                ["x", "y", "z"].map(|axis| read(rt, &format!("{prefix}{axis}{i}")))
-            })
-        };
-        let mut positions = vector("");
-        let mut velocities = vector("v");
-        close(rt, "x3", -0.17713546150023925);
-        close(rt, "vy3", -0.0031864352617521142 * 365.24);
-        for _ in 0..3 {
-            rt.step_active_program().unwrap();
-            for i in 0..10 {
-                for j in i + 1..10 {
-                    let delta: [f64; 3] =
-                        std::array::from_fn(|k| positions[i][k] - positions[j][k]);
-                    let r2 = delta.iter().map(|v| v * v).sum::<f64>();
-                    let factor = 0.01 * r2.powf(-1.5);
-                    for (k, d) in delta.into_iter().enumerate() {
-                        velocities[i][k] -= d * mu[j] * factor;
-                        velocities[j][k] += d * mu[i] * factor;
-                    }
-                }
-            }
-            for i in 0..10 {
-                for (k, axis) in ["x", "y", "z"].iter().enumerate() {
-                    positions[i][k] += velocities[i][k] * 0.01;
-                    close(rt, &format!("v{axis}{i}"), velocities[i][k]);
-                    close(rt, &format!("{axis}{i}"), positions[i][k]);
-                }
-            }
-            check_positions(rt, &positions);
-        }
-    });
+    orbits::compare(executor, options);
 }
 
 pub(super) fn checked_root(executor: &GraphNumericBackend, options: Optimizations) {

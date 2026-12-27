@@ -9,6 +9,66 @@ fn catalog_signature(op: &str, args: &[Value]) -> Result<Signature> {
     use mech_core::{
         BuiltinScalarKind, KindExpr, ResolvedType, TypeConstraintOrigin, TypeOverloadCandidate,
     };
+    if op == "combinatorics/n-choose-k"
+        && let [
+            Value {
+                kind: Kind::Matrix(element, axes),
+                ..
+            },
+            count,
+        ] = args
+    {
+        let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice() else {
+            return Err("combinations need a statically witnessed input extent".into());
+        };
+        let n = h
+            .checked_mul(*w)
+            .and_then(|n| usize::try_from(n).ok())
+            .ok_or("input extent overflow")?;
+        let k = count
+            .number()
+            .and_then(Number::as_u64)
+            .and_then(|k| usize::try_from(k).ok())
+            .filter(|k| *k > 0 && *k <= n)
+            .ok_or("expected a fixed positive selection no larger than the input")?;
+        let width = crate::combinations::checked_combination_count(n, k)
+            .filter(|w| w.checked_mul(k).is_some())
+            .ok_or("combination extent overflow")?;
+        // Both catalog overloads use the same numeric promotion. Preserve
+        // the matrix argument and bind the two new result axes once.
+        let mut sig = catalog_signature(op, &[Value::unknown(element), count.clone()])?;
+        sig.inputs[0].kind = Kind::Matrix(Box::new(sig.inputs[0].kind.clone()), axes.clone());
+        sig.result = Box::new(Kind::Matrix(
+            sig.result,
+            vec![Size::Fixed(k as u64), Size::Fixed(width as u64)],
+        ));
+        return Ok(sig);
+    }
+    // The catalog's shape-preserving unary family applies the same
+    // overload to each lane. Keep the actual axes on both sides.
+    if let [
+        Value {
+            kind: Kind::Matrix(element, axes),
+            ..
+        },
+    ] = args
+        && matches!(
+            mech_core::maintained_math_operation(op),
+            Some(
+                mech_core::MaintainedMathOperation::FloatingUnary
+                    | mech_core::MaintainedMathOperation::AbsoluteValue
+            )
+        )
+    {
+        if !matches!(element.as_ref(), Kind::Numeric(_)) {
+            return Err("a math matrix requires numeric elements".into());
+        }
+        let mut signature = catalog_signature(op, &[Value::unknown(element)])?;
+        signature.inputs[0].kind =
+            Kind::Matrix(Box::new(signature.inputs[0].kind.clone()), axes.clone());
+        signature.result = Box::new(Kind::Matrix(signature.result, axes.clone()));
+        return Ok(signature);
+    }
     let declaration = mech_core::maintained_source_type_declaration(op)
         .map_err(|_| format!("missing type declaration for {op}"))?;
     let candidates = declaration
@@ -401,7 +461,7 @@ impl Frame<'_> {
             && !self.captures.contains_key(name)
         {
             match self.module.builtins.get(name).copied() {
-                Some(op) if op.starts_with("math/") => Some(op),
+                Some(op) if op.starts_with("math/") || op == "combinatorics/n-choose-k" => Some(op),
                 None if matches!(name, "map/keys" | "sequence/length") => {
                     return Err(format!("missing import for {name}"));
                 }
