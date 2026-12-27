@@ -241,6 +241,11 @@ fn prepared_descriptor_semantics_keep_current_shape_checks_and_retry() {
         )
         .unwrap();
         assert_eq!(current, independently_derived);
+        assert!(core::ptr::eq(current.schema(), original.schema()));
+        assert!(core::ptr::eq(
+            current.resolved_type(),
+            prototype.resolved_type()
+        ));
         assert_eq!(current.current_extents().unwrap().as_ref(), &[1, extent]);
         assert_eq!(prototype, original);
         assert_eq!(prototype.shape().parameter_values(), &[2]);

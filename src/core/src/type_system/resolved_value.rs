@@ -12,9 +12,9 @@ mod conversion_axes;
 use conversion_axes::ConversionAxisWitnesses;
 
 #[cfg(feature = "no_std")]
-use alloc::{boxed::Box, collections::BTreeSet, format, string::String, vec, vec::Vec};
+use alloc::{boxed::Box, collections::BTreeSet, format, string::String, sync::Arc, vec, vec::Vec};
 #[cfg(not(feature = "no_std"))]
-use std::{boxed::Box, collections::BTreeSet, format, string::String, vec, vec::Vec};
+use std::{boxed::Box, collections::BTreeSet, format, string::String, sync::Arc, vec, vec::Vec};
 
 #[cfg(test)]
 #[path = "resolved_value_witness_tests.rs"]
@@ -40,9 +40,16 @@ pub enum ResolvedOutputSchemaRule {
 /// A validated semantic type, canonical schema, and current shape.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ResolvedValueDescriptor {
+    contract: Arc<ResolvedValueContract>,
+    shape: ShapeInstance,
+}
+
+// Only the association certified by the constructors is shared. Runtime
+// extents, publication footprints and admission remain local to each use.
+#[derive(Debug, Eq, PartialEq)]
+struct ResolvedValueContract {
     resolved_type: ResolvedType,
     schema: Schema,
-    shape: ShapeInstance,
 }
 
 impl ResolvedValueDescriptor {
@@ -64,8 +71,10 @@ impl ResolvedValueDescriptor {
             .instantiate_shape(vec![0; schema.dimension_parameters().len()].into())
             .map_err(TypeResolutionError::semantic)?;
         Ok(Self {
-            resolved_type,
-            schema,
+            contract: Arc::new(ResolvedValueContract {
+                resolved_type,
+                schema,
+            }),
             shape,
         })
     }
@@ -80,8 +89,10 @@ impl ResolvedValueDescriptor {
             return Err(descriptor_mismatch(&resolved_type, &derived));
         }
         Ok(Self {
-            resolved_type,
-            schema,
+            contract: Arc::new(ResolvedValueContract {
+                resolved_type,
+                schema,
+            }),
             shape,
         })
     }
@@ -91,8 +102,10 @@ impl ResolvedValueDescriptor {
         // Only new also needs to compare an independently supplied type.
         let resolved_type = ResolvedType::from_schema(&schema, &shape)?;
         Ok(Self {
-            resolved_type,
-            schema,
+            contract: Arc::new(ResolvedValueContract {
+                resolved_type,
+                schema,
+            }),
             shape,
         })
     }
@@ -102,22 +115,21 @@ impl ResolvedValueDescriptor {
     /// on current parameter values. Bounds and all body extents are checked
     /// again; this retains no value or execution admission.
     pub fn with_current_shape(&self, shape: ShapeInstance) -> Result<Self, TypeResolutionError> {
-        self.schema
+        self.schema()
             .validate_shape(&shape)
             .map_err(TypeResolutionError::semantic)?;
         Ok(Self {
-            resolved_type: self.resolved_type.clone(),
-            schema: self.schema.clone(),
+            contract: self.contract.clone(),
             shape,
         })
     }
 
-    pub const fn resolved_type(&self) -> &ResolvedType {
-        &self.resolved_type
+    pub fn resolved_type(&self) -> &ResolvedType {
+        &self.contract.resolved_type
     }
 
-    pub const fn schema(&self) -> &Schema {
-        &self.schema
+    pub fn schema(&self) -> &Schema {
+        &self.contract.schema
     }
 
     pub const fn shape(&self) -> &ShapeInstance {
@@ -148,7 +160,7 @@ impl ResolvedValueDescriptor {
 
     pub fn current_extents(&self) -> Result<Box<[u64]>, SemanticModelError> {
         let mut dimensions = Vec::new();
-        match self.schema.body() {
+        match self.schema().body() {
             SchemaBody::Matrix {
                 dimensions: matrix_dimensions,
                 ..
