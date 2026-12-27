@@ -44,9 +44,9 @@ Only the first case requires the new public guarantee. A replaceable slot remain
 | --- | --- | --- |
 | 1–2. Source and interfaces | The canonical document parser supplies retained syntax. Core owns semantic kinds, substitution, size solving and variance. The compiler checks linked bodies against decoded interfaces. An import requires import authority even when the root has no URI. | Generalize mixed-module linking, preserve source ranges through specialization, and unify remaining provider schema declarations. |
 | 3–4. Lowering | The graph builder emits ordinary activation, state, projection, arithmetic and terminal send nodes. It can specialize closed text callbacks and erase matching units on immutable f64 scalars and fixed-size rows. | Generalize checked scaling, interval and finite results, live quantities and typed output metadata. Extend beyond the straight-line callback subset. |
-| 5–6. Measured optimizations | The reference evaluator measures bounded staging, shared dimensions and one-plan rows. The indexed filter now scopes its iteration binding and charges every visit. | Measure each pass again once its operations execute in the resident graph. Preserve the unoptimized control and the negative cases. |
+| 5–6. Measured optimizations | The GPS/IMU graph measures seven passes independently. Ordinary compiled filters can also select the packed path. | Repeat on other comprehensions and workloads. Preserve the unoptimized control and the negative cases. |
 | 7. Portability and recovery | Source and bytecode use the same graph, revision, resident coordinator and evidence API for the closed relay. The counter exercises retained migration and abort. The isolated native build owner generated standalone Rust applications for the scalar counter and relay. Both ran using ordinary bytecode. | Verify whole-program Cranelift lowering, live slot replacement, revocation during commit and retry after uncertain delivery. Preserve typed metadata through decoding before enabling broader storage reuse. |
-| 8. Retained planning | Reference-mode histories can share snapshots and preserve pinned readers. | Lower multi-event handlers and dynamic filter widths, then measure history and scheduling on the ordinary graph. |
+| 8. Retained planning | The resident graph runs multi-event handlers with actual filter widths, two retained lags, rollback and pinned readers. The phase profile separates scheduling, planning and state work. | Test whether the planner can reuse call layouts while validating the active shape, budget, rollback obligations and readers on every path. |
 
 ### Review gate for PR #1030
 
@@ -102,12 +102,20 @@ The following runs cover specific fixtures. The complete proposed conformance ma
 | --- | --- |
 | [Syntax](../../src/syntax/tests/canonical_draft16.rs) and [core](../../src/core/src/type_system) | 555 syntax unit tests, 48 focused syntax integration tests and 489 core tests passed. Includes canonical dimensions across the wire, interval arithmetic, version invalidation, authorization, turn rollback and queue reuse. |
 | [Contracts](../../src/engine/tests/draft16_contracts.rs), [numbers](../../src/engine/tests/draft16_numbers.rs), [tables](../../src/engine/tests/draft16_tables.rs) and [turns](../../src/engine/tests/draft16_turns.rs) | All 67 Draft 16 cases and the 22 canonical structure tests passed. The [shared pure-source harness](../../src/engine/tests/draft16_support/mod.rs) compares visible bindings, aggregate fields and signed numeric results between interpreter and resident runs under both optimization policies. Check negative cases once at the common compiler boundary. |
-| [Runtime](../../src/runtime/src/runtime/program/draft16) and [CLI](../../tests/draft16_run.rs) | 886 runtime tests passed and one was ignored. Three [graph integration tests](../../src/runtime/tests/draft16_graph.rs) passed, including [rectangular matrix addition](../../examples/draft16/matrix.mec). 193 CLI and host tests passed with run and build enabled. The counter, matrix and relay produced byte-for-byte identical CLI output from source and decoded bytecode. |
+| [Runtime](../../src/runtime/src/runtime/program/draft16) and [CLI](../../tests/draft16_run.rs) | 890 runtime tests passed and one was ignored. Five [graph integration tests](../../src/runtime/tests/draft16_graph.rs) passed, including [rectangular matrix addition](../../examples/draft16/matrix.mec). The earlier CLI run passed 193 CLI and host tests with run and build enabled. The counter, matrix and relay produced byte-for-byte identical CLI output from source and decoded bytecode. |
 | [Backend matrix](../../hosts/gpu/tests/draft16_conformance.rs) | With GPU execution required, 66 library and three cross-backend tests passed. The reference evaluator has separate Apple M3 Metal coverage. The four executors matched the raw results for both 1,080-element rows over two ticks and both optimization settings. Tests also covered decoded interfaces, invalid replacement, overflow after staging and ordered delivery. |
-| [GPS/IMU bytecode](measurements/gps-imu-packed.md) | The packed loop follow-up verified 5,808 timed attempts across four numeric executors, including 484 aborts. Three release harness tests passed. The separate source control checked the stock scheduler against the same oracle. The [first graph report](measurements/gps-imu-graph.md) preserves the original 3,888 observations. |
+| [GPS/IMU bytecode](measurements/gps-imu-turns.md) | The follow-up to the [packed loop](measurements/gps-imu-packed.md) verified 5,808 timed attempts across four numeric executors, including 484 aborts. Three release harness tests passed. The separate source control checked the stock scheduler against the same oracle. The [first graph report](measurements/gps-imu-graph.md) preserves the original 3,888 observations. |
 | [GPS/IMU reference](measurements/gps-imu.md) | The historical reference benchmark timed 3,888 attempted turns. Four backends ran nine configurations over nine paired replays of 12 events. The host checked each attempt against an independent reference, including the aborted turn and retry. |
 
-The follow-up engine run passed all 907 library tests with
+The packed-filter review added [constant and live overflow tests](../../src/runtime/tests/draft16_graph.rs),
+[unit and row shape checks](../../src/runtime/src/runtime/program/query.rs),
+[live replacement of committed rows](../../src/runtime/src/runtime/program/tests/resource_input_schema.rs)
+and [ordinary source through decoded packed selection](../../src/engine/src/source_semantics/comprehension.rs).
+The [follow-up measurements](measurements/gps-imu-turns.md) isolate
+observation binding and resource planning in the existing coordinator.
+
+The follow-up engine run passed 908 library tests in the ordinary build
+and 909 with the phase recorder enabled. Both builds used
 `full_compiler,serde,resident-artifact,mech-core/full`. This includes the
 nested map carrier, closed producer inventory, tuple row axes, decoded
 filters and metered fallback. The minimal `resident-artifact` build also

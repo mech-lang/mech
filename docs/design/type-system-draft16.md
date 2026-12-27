@@ -162,12 +162,28 @@ select the f64 arithmetic implementation. The compiler specializes the
 installed one-write logger for the artifact lifetime and rejects updates to
 the callback. Changing its implementation requires a new checked artifact.
 The combined handler must concatenate the independent handlers in order.
+
+A variable-width u16 row must declare both axes, as in
+`~current<[mm_u16]:1,*> := []`. The event compiler rejects an omitted
+shape, an unknown first axis, a non-row or a fixed u16 width. It supports
+fixed-width f64 rows separately. The reference host also checks
+the rank and first axis of a declared dynamic row.
+
 The compiler keeps the checked scale on filtered u16 rows, including
 aliases. A store at another scale emits an exact checked conversion. The
 ratio must fit two positive u64 constants. A fractional or oversized
 result aborts the turn. The graph checks floating samples and arithmetic
 results for finiteness. It rejects specialization if the handler would
 lose any required provider operation, even at the same write count.
+
+Retained event rows have a migration key derived from the normalized
+dimensions and exact scale. A replacement with matching units can inherit
+its predecessor's row when the other state checks pass. A change from
+millimeters to centimeters or seconds keeps the replacement's initializer.
+There is no implicit conversion of old history. The key participates in
+program identity and survives bytecode encoding. Graphs that need it use
+wire graph revision 15 so an older loader cannot silently drop the check.
+Graphs without state unit keys continue to use revision 14.
 
 On activation, the [resident planner](../../src/engine/src/resident/general/packed_filter.rs)
 recognizes a single unsigned row generator, a comparison against a literal
@@ -176,7 +192,8 @@ bound implementations again after decoding. The packed loop reserves up to
 the current input length and publishes the actual output length. Other
 forms and hosts with custom per-call limits keep the ordinary builder.
 
-See the [packed loop measurements](measurements/gps-imu-packed.md) and
+See the [resident phase profile](measurements/gps-imu-turns.md),
+the [packed loop measurements](measurements/gps-imu-packed.md) and
 the [earlier graph results](measurements/gps-imu-graph.md).
 Use the separate `draft16-reference-gps-imu` binary for the historical evaluator.
 
@@ -245,6 +262,12 @@ The canonical document parser retains extended annotations as syntax
 nodes. The kind resolver interprets their spelling. Both graph and
 reference compilation use the retained tree. On a type error neither
 mode retries the program under different semantics.
+
+The [ordinary Draft 16 arithmetic builder](../../src/engine/src/source_semantics/numeric_boundaries.rs)
+checks known f32 and f64 results at the operation precision. It retains
+`core/require-finite` on unproved floating results including compound
+updates and selected matrix stores. The [source and decoded tests](../../src/runtime/tests/draft16_graph.rs)
+check that failed updates leave the previous publication readable.
 
 The [closed-call lowering](../../src/engine/src/source_semantics/typed_calls.rs)
 currently handles straight-line, statically linked callbacks with string
