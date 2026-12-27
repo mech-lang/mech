@@ -10,8 +10,9 @@ use std::sync::Arc;
 const FULL: &str = include_str!("fixtures/native/knucleotide-idiomatic.mec");
 const ECHO: &str = "+> @in := cli/stdin\n+> @out := cli/stdout\n@out/text <- @in/text\n";
 const TWO: &str = "+> @out := cli/stdout\n@out/text <- \"first\"\n@out/text <- \"second\"\n";
-const CLOSED_FAIL: &str =
-    "+> @in := cli/stdin\n+> @out := cli/stdout\nclosed := 1u64 / 0u64\n@out/text <- @in/text\n";
+// This fixture must reach activation before any CLI reads. A literal
+// zero divisor belongs to the compile-time rejection test below.
+const CLOSED_FAIL: &str = "+> sequence\n+> @in := cli/stdin\n+> @out := cli/stdout\nclosed := 1u64 / sequence/length(\"\")\n@out/text <- @in/text\n";
 const CLOSED_LIVE: &str = "+> @in := cli/stdin\n+> @out := cli/stdout\nprefix := \"closed\" + \"-\"\n@out/text <- prefix + @in/text\n";
 const FAIL: &str = "+> sequence\n+> number\n+> @in := cli/stdin\n+> @out := cli/stdout\nn := sequence/length(@in/text)\nbad := 1u64 / (n - n)\n@out/text <- number/format(bad, 0u64)\n";
 const GGTA_INPUT: &[u8] = b">ONE\nAAAA\n>THREE\nGGTA\n>FOUR\nTTTT\n";
@@ -676,6 +677,24 @@ fn missing_authority_prevents_even_the_pre_capture_native_activation_callback() 
         no_resident(&runtime);
         runtime.shutdown().unwrap();
     }
+}
+
+#[test]
+fn literal_zero_is_rejected_before_native_artifact_construction() {
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .build_compiler()
+        .unwrap();
+    let error = compiler
+        .compile_canonical_source("closed := 1u64 / 0u64")
+        .err()
+        .expect("a literal zero divisor must fail at compilation");
+    assert!(
+        error
+            .display_message()
+            .contains("source-semantics/zero-divisor"),
+        "{error:?}"
+    );
 }
 
 #[test]
