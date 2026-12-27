@@ -58,7 +58,10 @@ fn capability(id: &str, access: &Access) -> MResult<Capability> {
             if matches!(&**element, Kind::Numeric(k) if *k == NumericKind::scalar(k.repr)
                 && matches!(k.repr, Repr::U16 | Repr::F32 | Repr::F64))
                 && (axes.is_empty()
-                    || matches!(axes.as_slice(), [Size::Fixed(1), Size::Fixed(_)])) =>
+                    || matches!(
+                        axes.as_slice(),
+                        [Size::Fixed(1), Size::Fixed(_) | Size::Any]
+                    )) =>
         {
             Ok(Capability::read(path, &provider_schema(kind)))
         }
@@ -67,6 +70,21 @@ fn capability(id: &str, access: &Access) -> MResult<Capability> {
             "unsupported provider contract for {id}/{path}"
         ))),
     }
+}
+
+fn read_schema_matches(actual: &Kind, declared: &str) -> bool {
+    if provider_schema(actual) == declared {
+        return true;
+    }
+    let Kind::Matrix(element, axes) = actual else {
+        return false;
+    };
+    if !matches!(axes.as_slice(), [Size::Fixed(1), Size::Fixed(_)]) {
+        return false;
+    }
+    [vec![], vec![Size::Fixed(1), Size::Any]]
+        .into_iter()
+        .any(|axes| provider_schema(&Kind::Matrix(element.clone(), axes)) == declared)
 }
 
 fn read_request(id: &str, path: &str) -> RuntimeResourceReadRequest {
@@ -178,9 +196,7 @@ impl MechRuntime {
             let sample = decode_sample(&provider.plan_read(read)?)?;
             // A provider can satisfy a dynamic width with a concrete row.
             // The caller rechecks the actual axes on every sampled value.
-            let wildcard = matches!(sample.kind(), Kind::Matrix(element, _) if
-                provider_schema(&Kind::Matrix(element.clone(), Vec::new())) == cap.schema);
-            if !wildcard && provider_schema(sample.kind()) != cap.schema {
+            if !read_schema_matches(sample.kind(), &cap.schema) {
                 return Err(invalid(format!(
                     "provider schema disagrees with the context view at {id}/{path}"
                 )));
@@ -425,5 +441,43 @@ impl Session {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read_contract_limits_a_dynamic_row_to_one_axis_of_variation() {
+        let row =
+            |repr, axes| Kind::Matrix(Box::new(Kind::Numeric(NumericKind::scalar(repr))), axes);
+        let read = |axes| {
+            capability(
+                "sensor://flight/events",
+                &Access {
+                    operation: ":read".into(),
+                    path: "row".into(),
+                    payload: Some(row(Repr::U16, axes)),
+                },
+            )
+        };
+        let one = Size::Fixed(1);
+        let dynamic = read(vec![one.clone(), Size::Any]).unwrap();
+        let fixed = read(vec![one.clone(), Size::Fixed(3)]).unwrap();
+        for width in [0, 3, 1080] {
+            let actual = row(Repr::U16, vec![one.clone(), Size::Fixed(width)]);
+            assert!(read_schema_matches(&actual, &dynamic.schema));
+            assert_eq!(read_schema_matches(&actual, &fixed.schema), width == 3);
+        }
+        assert!(read(vec![Size::Any, Size::Any]).is_err());
+        assert!(!read_schema_matches(
+            &row(Repr::U16, vec![Size::Fixed(3), one.clone()]),
+            &dynamic.schema
+        ));
+        assert!(!read_schema_matches(
+            &row(Repr::F64, vec![one, Size::Fixed(3)]),
+            &dynamic.schema
+        ));
     }
 }
