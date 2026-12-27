@@ -392,7 +392,7 @@ pub(super) fn refine(
             entries[REFINEMENTS - 1].take();
             entries.rotate_right(1);
         }
-        let plan = apply_observed_turn_demand((**base).clone(), observed, final_output)
+        let plan = apply_observed_turn_demand(base.as_ref(), observed, final_output)
             .map_err(memory_plan_kernel_error)?;
         let permit = ResidentBudgetPermit::from_turn_plan(plan)?;
         cache.refined.borrow_mut()[0] = Some(Refined {

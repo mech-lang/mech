@@ -2213,15 +2213,17 @@ impl KernelCostEstimate {
             if matches!(publication, PublicationPlan::PackedMatrix(_)) {
                 // Refine this candidate only. A failed shape/index check falls
                 // back before admission, using the original canonical plan.
-                let mut plan = (*active).clone();
-                if let Some(call) = &mut plan.call
-                    && call.implementation_memory
-                        == mech_core::ImplementationMemoryClass::CanonicalFinalize
-                {
-                    call.implementation_memory =
-                        mech_core::ImplementationMemoryClass::PackedMatrixFinalize;
-                }
-                return apply_observed_turn_demand(plan, self.demand, final_output)
+                let implementation = active.call.as_ref().and_then(|call| {
+                    (call.implementation_memory
+                        == mech_core::ImplementationMemoryClass::CanonicalFinalize)
+                        .then_some(mech_core::ImplementationMemoryClass::PackedMatrixFinalize)
+                });
+                return crate::memory_planner::refine_turn_demand(
+                    &active,
+                    self.demand,
+                    final_output,
+                    implementation,
+                )
                     .map_err(memory_plan_kernel_error)
                     .and_then(ResidentBudgetPermit::from_turn_plan);
             }
@@ -2251,7 +2253,7 @@ impl KernelCostEstimate {
             {
                 return result;
             }
-            return apply_observed_turn_demand((*active).clone(), self.demand, final_output)
+            return apply_observed_turn_demand(active.as_ref(), self.demand, final_output)
                 .map_err(memory_plan_kernel_error)
                 .and_then(ResidentBudgetPermit::from_turn_plan);
         }

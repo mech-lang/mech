@@ -259,7 +259,8 @@ fn derive_selected_turn_memory(
                 regions.to_mut()[ordinal] = actual.clone();
             }
         }
-        let resolved_call = derive_node_turn_call(call, &regions, node, &facts)?;
+        let resolved_call =
+            derive_node_turn_call(call, &regions, node, &facts, call.implementation_memory)?;
         refresh_turn_allocations(&mut allocations, call, &resolved_call, node, &facts)?;
         demand = checked_demand_add(demand, resolved_call.demand)?;
         transactions.extend_from_slice(&call.transactions);
@@ -590,78 +591,98 @@ pub(crate) fn has_invariant_resident_memory_facts(call: &mech_core::CallMemoryPl
 /// components and growing/re-placing publication stages before admission.
 #[cfg(feature = "resident-artifact")]
 pub(crate) fn apply_observed_turn_demand(
-    mut plan: TurnMemoryPlan,
+    plan: impl std::borrow::Borrow<TurnMemoryPlan>,
     observed: ResourceDemand,
     final_output: Option<CurrentMemoryFootprint>,
 ) -> Result<TurnMemoryPlan, MemoryPlanError> {
-    if let Some(call) = plan.call.as_ref() {
-        if call.outputs.len() == 1
-            && (observed.persistent_bytes != 0
-                || observed.output_elements != 0
-                || final_output.is_some())
-        {
-            let old = plan
-                .facts
-                .resolved_footprints
-                .get(&(plan.node, PortDirection::Output, 0))
-                .copied()
-                .unwrap_or_default();
-            let fixed = call.outputs[0].value.current_address_span_bytes;
-            let retained = final_output
-                .map(|f| {
-                    f.fixed_bytes
-                        .checked_add(f.payload_bytes)
-                        .ok_or(MemoryPlanError::TargetAddressOverflow)
-                })
-                .transpose()?
-                .unwrap_or(observed.persistent_bytes);
-            let candidate = CurrentMemoryFootprint {
-                logical_elements: final_output
-                    .map_or(observed.output_elements, |f| f.logical_elements),
-                fixed_bytes: fixed,
-                payload_bytes: retained.saturating_sub(fixed),
-                // Resident preflight reports complete retained bytes. This is
-                // a conservative encoded-size bound until a finalized value
-                // exists; unlike the published side, it is not a live value.
-                encoded_bytes: retained,
-                retained_nodes: final_output.map_or(observed.retained_nodes, |f| f.retained_nodes),
-                schema_bytes: old.schema_bytes,
-                shape_parameter_count: old.shape_parameter_count,
-            };
-            plan.facts
-                .resolved_footprints
-                .insert((plan.node, PortDirection::Output, 0), candidate);
-            let complete =
-                derive_node_turn_call(call, &call.output_regions, plan.node, &plan.facts)?;
-            refresh_turn_allocations(
-                &mut plan.allocations,
-                call,
-                &complete,
-                plan.node,
-                &plan.facts,
-            )?;
-            plan.demand = checked_demand_add(complete.demand, plan.facts.additional_demand)?;
-            plan.call = Some(scope_turn_call(complete, call));
-        }
-    }
-    let observed = checked_demand_add(observed, plan.facts.additional_demand)?;
-    plan.demand = demand_max(plan.demand, observed);
-    plan.output_bytes = plan.output_bytes.max(observed.persistent_bytes);
+    refine_turn_demand(plan.borrow(), observed, final_output, None)
+}
+
+#[cfg(feature = "resident-artifact")]
+pub(crate) fn refine_turn_demand(
+    base: &TurnMemoryPlan,
+    observed: ResourceDemand,
+    final_output: Option<CurrentMemoryFootprint>,
+    implementation: Option<mech_core::ImplementationMemoryClass>,
+) -> Result<TurnMemoryPlan, MemoryPlanError> {
+    let mut allocations = base.allocations.clone();
+    let mut facts = base.facts.clone();
+    let mut demand = base.demand;
+    // A measured output replaces the provisional call. Borrow its immutable
+    // ports instead of cloning a descriptor and placement we will discard.
+    let mut call = if let Some(call) = base.call.as_ref()
+        && call.outputs.len() == 1
+        && (observed.persistent_bytes != 0
+            || observed.output_elements != 0
+            || final_output.is_some())
+    {
+        let old = facts
+            .resolved_footprints
+            .get(&(base.node, PortDirection::Output, 0))
+            .copied()
+            .unwrap_or_default();
+        let fixed = call.outputs[0].value.current_address_span_bytes;
+        let retained = final_output
+            .map(|f| {
+                f.fixed_bytes
+                    .checked_add(f.payload_bytes)
+                    .ok_or(MemoryPlanError::TargetAddressOverflow)
+            })
+            .transpose()?
+            .unwrap_or(observed.persistent_bytes);
+        let candidate = CurrentMemoryFootprint {
+            logical_elements: final_output.map_or(observed.output_elements, |f| f.logical_elements),
+            fixed_bytes: fixed,
+            payload_bytes: retained.saturating_sub(fixed),
+            // Resident preflight reports complete retained bytes. This is
+            // a conservative encoded-size bound until a finalized value
+            // exists; unlike the published side, it is not a live value.
+            encoded_bytes: retained,
+            retained_nodes: final_output.map_or(observed.retained_nodes, |f| f.retained_nodes),
+            schema_bytes: old.schema_bytes,
+            shape_parameter_count: old.shape_parameter_count,
+        };
+        facts
+            .resolved_footprints
+            .insert((base.node, PortDirection::Output, 0), candidate);
+        let complete = derive_node_turn_call(
+            call,
+            &call.output_regions,
+            base.node,
+            &facts,
+            implementation.unwrap_or(call.implementation_memory),
+        )?;
+        refresh_turn_allocations(&mut allocations, call, &complete, base.node, &facts)?;
+        demand = checked_demand_add(complete.demand, facts.additional_demand)?;
+        Some(scope_turn_call(complete, call))
+    } else {
+        base.call.clone()
+    };
+    let observed = checked_demand_add(observed, facts.additional_demand)?;
+    demand = demand_max(demand, observed);
+    let output_bytes = base.output_bytes.max(observed.persistent_bytes);
     grow_transaction_stage_total(
-        &mut plan.allocations,
+        &mut allocations,
         observed.persistent_bytes,
         observed.persistent_bytes,
     )?;
-    plan.arenas = place_allocations(&mut plan.allocations)?;
-    if let Some(call) = &mut plan.call {
-        call.allocations = plan.allocations.clone();
+    // Only size, alignment or payload backing can change during refresh.
+    // Keep the global placements only when all three remain identical.
+    let arenas = if !base.arenas.is_empty()
+        && allocations.iter().zip(&base.allocations).all(|(a, b)| {
+            a.capacity_bytes == b.capacity_bytes
+                && a.alignment == b.alignment
+                && a.payload_block_capacity == b.payload_block_capacity
+        }) {
+        base.arenas.clone()
+    } else {
+        place_allocations(&mut allocations)?
+    };
+    if let Some(call) = &mut call {
+        call.allocations = allocations.clone();
     }
-    plan.demand.turn_peak_bytes = plan
-        .demand
-        .turn_peak_bytes
-        .max(turn_storage_peak(&plan.allocations)?);
-    plan.storage_buffer_bytes = plan
-        .allocations
+    demand.turn_peak_bytes = demand.turn_peak_bytes.max(turn_storage_peak(&allocations)?);
+    let storage_buffer_bytes = allocations
         .iter()
         .filter(|allocation| matches!(allocation.space, mech_core::MemorySpace::Device { .. }))
         .map(|allocation| allocation.capacity_bytes)
@@ -669,21 +690,33 @@ pub(crate) fn apply_observed_turn_demand(
         .unwrap_or(0);
     let mut violations = mech_core::evaluate_call_memory_budget(
         MemoryObjectOwner::NodeOutput {
-            node: plan.node,
+            node: base.node,
             port: 0,
         },
-        plan.demand,
-        plan.output_bytes,
-        plan.storage_buffer_bytes,
-        plan.budget_limits,
+        demand,
+        output_bytes,
+        storage_buffer_bytes,
+        base.budget_limits,
     )
     .into_vec();
     // The scoped plan can still contain a provisional candidate. Admission
     // evaluates the complete replacement, not obsolete candidate violations.
     violations.sort();
     violations.dedup();
-    plan.budget_violations = violations.into_boxed_slice();
-    Ok(plan)
+    Ok(TurnMemoryPlan {
+        node: base.node,
+        facts,
+        call,
+        allocations,
+        arenas,
+        transactions: base.transactions.clone(),
+        demand,
+        output_bytes,
+        storage_buffer_bytes,
+        budget_limits: base.budget_limits,
+        budget_violations: violations.into_boxed_slice(),
+        resident_text_index_baseline: base.resident_text_index_baseline,
+    })
 }
 
 /// Positions of immutable allocation families in an activated Resident plan.
@@ -1063,6 +1096,7 @@ fn derive_node_turn_call(
     regions: &[RegionAccessPlan],
     node: NodeId,
     facts: &TurnMemoryFacts,
+    implementation: mech_core::ImplementationMemoryClass,
 ) -> Result<mech_core::CallMemoryPlan, MemoryPlanError> {
     let footprints = CallFootprints::Node {
         node,
@@ -1070,17 +1104,35 @@ fn derive_node_turn_call(
     };
     let published = |ordinal: usize| {
         let ordinal = ordinal as u16;
-        facts.published_footprints.get(&(node, ordinal))
-            .or_else(|| facts.resolved_footprints.get(&(node, PortDirection::Output, ordinal)))
+        facts
+            .published_footprints
+            .get(&(node, ordinal))
+            .or_else(|| {
+                facts
+                    .resolved_footprints
+                    .get(&(node, PortDirection::Output, ordinal))
+            })
             .copied()
             .unwrap_or_default()
     };
     match template.outputs.len() {
-        0 => derive_turn_call(template, regions, footprints, Some(&[])),
-        1 => derive_turn_call(template, regions, footprints, Some(&[published(0)])),
+        0 => derive_turn_call(template, implementation, regions, footprints, Some(&[])),
+        1 => derive_turn_call(
+            template,
+            implementation,
+            regions,
+            footprints,
+            Some(&[published(0)]),
+        ),
         count => {
             let published = (0..count).map(published).collect::<Vec<_>>();
-            derive_turn_call(template, regions, footprints, Some(&published))
+            derive_turn_call(
+                template,
+                implementation,
+                regions,
+                footprints,
+                Some(&published),
+            )
         }
     }
 }
@@ -1090,6 +1142,7 @@ fn derive_node_turn_call(
 /// derived once by the core planner rather than patched through subtraction.
 fn derive_turn_call(
     template: &mech_core::CallMemoryPlan,
+    implementation: mech_core::ImplementationMemoryClass,
     regions: &[RegionAccessPlan],
     resolved: CallFootprints<'_>,
     published: Option<&[CurrentMemoryFootprint]>,
@@ -1099,13 +1152,14 @@ fn derive_turn_call(
         limits: MemoryBudgetLimits::default(),
         ..template.target.clone()
     };
-    let mut call = mech_core::resolve_call_memory_with_footprints(
+    let mut call = mech_core::resolve_call_memory_for_implementation(
         template,
         &template.bound_call,
         resolved,
         published,
         regions,
         &target,
+        implementation,
     )?;
     call.target.limits = template.target.limits;
     Ok(call)

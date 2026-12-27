@@ -99,7 +99,7 @@ fn borrowed_turn_template_preserves_limits_and_uses_each_current_payload() {
             ((PortDirection::Output, 0), footprint(&call, bytes)),
         ]);
         let result =
-            derive_turn_call(&call, &call.output_regions, CallFootprints::Ports(&resolved), Some(&published)).unwrap();
+            derive_turn_call(&call, call.implementation_memory, &call.output_regions, CallFootprints::Ports(&resolved), Some(&published)).unwrap();
         assert_eq!(result.inputs[0].value.payload.current_bytes, bytes + 1);
         assert_eq!(result.outputs[0].value.payload.current_bytes, bytes);
         assert_eq!(result.target, original.target);
@@ -116,7 +116,16 @@ fn borrowed_turn_template_preserves_limits_after_rejections_and_retries() {
         ((PortDirection::Input, 0), footprint(&call, 11)),
         ((PortDirection::Output, 0), footprint(&call, 13)),
     ]);
-    assert!(derive_turn_call(&call, &call.output_regions, CallFootprints::Ports(&resolved), Some(&published)).is_ok());
+    assert!(
+        derive_turn_call(
+            &call,
+            call.implementation_memory,
+            &call.output_regions,
+            CallFootprints::Ports(&resolved),
+            Some(&published)
+        )
+        .is_ok()
+    );
     for (facts, outputs, expected) in [
         (
             BTreeMap::new(),
@@ -132,12 +141,18 @@ fn borrowed_turn_template_preserves_limits_after_rejections_and_retries() {
         ),
     ] {
         assert_eq!(
-            derive_turn_call(&call, &call.output_regions, CallFootprints::Ports(&facts), Some(outputs)),
+            derive_turn_call(
+                &call,
+                call.implementation_memory,
+                &call.output_regions,
+                CallFootprints::Ports(&facts),
+                Some(outputs)
+            ),
             Err(expected)
         );
         assert_eq!(call, original);
         let recovered =
-            derive_turn_call(&call, &call.output_regions, CallFootprints::Ports(&resolved), Some(&published)).unwrap();
+            derive_turn_call(&call, call.implementation_memory, &call.output_regions, CallFootprints::Ports(&resolved), Some(&published)).unwrap();
         assert_eq!(recovered.outputs[0].value.payload.current_bytes, 13);
         assert_eq!(recovered.target, original.target);
         assert_eq!(call, original);
@@ -173,12 +188,14 @@ fn projected_turn_footprints_use_only_the_exact_node_and_report_the_same_errors(
             assert_eq!(
                 derive_turn_call(
                     &call,
+                    call.implementation_memory,
                     &call.output_regions,
                     CallFootprints::Node { node, entries: &entries },
                     Some(&published),
                 ),
                 derive_turn_call(
                     &call,
+                    call.implementation_memory,
                     &call.output_regions,
                     CallFootprints::Ports(&resolved),
                     Some(&published),
@@ -630,5 +647,42 @@ fn repeated_turn_plans_require_current_input_and_publication_footprints() {
             reused,
         );
         last = Some(actual);
+    }
+}
+
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn borrowed_finalization_matches_full_replacement_and_preserves_the_template() {
+    use mech_core::{ImplementationMemoryClass, ResourceDemand};
+    let (base, template) = observed_plan();
+    let original = base.clone();
+    for bytes in [2, 0, 513, 2] {
+        let output = footprint(&template, bytes);
+        let demand = ResourceDemand {
+            persistent_bytes: output.fixed_bytes + bytes,
+            output_elements: 1,
+            retained_nodes: 1,
+            ..Default::default()
+        };
+        for class in [
+            ImplementationMemoryClass::CanonicalFinalize,
+            ImplementationMemoryClass::PackedMatrixFinalize,
+        ] {
+            // The previous route cloned and retagged the provisional call.
+            // Clear its placement to force an independent full placement.
+            let mut replacement = base.clone();
+            replacement.call.as_mut().unwrap().implementation_memory = class;
+            replacement.arenas = Box::new([]);
+            let expected = super::apply_observed_turn_demand(replacement, demand, Some(output));
+            let actual = super::refine_turn_demand(&base, demand, Some(output), Some(class));
+            assert_eq!(actual, expected);
+            if class == ImplementationMemoryClass::CanonicalFinalize {
+                let refined = actual.unwrap();
+                assert!(!refined.arenas.is_empty());
+                assert!(!refined.budget_violations.is_empty());
+            }
+            assert_eq!(base, original);
+        }
     }
 }

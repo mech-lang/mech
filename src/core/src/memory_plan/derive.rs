@@ -2537,6 +2537,29 @@ pub fn resolve_call_memory_with_footprints(
     regions: &[RegionAccessPlan],
     target: &TargetMemoryProfile,
 ) -> Result<CallMemoryPlan, MemoryPlanError> {
+    resolve_call_memory_for_implementation(
+        call,
+        current,
+        footprints,
+        published_outputs,
+        regions,
+        target,
+        call.implementation_memory,
+    )
+}
+
+/// Recompute all obligations for a selected implementation without changing
+/// the shared template or inheriting its provisional scratch requirements.
+#[cfg(feature = "functions")]
+pub fn resolve_call_memory_for_implementation(
+    call: &CallMemoryPlan,
+    current: &crate::BoundCall,
+    footprints: CallFootprints<'_>,
+    published_outputs: Option<&[CurrentMemoryFootprint]>,
+    regions: &[RegionAccessPlan],
+    target: &TargetMemoryProfile,
+    implementation_memory: ImplementationMemoryClass,
+) -> Result<CallMemoryPlan, MemoryPlanError> {
     if call.inputs.len() != call.input_witnesses.len()
         || call.inputs.len() != call.input_lifetimes.len()
         || call.outputs.len() != call.output_witnesses.len()
@@ -2573,11 +2596,11 @@ pub fn resolve_call_memory_with_footprints(
         if deferred.stage != super::MemoryWitnessStage::Turn {
             continue;
         }
-        let footprint = footprints
-            .get(deferred.direction, deferred.port)
-            .ok_or(MemoryPlanError::MissingFootprintWitness {
+        let footprint = footprints.get(deferred.direction, deferred.port).ok_or(
+            MemoryPlanError::MissingFootprintWitness {
                 stage: super::MemoryWitnessStage::Turn,
-            })?;
+            },
+        )?;
         install(deferred.direction, deferred.port, footprint)?;
     }
     footprints.visit(install)?;
@@ -2589,7 +2612,7 @@ pub fn resolve_call_memory_with_footprints(
         input_witnesses: &input_witnesses,
         output_witnesses: &output_witnesses,
         published_output_witnesses: &published_output_witnesses,
-        implementation_memory: call.implementation_memory,
+        implementation_memory,
         target,
         regions,
     })
