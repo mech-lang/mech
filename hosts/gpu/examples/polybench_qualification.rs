@@ -1,6 +1,7 @@
 //! Canonical numeric source qualification and checked-call timing driver.
 //! The default keeps the PolyBench cache walk. `verified-warm` checks every
 //! sample against an untimed call. `resident-check` publishes one untimed turn.
+//! `resident-warm` times fresh turns and `compute-check` only tests lowering.
 use mech_core::ReactiveInstanceId;
 use mech_core::{
     FloatWidth, ManagedMemoryBudget, MemoryBudgetLimits, SchemaBody, Value, ValueDataDraft as Data,
@@ -20,6 +21,7 @@ use mech_syntax::document::{
 use serde_json::{Value as Json, json};
 use std::{hint::black_box, time::Instant};
 
+const MEMORY_CAP: u64 = 2 * 1024 * 1024 * 1024;
 const WORK_CAP: u64 = 1_000_000_000_000_000;
 
 fn err(e: impl std::fmt::Debug) -> String {
@@ -48,6 +50,82 @@ fn numbers(data: &Data, out: &mut Vec<Json>) -> Result<(), String> {
     }
     Ok(())
 }
+// Large benchmark inputs arrive as little-endian rows. Avoid holding a JSON
+// tree and a ValueDataDraft per scalar in addition to the packed snapshot.
+fn read_cells<const N: usize, T>(
+    file: std::fs::File,
+    count: usize,
+    convert: impl Fn([u8; N]) -> T,
+) -> Result<Box<[T]>, String> {
+    use std::io::Read;
+    let bytes = count.checked_mul(N).ok_or("matrix byte count overflow")?;
+    if file.metadata().map_err(err)?.len() != bytes as u64 {
+        return Err("packed input length does not match the declared shape".into());
+    }
+    let mut reader = std::io::BufReader::with_capacity(256 * 1024, file);
+    let mut out = Vec::new();
+    out.try_reserve_exact(count).map_err(err)?;
+    for _ in 0..count {
+        let mut bytes = [0; N];
+        reader.read_exact(&mut bytes).map_err(err)?;
+        out.push(convert(bytes));
+    }
+    Ok(out.into_boxed_slice())
+}
+
+fn packed_input(
+    artifact: &ProgramArtifact,
+    id: mech_core::SchemaId,
+    spec: &Json,
+    path: &str,
+) -> Result<Value, String> {
+    let schema = artifact.schemas().get(id).ok_or("missing input schema")?;
+    let dims: Vec<u64> = serde_json::from_value(spec["shape"].clone()).map_err(err)?;
+    let shape = mech_core::shape_for_resolved_extents(schema, &dims).map_err(err)?;
+    let count = dims
+        .iter()
+        .try_fold(1u64, |n, axis| n.checked_mul(*axis))
+        .and_then(|n| usize::try_from(n).ok())
+        .ok_or("matrix size overflow")?;
+    let file = std::fs::File::open(path).map_err(err)?;
+    let schemas = std::sync::Arc::new(artifact.schemas().clone());
+    let SchemaBody::Matrix { element, .. } = schema.body() else {
+        return Err("packed inputs must be matrices".into());
+    };
+    let cell_size = match element.as_ref() {
+        SchemaBody::FloatingPoint(FloatWidth::W32) => 4,
+        SchemaBody::FloatingPoint(FloatWidth::W64) => 8,
+        _ => return Err("packed input requires f32 or f64 elements".into()),
+    };
+    if count > MEMORY_CAP as usize / cell_size {
+        return Err("packed matrix exceeds the driver memory budget".into());
+    }
+    match (cell_size, spec["packed_le"].as_str()) {
+        (4, Some("f32")) => Value::from_f32_matrix(
+            id,
+            shape,
+            read_cells(file, count, |x| F32Bits::from_bits(u32::from_le_bytes(x)))?,
+            schemas,
+        ),
+        (8, Some("f64")) => Value::from_f64_matrix(
+            id,
+            shape,
+            read_cells(file, count, |x| F64Bits::from_bits(u64::from_le_bytes(x)))?,
+            schemas,
+        ),
+        (8, Some("u32")) => Value::from_f64_matrix(
+            id,
+            shape,
+            read_cells(file, count, |x| {
+                F64Bits::from_f64(f64::from(u32::from_le_bytes(x)))
+            })?,
+            schemas,
+        ),
+        _ => return Err("packed input encoding does not match the matrix type".into()),
+    }
+    .map_err(err)
+}
+
 fn inputs(
     artifact: &ProgramArtifact,
     config: &Json,
@@ -63,54 +141,58 @@ fn inputs(
                 .get(&name)
                 .ok_or_else(|| format!("missing input {name}"))?;
             let schema = artifact.schemas().get(input.schema).unwrap();
-            let (data, shape_values) = if let Some(values) = spec.get("values") {
-                let f32_cells = matches!(schema.body(), SchemaBody::Matrix { element, .. }
+            let value = if let Some(path) = spec.get("file").and_then(Json::as_str) {
+                packed_input(artifact, input.schema, spec, path)?
+            } else {
+                let (data, shape_values) = if let Some(values) = spec.get("values") {
+                    let f32_cells = matches!(schema.body(), SchemaBody::Matrix { element, .. }
                     if matches!(element.as_ref(), SchemaBody::FloatingPoint(FloatWidth::W32)));
-                let data = Data::Matrix(
-                    values
+                    let data = Data::Matrix(
+                        values
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|v| {
+                                let x = v.as_f64().unwrap();
+                                if f32_cells {
+                                    Data::F32(F32Bits::from_f32(x as f32))
+                                } else {
+                                    Data::F64(F64Bits::from_f64(x))
+                                }
+                            })
+                            .collect(),
+                    );
+                    let dims: Vec<u64> = spec["shape"]
                         .as_array()
                         .unwrap()
                         .iter()
-                        .map(|v| {
-                            let x = v.as_f64().unwrap();
-                            if f32_cells {
-                                Data::F32(F32Bits::from_f32(x as f32))
-                            } else {
-                                Data::F64(F64Bits::from_f64(x))
-                            }
-                        })
-                        .collect(),
-                );
-                let dims: Vec<u64> = spec["shape"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|v| v.as_u64().unwrap())
-                    .collect();
-                let shape = mech_core::shape_for_resolved_extents(schema, &dims)
-                    .map_err(err)?
-                    .parameter_values()
-                    .to_vec()
-                    .into_boxed_slice();
-                (data, shape)
-            } else if spec.get("u64").is_some() {
-                (
-                    Data::U64(spec["u64"].as_u64().unwrap()),
-                    Box::new([]) as Box<[u64]>,
-                )
-            } else {
-                (
-                    Data::F64(F64Bits::from_f64(spec.as_f64().unwrap())),
-                    Box::new([]) as Box<[u64]>,
-                )
+                        .map(|v| v.as_u64().unwrap())
+                        .collect();
+                    let shape = mech_core::shape_for_resolved_extents(schema, &dims)
+                        .map_err(err)?
+                        .parameter_values()
+                        .to_vec()
+                        .into_boxed_slice();
+                    (data, shape)
+                } else if spec.get("u64").is_some() {
+                    (
+                        Data::U64(spec["u64"].as_u64().unwrap()),
+                        Box::new([]) as Box<[u64]>,
+                    )
+                } else {
+                    (
+                        Data::F64(F64Bits::from_f64(spec.as_f64().unwrap())),
+                        Box::new([]) as Box<[u64]>,
+                    )
+                };
+                ValueDraft {
+                    schema: input.schema,
+                    shape_values,
+                    data,
+                }
+                .finalize(&SnapshotValidationContext::new(artifact.schemas()))
+                .map_err(err)?
             };
-            let value = ValueDraft {
-                schema: input.schema,
-                shape_values,
-                data,
-            }
-            .finalize(&SnapshotValidationContext::new(artifact.schemas()))
-            .map_err(err)?;
             let mut reservation = memory
                 .reserve_capacity(value.memory_budget_admission_bytes(memory).map_err(err)?)
                 .map_err(err)?;
@@ -121,14 +203,19 @@ fn inputs(
 fn run(args: &[String]) -> Result<Json, String> {
     if !(3..=5).contains(&args.len()) {
         return Err(
-            "usage: polybench_qualification SOURCE.mec INPUTS.json [SAMPLES] [verified-warm|resident-reference|resident-check|emit-object=PATH|compact-layout|emit-compact=PATH|emit-compact-decoded=PATH|emit-compact-work=PATH|emit-compact-work-decoded=PATH]"
+            "usage: polybench_qualification SOURCE.mec INPUTS.json [SAMPLES] [verified-warm|resident-reference|resident-check|resident-warm|compute-check|emit-object=PATH|compact-layout|emit-compact=PATH|emit-compact-decoded=PATH|emit-compact-work=PATH|emit-compact-work-decoded=PATH]"
                 .into(),
         );
     }
     if args.get(4).is_some_and(|mode| {
         !matches!(
             mode.as_str(),
-            "verified-warm" | "resident-reference" | "resident-check" | "compact-layout"
+            "verified-warm"
+                | "resident-reference"
+                | "resident-check"
+                | "resident-warm"
+                | "compute-check"
+                | "compact-layout"
         ) && !mode.starts_with("emit-object=")
             && !mode.starts_with("emit-compact=")
             && !mode.starts_with("emit-compact-decoded=")
@@ -165,6 +252,17 @@ fn run(args: &[String]) -> Result<Json, String> {
         .compile_artifact()
         .map_err(|e| format!("artifact: {e:?}"))?;
     let frontend_seconds = start.elapsed().as_secs_f64();
+    if args.get(4).map(String::as_str) == Some("compute-check") {
+        if samples != 0 {
+            return Err("compute-check is untimed".into());
+        }
+        // Admission is a prerequisite for dispatch. Never report a GPU
+        // measurement merely because a source lowers successfully.
+        mech_gpu::ComputeLowerer
+            .compile(&artifact)
+            .map_err(|e| format!("compute: {e:?}"))?;
+        return Ok(json!({"status":"ok","mode":"compute-check","admitted":true}));
+    }
     if args.get(4).map(String::as_str) == Some("compact-layout") {
         let inventory =
             mech_gpu::native_artifact::compact_native_layout_for_diagnostic(&artifact, &catalog)
@@ -246,67 +344,91 @@ fn run(args: &[String]) -> Result<Json, String> {
             json!({"status":"ok","mode":"emit-object","path":path,"metadata":path.with_extension("metadata.json")}),
         );
     }
-    let memory = ManagedMemoryBudget::new(2 * 1024 * 1024 * 1024);
+    let memory = ManagedMemoryBudget::new(MEMORY_CAP);
     let args_values = inputs(&artifact, &config, &memory)?;
     let mode = args.get(4).map(String::as_str);
-    if matches!(mode, Some("resident-reference" | "resident-check")) {
-        let activate_instance = || {
-            activate(
-                ReactiveInstanceId::new(0x504f4c59, 0),
-                &artifact,
-                &catalog,
-                &ActivationFacts::default(),
-            )
+    if matches!(
+        mode,
+        Some("resident-reference" | "resident-check" | "resident-warm")
+    ) {
+        if mode == Some("resident-check") && samples != 0 {
+            return Err("resident-check is untimed".into());
+        }
+        let turn = || {
+            // Start a fresh instance for each sample. Otherwise unchanged
+            // inputs could make the resident evaluator skip the computation.
+            let activate_instance = || {
+                activate(
+                    ReactiveInstanceId::new(0x504f4c59, 0),
+                    &artifact,
+                    &catalog,
+                    &ActivationFacts::default(),
+                )
+            };
+            let mut instance = if mode == Some("resident-reference") {
+                activate_instance()
+            } else {
+                ResidentWorkLimits {
+                    compute: WORK_CAP,
+                    comparison: WORK_CAP,
+                }
+                .with(activate_instance)
+            }
+            .map_err(err)?;
+            let captured = instance
+                .plan
+                .inputs
+                .iter()
+                .map(|input| CapturedValueInput {
+                    slot: input.slot,
+                    value: &args_values[artifact
+                        .inputs()
+                        .iter()
+                        .position(|v| v.slot == input.artifact_slot)
+                        .unwrap()],
+                })
+                .collect::<Vec<_>>();
+            let start = Instant::now();
+            instance
+                .prepare_turn_values(&captured)
+                .map_err(err)?
+                .publish()
+                .map_err(err)?;
+            let elapsed = start.elapsed().as_secs_f64();
+            let output = instance
+                .copied_output(artifact.outputs().len() - 1)
+                .map_err(err)?;
+            Ok::<_, String>((output, elapsed))
         };
-        // Only the diagnostic check opts into the native driver's work limits.
-        // The plan carries the selected limits through the untimed turn.
-        let mut instance = if mode == Some("resident-check") {
-            if samples != 0 {
-                return Err("resident-check is untimed".into());
-            }
-            ResidentWorkLimits {
-                compute: WORK_CAP,
-                comparison: WORK_CAP,
-            }
-            .with(activate_instance)
-        } else {
-            activate_instance()
-        }
-        .map_err(err)?;
-        let captured = instance
-            .plan
-            .inputs
-            .iter()
-            .map(|input| CapturedValueInput {
-                slot: input.slot,
-                value: &args_values[artifact
-                    .inputs()
-                    .iter()
-                    .position(|v| v.slot == input.artifact_slot)
-                    .unwrap()],
-            })
-            .collect::<Vec<_>>();
-        instance
-            .prepare_turn_values(&captured)
-            .map_err(err)?
-            .publish()
-            .map_err(err)?;
-        let result = instance
-            .copied_output(artifact.outputs().len() - 1)
-            .map_err(err)?;
+        let (result, _) = turn()?;
+        let data = result.canonical_data_draft().map_err(err)?;
         let mut values = Vec::new();
-        numbers(&result.canonical_data_draft().map_err(err)?, &mut values)?;
-        if mode == Some("resident-check") {
-            return Ok(json!({
-                "status": "ok", "mode": "resident-check", "work_cap": WORK_CAP,
-                "catalog_seconds": catalog_seconds, "frontend_seconds": frontend_seconds,
-                "values": values, "element": element_name(&artifact, &result)?,
-                "shape": matrix_shape(&artifact, &result)?,
-            }));
+        numbers(&data, &mut values)?;
+        if mode == Some("resident-reference") {
+            return Ok(
+                json!({"status":"ok","mode":"resident-reference-only","frontend_seconds":frontend_seconds,"values":values}),
+            );
         }
-        return Ok(
-            json!({"status":"ok","mode":"resident-reference-only","frontend_seconds":frontend_seconds,"values":values}),
-        );
+        let shape = matrix_shape(&artifact, &result)?;
+        let mut response = json!({
+            "status": "ok", "mode": mode, "work_cap": WORK_CAP,
+            "catalog_seconds": catalog_seconds, "frontend_seconds": frontend_seconds,
+            "values": values, "element": element_name(&artifact, &result)?, "shape": shape,
+        });
+        if mode == Some("resident-warm") {
+            let mut times = Vec::new();
+            for i in 0..samples {
+                let (actual, elapsed) = turn()?;
+                if matrix_shape(&artifact, &actual)? != shape
+                    || actual.canonical_data_draft().map_err(err)? != data
+                {
+                    return Err(format!("resident sample {i} disagrees with warm-up output"));
+                }
+                times.push(elapsed);
+            }
+            response["samples_seconds"] = json!(times);
+        }
+        return Ok(response);
     }
     let start = Instant::now();
     let jit = JitProgramArtifact::compile(&artifact, &catalog).map_err(|e| {
@@ -494,6 +616,100 @@ mod tests {
         );
         assert!(result.get("samples_seconds").is_none());
         assert!(qualify("f32", 1, Some("resident-check")).is_err());
+    }
+
+    #[test]
+    fn packed_f32_blocks_select_and_reassemble_rectangular_rows_exactly() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("blocks.mec");
+        let cells = dir.path().join("cells");
+        let inputs = dir.path().join("inputs.json");
+        std::fs::write(&source, "a := A<[f32]>\n[a[i,:]' | i <- 1u64..=2u64]'\n").unwrap();
+        let data = [0.5_f32, -0.0, 3.0, 4.5, -2.0, 6.0];
+        std::fs::write(
+            &cells,
+            data.into_iter()
+                .flat_map(f32::to_le_bytes)
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
+        std::fs::write(
+            &inputs,
+            json!({"A": {"file": cells, "packed_le": "f32", "shape":[2,3]}}).to_string(),
+        )
+        .unwrap();
+        let call = |mode: &str| {
+            run(&[
+                "driver".into(),
+                source.display().to_string(),
+                inputs.display().to_string(),
+                "2".into(),
+                mode.into(),
+            ])
+        };
+        for mode in ["verified-warm", "resident-warm"] {
+            let result = call(mode).unwrap();
+            assert_eq!(result["element"], "f32");
+            assert_eq!(result["shape"], json!([2, 3]));
+            assert_eq!(result["values"], json!(data));
+            assert!(result["values"][1].as_f64().unwrap().is_sign_negative());
+            assert_eq!(result["samples_seconds"].as_array().unwrap().len(), 2);
+        }
+        std::fs::write(cells, [0u8; 23]).unwrap();
+        assert!(
+            call("verified-warm")
+                .unwrap_err()
+                .contains("packed input length")
+        );
+    }
+
+    #[test]
+    fn fixed_width_rows_from_a_snapshot_match_in_both_engines() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("rows.mec");
+        let inputs = dir.path().join("input.json");
+        std::fs::write(&source, "p := P<[f64]:_,3>\n[p[i,:] | i <- 1u64..=2u64]\n").unwrap();
+        std::fs::write(&inputs, r#"{"P":{"shape":[2,3],"values":[1,2,3,4,5,6]}}"#).unwrap();
+        for mode in ["verified-warm", "resident-check"] {
+            let output = run(&[
+                "driver".into(),
+                source.display().to_string(),
+                inputs.display().to_string(),
+                "0".into(),
+                mode.into(),
+            ])
+            .unwrap();
+            assert_eq!(output["shape"], json!([1, 6]));
+            assert_eq!(output["values"], json!([1.0, 2.0, 3.0, 4.0, 5.0, 6.0]));
+        }
+    }
+
+    #[test]
+    fn checked_matrix_calls_preserve_single_precision() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("matrix.mec");
+        let inputs = dir.path().join("input.json");
+        std::fs::write(&source,
+            "+> math\n+> stats\na := A<[f32]>\nx := a ** a'\nw := math/exp(x - x)\n(w / stats/sum/column(w)) ** a\n"
+        ).unwrap();
+        std::fs::write(&inputs, r#"{"A":{"shape":[2,3],"values":[1,2,3,4,5,6]}}"#).unwrap();
+        let result = run(&[
+            "driver".into(),
+            source.display().to_string(),
+            inputs.display().to_string(),
+            "1".into(),
+            "verified-warm".into(),
+        ])
+        .unwrap();
+        assert_eq!(result["element"], "f32");
+        assert_eq!(result["shape"], json!([2, 3]));
+        assert_eq!(result["values"], json!([2.5, 3.5, 4.5, 2.5, 3.5, 4.5]));
+        assert!(
+            qualify("f64", 0, Some("compute-check"))
+                .unwrap_err()
+                .contains("SchemaUnsupported")
+        );
+        assert!(qualify("f32", 1, Some("compute-check")).is_err());
     }
 
     #[test]

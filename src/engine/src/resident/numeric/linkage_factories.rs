@@ -644,7 +644,8 @@ factory!(
     &["access"],
     "rows",
     CanonicalFinalize,
-    super::bind_semantic_rows_access
+    super::bind_semantic_rows_access,
+    NativeCollectionPrimitive::MatrixRows
 );
 factory!(
     NUMERIC_ACCESS_COLUMNS,

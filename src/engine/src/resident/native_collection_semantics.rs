@@ -19,6 +19,7 @@ pub enum NativeCollectionPrimitive {
     MatrixMatmul,
     MatrixDot,
     MatrixSolve,
+    MatrixRows,
     MatrixColumns,
     MatrixCoordinateIndices,
     MatrixIndexedAdd,

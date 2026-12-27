@@ -62,7 +62,8 @@ fn scalar_element_supported(body: &SchemaBody) -> bool {
 pub(crate) fn row_block_supported(schema: &mech_core::Schema) -> bool {
     matches!(schema.body(), SchemaBody::Matrix { element, dimensions }
         if dimensions.len() == 2
-            && scalar_element_supported(element))
+            && (scalar_element_supported(element)
+                || element.as_ref() == &SchemaBody::FloatingPoint(FloatWidth::W32)))
         && schema
             .dimension_parameters()
             .iter()
@@ -118,6 +119,10 @@ pub(crate) fn collection_element(kind: ComprehensionKind, schema: &Schema) -> Op
         {
             Some(element)
         }
+        // A block copies packed FP32 cells without exposing them as scalar
+        // instructions or widening the set of supported scalar generators.
+        (ComprehensionKind::MatrixHorizontalBlocks { .. }, SchemaBody::Matrix { element, .. })
+            if row_block_supported(schema) => Some(element),
         (
             ComprehensionKind::Matrix
             | ComprehensionKind::MatrixPreserveShape

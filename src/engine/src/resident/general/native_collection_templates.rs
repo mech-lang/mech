@@ -197,6 +197,7 @@ impl NativeCollectionPrimitive {
             Self::MatrixMatmul => "matrix/matmul",
             Self::MatrixDot => "matrix/dot",
             Self::MatrixSolve => "matrix/solve",
+            Self::MatrixRows => "access/rows",
             Self::MatrixColumns => "access/columns",
             Self::MatrixCoordinateIndices => "access/coordinate-indices",
             Self::MatrixIndexedAdd => "core/assign/indexed-axis/add",
@@ -363,6 +364,7 @@ impl NativeCollectionPrimitive {
             | Self::MatrixMatmul
             | Self::MatrixDot
             | Self::MatrixSolve
+            | Self::MatrixRows
             | Self::MatrixColumns
             | Self::MatrixCoordinateIndices
             | Self::MatrixAdd
@@ -411,10 +413,21 @@ fn source_schema_id(artifact: &ProgramArtifact, source: ArtifactSource) -> Resul
 fn is_matrix(body: &SchemaBody) -> bool {
     matches!(body, SchemaBody::Matrix { dimensions, .. } if dimensions.len() == 2)
 }
-fn is_f64_matrix(body: &SchemaBody) -> bool {
+fn is_matrix_of(body: &SchemaBody, width: mech_core::FloatWidth) -> bool {
     matches!(body, SchemaBody::Matrix { element, dimensions }
         if dimensions.len() == 2
-            && element.as_ref() == &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64))
+            && element.as_ref() == &SchemaBody::FloatingPoint(width))
+}
+fn is_f64_matrix(body: &SchemaBody) -> bool {
+    is_matrix_of(body, mech_core::FloatWidth::W64)
+}
+// The selected library checks live dimensions and retains the source width.
+// Specialization by F64MatrixFactory still requires W64 on every operand.
+fn same_float_matrices(inputs: &[Schema], output: &SchemaBody) -> bool {
+    [mech_core::FloatWidth::W32, mech_core::FloatWidth::W64]
+        .into_iter()
+        .any(|width| is_matrix_of(output, width)
+            && inputs.iter().all(|input| is_matrix_of(input.body(), width)))
 }
 #[cfg(any(feature = "pure_text", feature = "map_ops"))]
 fn is_string_matrix(body: &SchemaBody, row: bool) -> bool {
@@ -781,6 +794,7 @@ fn validate_schemas(
             (SchemaBody::Matrix { element: left, dimensions: a }, SchemaBody::Matrix { element: right, dimensions: b })
                 if a.len() == 2 && b.len() == 2 && left == right
                     && (left.as_ref() == &SchemaBody::String
+                        || is_matrix_of(first, mech_core::FloatWidth::W32)
                         || crate::native_artifact::NativeScalarKind::from_schema_body(left).is_some())),
         NativeCollectionPrimitive::MatrixEqual => matrix_equality_schemas(inputs, declared_output),
         NativeCollectionPrimitive::MatrixSqrt => is_f64_matrix(first) && is_f64_matrix(output),
@@ -790,6 +804,8 @@ fn validate_schemas(
             // element bits. Keep the scalar identity on its own native path.
             is_f64_matrix(first) && inputs[0] == *declared_output
         }
+        NativeCollectionPrimitive::F64Math(crate::native_scalar::NativeF64Math::Exp)
+            if is_matrix(first) => same_float_matrices(inputs, output),
         NativeCollectionPrimitive::F64Math(_) => {
             let scalar = &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64);
             output == scalar
@@ -805,9 +821,7 @@ fn validate_schemas(
                     input.body() == scalar || (is_f64_matrix(output) && is_f64_matrix(input.body()))
                 })
         }
-        NativeCollectionPrimitive::MatrixMatmul => {
-            is_f64_matrix(first) && is_f64_matrix(inputs[1].body()) && is_f64_matrix(output)
-        }
+        NativeCollectionPrimitive::MatrixMatmul => same_float_matrices(inputs, output),
         NativeCollectionPrimitive::MatrixSolve => {
             is_f64_matrix(first) && is_f64_matrix(inputs[1].body()) && is_f64_matrix(output)
         }
@@ -816,10 +830,9 @@ fn validate_schemas(
                 && is_f64_matrix(inputs[1].body())
                 && output == &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64)
         }
-        NativeCollectionPrimitive::MatrixColumns => {
+        NativeCollectionPrimitive::MatrixRows | NativeCollectionPrimitive::MatrixColumns => {
             let selector = inputs[1].body();
-            is_f64_matrix(first)
-                && is_f64_matrix(output)
+            same_float_matrices(&inputs[..1], output)
                 && (mech_core::is_positional_selector_schema(selector)
                     || matches!(selector, SchemaBody::Matrix { element, dimensions }
                         if dimensions.len() == 2 && mech_core::is_positional_selector_schema(element)))
@@ -849,6 +862,7 @@ fn validate_schemas(
                     && inputs.iter().any(|input| matrix(input.body()))
             };
             arithmetic_schemas(SchemaBody::FloatingPoint(mech_core::FloatWidth::W64))
+                || arithmetic_schemas(SchemaBody::FloatingPoint(mech_core::FloatWidth::W32))
                 || (!matches!(primitive, NativeCollectionPrimitive::MatrixDivide)
                     && arithmetic_schemas(SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64)))
         }
@@ -1735,6 +1749,32 @@ mod tests {
             &[nested.clone(), indices],
             &nested
         ));
+    }
+
+    #[test]
+    fn floating_matrix_templates_preserve_width_and_exclude_mixed_arithmetic() {
+        use NativeCollectionPrimitive as P;
+        use mech_core::FloatWidth::{W32, W64};
+        let matrix = |width| mech_core::SchemaDraft {
+            dimension_parameters: Box::new([]),
+            body: SchemaBody::Matrix {
+                element: Box::new(SchemaBody::FloatingPoint(width)),
+                dimensions: Box::new([mech_core::DimensionExpr::Constant(2), mech_core::DimensionExpr::Constant(2)]),
+            },
+        }.finalize().unwrap();
+        let single = matrix(W32);
+        let double = matrix(W64);
+        for op in [P::MatrixTranspose, P::F64Math(crate::native_scalar::NativeF64Math::Exp)] {
+            assert!(validate_schemas(op, std::slice::from_ref(&single), &single));
+            assert!(!validate_schemas(op, std::slice::from_ref(&single), &double));
+        }
+        for op in [P::MatrixMatmul, P::MatrixSubtract, P::MatrixDivide] {
+            let inputs = [single.clone(), single.clone()];
+            assert!(validate_schemas(op, &inputs, &single));
+            assert!(F64MatrixFactory::derive(op, &inputs, &single).is_none());
+            assert!(!validate_schemas(op, &inputs, &double));
+            assert!(!validate_schemas(op, &[single.clone(), double.clone()], &single));
+        }
     }
 
     #[test]
