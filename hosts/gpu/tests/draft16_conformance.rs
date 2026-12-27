@@ -1,7 +1,9 @@
 //! Exercise production code across numeric executors. The same expectations
 //! are also used by the CPU-only runtime suite and the GPS/IMU replay.
 #[path = "../../../src/runtime/tests/support/draft16_parity.rs"]
-mod graph;
+mod parity;
+#[path = "../../../src/runtime/tests/support/typed_physics.rs"]
+mod typed_physics;
 #[path = "../../../src/runtime/tests/support/writer_parity.rs"]
 mod writer_parity;
 
@@ -14,9 +16,12 @@ fn verify(name: &str, backend: impl Fn() -> Option<Box<dyn NumericBackend>>) {
     for (optimized, options) in [(false, Optimizations::NONE), (true, Optimizations::ALL)] {
         let executor = GraphNumericBackend::new(backend(), optimized, optimized);
         assert_eq!(executor.name(), name);
-        graph::quantities(&executor, options);
-        graph::callbacks(&executor, options);
+        parity::quantities(&executor, options);
+        parity::callbacks(&executor, options);
         writer_parity::writers(&executor, options);
+        typed_physics::checked_root(&executor, options);
+        typed_physics::ekf(&executor, options);
+        typed_physics::n_body(&executor, options);
     }
 }
 

@@ -361,8 +361,26 @@ fn shared_expressions_have_one_meaning_in_source_compiled_and_decoded_programs()
     }
 }
 
+#[path = "support/typed_physics.rs"]
+mod typed_physics;
+
 #[path = "support/draft16_parity.rs"]
 mod parity;
+
+#[test]
+fn typed_physics_matches_the_pairwise_orbit_and_matrix_ekf_controls() {
+    use mech_engine::{
+        draft16::Optimizations,
+        resident::{GraphNumericBackend, ResidentBackend},
+    };
+    for (opt, options) in [(false, Optimizations::NONE), (true, Optimizations::ALL)] {
+        let backend =
+            GraphNumericBackend::new(Some(Box::new(ResidentBackend::default())), opt, opt);
+        typed_physics::checked_root(&backend, options);
+        typed_physics::ekf(&backend, options);
+        typed_physics::n_body(&backend, options);
+    }
+}
 
 #[test]
 fn quantities_use_the_resident_graph_in_both_modes() {

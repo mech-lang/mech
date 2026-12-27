@@ -273,7 +273,7 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
     }
 }
 
-fn assert_float_dispatch(executor: &GraphNumericBackend) {
+pub(super) fn assert_float_dispatch(executor: &GraphNumericBackend) {
     let stats = executor.stats();
     if executor.name() == "interpreter" {
         assert!(stats.host_lanes > 0, "{stats:?}")
@@ -476,13 +476,30 @@ fn aggregate_stores(executor: &GraphNumericBackend, options: Optimizations) {
 }
 
 /// The load route may affect execution, never the independently expected kind or bits.
-fn on_routes(
+pub(super) fn on_routes(
     executor: &GraphNumericBackend,
     options: Optimizations,
     source: &str,
     check: impl Fn(&mut mech_runtime::MechRuntime),
 ) {
+    on_routes_configured(
+        executor,
+        options,
+        source,
+        mech_runtime::RuntimeConfig::default(),
+        check,
+    );
+}
+
+pub(super) fn on_routes_configured(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+    source: &str,
+    config: mech_runtime::RuntimeConfig,
+    check: impl Fn(&mut mech_runtime::MechRuntime),
+) {
     let product = builder()
+        .config(config.clone())
         .build_compiler()
         .unwrap()
         .with_graph_optimizations(options)
@@ -491,7 +508,7 @@ fn on_routes(
     let artifact = product.artifact();
     let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
     for route in [Route::Source, Route::Artifact, Route::Bytecode] {
-        let mut rt = builder().build().unwrap();
+        let mut rt = builder().config(config.clone()).build().unwrap();
         rt.set_graph_optimizations(options);
         executor.reset_stats();
         executor.with(|| {
@@ -516,7 +533,7 @@ fn output(rt: &mech_runtime::MechRuntime) -> mech_core::ValueDataDraft {
         .unwrap()
 }
 
-fn rejects(options: Optimizations, source: &str, category: &str) {
+pub(super) fn rejects(options: Optimizations, source: &str, category: &str) {
     let error = builder()
         .build_compiler()
         .unwrap()
