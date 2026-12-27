@@ -696,6 +696,10 @@ fn closed_quantity_graphs_share_the_f64_operator_only_at_identical_scale() {
     // conversion of the differing operand before the operation.
     for (source, expected) in [
         (
+            "~a<m_f64> := 1\nb<m_f64> := 2\nc<m_f64> := a + b",
+            &["math/add", "core/require-finite", "core/assign"][..],
+        ),
+        (
             "a<m_f64> := 1\nb<cm_f64> := 2\nc<m_f64> := a + b",
             &["core/rescale-f64", "math/add", "core/require-finite"][..],
         ),
@@ -714,5 +718,4 @@ fn closed_quantity_graphs_share_the_f64_operator_only_at_identical_scale() {
         assert_eq!(operations, expected, "{source}");
         graph.compile_artifact().unwrap();
     }
-    assert!(compile("~a<m_f64> := 1\nb<m_f64> := 2\nc<m_f64> := a + b").is_err());
 }

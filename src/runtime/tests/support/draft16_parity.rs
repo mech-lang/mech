@@ -25,11 +25,8 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
     let ticket = "<ticket!> ::= <u64>\npass(v<ticket!>) => <ticket> := v.\nfinish(v<ticket!>) => <u32> := 7.\na := ticket(1)\nb := pass(a)";
     let depth = "depth(level<u8>) => <m>\n  ├ 0u8 => 100\n  └ * => 200.";
     let portion = "portion(k<u8>, x<m_u32>) => <m_u32>\n  ├ (0u8, *) => x / 2\n  └ (*, *) => x.";
-    for (source, expected) in [
-        (
-            format!("{depth}\nx := depth(0u8)").as_str(),
-            Bits(100f64.to_bits()),
-        ),
+    let cases: [(&str, Expected); _] = [
+        (&format!("{depth}\nx := depth(0u8)"), Bits(100f64.to_bits())),
         (&format!("{depth}\nx := depth(1u8)"), Bits(200f64.to_bits())),
         (&format!("{portion}\nx := portion(0u8, 6<m_u32>)"), Count(3)),
         (&format!("{portion}\nx := portion(1u8, 5<m_u32>)"), Count(5)),
@@ -165,7 +162,8 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
             "read-length(x<m_f64>) => <m_f64> := x.\na := 1.3<ft>\nx := read-length(a)",
             Bits(0x3fd95bff04577d96),
         ),
-    ] {
+    ];
+    for (source, expected) in cases {
         let mut compiler = builder()
             .build_compiler()
             .unwrap()
@@ -212,8 +210,9 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
             }
         }
     }
-    for source in [
+    let rejected: [&str; _] = [
         "x := 1.0 / 0.0",
+        "a := [1.0 2.5]\nb<[i64]:1,2> := a",
         &format!("{ticket}\nx := finish(a)"),
         &format!("{ticket}\nx := finish(b)\ny := finish(b)"),
         &format!(
@@ -233,7 +232,8 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
         "x := 1<m_u32> / 0<s_u32>",
         &RATE.replace("10<ft>", "0"),
         &RATE.replace("10<ft>", "10<s>"),
-    ] {
+    ];
+    for source in rejected {
         let mut compiler = builder()
             .build_compiler()
             .unwrap()

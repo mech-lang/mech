@@ -4576,8 +4576,19 @@ impl SemanticBuilder {
             // A power's exponent has its own domain and cannot type the base.
             let numeric = matches!(
                 operator,
-                Add | Subtract | Multiply | Divide | Modulus | And | Or | Xor
-                    | EqualTo | NotEqual | GreaterThan | GreaterThanEqual | LessThan | LessThanEqual
+                Add | Subtract
+                    | Multiply
+                    | Divide
+                    | Modulus
+                    | And
+                    | Or
+                    | Xor
+                    | EqualTo
+                    | NotEqual
+                    | GreaterThan
+                    | GreaterThanEqual
+                    | LessThan
+                    | LessThanEqual
             );
             let left_literal = accumulated.is_none().then(|| first.syntax());
             let left_open = numeric && left_literal.is_some_and(numeric_boundaries::open_number);
@@ -4586,8 +4597,10 @@ impl SemanticBuilder {
             // resolved. Only the literal can move, never an effect or a check.
             #[cfg(feature = "semantic-compiler")]
             let pair = if left_open && right_open {
-                self.open_operands(first.syntax(),rhs.syntax(),expected)
-            } else { None };
+                self.open_operands(first.syntax(), rhs.syntax(), expected)
+            } else {
+                None
+            };
             #[cfg(not(feature = "semantic-compiler"))]
             let pair = None;
             let (value, right) = if let Some(pair) = pair {
@@ -4595,7 +4608,10 @@ impl SemanticBuilder {
             } else if left_open && !right_open {
                 let right = self.formula(&rhs)?;
                 let hint = self.numeric_peer(right)?;
-                (self.formula_with_expected(&first, hint.as_ref().map(ExpectedSchema::Value))?, right)
+                (
+                    self.formula_with_expected(&first, hint.as_ref().map(ExpectedSchema::Value))?,
+                    right,
+                )
             } else {
                 let both = expected.filter(|_| left_open && right_open);
                 let base = literal_numeric_context(both).map(builtin_schema_draft);
@@ -4604,23 +4620,32 @@ impl SemanticBuilder {
                     Some(value) => value,
                     None => self.formula_with_expected(&first, context)?,
                 };
-                let hint = if right_open && !left_open { self.numeric_peer(value)? } else { None };
-                let right = self.formula_with_expected(&rhs, hint.as_ref().map(ExpectedSchema::Value).or(context))?;
+                let hint = if right_open && !left_open {
+                    self.numeric_peer(value)?
+                } else {
+                    None
+                };
+                let right = self.formula_with_expected(
+                    &rhs,
+                    hint.as_ref().map(ExpectedSchema::Value).or(context),
+                )?;
                 (value, right)
             };
-            accumulated = Some(if matches!(operator, ElementOf | NotElementOf)
-                && let Some(interval) = self.constant_integer_interval(right)
-            {
-                self.emit_integer_interval_membership(
-                    value,
-                    left_literal,
-                    interval,
-                    operator == NotElementOf,
-                    syntax,
-                )?
-            } else {
-                self.emit_operator(operator, value, right, syntax)?
-            });
+            accumulated = Some(
+                if matches!(operator, ElementOf | NotElementOf)
+                    && let Some(interval) = self.constant_integer_interval(right)
+                {
+                    self.emit_integer_interval_membership(
+                        value,
+                        left_literal,
+                        interval,
+                        operator == NotElementOf,
+                        syntax,
+                    )?
+                } else {
+                    self.emit_operator(operator, value, right, syntax)?
+                },
+            );
         }
         Ok(accumulated.expect("nonempty operator chain"))
     }

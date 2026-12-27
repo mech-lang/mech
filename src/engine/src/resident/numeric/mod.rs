@@ -23699,21 +23699,23 @@ mod tests {
             ),
         })
         .unwrap();
-        let source_value = [Some(
-            ValueDraft {
-                schema: source,
-                shape_values: vec![2].into_boxed_slice(),
-                data: ValueDataDraft::Matrix(
-                    [1.5, 2.5, 3.5, 4.5]
-                        .into_iter()
-                        .map(|value| ValueDataDraft::F64(F64Bits::from_f64(value)))
-                        .collect::<Vec<_>>()
-                        .into_boxed_slice(),
-                ),
-            }
-            .finalize(&SnapshotValidationContext::new(&schemas))
-            .unwrap(),
-        )];
+        let source_value = |values: [f64; 4]| {
+            [Some(
+                ValueDraft {
+                    schema: source,
+                    shape_values: vec![2].into_boxed_slice(),
+                    data: ValueDataDraft::Matrix(
+                        values
+                            .into_iter()
+                            .map(|value| ValueDataDraft::F64(F64Bits::from_f64(value)))
+                            .collect::<Vec<_>>()
+                            .into_boxed_slice(),
+                    ),
+                }
+                .finalize(&SnapshotValidationContext::new(&schemas))
+                .unwrap(),
+            )]
+        };
         let selector_value = [Some(
             ValueDraft {
                 schema: selector,
@@ -23729,10 +23731,6 @@ mod tests {
             .finalize(&SnapshotValidationContext::new(&schemas))
             .unwrap(),
         )];
-        let inputs = [
-            ResidentValueRef::Snapshot(&source_value),
-            ResidentValueRef::Snapshot(&selector_value),
-        ];
         let mut output = [Some(test_value(
             &schemas,
             base,
@@ -23744,10 +23742,23 @@ mod tests {
                     .into_boxed_slice(),
             ),
         ))];
-        assert_eq!(
-            kernel.execute(&Inputs(&inputs), ResidentValueMut::Snapshot(&mut output),),
-            Ok(true),
-        );
+        let update = |values, output: &mut [_]| {
+            let source = source_value(values);
+            let inputs = [
+                ResidentValueRef::Snapshot(&source),
+                ResidentValueRef::Snapshot(&selector_value),
+            ];
+            kernel.execute(&Inputs(&inputs), ResidentValueMut::Snapshot(output))
+        };
+        let original = output[0].as_ref().unwrap().frozen_storage_identity();
+        for invalid in [[1.5, 2.5, 3.5, 4.5], [1.0, 2.0, 3.0, 4.5]] {
+            assert_eq!(
+                update(invalid, &mut output),
+                Err(ResidentKernelError::Arithmetic)
+            );
+            assert!(original.matches(output[0].as_ref().unwrap()));
+        }
+        assert_eq!(update([1.0, 2.0, 3.0, 4.0], &mut output), Ok(true));
         let ValueData::Matrix(values) = output[0].as_ref().unwrap().data() else {
             panic!("promoted rows must preserve the complete matrix")
         };
@@ -23820,11 +23831,6 @@ mod tests {
                     .collect(),
             ),
         ))];
-        let source_value = [2.5];
-        let inputs = [
-            ResidentValueRef::F64(&source_value),
-            ResidentValueRef::Snapshot(&mask_value),
-        ];
         let mut output = [Some(test_value(
             &schemas,
             *target,
@@ -23835,10 +23841,20 @@ mod tests {
                     .collect(),
             ),
         ))];
+        let update = |delta, output: &mut [_]| {
+            let inputs = [
+                ResidentValueRef::F64(&[delta]),
+                ResidentValueRef::Snapshot(&mask_value),
+            ];
+            kernel.execute(&Inputs(&inputs), ResidentValueMut::Snapshot(output))
+        };
+        let original = output[0].as_ref().unwrap().frozen_storage_identity();
         assert_eq!(
-            kernel.execute(&Inputs(&inputs), ResidentValueMut::Snapshot(&mut output)),
-            Ok(true),
+            update(2.5, &mut output),
+            Err(ResidentKernelError::Arithmetic)
         );
+        assert!(original.matches(output[0].as_ref().unwrap()));
+        assert_eq!(update(2.0, &mut output), Ok(true));
         let ValueData::Matrix(matrix) = output[0].as_ref().unwrap().data() else {
             panic!("expected complete promoted matrix")
         };
