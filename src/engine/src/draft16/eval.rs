@@ -375,6 +375,13 @@ impl<'a> Frame<'a> {
                 let value = self.inline(function.clone(), signature)?;
                 self.bind(&function.name, value, false, false)?;
             }
+            Form::Assert(label, condition) => {
+                let checked = self.receive(condition, Some(&Kind::Bool), Destination::Operand)?;
+                if matches!(checked.data, Data::Bool(false)) {
+                    return Err(format!("invariant {label} failed"));
+                }
+                self.flow.may_fail |= !matches!(checked.data, Data::Bool(true));
+            }
             Form::Evaluate(e) => {
                 let v = self.receive(e, None, Destination::Operand)?;
                 self.locals.result_name = match e {

@@ -100,7 +100,15 @@ impl CanonicalSourceFrontend {
             .ok_or_else(|| inliner.unsupported("unlinked entry"))?;
         if module.handlers.len() == 1
             && module.has_handler("tick")
-            && module.views().all(|(p, _)| terminal(p).is_some())
+            && module
+                .handler_requirements("tick")
+                .unwrap_or_default()
+                .iter()
+                .all(|a| {
+                    terminal(&a.provider).is_some()
+                        || (a.access.operation == ":read"
+                            && matches!(a.access.payload, Some(Kind::Numeric(_))))
+                })
         {
             return inliner.tick(document, module);
         }

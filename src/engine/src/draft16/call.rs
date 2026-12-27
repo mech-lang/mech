@@ -517,7 +517,8 @@ impl Frame<'_> {
         if catalog.is_some() {
             // The catalog owns evaluation. The graph builder must resolve
             // this operation against the enabled distribution before use.
-            self.flow.may_fail |= catalog == Some("math/sqrt");
+            // Unknown floating calls can fail domain or finite checks.
+            self.flow.may_fail = true;
             return Ok(Value::unknown(&specialized.result));
         }
         let closed = if self.locals.bindings.contains_key(name) {

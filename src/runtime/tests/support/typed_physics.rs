@@ -7,6 +7,9 @@ use mech_engine::{
 };
 use mech_runtime::MechRuntime;
 
+#[path = "ekf_trace.rs"]
+pub(super) mod trace;
+
 const EKF: &str = include_str!("../../../../examples/draft16/ekf.mec");
 const ORBITS: &str = include_str!("../../../../examples/draft16/n-body.mec");
 const TRACE: &[u8] = include_bytes!("../../../../tests/fixtures/resident-ekf/ekf-input-v1.bin");
@@ -30,6 +33,9 @@ fn run(
         check(rt);
         let stats = executor.stats();
         eprintln!("{label} {} {options:?} {stats:?}", executor.name());
+        if executor.name() == "gpu" {
+            assert_eq!(stats.device_readbacks, stats.dispatched_kernels);
+        }
         assert!(stats.calls[2] > 0 && stats.calls[3] > 0);
         assert_float_dispatch(executor);
     });
@@ -109,6 +115,41 @@ pub(super) fn ekf(executor: &GraphNumericBackend, options: Optimizations) {
     });
 }
 
+// Orthogonal probes ensure each invariant runs at its own program point.
+// Zero covariance and process noise isolate the singular innovation. A
+// small negative prior variance leaves a finite but invalid candidate.
+#[test]
+fn invalid_covariance_and_singular_solve_cannot_publish() {
+    use mech_engine::resident::ResidentBackend;
+    let singular = EKF
+        .replace(":= 0.04", " := 0")
+        .replace(":= 0.0025", ":= 0")
+        .replace(":= 0.25", ":= 0")
+        .replace(":= 0.05\n\n~> tick", ":= 0\n\n~> tick")
+        .replace("pxx<area> := 1", "pxx<area> := 0")
+        .replace("pyy<area> := 1", "pyy<area> := 0");
+    let negative = EKF.replace("pxx<area> := 1", "pxx<area> := -0.01");
+    for (optimized, options) in [(false, Optimizations::NONE), (true, Optimizations::ALL)] {
+        let executor = GraphNumericBackend::new(
+            Some(Box::new(ResidentBackend::default())),
+            optimized,
+            optimized,
+        );
+        for source in [&singular, &negative] {
+            on_routes(&executor, options, source, |rt| {
+                let before = trace::state(rt, 0);
+                for _ in 0..2 {
+                    let err = rt
+                        .step_active_program()
+                        .expect_err("invalid covariance candidate");
+                    assert!(format!("{err:?}").contains("LexicalIntegrity"), "{err:?}");
+                    assert_eq!(before, trace::state(rt, 0));
+                }
+            });
+        }
+    }
+}
+
 pub(super) fn n_body(executor: &GraphNumericBackend, options: Optimizations) {
     // The original resident example uses these mass ratios and its own
     // value for pi. Keep those inputs fixed when comparing integrations.
@@ -165,6 +206,11 @@ pub(super) fn n_body(executor: &GraphNumericBackend, options: Optimizations) {
 pub(super) fn checked_root(executor: &GraphNumericBackend, options: Optimizations) {
     for neighbor in ["", "distance<m> := 1\n"] {
         let program = |expression: &str| format!("+> math\n{neighbor}y := {expression}");
+        on_routes(executor, options, &program("math/tan(0f64)"), |rt| {
+            assert!(
+                matches!(rt.program_output_value().unwrap().unwrap().value().data(),ValueData::F64(n) if n.to_f64().to_bits()==0)
+            );
+        });
         rejects(
             options,
             &program("math/sqrt(2u32)"),

@@ -21,6 +21,7 @@ fn verify(name: &str, backend: impl Fn() -> Option<Box<dyn NumericBackend>>) {
         writer_parity::writers(&executor, options);
         typed_physics::checked_root(&executor, options);
         typed_physics::ekf(&executor, options);
+        typed_physics::trace::run(&executor, options, 4);
         typed_physics::n_body(&executor, options);
     }
 }
@@ -57,4 +58,41 @@ fn gpu_source_and_bytecode() {
         Err(reason) => panic!("{reason}"),
     }
     verify("gpu", || Some(Box::new(GpuBackend::new().unwrap())));
+}
+
+fn full_trace(backend: impl Fn() -> Option<Box<dyn NumericBackend>>) {
+    for (optimized, options) in [(false, Optimizations::NONE), (true, Optimizations::ALL)] {
+        let executor = GraphNumericBackend::new(backend(), optimized, optimized);
+        typed_physics::trace::run(&executor, options, 4096);
+    }
+}
+
+#[test]
+#[ignore = "full 4,096-frame qualification, run in release mode"]
+fn full_trace_resident() {
+    full_trace(|| Some(Box::new(ResidentBackend::default())))
+}
+
+#[test]
+#[ignore = "full 4,096-frame qualification, run in release mode"]
+fn full_trace_interpreter() {
+    full_trace(|| None)
+}
+
+#[cfg(feature = "draft16-native")]
+#[test]
+#[ignore = "full 4,096-frame qualification, run in release mode"]
+fn full_trace_native() {
+    full_trace(|| {
+        Some(Box::new(
+            mech_gpu::draft16_native::NativeBackend::new().unwrap(),
+        ))
+    })
+}
+
+#[cfg(feature = "draft16-gpu")]
+#[test]
+#[ignore = "requires a hardware adapter and synchronous scalar device readbacks"]
+fn full_trace_gpu() {
+    full_trace(|| Some(Box::new(mech_gpu::draft16_gpu::GpuBackend::new().unwrap())))
 }

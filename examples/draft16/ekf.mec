@@ -7,8 +7,9 @@
 <area> := <m * m>
 <cross> := <m * rad>
 <angular-variance> := <rad * rad>
+<det-unit> := <area * angular-variance>
 
--- Cycle through the first three samples of the resident EKF trace.
+-- Cycle through the first three deterministic synthetic EKF fixture frames.
 -- The state stores length and angle separately. Each covariance entry
 -- carries the product of the units of its two coordinates.
 frames := | speed<speed> yaw<yaw-rate> distance<m> bearing<rad> | 0.084 -0.003 25.322214628642485 -0.6157442429611856 | 0.08430228783097803 -0.002855742616206945 25.31983421084112 -0.6156049438475275 | 0.08459709920937049 -0.002708987635980948 25.317395362450082 -0.6154731992601223 |
@@ -62,6 +63,7 @@ bearing-noise<angular-variance> := 0.0009
   dx := landmark-x - predicted-x
   dy := landmark-y - predicted-y
   q := dx * dx + dy * dy
+  separated! := q > 1e-12<area>
   distance := math/sqrt(q / 1<area>) * 1<m>
   bearing := math/atan2(dy / 1<m>, dx / 1<m>) * 1<rad> - predicted-h
   residual-r := measured-range - distance
@@ -84,6 +86,7 @@ bearing-noise<angular-variance> := 0.0009
   det := rr * bb - rb * rb
 
   -- K = W S^-1. Cross gains convert meters to radians or vice versa.
+  invertible! := math/abs(det / 1<det-unit>) * 1<det-unit> > 1e-12<det-unit>
   kxr := (wxr * bb - wxb * rb) / det
   kyr := (wyr * bb - wyb * rb) / det
   khr := (whr * bb - whb * rb) / det
@@ -119,6 +122,9 @@ bearing-noise<angular-variance> := 0.0009
   pyy = jyx * ayx + jyy * ayy + jyh * ayh + kyr * range-noise * kyr + kyb * bearing-noise * kyb
   pyh = jyx * ahx + jyy * ahy + jyh * ahh + kyr * range-noise * khr + kyb * bearing-noise * khb
   phh = jhx * ahx + jhy * ahy + jhh * ahh + khr * range-noise * khr + khb * bearing-noise * khb
+  positive-x! := pxx > 0<area>
+  positive-y! := pyy > 0<area>
+  positive-heading! := phh > 0<angular-variance>
 }
 
 [x y]

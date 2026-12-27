@@ -12,7 +12,7 @@ impl Module {
             "map" => &["map/keys"],
             "sequence" => &["sequence/length"],
             "set" => &["set/proper-subset", "set/not-equals"],
-            "math" => &["math/sqrt", "math/sin", "math/cos", "math/atan2"],
+            "math" => mech_core::DIMENSIONLESS_MATH_FUNCTIONS,
             _ => &[],
         }
     }
@@ -59,6 +59,7 @@ impl Module {
         use syntax::Form;
         let mut m = Self::empty(name)?;
         let mut kinds = vec![];
+        let mut contexts = vec![];
         let mut handlers = BTreeMap::new();
         let mut globals = vec![];
         let mut functions = vec![];
@@ -85,7 +86,7 @@ impl Module {
                     name,
                     provider,
                     view,
-                } => m.context(&name, &provider, &view)?,
+                } => contexts.push((name, provider, view, line)),
                 _ => globals.push(stmt),
             }
         }
@@ -123,6 +124,11 @@ impl Module {
                 return Err(diagnostic);
             }
             kinds = retry;
+        }
+        // Payloads may name units or aliases declared in this module.
+        for (key, provider, view, line) in contexts {
+            m.context(&key, &provider, &view)
+                .map_err(|e| format!("{name}:{line}: {e}"))?;
         }
         for (f, line) in functions {
             let f = m.lower_function(f, line)?;

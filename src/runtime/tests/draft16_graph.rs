@@ -378,6 +378,7 @@ fn typed_physics_matches_the_pairwise_orbit_and_matrix_ekf_controls() {
             GraphNumericBackend::new(Some(Box::new(ResidentBackend::default())), opt, opt);
         typed_physics::checked_root(&backend, options);
         typed_physics::ekf(&backend, options);
+        typed_physics::trace::run(&backend, options, 4);
         typed_physics::n_body(&backend, options);
     }
 }

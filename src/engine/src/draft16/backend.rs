@@ -25,6 +25,11 @@ pub enum FloatOutput {
 /// Errors after admission abort the turn, including device failures.
 pub trait NumericBackend {
     fn name(&self) -> &'static str;
+    /// Cumulative completed device readbacks and host wall times for
+    /// dispatch and readback. Synchronous CPU kernels have no device.
+    fn device_work(&self) -> (usize, core::time::Duration, core::time::Duration) {
+        Default::default()
+    }
     fn execute(
         &self,
         op: FloatOp,

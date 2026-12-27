@@ -22,6 +22,7 @@ pub(crate) enum Form {
         value: Expr,
     },
     Function(Function),
+    Assert(String, Expr),
     Evaluate(Expr),
 }
 
@@ -151,6 +152,7 @@ impl Module {
                         value: self.lower_operand(value)?,
                     },
                     S::Function(f) => Form::Function(self.lower_function(f, line)?),
+                    S::Assert(label, expr) => Form::Assert(label, self.lower_operand(expr)?),
                     S::Evaluate(value) => Form::Evaluate(self.lower_operand(value)?),
                     _ => return Err(format!("line {line}: expected a value statement")),
                 };

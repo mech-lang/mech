@@ -239,6 +239,7 @@ fn statement(n: &Node) -> Result<Statement> {
             }
             Form::Handler { event, statements }
         }
+        (K::InvariantDefine, [name, rhs]) => Form::Assert(text(name)?, expr(rhs)?),
         (K::VariableDefine, [target, rhs]) => {
             let (name, annotation) = binding(target)?;
             Form::Define {

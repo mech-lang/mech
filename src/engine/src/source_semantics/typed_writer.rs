@@ -53,6 +53,9 @@ impl<'a> Inliner<'a, '_> {
 
     pub(super) fn prepare_writer_view(&mut self, module: &'a Module) -> Result<()> {
         for action in module.handler_requirements("tick").unwrap_or_default() {
+            if action.access.operation == ":read" && !action.assignment {
+                continue;
+            }
             if action.assignment
                 || action.access.operation != ":write"
                 || action.access.payload != Some(Kind::String)

@@ -98,6 +98,7 @@ impl Kernel {
 /// readback of the previous dispatch. Each use uploads both current operands.
 pub struct GpuBackend {
     adapter: wgpu::Adapter,
+    work: std::cell::Cell<(usize, std::time::Duration, std::time::Duration)>,
     cached: RefCell<VecDeque<(Kernel, ResidentGpuSession)>>,
     #[cfg(test)]
     preparations: std::cell::Cell<usize>,
@@ -116,6 +117,7 @@ impl GpuBackend {
         Ok(Self {
             adapter,
             cached: RefCell::default(),
+            work: Default::default(),
             #[cfg(test)]
             preparations: std::cell::Cell::new(0),
         })
@@ -181,13 +183,16 @@ impl GpuBackend {
             ))
             .map_err(|e| e.to_string())?
         };
-        session.dispatch_turns(1).map_err(|e| e.to_string())?;
+        let dispatch = session.dispatch_turns(1).map_err(|e| e.to_string())?;
+        let start = std::time::Instant::now();
         let words = session
             .read_words()
             .map_err(|e| e.to_string())?
             .remove("result")
             .filter(|words| words.len() == left.len())
             .ok_or("invalid GPU result extent")?;
+        let (n, d, r) = self.work.get();
+        self.work.set((n + 1, d + dispatch, r + start.elapsed()));
         if optimized {
             self.cached.borrow_mut().push_back((key, session));
         }
@@ -254,6 +259,9 @@ impl GpuBackend {
 }
 
 impl NumericBackend for GpuBackend {
+    fn device_work(&self) -> (usize, std::time::Duration, std::time::Duration) {
+        self.work.get()
+    }
     fn name(&self) -> &'static str {
         "gpu"
     }

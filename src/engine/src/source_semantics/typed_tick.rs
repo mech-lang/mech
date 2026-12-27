@@ -113,6 +113,52 @@ impl<'a> Inliner<'a, '_> {
         document: &DocumentSyntax,
         module: &'a Module,
     ) -> Result<CanonicalSourceProgram> {
+        // A checked tick may consume a packet of scalar observations. Preserve
+        // the quantity on the binding and in the migration key. Only the
+        // representation crosses the resident input ABI.
+        let mut observations = BTreeMap::new();
+        for access in module.handler_requirements("tick").unwrap_or_default() {
+            if access.access.operation != ":read" {
+                continue;
+            }
+            let Some(Kind::Numeric(kind)) = &access.access.payload else {
+                return Err(self.unsupported("a non-scalar tick observation"));
+            };
+            let repr = match kind.repr {
+                Repr::F64 => BuiltinSchema::F64,
+                Repr::U64 => BuiltinSchema::U64,
+                _ => return Err(self.unsupported("an unsupported scalar observation")),
+            };
+            if kind.interval.is_some() || access.assignment {
+                return Err(self.unsupported("a refined or destructive observation"));
+            }
+            let ctx = module
+                .context_for_provider(&access.provider)
+                .ok_or_else(|| self.unsupported("unknown observation context"))?;
+            let path = &access.access.path;
+            let name = format!("{ctx}/{path}");
+            let (edge, request) = self.observation(
+                &name,
+                &access.provider,
+                path,
+                ctx,
+                builtin_schema_draft(repr),
+            )?;
+            observations.insert(
+                name,
+                (Scalar::stored(edge, kind), request, events::unit_key(kind)),
+            );
+        }
+        if !observations.is_empty() {
+            let trigger = self.builder.pack_activation_values(
+                observations
+                    .values()
+                    .map(|(value, _, _)| value.edge())
+                    .collect(),
+                self.source,
+            )?;
+            self.event = Some(("tick", trigger));
+        }
         let mut text = Scope::new();
         let mut slots = BTreeMap::new();
         let mut selectors = BTreeMap::new();
@@ -131,6 +177,9 @@ impl<'a> Inliner<'a, '_> {
             if i == module.handler_positions["tick"] {
                 let mut values = values.clone();
                 let mut locals = locals.clone();
+                for (name, (value, _, _)) in &observations {
+                    locals.insert(name, value.clone());
+                }
                 self.prepare_writer_view(module)?;
                 let body = &module.handlers["tick"];
                 let mut start = 0;
@@ -159,6 +208,12 @@ impl<'a> Inliner<'a, '_> {
                 )?;
                 if self.writes > module.handler_writes("tick").unwrap_or(Bound::ZERO)
                     || module.requirements().iter().any(|a| {
+                        if a.access.operation == ":read" {
+                            return !module
+                                .handler_requirements("tick")
+                                .unwrap_or_default()
+                                .contains(a);
+                        }
                         !self
                             .required
                             .contains(&(a.provider.as_str(), a.access.path.as_str()))
@@ -265,6 +320,10 @@ impl<'a> Inliner<'a, '_> {
         }
         self.builder.order_document_state_writers();
         let mut graph = self.builder.finish()?;
+        for (name, (_, request, key)) in observations {
+            graph.observation_units.insert(name.clone(), key);
+            graph = graph.bind_resource_input(&name, request)?;
+        }
         graph.callback_selectors = selectors;
         graph.state_units = units;
         graph.output_keys = output_keys;
@@ -274,21 +333,27 @@ impl<'a> Inliner<'a, '_> {
     }
     // Keep each fallible region in source order relative to provider actions.
     // Only projected, already converted values can cross a block boundary.
-    fn numeric_segment(
+    fn numeric_segment<'local>(
         &mut self,
         module: &'a Module,
         body: &'a [Statement],
         slots: &mut Slots<'a>,
         states: &BTreeMap<&'a str, u32>,
-        locals: &mut Locals<'a>,
+        locals: &mut Locals<'local>,
         values: &mut Scope<'a>,
-    ) -> Result<()> {
+    ) -> Result<()>
+    where
+        'a: 'local,
+    {
         if body.is_empty() {
             return Ok(());
         }
-        let trigger = self
-            .builder
-            .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true));
+        let trigger = match self.event {
+            Some((_, trigger)) => trigger,
+            None => self
+                .builder
+                .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true)),
+        };
         let pattern = crate::MatchPattern::Wildcard;
         let mut inputs = vec![trigger];
         let mut captures = Vec::new();
@@ -311,6 +376,13 @@ impl<'a> Inliner<'a, '_> {
                         syntax,
                         remaining: &mut self.remaining,
                     };
+                    if let Form::Assert(label, condition) = &stmt.form {
+                        let edge = graph.comparison(module, locals, condition, 0, slots)?;
+                        graph
+                            .builder
+                            .lexical_assertion(edge, label.clone(), syntax)?;
+                        continue;
+                    }
                     if let Form::Update {
                         target,
                         operator,

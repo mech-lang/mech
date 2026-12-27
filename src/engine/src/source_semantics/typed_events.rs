@@ -154,6 +154,44 @@ impl SemanticBuilder {
 }
 
 impl<'a> Inliner<'a, '_> {
+    pub(super) fn observation(
+        &mut self,
+        name: &str,
+        provider: &str,
+        path: &str,
+        ctx: &str,
+        schema: SchemaDraft,
+    ) -> Result<(PendingValue, ExecutionResourceRequest)> {
+        let index = self.builder.inputs.len() as u32;
+        if self
+            .builder
+            .input_by_name
+            .insert(name.to_owned(), index)
+            .is_some()
+        {
+            return Err(self.unsupported("a shared observation between independent handlers"));
+        }
+        self.builder.inputs.push(PendingInput {
+            name: name.into(),
+            schema: schema.into(),
+            anchor: SourceSemanticAnchor::for_node(self.source),
+        });
+        let edge = self
+            .builder
+            .require_finite(PendingValue::Input(index), self.source)?;
+        Ok((
+            edge,
+            ExecutionResourceRequest {
+                base_uri: provider.into(),
+                path: path.into(),
+                context_name: ctx.trim_start_matches('@').into(),
+                operation: "read".into(),
+                intent: ResourceIntent::Read,
+                delivery: ResourceDelivery::Live,
+            },
+        ))
+    }
+
     fn event_schema(&self, kind: &Kind) -> Result<SchemaDraft> {
         match kind {
             Kind::Numeric(k) if k.interval.is_none() && k.unit.is_scalar() => match k.repr {
@@ -661,39 +699,10 @@ impl<'a> Handler<'a> {
                     .ok_or_else(|| graph.unsupported("an unknown provider"))?;
                 let kind = self.access(graph, provider, ":read", path)?;
                 let schema = graph.event_schema(kind)?;
-                let index = graph.builder.inputs.len() as u32;
-                if graph
-                    .builder
-                    .input_by_name
-                    .insert(name.to_owned(), index)
-                    .is_some()
-                {
-                    return Err(
-                        graph.unsupported("a shared observation between independent handlers")
-                    );
-                }
-                graph.builder.inputs.push(PendingInput {
-                    name: name.clone(),
-                    schema: schema.into(),
-                    anchor: SourceSemanticAnchor::for_node(syntax),
-                });
-                let value = PendingValue::Input(index);
-                self.trigger.get_or_insert(value);
-                let value = EventValue::new(graph.builder.require_finite(value, syntax)?, kind);
-                self.read.insert(
-                    name,
-                    (
-                        value,
-                        ExecutionResourceRequest {
-                            base_uri: provider.into(),
-                            path: path.into(),
-                            context_name: ctx.trim_start_matches('@').into(),
-                            operation: "read".into(),
-                            intent: ResourceIntent::Read,
-                            delivery: ResourceDelivery::Live,
-                        },
-                    ),
-                );
+                let (edge, request) = graph.observation(name, provider, path, ctx, schema)?;
+                self.trigger.get_or_insert(edge);
+                let value = EventValue::new(edge, kind);
+                self.read.insert(name, (value, request));
                 Ok(value)
             }
             Expr::Name(name) => self

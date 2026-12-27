@@ -1867,25 +1867,44 @@ impl MaintainedMathOperation {
     }
 }
 
-pub fn maintained_math_operation(name: &str) -> Option<MaintainedMathOperation> {
-    use MaintainedMathOperation::*;
-    Some(match name {
-        "math/add" | "math/sub" | "math/mul" | "math/div" => PromotedBinary,
-        "math/pow" => Power,
-        "math/mod" => Modulus,
-        "math/neg" => Negate,
-        "math/abs" => AbsoluteValue,
-        "math/atan2" | "math/copysign" | "math/fdim" | "math/fmod" | "math/nextafter"
-        | "math/remainder" | "math/bessel/jn" | "math/bessel/yn" => FloatingBinary,
-        "math/acos" | "math/acosh" | "math/acot" | "math/acsc" | "math/asec" | "math/asin"
-        | "math/asinh" | "math/atan" | "math/atanh" | "math/bessel/j0" | "math/bessel/j1"
-        | "math/bessel/y0" | "math/bessel/y1" | "math/cbrt" | "math/ceil" | "math/cos"
-        | "math/cosh" | "math/cot" | "math/csc" | "math/erf" | "math/erfc" | "math/exp" | "math/floor"
-        | "math/lgamma" | "math/log" | "math/log10" | "math/log1p" | "math/log2" | "math/rint"
-        | "math/round" | "math/roundeven" | "math/sec" | "math/sin" | "math/sinh" | "math/sqrt"
-        | "math/tan" | "math/tanh" | "math/tgamma" | "math/trunc" => FloatingUnary,
-        _ => return None,
-    })
+// Use one set of canonical spellings for the checker, linked imports and
+// operation contracts. Arithmetic operators and dimensionless functions
+// have distinct admission rules.
+macro_rules! math_registry {
+    ($($family:ident => [$($name:literal),+]),+ $(,)?) => {
+        pub const DIMENSIONLESS_MATH_FUNCTIONS: &[&str] = &[$($($name),+,)+];
+
+        pub fn maintained_math_operation(name: &str) -> Option<MaintainedMathOperation> {
+            use MaintainedMathOperation::*;
+            Some(match name {
+                "math/add" | "math/sub" | "math/mul" | "math/div" => PromotedBinary,
+                "math/pow" => Power,
+                "math/mod" => Modulus,
+                "math/neg" => Negate,
+                $($($name)|+ => $family,)+
+                _ => return None,
+            })
+        }
+    };
+}
+
+math_registry! {
+    AbsoluteValue => [
+        "math/abs"
+    ],
+    FloatingBinary => [
+        "math/atan2", "math/copysign", "math/fdim", "math/fmod", "math/nextafter",
+        "math/remainder", "math/bessel/jn", "math/bessel/yn"
+    ],
+    FloatingUnary => [
+        "math/acos", "math/acosh", "math/acot", "math/acsc", "math/asec", "math/asin",
+        "math/asinh", "math/atan", "math/atanh", "math/bessel/j0", "math/bessel/j1",
+        "math/bessel/y0", "math/bessel/y1", "math/cbrt", "math/ceil", "math/cos", "math/cosh",
+        "math/cot", "math/csc", "math/erf", "math/erfc", "math/exp", "math/floor",
+        "math/lgamma", "math/log", "math/log10", "math/log1p", "math/log2", "math/rint",
+        "math/round", "math/roundeven", "math/sec", "math/sin", "math/sinh", "math/sqrt",
+        "math/tan", "math/tanh", "math/tgamma", "math/trunc"
+    ],
 }
 
 /// Returns the explicit storage-blind schemes for one maintained source name.

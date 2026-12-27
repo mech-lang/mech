@@ -451,6 +451,13 @@ impl Scalars<'_> {
                 if let Some(value) = locals.get(name.as_str()) {
                     return Ok(value.clone());
                 }
+                if let Some((ctx, path)) = name.split_once('/')
+                    && let Some(provider) = module.context_provider(ctx)
+                    && let Some(canonical) = module.context_for_provider(provider)
+                    && let Some(sample) = locals.get(format!("{canonical}/{path}").as_str())
+                {
+                    return Ok(sample.clone());
+                }
                 if depth > 0
                     && let Some(capture) = module.capture(name)
                     && let Kind::Numeric(_) = capture.kind()

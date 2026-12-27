@@ -18,6 +18,9 @@ pub struct GraphNumericStats {
     /// One invocation per lane, or one invocation per homogeneous batch.
     pub binary_plans: usize,
     pub hoisted_lanes: usize,
+    pub device_readbacks: usize,
+    pub device_dispatch_time: core::time::Duration,
+    pub device_readback_time: core::time::Duration,
 }
 
 /// Explicit policy for a synchronous resident run. The policy holds no inputs,
@@ -31,6 +34,7 @@ struct Policy {
     optimized: bool,
     lanes: bool,
     stats: Cell<GraphNumericStats>,
+    device_start: Cell<(usize, core::time::Duration, core::time::Duration)>,
     error: Cell<Option<String>>,
 }
 
@@ -54,6 +58,7 @@ impl GraphNumericBackend {
             backend,
             optimized,
             lanes,
+            device_start: Cell::default(),
             stats: Cell::default(),
             error: Cell::default(),
         }))
@@ -69,10 +74,21 @@ impl GraphNumericBackend {
     }
 
     pub fn stats(&self) -> GraphNumericStats {
-        self.0.stats.get()
+        let mut stats = self.0.stats.get();
+        if let Some(device) = &self.0.backend {
+            let (count, dispatch, read) = device.device_work();
+            let start = self.0.device_start.get();
+            stats.device_readbacks = count - start.0;
+            stats.device_dispatch_time = dispatch - start.1;
+            stats.device_readback_time = read - start.2;
+        }
+        stats
     }
 
     pub fn reset_stats(&self) {
+        if let Some(device) = &self.0.backend {
+            self.0.device_start.set(device.device_work());
+        }
         self.0.stats.set(GraphNumericStats::default());
     }
 
@@ -81,7 +97,7 @@ impl GraphNumericBackend {
     }
 
     fn record(&self, update: impl FnOnce(&mut GraphNumericStats)) {
-        let mut stats = self.stats();
+        let mut stats = self.0.stats.get();
         update(&mut stats);
         self.0.stats.set(stats);
     }

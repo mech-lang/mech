@@ -43,6 +43,7 @@ pub enum Form {
         operator: String,
         value: Expr,
     },
+    Assert(String, Expr),
     Evaluate(Expr),
 }
 
