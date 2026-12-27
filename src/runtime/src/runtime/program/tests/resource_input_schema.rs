@@ -11,15 +11,46 @@ const SOURCE: &str = "@typed := test://typed/value{:read(data)}\nsample := @type
 #[derive(Clone, Copy)]
 enum Axis {
     Fixed(u64),
+    InferredWidth,
     Parameter(DimensionLifetime, u64),
 }
 
 fn planned(rows: u64, columns: u64, axes: [Axis; 2]) -> Value {
+    let cells = (0..rows * columns)
+        .map(|i| ValueDataDraft::F64(F64Bits::from_f64(i as f64 + 0.5)))
+        .collect();
+    planned_matrix(
+        rows,
+        columns,
+        axes,
+        SchemaBody::FloatingPoint(FloatWidth::W64),
+        cells,
+    )
+}
+
+fn planned_matrix(
+    rows: u64,
+    columns: u64,
+    axes: [Axis; 2],
+    element: SchemaBody,
+    cells: Box<[ValueDataDraft]>,
+) -> Value {
     let mut parameters = Vec::new();
     let dimensions = axes
         .into_iter()
         .map(|axis| match axis {
             Axis::Fixed(extent) => DimensionExpr::Constant(extent),
+            Axis::InferredWidth => {
+                let id = DimensionParameterId::new(parameters.len() as u32);
+                parameters.push(DimensionParameterDeclaration {
+                    id,
+                    origin: DimensionParameterOrigin::Inferred,
+                    lifetime: DimensionLifetime::Turn,
+                    lower_bound: DimensionExpr::Constant(0),
+                    upper_bound: None,
+                });
+                DimensionExpr::Parameter(id)
+            }
             Axis::Parameter(lifetime, upper) => {
                 let id = DimensionParameterId::new(parameters.len() as u32);
                 parameters.push(DimensionParameterDeclaration {
@@ -39,7 +70,7 @@ fn planned(rows: u64, columns: u64, axes: [Axis; 2]) -> Value {
         .insert(
             SchemaDraft {
                 body: SchemaBody::Matrix {
-                    element: Box::new(SchemaBody::FloatingPoint(FloatWidth::W64)),
+                    element: Box::new(element),
                     dimensions,
                 },
                 dimension_parameters: parameters.into_boxed_slice(),
@@ -56,11 +87,7 @@ fn planned(rows: u64, columns: u64, axes: [Axis; 2]) -> Value {
     ValueDraft {
         schema,
         shape_values: shape.parameter_values().to_vec().into_boxed_slice(),
-        data: ValueDataDraft::Matrix(
-            (0..rows * columns)
-                .map(|i| ValueDataDraft::F64(F64Bits::from_f64(i as f64 + 0.5)))
-                .collect(),
-        ),
+        data: ValueDataDraft::Matrix(cells),
     }
     .finalize(&SnapshotValidationContext::new(&built.table))
     .unwrap()
@@ -205,6 +232,7 @@ fn reject_geometry(runtime: &mut crate::MechRuntime, rows: usize, columns: usize
 #[test]
 fn resource_schema_planning_preserves_identity_lifetimes_and_bounds() {
     for axes in [
+        [Axis::Fixed(1), Axis::InferredWidth],
         [Axis::Fixed(1), Axis::Fixed(2)],
         [Axis::Fixed(1), Axis::Parameter(DimensionLifetime::Turn, 8)],
         [
@@ -485,4 +513,92 @@ fn resource_schema_replay_checks_actual_geometry_and_original_payload_hash() {
         canonical_matrix_shape(&replay.instance().copied_output(0).unwrap()),
         (1, 2)
     );
+}
+
+#[cfg(all(
+    feature = "full_compiler",
+    feature = "matrix",
+    feature = "u16",
+    not(feature = "no_std")
+))]
+#[test]
+fn replacing_an_event_program_never_relabels_committed_magnitudes() {
+    use crate::ResidentDurabilityPolicy::Retained;
+    let source = "@feed := test://typed/value{:read(data<[u16]:1,*>)}\n\
+                  ~current<[mm_u16]:1,*> := []\n\
+                  ~> gps {\n  raw := @feed/data\n  current = [r * 1<mm_u16> | r <- raw, r <= 30000u16]\n}\n";
+    let plan = planned_matrix(
+        1,
+        0,
+        [Axis::Fixed(1), Axis::InferredWidth],
+        SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W16),
+        Box::new([]),
+    );
+    let reads = Arc::new(AtomicUsize::new(0));
+    let load = |program: &str, decoded| {
+        let mut runtime = configured(plan.clone(), reads.clone());
+        runtime.enable_draft16();
+        runtime.load_source_program(program, Retained).unwrap();
+        if decoded {
+            let bytes = encode_program_artifact_bytecode_v1(&execution(&runtime).artifact).unwrap();
+            runtime = configured(plan.clone(), reads.clone());
+            runtime.load_bytecode_program(&bytes, Retained).unwrap();
+        }
+        runtime
+    };
+    let send = |runtime: &mut crate::MechRuntime, values: Vec<u16>| {
+        runtime
+            .ingress()
+            .submit(crate::RuntimeHostInput::single(
+                RuntimeHostInputSource::new("test://typed/value", "data").unwrap(),
+                RuntimeHostInputValue::U16Matrix {
+                    rows: 1,
+                    columns: values.len(),
+                    values,
+                },
+            ))
+            .unwrap();
+        assert!(
+            runtime
+                .drain_resident_host_inputs(1)
+                .unwrap()
+                .turn
+                .is_some()
+        );
+    };
+    let current = |runtime: &crate::MechRuntime| {
+        runtime
+            .root_symbol_value("current")
+            .unwrap()
+            .value()
+            .canonical_data_draft()
+            .unwrap()
+    };
+    let cells = |values: &[u16]| {
+        ValueDataDraft::Matrix(values.iter().copied().map(ValueDataDraft::U16).collect())
+    };
+    for decoded in [false, true] {
+        let mut previous = load(source, decoded);
+        send(&mut previous, vec![20, 30_001, 40]);
+        assert_eq!(current(&previous), cells(&[20, 40]));
+        for (edit, expected) in [
+            (source.replace("30000u16", "20000u16"), cells(&[20, 40])),
+            (
+                source.replace("[mm_u16]", "[quantity(mm, u16)]"),
+                cells(&[20, 40]),
+            ),
+            (source.replace("mm_u16", "cm_u16"), cells(&[])),
+            (source.replace("mm_u16", "s_u16"), cells(&[])),
+        ] {
+            let mut next = load(&edit, !decoded);
+            let before = reads.load(Ordering::SeqCst);
+            next.preserve_compatible_resident_state_from(&previous, &BTreeSet::new())
+                .unwrap();
+            assert_eq!(reads.load(Ordering::SeqCst), before);
+            assert_eq!(current(&next), expected);
+            send(&mut next, vec![7]);
+            assert_eq!(current(&next), cells(&[7]));
+            assert_eq!(current(&previous), cells(&[20, 40]));
+        }
+    }
 }
