@@ -239,10 +239,9 @@ impl Number {
         self.as_real()?.as_float()
     }
 
-    // Selection must not materialize an open magnitude. A mixed-scale
-    // sum can fit in the arithmetic unit even if the literal overflows in
-    // the unit of its spelling.
-    fn resolved_kind(&self, expected: Option<&NumericKind>) -> Result<NumericKind, String> {
+    /// Select the representation without materializing an open magnitude.
+    /// Scaling into an arithmetic unit or parameter can bring it into range.
+    pub fn resolved_kind(&self, expected: Option<&NumericKind>) -> Result<NumericKind, String> {
         let Form::Literal { unit, default } = &self.form else {
             return Ok(self.kind().unwrap().clone());
         };

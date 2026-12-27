@@ -172,6 +172,7 @@ pub struct CanonicalSourceProgram {
     compute_region: Option<(String, ComputePlacement)>,
     source_nominal_declarations: Box<[crate::SourceNominalDeclaration]>,
     state_units: BTreeMap<String, [u8; 32]>,
+    callback_selectors: BTreeMap<u32, crate::artifact::CallbackSelector>,
     observation_units: BTreeMap<String, [u8; 32]>,
 }
 
@@ -587,9 +588,22 @@ impl CanonicalSourceProgram {
                 return Err(ArtifactBuildError::InvalidInteractiveBinding { name });
             }
         }
+        let mut selectors = BTreeMap::new();
+        for (&state, contract) in &self.callback_selectors {
+            let slot = artifact
+                .slots()
+                .iter()
+                .filter(|s| s.role == crate::SlotRole::State)
+                .nth(state as usize)
+                .ok_or_else(|| ArtifactBuildError::InvalidInteractiveBinding {
+                    name: contract.name.clone(),
+                })?;
+            selectors.insert(slot.slot, contract.clone());
+        }
         artifact
             .with_source_nominal_declarations(declarations.into_boxed_slice())?
-            .with_slot_units(units)
+            .with_slot_units(units)?
+            .with_callback_selectors(selectors)
     }
 
     fn attach_compute_region(
@@ -788,7 +802,7 @@ impl core::fmt::Display for SourceSemanticError {
 impl std::error::Error for SourceSemanticError {}
 
 /// Engine entry point for canonical typed source.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct CanonicalSourceFrontend {
     draft16: bool,
     retained_result_boundary: Option<mech_syntax::document::TextSize>,
@@ -801,11 +815,17 @@ pub struct CanonicalSourceFrontend {
     reason = "preserve unit-style frontend construction while adding explicit nominal provenance"
 )]
 pub const CanonicalSourceFrontend: CanonicalSourceFrontend = CanonicalSourceFrontend {
-    draft16: false,
+    draft16: cfg!(all(feature = "compiler", not(feature = "no_std"))),
     retained_result_boundary: None,
     nominal_origin: None,
     imported_enum_qualifiers: BTreeMap::new(),
 };
+
+impl Default for CanonicalSourceFrontend {
+    fn default() -> Self {
+        CanonicalSourceFrontend
+    }
+}
 
 impl CanonicalSourceFrontend {
     /// Select source semantics before resolving any declarations or operations.
@@ -3054,6 +3074,9 @@ struct PendingInput {
 
 enum PendingNodeBody {
     Operation {
+        // Compile-time evidence belongs to this producer. Propagating it
+        // never removes a graph operation or changes the planning budget.
+        known_scalar: Option<Box<ValueDataDraft>>,
         operation: OperationReference,
         contract: Option<OperationContractDeclaration>,
         requirement: Option<mech_core::ApplicationRequirement>,
@@ -5324,7 +5347,9 @@ impl SemanticBuilder {
             operation,
             contract: Some(contract),
             requirement: None,
-        } = &lines.body else {
+            ..
+        } = &lines.body
+        else {
             return inputs;
         };
         let [source] = lines.inputs.as_slice() else {
@@ -6013,6 +6038,7 @@ impl SemanticBuilder {
                     contract: mech_core::maintained_operation_contract("core/assign", 1, false),
                     operation: operation_reference("core/assign"),
                     requirement: None,
+                    known_scalar: None,
                 },
                 inferable_projection: false,
                 inputs: vec![PendingValue::State(state)],
@@ -9157,6 +9183,7 @@ impl SemanticBuilder {
                 contract,
                 operation: operation_reference(operation),
                 requirement: None,
+                known_scalar: None,
             },
             inferable_projection: false,
             inputs,
@@ -9236,6 +9263,7 @@ impl SemanticBuilder {
                 operation: operation_reference(operation),
                 contract: Some(crate::function::external::RESOURCE_EFFECT_CONTRACT.clone()),
                 requirement: Some(mech_core::ApplicationRequirement::Resource(request)),
+                known_scalar: None,
             },
             inferable_projection: false,
             inputs: vec![value],
@@ -9541,6 +9569,7 @@ impl SemanticBuilder {
                         operation,
                         contract,
                         requirement,
+                        ..
                     } => {
                         contracts.push(contract.clone());
                         crate::SourceNodeBody::Operation {
@@ -9696,6 +9725,7 @@ impl SemanticBuilder {
             compute_region: None,
             source_nominal_declarations: schemas.declarations,
             state_units: BTreeMap::new(),
+            callback_selectors: BTreeMap::new(),
             observation_units: BTreeMap::new(),
         })
     }
@@ -12640,6 +12670,7 @@ impl SemanticBuilder {
                     operation,
                     contract: Some(contract),
                     requirement: None,
+                    ..
                 } if contract.interaction == mech_core::ExternalInteraction::Pure => {
                     PendingControlOperationBody::Operation {
                         operation,

@@ -98,19 +98,10 @@ fn finite(
 pub(super) fn bind_scale(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    let Some([_, numerator, denominator]) = request.inputs.get(..) else {
-        return Err(ResidentKernelBindError::UnsupportedLayout);
-    };
     if request.output.kind != ResidentValueKind::Snapshot
         || !matches!(request.schemas.get(request.output.schema_id).map(|s|s.body()),
             Some(SchemaBody::Matrix {element,..}) if **element == SchemaBody::UnsignedInteger(IntegerWidth::W16))
-        || [numerator, denominator].iter().any(|p| {
-            p.kind != ResidentValueKind::Snapshot
-                || !matches!(
-                    request.schemas.get(p.schema_id).map(|s| s.body()),
-                    Some(SchemaBody::UnsignedInteger(IntegerWidth::W64))
-                )
-        })
+        || !scale_ports(request, 1)
     {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
@@ -122,17 +113,8 @@ fn rescale(
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
-    let read = |i| match input(inputs, i)? {
-        ResidentValueRef::Snapshot([Some(v)]) => Ok(v),
-        _ => Err(ResidentKernelError::InvalidInput),
-    };
-    let (ValueData::U64(n), ValueData::U64(d)) = (read(1)?.data(), read(2)?.data()) else {
-        return Err(ResidentKernelError::InvalidInput);
-    };
-    if *n == 0 || *d == 0 {
-        return Err(ResidentKernelError::Arithmetic);
-    }
-    let source = read(0)?;
+    let (n, d) = scale_inputs(inputs, 1)?;
+    let source = scalar_input(inputs, 0)?;
     let ValueData::Matrix(row) = source.data() else {
         return Err(ResidentKernelError::InvalidInput);
     };
@@ -172,8 +154,8 @@ fn rescale(
             return Err(ResidentKernelError::InvalidInput);
         };
         // A u16 times a u64 fits in 80 bits. Never round or truncate.
-        let scaled = u128::from(x) * u128::from(*n);
-        let divisor = u128::from(*d);
+        let scaled = u128::from(x) * u128::from(n);
+        let divisor = u128::from(d);
         if scaled % divisor != 0 {
             return Err(ResidentKernelError::Arithmetic);
         }
@@ -195,4 +177,292 @@ fn rescale(
         != Some(true);
     *target = Some(next);
     Ok(changed)
+}
+
+fn scale_ports(request: &ResidentKernelBindRequest<'_>, start: usize) -> bool {
+    request.inputs.len() == start + 2
+        && request.inputs[start..].iter().all(|p| {
+            p.kind == ResidentValueKind::Snapshot
+                && matches!(
+                    request.schemas.get(p.schema_id).map(|s| s.body()),
+                    Some(SchemaBody::UnsignedInteger(IntegerWidth::W64))
+                )
+        })
+}
+
+pub(super) fn bind_float_scale(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    if !scale_ports(request, 1)
+        || request.output.kind != ResidentValueKind::F64
+        || !matches!(
+            request
+                .schemas
+                .get(request.output.schema_id)
+                .map(|s| s.body()),
+            Some(SchemaBody::FloatingPoint(mech_core::FloatWidth::W64))
+        )
+    {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    }
+    bind(request, 3, rescale_float)
+}
+
+fn scalar_input(
+    inputs: &dyn ResidentKernelInputs,
+    index: usize,
+) -> Result<&Value, ResidentKernelError> {
+    match input(inputs, index)? {
+        ResidentValueRef::Snapshot([Some(v)]) => Ok(v),
+        _ => Err(ResidentKernelError::InvalidInput),
+    }
+}
+
+fn scale_inputs(
+    inputs: &dyn ResidentKernelInputs,
+    start: usize,
+) -> Result<(u64, u64), ResidentKernelError> {
+    let (ValueData::U64(n), ValueData::U64(d)) = (
+        scalar_input(inputs, start)?.data(),
+        scalar_input(inputs, start + 1)?.data(),
+    ) else {
+        return Err(ResidentKernelError::InvalidInput);
+    };
+    if *n == 0 || *d == 0 {
+        return Err(ResidentKernelError::Arithmetic);
+    }
+    Ok((*n, *d))
+}
+
+fn rescale_float(
+    _: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    let [x] = f64_input(inputs, 0)? else {
+        return Err(ResidentKernelError::InvalidShape);
+    };
+    let (n, d) = scale_inputs(inputs, 1)?;
+    let output = f64_output(output)?;
+    if output.len() != 1 {
+        return Err(ResidentKernelError::InvalidShape);
+    }
+    PreparedKernel::new(
+        (),
+        budget::resident_cost! {
+            compute_work: 1, ..budget::KernelCostEstimate::default()
+        },
+    )
+    .admit()?
+    .into_plan();
+    let scaled = scale_f64(*x, n, d)?;
+    Ok(replace_f64(output, |_| scaled))
+}
+
+// Round (significand * n / d) * 2^exp exactly once. The product has at
+// most 117 bits. Aligning either side for a 53-bit quotient also needs
+// at most 117 bits. Subnormals stop at the fixed 2^-1074 spacing.
+fn scale_f64(x: f64, n: u64, d: u64) -> Result<f64, ResidentKernelError> {
+    if !x.is_finite() || n == 0 || d == 0 {
+        return Err(ResidentKernelError::Arithmetic);
+    }
+    if x == 0.0 || n == d {
+        return Ok(x);
+    }
+    let bits = x.to_bits();
+    let sign = bits & (1 << 63);
+    let exponent = ((bits >> 52) & 2047) as i32;
+    let mantissa = (bits & ((1 << 52) - 1)) | (u64::from(exponent != 0) << 52);
+    let exp = exponent.max(1) - 1075;
+    let mut a = u128::from(mantissa) * u128::from(n);
+    let mut b = u128::from(d);
+    let mut top = a.ilog2() as i32 - b.ilog2() as i32;
+    if (a << (-top).max(0)) < (b << top.max(0)) {
+        top -= 1;
+    }
+    let shift = (52 - top).min(exp + 1074);
+    a <<= shift.max(0);
+    b <<= (-shift).max(0);
+    let q = a / b;
+    let twice = (a % b) * 2;
+    let rounded = q + u128::from(twice > b || (twice == b && q % 2 == 1));
+    let field = exp - shift + 1074;
+    if field >= 2046 {
+        return Err(ResidentKernelError::Arithmetic);
+    }
+    // Addition includes the implicit leading bit and any carry from rounding.
+    let value = f64::from_bits(sign | (((field as u64) << 52) + rounded as u64));
+    value
+        .is_finite()
+        .then_some(value)
+        .ok_or(ResidentKernelError::Arithmetic)
+}
+
+pub(super) fn bind_quantity_ratio(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    if !scale_ports(request, 2)
+        || request.output.kind != ResidentValueKind::Snapshot
+        || !matches!(
+            request
+                .schemas
+                .get(request.output.schema_id)
+                .map(|s| s.body()),
+            Some(SchemaBody::Rational64)
+        )
+        || !request.inputs[..2].iter().all(|port| {
+            port.kind == ResidentValueKind::Snapshot
+                && matches!(
+                    request.schemas.get(port.schema_id).map(|s| s.body()),
+                    Some(
+                        SchemaBody::UnsignedInteger(_)
+                            | SchemaBody::SignedInteger(_)
+                            | SchemaBody::Rational64
+                    )
+                )
+        })
+    {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    }
+    validate_full_write(
+        request,
+        4,
+        ShapeRule::Declared,
+        ChangeDetectionPolicy::KernelReported,
+    )?;
+    Ok(bound(quantity_ratio, Vec::<u64>::new())?
+        .with_snapshot_schemas(request.schemas.clone())
+        .with_snapshot_output(snapshot_output_metadata(request)))
+}
+
+fn ratio_parts(data: &ValueData) -> Result<(bool, u128, u128), ResidentKernelError> {
+    let signed = |n: i128| (n < 0, n.unsigned_abs(), 1);
+    Ok(match data {
+        ValueData::U8(x) => (false, (*x).into(), 1),
+        ValueData::U16(x) => (false, (*x).into(), 1),
+        ValueData::U32(x) => (false, (*x).into(), 1),
+        ValueData::U64(x) => (false, (*x).into(), 1),
+        ValueData::U128(x) => (false, *x, 1),
+        ValueData::I8(x) => signed((*x).into()),
+        ValueData::I16(x) => signed((*x).into()),
+        ValueData::I32(x) => signed((*x).into()),
+        ValueData::I64(x) => signed((*x).into()),
+        ValueData::I128(x) => signed(*x),
+        ValueData::Rational64(x) => (
+            x.numerator() < 0,
+            x.numerator().unsigned_abs().into(),
+            x.denominator().into(),
+        ),
+        _ => return Err(ResidentKernelError::InvalidInput),
+    })
+}
+
+// Cancel across both magnitudes and the residual unit scale before
+// checking either reduced component. Neither input has to fit r64.
+fn quantity_ratio(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    let x = scalar_input(inputs, 0)?;
+    let y = scalar_input(inputs, 1)?;
+    let (n, d) = scale_inputs(inputs, 2)?;
+    let schemas = kernel
+        .snapshot_schemas()
+        .ok_or(ResidentKernelError::InvalidOutput)?;
+    preflight_snapshot_arithmetic(
+        kernel,
+        schemas,
+        &[x, y, scalar_input(inputs, 2)?, scalar_input(inputs, 3)?],
+        &output,
+        4,
+        1,
+        1,
+    )?;
+    let (sx, a, b) = ratio_parts(x.data())?;
+    let (sy, c, e) = ratio_parts(y.data())?;
+    if c == 0 || b == 0 || e == 0 {
+        return Err(ResidentKernelError::Arithmetic);
+    }
+    let mut top = [a, e, u128::from(n)];
+    let mut bottom = [b, c, u128::from(d)];
+    for numerator in &mut top {
+        for denominator in &mut bottom {
+            let (mut u, mut v) = (*numerator, *denominator);
+            while v != 0 {
+                (u, v) = (v, u % v);
+            }
+            *numerator /= u;
+            *denominator /= u;
+        }
+    }
+    let product = |xs: [u128; 3]| {
+        xs.into_iter()
+            .try_fold(1u128, u128::checked_mul)
+            .ok_or(ResidentKernelError::Arithmetic)
+    };
+    let magnitude = product(top)?;
+    let numerator = if sx != sy && magnitude == 1 << 63 {
+        i64::MIN
+    } else {
+        let m = i64::try_from(magnitude).map_err(|_| ResidentKernelError::Arithmetic)?;
+        if sx != sy { -m } else { m }
+    };
+    let denominator =
+        i64::try_from(product(bottom)?).map_err(|_| ResidentKernelError::Arithmetic)? as u64;
+    write_snapshot_data_with_work_budget(
+        kernel,
+        output,
+        ValueDataDraft::Rational64 {
+            numerator,
+            denominator,
+        },
+        Some(0),
+    )
+}
+
+#[cfg(all(test, feature = "compiler", not(feature = "no_std")))]
+#[test]
+fn resident_scale_agrees_with_exact_conversion_at_float_boundaries() {
+    use mech_core::type_system::quantity::{Number, Unit, NumericKind, Repr, Destination};
+    let unit = Unit::base("length");
+    let dest = NumericKind::new(Repr::F64, unit.clone()).unwrap();
+    let mut samples = vec![
+        0,
+        1,
+        3,
+        f64::MIN_POSITIVE.to_bits(),
+        f64::MAX.to_bits(),
+        1.3f64.to_bits(),
+        7f64.to_bits(),
+        0x7f84_7ae1_47ae_147a,
+        0x7f84_7ae1_47ae_147b,
+    ];
+    samples.extend(
+        (0u64..2047)
+            .step_by(79)
+            .map(|e| (e << 52) | 0x0008_0000_0000_0001),
+    );
+    for (n, d) in [(1, 2), (100, 1), (381, 1250), (u64::MAX, 1), (1, u64::MAX)] {
+        let src = NumericKind::new(Repr::F64, unit.scaled(&format!("{n}/{d}")).unwrap()).unwrap();
+        for &bits in &samples {
+            for sign in [0, 1u64 << 63] {
+                let x = f64::from_bits(bits | sign);
+                let expected = Number::from_float_lane(src.clone(), x)
+                    .unwrap()
+                    .convert(&dest, Destination::Assignment)
+                    .ok()
+                    .and_then(|n| n.as_f64())
+                    .map(f64::to_bits);
+                assert_eq!(
+                    scale_f64(x, n, d).ok().map(f64::to_bits),
+                    expected,
+                    "{x} * {n}/{d}"
+                );
+            }
+        }
+    }
+    for x in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        assert!(scale_f64(x, 1, 1).is_err());
+    }
 }

@@ -1171,6 +1171,7 @@ impl SemanticBuilder {
                     operation,
                     contract: Some(contract),
                     requirement: None,
+                    ..
                 } if node.state.is_none()
                     && contract.interaction == mech_core::ExternalInteraction::Pure =>
                 {

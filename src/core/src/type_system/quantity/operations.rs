@@ -41,7 +41,7 @@ impl Number {
 
     /// Resolve open peers before promotion. Only untyped zero can inherit a
     /// peer unit, and only when the operation demands matching dimensions.
-    fn operands(
+    pub fn operands(
         &self,
         rhs: &Self,
         expected: Option<&NumericKind>,

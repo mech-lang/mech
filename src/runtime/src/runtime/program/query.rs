@@ -978,7 +978,7 @@ fn state_initializers_semantically_equal(
     )>,
     cache: &mut std::collections::BTreeMap<(ArtifactSource, ArtifactSource), bool>,
 ) -> bool {
-    if source_artifact.state_unit_key(source.slot) != target_artifact.state_unit_key(target.slot) {
+    if !source_artifact.same_state_contract(source.slot, target_artifact, target.slot) {
         return false;
     }
     let source = match source.initializer {

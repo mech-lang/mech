@@ -613,6 +613,13 @@ impl Module {
         }
     }
 
+    pub(crate) fn linked_callables(&self) -> impl Iterator<Item = &Callable> {
+        self.symbols.values().filter_map(|s| match s {
+            Export::Function(f) => Some(f),
+            _ => None,
+        })
+    }
+
     pub(crate) fn callable_origin(&self, name: &str) -> Option<&str> {
         match self.symbols.get(name)? {
             Export::Function(f) => Some(&f.origin),

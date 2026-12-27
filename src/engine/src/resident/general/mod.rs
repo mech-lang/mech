@@ -614,6 +614,7 @@ pub struct ActivatedPlan {
     pub(crate) constant_regions: Box<[ResidentRegion]>,
     pub(crate) state_slots: Box<[CellSlotId]>,
     slot_units: crate::artifact::SlotUnitKeys,
+    callback_selectors: crate::artifact::CallbackSelectors,
     pub(crate) rmw_state_slots: Box<[CellSlotId]>,
     pub(crate) state_hash_seed: u64,
 }
@@ -626,6 +627,8 @@ impl ActivatedPlan {
             && target.schema_key == source.schema_key
             && target.shape == source.shape
             && self.slot_units.get(&target.artifact_id) == prior.slot_units.get(&source.artifact_id)
+            && self.callback_selectors.get(&target.artifact_id)
+                == prior.callback_selectors.get(&source.artifact_id)
     }
 
     pub fn schemas(&self) -> &mech_core::SchemaTable {
@@ -1798,6 +1801,49 @@ impl ReactiveInstance {
                 values,
             },
         })
+    }
+
+    /// Install an already compiled, compatible exported target between
+    /// turns. The next activation reads the selector as ordinary state.
+    /// Prepare the inactive lane first, just as in compatible migration.
+    pub fn select_callback(
+        &mut self,
+        name: &str,
+        module: &str,
+        export: &str,
+    ) -> Result<(), ResidentActivationError> {
+        if self.candidate_active {
+            return Err(ResidentActivationError::ActiveCandidate);
+        }
+        if self.has_suspended_continuation() {
+            return Err(ResidentActivationError::SuspendedContinuationMigration);
+        }
+        let (&slot, selector) = self
+            .plan
+            .callback_selectors
+            .iter()
+            .find(|(_, s)| s.name == name)
+            .ok_or(ResidentActivationError::InvalidStateMigration)?;
+        let target = selector
+            .targets
+            .iter()
+            .position(|entry| {
+                entry
+                    .as_ref()
+                    .is_some_and(|(home, item)| home == module && item == export)
+            })
+            .ok_or(ResidentActivationError::IncompatibleState { slot })?;
+        let region = self.state.version(slot).region;
+        let epoch = self.published_epoch();
+        let next = 1 - self.state.published_buffer(slot, epoch);
+        let ResidentValueMut::Index([tag]) = self.state.buffers[next].write(region) else {
+            return Err(ResidentActivationError::InvalidStateMigration);
+        };
+        *tag = target as u64 + 1;
+        let mut epochs = [None, None];
+        epochs[next] = Some(epoch);
+        self.state.version_mut(slot).epochs = epochs;
+        Ok(())
     }
 
     pub fn state_borrow(&self, slot: CellSlotId) -> Option<ResidentValueBorrow<'_>> {
@@ -5629,7 +5675,7 @@ fn closed_producer_disposition(
         || operation.module_path.as_ref() == ["core"]
             && matches!(
                 operation.operation_name.as_str(),
-                "require-finite" | "rescale-u16"
+                "require-finite" | "rescale-u16" | "rescale-f64" | "quantity-ratio"
             )
         || operation.module_path.as_ref() == ["sequence"]
             && matches!(
@@ -14509,6 +14555,7 @@ fn build_plan(
         constant_regions: layout.constant_regions,
         state_slots,
         slot_units: artifact.slot_units.clone(),
+        callback_selectors: artifact.callback_selectors.clone(),
         rmw_state_slots,
         state_hash_seed,
     };

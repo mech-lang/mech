@@ -15,6 +15,12 @@ enum Operand<'a> {
     Context(&'a str),
 }
 
+#[path = "typed_scalar.rs"]
+mod scalar;
+use scalar::{Locals, Scalar, Scalars};
+
+#[path = "typed_tick.rs"]
+mod tick;
 #[path = "typed_events.rs"]
 mod events;
 
@@ -76,6 +82,12 @@ impl CanonicalSourceFrontend {
         let module = program
             .module(entry)
             .ok_or_else(|| inliner.unsupported("unlinked entry"))?;
+        if module.handlers.len() == 1
+            && module.has_handler("tick")
+            && module.views().next().is_none()
+        {
+            return inliner.tick(document, module);
+        }
         if !module.handlers.is_empty() {
             return inliner.events(document, module, options);
         }
@@ -170,6 +182,7 @@ impl<'a> Inliner<'a, '_> {
         depth: usize,
     ) -> Result<Option<Operand<'a>>, SourceSemanticError> {
         let mut last = None;
+        let mut locals = Locals::new();
         for (i, statement) in statements.iter().enumerate() {
             // Only closed bindings have a complete, checked storage kind.
             // Never generate a plain f64 state slot for a mutable quantity:
@@ -191,9 +204,38 @@ impl<'a> Inliner<'a, '_> {
                     && matches!(checked.kind(), Kind::Numeric(_) | Kind::Matrix(..))
                 {
                     let kind = checked.kind();
-                    let edge = self.quantity(scope, expr, kind, Destination::Initializer)?;
+                    let edge = if let Kind::Numeric(k) = kind {
+                        let mut graph = Scalars {
+                            builder: &mut self.builder,
+                            program: self.modules,
+                            syntax: self.source,
+                            remaining: &mut self.remaining,
+                        };
+                        let expected = matches!(
+                            &statement.form,
+                            Form::Define {
+                                annotation: Some(_),
+                                ..
+                            }
+                        )
+                        .then_some(k);
+                        let raw = graph.expression(
+                            module,
+                            &locals,
+                            expr,
+                            expected,
+                            Destination::Initializer,
+                            0,
+                        )?;
+                        graph.convert(raw, k, Destination::Initializer)?.edge()
+                    } else {
+                        self.quantity(scope, expr, kind, Destination::Initializer)?
+                    };
                     let operand = Operand::Numeric(edge, kind);
                     if let Some(key) = name {
+                        if let Kind::Numeric(k) = kind {
+                            locals.insert(key.as_str(), Scalar::stored(edge, k));
+                        }
                         scope.insert(key, operand);
                     }
                     last = Some(operand);

@@ -143,7 +143,13 @@ impl SemanticBuilder {
 }
 
 fn catalog_primitive(catalog: &FunctionCatalog, node: &PendingNode) -> Option<P> {
-    let PendingNodeBody::Operation { operation, contract: Some(contract), requirement: None } = &node.body else {
+    let PendingNodeBody::Operation {
+        operation,
+        contract: Some(contract),
+        requirement: None,
+        ..
+    } = &node.body
+    else {
         return None;
     };
     if node.state.is_some() || contract.interaction != mech_core::ExternalInteraction::Pure {

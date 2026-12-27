@@ -1104,7 +1104,8 @@ pub(super) fn bind_inner(
                         && !matches!(name.as_str(), "math/bessel/jn" | "math/bessel/yn")
                         || matches!(
                             name.as_str(),
-                            "compare/eq"
+                            "core/require-finite"
+                                | "compare/eq"
                                 | "compare/neq"
                                 | "compare/lt"
                                 | "compare/lte"
@@ -1166,7 +1167,8 @@ pub(super) fn bind_inner(
                         0
                     } else if matches!(
                         name.as_str(),
-                        "matrix/horzcat"
+                        "core/require-finite"
+                            | "matrix/horzcat"
                             | "matrix/vertcat"
                             | "matrix/transpose"
                             | "access/scalar"

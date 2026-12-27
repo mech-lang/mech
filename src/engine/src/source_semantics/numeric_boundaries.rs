@@ -38,6 +38,17 @@ impl SemanticBuilder {
         Ok(())
     }
 
+    fn numeric_evidence(&self, source: PendingValue) -> Option<&ValueDataDraft> {
+        match source {
+            PendingValue::Constant(id) => Some(&self.constants[id].data),
+            PendingValue::Node(index) => match &self.nodes.get(index as usize)?.body {
+                PendingNodeBody::Operation { known_scalar, .. } => known_scalar.as_deref(),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     pub(super) fn emit_checked_operation(
         &mut self,
         name: &str,
@@ -60,9 +71,9 @@ impl SemanticBuilder {
         if self.draft16
             && (arithmetic || selected)
             && matches!(operation, Some("div" | "mod"))
-            && let Some(PendingValue::Constant(divisor)) = inputs.get(1)
+            && let Some(divisor) = inputs.get(1).and_then(|p| self.numeric_evidence(*p))
         {
-            let zero = match &self.constants[*divisor].data {
+            let zero = match divisor {
                 ValueDataDraft::F32(x) => x.to_f32() == 0.0,
                 ValueDataDraft::F64(x) => x.to_f64() == 0.0,
                 ValueDataDraft::U8(0)
@@ -97,9 +108,10 @@ impl SemanticBuilder {
         };
         if check
             && name == "math/sqrt"
-            && let [PendingValue::Constant(input)] = inputs.as_slice()
+            && let [input] = inputs.as_slice()
+            && let Some(input) = self.numeric_evidence(*input)
         {
-            let cells = match &self.constants[*input].data {
+            let cells = match input {
                 ValueDataDraft::Matrix(cells) => cells.as_ref(),
                 cell => core::slice::from_ref(cell),
             };
@@ -133,6 +145,27 @@ impl SemanticBuilder {
         }
         if check
             && arithmetic
+            && let [left, right] = inputs.as_slice()
+            && let (Some(x), Some(y)) =
+                (self.numeric_evidence(*left), self.numeric_evidence(*right))
+            && let Some(number) = scalar(name, x, y).map_err(|_| error())?
+        {
+            // Keep the actual operation in the plan. In particular, an
+            // initializer still spends its step even if its result is known.
+            let value = self.emit_with_schema_draft(name, inputs, output, syntax, role, detail);
+            let PendingValue::Node(index) = value else {
+                unreachable!()
+            };
+            let PendingNodeBody::Operation { known_scalar, .. } =
+                &mut self.nodes[index as usize].body
+            else {
+                unreachable!()
+            };
+            *known_scalar = Some(Box::new(number));
+            return Ok(value);
+        }
+        if check
+            && arithmetic
             && let [PendingValue::Constant(a), PendingValue::Constant(b)] = inputs.as_slice()
         {
             let (a, b) = (&self.constants[*a], &self.constants[*b]);
@@ -140,9 +173,6 @@ impl SemanticBuilder {
             // constant expression. A receiver can have a different precision.
             let evaluate =
                 |l: &ValueDataDraft, r: &ValueDataDraft| scalar(name, l, r).map_err(|_| error());
-            if let Some(value) = evaluate(&a.data, &b.data)? {
-                return Ok(self.constant_draft(output, value));
-            }
             // An equal-shape elementwise operation can stay a single dense
             // kernel. Unknown shapes or representations require a live edge.
             use ValueDataDraft::{F32, F64, Matrix};

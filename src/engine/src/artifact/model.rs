@@ -1,8 +1,8 @@
 #[cfg(all(feature = "no_std", not(feature = "std")))]
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::ops::Range;
 #[cfg(not(all(feature = "no_std", not(feature = "std"))))]
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use mech_core::{
     AccessMode, ApplicationRequirementId, BindingId, CanonicalNominalPath, CellSlotId,
@@ -19,6 +19,19 @@ use mech_core::{
 use super::CompilerIrError;
 
 pub(crate) type SlotUnitKeys = BTreeMap<CellSlotId, [u8; 32]>;
+
+/// Closed alternatives compiled as ordinary match arms. The selected
+/// one-based index is resident state. Only exported alternatives may be
+/// requested by a host. No function body or provider handle is serialized.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CallbackSelector {
+    pub name: String,
+    pub contract: [u8; 32],
+    pub targets: Box<[Option<(String, String)>]>,
+}
+
+pub(crate) type CallbackSelectors = BTreeMap<CellSlotId, CallbackSelector>;
 
 fn append_block_contract_handles(
     block: &super::ControlBlock<OperationContractDeclaration>,
@@ -602,6 +615,7 @@ pub struct ProgramArtifact {
     // Kept out of physical storage. A runtime without the semantic compiler
     // still has to distinguish mg from kg when installing an edited program.
     pub(crate) slot_units: SlotUnitKeys,
+    pub(crate) callback_selectors: CallbackSelectors,
     // Current-process compiler planning evidence. This is intentionally not
     // part of ProgramArtifactDraft, ProgramRevision, or bytecode-v1 encoding.
     slot_shape_hints: BTreeMap<CellSlotId, ShapeInstance>,
@@ -806,6 +820,57 @@ impl ProgramArtifact {
         Ok(self)
     }
 
+    /// Compare source-level state contracts before a migration planner
+    /// considers matching the physical storage or initializer.
+    pub fn same_state_contract(
+        &self,
+        slot: CellSlotId,
+        other: &Self,
+        other_slot: CellSlotId,
+    ) -> bool {
+        self.state_unit_key(slot) == other.state_unit_key(other_slot)
+            && self.callback_selectors.get(&slot) == other.callback_selectors.get(&other_slot)
+    }
+
+    pub(crate) fn with_callback_selectors(
+        mut self,
+        selectors: CallbackSelectors,
+    ) -> Result<Self, ArtifactBuildError> {
+        if self.callback_selectors == selectors {
+            return Ok(self);
+        }
+        let mut names = BTreeMap::new();
+        for (&slot, selector) in &selectors {
+            let declaration = self
+                .slots
+                .get(slot.get() as usize)
+                .ok_or(ArtifactBuildError::UnknownSlot { slot })?;
+            let initialized = matches!(
+                declaration.initializer,
+                Some(InitializerReference::Constant(id))
+                    if matches!(self.constants.get(id).map(|v|v.data()), Some(mech_core::ValueData::Index(1)))
+            );
+            let mut visible = BTreeSet::new();
+            if declaration.role != SlotRole::State
+                || !initialized
+                || self.slot_units.contains_key(&slot)
+                || selector.name.is_empty()
+                || names.insert(&selector.name, slot).is_some()
+                || selector.targets.is_empty()
+                || selector.targets.len() > crate::MAX_CONTROL_BLOCKS
+                || selector.targets.iter().flatten().any(|(module, export)| {
+                    module.is_empty() || export.is_empty() || !visible.insert((module, export))
+                })
+            {
+                return Err(ArtifactBuildError::InvalidSlotRole { slot });
+            }
+        }
+        self.callback_selectors = selectors;
+        self.revision =
+            super::encoding::program_artifact_revision(&self, &self.source_nominal_declarations)?;
+        Ok(self)
+    }
+
     /// Returns the compiler-proven current shape for a parameterized slot.
     ///
     /// These hints are non-wire planning sidecars. Durable artifacts recover
@@ -861,6 +926,7 @@ impl ProgramArtifact {
         .finalize()?
         .with_source_nominal_declarations(source_nominal_declarations)?
         .with_slot_units(self.slot_units)?
+        .with_callback_selectors(self.callback_selectors)?
         .with_slot_shape_hints(shape_hints)
     }
 }
@@ -899,6 +965,7 @@ impl ProgramArtifactDraft {
             compute_regions: self.compute_regions,
             source_nominal_declarations: Box::new([]),
             slot_units: BTreeMap::new(),
+            callback_selectors: BTreeMap::new(),
             slot_shape_hints: BTreeMap::new(),
             #[cfg(all(
                 feature = "native-artifact",

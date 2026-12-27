@@ -450,6 +450,7 @@ pub(super) fn program_revision(
         compute_regions: &draft.compute_regions,
         source_nominal_declarations: &[],
         slot_units: &Default::default(),
+        callback_selectors: &Default::default(),
     })
 }
 
@@ -471,6 +472,7 @@ pub(super) fn program_artifact_revision(
         compute_regions: artifact.compute_regions(),
         source_nominal_declarations: declarations,
         slot_units: &artifact.slot_units,
+        callback_selectors: &artifact.callback_selectors,
     })
 }
 
@@ -488,6 +490,7 @@ struct RevisionData<'a> {
     compute_regions: &'a [super::ComputeRegionDeclaration],
     source_nominal_declarations: &'a [SourceNominalDeclaration],
     slot_units: &'a super::model::SlotUnitKeys,
+    callback_selectors: &'a super::model::CallbackSelectors,
 }
 
 fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildError> {
@@ -755,6 +758,24 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
                 writer.string(segment);
             }
             writer.u32(declaration.schema.get());
+        }
+    }
+
+    if !draft.callback_selectors.is_empty() {
+        writer.bytes(b"callback-selectors-v1");
+        writer.u64(draft.callback_selectors.len() as u64);
+        for (slot, selector) in draft.callback_selectors {
+            writer.u32(slot.get());
+            writer.string(&selector.name);
+            writer.bytes(&selector.contract);
+            writer.u64(selector.targets.len() as u64);
+            for target in &selector.targets {
+                writer.u8(u8::from(target.is_some()));
+                if let Some((module, name)) = target {
+                    writer.string(module);
+                    writer.string(name);
+                }
+            }
         }
     }
 

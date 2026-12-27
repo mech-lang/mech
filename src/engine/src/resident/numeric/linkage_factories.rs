@@ -772,6 +772,20 @@ factory!(
     super::checked_boundary::bind_finite
 );
 factory!(
+    NUMERIC_RESCALE_F64,
+    &["core"],
+    "rescale-f64",
+    CanonicalFinalize,
+    super::checked_boundary::bind_float_scale
+);
+factory!(
+    NUMERIC_QUANTITY_RATIO,
+    &["core"],
+    "quantity-ratio",
+    CanonicalFinalize,
+    super::checked_boundary::bind_quantity_ratio
+);
+factory!(
     NUMERIC_RESCALE_U16,
     &["core"],
     "rescale-u16",

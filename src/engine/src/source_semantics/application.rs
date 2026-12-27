@@ -391,6 +391,7 @@ impl SemanticBuilder {
                     operation,
                     contract: Some(contract),
                     requirement: None,
+                    ..
                 } if contract.interaction == mech_core::ExternalInteraction::Pure => {
                     PendingControlOperationBody::Operation {
                         operation,

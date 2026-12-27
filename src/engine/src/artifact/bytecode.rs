@@ -34,6 +34,7 @@ const WIRE_GRAPH_REVISION: u32 = 14;
 const UNIT_GRAPH_REVISION: u32 = 15;
 // Older loaders must not reuse magnitude-only provider snapshots.
 const OBSERVATION_UNIT_REVISION: u32 = 16;
+const CALLBACK_REVISION: u32 = 17;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ArtifactDecodeLimits {
@@ -170,6 +171,8 @@ struct WireSlot {
     state_unit: Option<[u8; 32]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     observation_unit: Option<[u8; 32]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    callback: Option<super::CallbackSelector>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -553,6 +556,7 @@ pub fn encode_program_artifact_sections(
                 SlotRole::Output => 4,
             },
             state_unit: artifact.state_unit_key(slot.slot),
+            callback: artifact.callback_selectors.get(&slot.slot).cloned(),
             observation_unit: artifact
                 .slot_unit_key(slot.slot)
                 .filter(|_| slot.role == SlotRole::Derived),
@@ -598,7 +602,9 @@ pub fn encode_program_artifact_sections(
         slots: encode(&slots)?,
         producers: encode(&producers)?,
         nodes: encode(&WireGraph {
-            revision: if slots.iter().any(|slot| slot.observation_unit.is_some()) {
+            revision: if !artifact.callback_selectors.is_empty() {
+                CALLBACK_REVISION
+            } else if slots.iter().any(|slot| slot.observation_unit.is_some()) {
                 OBSERVATION_UNIT_REVISION
             } else if artifact.slot_units.is_empty() {
                 WIRE_GRAPH_REVISION
@@ -816,7 +822,13 @@ fn decode_program_artifact_sections_owned(
             slot_units.insert(CellSlotId(slot.slot), key);
         }
     }
-    let expected_revision = if slots.iter().any(|slot| slot.observation_unit.is_some()) {
+    let selectors = slots
+        .iter()
+        .filter_map(|s| s.callback.clone().map(|c| (CellSlotId(s.slot), c)))
+        .collect::<BTreeMap<_, _>>();
+    let expected_revision = if !selectors.is_empty() {
+        CALLBACK_REVISION
+    } else if slots.iter().any(|slot| slot.observation_unit.is_some()) {
         OBSERVATION_UNIT_REVISION
     } else if slot_units.is_empty() {
         WIRE_GRAPH_REVISION
@@ -1064,7 +1076,8 @@ fn decode_program_artifact_sections_owned(
     draft
         .finalize()?
         .with_source_nominal_declarations(source_nominal_declarations)?
-        .with_slot_units(slot_units)
+        .with_slot_units(slot_units)?
+        .with_callback_selectors(selectors)
         .map_err(ArtifactBytecodeError::from)
 }
 

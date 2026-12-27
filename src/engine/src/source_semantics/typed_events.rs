@@ -126,7 +126,7 @@ impl SemanticBuilder {
         }
     }
 
-    fn event_state(
+    pub(super) fn event_state(
         &mut self,
         name: &str,
         initializer: PendingValue,
@@ -546,7 +546,7 @@ impl<'a> Inliner<'a, '_> {
 
 // Hash declaration identities in canonical order with length-delimited names
 // and the reduced exact scale. Equivalent aliases have identical keys.
-fn unit_key(kind: &NumericKind) -> [u8; 32] {
+pub(super) fn unit_key(kind: &NumericKind) -> [u8; 32] {
     use sha2::{Digest, Sha256};
     let unit = &kind.unit;
     let mut hash = Sha256::new();

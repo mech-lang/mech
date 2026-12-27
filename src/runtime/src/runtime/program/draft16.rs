@@ -29,7 +29,7 @@ fn failed(message: impl Into<String>) -> MechError {
 pub(crate) struct Options {
     backend: Option<Box<dyn NumericBackend>>,
     optimized: bool,
-    passes: Option<Optimizations>,
+    pub(super) passes: Option<Optimizations>,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -292,6 +292,16 @@ impl MechRuntime {
         module: &str,
         export: &str,
     ) -> MResult<()> {
+        if let ActiveProgramExecution::ResidentPure(active) = &mut self.active_program {
+            return active
+                .instance
+                .select_callback(slot, module, export)
+                .map_err(|_| {
+                    invalid(format!(
+                        "no compatible linked replacement {module}/{export} for {slot}"
+                    ))
+                });
+        }
         self.with_platform(|s, runtime| {
             s.require_drained()?;
             s.proof.revalidate(runtime)?;
