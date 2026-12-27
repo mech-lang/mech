@@ -244,6 +244,11 @@ path = "examples/transactional_runtime.rs"
 required-features = ["runtime_default"]
 
 [[example]]
+name = "typed_physics"
+path = "examples/typed_physics.rs"
+required-features = ["full_compiler", "full_source", "resident-routing-source"]
+
+[[example]]
 name = "canonical_host_reference"
 path = "examples/canonical_host_reference.rs"
 required-features = ["full_compiler", "resident-routing-source"]
