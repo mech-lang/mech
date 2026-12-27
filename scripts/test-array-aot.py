@@ -28,6 +28,18 @@ data := points<[f64]:_,2>
 #Evolve(data, 0.5 * data, weights<[f64]:_,1>, rate<f64>, length<u64>, runs<u64>)
 """
 
+# The two sources differ only in which side of the last multiplication
+# contains the squared distance. The second stays on the ordinary path.
+PAIRS = "+> math\n" + STREAM.replace(
+    "  a := stats/sum/row(w * (x - x[j,:])).",
+    """  d := x - x[j,:]
+  t := math/sqrt(stats/sum/column(d * d)) + 0.125
+  den := t * t * t
+  a := stats/sum/row((d * w) / den).""",
+)
+ORDERED = PAIRS.replace("t * t * t", "t * (t * t)")
+
+
 # Use a minimum and a different unary transform. Both contractions are
 # rectangular, so the logical axes cannot be exchanged accidentally.
 PRODUCTS = """+> math
@@ -109,6 +121,30 @@ def main(driver):
         emit(STREAM.replace(":End(a)", ":End(b)"), shapes, reject=True)
         emit(STREAM.replace("1u64..=", "2u64..="), shapes, reject=True)
         emit(STREAM.replace("x[j,:]", "x[1u64,:]"), shapes, reject=True)
+        # Uneven last block, negative and repeated coordinates, and non-unit
+        # weights. Test both a failed initial guard and a later guard failure.
+        rows = 520
+        vec = [((i * 17) % 73 - 36) / 16 for i in range(rows * 2)]
+        vec[:4] = [0., -0., -0., 0.]
+        sizes = dict(points=[rows, 2], weights=[rows, 1])
+        sample = dict(points=vec, length=[rows], rate=[0.003], weights=[1.] * rows, runs=[5])
+        cases = [
+            dict(sample, runs=[0]),
+            dict(sample, runs=[1]),
+            sample,
+            dict(sample, weights=[-2.5] * rows),
+            dict(sample, weights=[1.] * (rows - 1) + [0.5]),
+            dict(sample, points=[1e31] + vec[1:]),
+            dict(sample, rate=[1e31], runs=[3]),
+        ]
+        ordered = emit(ORDERED, sizes, workers=1)
+        controls = [invoke(ordered, case, raw=True) for case in cases]
+        for workers in (1, 3, 4):
+            paired = emit(PAIRS, sizes, workers=workers)
+            assert paired["scratch_bytes"] > ordered["scratch_bytes"]
+            for index, (case, control) in enumerate(zip(cases, controls)):
+                assert invoke(paired, case, raw=True) == control, (workers, index)
+
         shapes = dict(first=[n,2], second=[11,2], third=[11,9])
         layout = emit(PRODUCTS, shapes)
         data = dict(first=[1,2]*n, second=[j for i in range(11) for j in (i*i,1)],
@@ -157,7 +193,7 @@ def main(driver):
                     invoke(layout, dict(data, rows=[23]), reject=True)
                     invoke(layout, data, reject=True, truncate=True)
             assert outputs[0] == outputs[1], predicate
-        print("checked streamed recurrence, packed and scalar rectangular products, multiple workers, tails and rejections")
+        print("checked streamed recurrence, ordered pairs, packed and scalar rectangular products, multiple workers, tails and rejections")
 
 
 if __name__ == "__main__":

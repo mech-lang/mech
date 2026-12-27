@@ -9,6 +9,7 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{Linkage, Module, ModuleError};
 
+mod pairs;
 mod panel;
 
 fn error(e: ModuleError) -> BatchedExecutionError {
@@ -258,7 +259,7 @@ impl Code<'_> {
             let odd = c.f.ins().band_imm(t, 1);
             let src = c.f.ins().select(odd, second, first);
             let dst = c.f.ins().select(odd, first, second);
-            c.range(begin, end, |c, b| {
+            let update = |c: &mut Self, b: Value, partials: Option<Value>| {
                 let read = c.at(src, b, 8 * TILE * (w + 1));
                 let write = c.at(dst, b, 8 * TILE * (w + 1));
                 let carrier = c.at(local, b, 8 * group);
@@ -267,18 +268,33 @@ impl Code<'_> {
                         let i = j * TILE + lane;
                         let x = c.load(F64, read, 8 * (lane * (w + 1) + j));
                         let y = c.load(F64, carrier, 8 * (lane * w + j));
-                        c.store(zero, frame, 8 * i);
-                        c.store(x, frame, 8 * (group + w + 1 + i));
+                        if partials.is_none() {
+                            c.store(zero, frame, 8 * i);
+                            c.store(x, frame, 8 * (group + w + 1 + i));
+                        }
                         c.store(x, args, 8 * i);
                         c.store(y, args, 8 * (group + i));
                     }
                 }
                 // The checked stream stride is exactly w+1. The tail
                 // contains extra destinations only, never extra sources.
-                c.call("mech_stream", &[frame, size, src, words]);
-                for i in (0..group).step_by(2) {
-                    let z = c.load(F64X2, frame, 8 * i);
-                    c.store(z, args, 8 * (2 * group + i));
+                if let Some(sums) = partials {
+                    let sums = c.at(sums, b, 8 * group);
+                    let clear = c.f.ins().splat(I64X2, zero);
+                    for j in 0..w {
+                        for pair in 0..TILE / 2 {
+                            let at = 16 * (pair * w + j);
+                            let z = c.load(F64X2, sums, at);
+                            c.store(z, args, 8 * (2 * group + j * TILE + 2 * pair));
+                            c.store(clear, sums, at);
+                        }
+                    }
+                } else {
+                    c.call("mech_stream", &[frame, size, src, words]);
+                    for i in (0..group).step_by(2) {
+                        let z = c.load(F64X2, frame, 8 * i);
+                        c.store(z, args, 8 * (2 * group + i));
+                    }
                 }
                 c.call("mech_observe", &[args, result]);
                 for lane in 0..TILE {
@@ -293,8 +309,28 @@ impl Code<'_> {
                     let invariant = c.load(F64, read, offset);
                     c.store(invariant, write, offset);
                 }
-            });
+            };
+            if let Some(pairs) = p.pairs {
+                let ordinary = c.f.create_block();
+                let done = c.f.create_block();
+                let sums = c.offset(local, n * w * 8);
+                let weight = c.checked_weight(p, src, ordinary);
+                c.paired_stream(p, pairs, t, src, sums, weight, |c, tile| {
+                    update(c, tile, Some(sums))
+                });
+                c.f.ins().jump(done, &[]);
+                c.f.switch_to_block(ordinary);
+                c.range(begin, end, |c, b| update(c, b, None));
+                c.f.ins().jump(done, &[]);
+                c.f.switch_to_block(done);
+            } else {
+                c.range(begin, end, |c, b| update(c, b, None));
+            }
         });
+        if p.pairs.is_some() {
+            // Pair blocks use cyclic ownership, publication uses contiguous rows.
+            self.sync();
+        }
         // Each worker publishes only its own rows. This also handles an
         // empty iteration domain, in which case the initial carrier wins.
         let odd = self.f.ins().band_imm(turns, 1);

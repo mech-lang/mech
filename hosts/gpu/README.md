@@ -449,6 +449,21 @@ the artifact. It accepts two families of row comprehensions.
   FP32 multiply-add contract. A widened selection may be narrowed only
   when it selects a member of the original row.
 
+For a two- or three-column difference divided by a positive, shifted
+Euclidean distance or its square or cube, the compiler can share an
+interaction between the two destination rows. It proves that swapping
+the row operands negates the numerator and preserves the denominator.
+Equal bounded source weights and bounded coordinates are checked on
+each snapshot. A failed check uses the ordinary ordered stream. The
+pointwise updates always use the same compiled graph.
+
+The paired path advances through the upper triangle in blocks. Each
+worker waits for the preceding block row to finish a column before
+updating that column. Progress counters in scratch order these handoffs.
+Independent SIMD lanes and a two-by-two transpose let both destinations
+accumulate in source order. The extra scratch holds one sum per component
+and one padded counter per worker.
+
 When the first FP32 product has complete 8 × 8 tiles, its column-major
 output is already packed for the second product. Each worker keeps one
 panel. Two four-lane vectors track eight rows, each visiting columns in
