@@ -30,6 +30,46 @@ exercise decoded bytecode. Earlier [callback and row measurements](measurements/
 and [GPS/IMU reference measurements](measurements/gps-imu.md) exercise the
 reference evaluator.
 
+## Calculate a speed from a table
+
+[Run this example](../../examples/draft16/journey.mec) with
+`mech run examples/draft16/journey.mec`.
+
+```mech
+<journey> := <| distance<m> duration<s> |:1>
+trip<journey> := | distance<ft> duration<s> | 100 10 |
+speed<(m / s)_f64> := trip[1].distance / trip[1].duration
+```
+
+The table literal records 100 feet over 10 seconds. The receiving column
+stores 30.48 meters. Dividing the two cells produces 3.048 meters per
+second. Changing the literal's distance header from `ft` to `m` makes the
+speed 10 meters per second. A distance header of `s` fails the dimension
+check at compilation.
+
+The [scalar form](../../examples/draft16/speed.mec) also runs as a standalone
+compact executable. The literal converts directly into the destination's
+unit. Its result has the same dimensions and value as the table example.
+
+```mech
+distance<m> := 100<ft>
+duration<s> := 10
+speed<(m / s)_f64> := distance / duration
+```
+
+For a CLI built with `cranelift_build`, the empty file supplies an empty
+input list to this closed program.
+
+```sh
+mech build --backend compact --profile debug -o target/speed examples/draft16/speed.mec
+touch target/speed-inputs
+target/speed target/speed-inputs
+```
+
+The CLI prints the physical result. The graph preserves a separate
+semantic identity. The compact build currently stops at the table example's
+`core/rescale-f64` node before reaching the column operations.
+
 ## Try a bounded callback
 
 From the repository root, build the CLI and run the
@@ -151,7 +191,8 @@ The [matrix example](../../examples/draft16/matrix.mec) adds two 2 by 3
 matrices of meters. Its [artifact test](../../src/runtime/tests/draft16_graph.rs)
 compares the operation with plain f64 addition and checks every cell
 against `[11 22 33; 44 55 66]`. The graph carries the underlying f64
-matrix. It does not preserve the unit in public output metadata yet.
+matrix. An output identity key distinguishes unit-bearing results even
+when the printed matrix has the same magnitudes.
 
 ```sh
 target/debug/mech run examples/draft16/counter.mec
@@ -347,16 +388,31 @@ whole number. The compiler keeps this distinction through lowering.
 
 The [linked aggregate lowering](../../src/engine/src/source_semantics/typed_aggregates.rs)
 uses ordinary matrix and table packing, field selection and indexed updates.
-A typed column guides the literal in each cell. Later updates obey ordinary
-assignment rules. A floating or rational row stored in an integer row must
+A literal header types the cell before conversion to the receiving column.
+A binary32 column therefore rounds first, even when stored in binary64.
+The same checked update handles a selected table cell in an initializer or a
+retained tick. Later assignments cannot give a bare nonzero literal a unit. A floating or rational row stored in an integer row must
 pass the same whole-number check in every lane. The graph supports real
 scalar functions returning a selected match arm, including tuple patterns,
 and consuming or forwarding affine numeric wrappers in checked calls.
 Opaque owners cannot be published as raw scalars.
 
-Fixed f64 matrices support same-unit addition and subtraction. The public
-numeric snapshot describes physical storage. A complete exported semantic
-quantity schema is still pending.
+The compiler types each operand of supported matrix sums and differences
+before narrowing the result. It preserves binary64 subtraction when a
+binary32 row receives the difference. A positional filter over one input
+row and a boolean mask carries the actual result width through a generic
+identity call. A fixed-width consumer checks that width before use.
+
+An opaque aggregate owner can pass through a retained whole-value transfer.
+The previous version survives a failed turn. General field moves and
+reconstruction of partially consumed aggregates remain outside this subset.
+
+For outputs with a semantic identity, graph revision 18 stores a key
+accessible through `ProgramArtifact::slot_unit_key`. Equal magnitudes in feet
+and meters have distinct keys. The key supports identity comparisons.
+Reading a complete unit expression from the physical snapshot still
+requires a separate schema. The decoder retains support for revisions
+14 through 17 with their original metadata.
 
 The [packet handler lowering](../../src/engine/src/source_semantics/typed_events.rs)
 supports mutable rows with a checked integer unit factor, turn-local filter
@@ -368,7 +424,7 @@ can invoke a mutable scalar callback. The compiler builds one lazy match
 arm per admitted target. The selected index lives in a retained slot.
 Use `MechRuntime::select_callback(slot, module, export)` between
 turns to select a compatible linked export. An incompatible target leaves
-the current choice active. The selector table uses wire graph revision 17.
+the current choice active. The selector table first appeared in wire graph revision 17.
 Changes to the signature or alternative ordering invalidate migration of
 that index. The host cannot install arbitrary new code in a compiled slot.
 
@@ -377,7 +433,16 @@ keeps its existing event identity. Bytecode and AOT consume ordinary
 graph operations. Backend restrictions on those operations still apply.
 
 Linked writer selection supports straight-line text callbacks in explicit
-tick handlers and packet handlers. The GPS example's `status` slot can switch
+tick handlers and packet handlers. A function can receive two independent
+writer slots. Calls use the current selections, and captured constants
+come from the defining module. At activation the resident planner sums
+writes on one path and takes the largest count across proven exclusive
+cases of one stable selector. Other guards pay the conservative sum.
+The ledger checks payload bytes separately. This bound reserves space
+without changing the public callback contract.
+
+Event handlers can also send a typed scalar directly to a compatible
+provider. Multiple independent triggers can share one artifact. The GPS example's `status` slot can switch
 between a quiet body and a one-line logger between packets. A two-send body
 fails selection before staging anything. Admission retains the typed path
 and grant of the declared slot, including while the quiet body is installed.

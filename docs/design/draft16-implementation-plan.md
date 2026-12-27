@@ -13,6 +13,45 @@ Its open operands default to binary64, giving 2.5. The product stores as
 An explicit peer in `5u32 / 2 * 2` selects integer division and gives
 `4u32`. The single rational token `1/2` remains distinct from division.
 
+## Composition review after 56b8a87986
+
+The [case ledger](measurements/draft16-composition.md) gives each source
+program, independent expectation and before/after result. The branch
+started at the exact reviewed commit. The [journey](../../examples/draft16/journey.mec)
+is a short end-to-end example of column units, indexing and dimension
+arithmetic.
+
+| Step | Changes | Decision and owner |
+| --- | --- | --- |
+| 0–1 | `ac6cd728ee`, `69a239bfc0`, `41d77eb217` | Core resolves the numeric operands and operation. The ordinary chain no longer forwards an outer expectation into its first nested pair. The linker inspects the import closure. The scalar and event emitters consume checked operations at recorded sites, removing event peer inference. |
+| 2 | `28c1e2b5ea` | The aggregate emitter uses checked input element kinds and the table's own headers. A receiving kind no longer retypes operands or erases a column's first rounding. |
+| 3 | `9cd60076fd` | Assignment lowering selects the leaf before decoding the literal. Core's store conversion plan covers nested values and map keys and values. An explicit occurrence cast retains its separate behavior. |
+| 4 | `c06c9bdcc3` | The checker scopes integer scaling evidence to the guarded input. Call arguments use the caller's scope and closed constants use the defining module. |
+| 5 | `80db0f078c` | Resident activation reconstructs exclusivity from the graph. Provisioning no longer equates the number of provider sites with the maximum simultaneous intent count. |
+| 6 | `d4d0ea2465` | The tick builder emits ordered blocks in place of the writer-first pass. A silent alternative retains dormant requirements for preflight and replacement. |
+| 7 | `84cab69920`, `6874e07c90`, `c806b37f11`, `49e0e1727b`, `9231c8d5d0`, `59e8b15cba` | Retained place updates, checked call signatures, positional filters, linked writer arguments, whole-owner transfers, output identity, independent events and numeric sends have production tests. |
+
+### Qualification changes
+
+`938d3cf6b0` checks the physical output against independent unit metadata
+and runs grant denial and tampering tests across all writer variants.
+`db018fd8d4` binds the actual compact entry ABI and exercises two
+standalone scalar executables. The [dispatch and qualification record](measurements/draft16-composition.md#execution-evidence)
+distinguishes the resident coordinator, JIT, Metal, browser software
+adapter and standalone build. The separate `834e578ccf` repair restores
+`no_std` imports in composite snapshot preparation.
+
+### Remaining integration work
+
+The compiler records decisions for concrete calls and operations. Generic
+bodies still consult core while specializing. Full occurrence and span
+coverage across all lowering sites is open. The current tests cover
+whole-owner forwarding, positional masks and linked terminal writers.
+Partial moves with remainders, arbitrary fresh size equations, unrestricted
+higher-order effectful functions, foreign participant recovery and a
+readable semantic output schema still need broader implementation and
+qualification. Keep the PR in draft.
+
 ## What the new guarantee buys
 
 The client compiles against the serialized relay interface. The eight calls to the same replaceable slot are independent of which body the host will install next. An eight-slot host can ask whether `module.handler_writes("tick")` is at most `Bound::Finite(8)` before activation.
