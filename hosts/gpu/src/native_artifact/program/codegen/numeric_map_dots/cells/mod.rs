@@ -11,6 +11,7 @@ mod private_rows;
 use private_rows::RowOrder;
 mod selected_row;
 mod stencil_pair;
+pub(in crate::native_artifact::program) mod runs;
 pub(in crate::native_artifact::program::codegen) use stencil_pair::{SplitLiteral, StencilPair, prove_alternating};
 pub(in crate::native_artifact::program) use selected_row::Recipe as SelectedRow;
 use crate::native_artifact::compiler::f64_arithmetic;

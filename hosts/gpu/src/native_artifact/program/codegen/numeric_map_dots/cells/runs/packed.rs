@@ -1,0 +1,235 @@
+//! Emit the inner loop only after checking a complete index run.
+use super::*;
+use crate::native_artifact::compiler::f64_arithmetic;
+use cranelift_codegen::ir::MemFlags;
+
+impl RangeRuns<'_> {
+    // A common invariant row plus two different unit-stride coordinates
+    // often denotes overlapping left and right windows. Use this only as a
+    // scheduling hint: the emitted code checks the exact address difference
+    // before carrying a pair to the next iteration.
+    fn neighbors(&self, floats: &[u32]) -> Vec<(u32, u32)> {
+        let mut sums = BTreeMap::new();
+        for &site in &self.region.steps {
+            if let Action::Scalar(Scalar::Primitive {
+                op: Op::U64Add,
+                operands,
+                output,
+            }) = self.plan.blocks()[site as usize].action()
+            {
+                sums.insert(output.get(), [operands[0].get(), operands[1].get()]);
+            }
+        }
+        let mut rows = BTreeMap::<_, Vec<(u32, u32)>>::new();
+        for read in &self.region.reads {
+            let index = read.indices[0];
+            if self.stride[&index] != 1 || !floats.contains(&read.site) {
+                continue;
+            }
+            let Some(&[a, d]) = sums.get(&index) else {
+                continue;
+            };
+            let (base, column) = if self.stride[&a] == 0 { (a, d) } else { (d, a) };
+            let row = sums.get(&base).copied().unwrap_or([base, base]);
+            rows.entry((read.matrix, row))
+                .or_default()
+                .push((column, read.site));
+        }
+        let mut pairs = BTreeMap::<_, Vec<_>>::new();
+        for row in rows.values() {
+            for (i, &(x, left)) in row.iter().enumerate() {
+                for &(y, right) in &row[i + 1..] {
+                    if x != y {
+                        pairs.entry((x, y)).or_default().push((left, right));
+                    }
+                }
+            }
+        }
+        pairs
+            .into_values()
+            .max_by_key(Vec::len)
+            .filter(|p| p.len() >= 2)
+            .unwrap_or_default()
+            .into_iter()
+            .take(10)
+            .collect()
+    }
+
+    pub(super) fn inner(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        floats: &[u32],
+        streams: &BTreeMap<u32, Variable>,
+        captures: &BTreeMap<u32, Value>,
+        masks: ResultMasks,
+        output: Value,
+        n: Value,
+    ) -> Result<(), NativeCompileError> {
+        let step = self.stride[&self.region.element];
+        let windows = self.neighbors(floats);
+        let invariant: BTreeMap<_, _> = self
+            .region
+            .reads
+            .iter()
+            .filter(|read| self.stride[&read.indices[0]] == 0 && floats.contains(&read.site))
+            .map(|read| {
+                let base = b.use_var(streams[&read.site]);
+                (
+                    read.site,
+                    b.ins().load(types::F64, MemFlags::new(), base, 0),
+                )
+            })
+            .collect();
+        let emit = |b: &mut FunctionBuilder<'_>, i: Value, vector: bool, carried: &[Value]| {
+            let mut loaded = BTreeMap::new();
+            let mut values = BTreeMap::new();
+            let word = |b: &mut FunctionBuilder<'_>, id| {
+                let scalar = b.ins().bitcast(types::F64, MemFlags::new(), captures[&id]);
+                if vector {
+                    b.ins().splat(types::F64X2, scalar)
+                } else {
+                    scalar
+                }
+            };
+            let bytes = b.ins().ishl_imm(i, 3);
+            for &site in floats {
+                match self.plan.blocks()[site as usize].action() {
+                    Action::LibraryCall { output, .. } => {
+                        let r = self
+                            .region
+                            .reads
+                            .iter()
+                            .find(|r| r.site == site)
+                            .expect("closed read");
+                        let stride = self.stride[&r.indices[0]];
+                        let base = b.use_var(streams[&site]);
+                        let offset = b.ins().imul_imm(bytes, i64::from(stride));
+                        let address = b.ins().iadd(base, offset);
+                        let value = if let Some(&v) = invariant.get(&site) {
+                            if vector {
+                                b.ins().splat(types::F64X2, v)
+                            } else {
+                                v
+                            }
+                        } else if vector
+                            && let Some(index) = windows.iter().position(|&(left, _)| left == site)
+                        {
+                            carried[index]
+                        } else if !vector {
+                            b.ins().load(types::F64, MemFlags::new(), address, 0)
+                        } else if stride == 1 {
+                            b.ins().load(types::F64X2, MemFlags::new(), address, 0)
+                        } else {
+                            let first = b.ins().load(types::F64, MemFlags::new(), address, 0);
+                            let pair = b.ins().splat(types::F64X2, first);
+                            if stride == 0 {
+                                pair
+                            } else {
+                                let second = b.ins().load(types::F64, MemFlags::new(), address, 16);
+                                b.ins().insertlane(pair, second, 1)
+                            }
+                        };
+                        loaded.insert(site, value);
+                        values.insert(output.get(), value);
+                    }
+                    Action::Scalar(Scalar::Copy { source, output }) => {
+                        let value = values
+                            .get(&source.get())
+                            .copied()
+                            .unwrap_or_else(|| word(b, source.get()));
+                        values.insert(output.get(), value);
+                    }
+                    Action::Scalar(Scalar::Primitive {
+                        op,
+                        operands,
+                        output,
+                    }) => {
+                        let [a, d] = [0, 1].map(|index: usize| {
+                            let id = operands[index].get();
+                            values.get(&id).copied().unwrap_or_else(|| word(b, id))
+                        });
+                        let value = f64_arithmetic(b, *op, a, d);
+                        if vector && matches!(op, Op::F64Mul | Op::F64Add) {
+                            b.func.preserve_value_placement(value);
+                        }
+                        values.insert(output.get(), value);
+                    }
+                    _ => unreachable!(),
+                }
+            }
+            let id = self.region.result;
+            let value = values.get(&id).copied().unwrap_or_else(|| word(b, id));
+            masks.push(b, value, vector);
+            let offset = b.ins().imul_imm(bytes, i64::from(step));
+            let address = b.ins().iadd(output, offset);
+            if vector && step == 2 {
+                for lane in [0, 1] {
+                    let v = b.ins().extractlane(value, lane);
+                    b.ins()
+                        .store(MemFlags::new(), v, address, i32::from(lane) * 16);
+                }
+            } else {
+                b.ins().store(MemFlags::new(), value, address, 0);
+            }
+            loaded
+        };
+        let seed = b.create_block();
+        let packed = b.create_block();
+        let i = b.append_block_param(packed, types::I64);
+        let carried: Vec<_> = windows
+            .iter()
+            .map(|_| b.append_block_param(packed, types::F64X2))
+            .collect();
+        let scalar = b.create_block();
+        let j = b.append_block_param(scalar, types::I64);
+        let done = b.create_block();
+        let zero = b.ins().iconst(types::I64, 0);
+        let group = if windows.is_empty() { 2 } else { 4 };
+        let pairs = b.ins().band_imm(n, -group);
+        let mut active = b.ins().icmp_imm(IntCC::NotEqual, pairs, 0);
+        for &(left, right) in &windows {
+            let first = b.use_var(streams[&left]);
+            let second = b.use_var(streams[&right]);
+            let next = b.ins().iadd_imm(first, 16);
+            let adjacent = b.ins().icmp(IntCC::Equal, next, second);
+            active = b.ins().band(active, adjacent);
+        }
+        b.ins().brif(active, seed, &[], scalar, &[zero.into()]);
+        b.switch_to_block(seed);
+        let mut initial = vec![zero.into()];
+        for &(left, _) in &windows {
+            let base = b.use_var(streams[&left]);
+            let value = b.ins().load(types::F64X2, MemFlags::new(), base, 0);
+            initial.push(value.into());
+        }
+        b.ins().jump(packed, &initial);
+        b.switch_to_block(packed);
+        let mut loaded = emit(b, i, true, &carried);
+        if group == 4 {
+            let carry = windows
+                .iter()
+                .map(|&(_, right)| loaded[&right])
+                .collect::<Vec<_>>();
+            let second = b.ins().iadd_imm(i, 2);
+            loaded = emit(b, second, true, &carry);
+        }
+        let next = b.ins().iadd_imm(i, group);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, pairs);
+        let mut args = vec![next.into()];
+        for &(_, right) in &windows {
+            args.push(loaded[&right].into());
+        }
+        let tail = b.create_block();
+        b.ins().brif(more, packed, &args, tail, &[]);
+        b.switch_to_block(tail);
+        let odd = b.ins().icmp(IntCC::UnsignedLessThan, next, n);
+        b.ins().brif(odd, scalar, &[next.into()], done, &[]);
+        b.switch_to_block(scalar);
+        emit(b, j, false, &[]);
+        let next = b.ins().iadd_imm(j, 1);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, n);
+        b.ins().brif(more, scalar, &[next.into()], done, &[]);
+        b.switch_to_block(done);
+        Ok(())
+    }
+}

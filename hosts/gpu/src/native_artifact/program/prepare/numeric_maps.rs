@@ -287,7 +287,7 @@ impl Layout {
     pub fn derive_with_facts(facts: &Facts<'_>) -> Result<Self, &'static str> {
         facts.validate_current_visits()?;
         let plan = facts.plan();
-        let flat = Self::derive_with(facts, &[])?;
+        let flat = Self::derive_with(facts, &[], None)?;
         let summaries = flat
             .regions
             .iter()
@@ -297,12 +297,41 @@ impl Layout {
         if summaries.is_empty() {
             return Ok(flat);
         }
-        Self::derive_with(facts, &summaries)
+        Self::derive_with(facts, &summaries, None)
     }
+    /// Reuse the same closed-body proof for longer standalone maps. These
+    /// candidates are private to compact code generation. They never enter
+    /// the ordinary map frame, image, nested reductions or work budget.
+    #[cfg(feature = "canonical-native-program")]
+    pub(in crate::native_artifact::program) fn large_ranges(
+        &self,
+        facts: &Facts<'_>,
+    ) -> Result<Vec<Region>, &'static str> {
+        let plan = facts.plan();
+        if plan.blocks().len() <= MAX_STEPS || plan.blocks().len() > MAX_SITES {
+            return Ok(Vec::new());
+        }
+        let mut counts = vec![0; plan.iterations().len()];
+        if !plan.blocks().iter().any(|block| {
+            let Some(i) = block.iteration() else { return false };
+            counts[i as usize] += 1;
+            counts[i as usize] == MAX_STEPS + 1
+                && matches!(&plan.iterations()[i as usize], Loop::Collection(g)
+                    if self.at_header(g.header() as usize).is_none()
+                        && matches!(g.source(), Source::U64Range(_)))
+        }) {
+            return Ok(Vec::new());
+        }
+        facts.validate_current_visits()?;
+        Ok(Self::derive_with(facts, &[], Some(self))?.regions)
+    }
+
     fn derive_with(
         facts: &Facts<'_>,
         summaries: &[super::numeric_phase::Reduction],
+        additional: Option<&Self>,
     ) -> Result<Self, &'static str> {
+        let max_steps = if additional.is_some() { MAX_BODY } else { MAX_STEPS };
         let plan = facts.plan();
         if plan.blocks().len() > MAX_SITES || plan.values().len() > MAX_VALUES {
             return Ok(Self::default());
@@ -325,6 +354,12 @@ impl Layout {
             let Loop::Collection(generator) = &plan.iterations()[iteration as usize] else {
                 continue;
             };
+            if let Some(existing) = additional
+                && (existing.at_header(generator.header() as usize).is_some()
+                    || !matches!(generator.source(), Source::U64Range(_)))
+            {
+                continue;
+            }
             let Some(element) = generator.element() else {
                 continue;
             };
@@ -418,7 +453,7 @@ impl Layout {
                             .parent()
                             == Some(iteration)
                 }) {
-                    if steps.len() >= MAX_STEPS || nested.len() >= nested::MAX_CHILDREN {
+                    if steps.len() >= max_steps || nested.len() >= nested::MAX_CHILDREN {
                         complete = false;
                         break;
                     }
@@ -448,7 +483,7 @@ impl Layout {
                             element_seen = true;
                             Some(element)
                         }
-                        Action::Scalar(action) if steps.len() < MAX_STEPS => {
+                        Action::Scalar(action) if steps.len() < max_steps => {
                             let output = match action {
                                 Scalar::Copy { source, output } => {
                                     if plan.values()[source.get() as usize].scalar_kind()
@@ -490,7 +525,7 @@ impl Layout {
                             template,
                             operands,
                             output,
-                        } if steps.len() < MAX_STEPS => {
+                        } if steps.len() < max_steps => {
                             if !matches!(
                                 (template.primitive(), operands.len()),
                                 (Primitive::MatrixScalarAccess, 2)
@@ -576,6 +611,9 @@ impl Layout {
                 }
             }
             let Some(pushed) = pushed else { continue };
+            if additional.is_some() && steps.len() <= MAX_STEPS {
+                continue;
+            }
             let latch = &plan.blocks()[generator.latch() as usize];
             if !complete || !element_seen
                 || scalar_width(plan.values()[pushed.get() as usize].definition().body()) != Some(output_width)
@@ -662,6 +700,9 @@ impl Layout {
                 matrices,
                 reads,
             });
+        }
+        if additional.is_some() {
+            return Ok(result);
         }
         rectangles::extend(plan, &mut result)?;
         reductions::extend(plan, &mut result);

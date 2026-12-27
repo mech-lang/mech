@@ -1,11 +1,16 @@
 //! Closed scalar maps use a synchronous numeric leaf. The caller owns the
 //! immutable bindings and the private result, including all replay and cleanup.
 use super::*;
+use crate::native_artifact::program::codegen::RangeRuns;
 use crate::native_artifact::compiler::offset;
 use cranelift_codegen::ir::AbiParam;
 use cranelift_frontend::FunctionBuilderContext;
 
 const MATRIX_WORDS: usize = 4;
+
+pub(super) fn has_runs(plan: &Plan, region: &Region) -> bool {
+    RangeRuns::derive(plan, region).is_some()
+}
 
 pub(super) fn binding_words(region: &Region) -> usize {
     region.matrices.len() * MATRIX_WORDS + region.captures.len()
@@ -13,6 +18,7 @@ pub(super) fn binding_words(region: &Region) -> usize {
 
 fn define<M: Module>(
     module: &mut M,
+    range_runs: &mut Vec<serde_json::Value>,
     plan: &Plan,
     region: &Region,
 ) -> Result<cranelift_module::FuncId, NativeCompileError> {
@@ -44,23 +50,33 @@ fn define<M: Module>(
         .collect::<Result<Vec<_>, NativeCompileError>>()?;
     let captures = region.captures.iter().map(|&id| Ok((id, load(&mut b)?)))
         .collect::<Result<BTreeMap<_, _>, NativeCompileError>>()?;
-    let input = if region.range {
-        CompactMapInput::Range { first: source, count }
+    if let Some(runs) = RangeRuns::derive(plan, region) {
+        runs.emit(&mut b, source, count, output, &matrices, &captures, miss)?;
+        range_runs.push(serde_json::json!({
+            "header": region.header,
+            "steps": region.steps.len(),
+            "reads": region.reads.len(),
+            "lanes": 2,
+        }));
     } else {
-        CompactMapInput::Values { data: source, count }
-    };
-    let bytes = b.ins().imul_imm(count, 8);
-    emit_compact_map(
-        &mut b, region, plan, input, &matrices, &captures,
-        Some(CompactMapOutput {
-            data: output,
-            bytes,
-            write_back: None,
-            deferred: false,
-            current_rectangle: None,
-        }),
-        None, miss,
-    )?;
+        let input = if region.range {
+            CompactMapInput::Range { first: source, count }
+        } else {
+            CompactMapInput::Values { data: source, count }
+        };
+        let bytes = b.ins().imul_imm(count, 8);
+        emit_compact_map(
+            &mut b, region, plan, input, &matrices, &captures,
+            Some(CompactMapOutput {
+                data: output,
+                bytes,
+                write_back: None,
+                deferred: false,
+                current_rectangle: None,
+            }),
+            None, miss,
+        )?;
+    }
     let complete = b.ins().iconst(types::I64, 0);
     b.ins().return_(&[complete]);
     b.switch_to_block(miss);
@@ -74,6 +90,7 @@ fn define<M: Module>(
 
 pub(super) fn call<M: Module>(
     module: &mut M,
+    range_runs: &mut Vec<serde_json::Value>,
     b: &mut FunctionBuilder<'_>,
     plan: &Plan,
     region: &Region,
@@ -84,7 +101,7 @@ pub(super) fn call<M: Module>(
     result: Value,
     miss: Block,
 ) -> Result<(), NativeCompileError> {
-    let body = define(module, plan, region)?;
+    let body = define(module, range_runs, plan, region)?;
     let body = module.declare_func_in_func(body, b.func);
     let capture_words = region.captures.iter().map(|id| captures[id]);
     for (word, value) in matrices.iter().flatten().copied().chain(capture_words).enumerate() {

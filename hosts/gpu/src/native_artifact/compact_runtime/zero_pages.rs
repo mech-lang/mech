@@ -92,3 +92,161 @@ pub fn reserve(_: Layout) -> Result<Option<NonNull<u8>>, u64> {
 pub unsafe fn release(_: *mut u8, _: usize) -> Result<(), u64> {
     Err(super::INVALID)
 }
+
+// On macOS the allocator can retain several generations of large temporary
+// arrays. Keep a bounded set of mappings under the invocation's control.
+// Active spans are sorted disjoint ranges of whole words. A smaller result
+// can reuse part of an idle mapping without retaining another full array.
+#[cfg(target_os = "macos")]
+pub(super) const LARGE_BYTES: usize = 16 * 1024 * 1024;
+
+#[cfg(target_os = "macos")]
+#[derive(Default)]
+pub(super) struct LargeScratch(Vec<Mapping>);
+
+#[cfg(target_os = "macos")]
+struct Mapping {
+    base: NonNull<u8>,
+    bytes: usize,
+    live: Vec<std::ops::Range<usize>>,
+}
+
+#[cfg(target_os = "macos")]
+impl Mapping {
+    fn acquire(&mut self, bytes: usize) -> Option<NonNull<u8>> {
+        let mut start = 0;
+        let mut index = 0;
+        for span in &self.live {
+            if span.start - start >= bytes {
+                break;
+            }
+            start = span.end;
+            index += 1;
+        }
+        if self.bytes - start < bytes {
+            return None;
+        }
+        self.live.insert(index, start..start + bytes);
+        // SAFETY: first fit reserved a disjoint in-bounds span. The
+        // original mapping and each preceding extent are word-aligned.
+        Some(unsafe { self.base.add(start) })
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for Mapping {
+    fn drop(&mut self) {
+        debug_assert!(self.live.is_empty());
+        // SAFETY: only this owner releases the original complete mapping.
+        unsafe { release(self.base.as_ptr(), self.bytes) }.expect("live scratch mapping");
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl LargeScratch {
+    pub(super) fn acquire(&mut self, layout: Layout) -> Result<Option<NonNull<u8>>, u64> {
+        const MAX_MAPPINGS: usize = 4;
+        let bytes = layout.size();
+        debug_assert!(layout.align() == 8 && bytes >= LARGE_BYTES && bytes % 8 == 0);
+        if let Some(data) = self.0.iter_mut().find_map(|m| m.acquire(bytes)) {
+            return Ok(Some(data));
+        }
+        // Drop unused pages before increasing the working set. Additional
+        // live arrays beyond this bound get standalone mappings.
+        self.0.retain(|m| !m.live.is_empty());
+        let Some(base) = reserve(layout)? else {
+            return Ok(None);
+        };
+        if self.0.len() < MAX_MAPPINGS {
+            self.0.push(Mapping {
+                base,
+                bytes,
+                live: std::iter::once(0..bytes).collect(),
+            });
+        }
+        Ok(Some(base))
+    }
+
+    pub(super) fn retire(&mut self, data: *mut u8, bytes: usize) -> Result<bool, u64> {
+        for mapping in &mut self.0 {
+            let start = data.addr().wrapping_sub(mapping.base.addr().get());
+            if start < mapping.bytes {
+                // Never pass an interior pointer to munmap, even if the
+                // descriptor is inconsistent with its reservation.
+                let i = mapping
+                    .live
+                    .iter()
+                    .position(|r| r.start == start && r.len() == bytes)
+                    .ok_or(super::INVALID)?;
+                mapping.live.remove(i);
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.0.clear();
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod scratch_tests {
+    use super::super::{Heap, OwnerStorage, View};
+    use super::*;
+
+    fn retire(heap: &mut Heap<'_>, view: View) {
+        // SAFETY: each view is an unpublished owner from this heap.
+        unsafe { heap.release(view[5] as *mut _) }.unwrap();
+    }
+
+    #[test]
+    fn compact_large_scratch_splits_and_rejoins_only_retired_extents() {
+        let mut storage = OwnerStorage::default();
+        let mut heap = Heap::with_owner_storage(&mut storage);
+        let n = LARGE_BYTES / 8;
+        let whole = heap.allocate(2 * n, 8, 8, false).unwrap();
+        retire(&mut heap, whole);
+        let first = heap.allocate(n, 8, 8, false).unwrap();
+        let second = heap.allocate(n, 8, 8, false).unwrap();
+        assert_eq!(first[0], whole[0]);
+        assert_eq!(second[0] - first[0], LARGE_BYTES as u64);
+        // SAFETY: second is live, aligned and holds at least one word.
+        unsafe { (second[0] as *mut u64).write(37) };
+        retire(&mut heap, first);
+        let again = heap.allocate(n, 8, 8, false).unwrap();
+        assert_eq!(again[0], first[0]);
+        // SAFETY: the initialized second span is still live.
+        assert_eq!(unsafe { (second[0] as *const u64).read() }, 37);
+        retire(&mut heap, second);
+        retire(&mut heap, again);
+        let combined = heap.allocate(2 * n, 8, 8, false).unwrap();
+        assert_eq!(combined[0], whole[0]);
+        retire(&mut heap, combined);
+        let clean = heap.allocate(2 * n, 8, 8, true).unwrap();
+        // SAFETY: all words were initialized by the zeroed allocation.
+        assert_eq!(unsafe { (clean[0] as *const u64).add(n).read() }, 0);
+        heap.discard_private();
+        assert!(heap.registry.as_ref().unwrap().large_scratch.0.is_empty());
+        assert_eq!(heap.counters.live_mapped_payload_bytes, 0);
+    }
+
+    #[test]
+    fn compact_large_scratch_decline_leaves_no_live_request_or_worker_loan() {
+        let mut storage = OwnerStorage::default();
+        let mut heap = Heap::with_owner_storage(&mut storage);
+        let n = LARGE_BYTES / 8;
+        DENY.with(|deny| deny.set(true));
+        let declined = heap.allocate(n, 8, 8, false);
+        DENY.with(|deny| deny.set(false));
+        assert_eq!(declined, Err(super::super::ALLOCATION));
+        assert_eq!(heap.counters.payload_requests, 0);
+        let mut worker = Heap::new();
+        let view = worker.allocate(n, 8, 8, false).unwrap();
+        assert_eq!(worker.counters.mapped_payload_requests, 0);
+        heap.adopt(&mut worker);
+        drop(worker);
+        retire(&mut heap, view);
+        assert_eq!(heap.counters.live_payload_bytes, 0);
+    }
+}

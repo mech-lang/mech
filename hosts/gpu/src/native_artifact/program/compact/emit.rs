@@ -1105,6 +1105,7 @@ fn define_entry<M: Module>(
         let controllers;
         let capacity_growth;
         let row_generators;
+        let mut range_runs = Vec::new();
         let mut traversals = BTreeMap::<_, Vec<_>>::new();
         let mut output_words = 0;
         let mut direct_shadow_returns = Vec::new();
@@ -2505,6 +2506,7 @@ fn define_entry<M: Module>(
                         }
                         collections.header(
                             module,
+                            &mut range_runs,
                             &mut b,
                             &words,
                             &layout,
@@ -3491,6 +3493,9 @@ fn define_entry<M: Module>(
                     report["phase_call_storage"]["output_borrowed_from_private_source_result"] =
                         serde_json::json!(true);
                 }
+            }
+            if !range_runs.is_empty() {
+                report["range_run_maps"] = serde_json::Value::Array(range_runs);
             }
             if !row_generators.is_empty() {
                 report["closed_row_generators"] = serde_json::json!(row_generators);

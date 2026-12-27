@@ -57,6 +57,35 @@ this study.
 Both modes report the element type and shape. Scalars have a null shape.
 The examples use round-trip JSON parsing to preserve double-precision inputs.
 
+### Compact FP64 range maps
+
+The MultiGrid CPU comparison uses `polybench_qualification` in
+`emit-compact=PATH` mode. The object metadata lists `range_run_maps`
+when the compiler emits two-lane code for flat array reads. Each record
+identifies the source loop header, body step count, read count and lane
+count. It records code generation. Runtime checks still decide which
+elements use the vector loop.
+
+For an immutable input and a fresh private result, Cranelift checks the
+first element of a run and stops the run before a wrap, branch change,
+integer overflow or out-of-bounds read. A pair of overlapping windows can
+reuse the previous vector after checking their address difference. The
+emitter keeps the scalar order of floating-point operations in every lane.
+A failed check or nonfinite result discards the private output and replays
+the original loop. Caller workspaces keep source allocation order.
+
+On macOS, an invocation that borrows owner storage can reuse retired
+spans of large uninitialized word arrays. Worker heaps and zero-filled
+requests keep their original allocation paths. Peak logical payload in
+the report excludes unused spans, runtime metadata and host input.
+
+Run the focused compiler and allocator tests from the repository root.
+
+```sh
+cargo test --locked --release -p mech-gpu --no-default-features \
+  --features canonical-native-program --lib -- compact_range_runs compact_large_scratch
+```
+
 ## Archived campaigns
 
 The compression records from [Mech PR #973](https://github.com/mech-lang/mech/pull/973)

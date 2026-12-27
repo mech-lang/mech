@@ -275,6 +275,7 @@ pub(super) struct Collections {
     masked_scratch: Option<StackSlot>,
     rectangle_source_order: Option<Value>,
     linear_maps: Vec<u32>,
+    large_maps: Vec<Region>,
     linear_packet: Option<StackSlot>,
     generators: generator_rows::Generators,
     uniform_f64: Vec<NativeUniformWordCollection>,
@@ -508,7 +509,9 @@ impl Collections {
         let uniform_f64: Vec<_> = facts.uniform_f64_collections().into_iter()
             .filter(|proof| owns_iteration(proof.iteration() as usize) && owns_collection(proof.collection() as usize))
             .collect();
-        let linear_regions = prepared.metadata().numeric_maps.regions.iter()
+        let mut large_maps = prepared.metadata().numeric_maps.large_ranges(&facts).map_err(backend)?;
+        large_maps.retain(|region| linear_map_body::has_runs(plan, region));
+        let linear_regions = prepared.metadata().numeric_maps.regions.iter().chain(&large_maps)
             .filter(|region| {
                 region.rectangle.is_none()
                     && region.reduction.is_none()
@@ -541,6 +544,7 @@ impl Collections {
             masked_scratch,
             rectangle_source_order: None,
             linear_maps,
+            large_maps,
             linear_packet,
             uniform_f64,
         })
@@ -1007,6 +1011,7 @@ impl Collections {
     fn linear_map<M: Module>(
         &self,
         module: &mut M,
+        range_runs: &mut Vec<serde_json::Value>,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
         layout: &Layout,
@@ -1061,7 +1066,7 @@ impl Collections {
         let element = layout.ty(region.output).element()?;
         let mut result = arrays.allocate(b, count, element, false, declined)?;
         linear_map_body::call(
-            module, b, plan, region, self.linear_packet.expect("proved scalar map packet"),
+            module, range_runs, b, plan, region, self.linear_packet.expect("proved scalar map packet"),
             input, &views, &captures, result[0], failed,
         )?;
         arrays.work(b, arrays::work_events::CELLS, |_| count);
@@ -1581,6 +1586,7 @@ impl Collections {
     pub fn header<M: Module>(
         &self,
         module: &mut M,
+        range_runs: &mut Vec<serde_json::Value>,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
         layout: &Layout,
@@ -1697,7 +1703,9 @@ impl Collections {
             let Loop::Collection(generator) = &plan.iterations()[iteration as usize] else {
                 return Err(backend("compact loop header has no collection cursor"));
             };
-            if let Some(region) = prepared.metadata().numeric_maps.at_header(generator.header() as usize) {
+            if let Some(region) = prepared.metadata().numeric_maps.at_header(generator.header() as usize)
+                .or_else(|| self.large_maps.iter().find(|r| r.iteration == iteration))
+            {
                 if let Some(rectangle) = &self.rectangles[region.collection as usize] {
                     if !first_rectangle_emitted {
                         self.rectangular_map(
@@ -1705,7 +1713,7 @@ impl Collections {
                         )?;
                     }
                 } else if self.linear_maps.contains(&iteration) {
-                    self.linear_map(module, b, words, layout, arrays, plan, region, cursor, exit, error)?;
+                    self.linear_map(module, range_runs, b, words, layout, arrays, plan, region, cursor, exit, error)?;
                 }
             }
             let index = b.use_var(cursor.index);
