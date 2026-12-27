@@ -18,6 +18,7 @@ const RATE: &str = "rate(d<quantity(*L<unit(length)>, r64)>, t<s_r64>) => <(L / 
 
 pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
     aggregate_boundaries(executor, options);
+    retained_kinds(executor, options);
     evidence_boundaries(executor, options);
     selected_and_nested_stores(executor, options);
     checked_stores(executor, options);
@@ -688,6 +689,24 @@ fn selected_and_nested_stores(executor: &GraphNumericBackend, options: Optimizat
             );
         }
     });
+    let live = "~v<f64> := 2.0\n~p<f64?> := 2.0\n~x<i64?> := 0i64\n~> tick { p = v\n x = p\n v += 0.5 }\nx";
+    on_routes(executor, options, live, |rt| {
+        rt.step_active_program().unwrap();
+        for _ in 0..2 {
+            let error = rt
+                .step_active_program()
+                .err()
+                .expect("live fractional payload");
+            assert!(format!("{error:?}").contains("Arithmetic"), "{error:?}");
+            assert_eq!(
+                output(rt),
+                Data::Option(OptionDraft {
+                    present: true,
+                    value: Some(Box::new(Data::I64(2)))
+                })
+            );
+        }
+    });
     let up = F32Bits::from_f32(f32::from_bits(0x3f800001));
     let zero = F32Bits::from_f32(0.0);
     for (suffix, r, i) in [("", up, zero), ("i", zero, up)] {
@@ -807,4 +826,64 @@ fn evidence_boundaries(executor: &GraphNumericBackend, options: Optimizations) {
     on_routes(executor, options, capture, |rt| {
         assert_eq!(output(rt), Data::F64(F64Bits::from_f64(10.0)))
     });
+}
+
+fn retained_kinds(executor: &GraphNumericBackend, options: Optimizations) {
+    use mech_core::{ValueDataDraft as Data, snapshot::F64Bits};
+    let table = "~a := | d<m> t<s> | 100 10 |\n~> tick { a[1].d += 2<m> }\na[1].d";
+    on_routes(executor, options, table, |rt| {
+        for (i, want) in [100.0, 102.0, 104.0].into_iter().enumerate() {
+            if i > 0 {
+                rt.step_active_program().unwrap();
+            }
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(want)));
+        }
+    });
+    let key = |source: &str| {
+        let product = builder()
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(options)
+            .compile_source_artifact(source)
+            .unwrap();
+        let artifact = product.artifact();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        let k = artifact
+            .slot_unit_key(artifact.outputs()[0].source)
+            .expect("semantic output identity");
+        assert_eq!(decoded.slot_unit_key(decoded.outputs()[0].source), Some(k));
+        k
+    };
+    let meter = key("x<m> := 1");
+    assert_eq!(meter, key("x<m_f64> := 1"));
+    assert_ne!(meter, key("x<cm> := 1"));
+    assert_ne!(meter, key("x<s> := 1"));
+    assert_eq!(meter, key("a := | d<m> t<s> | 1 2 |\nx := a[1].d"));
+    let pass = "<ticket!> ::= <u32>\npass(x<ticket!>) => <ticket> := x.\n~owner := ticket(80)\n~d<m_u32> := 10\n~> tick { owner = pass(owner)\n  d /= 2 }";
+    on_routes(executor, options, pass, |rt| {
+        rt.step_active_program().unwrap();
+        for _ in 0..2 {
+            let err = rt.step_active_program().err().expect("fractional store");
+            assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
+            assert!(rt.root_symbol_value("owner").is_err());
+            assert!(matches!(
+                rt.root_symbol_value("d").unwrap().value().data(),
+                ValueData::U32(5)
+            ));
+        }
+    });
+    rejects(
+        options,
+        &pass.replace("owner = pass(owner)", "next := pass(owner)"),
+        "needs a successor",
+    );
+    rejects(
+        options,
+        &pass.replace(
+            "owner = pass(owner)",
+            "next := pass(owner)\n  old := pass(owner)\n  owner = next",
+        ),
+        "stale owner owner",
+    );
 }

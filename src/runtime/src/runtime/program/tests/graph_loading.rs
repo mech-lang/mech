@@ -353,3 +353,49 @@ fn detached_artifact_preserves_interactive_projection() {
     assert_eq!(result.initial_value.to_string(), "5");
     runtime.unload_active_program().unwrap();
 }
+
+#[test]
+fn typed_state_reload_rechecks_refinement_before_preserving_a_version() {
+    use crate::ResidentDurabilityPolicy::Retained;
+    use mech_engine::draft16::Optimizations;
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let load = |hi: u32, init: u32, decoded: bool| {
+            let source = format!("~v<m_u32:0..={hi}> := {init}\n~> tick {{ v += 30<m> }}\nv");
+            let builder = || RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog());
+            let mut rt = builder().build().unwrap();
+            rt.set_graph_optimizations(options);
+            if decoded {
+                let product = builder()
+                    .build_compiler()
+                    .unwrap()
+                    .with_graph_optimizations(options)
+                    .compile_source_artifact(&source)
+                    .unwrap();
+                let bytes =
+                    mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+                rt.load_bytecode_program(&bytes, Retained).unwrap();
+            } else {
+                rt.load_source_program(&source, Retained).unwrap();
+            }
+            rt
+        };
+        for decoded in [false, true] {
+            let mut previous = load(100, 20, decoded);
+            previous.step_active_program().unwrap();
+            previous.step_active_program().unwrap();
+            assert!(matches!(previous.root_symbol_value("v").unwrap().value().data(),ValueData::U32(80)));
+            for (hi, want) in [(100, 80), (50, 20)] {
+                let mut replacement = load(hi, 20, !decoded);
+                replacement
+                    .preserve_compatible_resident_state_from(
+                        &previous,
+                        &std::collections::BTreeSet::new(),
+                    )
+                    .unwrap();
+                assert!(
+                    matches!(replacement.root_symbol_value("v").unwrap().value().data(),ValueData::U32(n) if *n==want)
+                );
+            }
+        }
+    }
+}

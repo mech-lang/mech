@@ -172,6 +172,8 @@ pub struct CanonicalSourceProgram {
     compute_region: Option<(String, ComputePlacement)>,
     source_nominal_declarations: Box<[crate::SourceNominalDeclaration]>,
     state_units: BTreeMap<String, [u8; 32]>,
+    private_states: BTreeMap<u32, [u8; 32]>,
+    output_keys: BTreeMap<u32, [u8; 32]>,
     callback_selectors: BTreeMap<u32, crate::artifact::CallbackSelector>,
     observation_units: BTreeMap<String, [u8; 32]>,
 }
@@ -604,6 +606,21 @@ impl CanonicalSourceProgram {
                 return Err(ArtifactBuildError::InvalidInteractiveBinding { name: name.clone() });
             };
             units.insert(slot, *key);
+        }
+        for (i, slot) in artifact
+            .slots()
+            .iter()
+            .filter(|s| s.role == crate::SlotRole::State)
+            .enumerate()
+        {
+            if let Some(&key) = self.private_states.get(&(i as u32)) {
+                units.insert(slot.slot, key);
+            }
+        }
+        for (i, output) in artifact.outputs().iter().enumerate() {
+            if let Some(&key) = self.output_keys.get(&(i as u32)) {
+                units.insert(output.source, key);
+            }
         }
         if !self.observation_units.is_empty() {
             let mut pending = self.observation_units.clone();
@@ -9826,6 +9843,8 @@ impl SemanticBuilder {
             compute_region: None,
             source_nominal_declarations: schemas.declarations,
             state_units: BTreeMap::new(),
+            private_states: BTreeMap::new(),
+            output_keys: BTreeMap::new(),
             callback_selectors: BTreeMap::new(),
             observation_units: BTreeMap::new(),
         })

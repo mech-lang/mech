@@ -798,7 +798,8 @@ impl ProgramArtifact {
             .and_then(|_| self.slot_unit_key(slot))
     }
 
-    /// State and observation slots carry the same normalized unit identity.
+    /// State, observation and output slots carry normalized semantic identity.
+    /// This supplements their physical schema with units, refinements and nominal origin.
     /// Held samples are reusable only under the original slot contract.
     pub fn slot_unit_key(&self, slot: CellSlotId) -> Option<[u8; 32]> {
         self.slot_units.get(&slot).copied()
@@ -816,7 +817,7 @@ impl ProgramArtifact {
                 .slots
                 .get(slot.get() as usize)
                 .ok_or(ArtifactBuildError::UnknownSlot { slot })?;
-            if declaration.role != SlotRole::State && self.observation_request(slot).is_none() {
+            if !matches!(declaration.role, SlotRole::State | SlotRole::Output) && self.observation_request(slot).is_none() {
                 return Err(ArtifactBuildError::InvalidSlotRole { slot });
             }
         }

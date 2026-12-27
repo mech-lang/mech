@@ -118,8 +118,18 @@ impl<'a> Inliner<'a, '_> {
         let mut locals = Locals::new();
         let mut states = BTreeMap::new();
         let mut units = BTreeMap::new();
+        let mut output_keys = BTreeMap::new();
+        let mut private_states = BTreeMap::new();
+        let mut values = Scope::new();
         let mut last = None;
-        for stmt in &module.globals {
+        let mut result_expr = None;
+        for (i, stmt) in module.globals.iter().enumerate() {
+            if let Form::Evaluate(expr) = &stmt.form
+                && i + 1 == module.globals.len()
+            {
+                result_expr = Some(expr);
+                continue;
+            }
             let Form::Define {
                 name,
                 annotation,
@@ -153,42 +163,43 @@ impl<'a> Inliner<'a, '_> {
                 text.insert(name.as_str(), v);
                 continue;
             }
-            let Kind::Numeric(k) = checked.kind() else {
-                return Err(self.unsupported("a nonscalar tick state"));
-            };
-            let mut scalar = Scalars {
-                facts: None,
-                aggregates: None,
-                builder: &mut self.builder,
-                program: self.modules,
-                syntax: self.source,
-                remaining: &mut self.remaining,
-            };
-            let raw = scalar.expression(
-                module,
-                &locals,
-                value,
-                annotation.is_some().then_some(k),
-                Destination::Initializer,
-                0,
-            )?;
-            let mut edge = scalar.convert(raw, k, Destination::Initializer)?.edge();
+            let kind = checked.kind();
+            let mut edge =
+                self.initial_value(module, &values, &locals, value, kind, annotation.is_some())?;
+            let identity = aggregates::storage_key(kind);
+            let opaque = matches!(kind, Kind::Nominal { .. });
             if *mutable {
                 edge = self.builder.event_state(name, edge, self.source)?;
                 let PendingValue::State(id) = edge else {
                     unreachable!()
                 };
                 states.insert(name.as_str(), id);
-                if !k.unit.is_scalar() || k.interval.is_some() {
-                    units.insert(name.clone(), events::unit_key(k));
+                if let Some(key) = identity {
+                    if opaque {
+                        private_states.insert(id, key);
+                    } else {
+                        units.insert(name.clone(), key);
+                    }
                 }
+            }
+            values.insert(name.as_str(), Operand::Numeric(edge, kind));
+            if let Some(value) = Scalar::declared(edge, kind) {
+                locals.insert(name, value);
+            }
+            if opaque {
+                continue;
+            }
+            if let Some(key) = identity {
+                output_keys.insert(self.builder.outputs.len() as u32, key);
             }
             self.builder
                 .publish_interactive_binding(name, edge, self.source);
-            locals.insert(name.as_str(), Scalar::stored(edge, k));
             last = Some(edge);
         }
 
+        // A public expression observes committed slots even on the initial
+        // snapshot, when the trigger's candidate tuple does not yet exist.
+        let published = result_expr.map(|_| (values.clone(), locals.clone()));
         self.prepare_writer_view(module)?;
         let body = &module.handlers["tick"];
         let mut start = 0;
@@ -202,11 +213,19 @@ impl<'a> Inliner<'a, '_> {
                 &mut slots,
                 &states,
                 &mut locals,
+                &mut values,
             )?;
             self.emit_writer_call(module, &mut text, &slots, expr, binding, &keys)?;
             start = ordinal + 1;
         }
-        self.numeric_segment(module, &body[start..], &mut slots, &states, &mut locals)?;
+        self.numeric_segment(
+            module,
+            &body[start..],
+            &mut slots,
+            &states,
+            &mut locals,
+            &mut values,
+        )?;
         if self.writes > module.handler_writes("tick").unwrap_or(Bound::ZERO)
             || module.requirements().iter().any(|a| {
                 !self
@@ -217,7 +236,21 @@ impl<'a> Inliner<'a, '_> {
             return Err(self.unsupported("a tick exceeding its checked writer contract"));
         }
         self.retain_writer_view(module)?;
-        if last.is_none() {
+        if let (Some(expr), Some((values, locals))) = (result_expr, published) {
+            let kind = module
+                .checked()
+                .last()
+                .ok_or_else(|| self.unsupported("an unresolved tick output"))?
+                .kind();
+            if matches!(kind, Kind::Nominal { .. }) || kind.affine() {
+                return Err(self.unsupported("publication of a private representation"));
+            }
+            let value = self.initial_value(module, &values, &locals, expr, kind, false)?;
+            if let Some(key) = aggregates::storage_key(kind) {
+                output_keys.insert(self.builder.outputs.len() as u32, key);
+            }
+            self.builder.publish("result", None, value, self.source);
+        } else if last.is_none() {
             // A callback binding has no publicly inspectable numeric value.
             let unit = self.builder.pack_activation_values(vec![], self.source)?;
             self.builder.publish("result", None, unit, self.source);
@@ -226,6 +259,8 @@ impl<'a> Inliner<'a, '_> {
         let mut graph = self.builder.finish()?;
         graph.callback_selectors = selectors;
         graph.state_units = units;
+        graph.output_keys = output_keys;
+        graph.private_states = private_states;
         graph.document_owner = Some(document.scope_id());
         Ok(graph)
     }
@@ -238,6 +273,7 @@ impl<'a> Inliner<'a, '_> {
         slots: &mut Slots<'a>,
         states: &BTreeMap<&'a str, u32>,
         locals: &mut Locals<'a>,
+        values: &mut Scope<'a>,
     ) -> Result<()> {
         if body.is_empty() {
             return Ok(());
@@ -259,15 +295,40 @@ impl<'a> Inliner<'a, '_> {
             &mut inputs,
             &mut captures,
             |builder| {
-                let mut graph = Scalars {
-                    facts: None,
-                    aggregates: None,
-                    builder,
-                    program: self.modules,
-                    syntax,
-                    remaining: &mut self.remaining,
-                };
                 for stmt in body {
+                    let mut graph = Scalars {
+                        facts: None,
+                        aggregates: Some(values),
+                        builder,
+                        program: self.modules,
+                        syntax,
+                        remaining: &mut self.remaining,
+                    };
+                    if let Form::Update {
+                        target,
+                        operator,
+                        value,
+                    } = &stmt.form
+                    {
+                        let root = match target {
+                            Expr::Name(key) => key.as_str(),
+                            _ => aggregates::address(target).map(|p| p.0).unwrap_or_default(),
+                        };
+                        if let Some(Operand::Numeric(current, kind)) = values.get(root).copied() {
+                            if !states.contains_key(root) {
+                                return Err(graph.error("invalid state update"));
+                            }
+                            let next = graph.updated_value(
+                                module, locals, target, operator, value, current, kind, slots,
+                            )?;
+                            outputs.insert(root, next);
+                            if let Some(scalar) = Scalar::declared(next, kind) {
+                                locals.insert(root, scalar);
+                            }
+                            values.insert(root, Operand::Numeric(next, kind));
+                            continue;
+                        }
+                    }
                     let (target, expr, op, annotation) = match &stmt.form {
                         Form::Evaluate(value) => (None, value, "", None),
                         Form::Define {
@@ -305,54 +366,36 @@ impl<'a> Inliner<'a, '_> {
                         slot.selected = next;
                         continue;
                     }
-                    let current = target.and_then(|name| locals.get(name)).cloned();
-                    let site = match op {
-                        ":=" => Destination::Initializer,
-                        "=" => Destination::Assignment,
-                        _ => Destination::Operand,
-                    };
-                    let expected = if let Some(kind) = annotation {
-                        Some(graph.numeric(kind)?)
-                    } else if op == "=" {
-                        current.as_ref().and_then(|v| v.number.kind())
-                    } else {
-                        None
-                    };
-                    let mut next =
-                        graph.expression_in(module, &locals, expr, expected, site, 0, &slots)?;
+                    if op == "=" || (target.is_some() && op != ":=") {
+                        return Err(graph.error("unknown retained place"));
+                    }
+                    let expected = annotation.map(|k| graph.representation(k)).transpose()?;
+                    let raw = graph.expression_in(
+                        module,
+                        locals,
+                        expr,
+                        expected,
+                        Destination::Initializer,
+                        0,
+                        slots,
+                    )?;
                     if let Some(name) = target {
-                        if op == ":=" {
-                            let kind = match expected {
-                                Some(k) => k.clone(),
-                                None => next
-                                    .number
-                                    .resolved_kind(None)
-                                    .map_err(|e| graph.error(e))?,
-                            };
-                            next = graph.convert(next, &kind, site)?;
-                        } else {
-                            if !states.contains_key(name) {
-                                return Err(graph.error("invalid state update"));
-                            };
-                            let prior = current
-                                .as_ref()
-                                .ok_or_else(|| graph.error("missing prior state"))?;
-                            let kind = prior.number.kind().unwrap();
-                            if op != "=" {
-                                let binary = op
-                                    .strip_suffix('=')
-                                    .ok_or_else(|| graph.error("unsupported compound operator"))?;
-                                next = graph.binary(prior.clone(), binary, next, Some(kind))?;
+                        let value = match annotation {
+                            Some(kind) => {
+                                graph.convert_kind(module, raw, kind, Destination::Initializer)?
                             }
-                            next = graph.convert(next, kind, Destination::Assignment)?;
-                        }
-                        outputs.insert(name, next.edge());
-                        locals.insert(name, next);
+                            None if raw.number.kind().is_some() => raw,
+                            None => {
+                                let k =
+                                    raw.number.resolved_kind(None).map_err(|e| graph.error(e))?;
+                                graph.convert(raw, &k, Destination::Initializer)?
+                            }
+                        };
+                        outputs.insert(name, value.edge());
+                        locals.insert(name, value);
                     }
                 }
-                graph
-                    .builder
-                    .pack_activation_values(outputs.values().copied().collect(), syntax)
+                builder.pack_activation_values(outputs.values().copied().collect(), syntax)
             },
         )?;
         let activation = self.builder.push_selected(
@@ -374,6 +417,9 @@ impl<'a> Inliner<'a, '_> {
             let value = self
                 .builder
                 .select_values(activation, vec![Some(index)], syntax)?;
+            if let Some(Operand::Numeric(edge, _)) = values.get_mut(name) {
+                *edge = value;
+            }
             if let Some(local) = locals.get_mut(name) {
                 local.set_edge(value);
             }

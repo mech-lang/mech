@@ -11,6 +11,12 @@ pub(super) fn storage_key(kind: &Kind) -> Option<[u8; 32]> {
         Kind::Numeric(k) if !k.unit.is_scalar() || k.interval.is_some() => {
             Some(events::unit_key(k))
         }
+        Kind::Nominal { .. } => {
+            let mut hash = Sha256::new();
+            hash.update(b"mech-nominal-state-v1");
+            hash.update(serde_json::to_vec(kind).expect("serializable checked nominal identity"));
+            Some(hash.finalize().into())
+        }
         Kind::Matrix(element, _) => storage_key(element),
         Kind::Table(columns, _) if columns.iter().any(|(_, k)| storage_key(k).is_some()) => {
             let mut hash = Sha256::new();
@@ -27,6 +33,33 @@ pub(super) fn storage_key(kind: &Kind) -> Option<[u8; 32]> {
 }
 
 impl<'a> Inliner<'a, '_> {
+    pub(super) fn initial_value(
+        &mut self,
+        module: &'a Module,
+        scope: &Scope<'a>,
+        locals: &Locals<'a>,
+        expr: &'a Expr,
+        kind: &'a Kind,
+        annotated: bool,
+    ) -> Result<PendingValue> {
+        if !matches!(kind, Kind::Numeric(_) | Kind::Nominal { .. }) {
+            return self.aggregate(module, scope, locals, expr, kind);
+        }
+        let mut graph = Scalars {
+            facts: None,
+            builder: &mut self.builder,
+            aggregates: Some(scope),
+            program: self.modules,
+            syntax: self.source,
+            remaining: &mut self.remaining,
+        };
+        let expected = annotated.then_some(graph.representation(kind)?);
+        let raw = graph.expression(module, locals, expr, expected, Destination::Initializer, 0)?;
+        Ok(graph
+            .convert_kind(module, raw, kind, Destination::Initializer)?
+            .edge())
+    }
+
     /// Matrix layout comes from the actual edge, never from a destination
     /// axis. Preserve the producer's representation until after arithmetic.
     fn store_matrix(
@@ -79,7 +112,9 @@ impl<'a> Inliner<'a, '_> {
             (Expr::Binary(left, op, right, resolved), Kind::Matrix(..))
                 if matches!(op.as_str(), "+" | "-") =>
             {
-                let plan = resolved.get().ok_or_else(|| self.unsupported("an unchecked matrix operation"))?;
+                let plan = resolved
+                    .get()
+                    .ok_or_else(|| self.unsupported("an unchecked matrix operation"))?;
                 let unit = |k: &Kind| match k {
                     Kind::Matrix(element, _) => match &**element {
                         Kind::Numeric(n) => Some(n.unit.clone()),
@@ -87,7 +122,8 @@ impl<'a> Inliner<'a, '_> {
                     },
                     _ => None,
                 };
-                if unit(&plan.left) != unit(&plan.result) || unit(&plan.right) != unit(&plan.result) {
+                if unit(&plan.left) != unit(&plan.result) || unit(&plan.right) != unit(&plan.result)
+                {
                     return Err(self.unsupported("mixed-scale matrix arithmetic"));
                 }
                 let a = self.aggregate(module, scope, locals, left, &plan.left)?;
@@ -148,7 +184,13 @@ impl<'a> Inliner<'a, '_> {
                     .builder
                     .assemble_matrix(cells, Some(&schema), false, self.source)
             }
-            (Expr::Table { columns: source, rows }, Kind::Table(columns, _)) => {
+            (
+                Expr::Table {
+                    columns: source,
+                    rows,
+                },
+                Kind::Table(columns, _),
+            ) => {
                 let mut graph = Scalars {
                     facts: None,
                     builder: &mut self.builder,
@@ -181,11 +223,15 @@ impl<'a> Inliner<'a, '_> {
                 // Materialize the literal under its own header first. Only
                 // afterwards convert the resulting table to its destination.
                 for row in &mut values {
-                    for ((edge, _), ((_, from), (_, to))) in row.iter_mut().zip(source.iter().zip(columns)) {
+                    for ((edge, _), ((_, from), (_, to))) in
+                        row.iter_mut().zip(source.iter().zip(columns))
+                    {
                         if from != to {
                             let value = Scalar::declared(*edge, from)
                                 .ok_or_else(|| graph.error("unsupported table conversion"))?;
-                            *edge = graph.convert_kind(module, value, to, Destination::Initializer)?.edge();
+                            *edge = graph
+                                .convert_kind(module, value, to, Destination::Initializer)?
+                                .edge();
                         }
                     }
                 }
@@ -217,48 +263,27 @@ impl<'a> Inliner<'a, '_> {
             return Err(self.unsupported("an update without a retained owner"));
         };
         let mut graph = Scalars {
-                    facts: None,
+            facts: None,
             builder: &mut self.builder,
             aggregates: Some(scope),
             program: self.modules,
             syntax: self.source,
             remaining: &mut self.remaining,
         };
-        let place = if let Kind::Numeric(k) = kind {
-            Place {
-                kind: k,
-                cell: current,
-                layers: Vec::new(),
-            }
-        } else {
-            graph.selected_place(module, locals, target)?
-        };
-        let k = place.kind;
-        let result = if op == "=" {
-            graph.expression(module, locals, rhs, Some(k), Destination::Assignment, 0)?
-        } else {
-            let operand = graph.expression(module, locals, rhs, None, Destination::Operand, 0)?;
-            let binary = op
-                .strip_suffix('=')
-                .ok_or_else(|| graph.error("invalid update operator"))?;
-            graph.binary(Scalar::stored(place.cell, k), binary, operand, Some(k))?
-        };
-        let mut value = graph.convert(result, k, Destination::Assignment)?.edge();
-        for (base, selectors, operation) in place.layers.into_iter().rev() {
-            let schema = graph.builder.schema_draft_of(base)?;
-            value = graph.builder.emit_addressed_update(
-                base,
-                value,
-                selectors,
-                operation,
-                schema,
-                self.source,
-            );
-        }
+        let value = graph.updated_value(
+            module,
+            locals,
+            target,
+            op,
+            rhs,
+            current,
+            kind,
+            &BTreeMap::new(),
+        )?;
         let writer = graph.builder.states[id as usize].producer_node;
         graph.builder.nodes[writer as usize].inputs[0] = value;
-        if let Kind::Numeric(k) = kind {
-            locals.insert(root, Scalar::stored(value, k));
+        if let Some(scalar) = Scalar::declared(value, kind) {
+            locals.insert(root, scalar);
         }
         let next = Operand::Numeric(value, kind);
         scope.insert(root, next);
@@ -274,7 +299,7 @@ pub(super) struct Place<'a> {
     layers: Vec<(PendingValue, Vec<PendingValue>, &'static str)>,
 }
 
-fn address(expr: &Expr) -> Option<(&str, Option<&str>, &Expr)> {
+pub(super) fn address(expr: &Expr) -> Option<(&str, Option<&str>, &Expr)> {
     let (base, field, index) = match expr {
         Expr::Index(base, index) => match base.as_ref() {
             Expr::Field(parent, key) => (parent, Some(key.as_str()), index),
@@ -292,6 +317,77 @@ fn address(expr: &Expr) -> Option<(&str, Option<&str>, &Expr)> {
 }
 
 impl<'g> Scalars<'g> {
+    pub(super) fn updated_value(
+        &mut self,
+        module: &Module,
+        locals: &Locals<'_>,
+        target: &Expr,
+        op: &str,
+        rhs: &Expr,
+        current: PendingValue,
+        kind: &Kind,
+        slots: &super::tick::Slots<'_>,
+    ) -> Result<PendingValue> {
+        if matches!(kind, Kind::Nominal { .. }) {
+            if op != "=" {
+                return Err(self.error("nominal values require whole-value replacement"));
+            }
+            let next = self.expression_in(
+                module,
+                locals,
+                rhs,
+                Some(self.representation(kind)?),
+                Destination::Assignment,
+                0,
+                slots,
+            )?;
+            return Ok(self
+                .convert_kind(module, next, kind, Destination::Assignment)?
+                .edge());
+        }
+        let place = if let Kind::Numeric(k) = kind {
+            Place {
+                kind: k,
+                cell: current,
+                layers: Vec::new(),
+            }
+        } else {
+            self.selected_place(module, locals, target)?
+        };
+        let k = place.kind;
+        let result = if op == "=" {
+            self.expression_in(
+                module,
+                locals,
+                rhs,
+                Some(k),
+                Destination::Assignment,
+                0,
+                slots,
+            )?
+        } else {
+            let operand =
+                self.expression_in(module, locals, rhs, None, Destination::Operand, 0, slots)?;
+            let binary = op
+                .strip_suffix('=')
+                .ok_or_else(|| self.error("invalid update operator"))?;
+            self.binary(Scalar::stored(place.cell, k), binary, operand, Some(k))?
+        };
+        let mut value = self.convert(result, k, Destination::Assignment)?.edge();
+        for (base, selectors, operation) in place.layers.into_iter().rev() {
+            let schema = self.builder.schema_draft_of(base)?;
+            value = self.builder.emit_addressed_update(
+                base,
+                value,
+                selectors,
+                operation,
+                schema,
+                self.syntax,
+            );
+        }
+        Ok(value)
+    }
+
     fn cell_schema(&self, k: &Kind) -> Result<SchemaDraft> {
         let schema = match k {
             Kind::String => BuiltinSchema::String,

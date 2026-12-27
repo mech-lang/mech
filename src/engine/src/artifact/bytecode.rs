@@ -35,6 +35,9 @@ const UNIT_GRAPH_REVISION: u32 = 15;
 // Older loaders must not reuse magnitude-only provider snapshots.
 const OBSERVATION_UNIT_REVISION: u32 = 16;
 const CALLBACK_REVISION: u32 = 17;
+/// Reuse the non-state identity field for output slots. Earlier revisions
+/// restrict that field to observation producers.
+const OUTPUT_KIND_REVISION: u32 = 18;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ArtifactDecodeLimits {
@@ -559,7 +562,7 @@ pub fn encode_program_artifact_sections(
             callback: artifact.callback_selectors.get(&slot.slot).cloned(),
             observation_unit: artifact
                 .slot_unit_key(slot.slot)
-                .filter(|_| slot.role == SlotRole::Derived),
+                .filter(|_| matches!(slot.role, SlotRole::Derived | SlotRole::Output)),
             initializer: slot.initializer.map(|initializer| match initializer {
                 InitializerReference::Constant(constant) => WireSource::Constant(constant.get()),
                 InitializerReference::Activation(slot) => WireSource::Slot(slot.get()),
@@ -602,7 +605,9 @@ pub fn encode_program_artifact_sections(
         slots: encode(&slots)?,
         producers: encode(&producers)?,
         nodes: encode(&WireGraph {
-            revision: if !artifact.callback_selectors.is_empty() {
+            revision: if slots.iter().any(|s|s.role==4 && s.observation_unit.is_some()) {
+                OUTPUT_KIND_REVISION
+            } else if !artifact.callback_selectors.is_empty() {
                 CALLBACK_REVISION
             } else if slots.iter().any(|slot| slot.observation_unit.is_some()) {
                 OBSERVATION_UNIT_REVISION
@@ -811,7 +816,7 @@ fn decode_program_artifact_sections_owned(
     let mut slot_units = BTreeMap::new();
     for slot in &slots {
         if (slot.state_unit.is_some() && slot.role != 2)
-            || (slot.observation_unit.is_some() && slot.role != 3)
+            || (slot.observation_unit.is_some() && !matches!(slot.role, 3 | 4))
         {
             return Err(ArtifactBytecodeError::InvalidWireTag {
                 section: "unit slot",
@@ -826,7 +831,9 @@ fn decode_program_artifact_sections_owned(
         .iter()
         .filter_map(|s| s.callback.clone().map(|c| (CellSlotId(s.slot), c)))
         .collect::<BTreeMap<_, _>>();
-    let expected_revision = if !selectors.is_empty() {
+    let expected_revision = if slots.iter().any(|s|s.role==4 && s.observation_unit.is_some()) {
+        OUTPUT_KIND_REVISION
+    } else if !selectors.is_empty() {
         CALLBACK_REVISION
     } else if slots.iter().any(|slot| slot.observation_unit.is_some()) {
         OBSERVATION_UNIT_REVISION

@@ -129,7 +129,12 @@ impl CanonicalSourceFrontend {
                 .insert((&action.provider, &action.access.path));
         }
         let mut scope = Scope::new();
-        let last = match inliner.block(module, &mut scope, body, 0)? {
+        let final_operand = inliner.block(module, &mut scope, body, 0)?;
+        let result_key = match final_operand {
+            Some(Operand::Numeric(_, k)) => aggregates::storage_key(k),
+            _ => None,
+        };
+        let last = match final_operand {
             Some(Operand::Numeric(_, Kind::Nominal { .. })) => {
                 return Err(inliner.unsupported("publication of a private nominal representation"));
             }
@@ -143,7 +148,18 @@ impl CanonicalSourceFrontend {
         }
         inliner.retain_writer_view(module)?;
         inliner.builder.publish("result", None, last, source);
+        let mut private_states = BTreeMap::new();
         for (name, id) in inliner.retained {
+            if matches!(module.storage_kind(&name), Some(Kind::Nominal { .. })) {
+                private_states.insert(
+                    id,
+                    inliner
+                        .state_units
+                        .remove(&name)
+                        .ok_or_else(|| internal(anchor, "missing nominal state key".to_owned()))?,
+                );
+                continue;
+            }
             inliner
                 .builder
                 .publish_interactive_binding(&name, PendingValue::State(id), source);
@@ -151,6 +167,10 @@ impl CanonicalSourceFrontend {
         inliner.builder.order_document_state_writers();
         let mut graph = inliner.builder.finish()?;
         graph.state_units = inliner.state_units;
+        graph.private_states = private_states;
+        if let Some(key) = result_key {
+            graph.output_keys.insert(0, key);
+        }
         graph.document_owner = Some(document.scope_id());
         graph.document_outputs = Box::new([SourceDocumentOutput {
             output: 0,
@@ -313,46 +333,21 @@ impl<'a> Inliner<'a, '_> {
                     )
                 {
                     let kind = checked;
-                    let mut edge = if matches!(kind, Kind::Numeric(_) | Kind::Nominal { .. }) {
-                        let mut graph = Scalars {
-                            facts: None,
-                            builder: &mut self.builder,
-                            aggregates: Some(scope),
-                            program: self.modules,
-                            syntax: self.source,
-                            remaining: &mut self.remaining,
-                        };
-                        let expected = matches!(
-                            &statement.form,
-                            Form::Define {
-                                annotation: Some(_),
-                                ..
-                            }
-                        )
-                        .then_some(graph.representation(kind)?);
-                        let raw = graph.expression(
-                            module,
-                            &locals,
-                            expr,
-                            expected,
-                            Destination::Initializer,
-                            0,
-                        )?;
-                        graph
-                            .convert_kind(module, raw, kind, Destination::Initializer)?
-                            .edge()
-                    } else {
-                        self.aggregate(module, scope, &locals, expr, kind)?
-                    };
+                    let annotated = matches!(
+                        &statement.form,
+                        Form::Define {
+                            annotation: Some(_),
+                            ..
+                        }
+                    );
+                    let mut edge =
+                        self.initial_value(module, scope, &locals, expr, kind, annotated)?;
                     if let Form::Define {
                         name,
                         mutable: true,
                         ..
                     } = &statement.form
                     {
-                        if matches!(kind, Kind::Nominal { .. }) {
-                            return Err(self.unsupported("retained nominal storage"));
-                        }
                         edge = self.builder.event_state(name, edge, self.source)?;
                         let PendingValue::State(id) = edge else {
                             unreachable!()
