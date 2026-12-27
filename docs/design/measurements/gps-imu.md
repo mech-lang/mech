@@ -1,6 +1,6 @@
 # GPS and IMU turns on Apple M3
 
-For the resident bytecode experiment, see the [graph measurements](gps-imu-graph.md).
+See the [packed comprehension measurements](gps-imu-packed.md) for the current resident graph and the [earlier graph measurements](gps-imu-graph.md) for the first bytecode run.
 
 The [Mech program](../../../examples/draft16/gps-imu.mec) ran in the Draft 16
 reference evaluator. These timings cover its numeric kernels and host turns.

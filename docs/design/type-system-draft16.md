@@ -162,12 +162,27 @@ select the f64 arithmetic implementation. The compiler specializes the
 installed one-write logger for the artifact lifetime and rejects updates to
 the callback. Changing its implementation requires a new checked artifact.
 The combined handler must concatenate the independent handlers in order.
-See the [trace, isolated switches and results](measurements/gps-imu-graph.md).
+The compiler keeps the checked scale on filtered u16 rows, including
+aliases. A store at another scale emits an exact checked conversion. The
+ratio must fit two positive u64 constants. A fractional or oversized
+result aborts the turn. The graph checks floating samples and arithmetic
+results for finiteness. It rejects specialization if the handler would
+lose any required provider operation, even at the same write count.
+
+On activation, the [resident planner](../../src/engine/src/resident/general/packed_filter.rs)
+recognizes a single unsigned row generator, a comparison against a literal
+and an optional checked multiplication after the guard. It verifies the
+bound implementations again after decoding. The packed loop reserves up to
+the current input length and publishes the actual output length. Other
+forms and hosts with custom per-call limits keep the ordinary builder.
+
+See the [packed loop measurements](measurements/gps-imu-packed.md) and
+the [earlier graph results](measurements/gps-imu-graph.md).
 Use the separate `draft16-reference-gps-imu` binary for the historical evaluator.
 
 ```sh
 cargo run --release --locked -p mech-gpu --features gps-imu --bin draft16-gps-imu -- \
-  --backend all --samples 9 > gps-imu.csv
+  --backend all --samples 11 > gps-imu.csv
 python3 scripts/summarize-gps-imu.py gps-imu.csv
 ```
 

@@ -2,6 +2,10 @@
 
 26 December 2026 · Apple M3 · [Raw event measurements](gps-imu-graph-apple-m3.csv)
 
+This report records the graph at `9b107971d1`. See the
+[packed comprehension follow-up](gps-imu-packed.md) for the current
+checker, resident loop and matched controls.
+
 The unchanged program ran from decoded bytecode on four numeric executors.
 All 3,888 timed attempts matched the independent oracle, including 324
 deliberately failed simultaneous updates and their successful retries.
@@ -186,6 +190,8 @@ General dynamic callback replacement, arbitrary overlapping handlers and
 portable unit metadata remain outside this experiment.
 
 ## Reproduction
+
+Use revision `9b107971d1` for these nine modes.
 
 Measured on Apple M3, macOS 27.2.1 arm64, Rust 1.96.0-nightly
 (`ec818fda3`). The GPU adapter reported Apple M3 (Metal). The all-backend
