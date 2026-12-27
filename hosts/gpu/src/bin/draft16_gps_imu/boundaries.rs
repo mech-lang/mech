@@ -176,37 +176,51 @@ fn grants() {
         .replace("~status<limited>", "<wide> := <@{:write(line<string>), :write(audit<string>)}>\n<callback> := <(wide, string) => string>\n~status<writes-at-most(callback, 1)>");
     use mech_runtime::{BasicCapability, CapabilityId};
     for options in [Optimizations::NONE, Optimizations::ALL] {
-        let available=Sensor::new().with_writes(true,true);
-        let product=graph_sensor::builder(&available).build_compiler().unwrap()
-            .with_graph_optimizations(options).compile_source_artifact(&source).unwrap();
-        let bytes=encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
-        for decoded in [false,true] {
-            for (support,grant,protocol,expected) in [
-                (false,true,true,Some("audit")),
-                (true,false,true,Some("authorization")),
-                (true,true,false,Some("contract")),
-                (true,true,true,None),
+        let available = Sensor::new().with_writes(true, true);
+        let product = graph_sensor::builder(&available)
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(options)
+            .compile_source_artifact(&source)
+            .unwrap();
+        let bytes = encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+        for decoded in [false, true] {
+            for (support, grant, protocol, expected) in [
+                (false, true, true, Some("audit")),
+                (true, false, true, Some("authorization")),
+                (true, true, false, Some("contract")),
+                (true, true, true, None),
             ] {
-                let feed = Sensor::new().with_writes(support,protocol);
-                let mut rt=graph_sensor::runtime(&feed,true,RuntimeConfig::default());
+                let feed = Sensor::new().with_writes(support, protocol);
+                let mut rt = graph_sensor::runtime(&feed, true, RuntimeConfig::default());
                 rt.set_graph_optimizations(options);
                 if grant {
-                    let subject=rt.runtime_context().unwrap().subject().to_owned();
+                    let subject = rt.runtime_context().unwrap().subject().to_owned();
                     rt.grant_capability(std::sync::Arc::new(BasicCapability::from_keys(
-                        CapabilityId(414),subject,format!("{}/audit",sensor::BASE),["write"]
-                    ))).unwrap();
+                        CapabilityId(414),
+                        subject,
+                        format!("{}/audit", sensor::BASE),
+                        ["write"],
+                    )))
+                    .unwrap();
                 }
-                let load=if decoded {rt.load_bytecode_program(&bytes,Volatile)}
-                    else {rt.load_source_program(&source,Volatile)};
+                let load = if decoded {
+                    rt.load_bytecode_program(&bytes, Volatile)
+                } else {
+                    rt.load_source_program(&source, Volatile)
+                };
                 feed.assert_inactive();
-                if let Some(reason)=expected {
-                    let err=load.err().expect("required admission rejection");
-                    assert!(format!("{err:?}").to_lowercase().contains(reason),"{reason}: {err:?}");
-                }else{
+                if let Some(reason) = expected {
+                    let err = load.err().expect("required admission rejection");
+                    assert!(
+                        format!("{err:?}").to_lowercase().contains(reason),
+                        "{reason}: {err:?}"
+                    );
+                } else {
                     load.unwrap();
-                    let packet=Frame::new("granted","gps",vec![1,2],[0.;3],1.);
-                    graph_sensor::turn(&mut rt,&feed,&packet).unwrap();
-                    feed.verify(&packet,true);
+                    let packet = Frame::new("granted", "gps", vec![1, 2], [0.; 3], 1.);
+                    graph_sensor::turn(&mut rt, &feed, &packet).unwrap();
+                    feed.verify(&packet, true);
                 }
             }
         }
@@ -228,10 +242,70 @@ pub(super) fn check() {
     guarded_product();
     finite();
     grants();
+    independent_events();
 }
 
 #[cfg(test)]
 #[test]
 fn checked_event_boundaries_survive_source_and_bytecode() {
     check();
+}
+
+fn independent_events() {
+    use mech_runtime::{BasicCapability, CapabilityId};
+    let (source, _) = SOURCE.split_once("~> both").unwrap();
+    let source = source
+        .replace(":write(line<string>)", ":write(measurement<f64>)")
+        .replace("~status<limited> := log", "")
+        .replace(
+            "status(@feed, \"gps\")",
+            "@feed/measurement <- @feed/elapsed",
+        );
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let feed = Sensor::new();
+        let product = graph_sensor::builder(&feed)
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(options)
+            .compile_source_artifact(&source)
+            .unwrap();
+        let bytes = encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+        for route in ["source", "artifact", "bytecode"] {
+            let feed = Sensor::new();
+            let mut rt = graph_sensor::runtime(&feed, false, RuntimeConfig::default());
+            rt.set_graph_optimizations(options);
+            let subject = rt.runtime_context().unwrap().subject().to_owned();
+            rt.grant_capability(std::sync::Arc::new(BasicCapability::from_keys(
+                CapabilityId(415),
+                subject,
+                format!("{}/measurement", sensor::BASE),
+                ["write"],
+            )))
+            .unwrap();
+            match route {
+                "source" => rt.load_source_program(&source, Volatile),
+                "artifact" => rt.load_compiled_program(product.artifact().clone(), Volatile),
+                _ => rt.load_bytecode_program(&bytes, Volatile),
+            }
+            .unwrap();
+            feed.assert_inactive();
+            graph_sensor::turn(
+                &mut rt,
+                &feed,
+                &Frame::new("independent", "imu", vec![], [1.; 3], 0.),
+            )
+            .unwrap();
+            assert!(feed.measurements().is_empty());
+            for elapsed in [0.25f64, 0., 0.5] {
+                let turn = graph_sensor::turn(&mut rt, &feed, &packet(vec![1], elapsed));
+                if elapsed == 0. {
+                    assert!(turn.is_err());
+                    assert_eq!(rt.resident_staged_effect_count(), Some(1));
+                } else {
+                    turn.unwrap();
+                }
+            }
+            assert_eq!(feed.measurements(), [0.25f64.to_bits(), 0.5f64.to_bits()]);
+        }
+    }
 }

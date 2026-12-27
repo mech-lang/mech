@@ -142,6 +142,7 @@ struct Observations {
     frame: Option<Rc<Frame>>,
     reads: [usize; 3],
     lines: Vec<String>,
+    readings: Vec<u64>,
 }
 
 #[derive(Debug, Clone)]
@@ -157,8 +158,8 @@ impl Sensor {
     pub fn new() -> Self {
         Self {
             schema_sample: Frame::new("plan", "both", vec![0; CAPACITY], [0.; 3], 1.0),
-            audit:false,
-            supports_send:true,
+            audit: false,
+            supports_send: true,
             driven_row: None,
             observations: Rc::default(),
         }
@@ -169,11 +170,15 @@ impl Sensor {
     pub(super) fn driven(&self, row: Value) -> Self {
         Self {
             schema_sample: Frame::new("idle", "both", vec![], [0.; 3], 0.0),
-            audit:self.audit,
-            supports_send:self.supports_send,
+            audit: self.audit,
+            supports_send: self.supports_send,
             driven_row: Some(row),
             observations: self.observations.clone(),
         }
+    }
+
+    pub(super) fn measurements(&self) -> Vec<u64> {
+        self.observations.borrow().readings.clone()
     }
 
     pub(super) fn with_writes(mut self, audit: bool, supports_send: bool) -> Self {
@@ -272,7 +277,10 @@ impl RuntimeResourceProvider for Sensor {
 
     fn preflight_write(&self, request: RuntimeResourceWritePreflightRequest) -> MResult<()> {
         assert_eq!(request.base_uri, BASE);
-        if request.path != "line" && !(self.audit && request.path == "audit") {
+        if request.path != "line"
+            && request.path != "measurement"
+            && !(self.audit && request.path == "audit")
+        {
             return Err(mech_core::MechError::new(
                 mech_core::GenericError {
                     msg: format!("unsupported sensor path {}", request.path),
@@ -289,8 +297,21 @@ impl RuntimeResourceProvider for Sensor {
         request: RuntimeResourceWritePreflightRequest,
         payload: &Schema,
     ) -> MResult<ResourceSchemaPreflight> {
+        let measurement = request.path == "measurement";
         self.preflight_write(request)?;
-        assert!(matches!(payload.body(), SchemaBody::String));
+        let valid = if measurement {
+            matches!(payload.body(), SchemaBody::FloatingPoint(FloatWidth::W64))
+        } else {
+            matches!(payload.body(), SchemaBody::String)
+        };
+        if !valid {
+            return Err(mech_core::MechError::new(
+                mech_core::GenericError {
+                    msg: "incompatible sensor send payload".into(),
+                },
+                None,
+            ));
+        }
         Ok(ResourceSchemaPreflight::Validated)
     }
 
@@ -299,6 +320,16 @@ impl RuntimeResourceProvider for Sensor {
         request: RuntimeResourceWriteRequest,
     ) -> MResult<PreparedRuntimeEffect> {
         assert_eq!(request.base_uri, BASE);
+        if request.path == "measurement" {
+            assert_eq!(request.intent, RuntimeResourceWriteIntent::Send);
+            let ValueData::F64(x) = request.value.data() else {
+                panic!("expected numeric observation")
+            };
+            return Ok(PreparedRuntimeEffect::AfterCommit(Box::new(Measurement(
+                self.observations.clone(),
+                x.to_f64().to_bits(),
+            ))));
+        }
         assert_eq!(request.path, "line");
         assert_eq!(request.intent, RuntimeResourceWriteIntent::Send);
         let ValueData::String(text) = request.value.data() else {
@@ -334,6 +365,25 @@ impl RuntimeAfterCommitEffect for Line {
 
     fn deliver(&mut self) -> MResult<()> {
         self.observations.borrow_mut().lines.push(self.text.clone());
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
+struct Measurement(Rc<RefCell<Observations>>, u64);
+impl RuntimeAfterCommitEffect for Measurement {
+    fn metadata(&self) -> RuntimeEffectMetadata {
+        RuntimeEffectMetadata::new(
+            RuntimeEffectSource::ResourceProvider {
+                scheme: "sensor".into(),
+            },
+            "measurement",
+        )
+        .with_resource(BASE)
+        .with_cost(RuntimeEffectCost { bytes: 8, items: 1 })
+    }
+    fn deliver(&mut self) -> MResult<()> {
+        self.0.borrow_mut().readings.push(self.1);
         Ok(())
     }
 }

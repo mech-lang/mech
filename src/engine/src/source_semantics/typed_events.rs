@@ -37,7 +37,9 @@ fn schedule(module: &Module) -> Option<Vec<(&str, &[Statement])>> {
         .iter()
         .map(|(name, body)| (name.as_str(), body.as_slice()))
         .collect();
-    if handlers.len() == 1 {
+    // Two independent clocks require no synthetic combined handler.
+    // The access walk below still rejects overlapping observations and writers.
+    if handlers.len() <= 2 {
         return Some(handlers);
     }
     if handlers.len() != 3 {
@@ -428,6 +430,57 @@ impl<'a> Inliner<'a, '_> {
                         context
                             .values
                             .insert(name, EventValue::new(next, target_kind));
+                    }
+                    Form::Update {
+                        target: Expr::Name(target),
+                        operator,
+                        value,
+                    } if operator == "<-" => {
+                        let (ctx, path) = target
+                            .split_once('/')
+                            .ok_or_else(|| self.unsupported("a send without a context path"))?;
+                        let provider = module
+                            .context_provider(ctx)
+                            .ok_or_else(|| self.unsupported("a send without a checked provider"))?;
+                        let kind = context.access(&self, provider, ":write", path)?;
+                        let expected = self.event_schema(kind)?;
+                        let hint = match kind {
+                            Kind::Numeric(k) => Some(k),
+                            _ => None,
+                        };
+                        let value = context.expression(&mut self, value, hint)?;
+                        let payload = self.convert_event_store(value, kind)?;
+                        if self.builder.schema_draft_of(payload)?.as_ref() != &expected {
+                            return Err(
+                                self.unsupported("a send with an incompatible payload schema")
+                            );
+                        }
+                        let trigger = context.trigger.ok_or_else(|| {
+                            self.unsupported("a send before its triggering observation")
+                        })?;
+                        let payload = self.builder.event_value(
+                            event,
+                            trigger,
+                            payload,
+                            false,
+                            self.source,
+                        )?;
+                        self.builder.emit_resource_effect(
+                            target,
+                            payload,
+                            self.source,
+                            "resource/send",
+                            ExecutionResourceRequest {
+                                base_uri: provider.into(),
+                                path: path.into(),
+                                context_name: ctx.trim_start_matches('@').into(),
+                                operation: "write".into(),
+                                intent: ResourceIntent::Send,
+                                delivery: ResourceDelivery::Snapshot,
+                            },
+                            None,
+                        )?;
+                        self.writes = self.writes.sequence(Bound::Finite(1));
                     }
                     Form::Evaluate(Expr::Call(key, args, _)) => {
                         let trigger = context
