@@ -47,9 +47,19 @@ second. Changing the literal's distance header from `ft` to `m` makes the
 speed 10 meters per second. A distance header of `s` fails the dimension
 check at compilation.
 
-The [scalar form](../../examples/draft16/speed.mec) also runs as a standalone
-compact executable. The literal converts directly into the destination's
-unit. Its result has the same dimensions and value as the table example.
+A separate source binding preserves the feet column, including the first
+rounding to its declared representation. This form gives the same result.
+
+```mech
+<journey> := <| distance<m> duration<s> |:1>
+raw := | distance<ft> duration<s> | 100 10 |
+trip<journey> := raw
+speed<(m / s)_f64> := trip[1].distance / trip[1].duration
+```
+
+The [scalar form](../../examples/draft16/speed.mec) converts its literal
+directly into the destination unit. Its result has the same dimensions
+and value as the table example.
 
 ```mech
 distance<m> := 100<ft>
@@ -61,14 +71,85 @@ For a CLI built with `cranelift_build`, the empty file supplies an empty
 input list to this closed program.
 
 ```sh
-mech build --backend compact --profile debug -o target/speed examples/draft16/speed.mec
-touch target/speed-inputs
-target/speed target/speed-inputs
+mech build --backend compact --profile debug -o target/journey examples/draft16/journey.mec
+touch target/journey-inputs
+target/journey target/journey-inputs
 ```
 
 The CLI prints the physical result. The graph preserves a separate
-semantic identity. The compact build currently stops at the table example's
-`core/rescale-f64` node before reaching the column operations.
+semantic identity. The compact compiler emits checked binary64 scaling
+and packs fixed tables from scalar cells in column order. It can select
+a statically named column and a constant row in this layout. Dynamic
+table extents and live row selectors still require other lowering.
+The [standalone tests](../../tests/draft16_run.rs) run the executables
+with their source and bytecode removed.
+
+## Step the physical examples
+
+The [N-body example](../../examples/draft16/n-body.mec) advances the same
+ten bodies as the [resident scene](../../examples/resident-n-body/n-body.mec).
+A tick computes the 45 pair distances, updates both velocities for each
+interaction and advances positions by 0.01 model years. The initial
+velocities arrive in AU per day. The stored velocities use AU per year.
+The example defines one model year as 365.24 days. Each body's gravitational
+parameter `GM` carries units of volume per time squared.
+
+```mech
+pair(dx<au>, dy<au>, dz<au>, dt<yr>) => (factor<step-factor>) :=
+  squared := dx * dx + dy * dy + dz * dz
+  distance := math/sqrt(squared / 1<area>) * 1<au>
+  factor := dt / (squared * distance).
+```
+
+Here `area` is one square AU. The root takes a dimensionless number.
+Multiplying its result by one AU restores a length. Each velocity update
+uses a displacement times `GM` times this factor, giving AU per year.
+The example spells out the fixed pairs and publishes a 10 by 3 matrix
+in AU. It does not drive a timer or render a scene.
+
+The [range and bearing EKF](../../examples/draft16/ekf.mec) cycles through
+the first three samples of the existing [sensor trace](../../tests/fixtures/resident-ekf/ekf-input-v1.bin).
+The estimate stores two lengths and an angle. The six independent entries
+of the symmetric covariance have units of square meters, meter-radians
+or square radians. The filter predicts pose and covariance, computes
+innovations for a fixed landmark, solves for the gain and performs the
+Joseph covariance update. For example, the first row of the gain has
+a dimensionless range coefficient and a length-per-radian bearing coefficient.
+
+```mech
+  c := math/cos(heading / 1<rad>)
+  predicted-x := x + speed-now * c * dt
+  x = predicted-x + (kxr * residual-r + kxb * residual-b)
+```
+
+Both examples use a retained `tick` handler. A single load initializes
+state. The [demo host](../../src/runtime/examples/typed_physics.rs)
+steps both programs and prints the Earth coordinates and EKF pose for
+the initial state and the next three ticks. Each program has its own
+time step.
+
+```sh
+cargo run --profile test --locked -p mech-runtime --no-default-features \
+  --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks \
+  --example typed_physics
+```
+
+The first and third steps give the following results. Each N-body step
+advances the model by 0.01 years. Each EKF step advances it by 0.05 s.
+
+| Tick | Earth position (AU) | Estimated position (m) | Heading (rad) |
+| ---: | --- | --- | ---: |
+| 1 | (−0.23922532, 0.95158738, −0.00000320) | (2.132796, 0.955508) | 0.16862693 |
+| 3 | (−0.36014217, 0.90840571, −0.00000177) | (2.159106, 0.948413) | 0.16847558 |
+
+The [comparison tests](../../src/runtime/tests/support/typed_physics.rs)
+check the published state after every tick.
+
+```sh
+cargo test --locked -p mech-runtime --no-default-features \
+  --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks \
+  --test draft16_graph -- typed_physics --nocapture
+```
 
 ## Try a bounded callback
 
@@ -389,7 +470,9 @@ whole number. The compiler keeps this distinction through lowering.
 The [linked aggregate lowering](../../src/engine/src/source_semantics/typed_aggregates.rs)
 uses ordinary matrix and table packing, field selection and indexed updates.
 A literal header types the cell before conversion to the receiving column.
-A binary32 column therefore rounds first, even when stored in binary64.
+Named and live fixed tables project the original cells through the same
+column stores. A binary32 column therefore rounds first, even when stored
+in binary64. A failed integer scale conversion aborts publication.
 The same checked update handles a selected table cell in an initializer or a
 retained tick. Later assignments cannot give a bare nonzero literal a unit. A floating or rational row stored in an integer row must
 pass the same whole-number check in every lane. The graph supports real
@@ -401,7 +484,11 @@ The compiler types each operand of supported matrix sums and differences
 before narrowing the result. It preserves binary64 subtraction when a
 binary32 row receives the difference. A positional filter over one input
 row and a boolean mask carries the actual result width through a generic
-identity call. A fixed-width consumer checks that width before use.
+identity call. A function promising a fixed width must satisfy it at its
+own return. A constant mask over the whole input axis can prove or refute
+that promise during compilation. A live mask produces a turn-local extent.
+Changing the mask invalidates its previous population even if the input
+length stays fixed.
 
 An opaque aggregate owner can pass through a retained whole-value transfer.
 The previous version survives a failed turn. General field moves and
@@ -436,10 +523,11 @@ Linked writer selection supports straight-line text callbacks in explicit
 tick handlers and packet handlers. A function can receive two independent
 writer slots. Calls use the current selections, and captured constants
 come from the defining module. At activation the resident planner sums
-writes on one path and takes the largest count across proven exclusive
-cases of one stable selector. Other guards pay the conservative sum.
-The ledger checks payload bytes separately. This bound reserves space
-without changing the public callback contract.
+the record counts within each case and takes their maximum across
+proven exclusive cases of one stable selector. The ledger applies the
+same grouping independently to the host's byte estimates. Independent
+selectors and unknown guards pay the sum. Physical sites keep their
+own ordinals and payload regions. Each actual payload still has to fit.
 
 Event handlers can also send a typed scalar directly to a compatible
 provider. Multiple independent triggers can share one artifact. The GPS example's `status` slot can switch

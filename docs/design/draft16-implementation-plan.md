@@ -13,6 +13,46 @@ Its open operands default to binary64, giving 2.5. The product stores as
 An explicit peer in `5u32 / 2 * 2` selects integer division and gives
 `4u32`. The single rational token `1/2` remains distinct from division.
 
+## Follow-up at 454918c512
+
+See the [follow-up ledger](measurements/draft16-follow-up.md) for the
+starting observations, executable checks, backend counters and limits.
+The implementation stays on the existing compiler, graph and coordinator.
+
+| Decision | Where it is made |
+| --- | --- |
+| Direct optional stores | Literal resolution reads the payload representation before decoding. The enclosing option remains the store target. |
+| Filter return | The comprehension checks the selected population against the function result before the receiving store. A new turn invalidates mutable value evidence. |
+| Table conversion | A fixed source table supplies cells already rounded in its column kinds. Literal, named and retained values share the receiving conversion. |
+| Guards and calls | The checker records operations and calls in a body per defining declaration and specialized signature. Guard lowering keeps the caller depth. |
+| Writer capacity | Activation verifies selector exclusivity from the graph. One reduction computes independent maxima for record count and byte estimates. |
+| Compact native | The resident binder supplies the checked scale witness. Cranelift emits the exact quotient and rounding step. Fixed table columns use the existing aggregate operations. |
+
+### Physical calculations
+
+[Step the physical examples](type-system-draft16.md#step-the-physical-examples)
+to run the ten-body integrator and the three-state range and bearing EKF.
+The canonical catalog owns floating-point overload selection. The checker
+verifies dimensionless arguments for `math/sqrt`, `math/atan2`, `math/sin`
+and `math/cos`. The checked call carries the canonical name, argument
+conversions and selected result into graph construction. The lowerer
+validates the distribution's declaration and emits a checked operation.
+The same call rules apply to other programs using these functions.
+
+### Follow-up verification
+
+The two examples ran on interpreter, resident CPU, native JIT and Apple
+M3 Metal. Each ran from source, compiled artifacts and decoded bytecode,
+with optimizations off and on. The Metal tests extend the per-turn time
+limit for scalar dispatch. The [qualification ledger](measurements/draft16-follow-up.md#qualification)
+separates dispatch from CPU work, browser checks and standalone coverage.
+
+The locked runs passed 474 core, 603 syntax, 508 compiler-only engine,
+1,193 full engine, 978 runtime, 201 CLI and host, and 13 native and
+hardware conformance tests. The manual source-admission profiler was
+ignored. Standalone native coverage includes the scalar and fixed-table
+journeys. The two physical models still require the resident coordinator.
+
 ## Composition review after 56b8a87986
 
 The [case ledger](measurements/draft16-composition.md) gives each source
@@ -43,8 +83,8 @@ adapter and standalone build. The separate `834e578ccf` repair restores
 
 ### Remaining integration work
 
-The compiler records decisions for concrete calls and operations. Generic
-bodies still consult core while specializing. Full occurrence and span
+The checker records decisions for each concrete function specialization.
+The scalar and row lowerers consume those records. Full occurrence and span
 coverage across all lowering sites is open. The current tests cover
 whole-owner forwarding, positional masks and linked terminal writers.
 Partial moves with remainders, arbitrary fresh size equations, unrestricted
