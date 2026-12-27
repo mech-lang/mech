@@ -5614,7 +5614,15 @@ fn closed_producer_disposition(
             "histogram" | "keys" | "values" | "new" | "insert" | "contains-key"
         )
         || operation.module_path.as_ref() == ["number"]
-            && matches!(operation.operation_name.as_str(), "format" | "parse-u64")
+            && matches!(
+                operation.operation_name.as_str(),
+                "format" | "format-radix" | "parse-u64"
+            )
+        || operation.module_path.as_ref() == ["core"]
+            && matches!(
+                operation.operation_name.as_str(),
+                "require-finite" | "rescale-u16"
+            )
         || operation.module_path.as_ref() == ["sequence"]
             && matches!(
                 operation.operation_name.as_str(),
@@ -5631,17 +5639,19 @@ fn closed_producer_disposition(
             && matches!(
                 operation.operation_name.as_str(),
                 "join" | "lines" | "joined-length" | "joined-first-position"
+                    | "byte-length" | "replace" | "split" | "split-once"
             )
         || operation.module_path.as_ref() == ["access"]
             && matches!(
                 operation.operation_name.as_str(),
-                "selector-range-exclusive"
+                "coordinate-indices"
+                    | "selector-range-exclusive"
                     | "selector-range-exclusive-increment"
                     | "selector-range-inclusive"
                     | "selector-range-inclusive-increment"
             )
         || operation.module_path.as_ref() == ["convert"]
-            && operation.operation_name == "joined-graphemes"
+            && matches!(operation.operation_name.as_str(), "joined-graphemes" | "map")
         || operation.module_path.as_ref() == ["stats"]
             && operation.operation_name == "sum"
         || operation.module_path.as_ref() == ["table"]

@@ -2038,11 +2038,9 @@ pub(crate) fn is_control_capture_schema(schema: &mech_core::Schema) -> bool {
                 Some(true)
             }
             SchemaBody::Set { element, .. } if is_control_closed_component(element) || is_u64_row_key(element) => Some(true),
-            SchemaBody::Map { key, value, .. }
-                if is_control_closed_component(key) && is_control_closed_component(value) =>
-            {
-                Some(true)
-            }
+            // A map nested in a carrier cannot borrow an enclosing axis
+            // through its cardinality, even if both components are closed.
+            SchemaBody::Map { .. } if is_control_closed_component(body) => Some(true),
             SchemaBody::Tuple(fields) => fields.iter().try_fold(false, |matrix, body| {
                 carrier(body).map(|child| matrix || child)
             }),

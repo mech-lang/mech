@@ -100,6 +100,9 @@ impl Probe {
             {
                 self.extended = true
             }
+            // A standalone axis hole belongs to the ordinary matrix kind.
+            // Keep the structural children of e.g. <[(u64,u64)]:1,_>.
+            b'_' if self.axis && matches!(prev, b':' | b',' | b' ' | b'\t') => (),
             b'@' | b'!' | b'_' | b'^' | b'+' => self.extended = true,
             b'*' if self.axis
                 || !matches!(
