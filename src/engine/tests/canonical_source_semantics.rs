@@ -3135,6 +3135,104 @@ fn forwarded_activation_capture_orders_its_terminal_producer_first() {
 
 #[cfg(feature = "resident-artifact")]
 #[test]
+fn projected_activation_local_requires_matching_triggers_for_all_readers() {
+    use mech_engine::{
+        __resident::ResidentActivationError, ArtifactSource, BindingDeclaration,
+        ExecutableNodeBody, ProducerReference,
+    };
+
+    let source = r#"event := event-source<f64>
+other := other-source<f64>
+~candidate := 0.0
+~left := 0.0
+~right := 0.0
+~> event { candidate = other }
+~> event
+  | value, candidate > 0 => { left = value }
+  | * => { left = -1 }
+~> event
+  | value, candidate > 0 => { right = value }
+  | * => { right = -1 }
+left + right
+"#;
+    let base = CanonicalSourceFrontend
+        .compile_document(&document(source))
+        .unwrap()
+        .compile_artifact()
+        .unwrap();
+    let scopes = base
+        .nodes()
+        .iter()
+        .filter_map(|node| {
+            let ExecutableNodeBody::Activation(control) = &node.body else {
+                return None;
+            };
+            let start = node.input_bindings.start as usize;
+            Some((node.node, start, start + control.captures[0].input as usize))
+        })
+        .collect::<Vec<_>>();
+    let &[(producer, _, sample), (_, _, first), (_, trigger, second)] = scopes.as_slice() else {
+        panic!("expected a producer and two guarded readers")
+    };
+    let input = |index: usize| match base.bindings()[index] {
+        BindingDeclaration::Input { source, .. } => source,
+        _ => panic!("expected an input binding"),
+    };
+    let ArtifactSource::Slot(state) = input(first) else {
+        panic!("expected a retained candidate")
+    };
+    assert_eq!(input(first), input(second));
+    let ProducerReference::NodeOutput { node: writer, .. } =
+        base.slots()[state.get() as usize].producer
+    else {
+        panic!("expected a candidate writer")
+    };
+    let write = base.nodes()[writer.get() as usize].input_bindings.start as usize;
+    // Bypass retained storage for both guards, as happens for a local
+    // crossing a deferred send. Only the guards now read the projection.
+    let mut draft = mech_engine::ProgramArtifactDraft {
+        schemas: base.schemas().clone(),
+        constants: base.constants().clone(),
+        contracts: base.contracts().clone(),
+        requirements: base.requirements().clone(),
+        inputs: base.inputs().into(),
+        slots: base.slots().into(),
+        nodes: base.nodes().into(),
+        bindings: base.bindings().into(),
+        outputs: base.outputs().into(),
+        constraints: base.constraints().into(),
+        compute_regions: base.compute_regions().into(),
+    };
+    let replace = |draft: &mut mech_engine::ProgramArtifactDraft, index: usize, value| {
+        let BindingDeclaration::Input { source, .. } = &mut draft.bindings[index] else {
+            panic!("expected an input binding")
+        };
+        *source = value;
+    };
+    replace(&mut draft, write, input(sample));
+    replace(&mut draft, first, input(write));
+    replace(&mut draft, second, input(write));
+    let mut catalog = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = catalog.build().unwrap();
+    let admit = |draft: mech_engine::ProgramArtifactDraft| {
+        activate(
+            ReactiveInstanceId::new(0x540, 703),
+            &draft.finalize().unwrap(),
+            &catalog,
+            &ActivationFacts::default(),
+        )
+    };
+    admit(draft.clone()).expect("both guards fire with the producer");
+    replace(&mut draft, trigger, input(sample));
+    assert!(matches!(
+        admit(draft),
+        Err(ResidentActivationError::InvalidDependency { node }) if node == producer
+    ));
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
 fn computed_activation_pattern_dependencies_remain_sample_only() {
     let source = "event := event-source<[f64]:1,2>\nexpected := expected-source<f64>\n~selected := 0\n~> event\n  | [head, expected + 0] => { selected = head }\n  | * => { selected = -1 }\nselected\n";
     let compiled = CanonicalSourceFrontend

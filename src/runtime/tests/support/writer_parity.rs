@@ -78,6 +78,7 @@ fn builder(sink: Sink, sources: bool) -> RuntimeBuilder {
 const CLIENT: &str = include_str!("../../../../examples/draft16/replaceable.mec");
 
 pub fn writers(executor: &GraphNumericBackend, options: Optimizations) {
+    guarded_delivery(executor, options);
     rollback(executor, options);
     independent_arguments(executor, options);
     for (kind, call) in [
@@ -212,6 +213,81 @@ fn writer_routes(
             check(&mut rt, &sink, &enabled);
         });
     }
+}
+
+// Force two different failure modes to be possible at the same visit.
+// A zero divisor must reach the invariant after staging the first intent.
+fn guarded_delivery(executor: &GraphNumericBackend, options: Optimizations) {
+    let helpers = r#"positive(n<f64>) => <bool> := n > 0.
+enabled(ok<bool>) => <bool>
+  ├ * if ok => true
+  └ * => false.
+zero(n<f64>) => <f64> := 0.
+two(n<f64>) => <f64> := 2.
+<+ zero
+<+ two
+~denominator<f64 => f64> := two
+~distance<m> := 20
+"#;
+    for guard in [
+        "allowed! := factor > 0",
+        "allowed! := enabled(positive(factor))",
+        "ok := factor > 0\n  allowed! := ok == true",
+        "ok := factor > 0\n  allowed! := ok",
+        "ok := factor > 0\n  slot(@out, \"x\")\n  allowed! := ok",
+    ] {
+        let prefix = if guard.contains("slot(") {
+            ""
+        } else {
+            "slot(@out, \"x\")\n  "
+        };
+        let body = format!(
+            "sanity! := true\n  factor := denominator(0)\n  {prefix}{guard}\n  distance /= factor\n  slot(@out, \"done\")"
+        );
+        let source = CLIENT
+            .replace("~> tick", &format!("{helpers}~> tick"))
+            .replace("slot(@out, \"x\")", &body);
+        writer_routes(executor, options, &source, true, |rt, sink, _| {
+            let check = |rt: &mech_runtime::MechRuntime, expected: f64, sent: &str| {
+                assert!(
+                    matches!(rt.root_symbol_value("distance").unwrap().value().data(),
+                    mech_core::ValueData::F64(v) if v.to_f64().to_bits()==expected.to_bits())
+                );
+                assert_eq!(sink.0.lock().unwrap().concat(), sent);
+            };
+            rt.select_callback("slot", "relay", "log").unwrap();
+            rt.step_active_program().unwrap();
+            check(rt, 10., "x\ndone\n");
+            rt.select_callback("denominator", "main", "zero").unwrap();
+            for _ in 0..2 {
+                executor.reset_stats();
+                let error = rt.step_active_program().err().expect("guard failure");
+                assert_eq!(executor.stats().calls[3], 0, "continued past the guard");
+                assert!(
+                    format!("{error:?}").contains("LexicalIntegrity"),
+                    "{error:?}"
+                );
+                assert_eq!(rt.resident_staged_effect_count(), Some(1));
+                check(rt, 10., "x\ndone\n");
+            }
+            rt.select_callback("denominator", "main", "two").unwrap();
+            rt.step_active_program().unwrap();
+            check(rt, 5., "x\ndone\nx\ndone\n");
+        });
+    }
+    let rejected = builder(Sink::default(), true)
+        .build_compiler()
+        .unwrap()
+        .with_graph_optimizations(options)
+        .compile_source_artifact("d<m> := 1\n~> tick { sanity! := false }")
+        .err()
+        .expect("statically false invariant");
+    assert!(
+        rejected
+            .display_message()
+            .contains("invariant sanity failed"),
+        "{rejected:?}"
+    );
 }
 
 fn rollback(executor: &GraphNumericBackend, options: Optimizations) {

@@ -14114,54 +14114,10 @@ fn build_plan(
             break;
         }
     }
-    for node in artifact.nodes() {
-        if node_is_pure(node)
-            || classes[node.node.get() as usize] == NodeClass::Observation
-            || sampled_nodes.contains_key(&node.node)
-        {
-            continue;
-        }
-        // Outputless effects are scheduling roots, not value producers. They
-        // cannot form a capture-only derived-value cone.
-        if node.output_bindings.is_empty() {
-            continue;
-        }
-        let output = node_output_slot(artifact, node.node)?;
-        if published.contains(&output)
-            || artifact.slots()[output.get() as usize].role != SlotRole::Derived
-        {
-            continue;
-        }
-        let uses = consumers.get(&output).map(Vec::as_slice).unwrap_or(&[]);
-        if !uses.is_empty()
-            && uses.iter().all(|(consumer, ordinal)| {
-                activation_sample_edge(*consumer, *ordinal) || sampled_nodes.contains_key(consumer)
-            })
-        {
-            return Err(ResidentActivationError::InvalidDependency { node: node.node });
-        }
-    }
-    let turn_trigger_inputs = inputs
-        .iter()
-        .filter(|input| {
-            if published.contains(&input.artifact_slot) {
-                return true;
-            }
-            let uses = consumers
-                .get(&input.artifact_slot)
-                .map(Vec::as_slice)
-                .unwrap_or(&[]);
-            uses.is_empty()
-                || !uses.iter().all(|(consumer, ordinal)| {
-                    activation_sample_edge(*consumer, *ordinal)
-                        || sampled_nodes.contains_key(consumer)
-                })
-        })
-        .map(|input| input.artifact_slot)
-        .collect::<Vec<_>>()
-        .into_boxed_slice();
-    let mut activation_turn_inputs = Vec::new();
-    let mut activation_update_owners = BTreeMap::<u32, NodeId>::new();
+    // The scheduler runs an activation exactly when its trigger input set
+    // is empty or intersects this turn's inputs. Compute that set once, also
+    // for validating a value crossing an ordered activation boundary.
+    let mut triggers = BTreeMap::new();
     for node in artifact.nodes() {
         let crate::ExecutableNodeBody::Activation(control) = &node.body else {
             continue;
@@ -14188,6 +14144,78 @@ fn build_plan(
             &mut BTreeSet::new(),
             &mut dependencies,
         )?;
+        triggers.insert(node.node, dependencies);
+    }
+    for node in artifact.nodes() {
+        if node_is_pure(node)
+            || classes[node.node.get() as usize] == NodeClass::Observation
+            || sampled_nodes.contains_key(&node.node)
+        {
+            continue;
+        }
+        // Outputless effects are scheduling roots, not value producers. They
+        // cannot form a capture-only derived-value cone.
+        if node.output_bindings.is_empty() {
+            continue;
+        }
+        let output = node_output_slot(artifact, node.node)?;
+        if published.contains(&output)
+            || artifact.slots()[output.get() as usize].role != SlotRole::Derived
+        {
+            continue;
+        }
+        let uses = consumers.get(&output).map(Vec::as_slice).unwrap_or(&[]);
+        if !uses.is_empty()
+            && uses.iter().all(|(consumer, ordinal)| {
+                activation_sample_edge(*consumer, *ordinal) || sampled_nodes.contains_key(consumer)
+            })
+        {
+            // Two segments of one activation can exchange locals across a
+            // deferred send. The producer remains an ordered activation, not
+            // a sampled pure operation. Every possible reader must run on
+            // exactly the same turns, including transitive projections.
+            if let Some(trigger) = triggers.get(&node.node)
+                && uses.iter().all(|(consumer, ordinal)| {
+                    if activation_sample_edge(*consumer, *ordinal) {
+                        triggers.get(consumer) == Some(trigger)
+                    } else {
+                        sampled_nodes.get(consumer).is_some_and(|owners| {
+                            !owners.is_empty()
+                                && owners.iter().all(|owner| triggers.get(owner) == Some(trigger))
+                        })
+                    }
+                })
+            {
+                continue;
+            }
+            return Err(ResidentActivationError::InvalidDependency { node: node.node });
+        }
+    }
+    let turn_trigger_inputs = inputs
+        .iter()
+        .filter(|input| {
+            if published.contains(&input.artifact_slot) {
+                return true;
+            }
+            let uses = consumers
+                .get(&input.artifact_slot)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            uses.is_empty()
+                || !uses.iter().all(|(consumer, ordinal)| {
+                    activation_sample_edge(*consumer, *ordinal)
+                        || sampled_nodes.contains_key(consumer)
+                })
+        })
+        .map(|input| input.artifact_slot)
+        .collect::<Vec<_>>()
+        .into_boxed_slice();
+    let mut activation_turn_inputs = Vec::new();
+    let mut activation_update_owners = BTreeMap::<u32, NodeId>::new();
+    for node in artifact.nodes() {
+        let Some(dependencies) = triggers.get(&node.node) else {
+            continue;
+        };
         let activated = artifact_to_activated[node.node.get() as usize]
             .ok_or(ResidentActivationError::InvalidDependency { node: node.node })?;
         let is_state_writer = |candidate: ActivatedNodeIndex| {
@@ -14261,7 +14289,8 @@ fn build_plan(
         activation_turn_inputs.push((
             activated,
             dependencies
-                .into_iter()
+                .iter()
+                .copied()
                 .collect::<Vec<_>>()
                 .into_boxed_slice(),
             sampled_nodes
