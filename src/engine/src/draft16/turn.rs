@@ -121,8 +121,8 @@ impl Module {
         &self,
         requests: &mut Vec<(String, Signature)>,
         requirements: &mut Vec<ProviderAccess>,
-    ) -> Result<BTreeMap<String, Bound>> {
-        let mut bounds = BTreeMap::new();
+    ) -> Result<BTreeMap<String, HandlerContract>> {
+        let mut contracts = BTreeMap::new();
         for (event, body) in &self.handlers {
             let mut frame = Frame::new(self, None, None, 0);
             frame.locals = self.checked.clone();
@@ -140,7 +140,13 @@ impl Module {
                     requirements.push(action.clone());
                 }
             }
-            bounds.insert(event.clone(), frame.flow.writes());
+            contracts.insert(
+                event.clone(),
+                HandlerContract {
+                    writes: frame.flow.writes(),
+                    required: std::mem::take(&mut frame.flow.actions),
+                },
+            );
             let after = frame.finish()?;
             for (name, prior) in &self.checked.bindings {
                 if prior.value.kind.affine() && prior.moved.is_none() && after.get(name).is_none() {
@@ -148,7 +154,7 @@ impl Module {
                 }
             }
         }
-        Ok(bounds)
+        Ok(contracts)
     }
 }
 

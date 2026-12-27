@@ -379,6 +379,8 @@ pub fn maintained_operation_contract(
         }
         "option/some" => Some(full(ShapeRule::Declared)),
         "convert/set" | "convert/map" | "convert/joined-graphemes" if input_count == 1 => Some(full(ShapeRule::Declared)),
+        "core/require-finite" if input_count == 1 => Some(full(ShapeRule::SameAsInput { input: 0 })),
+        "core/rescale-u16" if input_count == 3 && matrix_output => Some(full(ShapeRule::SameAsInput { input: 0 })),
         "convert/kind" | "core/assign" => Some(full(ShapeRule::SameAsInput { input: 0 })),
         "matrix/matmul" | "matrix/dot" => Some(declaration(
             fixed(),

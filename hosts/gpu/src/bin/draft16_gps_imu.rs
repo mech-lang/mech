@@ -4,6 +4,8 @@
 #[allow(dead_code)]
 #[path = "../../../../src/core/tests/support/allocation_probe.rs"]
 mod allocation_probe;
+#[path = "draft16_gps_imu/boundaries.rs"]
+mod boundaries;
 #[path = "draft16_gps_imu/common.rs"]
 mod common;
 #[path = "draft16_gps_imu/graph_sensor.rs"]
@@ -318,6 +320,7 @@ fn main() {
     let frames = sensor::trace();
     if check || selected == "all" {
         negative_controls();
+        boundaries::check();
         source_control(&frames);
     }
     println!(concat!(

@@ -24,7 +24,7 @@ impl Module {
             locations: BTreeMap::new(),
             builtins: BTreeMap::new(),
             handlers: BTreeMap::new(),
-            handler_writes: BTreeMap::new(),
+            handler_contracts: BTreeMap::new(),
             instance: Arc::new(()),
             contexts: BTreeMap::new(),
             requirements: vec![],
@@ -544,7 +544,7 @@ impl Module {
                 self.exports.values.insert(item.clone(), symbol.clone());
             }
         }
-        self.handler_writes = self.check_handlers(&mut requests, &mut requirements)?;
+        self.handler_contracts = self.check_handlers(&mut requests, &mut requirements)?;
         self.requirements = requirements;
         self.specializations = requests;
         self.exports.validate()

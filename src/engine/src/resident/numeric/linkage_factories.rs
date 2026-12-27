@@ -765,6 +765,20 @@ factory!(
     NativeCollectionPrimitive::MatrixTranspose
 );
 factory!(
+    NUMERIC_REQUIRE_FINITE,
+    &["core"],
+    "require-finite",
+    CanonicalFinalize,
+    super::checked_boundary::bind_finite
+);
+factory!(
+    NUMERIC_RESCALE_U16,
+    &["core"],
+    "rescale-u16",
+    CanonicalFinalize,
+    super::checked_boundary::bind_scale
+);
+factory!(
     NUMERIC_CORE_ASSIGN,
     &["core"],
     "assign",

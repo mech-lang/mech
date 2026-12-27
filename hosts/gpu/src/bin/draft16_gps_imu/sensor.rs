@@ -52,7 +52,7 @@ pub struct Frame {
 }
 
 impl Frame {
-    fn new(
+    pub(super) fn new(
         name: &'static str,
         event: &'static str,
         readings: Vec<u16>,

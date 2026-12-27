@@ -1,6 +1,7 @@
 mod aggregate_access;
 mod borrowed_numeric;
 use borrowed_numeric::BorrowedNumericOperand;
+mod checked_boundary;
 mod compact_range;
 mod compact_string_access;
 mod direct_float_binary;
@@ -940,6 +941,8 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     linkage_factories::NUMERIC_MATRIX_DOT.install(builder)?;
     linkage_factories::NUMERIC_MATRIX_SOLVE.install(builder)?;
     linkage_factories::NUMERIC_MATRIX_TRANSPOSE.install(builder)?;
+    linkage_factories::NUMERIC_REQUIRE_FINITE.install(builder)?;
+    linkage_factories::NUMERIC_RESCALE_U16.install(builder)?;
     linkage_factories::NUMERIC_CORE_ASSIGN.install(builder)?;
     linkage_factories::NUMERIC_CORE_ASSIGN_WHOLE_VALUE.install(builder)?;
     #[cfg(any(

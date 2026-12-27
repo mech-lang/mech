@@ -1,0 +1,143 @@
+//! Production scheduler checks. No numeric override, even when replaying
+//! bytecode compiled with all optional rewrites enabled.
+use super::*;
+
+fn installed(source: &str, test: impl Fn(&mut MechRuntime, &Sensor)) {
+    for options in [None, Some(Optimizations::NONE), Some(Optimizations::ALL)] {
+        let feed = Sensor::new();
+        let mut runtime = graph_sensor::runtime(&feed, true, RuntimeConfig::default());
+        let loaded = if let Some(options) = options {
+            let mut compiler = graph_sensor::builder(&feed)
+                .build_compiler()
+                .unwrap()
+                .with_draft16()
+                .with_draft16_graph_options(options);
+            let product = compiler.compile_source_artifact(source).unwrap();
+            let bytes = encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+            runtime.load_bytecode_program(&bytes, Volatile)
+        } else {
+            runtime.load_source_program(source, Volatile)
+        };
+        assert_eq!(
+            loaded.unwrap().info.route,
+            RuntimeProgramRoute::ResidentExternal
+        );
+        feed.assert_inactive();
+        test(&mut runtime, &feed);
+    }
+}
+
+fn packet(readings: Vec<u16>, elapsed: f64) -> Rc<Frame> {
+    Frame::new("edge", "gps", readings, [0.; 3], elapsed)
+}
+
+fn conversion() {
+    for (src, dst, input, output, invalid) in
+        [("mm", "cm", 20, 2, 21), ("cm", "mm", 200, 2000, 10000)]
+    {
+        let source = SOURCE
+            .replace("mm_u16", &format!("{src}_u16"))
+            .replace(
+                "~points",
+                &format!("~converted<[{dst}_u16]> := []\n~points"),
+            )
+            .replace(
+                "  points =",
+                "  alias := current\n  converted = alias\n  points =",
+            );
+        installed(&source, |runtime, feed| {
+            let first = packet(vec![input, 0, 30001], 0.5);
+            graph_sensor::turn(runtime, feed, &first).unwrap();
+            feed.verify(&first, true);
+            let pinned = runtime.root_symbol_value("converted").unwrap();
+            Expected::check_row(&pinned, &[output, 0]);
+            let failed = packet(vec![0, invalid], 0.5);
+            assert!(graph_sensor::turn(runtime, feed, &failed).is_err());
+            feed.verify(&failed, false);
+            Expected::check_row(&runtime.root_symbol_value("current").unwrap(), &[input, 0]);
+            Expected::check_row(
+                &runtime.root_symbol_value("converted").unwrap(),
+                &[output, 0],
+            );
+            let retry = packet(vec![0, input], 0.5);
+            graph_sensor::turn(runtime, feed, &retry).unwrap();
+            feed.verify(&retry, true);
+            Expected::check_row(
+                &runtime.root_symbol_value("converted").unwrap(),
+                &[0, output],
+            );
+            Expected::check_row(&pinned, &[output, 0]);
+        });
+    }
+}
+
+fn finite() {
+    installed(SOURCE, |runtime, feed| {
+        let prior = packet(vec![42], 0.5);
+        graph_sensor::turn(runtime, feed, &prior).unwrap();
+        let mut expected = Expected::default();
+        expected.commit(&prior);
+        for elapsed in [f64::from_bits(1), -f64::from_bits(1), -0.0] {
+            let failed = packet(vec![1, 2, 3], elapsed);
+            assert!(
+                graph_sensor::turn(runtime, feed, &failed).is_err(),
+                "elapsed={elapsed:?}"
+            );
+            assert_eq!(runtime.resident_staged_effect_count(), Some(1));
+            feed.verify(&failed, false);
+            expected.verify(runtime);
+        }
+        let retry = packet(vec![1, 2, 3], f64::MAX);
+        graph_sensor::turn(runtime, feed, &retry).unwrap();
+        feed.verify(&retry, true);
+        expected.commit(&retry);
+        expected.verify(runtime);
+    });
+    // Check a non-final matrix operation. The very next primitive would
+    // otherwise carry the non-finite lane to a state writer.
+    let scaled = SOURCE.replace("* 0.125", "* 2.0");
+    installed(&scaled, |runtime, feed| {
+        let failed = Frame::new("overflow", "imu", vec![], [1., f64::MAX, 1.], 0.);
+        assert!(graph_sensor::turn(runtime, feed, &failed).is_err());
+        feed.verify(&failed, false);
+        Expected::default().verify(runtime);
+    });
+}
+
+fn grants() {
+    // The installed logger sends exactly once, but the open slot permits
+    // that single send to either path. The narrow implementation cannot
+    // erase the second path, even after decoding the imported interface.
+    let source=SOURCE.replace(":write(line<string>)",":write(line<string>), :write(audit<string>)")
+        .replace("~status<limited>", "<wide> := <@{:write(line<string>), :write(audit<string>)}>\n<callback> := <(wide, string) => string>\n~status<writes-at-most(callback, 1)>");
+    let feed = Sensor::new();
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let mut compiler = graph_sensor::builder(&feed)
+            .build_compiler()
+            .unwrap()
+            .with_draft16()
+            .with_draft16_graph_options(options);
+        let err = compiler
+            .compile_source_artifact(&source)
+            .err()
+            .expect("missing grant must prevent lowering");
+        let message = format!("{err:?}");
+        assert!(
+            message.contains("grant") && message.contains("audit"),
+            "{message}"
+        );
+        feed.assert_inactive();
+    }
+}
+
+pub(super) fn check() {
+    conversion();
+    finite();
+    grants();
+}
+
+#[cfg(test)]
+#[test]
+fn checked_event_boundaries_survive_source_and_bytecode() {
+    check();
+}

@@ -103,6 +103,12 @@ impl Interface {
 }
 
 #[derive(Clone, Debug)]
+struct HandlerContract {
+    writes: Bound,
+    required: Vec<ProviderAccess>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Module {
     name: String,
     kinds: Kinds,
@@ -118,7 +124,7 @@ pub struct Module {
     requirements: Vec<ProviderAccess>,
     pub(crate) globals: Vec<Statement>,
     pub(crate) handlers: BTreeMap<String, Vec<Statement>>,
-    handler_writes: BTreeMap<String, Bound>,
+    handler_contracts: BTreeMap<String, HandlerContract>,
     instance: Arc<()>,
     constants: BTreeMap<String, Value>,
     checked: State,
@@ -358,7 +364,12 @@ impl Module {
     /// Computed from the handler and declared callback slots, independently
     /// of current installations and of the chosen executor.
     pub fn handler_writes(&self, event: &str) -> Option<Bound> {
-        self.handler_writes.get(event).copied()
+        self.handler_contracts.get(event).map(|c| c.writes)
+    }
+    pub(crate) fn handler_requirements(&self, event: &str) -> Option<&[ProviderAccess]> {
+        self.handler_contracts
+            .get(event)
+            .map(|c| c.required.as_slice())
     }
     pub fn has_handler(&self, event: &str) -> bool {
         self.handlers.contains_key(event)

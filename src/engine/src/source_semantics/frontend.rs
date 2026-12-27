@@ -4556,6 +4556,31 @@ impl SemanticBuilder {
             })
     }
 
+    /// A checked edge is part of the artifact. No executor override is
+    /// needed to enforce the finite domain after loading the bytecode.
+    fn require_finite(
+        &mut self,
+        edge: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let schema = self.schema_draft_of(edge)?;
+        let element = match &schema.body {
+            SchemaBody::Matrix { element, .. } => element.as_ref(),
+            body => body,
+        };
+        if !matches!(element, SchemaBody::FloatingPoint(_)) {
+            return Ok(edge);
+        }
+        Ok(self.emit_with_schema_draft(
+            "core/require-finite",
+            vec![edge],
+            schema,
+            syntax,
+            "checked-result",
+            None,
+        ))
+    }
+
     fn emit_operator(
         &mut self,
         operator: CanonicalOperator,
@@ -4664,7 +4689,23 @@ impl SemanticBuilder {
                 });
             }
         }
+        let check_live = self.draft16
+            && matches!(
+                operator,
+                CanonicalOperator::Add
+                    | CanonicalOperator::Subtract
+                    | CanonicalOperator::Multiply
+                    | CanonicalOperator::Divide
+                    | CanonicalOperator::Modulus
+                    | CanonicalOperator::Power
+            )
+            && inputs
+                .iter()
+                .any(|input| !matches!(input, PendingValue::Constant(_)));
         let result = self.emit_with_schema_draft(name, inputs, output, syntax, "operator", None);
+        if check_live {
+            return self.require_finite(result, syntax);
+        }
         if map_membership && operator == CanonicalOperator::NotElementOf {
             let Some((inputs, output)) =
                 self.resolve_maintained_call("logic/not", vec![result], syntax)?
