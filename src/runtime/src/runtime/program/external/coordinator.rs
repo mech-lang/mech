@@ -255,7 +255,7 @@ pub(crate) struct AdmittedHostTurn {
 impl ResidentExternalCoordinator {
     #[cfg(feature = "resident-routing")]
     pub(crate) fn reserve_effect_workspace(&mut self, enabled: bool) {
-        self.effect_workspace = enabled.then(|| Vec::with_capacity(self.bound.effects().len()));
+        self.effect_workspace = enabled.then(|| Vec::with_capacity(self.bound.intent_bound));
     }
 
     pub fn new_live(
@@ -1774,16 +1774,12 @@ impl ResidentExternalCoordinator {
                     .checked_add(record.body.transactional_effect_count)
                     == Some(record.body.effect_count)
                     && usize::try_from(record.body.effect_count)
-                        .is_ok_and(|count| count <= self.bound.effects().len())
+                        .is_ok_and(|count| count <= self.bound.intent_bound)
                     && usize::try_from(record.body.outbox_effect_count)
                         .is_ok_and(|count| count <= self.bound.ordinary_effect_count())
                     && usize::try_from(record.body.transactional_effect_count).is_ok_and(|count| {
                         count
-                            <= self
-                                .bound
-                                .effects()
-                                .len()
-                                .saturating_sub(self.bound.ordinary_effect_count())
+                            <= self.bound.transactional_bound
                     });
                 let evidence_matches_phase = match phase {
                     TurnFailurePhase::InputInstallation => {

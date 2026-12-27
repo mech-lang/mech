@@ -9,11 +9,12 @@ mod closed_comprehension;
 mod closed_set_conversion_tests;
 #[cfg(feature = "pure_text")]
 mod collection_reductions;
+mod comprehension;
+mod execution;
+mod intent_bounds;
 #[cfg(feature = "pure_text")]
 mod observed_text;
-mod comprehension;
 mod packed_filter;
-mod execution;
 
 // Emergency limit shared by the resident and native call frame implementations.
 pub(crate) const MAX_RESIDENT_RECURSION_DEPTH: usize = 24;
@@ -579,6 +580,7 @@ pub struct ActivatedPlan {
     pub slots: Box<[ResolvedSlot]>,
     pub steps: Box<[ActivatedTurnStep]>,
     external_step_count: usize,
+    intent_bounds: intent_bounds::IntentBounds,
     has_suspending_matches: bool,
     pure_kernel_steps: Option<Box<[ActivatedKernelNode]>>,
     pub reads: Box<[ResidentReadLocation]>,
@@ -671,6 +673,17 @@ impl ActivatedPlan {
         self.inputs
             .iter()
             .any(|input| matches!(input.source, ActivatedInputSource::Observation { .. }))
+    }
+
+    /// Logical intent and record maxima. Physical site ordinals remain stable.
+    pub fn intent_bound(&self) -> usize {
+        self.intent_bounds.total
+    }
+    pub fn ordinary_record_bound(&self) -> usize {
+        self.intent_bounds.ordinary
+    }
+    pub fn transactional_record_bound(&self) -> usize {
+        self.intent_bounds.transactional
     }
 
     pub fn external_effect_count(&self) -> usize {
@@ -1495,12 +1508,7 @@ impl TurnWorkspace {
             touched_slots: Vec::with_capacity(plan.state_slots.len()),
             changed_slots: Vec::with_capacity(plan.state_slots.len()),
             staged_this_attempt: 0,
-            effect_intents: Vec::with_capacity(
-                plan.steps
-                    .iter()
-                    .filter(|step| matches!(step, ActivatedTurnStep::External(_)))
-                    .count(),
-            ),
+            effect_intents: Vec::with_capacity(plan.intent_bound()),
             effect_payloads: TypedResidentArena::allocate_from_plan_buffer(
                 &plan.memory_plan,
                 ResidentStorageClass::Scratch,
@@ -14394,6 +14402,7 @@ fn build_plan(
         .collect::<Vec<_>>()
         .into_boxed_slice();
     let f64_read_tape = build_f64_read_tape(&reads);
+    let intent_bounds = intent_bounds::derive(artifact, &positions, &steps)?;
     let external_step_count = steps
         .iter()
         .filter(|step| matches!(step, ActivatedTurnStep::External(_)))
@@ -14568,6 +14577,7 @@ fn build_plan(
         slots: layout.slots,
         steps: steps.into_boxed_slice(),
         external_step_count,
+        intent_bounds,
         has_suspending_matches,
         pure_kernel_steps,
         reads: reads.into_boxed_slice(),

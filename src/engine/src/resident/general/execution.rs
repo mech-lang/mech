@@ -5039,7 +5039,7 @@ impl ReactiveInstance {
         if suspended {
             return Ok(());
         }
-        if self.workspace.effect_intents.len() == self.workspace.effect_intents.capacity() {
+        if self.workspace.effect_intents.len() >= self.plan.intent_bound() {
             return Err(ResidentExecutionError::EffectIntentCapacity);
         }
         self.capture_effect_payload(source, captured, working_epoch)

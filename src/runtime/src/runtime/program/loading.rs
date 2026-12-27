@@ -331,7 +331,7 @@ impl MechRuntime {
         super::ensure_supported_durability(durability)?;
         let result = self.config.limits.resident_limits().with(|| {
             let artifact = resident(self)?;
-            self.install_resident_artifact(artifact, durability, initial_value_projection)
+            self.install_resident_artifact(artifact, durability, initial_value_projection, ResidentExternalLimits::default())
         });
         if result.is_err() && matches!(self.active_program, ActiveProgramExecution::None) {
             self.program_execution_info = RuntimeProgramExecutionInfo::default();
@@ -373,6 +373,7 @@ impl MechRuntime {
         artifact: Arc<ProgramArtifact>,
         durability: crate::ResidentDurabilityPolicy,
         initial_value_projection: InitialValueProjection,
+        limits: ResidentExternalLimits,
     ) -> MResult<RuntimeProgramLoadOutcome> {
         if !artifact.compute_regions().is_empty() {
             return Err(super::unsupported_route(
@@ -499,7 +500,7 @@ impl MechRuntime {
                 &self.resources,
                 &authority,
                 durability,
-                ResidentExternalLimits::default(),
+                limits,
             )?;
             let trigger_sources = coordinator.trigger_sources()?;
             let input_sources = coordinator.input_sources()?;
@@ -931,3 +932,12 @@ fn classify_provider_preflight(error: MechError) -> MechError {
         format!("resident provider preflight failed: {error:?}"),
     )
 }
+
+#[cfg(all(
+    test,
+    feature = "full_compiler",
+    feature = "resident-routing-source",
+    feature = "full_source"
+))]
+#[path = "tests/writer_capacity.rs"]
+mod writer_capacity;

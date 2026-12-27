@@ -1,0 +1,190 @@
+//! Exercise the live coordinator with small real record and byte budgets.
+use super::*;
+use crate::{
+    BasicCapability, CapabilityId, InMemorySourceResolver, ResidentDurabilityPolicy::Retained,
+    RuntimeBuilder,
+};
+use mech_engine::draft16::Optimizations;
+use std::sync::Mutex;
+
+#[derive(Clone, Debug, Default)]
+struct Sink(Arc<Mutex<String>>);
+
+use crate::{
+    PreparedRuntimeEffect, RuntimeAfterCommitEffect, RuntimeEffectCost, RuntimeEffectMetadata,
+    RuntimeEffectSource, RuntimeResourceProvider, RuntimeResourceWriteIntent,
+    RuntimeResourceWritePreflightRequest, RuntimeResourceWriteRequest,
+};
+
+impl RuntimeResourceProvider for Sink {
+    fn scheme(&self) -> &str {
+        "cli"
+    }
+    fn base_uris(&self) -> Vec<String> {
+        vec!["cli://cli/stdout".into()]
+    }
+    fn semantic_write_contract(
+        &self,
+        intent: RuntimeResourceWriteIntent,
+    ) -> Option<&'static mech_core::OperationContractDeclaration> {
+        (intent == RuntimeResourceWriteIntent::Send).then(crate::compute_effect_contract)
+    }
+    fn read(&self, _: RuntimeResourceReadRequest) -> MResult<mech_core::Value> {
+        panic!("unexpected read")
+    }
+    fn preflight_write(&self, request: RuntimeResourceWritePreflightRequest) -> MResult<()> {
+        assert_eq!(request.path, "line");
+        assert_eq!(request.intent, RuntimeResourceWriteIntent::Send);
+        Ok(())
+    }
+    fn prepare_write(
+        &self,
+        request: RuntimeResourceWriteRequest,
+    ) -> MResult<PreparedRuntimeEffect> {
+        let mech_core::ValueData::String(text) = request.value.data() else {
+            panic!("expected text")
+        };
+        Ok(PreparedRuntimeEffect::AfterCommit(Box::new(Line(
+            self.clone(),
+            format!("{text}\n"),
+        ))))
+    }
+}
+
+#[derive(Debug)]
+struct Line(Sink, String);
+impl RuntimeAfterCommitEffect for Line {
+    fn metadata(&self) -> RuntimeEffectMetadata {
+        RuntimeEffectMetadata::new(
+            RuntimeEffectSource::ResourceProvider {
+                scheme: "cli".into(),
+            },
+            "line",
+        )
+        .with_resource("cli://cli/stdout")
+        .with_cost(RuntimeEffectCost {
+            bytes: self.1.len() as u64,
+            items: 1,
+        })
+    }
+    fn deliver(&mut self) -> MResult<()> {
+        self.0.0.lock().unwrap().push_str(&self.1);
+        Ok(())
+    }
+}
+
+fn writer_program(body: &str) -> String {
+    include_str!("../../../../../../examples/draft16/replaceable.mec")
+        .replace("~slot<limited>", "alternate(@o<logger>, s<string>) => (result<string>) :=\n  @o/line <- \"alternate\"\n  result := s.\n<+ alternate\n~slot<limited>")
+        .replace("slot(@out, \"x\")",body)
+}
+
+fn exercise(source: &str, records: usize, bytes: usize, expected: Option<&str>, independent: bool) {
+    let builder = || RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog());
+    for options in [Optimizations::NONE, Optimizations::ALL] {
+        let mut compiler = builder()
+            .resource_provider(Box::new(Sink::default()))
+            .source_resolver(InMemorySourceResolver::new().with_string(
+                "./relay.mec",
+                include_str!("../../../../../../examples/draft16/relay.mec"),
+            ))
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(options);
+        let product = compiler.compile_source_artifact(source).unwrap();
+        let artifact = product.artifact();
+        let wire = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
+        for graph in [
+            artifact.clone(),
+            decode_program_artifact_bytecode_v1(&wire).unwrap(),
+        ] {
+            let sink = Sink::default();
+            let mut rt = builder()
+                .resource_provider(Box::new(sink.clone()))
+                .build()
+                .unwrap();
+            let subject = rt.runtime_context().unwrap().subject().to_owned();
+            rt.grant_capability(Arc::new(BasicCapability::from_keys(
+                CapabilityId(83),
+                subject,
+                "cli://cli/stdout/line",
+                ["write"],
+            )))
+            .unwrap();
+            let limits = ResidentExternalLimits {
+                outbox_effects: records,
+                outbox_bytes: bytes,
+                ..Default::default()
+            };
+            let load = rt.install_resident_artifact(
+                Arc::new(graph),
+                Retained,
+                InitialValueProjection::FirstPublishedOutput,
+                limits,
+            );
+            if let Some(want) = expected {
+                let info = load.unwrap().info;
+                assert!(
+                    info.effect_count >= records,
+                    "physical sites must survive binding"
+                );
+                rt.select_callback("slot", "relay", "log").unwrap();
+                if independent {
+                    rt.select_callback("other", "relay", "log").unwrap();
+                }
+                rt.step_active_program().unwrap();
+                assert_eq!(*sink.0.lock().unwrap(), want);
+                if records == 1 {
+                    rt.select_callback("slot", "main", "alternate").unwrap();
+                    rt.step_active_program().unwrap();
+                    assert_eq!(*sink.0.lock().unwrap(), format!("{want}alternate\n"));
+                }
+            } else {
+                let error = match load {
+                    Err(e) => e,
+                    Ok(_) => {
+                        rt.select_callback("slot", "relay", "log").unwrap();
+                        if independent {
+                            rt.select_callback("other", "relay", "log").unwrap();
+                        }
+                        rt.step_active_program().err().expect("insufficient outbox")
+                    }
+                };
+                let diagnostic = format!("{error:?}").to_lowercase();
+                assert!(
+                    diagnostic.contains("outbox") || diagnostic.contains("capacity"),
+                    "{diagnostic}"
+                );
+                assert_eq!(*sink.0.lock().unwrap(), "");
+            }
+        }
+    }
+}
+
+#[test]
+fn exclusive_targets_share_records_but_not_sites_or_bytes() {
+    let one = writer_program("slot(@out, \"x\")");
+    exercise(&one, 1, 32 << 20, Some("x\n"), false);
+    exercise(&one, 1, 1, None, false);
+    let eight = writer_program(
+        &(1..=8)
+            .map(|i| format!("slot(@out, \"{i}\")"))
+            .collect::<Vec<_>>()
+            .join("\n  "),
+    );
+    exercise(&eight, 8, 32 << 20, Some("1\n2\n3\n4\n5\n6\n7\n8\n"), false);
+    exercise(&eight, 7, 32 << 20, None, false);
+}
+
+#[test]
+fn independent_selectors_and_changes_cannot_share_one_record() {
+    let two = writer_program("slot(@out, \"a\")\n  other(@out, \"b\")")
+        .replace("~> tick", "~other<limited> := echo\n~> tick");
+    exercise(&two, 2, 32 << 20, Some("a\nb\n"), true);
+    exercise(&two, 1, 32 << 20, None, true);
+    let broad = writer_program("slot(@out, \"x\")").replace("slot<limited>", "slot<writer>");
+    exercise(&broad, 1, 32 << 20, None, false);
+    let changed = writer_program("slot(@out, \"a\")\n  slot = alternate\n  slot(@out, \"b\")");
+    exercise(&changed, 2, 32 << 20, Some("a\nalternate\n"), false);
+    exercise(&changed, 1, 32 << 20, None, false);
+}

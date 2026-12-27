@@ -69,6 +69,9 @@ pub struct BoundResidentEffect {
 
 #[derive(Clone, Debug)]
 pub struct BoundResidentExternalPlan {
+    pub(super) intent_bound: usize,
+    pub(super) transactional_bound: usize,
+    ordinary_bound: usize,
     observations: Box<[BoundResidentObservation]>,
     effects: Box<[BoundResidentEffect]>,
 }
@@ -83,10 +86,7 @@ impl BoundResidentExternalPlan {
     }
 
     pub fn ordinary_effect_count(&self) -> usize {
-        self.effects
-            .iter()
-            .filter(|effect| matches!(effect.interaction, ExternalInteraction::Effect(_)))
-            .count()
+        self.ordinary_bound
     }
 }
 
@@ -190,6 +190,9 @@ pub fn bind_replay_requirements(
     }
     effects.sort_unstable_by_key(|effect| effect.ordinal);
     Ok(BoundResidentExternalPlan {
+        intent_bound: plan.intent_bound(),
+        ordinary_bound: plan.ordinary_record_bound(),
+        transactional_bound: plan.transactional_record_bound(),
         observations: observations.into_boxed_slice(),
         effects: effects.into_boxed_slice(),
     })
