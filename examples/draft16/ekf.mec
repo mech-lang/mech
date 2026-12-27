@@ -9,19 +9,15 @@
 <angular-variance> := <rad * rad>
 <det-unit> := <area * angular-variance>
 
--- Cycle through the first three deterministic synthetic EKF fixture frames.
--- The state stores length and angle separately. Each covariance entry
--- carries the product of the units of its two coordinates.
-frames := | speed<speed> yaw<yaw-rate> distance<m> bearing<rad> | 0.084 -0.003 25.322214628642485 -0.6157442429611856 | 0.08430228783097803 -0.002855742616206945 25.31983421084112 -0.6156049438475275 | 0.08459709920937049 -0.002708987635980948 25.317395362450082 -0.6154731992601223 |
-
 dt<s> := 0.05
-landmark-x<m> := 25
-landmark-y<m> := -10
 speed-noise<speed * speed> := 0.04
 yaw-noise<yaw-rate * yaw-rate> := 0.0025
 range-noise<area> := 0.25
 bearing-noise<angular-variance> := 0.0009
 
+-- Each covariance entry carries the product of its two coordinate units.
+-- The fixed prior is positive definite. The posterior guards check positive
+-- diagonal entries only. They cannot validate an arbitrary restored covariance.
 ~sample<u64> := 1
 ~x<m> := 2
 ~y<m> := 1
@@ -32,6 +28,13 @@ bearing-noise<angular-variance> := 0.0009
 ~pyy<area> := 1
 ~pyh<cross> := 0
 ~phh<angular-variance> := 0.05
+
+-- The demo cycles through the first three deterministic synthetic frames.
+-- The live driver supplies the same four measurements and landmark coordinates
+-- in one complete packet. Both use the step following the sample update.
+frames := | speed<speed> yaw<yaw-rate> distance<m> bearing<rad> | 0.084 -0.003 25.322214628642485 -0.6157442429611856 | 0.08430228783097803 -0.002855742616206945 25.31983421084112 -0.6156049438475275 | 0.08459709920937049 -0.002708987635980948 25.317395362450082 -0.6154731992601223 |
+landmark-x<m> := 25
+landmark-y<m> := -10
 
 ~> tick {
   speed-now := frames[sample].speed
@@ -63,6 +66,7 @@ bearing-noise<angular-variance> := 0.0009
   dx := landmark-x - predicted-x
   dy := landmark-y - predicted-y
   q := dx * dx + dy * dy
+  sanity! := true
   separated! := q > 1e-12<area>
   distance := math/sqrt(q / 1<area>) * 1<m>
   bearing := math/atan2(dy / 1<m>, dx / 1<m>) * 1<rad> - predicted-h

@@ -119,47 +119,64 @@ pub(super) fn ekf(executor: &GraphNumericBackend, options: Optimizations) {
             }
         }
     });
+    ekf_invalid_inputs(executor, options);
 }
 
-// Orthogonal probes ensure each invariant runs at its own program point.
-// Zero covariance and process noise isolate the singular innovation. A
-// small negative prior variance leaves a finite but invalid candidate.
-#[test]
-fn invalid_covariance_and_singular_solve_cannot_publish() {
-    use mech_engine::resident::ResidentBackend;
+// Run on the actual executor selected by the parity harness, including GPU.
+// Division counts distinguish a failure at the guard from a later abort.
+fn ekf_invalid_inputs(executor: &GraphNumericBackend, options: Optimizations) {
+    let coincident = EKF
+        .replace("landmark-x<m> := 25", "landmark-x<m> := 2.0041533385273316")
+        .replace(
+            "landmark-y<m> := -10",
+            "landmark-y<m> := 1.0006276401563892",
+        );
+    let named = coincident.replace(
+        "separated! := q > 1e-12<area>",
+        "safe := q > 1e-12<area>\n  separated! := safe",
+    );
+    assert_ne!(named, coincident);
+    // Zero covariance, process noise and range noise isolate the singular
+    // solve. The separate negative prior produces a finite negative variance.
     let singular = EKF
-        .replace(":= 0.04", " := 0")
-        .replace(":= 0.0025", ":= 0")
-        .replace(":= 0.25", ":= 0")
-        .replace(":= 0.05\n\n~> tick", ":= 0\n\n~> tick")
+        .replace(
+            "speed-noise<speed * speed> := 0.04",
+            "speed-noise<speed * speed> := 0",
+        )
+        .replace(
+            "yaw-noise<yaw-rate * yaw-rate> := 0.0025",
+            "yaw-noise<yaw-rate * yaw-rate> := 0",
+        )
+        .replace("range-noise<area> := 0.25", "range-noise<area> := 0")
+        .replace(
+            "phh<angular-variance> := 0.05",
+            "phh<angular-variance> := 0",
+        )
         .replace("pxx<area> := 1", "pxx<area> := 0")
         .replace("pyy<area> := 1", "pyy<area> := 0");
     let negative = EKF.replace("pxx<area> := 1", "pxx<area> := -0.01");
-    for (optimized, options) in [(false, Optimizations::NONE), (true, Optimizations::ALL)] {
-        let executor = GraphNumericBackend::new(
-            Some(Box::new(ResidentBackend::default())),
-            optimized,
-            optimized,
-        );
-        // The singular solve stops before the six gain divisions. The
-        // negative posterior is detected only after the gain was applied.
-        for (source, divisions) in [(&singular, 12), (&negative, 18)] {
-            on_routes(&executor, options, source, |rt| {
-                let before = trace::state(rt, 0);
-                for _ in 0..2 {
-                    executor.reset_stats();
-                    let err = rt
-                        .step_active_program()
-                        .expect_err("invalid covariance candidate");
-                    assert!(format!("{err:?}").contains("LexicalIntegrity"), "{err:?}");
-                    assert_eq!(
-                        before.map(f64::to_bits),
-                        trace::state(rt, 0).map(f64::to_bits)
-                    );
-                    assert_eq!(executor.stats().calls[3], divisions);
-                }
-            });
-        }
+    for (guard, source, divisions) in [
+        ("separated", &coincident, 4),
+        ("named separated", &named, 4),
+        ("invertible", &singular, 12),
+        ("positive-x", &negative, 18),
+    ] {
+        run(executor, options, guard, source, |rt| {
+            let before = trace::state(rt, 0).map(f64::to_bits);
+            for _ in 0..2 {
+                executor.reset_stats();
+                let err = rt.step_active_program().expect_err(guard);
+                assert!(
+                    format!("{err:?}").contains("LexicalIntegrity"),
+                    "{guard} {err:?}"
+                );
+                assert_eq!(before, trace::state(rt, 0).map(f64::to_bits));
+                check_positions(rt, &[[2., 1.]]);
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+                assert_eq!(executor.stats().calls[3], divisions, "{guard}");
+                assert_float_dispatch(executor);
+            }
+        });
     }
 }
 

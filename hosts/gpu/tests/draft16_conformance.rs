@@ -100,3 +100,56 @@ fn full_trace_gpu() {
 #[cfg(feature = "draft16-gpu")]
 #[path = "support/trace_batch.rs"]
 mod trace_batch;
+
+/// Keep latency experiments separate from the hardware arithmetic gate.
+/// Run this test alone on an idle machine. Retain every measured duration.
+#[test]
+#[cfg(all(feature = "draft16-native", feature = "draft16-gpu"))]
+#[ignore = "single-filter synchronous timing, requires hardware"]
+fn single_filter_latency() {
+    use std::time::Duration;
+    const WARMUP: usize = 4;
+    const SAMPLES: usize = 100;
+    let measure = |backend: Option<Box<dyn NumericBackend>>| {
+        let executor = GraphNumericBackend::new(backend, true, true);
+        let mut times = Vec::with_capacity(WARMUP + SAMPLES);
+        typed_physics::trace::run_frames(
+            &executor,
+            Optimizations::ALL,
+            WARMUP + SAMPLES,
+            Some(&mut times),
+        );
+        let times = &mut times[WARMUP..];
+        assert_eq!(times.len(), SAMPLES);
+        let name = executor.name();
+        let stats = executor.stats();
+        if name == "gpu" {
+            assert_eq!(stats.device_readbacks, stats.dispatched_kernels);
+            assert!(stats.device_readbacks > 0);
+        }
+        for (i, t) in times.iter().enumerate() {
+            eprintln!("frame,{name},{},{}", i + WARMUP + 1, t.as_nanos());
+        }
+        times.sort_unstable();
+        let percentile = |p: usize| times[(SAMPLES * p).div_ceil(100) - 1];
+        let misses = times
+            .iter()
+            .filter(|&&t| t > Duration::from_millis(50))
+            .count();
+        eprintln!(
+            "{name} p50={:?} p95={:?} p99={:?} max={:?} misses={misses}/{SAMPLES}",
+            percentile(50),
+            percentile(95),
+            percentile(99),
+            percentile(100)
+        );
+    };
+    measure(None);
+    measure(Some(Box::new(ResidentBackend::default())));
+    measure(Some(Box::new(
+        mech_gpu::draft16_native::NativeBackend::new().unwrap(),
+    )));
+    let gpu = mech_gpu::draft16_gpu::GpuBackend::new().unwrap();
+    eprintln!("Testing {}", gpu.adapter_name());
+    measure(Some(Box::new(gpu)));
+}
