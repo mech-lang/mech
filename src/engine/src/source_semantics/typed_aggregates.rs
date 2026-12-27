@@ -17,7 +17,7 @@ pub(super) fn storage_key(kind: &Kind) -> Option<[u8; 32]> {
             hash.update(serde_json::to_vec(kind).expect("serializable checked nominal identity"));
             Some(hash.finalize().into())
         }
-        Kind::Matrix(element, _) => storage_key(element),
+        Kind::Matrix(element, _) | Kind::Option(element) => storage_key(element),
         Kind::Table(columns, _) if columns.iter().any(|(_, k)| storage_key(k).is_some()) => {
             let mut hash = Sha256::new();
             hash.update(b"mech-table-state-v1");
@@ -166,6 +166,23 @@ impl<'a> Inliner<'a, '_> {
                     .get()
                     .ok_or_else(|| self.unsupported("an unchecked aggregate call"))?;
                 self.matrix_call(module, scope, locals, name, args, plan, kind)
+            }
+            (_, Kind::Option(payload)) => {
+                if let Expr::Name(name) = expr
+                    && let Some(Operand::Numeric(edge, actual)) = scope.get(name.as_str())
+                    && *actual == kind
+                {
+                    return Ok(*edge);
+                }
+                let mut graph = Scalars {
+                    facts: None,
+                    builder: &mut self.builder,
+                    aggregates: Some(scope),
+                    program: self.modules,
+                    syntax: self.source,
+                    remaining: &mut self.remaining,
+                };
+                graph.some_cell(module, locals, expr, payload, Destination::Initializer)
             }
             (Expr::Name(name), _) => match scope.get(name.as_str()) {
                 Some(Operand::Numeric(edge, actual)) => self.store_matrix(*edge, actual, kind),
@@ -545,6 +562,12 @@ impl<'g> Scalars<'g> {
         kind: &Kind,
         slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
+        if let Kind::Option(payload) = kind
+            && op == "="
+            && matches!(target, Expr::Name(_))
+        {
+            return self.some_cell(module, locals, rhs, payload, Destination::Assignment);
+        }
         if matches!(kind, Kind::Nominal { .. }) {
             if op != "=" {
                 return Err(self.error("nominal values require whole-value replacement"));
@@ -608,6 +631,26 @@ impl<'g> Scalars<'g> {
             );
         }
         Ok(value)
+    }
+
+    fn some_cell(
+        &mut self,
+        module: &Module,
+        locals: &Locals<'_>,
+        expr: &Expr,
+        payload: &Kind,
+        site: Destination,
+    ) -> Result<PendingValue> {
+        let edge = self.cell(module, locals, expr, payload, site)?;
+        let mut schema = self.cell_schema(payload)?;
+        schema.body = SchemaBody::Option(Box::new(schema.body));
+        self.builder.conform_schema_draft(
+            edge,
+            &schema,
+            self.syntax,
+            "source-semantics/optional-payload",
+            "value cannot be stored in this optional payload",
+        )
     }
 
     fn cell_schema(&self, k: &Kind) -> Result<SchemaDraft> {

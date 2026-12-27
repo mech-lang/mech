@@ -335,6 +335,7 @@ impl<'a> Inliner<'a, '_> {
                         Kind::Numeric(_)
                             | Kind::Matrix(..)
                             | Kind::Table(..)
+                            | Kind::Option(_)
                             | Kind::Nominal { .. }
                     )
                 {

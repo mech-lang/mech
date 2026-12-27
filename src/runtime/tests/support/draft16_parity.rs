@@ -17,6 +17,7 @@ fn builder() -> RuntimeBuilder {
 const RATE: &str = "rate(d<quantity(*L<unit(length)>, r64)>, t<s_r64>) => <(L / s)_r64> := d / t.\nx := rate(10<ft>, 2<s>)";
 
 pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
+    optional_literals(executor, options);
     aggregate_boundaries(executor, options);
     retained_kinds(executor, options);
     fresh_rows(executor, options);
@@ -857,4 +858,47 @@ fn fresh_rows(executor: &GraphNumericBackend, options: Optimizations) {
         ),
         "shape mismatch",
     );
+}
+
+fn optional_literals(executor: &GraphNumericBackend, options: Optimizations) {
+    use mech_core::{
+        ValueDataDraft as Data,
+        snapshot::{F32Bits, OptionDraft},
+    };
+    let big = 9_007_199_254_740_993i64;
+    for (kind, literal, expected) in [
+        ("i64", "9007199254740993", Data::I64(big)),
+        ("i64", "9007199254740993i64", Data::I64(big)),
+        ("i64", "-9007199254740993", Data::I64(-big)),
+        ("i64", "(9007199254740993)", Data::I64(big)),
+        (
+            "f32",
+            "1.000000059604644775390626",
+            Data::F32(F32Bits::from_f32(f32::from_bits(0x3f800001))),
+        ),
+    ] {
+        for source in [
+            format!("a<{kind}?> := {literal}"),
+            format!("d<m> := 1\na<{kind}?> := {literal}"),
+            format!("d<m> := 1\n~a<{kind}?> := 0\na = {literal}"),
+            format!("~a<{kind}?> := 0\na = {literal}\na"),
+        ] {
+            on_routes(executor, options, &source, |rt| {
+                assert_eq!(
+                    output(rt),
+                    Data::Option(OptionDraft {
+                        present: true,
+                        value: Some(Box::new(expected.clone()))
+                    }),
+                    "{source}"
+                );
+            });
+        }
+    }
+    for source in [
+        "x<i64?> := 9007199254740992.5",
+        "~x<i64?> := 1\nx = 9007199254740992.5",
+    ] {
+        rejects(options, source, "invalid-number-literal");
+    }
 }

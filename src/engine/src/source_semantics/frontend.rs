@@ -2218,13 +2218,17 @@ impl<'schema> ExpectedSchema<'schema> {
 }
 
 fn literal_numeric_context(expected: Option<ExpectedSchema<'_>>) -> Option<BuiltinSchema> {
-    let schema = expected?.schema();
-    // A scalar here is never a whole matrix. Matrix literals receive a
-    // MatrixElement expectation at each element boundary instead.
-    if matches!(schema.body, SchemaBody::Matrix { .. }) {
+    // This is guidance for decoding an open literal at its destination.
+    // Keep the option itself intact for overload selection and wrapping.
+    let body = match &expected?.schema().body {
+        SchemaBody::Option(payload) => payload.as_ref(),
+        body => body,
+    };
+    // Matrix literals receive a MatrixElement expectation per cell.
+    if matches!(body, SchemaBody::Matrix { .. }) {
         return None;
     }
-    numeric_boundaries::representation(&schema.body)
+    numeric_boundaries::representation(body)
 }
 
 fn value_overload_accepts_arity(overload: &mech_core::FunctionTypeOverload, arity: usize) -> bool {

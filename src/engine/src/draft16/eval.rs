@@ -439,6 +439,18 @@ impl<'a> Frame<'a> {
         if unresolved_storage(target) {
             return Err("unresolved wildcard in a value destination".into());
         }
+        if let Kind::Option(payload) = target
+            && matches!(payload.as_ref(), Kind::Numeric(_))
+            && !matches!(v.kind, Kind::Option(_))
+        {
+            // Resolve the payload before wrapping. In particular an open
+            // literal must not acquire the default floating representation.
+            let inner = self.convert(v, payload, site)?;
+            return Ok(Value {
+                kind: target.clone(),
+                data: Data::Items(vec![inner]),
+            });
+        }
         let boundary = self.module.nominal_boundary(
             &v.kind,
             target,
