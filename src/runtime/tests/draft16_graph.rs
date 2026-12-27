@@ -548,3 +548,83 @@ fn journey_publishes_length_per_time_at_scale_one() {
         }
     }
 }
+
+#[test]
+fn named_orbit_gather_publishes_the_index_axes_and_au_scale() {
+    use mech_core::{SchemaBody, ValueDataDraft, snapshot::F64Bits};
+    use mech_engine::{
+        decode_program_artifact_bytecode_v1,
+        draft16::Optimizations,
+        encode_program_artifact_bytecode_v1,
+        resident::{GraphNumericBackend, ResidentBackend},
+    };
+    use mech_runtime::RuntimeBuilder;
+    use sha2::{Digest, Sha256};
+
+    // Independent unit identity for length^1 with scale 149597870700/1.
+    let mut hash = Sha256::new();
+    hash.update(b"mech-state-unit-v1");
+    hash.update(1u64.to_le_bytes());
+    hash.update(6u64.to_le_bytes());
+    hash.update(b"length");
+    hash.update(1i32.to_le_bytes());
+    hash.update(5u64.to_le_bytes());
+    hash.update(&149_597_870_700u64.to_le_bytes()[..5]);
+    hash.update(1u64.to_le_bytes());
+    hash.update([1]);
+    let expected_key: [u8; 32] = hash.finalize().into();
+    // Publish the gathered local in isolation. Consecutive input values
+    // distinguish shape preservation from a broadcast or a reordered pair.
+    let source = r#"+> combinatorics
+<au> ::= 149597870700<m>
+x<[au]:1,10> := [1 2 3 4 5 6 7 8 9 10]
+ids<[u64]:1,10> := 1..=10
+pairs := combinatorics/n-choose-k(ids, 2u64)
+left := pairs[1,:]
+xl := x[left]"#;
+    let expected = ValueDataDraft::Matrix(
+        (1..10)
+            .flat_map(|i| {
+                (i + 1..=10).map(move |_| ValueDataDraft::F64(F64Bits::from_f64(f64::from(i))))
+            })
+            .collect(),
+    );
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let product = RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(opt)
+            .compile_source_artifact(source)
+            .unwrap();
+        let graph = product.artifact();
+        let bytes = encode_program_artifact_bytecode_v1(graph).unwrap();
+        let decoded = decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for artifact in [graph, &decoded] {
+            assert_eq!(
+                artifact.slot_unit_key(artifact.outputs()[0].source),
+                Some(expected_key)
+            );
+        }
+        let executor = GraphNumericBackend::new(
+            Some(Box::new(ResidentBackend::default())),
+            opt.lanes,
+            opt.lanes,
+        );
+        parity::on_routes(&executor, opt, source, |rt| {
+            let output = rt.program_output_value().unwrap().unwrap();
+            let v = output.value();
+            let schemas = v.schemas().unwrap();
+            let SchemaBody::Matrix { dimensions, .. } = schemas.get(v.schema()).unwrap().body()
+            else {
+                panic!("gather must produce a matrix")
+            };
+            let axes: Vec<_> = dimensions
+                .iter()
+                .map(|d| v.shape().resolve_dimension(d).unwrap())
+                .collect();
+            assert_eq!(axes, [1, 45]);
+            assert_eq!(v.canonical_data_draft().unwrap(), expected);
+        });
+    }
+}
