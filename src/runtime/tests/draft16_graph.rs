@@ -423,44 +423,62 @@ fn ordinary_callers_inherit_typed_dependencies_through_reexports() {
         InMemorySourceResolver, ResidentDurabilityPolicy::Retained, RuntimeBuilder,
     };
     let bare = || RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog());
+    let library = "distance(n<f64>) => <m> := 100<ft>.\n<+ distance\n\
+        limit<m> := 2\ncap(x<m>) => <m>\n  ├ * if x > limit => limit\n  └ * => x.\n<+ cap";
     let sources = || {
         bare().source_resolver(
             InMemorySourceResolver::new()
+                .with_string("./lengths.mec", library)
                 .with_string(
-                    "./lengths.mec",
-                    "distance(n<f64>) => <m> := 100<ft>.\n<+ distance",
-                )
-                .with_string("./public.mec", "+> lengths/distance\n<+ distance"),
+                    "./public.mec",
+                    "+> lengths/{distance,cap}\n<+ distance\n<+ cap",
+                ),
         )
     };
     for options in [Optimizations::NONE, Optimizations::ALL] {
         for name in ["lengths", "public"] {
-            let source = format!("+> {name}/distance\nx := distance(1)");
-            let product = sources()
-                .build_compiler()
-                .unwrap()
-                .with_graph_optimizations(options)
-                .compile_source_artifact(&source)
-                .unwrap();
-            let artifact = product.artifact();
-            let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
-            let k = artifact
-                .slot_unit_key(artifact.outputs()[0].source)
-                .unwrap();
-            let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
-            assert_eq!(decoded.slot_unit_key(decoded.outputs()[0].source), Some(k));
-            for route in 0..3 {
-                let mut rt = if route == 0 { sources() } else { bare() }.build().unwrap();
-                rt.set_graph_optimizations(options);
-                match route {
-                    0 => rt.load_source_program(&source, Retained),
-                    1 => rt.load_compiled_program(artifact.clone(), Retained),
-                    _ => rt.load_bytecode_program(&bytes, Retained),
+            let shadows = "limit<m> := 90\nouter(limit<m>) => <m> := cap(limit).";
+            for (source, expected) in [
+                (
+                    format!("+> {name}/distance\nx := distance(1)"),
+                    0x403e7ae147ae147b,
+                ),
+                (
+                    format!("+> {name}/cap\n{shadows}\nx := outer(3<m>)"),
+                    2f64.to_bits(),
+                ),
+                (
+                    format!("+> {name}/cap\n{shadows}\nx := outer(1<m>)"),
+                    1f64.to_bits(),
+                ),
+            ] {
+                let product = sources()
+                    .build_compiler()
+                    .unwrap()
+                    .with_graph_optimizations(options)
+                    .compile_source_artifact(&source)
+                    .unwrap();
+                let artifact = product.artifact();
+                let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
+                let k = artifact
+                    .slot_unit_key(artifact.outputs()[0].source)
+                    .unwrap();
+                let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+                assert_eq!(decoded.slot_unit_key(decoded.outputs()[0].source), Some(k));
+                for route in 0..3 {
+                    let mut rt = if route == 0 { sources() } else { bare() }.build().unwrap();
+                    rt.set_graph_optimizations(options);
+                    match route {
+                        0 => rt.load_source_program(&source, Retained),
+                        1 => rt.load_compiled_program(artifact.clone(), Retained),
+                        _ => rt.load_bytecode_program(&bytes, Retained),
+                    }
+                    .unwrap();
+                    assert!(
+                        matches!(rt.program_output_value().unwrap().unwrap().value().data(),ValueData::F64(n) if n.to_f64().to_bits()==expected),
+                        "{source}, route {route}"
+                    );
                 }
-                .unwrap();
-                assert!(
-                    matches!(rt.program_output_value().unwrap().unwrap().value().data(),ValueData::F64(n) if n.to_f64().to_bits()==0x403e7ae147ae147b)
-                );
             }
         }
     }

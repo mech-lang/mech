@@ -113,6 +113,7 @@ impl<'a> Frame<'a> {
             name.into(),
             Binding {
                 value,
+                initial: None,
                 dynamic_matrix: None,
                 mutable,
                 borrowed,

@@ -47,12 +47,16 @@ impl Frame<'_> {
         for (name, binding) in &mut self.locals.bindings {
             if binding.mutable {
                 self.facts.update(name);
-                binding.value = Value::unknown(
+                let next = Value::unknown(
                     binding
                         .dynamic_matrix
                         .as_ref()
                         .unwrap_or(&binding.value.kind),
                 );
+                let previous = std::mem::replace(&mut binding.value, next);
+                // Move, never duplicate, the activation evidence. Normal
+                // expression lookup sees only the new symbolic version.
+                binding.initial.get_or_insert_with(|| Box::new(previous));
             }
         }
     }

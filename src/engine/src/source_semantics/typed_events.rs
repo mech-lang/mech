@@ -322,7 +322,7 @@ impl<'a> Inliner<'a, '_> {
             }
             let checked = module
                 .checked()
-                .get(name)
+                .initializer(name)
                 .ok_or_else(|| self.unsupported("an unavailable initializer"))?;
             let mut storage = self.initializer(value, kind, checked, opts.folding)?;
             if *mutable {

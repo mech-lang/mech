@@ -173,6 +173,16 @@ impl State {
             .filter(|b| b.moved.is_none())
             .map(|b| &b.value)
     }
+    /// Activation may use the checked initializer even when the current
+    /// turn can no longer assume that value.
+    #[cfg(feature = "compiler")]
+    pub(crate) fn initializer(&self, name: &str) -> Option<&Value> {
+        let binding = self.bindings.get(name)?;
+        binding
+            .moved
+            .is_none()
+            .then(|| binding.initial.as_deref().unwrap_or(&binding.value))
+    }
     pub fn result_binding(&self) -> Option<&str> {
         self.result_name
             .as_deref()
@@ -186,6 +196,7 @@ impl State {
 #[derive(Clone, Debug)]
 struct Binding {
     value: Value,
+    initial: Option<Box<Value>>,
     // Keep the destination independent of the most recently observed axes.
     // This is needed when a mutable <[T]> is initialized by a concrete row.
     dynamic_matrix: Option<Kind>,
