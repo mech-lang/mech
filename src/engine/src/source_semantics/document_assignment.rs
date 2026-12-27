@@ -95,14 +95,14 @@ impl SemanticBuilder {
                     format!("assignment operation {operation} has no maintained type declaration"),
                 ));
             };
-            value = self.emit_with_schema_draft(
+            value = self.emit_checked_operation(
                 operation,
                 inputs,
                 schema,
                 statement,
                 "local-update",
                 None,
-            );
+            )?;
         }
         value = self.conform_schema_draft(
             value,
@@ -137,14 +137,14 @@ impl SemanticBuilder {
                         ),
                     ));
                 };
-                replacement = self.emit_with_schema_draft(
+                replacement = self.emit_checked_operation(
                     operation,
                     inputs,
                     schema,
                     statement,
                     "state-update",
                     None,
-                );
+                )?;
             }
             let expected = self.schema_draft_of(base)?;
             return self.conform_assignment_value(replacement, expected.into(), value_syntax);
@@ -290,14 +290,14 @@ impl SemanticBuilder {
             let operation = format!("{operation}/{}", arithmetic.strip_prefix("math/").unwrap());
             let mut inputs = vec![base, replacement];
             inputs.extend(selectors);
-            return Ok(self.emit_with_schema_draft(
+            return self.emit_checked_operation(
                 &operation,
                 inputs,
                 schema,
                 statement,
                 "state-update",
                 None,
-            ));
+            );
         }
         let replacement = if remaining.is_empty() && arithmetic.is_none() {
             self.conform_assignment_value(replacement, selected_schema, value_syntax)?
@@ -394,16 +394,7 @@ impl SemanticBuilder {
         );
         let mut inputs = vec![base, inputs[1]];
         inputs.extend(selection_plan);
-        Ok(
-            self.emit_with_schema_draft(
-                &operation,
-                inputs,
-                schema,
-                statement,
-                "state-update",
-                None,
-            ),
-        )
+        self.emit_checked_operation(&operation, inputs, schema, statement, "state-update", None)
     }
 
     fn conform_assignment_value(

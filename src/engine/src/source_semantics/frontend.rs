@@ -10,6 +10,9 @@ mod typed_calls;
 #[path = "typed_filter.rs"]
 mod typed_filter;
 
+#[path = "numeric_boundaries.rs"]
+mod numeric_boundaries;
+
 #[path = "dimension_remap.rs"]
 mod dimension_remap;
 use dimension_remap::Remapping as DimensionRemapping;
@@ -168,6 +171,7 @@ pub struct CanonicalSourceProgram {
     document_exports: Box<[SourceDocumentExport]>,
     compute_region: Option<(String, ComputePlacement)>,
     source_nominal_declarations: Box<[crate::SourceNominalDeclaration]>,
+    state_units: BTreeMap<String, [u8; 32]>,
 }
 
 fn closed_input_schema_drafts(
@@ -557,7 +561,20 @@ impl CanonicalSourceProgram {
                 })
             })
             .collect::<Result<Vec<_>, ArtifactBuildError>>()?;
-        artifact.with_source_nominal_declarations(declarations.into_boxed_slice())
+        let mut units = BTreeMap::new();
+        for (name, key) in &self.state_units {
+            let Some(crate::ArtifactSource::Slot(slot)) = artifact
+                .interactive_symbol_bindings()
+                .find(|symbol| symbol.lexical_name == *name)
+                .map(|symbol| symbol.artifact_source)
+            else {
+                return Err(ArtifactBuildError::InvalidInteractiveBinding { name: name.clone() });
+            };
+            units.insert(slot, *key);
+        }
+        artifact
+            .with_source_nominal_declarations(declarations.into_boxed_slice())?
+            .with_state_units(units)
     }
 
     fn attach_compute_region(
@@ -4659,53 +4676,7 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             });
         };
-        if self.draft16
-            && matches!(
-                operator,
-                CanonicalOperator::Divide | CanonicalOperator::Modulus
-            )
-            && let Some(PendingValue::Constant(divisor)) = inputs.get(1)
-        {
-            let zero = match &self.constants[*divisor].data {
-                ValueDataDraft::F32(x) => x.to_f32() == 0.0,
-                ValueDataDraft::F64(x) => x.to_f64() == 0.0,
-                ValueDataDraft::U8(0)
-                | ValueDataDraft::U16(0)
-                | ValueDataDraft::U32(0)
-                | ValueDataDraft::U64(0)
-                | ValueDataDraft::U128(0)
-                | ValueDataDraft::I8(0)
-                | ValueDataDraft::I16(0)
-                | ValueDataDraft::I32(0)
-                | ValueDataDraft::I64(0)
-                | ValueDataDraft::I128(0) => true,
-                _ => false,
-            };
-            if zero {
-                return Err(SourceSemanticError {
-                    code: "source-semantics/zero-divisor",
-                    message: format!("{name} requires a nonzero divisor"),
-                    anchor: SourceSemanticAnchor::for_node(syntax),
-                });
-            }
-        }
-        let check_live = self.draft16
-            && matches!(
-                operator,
-                CanonicalOperator::Add
-                    | CanonicalOperator::Subtract
-                    | CanonicalOperator::Multiply
-                    | CanonicalOperator::Divide
-                    | CanonicalOperator::Modulus
-                    | CanonicalOperator::Power
-            )
-            && inputs
-                .iter()
-                .any(|input| !matches!(input, PendingValue::Constant(_)));
-        let result = self.emit_with_schema_draft(name, inputs, output, syntax, "operator", None);
-        if check_live {
-            return self.require_finite(result, syntax);
-        }
+        let result = self.emit_checked_operation(name, inputs, output, syntax, "operator", None)?;
         if map_membership && operator == CanonicalOperator::NotElementOf {
             let Some((inputs, output)) =
                 self.resolve_maintained_call("logic/not", vec![result], syntax)?
@@ -5299,14 +5270,14 @@ impl SemanticBuilder {
             } else {
                 inputs
             };
-            Ok(self.emit_with_schema_draft(
+            self.emit_checked_operation(
                 &function_name,
                 inputs,
                 output,
                 syntax,
                 "call",
                 detail,
-            ))
+            )
         } else {
             self.inline_document_function(function_name, inputs, &names, syntax)
         }
@@ -6324,6 +6295,7 @@ impl SemanticBuilder {
             message: format!("canonical number {source:?} could not be represented"),
             anchor: SourceSemanticAnchor::for_node(value.syntax()),
         })?;
+        self.check_finite_literal(&data, value.syntax())?;
         Ok(if dynamic_option {
             self.constant_dynamic_option(builtin_schema_draft(schema), data)
         } else {
@@ -8687,9 +8659,10 @@ impl SemanticBuilder {
                     message: error.to_string(),
                     anchor: SourceSemanticAnchor::for_node(syntax),
                 })?;
+            self.check_finite_literal(&data, syntax)?;
             return Ok(self.constant(target, data));
         }
-        Ok(self.emit(
+        let result = self.emit(
             "convert/kind",
             vec![value],
             target,
@@ -8699,7 +8672,11 @@ impl SemanticBuilder {
                 "target={}",
                 builtin_kind(target).unwrap().canonical_name()
             )),
-        ))
+        );
+        if self.draft16 && target == BuiltinSchema::F32 {
+            return self.require_finite(result, syntax);
+        }
+        Ok(result)
     }
 
     fn apply_resolved_conversion(
@@ -9703,6 +9680,7 @@ impl SemanticBuilder {
             document_exports: Box::new([]),
             compute_region: None,
             source_nominal_declarations: schemas.declarations,
+            state_units: BTreeMap::new(),
         })
     }
 }

@@ -2254,14 +2254,14 @@ impl SemanticBuilder {
                     format!("assignment operation {operation} has no maintained type declaration"),
                 ));
             };
-            value = self.emit_with_schema_draft(
+            value = self.emit_checked_operation(
                 operation,
                 inputs,
                 schema,
                 syntax,
                 "state-update",
                 None,
-            );
+            )?;
         }
         value = self.conform_schema_draft(
             value,

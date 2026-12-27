@@ -190,3 +190,90 @@ fn rectangular_quantity_addition_decodes_as_one_ordinary_matrix_operation() {
         }
     }
 }
+
+#[test]
+fn float_overflow_is_checked_in_arithmetic_and_compound_stores() {
+    use mech_core::ValueData;
+    use mech_runtime::{ResidentDurabilityPolicy::Retained, RuntimeBuilder};
+    let builder = || RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog());
+    let mut compiler = builder().build_compiler().unwrap().with_draft16();
+    for source in [
+        "x := 1.0e309",
+        "x := 1.0e308 * 2.0",
+        "x := [1.0 1.0e308] * 2.0",
+        "x := math/mul(1.0e308, 2.0)",
+        "x := 1.0e308 + 1.0e308",
+        "x := (1.0e308 * 0.5) * 4.0",
+        "x := 1.0e308 / 0.25",
+        "a<f32> := 3.0e38\nb<f32> := 2.0\nx := a * b",
+    ] {
+        let error = compiler
+            .compile_source_artifact(source)
+            .err()
+            .unwrap_or_else(|| panic!("accepted {source}"));
+        assert!(
+            error.display_message().contains("non-finite"),
+            "{source}: {error:?}"
+        );
+    }
+    for update in ["x *= 2.0", "x += x", "x = x * 2.0", "x /= 0.5"] {
+        let source = format!("~x<f64> := 5.0e307\n~> tick {{ {update} }}\nx\n");
+        let product = compiler
+            .compile_source_artifact(&source)
+            .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+        for decoded in [false, true] {
+            let mut runtime = builder().build().unwrap();
+            if decoded {
+                runtime.load_bytecode_program(&bytes, Retained).unwrap();
+            } else {
+                runtime.enable_draft16();
+                runtime
+                    .load_interactive_source_program(&source, Retained)
+                    .unwrap();
+            }
+            runtime.step_active_program().unwrap();
+            for _ in 0..2 {
+                assert!(
+                    runtime.step_active_program().is_err(),
+                    "{source} decoded={decoded}"
+                );
+                let x = runtime.program_output_value().unwrap().unwrap();
+                assert!(
+                    matches!(x.value().data(), ValueData::F64(n) if n.to_f64() == 1.0e308),
+                    "{source}: {x:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn selected_compound_overflow_preserves_every_cell() {
+    use mech_core::{ValueDataDraft as Data, snapshot::F64Bits};
+    use mech_runtime::{ResidentDurabilityPolicy::Retained, RuntimeBuilder};
+    let builder = || RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog());
+    let mut compiler = builder().build_compiler().unwrap().with_draft16();
+    let source = "~x<[f64]:1,2> := [5.0e307 1.0]\n~> tick { x[1] *= 2.0 }\nx\n";
+    let product = compiler.compile_source_artifact(source).unwrap();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+    for decoded in [false, true] {
+        let mut runtime = builder().build().unwrap();
+        if decoded {
+            runtime.load_bytecode_program(&bytes, Retained).unwrap();
+        } else {
+            runtime.enable_draft16();
+            runtime.load_source_program(source, Retained).unwrap();
+        }
+        runtime.step_active_program().unwrap();
+        assert!(runtime.step_active_program().is_err());
+        let value = runtime.program_output_value().unwrap().unwrap();
+        let expected = Data::Matrix(
+            [1.0e308, 1.0]
+                .into_iter()
+                .map(|x| Data::F64(F64Bits::from_f64(x)))
+                .collect(),
+        );
+        assert_eq!(value.value().canonical_data_draft().unwrap(), expected);
+    }
+}
