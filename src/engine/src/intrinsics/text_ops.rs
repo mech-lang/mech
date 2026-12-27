@@ -7,8 +7,10 @@ use std::sync::LazyLock;
 mod radix;
 pub(crate) use radix::digits as radix_digits;
 
+#[cfg(any(test, feature = "resident-artifact"))]
 #[path = "text_line_count.rs"]
 mod text_line_count;
+#[cfg(feature = "resident-artifact")]
 pub(crate) use text_line_count::count as line_count;
 #[cfg(feature = "native-artifact")]
 #[path = "text_line_offsets.rs"]
