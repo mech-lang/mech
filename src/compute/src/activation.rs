@@ -187,7 +187,19 @@ impl<'a> ComputeActivationValues<'a> {
             values
                 .try_reserve_exact(count)
                 .map_err(|_| "activation allocation failed")?;
-            if let Some(mode) = node.operation.resolved_range_mode() {
+            if operation == "core/require-finite" {
+                let [source] = inputs.as_slice() else {
+                    return Err("finite activation check requires one input".into());
+                };
+                let source = &self.values[source];
+                if (source.rows, source.columns) != (rows, columns) {
+                    return Err("finite activation check cannot change shape".into());
+                }
+                if !source.values.iter().all(|x| x.is_finite()) {
+                    return Err("nonfinite value in compute initializer".into());
+                }
+                values.extend_from_slice(&source.values);
+            } else if let Some(mode) = node.operation.resolved_range_mode() {
                 let endpoints = inputs
                     .iter()
                     .map(|input| {

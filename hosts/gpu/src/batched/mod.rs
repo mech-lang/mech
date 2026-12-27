@@ -1985,6 +1985,8 @@ impl<'a> BatchCompiler<'a> {
                 self.lower_negate(output, &inputs)
             } else if operation == "math/abs" {
                 self.lower_absolute(output, &inputs)
+            } else if operation == "core/require-finite" {
+                self.lower_finite(output, &inputs)
             } else if operation == "convert/kind" {
                 self.lower_copy(output, &inputs)
             } else if let Some(comparison) = comparison_operation(&operation) {
@@ -2308,6 +2310,28 @@ impl<'a> BatchCompiler<'a> {
         Ok(())
     }
 
+    // Preserve the checked intermediate even when its only downstream use
+    // could turn infinity into a finite value. Constraint operands also keep
+    // those registers live during instruction pruning.
+    fn lower_finite(
+        &mut self,
+        output: CellSlotId,
+        inputs: &[ArtifactSource],
+    ) -> Result<(), String> {
+        self.lower_copy(output, inputs)?;
+        let count = self.shape(output)?.elements();
+        if count == 0 {
+            return Ok(());
+        }
+        let checks = (0..count)
+            .map(|index| {
+                self.operand(inputs[0], index)
+                    .map(ScalarPredicate::IsFinite)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        self.add_internal_constraint("nonfinite arithmetic result", ScalarPredicate::All(checks))
+    }
+
     fn lower_negate(
         &mut self,
         output: CellSlotId,
@@ -2621,14 +2645,25 @@ impl<'a> BatchCompiler<'a> {
         denominator: ScalarOperand,
         finite_results: Vec<ScalarOperand>,
     ) -> Result<(), String> {
+        self.add_internal_constraint(
+            "matrix solve requires a finite nonsingular coefficient matrix",
+            matrix_solve_validity_predicate(denominator, finite_results),
+        )
+    }
+
+    fn add_internal_constraint(
+        &mut self,
+        name: &str,
+        predicate: ScalarPredicate,
+    ) -> Result<(), String> {
         let id = self
             .next_internal_constraint_id
             .ok_or_else(|| "GPU integrity-constraint identifiers are exhausted".to_owned())?;
         self.next_internal_constraint_id = id.checked_add(1);
         self.internal_constraints.push(BatchedConstraint {
             id: IntegrityConstraintId::new(id),
-            name: "matrix solve requires a finite nonsingular coefficient matrix".into(),
-            predicate: matrix_solve_validity_predicate(denominator, finite_results),
+            name: name.into(),
+            predicate,
         });
         Ok(())
     }
