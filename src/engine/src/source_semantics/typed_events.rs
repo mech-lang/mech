@@ -701,9 +701,7 @@ impl<'a> Handler<'a> {
                         value: valid,
                     });
                 }
-                Ok(EventValue::plain(
-                    graph.builder.require_finite(result, syntax)?,
-                ))
+                Ok(EventValue::plain(result))
             }
             Expr::Project(receiver, key) if key == "length" => {
                 let r = self

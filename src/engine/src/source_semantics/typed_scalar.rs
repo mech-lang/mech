@@ -236,7 +236,6 @@ impl Scalars<'_> {
         if self.builder.schema_of(edge)? != Some(self.schema(k.repr)?) {
             return Err(self.error("catalog and quantity result representations disagree"));
         }
-        let edge = self.builder.require_finite(edge, self.syntax)?;
         Ok(Scalar::stored(edge, k))
     }
 

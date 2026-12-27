@@ -695,11 +695,27 @@ fn closed_quantity_graphs_share_the_f64_operator_only_at_identical_scale() {
         assert_eq!(output(&quantity), output(&control));
         quantity.compile_artifact().unwrap();
     }
-    for unsupported in [
-        "a<m_f64> := 1\nb<cm_f64> := 2\nc<m_f64> := a + b",
-        "a<m_f64> := 1\nb<m_f64> := 2\nc<cm_f64> := a + b",
-        "~a<m_f64> := 1\nb<m_f64> := 2\nc<m_f64> := a + b",
+    // A shared scale survives the add. A mixed-scale add requires
+    // conversion of the differing operand before the operation.
+    for (source, expected) in [
+        (
+            "a<m_f64> := 1\nb<cm_f64> := 2\nc<m_f64> := a + b",
+            &["core/rescale-f64", "math/add", "core/require-finite"][..],
+        ),
+        (
+            "a<m_f64> := 1\nb<m_f64> := 2\nc<cm_f64> := a + b",
+            &["math/add", "core/rescale-f64"][..],
+        ),
     ] {
-        assert!(compile(unsupported).is_err(), "{unsupported}");
+        let graph = compile(source).unwrap();
+        let operations = graph
+            .source_map()
+            .nodes
+            .iter()
+            .map(|n| n.operation.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(operations, expected, "{source}");
+        graph.compile_artifact().unwrap();
     }
+    assert!(compile("~a<m_f64> := 1\nb<m_f64> := 2\nc<m_f64> := a + b").is_err());
 }
