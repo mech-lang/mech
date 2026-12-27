@@ -49,6 +49,12 @@ unsafe impl GlobalAlloc for ProbeAllocator {
     }
 }
 
+/// Snapshot the current thread's running totals inside measured_with_bytes.
+#[allow(dead_code)]
+pub fn current_counts() -> (usize, usize) {
+    (COUNT.get().unwrap(), BYTES.get().unwrap())
+}
+
 pub fn measured<T>(run: impl FnOnce() -> T) -> (T, usize) {
     let (result, count, _) = measured_with_bytes(run);
     (result, count)

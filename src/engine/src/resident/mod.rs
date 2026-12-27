@@ -114,5 +114,7 @@ mod tests;
 
 #[cfg(feature = "resident-artifact")]
 mod filter_reservation;
+#[cfg(all(feature = "runtime_bench_probes", feature = "resident-artifact"))]
+pub mod turn_profile;
 #[cfg(feature = "resident-artifact")]
 pub use filter_reservation::{FilterStats, with_filter_options, with_filter_reservation};

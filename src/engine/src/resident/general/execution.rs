@@ -1,5 +1,8 @@
 //! Candidate execution for the schema-driven resident plan.
 
+#[cfg(feature = "runtime_bench_probes")]
+use crate::resident::turn_profile::Phase;
+
 #[path = "comprehension_execution.rs"]
 pub(super) mod comprehension_execution;
 #[path = "iteration_execution.rs"]
@@ -512,6 +515,8 @@ impl ReactiveInstance {
         node: NodeId,
         facts: crate::memory_planner::TurnMemoryFacts,
     ) -> Result<crate::memory_planner::TurnMemoryPlan, MemoryPlanError> {
+        #[cfg(feature = "runtime_bench_probes")]
+        let _planning = crate::resident::turn_profile::enter(Phase::Planning);
         crate::memory_planner::plan_indexed_resident_turn(
             &self.plan.memory_plan,
             self.workspace.turn_memory_index.as_ref(),
@@ -1553,6 +1558,8 @@ impl ReactiveInstance {
             self.abort_candidate(working_epoch);
             return Err(error);
         }
+        #[cfg(feature = "runtime_bench_probes")]
+        let _phase = crate::resident::turn_profile::enter(Phase::Publication);
         self.finalize_changed_slots(before_epoch, working_epoch);
         let counts = (|| {
             Ok::<_, ResidentExecutionError>((
@@ -1706,6 +1713,8 @@ impl ReactiveInstance {
     }
 
     fn abort_candidate(&mut self, working_epoch: InstanceEpoch) {
+        #[cfg(feature = "runtime_bench_probes")]
+        let _phase = crate::resident::turn_profile::enter(Phase::History);
         // Kernel-level payload admission becomes durable only with the whole
         // turn. Drop every payload written by completed steps before erasing
         // their epoch/execution evidence so a failed turn cannot consume the
@@ -1875,6 +1884,8 @@ impl ReactiveInstance {
         &mut self,
         inputs: &[CapturedValueInput<'_>],
     ) -> Result<(), ResidentExecutionError> {
+        #[cfg(feature = "runtime_bench_probes")]
+        let _phase = crate::resident::turn_profile::enter(Phase::Validation);
         if inputs.len() != self.plan.inputs.len() {
             return Err(ResidentExecutionError::InputCount {
                 expected: self.plan.inputs.len(),
@@ -2412,6 +2423,8 @@ impl ReactiveInstance {
         working_epoch: InstanceEpoch,
         record_summary: bool,
     ) -> Result<(), ResidentExecutionError> {
+        #[cfg(feature = "runtime_bench_probes")]
+        let _phase = crate::resident::turn_profile::enter(Phase::Publication);
         for index in 0..self.plan.output_materializations.len() {
             let materialization = self.plan.output_materializations[index];
             if materialization.producer.is_some_and(|producer| {
@@ -2530,6 +2543,8 @@ impl ReactiveInstance {
         &self,
         working_epoch: InstanceEpoch,
     ) -> Result<(), ResidentExecutionError> {
+        #[cfg(feature = "runtime_bench_probes")]
+        let _phase = crate::resident::turn_profile::enter(Phase::Validation);
         self.validate_constraints_with_projection_candidates(working_epoch, None, None)
     }
 
@@ -2817,6 +2832,27 @@ impl ReactiveInstance {
         live_bytes: u64,
         live_nodes: u64,
     ) -> Result<bool, ResidentExecutionError> {
+        #[cfg(feature = "runtime_bench_probes")]
+        let _phase = crate::resident::turn_profile::enter(
+            match &self.plan.steps[node_index.get() as usize] {
+                ActivatedTurnStep::Comprehension(_) => Phase::Filter,
+                ActivatedTurnStep::External(_) => Phase::Staging,
+                ActivatedTurnStep::Kernel(node)
+                    if node.write.storage == ResidentStorageClass::State =>
+                {
+                    Phase::History
+                }
+                ActivatedTurnStep::Match(node)
+                    if node
+                        .capture_sources
+                        .iter()
+                        .any(|r| matches!(r, ResidentReadLocation::State { .. })) =>
+                {
+                    Phase::History
+                }
+                _ => Phase::Execution,
+            },
+        );
         let _index_owner = super::super::text_index::OwnerGuard::enter(
             self._managed_memory.domain().id(),
             self.memory_budget(),

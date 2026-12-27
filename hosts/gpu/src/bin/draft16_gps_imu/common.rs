@@ -167,4 +167,8 @@ pub(super) enum Pass<'a> {
     Warm,
     Probe(&'a mut [(usize, usize)]),
     Time(usize, &'a [(usize, usize)]),
+    #[cfg(feature = "gps-imu-profile")]
+    PhaseProbe(&'a mut [mech_engine::resident::turn_profile::Profile]),
+    #[cfg(feature = "gps-imu-profile")]
+    PhaseTime(usize, &'a [mech_engine::resident::turn_profile::Profile]),
 }

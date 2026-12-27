@@ -195,6 +195,10 @@ impl crate::runtime::MechRuntime {
         &mut self,
         max_inputs: usize,
     ) -> mech_core::MResult<ResidentHostDrainOutcome> {
+        #[cfg(feature = "runtime_bench_probes")]
+        let admission_phase = mech_engine::resident::turn_profile::enter(
+            mech_engine::resident::turn_profile::Phase::Admission,
+        );
         self.revalidate_active_resident_grants()?;
         let continuation_ready = matches!(
             &self.active_program,
@@ -311,6 +315,8 @@ impl crate::runtime::MechRuntime {
             else {
                 unreachable!("resident route checked before ingress dequeue")
             };
+            #[cfg(feature = "runtime_bench_probes")]
+            drop(admission_phase);
             let before = execution.coordinator.structural_probe();
             let turn = execution.coordinator.execute_admitted_host_turn(
                 &latest_updates,

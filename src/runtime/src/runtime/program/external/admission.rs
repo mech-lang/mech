@@ -95,6 +95,10 @@ impl ResidentAdmissionProof {
     }
 
     pub(crate) fn revalidate(&self, runtime: &MechRuntime) -> MResult<()> {
+        #[cfg(feature = "runtime_bench_probes")]
+        let _phase = mech_engine::resident::turn_profile::enter(
+            mech_engine::resident::turn_profile::Phase::Grants,
+        );
         for grant in &self.grants {
             if !grant.authority_scope.contains(grant.capability) {
                 return Err(denied(

@@ -1,3 +1,5 @@
+#[cfg(feature = "runtime_bench_probes")]
+use mech_engine::resident::turn_profile::{enter, Phase};
 use mech_core::{
     CellSlotId, ExternalInteraction, InstanceEpoch, MResult, MechError, MechErrorKind,
     NodeId, ProgramRevision, ReactiveInstanceId, ResidentValueKind, TransactionalEffectProtocol, Value,
@@ -1049,6 +1051,8 @@ impl ResidentExternalCoordinator {
     }
 
     fn validate_host_updates(&self, updates: &[crate::RuntimeHostInputUpdate]) -> MResult<()> {
+        #[cfg(feature = "runtime_bench_probes")]
+        let _phase = enter(Phase::Validation);
         let mut sources = std::collections::BTreeSet::new();
         for update in updates {
             if !sources.insert(update.source.clone()) {
@@ -1129,6 +1133,8 @@ impl ResidentExternalCoordinator {
     where
         F: FnOnce(&PreparedResidentTurn<'_>) -> MResult<()>,
     {
+        #[cfg(feature = "runtime_bench_probes")]
+        let capture_phase = enter(Phase::Validation);
         let ResidentExternalTurnAdmission {
             input_permit,
             receipt_permit,
@@ -1251,6 +1257,8 @@ impl ResidentExternalCoordinator {
             .filter(|fact| fact.trigger)
             .map(|fact| fact.slot)
             .collect::<Vec<_>>();
+        #[cfg(feature = "runtime_bench_probes")]
+        drop(capture_phase);
         let mut instance = self.instance.take().expect("resident instance is present");
         let result = (|| {
             let prepared =
@@ -1921,6 +1929,8 @@ impl ResidentExternalCoordinator {
     where
         F: FnOnce(&PreparedResidentTurn<'_>) -> MResult<()>,
     {
+        #[cfg(feature = "runtime_bench_probes")]
+        let _phase = enter(Phase::Staging);
         let before_epoch = prepared_turn.summary().before_epoch;
         let workspace = self.effect_workspace.as_mut().map(std::mem::take);
         let mut materialized = match materialize_effects_in(
@@ -2044,6 +2054,8 @@ impl ResidentExternalCoordinator {
             );
         }
 
+        #[cfg(feature = "runtime_bench_probes")]
+        let _phase = enter(Phase::Publication);
         let prepared_receipt = match self.prepare_live_receipt(receipt_permit, header, || {
             self.accepted_receipt_body(rejected_evidence, summary, mode)
         }) {
@@ -2080,6 +2092,8 @@ impl ResidentExternalCoordinator {
                 .saturating_add(1);
         }
 
+        #[cfg(feature = "runtime_bench_probes")]
+        let _phase = enter(Phase::Delivery);
         let commit = journal.commit_transactional();
         if !commit.failures.is_empty() {
             let failures = commit
@@ -3090,6 +3104,8 @@ fn prepare_resident_turn<'a>(
     inputs: &[CapturedValueInput<'_>],
     activation_triggers: &[CellSlotId],
 ) -> Result<PreparedResidentTurn<'a>, ResidentExecutionError> {
+    #[cfg(feature = "runtime_bench_probes")]
+    let _phase = enter(Phase::Scheduling);
     match mode {
         ResidentExternalTurnMode::InitialPublication => {
             instance.prepare_initial_turn_values(inputs)

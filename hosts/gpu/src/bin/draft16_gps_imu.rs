@@ -15,6 +15,8 @@ mod sensor;
 
 use common::*;
 use graph_sensor::Sensor;
+#[cfg(feature = "gps-imu-profile")]
+use mech_engine::resident::turn_profile::{PHASES, Profile, measure as profile_turn};
 use mech_engine::{
     draft16::Optimizations,
     encode_program_artifact_bytecode_v1,
@@ -114,6 +116,34 @@ impl Run {
                 })
             };
             let ((result, filter), ns) = match pass {
+                #[cfg(feature = "gps-imu-profile")]
+                Pass::PhaseProbe(ref mut profiles) => {
+                    let ((result, profile), calls, bytes) =
+                        allocation_probe::measured_with_bytes(|| {
+                            profile_turn(allocation_probe::current_counts, trigger)
+                        });
+                    assert_eq!(
+                        calls,
+                        profile.iter().map(|cost| cost.requests).sum::<usize>()
+                    );
+                    assert_eq!(bytes, profile.iter().map(|cost| cost.bytes).sum::<usize>());
+                    profiles[i] = profile;
+                    (result, 0)
+                }
+                #[cfg(feature = "gps-imu-profile")]
+                Pass::PhaseTime(sample, profiles) => {
+                    let (result, timing) = profile_turn(|| (0, 0), trigger);
+                    let total = timing.iter().map(|cost| cost.ns).sum::<u128>();
+                    print!(
+                        "{name},{mode},{sample},{event},{},{total}",
+                        u8::from(!frame.abort())
+                    );
+                    for (time, alloc) in timing.iter().zip(&profiles[i]) {
+                        print!(",{},{},{}", time.ns, alloc.requests, alloc.bytes);
+                    }
+                    println!();
+                    (result, total)
+                }
                 Pass::Probe(ref mut alloc) => {
                     let (result, calls, bytes) = allocation_probe::measured_with_bytes(trigger);
                     alloc[i] = (calls, bytes);
@@ -314,11 +344,33 @@ fn measure(name: &'static str, selected_mode: &str, samples: usize, frames: &[Rc
     }
 }
 
+#[cfg(feature = "gps-imu-profile")]
+fn profile_resident(samples: usize, frames: &[Rc<Frame>]) {
+    print!("backend,mode,sample,event,committed,turn_ns");
+    for phase in PHASES {
+        let label = format!("{phase:?}").to_lowercase();
+        print!(",{label}_ns,{label}_requests,{label}_bytes");
+    }
+    println!();
+    let mut alloc = vec![Profile::default(); frames.len()];
+    let warmed = || {
+        let mut run = Run::load("resident", ("on", Optimizations::ALL));
+        run.replay(frames, Pass::Warm);
+        run
+    };
+    for sample in 1..=samples {
+        warmed().replay(frames, Pass::PhaseProbe(&mut alloc));
+        warmed().replay(frames, Pass::PhaseTime(sample, &alloc));
+    }
+}
+
 fn main() {
     let mut selected = "all".to_owned();
     let mut mode = "all".to_owned();
     let mut samples = 11;
     let mut check = false;
+    #[cfg(feature = "gps-imu-profile")]
+    let mut profile = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -326,10 +378,14 @@ fn main() {
             "--mode" => mode = args.next().expect("mode name"),
             "--samples" => samples = args.next().expect("sample count").parse().unwrap(),
             "--check" => check = true,
+            #[cfg(feature = "gps-imu-profile")]
+            "--profile" => profile = true,
             "--help" | "-h" => {
                 println!(
                     "draft16-gps-imu [--backend all|interpreter|resident|native|gpu] [--mode all|off|baseline|folding|tagging|capacity|history|staging|lanes|packed|prior|on] [--samples N] [--check]"
                 );
+                #[cfg(feature = "gps-imu-profile")]
+                println!("--profile measures exclusive phases on the optimized resident CPU");
                 return;
             }
             _ => panic!("unknown argument {arg}"),
@@ -337,6 +393,20 @@ fn main() {
     }
     assert!(samples > 0 && (selected == "all" || BACKENDS.contains(&selected.as_str())));
     let frames = sensor::trace();
+    #[cfg(feature = "gps-imu-profile")]
+    if profile {
+        assert!(
+            matches!(selected.as_str(), "resident" | "all")
+                && matches!(mode.as_str(), "on" | "all")
+        );
+        if check {
+            negative_controls();
+            boundaries::check();
+            source_control(&frames);
+            boundaries::check_numeric("resident");
+        }
+        return profile_resident(samples, &frames);
+    }
     if check || selected == "all" {
         negative_controls();
         boundaries::check();
