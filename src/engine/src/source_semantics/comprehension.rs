@@ -2094,6 +2094,77 @@ mod tests {
             .unwrap_or_else(|error| panic!("{source}: {error:?}"))
     }
 
+    #[cfg(all(feature = "resident-artifact", feature = "convert", feature = "u16"))]
+    #[test]
+    fn ordinary_filters_select_packed_loops_after_bytecode_decode() {
+        use crate::resident::{ActivationFacts, CapturedSignalInput, activate, with_filter_options};
+        use mech_core::{FunctionCatalogBuilder, ReactiveInstanceId, ResidentValueRef};
+
+        let mut catalog = FunctionCatalogBuilder::new();
+        crate::install_intrinsic_resident(&mut catalog).unwrap();
+        let catalog = catalog.build().unwrap();
+        let data = |xs: &[u16]| {
+            ValueDataDraft::Matrix(xs.iter().copied().map(ValueDataDraft::U16).collect())
+        };
+        for (source, eligible, expected) in [
+            ("[x | x <- signal<[u16]:1,4>, x <= 2u16]", true, [2, 0, 2]),
+            (
+                "[3u16 * x | x <- signal<[u16]:1,4>, 2u16 >= x]",
+                true,
+                [6, 0, 6],
+            ),
+            (
+                "[x + 1u16 | x <- signal<[u16]:1,4>, x <= 2u16]",
+                false,
+                [3, 1, 3],
+            ),
+        ] {
+            let artifact = compile(source).compile_artifact().unwrap();
+            let bytes = crate::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+            let decoded = crate::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+            assert_eq!(artifact.revision(), decoded.revision());
+            for graph in [&artifact, &decoded] {
+                for packed in [false, true] {
+                    let mut instance = activate(
+                        ReactiveInstanceId::new(823, 12),
+                        graph,
+                        &catalog,
+                        &ActivationFacts::default(),
+                    )
+                    .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+                    let slot = instance.plan.inputs[0].slot;
+                    for (xs, result) in [
+                        ([2, u16::MAX, 0, 2], expected.as_slice()),
+                        ([8; 4], &[][..]),
+                    ] {
+                        let input = ValueDraft {
+                            schema: graph.inputs()[0].schema,
+                            shape_values: Box::new([]),
+                            data: data(&xs),
+                        }
+                        .finalize(&SnapshotValidationContext::new(graph.schemas()))
+                        .unwrap();
+                        let (turn, stats) = with_filter_options(true, packed, || {
+                            instance.turn(&[CapturedSignalInput {
+                                slot,
+                                value: ResidentValueRef::Snapshot(&[Some(input)]),
+                            }])
+                        });
+                        turn.unwrap_or_else(|e| panic!("{source}: {e:?}"));
+                        let out = instance.copied_output(0).unwrap();
+                        assert_eq!(out.canonical_data_draft().unwrap(), data(result));
+                        assert_eq!(out.shape().parameter_values(), &[result.len() as u64]);
+                        assert_eq!(
+                            stats.packed_filters,
+                            u64::from(packed && eligible),
+                            "{source}: {stats:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn lexical_collection_checks_repeated_annotations_and_pattern_scope() {
         for source in [
