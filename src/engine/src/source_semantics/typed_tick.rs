@@ -124,7 +124,53 @@ impl<'a> Inliner<'a, '_> {
         let mut values = Scope::new();
         let mut last = None;
         let mut result_expr = None;
-        for (i, stmt) in module.globals.iter().enumerate() {
+        // Keep the handler at its source boundary. The scratch edges in
+        // the handler are private to that activation. Later definitions
+        // read the public state edges (initializer or checked successor).
+        for i in 0..=module.globals.len() {
+            if i == module.handler_positions["tick"] {
+                let mut values = values.clone();
+                let mut locals = locals.clone();
+                self.prepare_writer_view(module)?;
+                let body = &module.handlers["tick"];
+                let mut start = 0;
+                for (ordinal, statement) in body.iter().enumerate() {
+                    let Some((expr, binding, keys)) = writer::writer_call(statement, &slots) else {
+                        continue;
+                    };
+                    self.numeric_segment(
+                        module,
+                        &body[start..ordinal],
+                        &mut slots,
+                        &states,
+                        &mut locals,
+                        &mut values,
+                    )?;
+                    self.emit_writer_call(module, &mut text, &slots, expr, binding, &keys)?;
+                    start = ordinal + 1;
+                }
+                self.numeric_segment(
+                    module,
+                    &body[start..],
+                    &mut slots,
+                    &states,
+                    &mut locals,
+                    &mut values,
+                )?;
+                if self.writes > module.handler_writes("tick").unwrap_or(Bound::ZERO)
+                    || module.requirements().iter().any(|a| {
+                        !self
+                            .required
+                            .contains(&(a.provider.as_str(), a.access.path.as_str()))
+                    })
+                {
+                    return Err(self.unsupported("a tick exceeding its checked writer contract"));
+                }
+                self.retain_writer_view(module)?;
+            }
+            let Some(stmt) = module.globals.get(i) else {
+                break;
+            };
             if let Form::Evaluate(expr) = &stmt.form
                 && i + 1 == module.globals.len()
             {
@@ -198,46 +244,7 @@ impl<'a> Inliner<'a, '_> {
             last = Some(edge);
         }
 
-        // A public expression observes committed slots even on the initial
-        // snapshot, when the trigger's candidate tuple does not yet exist.
-        let published = result_expr.map(|_| (values.clone(), locals.clone()));
-        self.prepare_writer_view(module)?;
-        let body = &module.handlers["tick"];
-        let mut start = 0;
-        for (ordinal, statement) in body.iter().enumerate() {
-            let Some((expr, binding, keys)) = writer::writer_call(statement, &slots) else {
-                continue;
-            };
-            self.numeric_segment(
-                module,
-                &body[start..ordinal],
-                &mut slots,
-                &states,
-                &mut locals,
-                &mut values,
-            )?;
-            self.emit_writer_call(module, &mut text, &slots, expr, binding, &keys)?;
-            start = ordinal + 1;
-        }
-        self.numeric_segment(
-            module,
-            &body[start..],
-            &mut slots,
-            &states,
-            &mut locals,
-            &mut values,
-        )?;
-        if self.writes > module.handler_writes("tick").unwrap_or(Bound::ZERO)
-            || module.requirements().iter().any(|a| {
-                !self
-                    .required
-                    .contains(&(a.provider.as_str(), a.access.path.as_str()))
-            })
-        {
-            return Err(self.unsupported("a tick exceeding its checked writer contract"));
-        }
-        self.retain_writer_view(module)?;
-        if let (Some(expr), Some((values, locals))) = (result_expr, published) {
+        if let Some(expr) = result_expr {
             let kind = module
                 .checked()
                 .last()

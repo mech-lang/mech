@@ -140,6 +140,7 @@ pub struct Module {
     requirements: Vec<ProviderAccess>,
     pub(crate) globals: Vec<Statement>,
     pub(crate) handlers: BTreeMap<String, Vec<Statement>>,
+    pub(crate) handler_positions: BTreeMap<String, usize>,
     handler_contracts: BTreeMap<String, HandlerContract>,
     #[cfg(test)]
     instance: Arc<()>,

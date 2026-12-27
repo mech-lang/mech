@@ -24,6 +24,7 @@ impl Module {
             locations: BTreeMap::new(),
             builtins: BTreeMap::new(),
             handlers: BTreeMap::new(),
+            handler_positions: BTreeMap::new(),
             handler_contracts: BTreeMap::new(),
             #[cfg(test)]
             instance: Arc::new(()),
@@ -56,6 +57,7 @@ impl Module {
                     .map_err(|e| format!("{name}:{line}: {e}"))?,
                 Form::Export(s) => m.selections.push(s),
                 Form::Handler { event, statements } => {
+                    m.handler_positions.insert(event.clone(), globals.len());
                     if handlers.insert(event.clone(), statements).is_some() {
                         return Err(format!("duplicate handler {event}"));
                     }

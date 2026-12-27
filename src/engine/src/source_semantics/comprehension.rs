@@ -350,6 +350,52 @@ impl SemanticBuilder {
         self.collection_identity_row(value, binding, output, syntax)
     }
 
+    /// Use a turn-shaped collection for a mask whose population can change.
+    /// The index range comes from the producer. The result owns a separate
+    /// extent, even if the function promises to return a fixed width.
+    pub(super) fn filtered_row(
+        &mut self,
+        data: PendingValue,
+        mask: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        use PendingCollectionValue::{Input, Local};
+        use PendingComprehensionStep::{Generator, Filter, Operation};
+        let source = self.schema_draft_of(data)?.into_owned();
+        let SchemaBody::Matrix { element, .. } = &source.body else {
+            return Err(unsupported(syntax, "a row filter requires a matrix"));
+        };
+        let item = canonical_component_schema_draft(&source, element, syntax)?;
+        let output = dynamic_row_schema(&item, syntax)?;
+        let index = builtin_schema_draft(BuiltinSchema::U64);
+        let first = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(1));
+        let (args, length) = self.resolve_maintained_call("sequence/length", vec![data], syntax)?
+            .ok_or_else(|| unsupported(syntax, "missing sequence/length"))?;
+        let last = self.emit_with_schema_draft("sequence/length", args, length, syntax, "filter-width", None);
+        let range = self.emit_with_schema_draft("range/inclusive", vec![first, last],
+            dynamic_row_schema(&index, syntax)?, syntax, "filter-range", None);
+        let id = self.collection_block_id(syntax)?;
+        let read = |column, local, schema: SchemaDraft| {
+            let contract = self.source_operation_contract("access/scalar", 2, &schema)
+                .ok_or_else(|| unsupported(syntax, "missing scalar selection contract"))?;
+            Ok::<_, SourceSemanticError>(Operation(PendingComprehensionOperation {
+                local, schema,
+                body: PendingControlOperationBody::Operation {
+                    operation: operation_reference("access/scalar"), contract,
+                },
+                inputs: Box::new([Input(column), Local(0)]),
+            }))
+        };
+        let steps = Box::new([
+            Generator { source: Input(0), pattern: CollectionPattern::Bind { local: 0, schema: index } },
+            read(1, 1, builtin_schema_draft(BuiltinSchema::Bool))?,
+            Filter(Local(1)),
+            read(2, 2, item)?,
+        ]);
+        Ok(self.emit_collection(syntax, "matrix/comprehension", vec![range, mask, data], output.into(),
+            PendingComprehension { id, kind: crate::ComprehensionKind::Matrix, steps, yield_value: Local(2) }))
+    }
+
     fn collection_identity_row(
         &mut self,
         value: PendingValue,
@@ -682,6 +728,29 @@ impl SemanticBuilder {
             "generator-conversion",
             None,
         ))
+    }
+
+    // A full 1..=length generator and a single mask read over the same
+    // index expose the cardinality without evaluating the yield. Anything
+    // else retains the ordinary executed-geometry check.
+    fn indexed_mask_population(&self, events: &[(usize, Qualifier)]) -> Option<u64> {
+        let [(_, Qualifier::Generator { source, pattern: CollectionPattern::Bind { schema: index, .. } }),
+             (_, Qualifier::Filter(test))] = events else { return None };
+        let inputs = |value: PendingValue, name: &str| {
+            let PendingValue::Node(id) = value else { return None };
+            let node = self.nodes.get(id as usize)?;
+            let PendingNodeBody::Operation { operation, .. } = &node.body else { return None };
+            (operation.canonical_name() == name).then_some(node.inputs.as_slice())
+        };
+        let [mask, selector] = inputs(*test, "access/scalar")? else { return None };
+        let [lo, end] = inputs(*source, "range/inclusive")? else { return None };
+        if index != selector || self.constant_selection_ordinal(*lo) != Some(1) { return None; }
+        let [data] = inputs(*end, "sequence/length")? else { return None };
+        let count = fixed_matrix_element_count(&self.schema_draft_of(*data).ok()?.into())?;
+        if fixed_matrix_element_count(&self.schema_draft_of(*mask).ok()?.into())? != count {
+            return None;
+        }
+        self.mask_population(*mask)
     }
 
     fn collection_body(
@@ -1059,6 +1128,17 @@ impl SemanticBuilder {
                 }
                 ExpectedSchema::MatrixElement(_) => None,
             });
+            if !matches!(kind, crate::ComprehensionKind::MatrixHorizontalBlocks { .. })
+                && let Some(expected) = declared_columns
+                && let Some(actual) = self.indexed_mask_population(&events)
+                && expected != actual
+            {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/shape-mismatch",
+                    message: format!("matrix shape mismatch: expected {expected} columns, got {actual}"),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
             let columns = match declared_columns.or(inferred_columns) {
                 Some(columns) => DimensionExpr::Constant(columns),
                 None => fresh_axis()?,

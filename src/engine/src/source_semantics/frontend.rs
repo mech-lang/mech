@@ -8385,6 +8385,17 @@ impl SemanticBuilder {
         ))
     }
 
+    /// Only an immutable boolean producer proves the selected population.
+    /// State initializers are not evidence for subsequent turns.
+    fn mask_population(&self, mask: PendingValue) -> Option<u64> {
+        let PendingValue::Constant(index) = mask else { return None };
+        let ValueDataDraft::Matrix(cells) = &self.constants[index].data else { return None };
+        cells.iter().try_fold(0_u64, |count, cell| match cell {
+            ValueDataDraft::Bool(keep) => count.checked_add(u64::from(*keep)),
+            _ => None,
+        })
+    }
+
     fn constant_selection_ordinal(&self, value: PendingValue) -> Option<u64> {
         mech_core::canonical_positional_ordinal(self.constant_value(value)?.data()).ok()
     }

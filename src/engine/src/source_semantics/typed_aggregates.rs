@@ -95,6 +95,18 @@ impl<'a> Inliner<'a, '_> {
         let (Kind::Matrix(a, _), Kind::Matrix(b, axes)) = (source, target) else {
             return Err(self.unsupported("expected a checked matrix"));
         };
+        if let Kind::Matrix(_, actual) = source
+            && actual.iter().zip(axes).any(|(a, b)| {
+                matches!((a, b),
+                (Size::Fixed(x), Size::Fixed(y)) if x != y)
+            })
+        {
+            return Err(SourceSemanticError {
+                code: "source-semantics/shape-mismatch",
+                message: format!("matrix shape mismatch: expected {axes:?}, got {actual:?}"),
+                anchor: SourceSemanticAnchor::for_node(self.source),
+            });
+        }
         let (Kind::Numeric(a), Kind::Numeric(b)) = (&**a, &**b) else {
             return Err(self.unsupported("a change of matrix element kind"));
         };
@@ -413,10 +425,23 @@ impl<'a> Inliner<'a, '_> {
                 {
                     return Err(self.unsupported("a mask without a matching input axis"));
                 }
-                let selected =
+                // Filtering preserves the element type, not the population.
+                // Check the actual return before applying any caller context.
+                let Kind::Matrix(element, _) = row else {
+                    unreachable!()
+                };
+                let width = self
+                    .builder
+                    .mask_population(mask)
+                    .map_or(Size::Any, Size::Fixed);
+                let selected = if matches!(width, Size::Fixed(_)) {
                     self.builder
-                        .select_values(data, vec![None, Some(mask)], self.source)?;
-                self.store_matrix(selected, row, &plan.signature.result)?
+                        .select_values(data, vec![None, Some(mask)], self.source)?
+                } else {
+                    self.builder.filtered_row(data, mask, self.source)?
+                };
+                let fresh = Kind::Matrix(element.clone(), vec![Size::Fixed(1), width]);
+                self.store_matrix(selected, &fresh, &plan.signature.result)?
             }
             _ => return Err(self.unsupported("a matrix result outside the checked row operations")),
         };
@@ -590,6 +615,29 @@ impl<'g> Scalars<'g> {
                 .convert_kind(module, next, kind, Destination::Assignment)?
                 .edge());
         }
+        if let Kind::Matrix(element, _) = kind
+            && **element == Kind::Bool
+            && let Expr::Index(_, index) = target
+            && op == "="
+        {
+            let ordinal = self.index_ordinal(module, locals, index)?;
+            let (_, _, selectors, operation) = self.builder.document_assignment_selection(
+                current,
+                vec![Some(ordinal)],
+                self.syntax,
+                false,
+            )?;
+            let value = self.cell(module, locals, rhs, element, Destination::Assignment)?;
+            let schema = self.builder.schema_draft_of(current)?;
+            return Ok(self.builder.emit_addressed_update(
+                current,
+                value,
+                selectors,
+                operation,
+                schema,
+                self.syntax,
+            ));
+        }
         let place = if let Kind::Numeric(k) = kind {
             Place {
                 kind: k,
@@ -685,6 +733,26 @@ impl<'g> Scalars<'g> {
         }
     }
 
+    fn index_ordinal(
+        &mut self,
+        module: &Module,
+        locals: &Locals<'_>,
+        index: &Expr,
+    ) -> Result<PendingValue> {
+        let selector = NumericKind::scalar(Repr::U64);
+        let ordinal = self.expression(
+            module,
+            locals,
+            index,
+            Some(&selector),
+            Destination::Operand,
+            0,
+        )?;
+        Ok(self
+            .convert(ordinal, &selector, Destination::Operand)?
+            .edge())
+    }
+
     pub(super) fn selected_place(
         &mut self,
         module: &Module,
@@ -715,18 +783,7 @@ impl<'g> Scalars<'g> {
             (Kind::Matrix(element, _), None) => (base, element.as_ref()),
             _ => return Err(self.error("expected a table column or matrix")),
         };
-        let selector = NumericKind::scalar(Repr::U64);
-        let ordinal = self.expression(
-            module,
-            locals,
-            index,
-            Some(&selector),
-            Destination::Operand,
-            0,
-        )?;
-        let ordinal = self
-            .convert(ordinal, &selector, Destination::Operand)?
-            .edge();
+        let ordinal = self.index_ordinal(module, locals, index)?;
         let (selected, _, selectors, operation) = self.builder.document_assignment_selection(
             column,
             vec![Some(ordinal)],
