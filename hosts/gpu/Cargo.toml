@@ -240,3 +240,7 @@ required-features = ["canonical-native-program"]
 name = "draft16-gps-imu"
 path = "src/bin/draft16_gps_imu/main.rs"
 required-features = ["gps-imu"]
+
+[[example]]
+name = "fused_qualification"
+required-features = ["canonical-native-program"]

@@ -48,7 +48,7 @@ impl JitKernel {
             .map_err(error)?;
         jit.symbol("mech_fused_pow", mech_fused_pow as *const u8);
         let mut module = JITModule::new(jit);
-        let function = define_program(program, &mut module, simd)?;
+        let function = define_program(program, &mut module, simd, None)?;
         let observation = output
             .map(|name| {
                 Ok::<_, String>((
@@ -180,7 +180,7 @@ pub(super) fn compile_object_with_output(
     output: Option<&str>,
 ) -> Result<Vec<u8>, String> {
     crate::batched::aot::emit_native_object("mech_fused_f64", |module| {
-        define_program(program, module, simd).map_err(crate::BatchedExecutionError::Native)?;
+        define_program(program, module, simd, None).map_err(crate::BatchedExecutionError::Native)?;
         if let Some(output) = output {
             define_observer(program, module, output)
                 .map_err(crate::BatchedExecutionError::Native)?;
@@ -287,18 +287,66 @@ pub(super) fn simd_state_groups(program: &FusedProgram) -> Vec<Vec<usize>> {
         .collect()
 }
 
+struct Stream {
+    lanes: BTreeMap<usize, i32>,
+    stride: i64,
+}
+
+impl Stream {
+    fn new(program: &FusedProgram, names: &[&str]) -> Result<Self, String> {
+        let mut selected: BTreeSet<_> = names.iter().copied().collect();
+        if selected.len() != names.len() {
+            return Err("duplicate streamed input".into());
+        }
+        let mut lanes = BTreeMap::new();
+        for input in &program.inputs {
+            if selected.remove(input.name.as_str()) {
+                for i in input.offset..input.offset + input.rows * input.columns {
+                    let offset = i32::try_from(lanes.len() * 8).map_err(error)?;
+                    lanes.insert(i, offset);
+                }
+            }
+        }
+        if !selected.is_empty() || lanes.is_empty() {
+            return Err("unknown or empty streamed input selection".into());
+        }
+        Ok(Self { stride: lanes.len() as i64, lanes })
+    }
+}
+
+pub(super) fn compile_stream_object(
+    program: &FusedProgram,
+    names: &[&str],
+    simd: bool,
+) -> Result<Vec<u8>, String> {
+    let stream = Stream::new(program, names)?;
+    crate::batched::aot::emit_native_object("mech_fused_stream", |module| {
+        define_program(program, module, simd, Some(&stream))
+            .map_err(crate::BatchedExecutionError::Native)?;
+        Ok(())
+    }).map_err(error)
+}
+
 fn define_program<M: Module>(
     program: &FusedProgram,
     module: &mut M,
     simd: bool,
+    stream: Option<&Stream>,
 ) -> Result<FuncId, String> {
     let pointer = module.target_config().pointer_type();
     let mut signature = module.make_signature();
     signature
         .params
         .extend([AbiParam::new(pointer), AbiParam::new(pointer)]);
+    let name = if stream.is_some() {
+        signature.params.extend([AbiParam::new(pointer), AbiParam::new(pointer)]);
+        signature.returns.push(AbiParam::new(types::I32));
+        "mech_stream"
+    } else {
+        "mech_turns"
+    };
     let function = module
-        .declare_function("mech_turns", Linkage::Export, &signature)
+        .declare_function(name, Linkage::Export, &signature)
         .map_err(error)?;
     let mut pow_signature = module.make_signature();
     pow_signature
@@ -321,6 +369,10 @@ fn define_program<M: Module>(
         builder.append_block_param(header, pointer);
         let state_groups = if simd {
             simd_state_groups(program)
+        } else if stream.is_some() {
+            program.states.iter().flat_map(|&(_, start, len)| {
+                (start..start + len).map(|i| vec![i])
+            }).collect()
         } else {
             (0..program.initial.len()).map(|i| vec![i]).collect()
         };
@@ -337,6 +389,23 @@ fn define_program<M: Module>(
         builder.switch_to_block(entry);
         let state = builder.block_params(entry)[0];
         let turns = builder.block_params(entry)[1];
+        if let Some(stream) = stream {
+            let words = builder.block_params(entry)[3];
+            let valid = builder.create_block();
+            let invalid = builder.create_block();
+            let limit = (isize::MAX as i64 / 8) / stream.stride;
+            let fits = builder.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, turns, limit);
+            let needed = builder.ins().imul_imm(turns, stream.stride);
+            let same = builder.ins().icmp(IntCC::Equal, needed, words);
+            let ok = builder.ins().band(fits, same);
+            builder.ins().brif(ok, valid, &[], invalid, &[]);
+            builder.switch_to_block(invalid);
+            builder.seal_block(invalid);
+            let code = builder.ins().iconst(types::I32, 1);
+            builder.ins().return_(&[code]);
+            builder.switch_to_block(valid);
+            builder.seal_block(valid);
+        }
         let mut initial = vec![turns];
         for chunk in &state_groups {
             let a = builder
@@ -356,6 +425,9 @@ fn define_program<M: Module>(
         let mut input_values = BTreeMap::new();
         for input in &program.inputs {
             for i in input.offset..input.offset + input.rows * input.columns {
+                if stream.is_some_and(|s| s.lanes.contains_key(&i)) {
+                    continue;
+                }
                 input_values.insert(
                     i,
                     builder
@@ -399,6 +471,15 @@ fn define_program<M: Module>(
         }
         for (index, value) in input_values {
             registers[index] = value;
+        }
+        if let Some(stream) = stream {
+            let base = builder.block_params(entry)[2];
+            let iteration = builder.ins().isub(turns, remaining);
+            let bytes = builder.ins().imul_imm(iteration, stream.stride * 8);
+            let current = builder.ins().iadd(base, bytes);
+            for (&index, &offset) in &stream.lanes {
+                registers[index] = builder.ins().load(types::F64, MemFlags::new(), current, offset);
+            }
         }
         let zero = builder.ins().f64const(0.0);
         registers.resize(program.initial.len() + program.instructions.len(), zero);
@@ -453,7 +534,12 @@ fn define_program<M: Module>(
                     .store(MemFlags::new(), scalar, state, (index * 8) as i32);
             }
         }
-        builder.ins().return_(&[]);
+        if stream.is_some() {
+            let code = builder.ins().iconst(types::I32, 0);
+            builder.ins().return_(&[code]);
+        } else {
+            builder.ins().return_(&[]);
+        }
         builder.finalize();
     }
     module

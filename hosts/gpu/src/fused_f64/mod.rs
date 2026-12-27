@@ -879,6 +879,17 @@ impl FusedProgram {
         native::compile_object_with_output(self, simd, Some(output))
     }
 
+    /// Emit a fixed-shape turn loop with selected inputs advancing each turn.
+    /// `mech_stream(double *frame, size_t turns, const double *data, size_t words)`
+    /// returns zero on success and one on an invalid stream extent. The caller
+    /// supplies an initialized frame of `initial.len()` words and a disjoint
+    /// immutable stream with exactly `words` readable doubles. Each turn packs
+    /// the selected inputs in program input order, each in column-major order.
+    /// Other inputs stay in the frame. Only state slots are written back.
+    pub fn aot_stream_object(&self, names: &[&str], simd: bool) -> Result<Vec<u8>, String> {
+        native::compile_stream_object(self, names, simd)
+    }
+
     pub fn output_len(&self, name: &str) -> Result<usize, String> {
         Ok(self
             .outputs
