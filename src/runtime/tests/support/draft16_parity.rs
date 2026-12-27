@@ -27,6 +27,7 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
     aggregate_stores(executor, options);
     enum Expected {
         Bits(u64),
+        Dispatched(u64),
         Bool(bool),
         Count(u32),
         Signed(i64),
@@ -155,6 +156,10 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
             "a<m_u32> := 450\nx<m_u32:0..360> := a % 360<m_u32>",
             Count(90),
         ),
+        (
+            include_str!("../../../../examples/draft16/journey.mec"),
+            Bits(0x4008624dd2f1a9fc),
+        ),
         ("distance<m> := 100", Bits(100f64.to_bits())),
         ("distance<m_f64> := 100", Bits(100f64.to_bits())),
         ("distance⟨m⟩ := 100", Bits(100f64.to_bits())),
@@ -162,11 +167,11 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
         ("x<cm_f64> := 1<m>", Bits(100.0f64.to_bits())),
         (
             "a<m_f64> := 0.5\nb<ft_f64> := 1\nx<cm_f64> := a + b",
-            Bits(0x40541eb851eb851f),
+            Dispatched(0x40541eb851eb851f),
         ),
         (
             "a<m_f64> := 0.5\nb<ft_f64> := 1\nc := a + b\nx<cm_f64> := c",
-            Bits(0x40541eb851eb851e),
+            Dispatched(0x40541eb851eb851e),
         ),
         ("d<m_u32> := 10\nt<s_u32> := 3\nx := d / t", Ratio(10, 3)),
         ("d<m_u32> := 10\nx := d / 2", Ratio(5, 1)),
@@ -217,7 +222,7 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
                 }
                 (Count(want), ValueData::U32(found)) => assert_eq!(want, found, "{source}"),
                 (Bool(want), ValueData::Bool(found)) => assert_eq!(want, found, "{source}"),
-                (Bits(bits), ValueData::F64(n)) => {
+                (Bits(bits) | Dispatched(bits), ValueData::F64(n)) => {
                     assert_eq!(*bits, n.to_f64().to_bits(), "{source}")
                 }
                 (Ratio(n, d), ValueData::Rational64(r)) => {
@@ -225,7 +230,7 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
                 }
                 (_, data) => panic!("unexpected result for {source}: {data:?}"),
             }
-            if source.contains("a + b") {
+            if matches!(expected, Dispatched(_)) {
                 assert_float_dispatch(executor);
             }
         }
@@ -289,37 +294,29 @@ wrong(x<string>) => <string> := x.
 "#;
 
 pub fn callbacks(executor: &GraphNumericBackend, options: Optimizations) {
-    for source in [
-        "inc(x<f64>) => <f64> := x + 1.\n~slot<f64 => f64> := inc\n~> tick { slot(1) }",
-        SLOT,
-        &SLOT.replace("slot(value)", "slot(slot(value)) + 2.0"),
-        &SLOT.replace("value = slot(value)", "value = slot(value)\n  slot = twice"),
+    #[derive(Clone, Copy, PartialEq)]
+    enum Case {
+        Unused,
+        Replace,
+        Nested,
+        Assign,
+    }
+    for (case, source) in [
+        (
+            Case::Unused,
+            "inc(x<f64>) => <f64> := x + 1.\n~slot<f64 => f64> := inc\n~> tick { slot(1) }",
+        ),
+        (Case::Replace, SLOT),
+        (
+            Case::Nested,
+            &SLOT.replace("slot(value)", "slot(slot(value)) + 2.0"),
+        ),
+        (
+            Case::Assign,
+            &SLOT.replace("value = slot(value)", "value = slot(value)\n  slot = twice"),
+        ),
     ] {
-        let mut compiler = builder()
-            .build_compiler()
-            .unwrap()
-            .with_graph_optimizations(options);
-        let product = compiler
-            .compile_source_artifact(source)
-            .unwrap_or_else(|e| panic!("{source}: {e:?}"));
-        let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
-        for decode in [false, true] {
-            let mut rt = builder().build().unwrap();
-            rt.set_graph_optimizations(options);
-            executor.reset_stats();
-            let initial = executor
-                .with(|| {
-                    if decode {
-                        rt.load_bytecode_program(&bytes, Retained)
-                    } else {
-                        rt.load_source_program(source, Retained)
-                    }
-                })
-                .unwrap_or_else(|e| panic!("{source}, decoded={decode}: {e:?}"));
-            assert_eq!(
-                initial.info.program_revision,
-                Some(product.artifact().revision())
-            );
+        on_routes(executor, options, source, |rt| {
             assert_eq!(executor.stats().calls, [0; 4], "tick ran at activation");
             let read = |rt: &mech_runtime::MechRuntime| {
                 let output = rt.root_symbol_value("value").unwrap();
@@ -328,82 +325,64 @@ pub fn callbacks(executor: &GraphNumericBackend, options: Optimizations) {
                 };
                 n.to_f64()
             };
-            if source == SLOT {
-                assert_eq!(read(&rt), 2.0);
+            if case == Case::Replace {
+                assert_eq!(read(rt), 2.0);
             }
-            executor.with(|| rt.step_active_program()).unwrap();
+            rt.step_active_program().unwrap();
             assert_float_dispatch(executor);
-            if source == SLOT {
-                assert_eq!(read(&rt), 3.0);
+            if case == Case::Replace {
+                assert_eq!(read(rt), 3.0);
                 assert!(rt.select_callback("slot", "main", "wrong").is_err());
                 assert!(rt.select_callback("slot", "unknown", "twice").is_err());
-                executor.with(|| rt.step_active_program()).unwrap();
-                assert_eq!(read(&rt), 4.0);
+                rt.step_active_program().unwrap();
+                assert_eq!(read(rt), 4.0);
                 rt.select_callback("slot", "main", "twice").unwrap();
-                executor.with(|| rt.step_active_program()).unwrap();
-                assert_eq!(read(&rt), 8.0);
+                rt.step_active_program().unwrap();
+                assert_eq!(read(rt), 8.0);
                 rt.select_callback("slot", "main", "bad").unwrap();
-                assert!(executor.with(|| rt.step_active_program()).is_err());
-                assert_eq!(read(&rt), 8.0);
+                assert!(rt.step_active_program().is_err());
+                assert_eq!(read(rt), 8.0);
                 rt.select_callback("slot", "main", "inc").unwrap();
-                executor.with(|| rt.step_active_program()).unwrap();
-                assert_eq!(read(&rt), 9.0);
-            } else if source.contains("slot(slot") {
-                assert_eq!(read(&rt), 6.0);
+                rt.step_active_program().unwrap();
+                assert_eq!(read(rt), 9.0);
+            } else if case == Case::Nested {
+                assert_eq!(read(rt), 6.0);
                 rt.select_callback("slot", "main", "twice").unwrap();
-                executor.with(|| rt.step_active_program()).unwrap();
-                assert_eq!(read(&rt), 26.0);
-            } else if source.contains("slot = twice") {
-                assert_eq!(read(&rt), 3.0);
-                executor.with(|| rt.step_active_program()).unwrap();
-                assert_eq!(read(&rt), 6.0);
+                rt.step_active_program().unwrap();
+                assert_eq!(read(rt), 26.0);
+            } else if case == Case::Assign {
+                assert_eq!(read(rt), 3.0);
+                rt.step_active_program().unwrap();
+                assert_eq!(read(rt), 6.0);
             }
-        }
+        });
     }
 }
 
 fn checked_stores(executor: &GraphNumericBackend, options: Optimizations) {
-    let mut compiler = builder()
-        .build_compiler()
-        .unwrap()
-        .with_graph_optimizations(options);
-    for update in ["d /= 2", "d = d / 2", "d = half(d)"] {
-        let helper = if update.contains("half") {
-            "half(x<m_u32>) => <m_u32> := x / 2.\n"
-        } else {
-            ""
-        };
+    for (helper, update) in [
+        ("", "d /= 2"),
+        ("", "d = d / 2"),
+        ("half(x<m_u32>) => <m_u32> := x / 2.\n", "d = half(d)"),
+    ] {
         let source = format!("{helper}~d<m_u32> := 10\n~> tick {{ {update} }}");
-        let product = compiler
-            .compile_source_artifact(&source)
-            .unwrap_or_else(|e| panic!("{source}: {e:?}"));
-        let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
-        for decode in [false, true] {
-            let mut runtime = builder().build().unwrap();
-            runtime.set_graph_optimizations(options);
-            executor.with(|| {
-                if decode {
-                    runtime.load_bytecode_program(&bytes, Retained)
-                } else {
-                    runtime.load_source_program(&source, Retained)
-                }
-                .unwrap_or_else(|e| panic!("{source} decoded={decode}: {e:?}"));
-                runtime.step_active_program().unwrap();
-                for attempt in 0..=2 {
-                    if attempt != 0 {
-                        assert!(
-                            runtime.step_active_program().is_err(),
-                            "fractional store accepted: {source}, decoded={decode}"
-                        );
-                    }
-                    let value = runtime.root_symbol_value("d").unwrap();
+        on_routes(executor, options, &source, |rt| {
+            rt.step_active_program().unwrap();
+            for attempt in 0..=2 {
+                if attempt != 0 {
+                    let err = rt.step_active_program().err().expect("fractional store");
                     assert!(
-                        matches!(value.value().data(), ValueData::U32(5)),
-                        "stale or truncated store in {source}: {value:?}"
+                        format!("{err:?}").contains("Arithmetic"),
+                        "{source} {err:?}"
                     );
                 }
-            });
-        }
+                let value = rt.root_symbol_value("d").unwrap();
+                assert!(
+                    matches!(value.value().data(), ValueData::U32(5)),
+                    "stale or truncated store in {source}: {value:?}"
+                );
+            }
+        });
     }
 }
 
@@ -419,43 +398,21 @@ fn refined_stores(executor: &GraphNumericBackend, options: Optimizations) {
             4294967200,
         ),
     ] {
-        let mut compiler = builder()
-            .build_compiler()
-            .unwrap()
-            .with_graph_optimizations(options);
-        let product = compiler
-            .compile_source_artifact(source)
-            .unwrap_or_else(|e| panic!("{source}: {e:?}"));
-        let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
-        for decoded in [false, true] {
-            let mut rt = builder().build().unwrap();
-            rt.set_graph_optimizations(options);
-            executor.with(|| {
-                if decoded {
-                    rt.load_bytecode_program(&bytes, Retained)
-                } else {
-                    rt.load_source_program(source, Retained)
-                }
+        on_routes(executor, options, source, |rt| {
+            rt.step_active_program()
                 .unwrap_or_else(|e| panic!("{source}: {e:?}"));
-                rt.step_active_program()
-                    .unwrap_or_else(|e| panic!("{source}: {e:?}"));
-                assert!(rt.step_active_program().is_err(), "{source}");
-                let value = rt.root_symbol_value("d").unwrap();
-                assert!(
-                    matches!(value.value().data(), ValueData::U32(x) if *x == expected),
-                    "{source}"
-                );
-            });
-        }
+            assert!(rt.step_active_program().is_err(), "{source}");
+            let value = rt.root_symbol_value("d").unwrap();
+            assert!(
+                matches!(value.value().data(), ValueData::U32(x) if *x == expected),
+                "{source}"
+            );
+        });
     }
 }
 
 fn aggregate_stores(executor: &GraphNumericBackend, options: Optimizations) {
     use mech_core::{ValueDataDraft as Data, snapshot::F64Bits};
-    let mut compiler = builder()
-        .build_compiler()
-        .unwrap()
-        .with_graph_optimizations(options);
     for (source, successes) in [
         // A valid first store must commit. A fractional lane must abort the
         // next store, including any changes to the source in the same turn.
@@ -477,56 +434,30 @@ fn aggregate_stores(executor: &GraphNumericBackend, options: Optimizations) {
             0,
         ),
     ] {
-        let product = compiler
-            .compile_source_artifact(source)
-            .unwrap_or_else(|e| panic!("{source}: {e:?}"));
-        let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
-        for decoded in [false, true] {
-            let mut rt = builder().build().unwrap();
-            rt.set_graph_optimizations(options);
-            executor.with(|| {
-                if decoded {
-                    rt.load_bytecode_program(&bytes, Retained)
-                } else {
-                    rt.load_source_program(source, Retained)
-                }
-                .unwrap_or_else(|e| panic!("{source}: {e:?}"));
-                for _ in 0..successes {
-                    rt.step_active_program()
-                        .unwrap_or_else(|e| panic!("{source}: {e:?}"));
-                }
-                let read = |rt: &mech_runtime::MechRuntime| {
-                    rt.program_output_value()
-                        .unwrap()
-                        .unwrap()
-                        .value()
-                        .canonical_data_draft()
-                        .unwrap()
-                };
-                let before = read(&rt);
-                if successes > 0 {
-                    assert_eq!(
-                        before,
-                        Data::Matrix(vec![Data::I64(1), Data::I64(2)].into())
-                    );
-                }
-                for _ in 0..2 {
-                    assert!(
-                        rt.step_active_program().is_err(),
-                        "{source}, decoded={decoded}"
-                    );
-                    assert_eq!(read(&rt), before);
-                }
-            });
-        }
+        on_routes(executor, options, source, |rt| {
+            for _ in 0..successes {
+                rt.step_active_program()
+                    .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+            }
+            let before = output(rt);
+            if successes > 0 {
+                assert_eq!(
+                    before,
+                    Data::Matrix(vec![Data::I64(1), Data::I64(2)].into())
+                );
+            }
+            for _ in 0..2 {
+                let err = rt.step_active_program().err().expect("invalid lane");
+                assert!(
+                    format!("{err:?}").contains("Arithmetic"),
+                    "{source} {err:?}"
+                );
+                assert_eq!(output(rt), before);
+            }
+        });
     }
     let source = "~x<[f64]:1,2> := [2.0 1.0]\nidx := [1 1]\n~> tick { x[idx] ^= -2.0 }\nx";
-    let product = compiler.compile_source_artifact(source).unwrap();
-    let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
-    let mut rt = builder().build().unwrap();
-    rt.set_graph_optimizations(options);
-    executor.with(|| {
-        rt.load_bytecode_program(&bytes, Retained).unwrap();
+    on_routes(executor, options, source, |rt| {
         rt.step_active_program().unwrap();
         let value = rt.program_output_value().unwrap().unwrap();
         assert_eq!(
@@ -559,6 +490,7 @@ fn on_routes(
     for route in [Route::Source, Route::Artifact, Route::Bytecode] {
         let mut rt = builder().build().unwrap();
         rt.set_graph_optimizations(options);
+        executor.reset_stats();
         executor.with(|| {
             let loaded = match route {
                 Route::Source => rt.load_source_program(source, Retained),

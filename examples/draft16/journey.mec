@@ -1,0 +1,3 @@
+<journey> := <| distance<m> duration<s> |:1>
+trip<journey> := | distance<ft> duration<s> | 100 10 |
+speed<(m / s)_f64> := trip[1].distance / trip[1].duration
