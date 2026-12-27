@@ -656,6 +656,34 @@ impl Collections {
         self.set(b, id, view);
         arrays.release(b, previous, error);
     }
+
+    pub(super) fn scan_cursor(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        id: u32,
+        range: bool,
+    ) -> Option<(Value, Value, Option<Value>)> {
+        let cursor = self.cursor(id).ok()?;
+        Some((
+            b.use_var(cursor.index),
+            b.use_var(cursor.count),
+            range.then(|| b.use_var(cursor.start)),
+        ))
+    }
+
+    pub(super) fn commit_scan(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        iteration: u32,
+        collection: u32,
+        next: Value,
+        view: &[Value],
+    ) {
+        let cursor = self.cursor(iteration).expect("checked scan cursor");
+        b.def_var(cursor.index, next);
+        self.set(b, collection, view);
+    }
+
     pub(super) fn parallel_cursor(
         &self,
         b: &mut FunctionBuilder<'_>,

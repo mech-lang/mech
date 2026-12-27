@@ -492,3 +492,16 @@ call per index. The entry checks lengths, counts and iteration limits
 before stores. Read the output after all workers return zero. Compilation
 and linking are separate from runner timings. Allocation, dispatch, packing,
 kernel execution, synchronization and output assembly are included.
+
+### Compact indexed scans
+
+The compact native backend can hoist fixed FP64 row reads and arithmetic
+from a stable index filter, a score-based choice of index, or a pair of
+lexicographic extrema. The emitted metadata lists each proved loop under
+`indexed_scans`. The compiler checks the complete selection recurrence,
+including ties. It leaves allocation and exceptional reads to the ordinary
+checked path. Filtering writes only to a unique builder's spare capacity.
+The fast path is disabled when source work is observed.
+
+Run `python3 scripts/test-indexed-scans.py target/release/examples/polybench_qualification`
+to check both original and decoded objects, including failed guards.

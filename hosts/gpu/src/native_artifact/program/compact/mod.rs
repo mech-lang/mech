@@ -30,6 +30,7 @@ mod emit;
 mod flow;
 mod histogram;
 mod immutable_arrays;
+mod indexed;
 mod indexed_stores;
 mod inlining;
 mod numeric_matrices;

@@ -1,0 +1,457 @@
+//! Prove the advancing branch of an indexed argmin/argmax recurrence.
+//! Run both selection paths symbolically. All other variants, termination,
+//! malformed reads and overflow remain at the source header.
+use super::*;
+use mech_engine::native_artifact::{
+    NativeAggregateWord as Lane, NativeScalarAggregateAction as Aggregate, NativeTailLoop,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Word {
+    Bits(u64),
+    // Components of a lexicographic ordering of two columns.
+    Key(u8, u64),
+    FirstLess(u8),
+    FirstEqual(u8),
+    SecondLess(u8),
+    Tie(u8),
+    Cursor,
+    Id,
+    Best,
+    Top,
+    Length,
+    Next,
+    Score(usize),
+}
+
+#[derive(Default)]
+struct Visit {
+    order: Option<Order>,
+    values: BTreeMap<u32, Vec<Word>>,
+    source: Option<Id>,
+    item: Option<Id>,
+    formula: Formula,
+    take: bool,
+    compare: Option<(Op, usize)>,
+    guarded: bool,
+    sites: BTreeSet<usize>,
+}
+
+impl Visit {
+    fn value(&self, input: &Input, v: Id) -> Option<Vec<Word>> {
+        if let Some(x) = self.values.get(&v.get()) {
+            return Some(x.clone());
+        }
+        Some(vec![Word::Bits(input.bits(v)?)])
+    }
+    fn word(&self, input: &Input, v: Id) -> Option<Word> {
+        let [x] = self.value(input, v)?[..] else {
+            return None;
+        };
+        Some(x)
+    }
+    fn test(&self, input: &Input, v: Id) -> Option<u64> {
+        let Word::Bits(x) = self.word(input, v)? else {
+            return None;
+        };
+        Some(x)
+    }
+    fn step(&mut self, input: &Input, at: usize) -> Option<()> {
+        use Word::*;
+        let action = input.plan.blocks()[at].action();
+        let (id, value) = match &input.actions[at] {
+            Recipe::Aggregate(Aggregate::Observe {
+                source,
+                offset,
+                ordinal: Some(tag),
+                guards,
+                output,
+            }) if guards.is_empty() => {
+                let Bits(x) = *self.value(input, *source)?.get(*offset)? else {
+                    return None;
+                };
+                (*output, vec![Bits(u64::from(x == u64::from(*tag)))])
+            }
+            Recipe::Aggregate(Aggregate::Project {
+                source,
+                offset,
+                guards,
+                output,
+            }) => {
+                let vals = self.value(input, *source)?;
+                for &(i, tag) in guards.iter() {
+                    if vals.get(i) != Some(&Bits(u64::from(tag))) {
+                        return None;
+                    }
+                }
+                let n = input.layout.ty(output.get()).words;
+                (*output, vals.get(*offset..*offset + n)?.to_vec())
+            }
+            Recipe::Aggregate(Aggregate::Copy { source, output }) => {
+                (*output, self.value(input, *source)?)
+            }
+            Recipe::Aggregate(Aggregate::Pack { output, words }) => (
+                *output,
+                words
+                    .iter()
+                    .map(|lane| match *lane {
+                        Lane::Constant(n) => Some(Bits(n)),
+                        Lane::Field(v, i) => self.value(input, v)?.get(i).copied(),
+                        Lane::Scalar(v) => self.word(input, v),
+                    })
+                    .collect::<Option<Vec<_>>>()?,
+            ),
+            Recipe::Length { source, output } if self.source.is_none() => {
+                self.source = Some(*source);
+                (*output, vec![Length])
+            }
+            Recipe::Read {
+                source,
+                index,
+                column: None,
+                output,
+            } if self.item.is_none()
+                && Some(*source) == self.source
+                && self.word(input, *index)? == Cursor =>
+            {
+                self.item = Some(*output);
+                (*output, vec![Id])
+            }
+            Recipe::Read {
+                source,
+                index,
+                column: Some(col),
+                output,
+            } if self.order.is_some() => {
+                let row = match self.word(input, *index)? {
+                    Cursor => 0,
+                    Best => 1,
+                    Top => 2,
+                    _ => return None,
+                };
+                let table = input.array(*source, DOUBLE)?;
+                if *self.order.as_mut()?.table.get_or_insert(table) != table {
+                    return None;
+                }
+                (*output, vec![Key(row, input.bits(*col)?)])
+            }
+            Recipe::Read {
+                index,
+                column: Some(_),
+                output,
+                ..
+            } => {
+                if self.values.contains_key(&index.get()) && Some(*index) != self.item {
+                    return None;
+                }
+                self.formula.extend(input, at, self.item?)?;
+                (
+                    *output,
+                    vec![Score(*self.formula.slots.get(&output.get())?)],
+                )
+            }
+            Recipe::None => match action {
+                Action::Scalar(Scalar::None) => return Some(()),
+                Action::Scalar(Scalar::Primitive {
+                    op,
+                    operands,
+                    output,
+                }) => {
+                    let &[a, b] = operands.as_ref() else {
+                        return None;
+                    };
+                    let result = match op {
+                        Op::U64Le
+                            if self.order.is_some()
+                                && self.word(input, a)? == Cursor
+                                && input.flow.inputs.contains(&b.get()) =>
+                        {
+                            let slot = input.layout.slot(b.get());
+                            if self.order.as_mut()?.limit.replace(slot).is_some() {
+                                return None;
+                            }
+                            Bits(1)
+                        }
+                        Op::BoolAnd | Op::BoolOr | Op::F64Lt | Op::F64Eq
+                            if self.order.is_some() =>
+                        {
+                            let (x, y) = (self.word(input, a)?, self.word(input, b)?);
+                            self.order.as_ref()?.compare(*op, x, y)?
+                        }
+                        Op::U64Le
+                            if self.word(input, a)? == Cursor && self.word(input, b)? == Length =>
+                        {
+                            self.guarded = true;
+                            Bits(1)
+                        }
+                        Op::U64Add
+                            if self.word(input, a)? == Cursor
+                                && self.word(input, b)? == Bits(1) =>
+                        {
+                            Next
+                        }
+                        Op::F64Add | Op::F64Mul | Op::F64Sub | Op::F64Div => {
+                            for arg in [a, b] {
+                                if self.values.contains_key(&arg.get())
+                                    && !self.formula.slots.contains_key(&arg.get())
+                                {
+                                    return None;
+                                }
+                            }
+                            self.formula.extend(input, at, self.item?)?;
+                            Score(*self.formula.slots.get(&output.get())?)
+                        }
+                        Op::F64Gt | Op::F64Ge | Op::F64Lt | Op::F64Le
+                            if self.compare.is_none() && self.word(input, b)? == Top =>
+                        {
+                            let Score(score) = self.word(input, a)? else {
+                                return None;
+                            };
+                            self.compare = Some((*op, score));
+                            Bits(u64::from(self.take))
+                        }
+                        _ => return None,
+                    };
+                    (*output, vec![result])
+                }
+                _ => return None,
+            },
+            _ => return None,
+        };
+        self.values.insert(id.get(), value);
+        Some(())
+    }
+    fn trace(
+        input: &Input,
+        tail: &NativeTailLoop,
+        take: bool,
+        order: Option<Order>,
+    ) -> Option<Self> {
+        use Word::*;
+        let mut visit = Self {
+            take,
+            order,
+            ..Self::default()
+        };
+        let mut current = vec![Bits(0), Cursor, Best, Top];
+        current.resize(input.layout.ty(tail.carrier().get()).words, Bits(0));
+        visit.values.insert(tail.carrier().get(), current.clone());
+        let mut site = tail.body();
+        while site != tail.latch() {
+            let at = site as usize;
+            if visit.sites.len() >= 96 || !visit.sites.insert(at) {
+                return None;
+            }
+            visit.step(input, at)?;
+            site = match input.plan.blocks()[at].terminator() {
+                Term::Scalar(Branch::Jump(s)) => s,
+                Term::Scalar(Branch::Branch { condition, yes, no }) => {
+                    if visit.test(input, condition)? != 0 {
+                        yes
+                    } else {
+                        no
+                    }
+                }
+                Term::Scalar(Branch::LiteralBranch {
+                    left,
+                    right,
+                    yes,
+                    no,
+                }) => {
+                    if visit.test(input, left)? == visit.test(input, right)? {
+                        yes
+                    } else {
+                        no
+                    }
+                }
+                _ => return None,
+            };
+        }
+        if let Some(order) = &visit.order {
+            order.table?;
+            order.limit?;
+            current[1] = Next;
+            for (i, v) in current[2..4].iter_mut().enumerate() {
+                if order.less[i] != (i == 0) {
+                    *v = Cursor
+                }
+            }
+            return (visit.value(input, tail.next())? == current).then_some(visit);
+        }
+        let (_, score) = visit.compare?;
+        let expected = if take {
+            [Bits(0), Next, Id, Score(score), Bits(0)]
+        } else {
+            [Bits(0), Next, Best, Top, Bits(0)]
+        };
+        (visit.guarded && visit.value(input, tail.next())? == expected).then_some(visit)
+    }
+}
+
+impl Input<'_> {
+    fn reduction(&self, tail: &NativeTailLoop) -> Option<Visit> {
+        let ty = self.layout.ty(tail.carrier().get());
+        if ty.words != 5 || !ty.owners.is_empty() {
+            return None;
+        }
+        let LayoutKind::Tagged(variants) = &ty.kind else {
+            return None;
+        };
+        let first = variants.first()?;
+        let payload = first.ty.as_ref()?;
+        let [index, selected, score] = payload.fields().ok()? else {
+            return None;
+        };
+        if first.offset != 1
+            || payload.words != 3
+            || index.ty.kind != INDEX
+            || selected.ty.kind != INDEX
+            || score.ty.kind != DOUBLE
+        {
+            return None;
+        }
+        let mut update = Visit::trace(self, tail, true, None)?;
+        let keep = Visit::trace(self, tail, false, None)?;
+        if keep.compare != update.compare
+            || keep.source != update.source
+            || keep.item != update.item
+            || keep.formula != update.formula
+            || !update
+                .formula
+                .steps
+                .iter()
+                .any(|s| matches!(s, Step::Cell { row: None, .. }))
+        {
+            return None;
+        }
+        self.array(update.source?, INDEX)?;
+        update.sites.extend(keep.sites);
+        if !self.closed(&update.sites, tail.latch() as usize, &BTreeSet::new()) {
+            return None;
+        }
+        Some(update)
+    }
+    pub(in crate::native_artifact::program::compact) fn emit_reduction<M: Module>(
+        &self,
+        module: &mut M,
+        b: &mut FunctionBuilder,
+        words: &Words,
+        iteration: u32,
+    ) -> Result<Option<&'static str>, NativeCompileError> {
+        let Loop::Tail(tail) = &self.plan.iterations()[iteration as usize] else {
+            return Ok(None);
+        };
+        if let Some(order) = self.order(tail) {
+            order.emit(
+                b,
+                words,
+                self.layout.slot(tail.carrier().get()),
+                &self.layout.ty(tail.carrier().get()).owners,
+            );
+            return Ok(Some("lexicographic-extrema"));
+        }
+        let Some(visit) = self.reduction(tail) else {
+            return Ok(None);
+        };
+        let fallback = b.create_block();
+        let base = self.layout.slot(tail.carrier().get());
+        let tag = words.read(b, base);
+        let scan = b.ins().icmp_imm(I::Equal, tag, 0);
+        check(b, scan, fallback);
+        let start = words.read(b, base + 1);
+        let best = words.read(b, base + 2);
+        let top = words.read(b, base + 3);
+        let source = self.layout.slot(visit.source.unwrap().get());
+        let ptr = words.read(b, source);
+        let count = words.read(b, source + 1);
+        let rows = words.read(b, source + 3);
+        let cols = words.read(b, source + 4);
+        let single = b.ins().icmp_imm(I::Equal, rows, 1);
+        let column = b.ins().icmp_imm(I::Equal, cols, 1);
+        let flat = b.ins().bor(single, column);
+        check(b, flat, fallback);
+        let first = b.ins().iadd_imm(start, -1);
+        let nonempty = b.ins().icmp(I::UnsignedLessThan, first, count);
+        check(b, nonempty, fallback);
+        let valid = b.ins().icmp_imm(I::UnsignedLessThan, count, -1);
+        check(b, valid, fallback);
+        let bound = visit.formula.bind(b, words, fallback);
+        let [winner, bits] = bound.call(
+            module,
+            b,
+            [ptr, first, count, best, top],
+            |b, bound, args| visit.kernel(b, bound, args),
+        )?;
+        // A replay request is encoded by a zero index. If this was also
+        // the initial index and no item won, replay is harmless.
+        check(b, winner, fallback);
+        let end = b.ins().iadd_imm(count, 1);
+        let zero = b.ins().iconst(types::I64, 0);
+        for (i, x) in [end, winner, bits, zero].into_iter().enumerate() {
+            words.write(b, base + 1 + i, x);
+        }
+        b.ins().jump(fallback, &[]);
+        b.switch_to_block(fallback);
+        Ok(Some("indexed-extremum"))
+    }
+}
+
+mod order;
+use order::Order;
+
+impl Visit {
+    fn kernel(
+        &self,
+        b: &mut FunctionBuilder,
+        bound: &Bound,
+        [ptr, first, count, best, top]: [Value; 5],
+    ) {
+        let miss = b.create_block();
+        b.set_cold_block(miss);
+        let (op, k) = self.compare.unwrap();
+        let top = b.ins().bitcast(types::F64, MemFlags::new(), top);
+        let mut state = [first, best, top];
+        for group in [4, 1] {
+            let test = b.create_block();
+            let body = b.create_block();
+            let done = b.create_block();
+            let i = b.append_block_param(test, types::I64);
+            let selected = b.append_block_param(test, types::I64);
+            let prev = b.append_block_param(test, types::F64);
+            b.ins().jump(test, &state.map(Into::into));
+            b.switch_to_block(test);
+            let remaining = b.ins().isub(count, i);
+            let more = b
+                .ins()
+                .icmp_imm(I::UnsignedGreaterThanOrEqual, remaining, group);
+            b.ins().brif(more, body, &[], done, &[]);
+            b.switch_to_block(body);
+            let offset = b.ins().ishl_imm(i, 3);
+            let addr = b.ins().iadd(ptr, offset);
+            let mut items = Vec::new();
+            for j in 0..group {
+                let item = b
+                    .ins()
+                    .load(types::I64, MemFlags::new(), addr, (j * 8) as i32);
+                let score = self.formula.eval(b, bound, item, miss)[k];
+                items.push((item, score));
+            }
+            let (mut winner, mut high) = (selected, prev);
+            for (item, score) in items {
+                let take = f64_comparison(b, op, score, high);
+                winner = b.ins().select(take, item, winner);
+                high = b.ins().select(take, score, high);
+            }
+            let next = b.ins().iadd_imm(i, group);
+            b.ins()
+                .jump(test, &[next.into(), winner.into(), high.into()]);
+            b.switch_to_block(done);
+            state = [i, selected, prev];
+        }
+        let bits = b.ins().bitcast(types::I64, MemFlags::new(), state[2]);
+        b.ins().return_(&[state[1], bits]);
+        b.switch_to_block(miss);
+        let zero = b.ins().iconst(types::I64, 0);
+        b.ins().return_(&[zero, zero]);
+    }
+}

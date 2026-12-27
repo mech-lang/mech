@@ -1107,6 +1107,7 @@ fn define_entry<M: Module>(
         let row_generators;
         let internal_rows;
         let mut range_runs = Vec::new();
+        let mut indexed_scans = Vec::new();
         let mut traversals = BTreeMap::<_, Vec<_>>::new();
         let mut output_words = 0;
         let mut direct_shadow_returns = Vec::new();
@@ -2291,6 +2292,16 @@ fn define_entry<M: Module>(
                         b.seal_block(blocks[product.exit].unwrap());
                     }
                 }
+                if worker.is_none() && memory && !partitioned && !is_helper
+                    && !arrays.as_ref().unwrap().observes_source_work()
+                    && let Term::TailHeader { iteration, .. } = block.terminator() {
+                    let input = super::indexed::Input {
+                        plan, layout, flow: &flow, owners: &owner_flow, actions, initial: &initial,
+                    };
+                    if let Some(kind) = input.emit_reduction(module, &mut b, &words, iteration)? {
+                        indexed_scans.push(serde_json::json!({"header": site, "kind": kind}));
+                    }
+                }
                 if let Some(reduction) = reductions.get(&site) {
                     reduction.emit(
                         module,
@@ -2556,6 +2567,15 @@ fn define_entry<M: Module>(
                             };
                             (tail, pipeline, expansion)
                         } else { (None, None, None) };
+                        if worker.is_none() && memory && !partitioned && !is_helper
+                            && !arrays.as_ref().unwrap().observes_source_work() {
+                            let input = super::indexed::Input {
+                                plan, layout, flow: &flow, owners: &owner_flow, actions, initial: &initial,
+                            };
+                            if input.emit_filter(module, &mut b, &words, &collections, iteration)? {
+                                indexed_scans.push(serde_json::json!({"header": site, "kind": "stable-filter"}));
+                            }
+                        }
                         collections.header(
                             module,
                             &mut range_runs,
@@ -3551,6 +3571,9 @@ fn define_entry<M: Module>(
             }
             if let Some(rows) = internal_rows {
                 report["internal_row_views"] = rows;
+            }
+            if !indexed_scans.is_empty() {
+                report["indexed_scans"] = serde_json::Value::Array(indexed_scans);
             }
             if !range_runs.is_empty() {
                 report["range_run_maps"] = serde_json::Value::Array(range_runs);
