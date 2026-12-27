@@ -46,6 +46,7 @@ impl ProgramCompilerView<'_> {
         &self,
         document: &SourceDocument,
         root: Option<&ResolvedSource>,
+        mut graph: TypedModuleLinker,
     ) -> MResult<(TypedModuleLinker, String)> {
         let module = canonical_frontend(document)
             .lower_typed_module(&document.document())
@@ -54,7 +55,6 @@ impl ProgramCompilerView<'_> {
             .and_then(|r| std::path::Path::new(&r.name).file_stem()?.to_str())
             .filter(|n| identifier(n).is_ok())
             .unwrap_or("main");
-        let mut graph = TypedModuleLinker::default();
         let uri = root
             .map(|r| r.canonical_uri.as_str())
             .or_else(|| document.canonical_uri());
@@ -73,10 +73,14 @@ impl ProgramCompilerView<'_> {
         document: &SourceDocument,
         root: Option<&ResolvedSource>,
     ) -> MResult<Option<(CanonicalSourceProgram, BTreeMap<String, u64>)>> {
-        if !canonical_frontend(document).needs_type_environment(&document.document()) {
+        let mut graph = TypedModuleLinker::default();
+        let uri = root
+            .map(|r| r.canonical_uri.as_str())
+            .or_else(|| document.canonical_uri());
+        if !graph.requires_environment(self, document, uri, &mut BTreeSet::new())? {
             return Ok(None);
         }
-        let (graph, entry) = self.link_typed_modules(document, root)?;
+        let (graph, entry) = self.link_typed_modules(document, root, graph)?;
         let program = canonical_frontend(document)
             .compile_checked_graph(
                 &document.document(),
@@ -149,6 +153,7 @@ impl ProgramCompilerView<'_> {
 #[derive(Default)]
 struct TypedModuleLinker {
     active: BTreeSet<String>,
+    resolved: BTreeMap<(Option<String>, String), ResolvedSource>,
     origins: BTreeMap<String, String>,
     dependencies: BTreeMap<String, u64>,
     interfaces: BTreeMap<String, Interface>,
@@ -156,6 +161,78 @@ struct TypedModuleLinker {
 }
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 impl TypedModuleLinker {
+    /// A caller may only mention an imported function. Discover its defining
+    /// environment from canonical import declarations, without re-parsing the
+    /// caller or resolving the same dependency again at specialization.
+    fn requires_environment(
+        &mut self,
+        compiler: &ProgramCompilerView<'_>,
+        document: &SourceDocument,
+        uri: Option<&str>,
+        visited: &mut BTreeSet<String>,
+    ) -> MResult<bool> {
+        if canonical_frontend(document).needs_type_environment(&document.document()) {
+            return Ok(true);
+        }
+        if visited.len() >= 64 {
+            return Err(canonical_compilation_error(
+                "excessively deep import closure",
+            ));
+        }
+        for declaration in document.index_with_diagnostics()?.root.program_imports() {
+            if !import_may_resolve_source_dependency(&declaration)
+                || import_requires_source_dependency(&declaration)
+            {
+                continue;
+            }
+            let dep = declaration
+                .module
+                .as_deref()
+                .unwrap_or(&declaration.specifier);
+            if dep.is_empty()
+                || !dep.chars().all(|c| c.is_alphanumeric() || c == '-')
+                || compiler.function_catalog.has_module(dep)
+            {
+                continue;
+            }
+            let Some(resolved) = self.dependency(compiler, dep, uri)? else {
+                continue;
+            };
+            if visited.insert(resolved.canonical_uri.clone()) {
+                let needs = self.requires_environment(
+                    compiler,
+                    retained_root(&resolved)?,
+                    Some(&resolved.canonical_uri),
+                    visited,
+                )?;
+                visited.remove(&resolved.canonical_uri);
+                if needs {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    fn dependency(
+        &mut self,
+        compiler: &ProgramCompilerView<'_>,
+        dep: &str,
+        uri: Option<&str>,
+    ) -> MResult<Option<ResolvedSource>> {
+        let key = (uri.map(str::to_owned), dep.to_owned());
+        if let Some(known) = self.resolved.get(&key) {
+            return Ok(Some(known.clone()));
+        }
+        let request = SourceRequest::import(format!("./{dep}.mec"), uri);
+        let Some(resolved) = compiler.source_resolver.resolve(&request)? else {
+            return Ok(None);
+        };
+        let resolved = compiler.admit_resolved_source(resolved)?;
+        self.resolved.insert(key, resolved.clone());
+        Ok(Some(resolved))
+    }
+
     fn link(
         &mut self,
         compiler: &ProgramCompilerView<'_>,
@@ -176,8 +253,7 @@ impl TypedModuleLinker {
                     "invalid module selector {dep}"
                 )));
             }
-            let request = SourceRequest::import(format!("./{dep}.mec"), uri);
-            let resolved = compiler.source_resolver.resolve(&request)?.ok_or_else(|| {
+            let resolved = self.dependency(compiler,dep,uri)?.ok_or_else(|| {
                 canonical_compilation_error(format!("unresolved import {dep} from {name}"))
             })?;
             if let Some(origin) = self.origins.get(dep) {
@@ -187,7 +263,6 @@ impl TypedModuleLinker {
                     )));
                 }
             } else {
-                let resolved = compiler.admit_resolved_source(resolved)?;
                 let document = retained_root(&resolved)?;
                 compiler.retain_compilation_source(&resolved.canonical_uri, document, false);
                 self.dependencies.insert(
