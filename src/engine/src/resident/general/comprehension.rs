@@ -57,6 +57,7 @@ pub struct ActivatedComprehensionNode {
     /// Captured/constant scalar String bindings proved read-only through all
     /// descendants of this lexical invocation. Reuse never crosses an entry.
     pub(crate) invariant_text_sources: Box<[ResidentReadLocation]>,
+    pub(crate) packed_filter: Option<super::packed_filter::PackedFilter>,
     #[cfg(feature = "pure_text")]
     pub(crate) collection_reduction: Option<super::collection_reductions::SelectedReduction>,
     pub yield_value: ResidentReadLocation,
@@ -945,6 +946,7 @@ pub(super) fn bind_inner(
                                 locals: Box::new([]),
                                 schema_reads: Box::new([]),
                                 invariant_text_sources: Box::new([]),
+                                packed_filter: None,
                                 #[cfg(feature = "pure_text")]
                                 collection_reduction: None,
                                 yield_value: ResidentReadLocation::Scratch(output.region),
@@ -976,6 +978,8 @@ pub(super) fn bind_inner(
                         {
                             return Err(unsupported());
                         }
+                        let packed_filter =
+                            super::packed_filter::select(nested, artifact, &nested_steps, steps);
                         #[cfg(feature = "pure_text")]
                         let reduction = super::collection_reductions::select(
                             nested,
@@ -995,6 +999,7 @@ pub(super) fn bind_inner(
                         {
                             prepared.collection_reduction = reduction;
                         }
+                        prepared.packed_filter = packed_filter;
                         prepared.steps = nested_steps;
                         prepared.locals = nested_locals;
                         prepared.schema_reads = nested_schema_reads;

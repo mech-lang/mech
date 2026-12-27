@@ -12,6 +12,7 @@ mod collection_reductions;
 #[cfg(feature = "pure_text")]
 mod observed_text;
 mod comprehension;
+mod packed_filter;
 mod execution;
 
 // Emergency limit shared by the resident and native call frame implementations.
@@ -13485,6 +13486,7 @@ fn build_plan(
                     steps: Box::new([]),
                     locals: Box::new([]),
                     schema_reads: Box::new([]),
+                    packed_filter: None,
                     #[cfg(feature = "pure_text")]
                     collection_reduction: None,
                     invariant_text_sources: Box::new([]),
@@ -13738,6 +13740,7 @@ fn build_plan(
                     &mut reads,
                     &mut control_calls,
                 )?;
+            let packed_filter = packed_filter::select(control, artifact, &instructions, &steps);
             #[cfg(feature = "pure_text")]
             let reduction =
                 collection_reductions::select(control, catalog, artifact, &instructions, &steps);
@@ -13749,6 +13752,7 @@ fn build_plan(
             {
                 prepared.collection_reduction = reduction;
             }
+            prepared.packed_filter = packed_filter;
             prepared.steps = instructions;
             prepared.locals = local_regions;
             prepared.schema_reads = schema_reads;
@@ -25070,6 +25074,7 @@ fn bind_control_block(
                             steps: Box::new([]),
                             locals: Box::new([]),
                             schema_reads: Box::new([]),
+                            packed_filter: None,
                             #[cfg(feature = "pure_text")]
                             collection_reduction: None,
                             invariant_text_sources: Box::new([]),
@@ -25097,6 +25102,8 @@ fn bind_control_block(
                         reads,
                         calls,
                     )?;
+                    let packed_filter =
+                        packed_filter::select(nested, artifact, &nested_steps, steps);
                     #[cfg(feature = "pure_text")]
                     let reduction = collection_reductions::select(
                         nested,
@@ -25115,6 +25122,7 @@ fn bind_control_block(
                     {
                         prepared.collection_reduction = reduction;
                     }
+                    prepared.packed_filter = packed_filter;
                     prepared.steps = nested_steps;
                     prepared.locals = nested_locals;
                     prepared.schema_reads = nested_schema_reads;

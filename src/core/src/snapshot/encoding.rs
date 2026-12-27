@@ -200,7 +200,23 @@ pub fn prospective_u64_matrix_footprint(
     count: u64,
     shape_parameters: usize,
 ) -> Result<ValueFootprint, ValueFootprintError> {
-    let word = checked_size_of::<u64>()?;
+    prospective_unsigned_matrix_footprint(count, shape_parameters, crate::IntegerWidth::W64)
+}
+
+/// Exact footprint at the admitted capacity, including spare packed elements.
+pub fn prospective_unsigned_matrix_footprint(
+    count: u64,
+    shape_parameters: usize,
+    width: crate::IntegerWidth,
+) -> Result<ValueFootprint, ValueFootprintError> {
+    use crate::IntegerWidth::*;
+    let word = match width {
+        W8 => 1,
+        W16 => 2,
+        W32 => 4,
+        W64 => 8,
+        W128 => 16,
+    };
     let payload = count
         .checked_mul(word)
         .ok_or(ValueFootprintError::ArithmeticOverflow)?;

@@ -35,6 +35,24 @@ fn conversion() {
     for (src, dst, input, output, invalid) in
         [("mm", "cm", 20, 2, 21), ("cm", "mm", 200, 2000, 10000)]
     {
+        // A filter stored directly into a differently scaled row is one
+        // conversion. Copying that stored row to history must not scale it again.
+        let direct = SOURCE
+            .replace("mm_u16", &format!("{dst}_u16"))
+            .replace(&format!("1<{dst}_u16>"), &format!("1<{src}_u16>"));
+        installed(&direct, |runtime, feed| {
+            let first = packet(vec![input, 30_001], 0.5);
+            graph_sensor::turn(runtime, feed, &first).unwrap();
+            feed.verify(&first, true);
+            Expected::check_row(&runtime.root_symbol_value("current").unwrap(), &[output]);
+            let failed = packet(vec![invalid], 0.5);
+            assert!(graph_sensor::turn(runtime, feed, &failed).is_err());
+            feed.verify(&failed, false);
+            let next = packet(vec![0], 0.5);
+            graph_sensor::turn(runtime, feed, &next).unwrap();
+            feed.verify(&next, true);
+            Expected::check_row(&runtime.root_symbol_value("lag-one").unwrap(), &[output]);
+        });
         let source = SOURCE
             .replace("mm_u16", &format!("{src}_u16"))
             .replace(
@@ -67,6 +85,34 @@ fn conversion() {
                 &[0, output],
             );
             Expected::check_row(&pinned, &[output, 0]);
+        });
+    }
+}
+
+fn guarded_product() {
+    let source = SOURCE.replace("1<mm_u16>", "3<mm_u16>");
+    for packed in [false, true] {
+        installed(&source, |runtime, feed| {
+            let run = |runtime: &mut MechRuntime, frame: &Rc<Frame>| {
+                let (result, stats) =
+                    with_filter_options(true, packed, || graph_sensor::turn(runtime, feed, frame));
+                assert_eq!(stats.packed_filters, u64::from(packed));
+                feed.verify(frame, result.is_ok());
+                result
+            };
+            // The rejected lane would overflow. Only accepted lanes may multiply.
+            let prior = packet(vec![0, 65535, 17, 17], 0.5);
+            run(runtime, &prior).unwrap();
+            let pinned = runtime.root_symbol_value("current").unwrap();
+            Expected::check_row(&pinned, &[0, 51, 51]);
+            let failed = packet(vec![1, 30_000], 0.5);
+            assert!(run(runtime, &failed).is_err());
+            assert_eq!(runtime.resident_staged_effect_count(), Some(0));
+            Expected::check_row(&runtime.root_symbol_value("current").unwrap(), &[0, 51, 51]);
+            let retry = packet(vec![21_845], 0.5);
+            run(runtime, &retry).unwrap();
+            Expected::check_row(&runtime.root_symbol_value("current").unwrap(), &[65_535]);
+            Expected::check_row(&pinned, &[0, 51, 51]);
         });
     }
 }
@@ -132,6 +178,7 @@ fn grants() {
 
 pub(super) fn check() {
     conversion();
+    guarded_product();
     finite();
     grants();
 }

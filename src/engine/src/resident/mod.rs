@@ -115,4 +115,4 @@ mod tests;
 #[cfg(feature = "resident-artifact")]
 mod filter_reservation;
 #[cfg(feature = "resident-artifact")]
-pub use filter_reservation::{FilterStats, with_filter_reservation};
+pub use filter_reservation::{FilterStats, with_filter_options, with_filter_reservation};

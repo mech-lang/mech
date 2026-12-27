@@ -5,6 +5,8 @@ use std::cell::Cell;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FilterStats {
+    /// Invocations that used a verified contiguous loop, including empty rows.
+    pub packed_filters: u64,
     pub visited: u64,
     pub emitted: u64,
     /// Successful preallocations, excluding empty input rows.
@@ -17,30 +19,47 @@ pub struct FilterStats {
     pub reserved_elements: u64,
 }
 
+type Scope = Option<(bool, bool, FilterStats)>;
+
 thread_local! {
-    static SCOPE: Cell<Option<(bool, FilterStats)>> = const { Cell::new(None) };
+    static SCOPE: Cell<Scope> = const { Cell::new(None) };
 }
 
 /// Execute with the one-generator capacity optimization enabled or disabled.
 /// The returned counters refer to operations executed within this scope only.
 pub fn with_filter_reservation<R>(enabled: bool, run: impl FnOnce() -> R) -> (R, FilterStats) {
-    struct Restore(Option<(bool, FilterStats)>);
+    with_filter_options(enabled, false, run)
+}
+
+/// Independently select reservation and packed execution for differential
+/// testing. Neither option grants authority over a kernel or a memory limit.
+pub fn with_filter_options<R>(
+    reserve: bool,
+    packed: bool,
+    run: impl FnOnce() -> R,
+) -> (R, FilterStats) {
+    struct Restore(Scope);
     impl Drop for Restore {
         fn drop(&mut self) {
             SCOPE.set(self.0);
         }
     }
-    let _restore = Restore(SCOPE.replace(Some((enabled, FilterStats::default()))));
+    let _restore = Restore(SCOPE.replace(Some((reserve, packed, FilterStats::default()))));
     let result = run();
-    (result, SCOPE.get().expect("installed filter scope").1)
+    (result, SCOPE.get().expect("installed filter scope").2)
 }
 
 pub(super) fn policy() -> Option<bool> {
-    SCOPE.get().map(|(enabled, _)| enabled)
+    SCOPE.get().map(|(reserve, _, _)| reserve)
+}
+
+pub(super) fn packed_enabled() -> bool {
+    SCOPE.get().is_none_or(|(_, enabled, _)| enabled)
 }
 
 pub(super) fn record(stats: FilterStats) {
-    if let Some((enabled, mut total)) = SCOPE.get() {
+    if let Some((reserve, packed, mut total)) = SCOPE.get() {
+        total.packed_filters = total.packed_filters.saturating_add(stats.packed_filters);
         total.visited = total.visited.saturating_add(stats.visited);
         total.emitted = total.emitted.saturating_add(stats.emitted);
         total.growths = total.growths.saturating_add(stats.growths);
@@ -49,7 +68,7 @@ pub(super) fn record(stats: FilterStats) {
         total.reserved_elements = total
             .reserved_elements
             .saturating_add(stats.reserved_elements);
-        SCOPE.set(Some((enabled, total)));
+        SCOPE.set(Some((reserve, packed, total)));
     }
 }
 

@@ -984,10 +984,32 @@ pub fn with_planning_step_limit<T>(limit: usize, execute: impl FnOnce() -> T) ->
     })
 }
 
+/// A packed filter replaces calls with one metered physical kernel. It
+/// precharges the actual traversal and maximum output. Keep lexical calls
+/// when a host selected custom per-call limits or a compiler step quota.
+pub(super) fn packed_filter_policy() -> bool {
+    let defaults = ResidentExecutionLimits::DEFAULT;
+    collection_calls_have_unlimited_policy()
+        || (ResidentExecutionLimits::current() == defaults
+            && PLANNING_STEPS.with(|steps| steps.borrow().is_none())
+            && with_control_root_limits(|limits| {
+                limits.get() == Some((defaults.work.compute, defaults.work.comparison))
+            })
+            && with_active_turn_plan(|active| {
+                active.as_ref().is_some_and(|plan| {
+                    let limits = plan.budget_limits;
+                    ResidentExecutionLimits::from_plan(limits) == defaults
+                        && limits.max_scalar_instructions.is_none()
+                        && limits.max_transfer_bytes.is_none()
+                        && limits.max_storage_buffer_bytes.is_none()
+                        && limits.max_storage_bindings.is_none()
+                })
+            }))
+}
+
 /// The packed loop removes the original visits and call-local demand checks.
 /// It may do so only when those visits cannot deny an otherwise valid step.
 /// Physical output admission and the turn's own work debit still apply.
-#[cfg(feature = "pure_text")]
 pub(super) fn collection_calls_have_unlimited_policy() -> bool {
     let unlimited_steps = PLANNING_STEPS.with(|active| active.borrow().is_none());
     unlimited_steps
@@ -2015,7 +2037,6 @@ pub(crate) struct PublishedOutputFootprint {
 enum PublicationPlan {
     Estimated,
     Measured(PublishedOutputFootprint),
-    #[cfg(feature = "pure_text")]
     PackedMatrix(PublishedOutputFootprint),
 }
 
@@ -2170,7 +2191,6 @@ impl KernelCostEstimate {
             let final_output = match publication {
                 PublicationPlan::Estimated => None,
                 PublicationPlan::Measured(output) => Some(output),
-                #[cfg(feature = "pure_text")]
                 PublicationPlan::PackedMatrix(output) => Some(output),
             }
             .map(|output| {
@@ -2187,7 +2207,6 @@ impl KernelCostEstimate {
                 })
             })
             .transpose()?;
-            #[cfg(feature = "pure_text")]
             if matches!(publication, PublicationPlan::PackedMatrix(_)) {
                 // Refine this candidate only. A failed shape/index check falls
                 // back before admission, using the original canonical plan.
@@ -2575,7 +2594,6 @@ impl<P> PreparedKernel<P> {
         })
     }
 
-    #[cfg(feature = "pure_text")]
     pub(crate) fn admit_packed_matrix(
         self,
         output: PublishedOutputFootprint,

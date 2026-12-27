@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check and summarize complete, paired GPS/IMU graph or reference replays.
 
-cargo run --release --locked -p mech-gpu --features gps-imu --bin draft16-gps-imu -- --backend all --samples 9 > graph.csv
+cargo run --release --locked -p mech-gpu --features gps-imu --bin draft16-gps-imu -- --backend all --samples 11 > graph.csv
 python3 scripts/summarize-gps-imu.py graph.csv
 """
 import argparse
@@ -55,6 +55,8 @@ def check_graph(key, rows, active):
             filter_reserved=width * ("capacity" in active),
             filter_reservations=int(width > 0 and "capacity" in active),
         )
+        if "packed_filters" in row:
+            expected["packed_filters"] = gps * ("packed" in active)
         if "capacity" in active or not kept:
             expected["filter_growths"] = 0
             expected["filter_growth_slots"] = 0
@@ -66,12 +68,14 @@ def check_graph(key, rows, active):
                     f"{key} {event} {field} expected {count}, observed {row[field]}")
 
 
-def read(path):
+def read(path, backends=BACKENDS):
     runs = defaultdict(list)
     observations = {}
     with open(path, encoding="utf-8", newline="") as f:
         reader = csv.DictReader(f)
         graph = "compile_ns" in (reader.fieldnames or ())
+        packed = graph and "packed_filters" in reader.fieldnames
+        modes = (*MODES, "packed", "prior") if packed else MODES
         fields = (*OBSERVATIONS, "committed" if graph else "staged_actions")
         for row in reader:
             key = row.pop("backend"), row.pop("mode"), int(row.pop("sample"))
@@ -86,7 +90,7 @@ def read(path):
             runs[key].append(data)
     require(runs, "empty GPS/IMU benchmark")
     samples = range(1, 1 + max(s for _, _, s in runs))
-    require(set(runs) == {(b, m, s) for b in BACKENDS for m in MODES for s in samples},
+    require(set(runs) == {(b, m, s) for b in backends for m in modes for s in samples},
             "need the complete --backend all matrix")
     totals = {}
     artifacts = {}
@@ -99,7 +103,9 @@ def read(path):
             total[k] = rows[0][k]
         require(total["turn_ns"] > 0 and total["load_ns"] > 0, f"empty timing at {key}")
         require(max(r["retained_bytes"] for r in rows) == 6480, f"wrong peak at {key}")
-        active = set(PASSES) if mode == "on" else {mode}
+        active = set(PASSES) if mode in ("on", "prior") else {mode}
+        if packed and mode == "on":
+            active.add("packed")
         if graph:
             check_graph(key, rows, active)
             require(all(total[k] > 0 for k in GRAPH_LOAD), f"missing graph evidence at {key}")
@@ -145,7 +151,7 @@ def interval(values):
     return f"{median(values):.2f} [{lo:.2f}, {hi:.2f}]"
 
 
-def report(totals, samples):
+def report(totals, samples, backends=BACKENDS):
     def values(mode, k, scale=1):
         return [totals[b, mode, s][k] / scale for s in samples]
 
@@ -162,17 +168,20 @@ def report(totals, samples):
         print(f"Each cell uses {len(samples)} paired replays. Time intervals show the middle 50%.\n")
     print("| Backend | Off ms | On ms | Paired time change | Faster pairs | Requested MiB off → on |")
     print("|---|---:|---:|---:|---:|---:|")
-    for b in BACKENDS:
+    for b in backends:
         times = [interval(values(m, "turn_ns", 1e6)) for m in ("off", "on")]
         changes = paired("on", "off", "turn_ns")
         mb = " → ".join(f"{median(values(m, 'requested_bytes', 2**20)):.2f}" for m in ("off", "on"))
         print(f"| {b} | {' | '.join(times)} | {median(changes):+.1f}% | "
               f"{sum(x < 0 for x in changes)}/{len(samples)} | {mb} |")
     graph = "compile_ns" in next(iter(totals.values()))
+    packed = "packed_filters" in next(iter(totals.values()))
+    passes = (*PASSES, "packed") if packed else PASSES
+    modes = (*MODES, "packed", "prior") if packed else MODES
     policy = "Baseline ms" if graph else "Kernel alone ms"
     print(f"\n| Backend | Off ms | {policy} | Paired change % | Faster pairs | Δ requests | Δ bytes |")
     print("|---|---:|---:|---:|---:|---:|---:|")
-    for b in BACKENDS:
+    for b in backends:
         d = paired("baseline", "off", "turn_ns")
         print(f"| {b} | {median(values('off','turn_ns',1e6)):.2f} | "
               f"{median(values('baseline','turn_ns',1e6)):.2f} | {interval(d)} | "
@@ -181,14 +190,26 @@ def report(totals, samples):
               f"{delta('baseline','off','requested_bytes'):+,.0f} |")
     print("\n| Backend | Pass | Baseline ms | Pass ms | Paired change % | Faster pairs | Δ requests | Δ bytes |")
     print("|---|---|---:|---:|---:|---:|---:|---:|")
-    for b in BACKENDS:
-        for m in (*PASSES, "on"):
+    for b in backends:
+        for m in (*passes, "on"):
             d = paired(m, "baseline", "turn_ns")
             print(f"| {b} | {m} | {median(values('baseline','turn_ns',1e6)):.2f} | "
                   f"{median(values(m,'turn_ns',1e6)):.2f} | {interval(d)} | "
                   f"{sum(x < 0 for x in d)}/{len(samples)} | "
                   f"{delta(m,'baseline','allocation_requests'):+,.0f} | "
                   f"{delta(m,'baseline','requested_bytes'):+,.0f} |")
+    if packed:
+        print("\nPacked loop added to all previous passes. Both modes use the same graph.\n")
+        print("| Backend | Prior ms | On ms | Paired change % | Faster pairs | Requests prior → on | Requested bytes prior → on |")
+        print("|---|---:|---:|---:|---:|---:|---:|")
+        for b in backends:
+            d = paired("on", "prior", "turn_ns")
+            def pair(field):
+                return " → ".join(f"{median(values(m, field)):,.0f}" for m in ("prior", "on"))
+            print(f"| {b} | {median(values('prior', 'turn_ns', 1e6)):.3f} | "
+                  f"{median(values('on', 'turn_ns', 1e6)):.3f} | {interval(d)} | "
+                  f"{sum(x < 0 for x in d)}/{len(samples)} | {pair('allocation_requests')} | "
+                  f"{pair('requested_bytes')} |")
     if graph:
         print("\nMeasured work per trace, including the aborted prefix. "
               "Each comparison changes one pass from baseline.\n")
@@ -196,7 +217,7 @@ def report(totals, samples):
               "Occupied slots at growth baseline → capacity | "
               "Binary plans baseline → lanes | Completed dispatches baseline → lanes |")
         print("|---|---:|---:|---:|---:|---:|")
-        for b in BACKENDS:
+        for b in backends:
             def count(mode, field):
                 return f"{median(values(mode, field)):,.0f}"
 
@@ -212,9 +233,9 @@ def report(totals, samples):
               "Off is the control for baseline and on. All single passes use baseline.\n")
         print("| Backend | Mode | Compile ms | Encode ms | Load ms | Nodes | Constants | Bytecode bytes |")
         print("|---|---|---:|---:|---:|---:|---:|---:|")
-        for b in BACKENDS:
-            for m in MODES:
-                control = "baseline" if m in PASSES else "off"
+        for b in backends:
+            for m in modes:
+                control = "baseline" if m in passes else "off"
                 phases = []
                 for k in ("compile_ns", "encode_ns", "load_ns"):
                     cell = f"{median(values(m, k, 1e6)):.3f}"
@@ -228,7 +249,7 @@ def report(totals, samples):
 
     print("\n| Backend | Load off ms | Load on ms | Baseline ms | Folding ms | Paired folding change % |")
     print("|---|---:|---:|---:|---:|---:|")
-    for b in BACKENDS:
+    for b in backends:
         times = [interval(values(m, "load_ns", 1e6)) for m in ("off", "on", "baseline", "folding")]
         print(f"| {b} | {' | '.join(times)} | {interval(paired('folding','baseline','load_ns'))} |")
 
@@ -236,4 +257,8 @@ def report(totals, samples):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("csv")
-    report(*read(parser.parse_args().csv))
+    parser.add_argument("--backend", choices=BACKENDS,
+                        help="verify a single-backend capture, e.g. the resident reference run")
+    args = parser.parse_args()
+    selected = (args.backend,) if args.backend else BACKENDS
+    report(*read(args.csv, selected), selected)

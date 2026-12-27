@@ -18,7 +18,7 @@ use graph_sensor::Sensor;
 use mech_engine::{
     draft16::Optimizations,
     encode_program_artifact_bytecode_v1,
-    resident::{GraphNumericBackend, with_filter_reservation},
+    resident::{GraphNumericBackend, with_filter_options},
 };
 use mech_runtime::{
     MechRuntime, ResidentDurabilityPolicy::Volatile, RuntimeConfig, RuntimeProgramRoute,
@@ -106,9 +106,11 @@ impl Run {
             self.numeric.reset_stats();
             let mut trigger = || {
                 self.numeric.with(|| {
-                    with_filter_reservation(self.passes.capacity, || {
-                        graph_sensor::turn(&mut self.runtime, &self.feed, frame)
-                    })
+                    with_filter_options(
+                        self.passes.capacity,
+                        matches!(mode, "packed" | "on"),
+                        || graph_sensor::turn(&mut self.runtime, &self.feed, frame),
+                    )
                 })
             };
             let ((result, filter), ns) = match pass {
@@ -166,6 +168,15 @@ impl Run {
                 work.hoisted_lanes,
                 if self.passes.lanes { 6 * imu } else { 0 }
             );
+            assert_eq!(
+                filter.packed_filters,
+                if matches!(mode, "packed" | "on") {
+                    gps as u64
+                } else {
+                    0
+                },
+                "{mode}/{event}: {filter:?}"
+            );
             assert_eq!(filter.visited, frame.readings.len() as u64, "{event}");
             assert_eq!(
                 filter.emitted,
@@ -210,6 +221,7 @@ impl Run {
                     print!(",{count}");
                 }
                 for count in [
+                    filter.packed_filters,
                     filter.visited,
                     filter.emitted,
                     filter.reservations,
@@ -270,9 +282,16 @@ fn negative_controls() {
     feed.verify(&malformed, false);
 }
 
+// Compare the packed loop both alone and against every prior pass together.
+fn graph_modes() -> impl Iterator<Item = (&'static str, Optimizations)> {
+    MODES.into_iter().chain([
+        ("packed", Optimizations::NONE),
+        ("prior", Optimizations::ALL),
+    ])
+}
+
 fn measure(name: &'static str, selected_mode: &str, samples: usize, frames: &[Rc<Frame>]) {
-    let mut modes: Vec<_> = MODES
-        .into_iter()
+    let mut modes: Vec<_> = graph_modes()
         .filter(|(mode, _)| selected_mode == "all" || *mode == selected_mode)
         .collect();
     assert!(!modes.is_empty(), "unknown mode {selected_mode}");
@@ -298,7 +317,7 @@ fn measure(name: &'static str, selected_mode: &str, samples: usize, frames: &[Rc
 fn main() {
     let mut selected = "all".to_owned();
     let mut mode = "all".to_owned();
-    let mut samples = 9;
+    let mut samples = 11;
     let mut check = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -309,7 +328,7 @@ fn main() {
             "--check" => check = true,
             "--help" | "-h" => {
                 println!(
-                    "draft16-gps-imu [--backend all|interpreter|resident|native|gpu] [--mode all|off|baseline|folding|tagging|capacity|history|staging|lanes|on] [--samples N] [--check]"
+                    "draft16-gps-imu [--backend all|interpreter|resident|native|gpu] [--mode all|off|baseline|folding|tagging|capacity|history|staging|lanes|packed|prior|on] [--samples N] [--check]"
                 );
                 return;
             }
@@ -326,7 +345,7 @@ fn main() {
     println!(concat!(
         "backend,mode,sample,event,compile_ns,encode_ns,load_ns,turn_ns,allocation_requests,requested_bytes,",
         "bytecode_bytes,graph_nodes,constants,binary_plans,hoisted_lanes,dispatched_kernels,dispatched_lanes,host_lanes,",
-        "add_calls,sub_calls,mul_calls,div_calls,filter_visited,filter_emitted,filter_reservations,filter_reserved,",
+        "add_calls,sub_calls,mul_calls,div_calls,packed_filters,filter_visited,filter_emitted,filter_reservations,filter_reserved,",
         "filter_growths,filter_growth_slots,staged_actions,delivered_actions,payload_bytes,retained_bytes,committed"
     ));
     for name in BACKENDS {
@@ -345,7 +364,7 @@ mod tests {
         let trace = sensor::trace();
         negative_controls();
         source_control(&trace);
-        for mode in MODES {
+        for mode in graph_modes() {
             Run::load("resident", mode).replay(&trace, Pass::Warm);
         }
     }

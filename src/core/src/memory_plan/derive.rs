@@ -1920,7 +1920,7 @@ fn derive_scratch_allocations(
                     && request.output_storage[ordinal].slot
                         == PlannedSlotKind::CanonicalValueHandle
                     && matches!(output.descriptor.schema().body(), SchemaBody::Matrix { element, .. }
-                        if matches!(element.as_ref(), SchemaBody::String | SchemaBody::UnsignedInteger(crate::IntegerWidth::W64)));
+                        if matches!(element.as_ref(), SchemaBody::String | SchemaBody::UnsignedInteger(crate::IntegerWidth::W8 | crate::IntegerWidth::W16 | crate::IntegerWidth::W32 | crate::IntegerWidth::W64)));
                 let draft_size = if packed_unsigned_update || packed_matrix {
                     0
                 } else {

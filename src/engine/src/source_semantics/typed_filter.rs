@@ -98,9 +98,7 @@ impl SemanticBuilder {
 #[cfg(all(test, feature = "resident-artifact"))]
 #[test]
 fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
-    use crate::resident::{
-        ActivationFacts, CapturedSignalInput, activate, with_filter_reservation,
-    };
+    use crate::resident::{ActivationFacts, CapturedSignalInput, activate, with_filter_options};
     use mech_core::{FunctionCatalogBuilder, ReactiveInstanceId, ResidentValueRef};
 
     let mut catalog = FunctionCatalogBuilder::new();
@@ -144,7 +142,7 @@ fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
             panic!("expected ordinary collection control")
         };
         assert_eq!(control.steps.len(), if fold { 3 } else { 4 });
-        for reserve in [false, true] {
+        for (reserve, packed) in [(false, false), (false, true), (true, false), (true, true)] {
             let mut instance = activate(
                 ReactiveInstanceId::new(832, 901),
                 &decoded,
@@ -160,6 +158,36 @@ fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
                 .unwrap();
             assert!(!state.activation_fixed_shape);
             let slot = instance.plan.inputs[0].slot;
+            // A compiler quota covers the lexical calls, even if activation
+            // has certified a faster physical implementation.
+            if packed {
+                let input = ValueDraft {
+                    schema: decoded.inputs()[0].schema,
+                    shape_values: Box::new([2]),
+                    data: data(&[1, 30_001]),
+                }
+                .finalize(&SnapshotValidationContext::new(decoded.schemas()))
+                .unwrap();
+                let (result, stats) = with_filter_options(reserve, true, || {
+                    crate::resident::budget::with_planning_step_limit(1024, || {
+                        instance.turn(&[CapturedSignalInput {
+                            slot,
+                            value: ResidentValueRef::Snapshot(&[Some(input)]),
+                        }])
+                    })
+                });
+                result.unwrap().unwrap();
+                assert_eq!(stats.packed_filters, 0);
+                assert_eq!(stats.visited, 2);
+                assert_eq!(
+                    instance
+                        .copied_output(0)
+                        .unwrap()
+                        .canonical_data_draft()
+                        .unwrap(),
+                    data(&[1])
+                );
+            }
             for (row, expected) in [
                 (&[0u16, 30_000, 30_001, 65_535][..], &[0u16, 30_000][..]),
                 (&[30_001, 30_002][..], &[][..]),
@@ -173,7 +201,7 @@ fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
                 }
                 .finalize(&SnapshotValidationContext::new(decoded.schemas()))
                 .unwrap();
-                let (result, stats) = with_filter_reservation(reserve, || {
+                let (result, stats) = with_filter_options(reserve, packed, || {
                     instance.turn(&[CapturedSignalInput {
                         slot,
                         value: ResidentValueRef::Snapshot(&[Some(input)]),
@@ -183,6 +211,10 @@ fn typed_row_filter_rechecks_capacity_and_width_across_decoded_turns() {
                 let output = instance.copied_output(0).unwrap();
                 assert_eq!(output.shape().parameter_values(), &[expected.len() as u64]);
                 assert_eq!(output.canonical_data_draft().unwrap(), data(expected));
+                assert_eq!(
+                    stats.packed_filters,
+                    u64::from(packed && cfg!(feature = "convert"))
+                );
                 assert_eq!(stats.visited, row.len() as u64);
                 assert_eq!(stats.emitted, expected.len() as u64);
                 assert_eq!(

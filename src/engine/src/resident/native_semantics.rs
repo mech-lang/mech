@@ -21,7 +21,6 @@ pub(crate) struct NativeScalarSemantics {
 }
 impl NativeScalarSemantics {
     // Only the checked scalar lowerer and proved resident reductions read this seal.
-    #[cfg(any(test, feature = "native-artifact", feature = "pure_text"))]
     pub(crate) fn op(self) -> NativeScalarOp {
         self.op
     }
