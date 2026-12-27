@@ -490,6 +490,30 @@ enum NativeRegister {
     Bool(Value),
 }
 
+// Scalar and packed rows use the same comparison and arithmetic semantics.
+pub(crate) fn comparison_code(operation: ComparisonOperation) -> FloatCC {
+    match operation {
+        ComparisonOperation::Equal => FloatCC::Equal,
+        ComparisonOperation::NotEqual => FloatCC::NotEqual,
+        ComparisonOperation::Less => FloatCC::LessThan,
+        ComparisonOperation::Greater => FloatCC::GreaterThan,
+        ComparisonOperation::LessEqual => FloatCC::LessThanOrEqual,
+        ComparisonOperation::GreaterEqual => FloatCC::GreaterThanOrEqual,
+    }
+}
+
+/// Remainder needs a scalar library call. The other operations also
+/// accept vectors when each lane represents an independent instance.
+pub(crate) fn binary_arithmetic(
+    builder: &mut FunctionBuilder<'_>,
+    operation: BinaryOperation,
+    left: Value,
+    right: Value,
+) -> Option<Value> {
+    (!matches!(operation, BinaryOperation::Remainder))
+        .then(|| emit_float_binary(builder, operation, left, right))
+}
+
 fn lower_computation(
     builder: &mut FunctionBuilder<'_>,
     computation: &ScalarComputation,
@@ -517,18 +541,7 @@ fn lower_computation(
         } => {
             let left = lower_numeric_operand(builder, *left, registers)?;
             let right = lower_numeric_operand(builder, *right, registers)?;
-            let condition = builder.ins().fcmp(
-                match operation {
-                    ComparisonOperation::Equal => FloatCC::Equal,
-                    ComparisonOperation::NotEqual => FloatCC::NotEqual,
-                    ComparisonOperation::Less => FloatCC::LessThan,
-                    ComparisonOperation::Greater => FloatCC::GreaterThan,
-                    ComparisonOperation::LessEqual => FloatCC::LessThanOrEqual,
-                    ComparisonOperation::GreaterEqual => FloatCC::GreaterThanOrEqual,
-                },
-                left,
-                right,
-            );
+            let condition = builder.ins().fcmp(comparison_code(*operation), left, right);
             NativeRegister::Bool(condition)
         }
         ScalarComputation::Logic { operation, inputs } => {
@@ -619,18 +632,7 @@ fn lower_predicate(
         } => {
             let left = lower_numeric_operand(builder, *left, registers)?;
             let right = lower_numeric_operand(builder, *right, registers)?;
-            builder.ins().fcmp(
-                match operation {
-                    ComparisonOperation::Equal => FloatCC::Equal,
-                    ComparisonOperation::NotEqual => FloatCC::NotEqual,
-                    ComparisonOperation::Less => FloatCC::LessThan,
-                    ComparisonOperation::Greater => FloatCC::GreaterThan,
-                    ComparisonOperation::LessEqual => FloatCC::LessThanOrEqual,
-                    ComparisonOperation::GreaterEqual => FloatCC::GreaterThanOrEqual,
-                },
-                left,
-                right,
-            )
+            builder.ins().fcmp(comparison_code(*operation), left, right)
         }
         ScalarPredicate::All(inputs) => {
             let mut inputs = inputs.iter();

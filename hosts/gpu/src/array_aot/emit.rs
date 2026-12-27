@@ -9,6 +9,8 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{Linkage, Module, ModuleError};
 
+mod panel;
+
 fn error(e: ModuleError) -> BatchedExecutionError {
     BatchedExecutionError::Native(e.to_string())
 }
@@ -143,8 +145,12 @@ pub(super) fn schedule(plan: &Plan, layout: &Layout) -> Result<Vec<u8>> {
                 for depth in [p.inner, p.depth] {
                     import(&symbol(depth), &[I64; 3], &[])?;
                 }
-                for name in ["mech_select", "mech_transform", "mech_total", "mech_post"] {
-                    import(name, &[I64, I64, F32, I64], &[F32])?;
+                let row = [I64, I64, F32, I64];
+                import("mech_transform", &row, &[F32])?;
+                if p.panel.is_none() {
+                    for name in ["mech_select", "mech_total", "mech_post"] {
+                        import(name, &row, &[F32])?;
+                    }
                 }
             }
         }
@@ -440,42 +446,50 @@ impl Code<'_> {
         self.sync();
         let private = self.offset(self.scratch, p.shared);
         let rows = self.at(private, self.worker, p.private);
-        let packed = self.offset(rows, 4 * TILE * p.depth);
+        let packed = if p.panel.is_some() {
+            rows
+        } else {
+            self.offset(rows, 4 * TILE * p.depth)
+        };
         let tile = self.offset(packed, 4 * TILE * p.depth);
         let (begin, end) = self.partition(p.rows.div_ceil(TILE));
-        let zero = self.constant(0);
-        let n = self.constant(p.depth);
         self.range(begin, end, |c, b| {
             let block = c.at(left, b, 4 * TILE * p.inner);
             let active = c.active(b, p.rows);
-            c.contract(
-                [block, right],
-                [p.rows, p.inner, p.depth],
-                active,
-                tile,
-                rows,
-            );
-            c.range(zero, active, |c, r| {
-                let row = c.at(rows, r, 4 * p.depth);
-                let first = c.load(F32, row, 0);
-                let seed = c.f.ins().f32const(0.);
-                let selected = c.call("mech_select", &[row, n, first, zero]).unwrap();
-                c.call("mech_transform", &[row, n, selected, row]);
-                let sum = c.call("mech_total", &[row, n, seed, zero]).unwrap();
-                c.call("mech_post", &[row, n, sum, row]);
-                if p.depth % 4 == 0 {
-                    return;
-                }
-                let to = c.at(packed, r, 4);
-                c.repeat(p.depth, |c, k| {
-                    let x = c.at(row, k, 4);
-                    let y = c.at(to, k, 4 * TILE);
-                    let v = c.load(F32, x, 0);
-                    c.store(v, y, 0);
+            if let Some(panel) = p.panel {
+                c.transform_panel(p, panel, block, right, packed);
+            } else {
+                let zero = c.constant(0);
+                let n = c.constant(p.depth);
+                c.contract(
+                    [block, right],
+                    [p.rows, p.inner, p.depth],
+                    active,
+                    tile,
+                    rows,
+                );
+                c.range(zero, active, |c, r| {
+                    let row = c.at(rows, r, 4 * p.depth);
+                    let first = c.load(F32, row, 0);
+                    let seed = c.f.ins().f32const(0.);
+                    let selected = c.call("mech_select", &[row, n, first, zero]).unwrap();
+                    c.call("mech_transform", &[row, n, selected, row]);
+                    let sum = c.call("mech_total", &[row, n, seed, zero]).unwrap();
+                    c.call("mech_post", &[row, n, sum, row]);
+                    if p.depth % 4 == 0 {
+                        return;
+                    }
+                    let to = c.at(packed, r, 4);
+                    c.repeat(p.depth, |c, k| {
+                        let x = c.at(row, k, 4);
+                        let y = c.at(to, k, 4 * TILE);
+                        let v = c.load(F32, x, 0);
+                        c.store(v, y, 0);
+                    });
                 });
-            });
-            if p.depth % 4 == 0 {
-                c.pack_block(rows, packed, p.depth);
+                if p.depth % 4 == 0 {
+                    c.pack_block(rows, packed, p.depth);
+                }
             }
             let result = c.at(c.output, b, 4 * TILE * p.columns);
             c.contract(

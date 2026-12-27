@@ -71,7 +71,7 @@ def main(driver):
             subprocess.run(args, check=True)
             return meta["layout"]
 
-        def invoke(layout, inputs, reject=False, truncate=False):
+        def invoke(layout, inputs, reject=False, truncate=False, raw=False):
             buf = bytearray(layout["input_bytes"])
             fmt = {"f32": "f", "f64": "d", "u64": "Q"}
             for port in layout["inputs"]:
@@ -85,6 +85,8 @@ def main(driver):
                 assert run.returncode and not run.stdout, run
                 return
             assert run.returncode == 0, run.stderr
+            if raw:
+                return run.stdout[16:]
             return [x for x, in struct.iter_unpack("<"+fmt[layout["element"]], run.stdout[16:])]
 
         n = 19
@@ -121,7 +123,41 @@ def main(driver):
         emit(PRODUCTS.replace("u[1u64]", "u[2u64]"), shapes, reject=True)
         emit(PRODUCTS.replace("sum/column(w)", "sum/column(s)"), shapes, reject=True)
         emit(PRODUCTS, shapes, workers=0, reject=True)
-        print("checked streamed recurrence, rectangular products, multiple workers, tails and rejections")
+
+        # The extra query in the second call forces the scalar row path.
+        # All earlier queries have identical inputs. Compare their bits,
+        # including across independent worker partitions and a short
+        # output tile. Vary the predicate, maps and unary function.
+        for predicate, transform, final in [
+            ("<", "math/sqrt(s - t)", "w /"),
+            (">", "math/exp(s - t)", "w /"),
+            ("<=", "math/sin(s + t)", "w *"),
+            (">=", "math/cos(s * t)", "w -"),
+        ]:
+            program = (PRODUCTS.replace("x < y", f"x {predicate} y")
+                       .replace("math/sqrt(s - t)", transform)
+                       .replace("w /", final))
+            outputs = []
+            for size in [24, 25]:
+                shapes = dict(first=[size, 5], second=[16, 5], third=[16, 11])
+                layout = emit(program, shapes, workers=4)
+                rounded = (size + 7) // 8 * 8
+                shared = (rounded + 16) * 5 + 16 * 16
+                buffers = 1 if size == 24 else 2
+                assert layout["scratch_bytes"] == 4 * (shared + 4 * (buffers * 8 * 16 + 64))
+                data = dict(first=[(i * 37 % 43 - 21) / 16 for i in range(size * 5)],
+                            second=[(i * 13 % 47 - 23) / 32 for i in range(16 * 5)],
+                            third=[(i * 11 % 31 - 15) / 8 for i in range(16 * 11)],
+                            rows=[size])
+                result = invoke(layout, data, raw=True)
+                assert len(result) == size * 11 * 4
+                assert all(math.isfinite(x) for x, in struct.iter_unpack("<f", result))
+                outputs.append(result[:24 * 11 * 4])
+                if predicate == ">" and size == 24:
+                    invoke(layout, dict(data, rows=[23]), reject=True)
+                    invoke(layout, data, reject=True, truncate=True)
+            assert outputs[0] == outputs[1], predicate
+        print("checked streamed recurrence, packed and scalar rectangular products, multiple workers, tails and rejections")
 
 
 if __name__ == "__main__":

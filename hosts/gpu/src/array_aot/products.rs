@@ -7,7 +7,15 @@ use mech_compute::{
     ScalarComputation as S, ScalarInstruction, ScalarOperand::Register as R, UnaryOperation as U,
 };
 
+#[derive(Clone, Copy)]
+pub(super) struct Panel {
+    pub compare: C,
+    pub before: B,
+    pub after: B,
+}
+
 pub(super) struct Products {
+    pub panel: Option<Panel>,
     pub left: usize,
     pub right: usize,
     pub last: usize,
@@ -186,38 +194,50 @@ pub(super) fn plan(
             entry.insert(emit_product(TILE, k, TILE)?);
         }
     }
-    row(
-        objects,
-        "mech_select",
-        true,
-        vec![S::Compare {
-            operation: compare,
-            left: R(1),
-            right: R(0),
-        }],
-    )?;
-    row(
-        objects,
-        "mech_transform",
-        false,
-        vec![
-            elementwise(pre),
-            S::Elementwise {
-                operation: E::Unary(op),
-                inputs: vec![R(2)],
-            },
-        ],
-    )?;
-    row(
-        objects,
-        "mech_total",
-        true,
-        vec![S::Elementwise {
-            operation: E::Binary(B::Add),
-            inputs: vec![R(1), R(0)],
-        }],
-    )?;
-    row(objects, "mech_post", false, vec![elementwise(post)])?;
+    // A full first product tile is already in the left operand layout
+    // for the second product. Only the unary call needs a scalar entry.
+    // Keep the scalar row schedule for incomplete tiles to avoid feeding
+    // padding into a fold, a library call, or the next contraction.
+    let unary = |reg| S::Elementwise {
+        operation: E::Unary(op),
+        inputs: vec![R(reg)],
+    };
+    let panel = if rows % TILE == 0 && depth % TILE == 0 {
+        row(objects, "mech_transform", false, vec![unary(0)])?;
+        Some(Panel {
+            compare,
+            before: pre,
+            after: post,
+        })
+    } else {
+        row(
+            objects,
+            "mech_select",
+            true,
+            vec![S::Compare {
+                operation: compare,
+                left: R(1),
+                right: R(0),
+            }],
+        )?;
+        row(
+            objects,
+            "mech_transform",
+            false,
+            vec![elementwise(pre), unary(2)],
+        )?;
+        row(
+            objects,
+            "mech_total",
+            true,
+            vec![S::Elementwise {
+                operation: E::Binary(B::Add),
+                inputs: vec![R(1), R(0)],
+            }],
+        )?;
+        row(objects, "mech_post", false, vec![elementwise(post)])?;
+        None
+    };
     l.schedule = "row-products";
     l.output_shape = [rows, columns];
     l.element = "f32";
@@ -226,9 +246,11 @@ pub(super) fn plan(
         + depth.next_multiple_of(TILE) * inner
         + columns.next_multiple_of(TILE) * depth)
         * 4;
-    let private = (2 * TILE * depth + TILE * TILE) * 4;
+    let buffers = if panel.is_some() { 1 } else { 2 };
+    let private = (buffers * TILE * depth + TILE * TILE) * 4;
     l.scratch_bytes = shared + l.workers * private;
     Ok(Products {
+        panel,
         left,
         right,
         last,

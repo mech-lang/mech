@@ -449,6 +449,15 @@ the artifact. It accepts two families of row comprehensions.
   FP32 multiply-add contract. A widened selection may be narrowed only
   when it selects a member of the original row.
 
+When the first FP32 product has complete 8 × 8 tiles, its column-major
+output is already packed for the second product. Each worker keeps one
+panel. Two four-lane vectors track eight rows, each visiting columns in
+source order. Comparisons select the original bits on ties, and the unary
+map uses the same scalar math library calls. Row or column tails in the
+first product retain the scalar row schedule. The second product can
+still have a partial output tile. On little-endian AArch64 each complete
+group of four right-hand values uses one load with lane broadcasts.
+
 The planner checks the complete recurrence or row chain, including
 selection and exit arms, and rejects unsupported graphs. It admits pure
 operations with no retained state, external requirements, integrity constraints

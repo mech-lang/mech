@@ -2,7 +2,7 @@
 //! Check the ordered scalar IR, including the physical publication, before
 //! replacing any of its sums. Other kernels keep their normal entry point.
 use super::*;
-use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, condcodes::IntCC, types};
+use cranelift_codegen::ir::{AbiParam, Endianness, InstBuilder, MemFlags, condcodes::IntCC, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{Linkage, Module};
 
@@ -149,10 +149,33 @@ pub(crate) fn emit_product(rows: usize, depth: usize, columns: usize) -> Result<
                     .load(types::F32X4, MemFlags::new(), x, (16 * g) as i32)
             })
             .collect::<Vec<_>>();
-        let mut acc = Vec::new();
+        // AArch64 can take a broadcast directly from any SIMD lane in
+        // FMLA. Load each full group of right-hand values once. Narrow
+        // tiles keep scalar loads for the last one to three columns.
+        let packed = if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+            columns / SIMD_LANES
+        } else {
+            0
+        };
+        let ys = (0..packed)
+            .map(|g| {
+                f.ins()
+                    .load(types::I8X16, MemFlags::new(), y, (16 * g) as i32)
+            })
+            .collect::<Vec<_>>();
+        let mut acc = Vec::with_capacity(groups * columns);
         for j in 0..columns {
-            let v = f.ins().load(types::F32, MemFlags::new(), y, (4 * j) as i32);
-            let v = f.ins().splat(types::F32X4, v);
+            let v = if let Some(&block) = ys.get(j / SIMD_LANES) {
+                let first = (j % SIMD_LANES * 4) as u8;
+                let bytes: [u8; 16] = std::array::from_fn(|i| first + (i % 4) as u8);
+                let mask = f.func.dfg.immediates.push(bytes.as_slice().into());
+                let lanes = f.ins().shuffle(block, block, mask);
+                let little = MemFlags::new().with_endianness(Endianness::Little);
+                f.ins().bitcast(types::F32X4, little, lanes)
+            } else {
+                let v = f.ins().load(types::F32, MemFlags::new(), y, (4 * j) as i32);
+                f.ins().splat(types::F32X4, v)
+            };
             for &u in &xs {
                 let old = f.block_params(body)[1 + acc.len()];
                 // Match the fixed-shape native SumProducts contract.
