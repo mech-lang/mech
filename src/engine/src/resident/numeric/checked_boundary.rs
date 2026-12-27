@@ -286,7 +286,12 @@ pub(super) fn bind_float_scale(
     {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
-    bind(request, 3, rescale_float)
+    let kernel = bind(request, 3, rescale_float)?;
+    Ok(crate::resident::native_semantics::certify(
+        request,
+        kernel,
+        crate::resident::native_semantics::NativeScalarOp::F64Rescale,
+    ))
 }
 
 fn scalar_input(

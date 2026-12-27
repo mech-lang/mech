@@ -177,6 +177,138 @@ fn checked_result(
     }
 }
 
+/// Lift the three constant ports of a real checked conversion into host
+/// inputs so one emitted function exercises the entire scale domain.
+fn live_scale() -> ProgramArtifact {
+    use mech_core::{CellSlotId, InputId};
+    use mech_engine::{
+        ArtifactSource, BindingDeclaration, InputDeclaration, ProducerReference,
+        ProgramArtifactDraft, SlotDeclaration, SlotRole, draft16::Program,
+    };
+    let document = mech_syntax::draft16::parse_document("x<ft> := 3\ny<m> := x").unwrap();
+    let mut program = Program::default();
+    let frontend = CanonicalSourceFrontend;
+    program
+        .link(
+            frontend
+                .lower_typed_module(&document)
+                .unwrap()
+                .check("main", &[])
+                .unwrap(),
+        )
+        .unwrap();
+    let base = frontend
+        .compile_checked_calls(&document, &program, "main", mech_stdlib::source_catalog())
+        .unwrap()
+        .compile_artifact()
+        .unwrap();
+    let mut inputs = Vec::new();
+    let mut slots = base.slots().to_vec();
+    let mut bindings = base.bindings().to_vec();
+    for binding in &mut bindings {
+        let BindingDeclaration::Input { source, .. } = binding else {
+            continue;
+        };
+        let ArtifactSource::Constant(c) = *source else {
+            continue;
+        };
+        let schema = base.constants().get(c).unwrap().schema();
+        let slot = CellSlotId(slots.len() as u32);
+        let input = InputId(inputs.len() as u32);
+        inputs.push(InputDeclaration {
+            input,
+            slot,
+            schema,
+            name: format!("arg{}", inputs.len()),
+        });
+        slots.push(SlotDeclaration {
+            slot,
+            schema,
+            role: SlotRole::Input,
+            producer: ProducerReference::Input(input),
+            initializer: None,
+        });
+        *source = ArtifactSource::Slot(slot);
+    }
+    assert_eq!(inputs.len(), 3);
+    ProgramArtifactDraft {
+        schemas: base.schemas().clone(),
+        constants: base.constants().clone(),
+        contracts: base.contracts().clone(),
+        requirements: base.requirements().clone(),
+        inputs: inputs.into(),
+        slots: slots.into(),
+        nodes: base.nodes().into(),
+        bindings: bindings.into(),
+        outputs: base.outputs().into(),
+        constraints: base.constraints().into(),
+        compute_regions: base.compute_regions().into(),
+    }
+    .finalize()
+    .unwrap()
+}
+
+#[test]
+fn native_scale_rounds_once_and_checks_before_publication() {
+    let original = live_scale();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+    for graph in [
+        original,
+        mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap(),
+    ] {
+        let plan = lower_pure_native_artifact(&graph, &mech_stdlib::source_catalog()).unwrap();
+        let jit = JitArtifact::compile(&plan).unwrap();
+        let &(site, _) = jit
+            .descriptor()
+            .lets()
+            .iter()
+            .find(|(_, op)| *op == NativeScalarOp::F64Rescale)
+            .unwrap();
+        let call = |bits, n, d| {
+            [
+                fp(bits),
+                NativeScalarValue::U64(n),
+                NativeScalarValue::U64(d),
+            ]
+        };
+        for sign in [0, 1 << 63] {
+            for (bits, n, d, want) in [
+                (0, 3, 2, 0),
+                (1, 1, 2, 0),
+                (3, 1, 2, 2),
+                (0x0010000000000000, 1, 2, 0x0008000000000000),
+                (0x000fffffffffffff, 2, 1, 0x001ffffffffffffe),
+                (1.3f64.to_bits(), 381, 1250, 0x3fd95bff04577d96),
+                (3f64.to_bits(), 381, 1250, 0x3fed42c3c9eecbfb),
+                (0x7f847ae147ae147a, 100, 1, 0x7fefffffffffffff),
+                (0x7fefffffffffffff, u64::MAX, u64::MAX, 0x7fefffffffffffff),
+                (1f64.to_bits(), 1, u64::MAX, 0x3bf0000000000000),
+                (1f64.to_bits(), u64::MAX, 1, 0x43f0000000000000),
+            ] {
+                let args = call(bits | sign, n, d);
+                let expected = reference(&graph, &args).unwrap();
+                assert_eq!(expected.last(), Some(&fp(want | sign)));
+                assert_eq!(evaluate(&jit, &args), expected, "{args:?}");
+            }
+        }
+        for args in [
+            call(0x7f847ae147ae147b, 100, 1),
+            call(0xffefffffffffffff, 2, 1),
+            call(1, 0, 1),
+            call(1, 1, 0),
+        ] {
+            let mut out = vec![fp(17); jit.descriptor().outputs().len()];
+            let before = out.clone();
+            assert!(reference(&graph, &args).is_err());
+            assert!(
+                matches!(jit.evaluate_into(&args,&mut out,NativeExecutionLimits::default(),None),
+                 Err(NativeExecutionError::Arithmetic {node}) if node == site)
+            );
+            assert_eq!(out, before);
+        }
+    }
+}
+
 #[test]
 fn dense_f64_arithmetic_and_platform_sqrt_match_resident_bits() {
     for operator in ["+", "-", "*", "/"] {

@@ -102,9 +102,9 @@ fn scalar_request(
     let [output] = contract.outputs.as_ref() else {
         return false;
     };
-    // Casts and the checked finite identity both report changes themselves.
+    // Casts and checked numeric boundaries report changes themselves.
     let kernel_reported = match semantics.op {
-        NativeScalarOp::F64RequireFinite => true,
+        NativeScalarOp::F64RequireFinite | NativeScalarOp::F64Rescale => true,
         #[cfg(feature = "convert")]
         NativeScalarOp::U64ToI64
         | NativeScalarOp::I64ToU64

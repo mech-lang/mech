@@ -18,6 +18,8 @@ use mech_engine::native_artifact::{
 use sha2::Digest;
 use std::collections::BTreeMap;
 
+mod rescale;
+
 #[cfg(test)]
 #[path = "narrow_scalar_tests.rs"]
 mod narrow_scalar_tests;
@@ -533,6 +535,7 @@ pub(in crate::native_artifact) fn primitive(
             };
             return b.ins().bitcast(types::I64, MemFlags::new(), value);
         }
+        F64Rescale => return rescale::emit(b, args[0], args[1], args[2], error),
         F64RequireFinite | F64ToU64 | F64ToI64 => {
             // Guard the original word before any conversion or publication.
             // Inspect raw exponent bits first, so even signaling NaN reaches
@@ -782,7 +785,7 @@ pub(in crate::native_artifact) fn primitive(
         U8ToU16 | U8ToU32 | U8ToU64 | U16ToU8 | U16ToU32 | U16ToU64 | U32ToU8 | U32ToU16
         | U32ToU64 | U64ToU8 | U64ToU16 | U64ToU32 | U64ToI64 | I64ToU64 | U64ToF64 | I64ToF64
         | F64ToU64 | F64ToI64 | BoolToF64 | BoolNot | I64Neg | F64Add | F64Sub | F64Mul
-        | F64Div | F64Neg | F64Sqrt | F64RequireFinite | F64Eq | F64Ne | F64Lt | F64Le | F64Gt
+        | F64Div | F64Neg | F64Sqrt | F64RequireFinite | F64Rescale | F64Eq | F64Ne | F64Lt | F64Le | F64Gt
         | F64Ge => unreachable!(),
     }
 }
