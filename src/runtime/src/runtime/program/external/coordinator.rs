@@ -3058,8 +3058,9 @@ fn observations_share_host_payload(
     left: &super::BoundResidentObservation,
     right: &super::BoundResidentObservation,
 ) -> bool {
+    // Replay compares the bytes supplied by one host packet. Its aliases
+    // cannot claim different payloads, even through distinct typed views.
     observations_share_host_source(left, right)
-        && left.unit == right.unit
         && left.input.schema_key == right.input.schema_key
         && left.input.shape == right.input.shape
 }
