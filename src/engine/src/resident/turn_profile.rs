@@ -9,7 +9,9 @@ pub enum Phase {
     Grants,
     Validation,
     Scheduling,
-    Planning,
+    Footprint,
+    Derivation,
+    Refinement,
     History,
     Filter,
     Execution,
@@ -20,12 +22,14 @@ pub enum Phase {
 }
 
 use Phase::*;
-pub const PHASES: [Phase; 12] = [
+pub const PHASES: [Phase; 14] = [
     Admission,
     Grants,
     Validation,
     Scheduling,
-    Planning,
+    Footprint,
+    Derivation,
+    Refinement,
     History,
     Filter,
     Execution,

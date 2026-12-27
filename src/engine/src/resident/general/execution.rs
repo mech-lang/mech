@@ -516,7 +516,7 @@ impl ReactiveInstance {
         facts: crate::memory_planner::TurnMemoryFacts,
     ) -> Result<crate::memory_planner::TurnMemoryPlan, MemoryPlanError> {
         #[cfg(feature = "runtime_bench_probes")]
-        let _planning = crate::resident::turn_profile::enter(Phase::Planning);
+        let _planning = crate::resident::turn_profile::enter(Phase::Derivation);
         crate::memory_planner::plan_indexed_resident_turn(
             &self.plan.memory_plan,
             self.workspace.turn_memory_index.as_ref(),

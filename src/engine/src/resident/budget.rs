@@ -2182,7 +2182,7 @@ impl KernelCostEstimate {
     ) -> Result<ResidentBudgetPermit, ResidentKernelError> {
         #[cfg(feature = "runtime_bench_probes")]
         let _planning =
-            crate::resident::turn_profile::enter(crate::resident::turn_profile::Phase::Planning);
+            crate::resident::turn_profile::enter(crate::resident::turn_profile::Phase::Refinement);
         observe_control_work(self.demand)?;
         let active = with_active_turn_plan(|plan| plan.clone());
         if let Some(active) = active {
