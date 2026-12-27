@@ -197,10 +197,22 @@ packet supplies both in one turn. Idle periods submit no packet.
 
 The existing resident scheduler runs the filter, history shifts, length
 projections, state updates and deferred send. The four backend choices
-select the f64 arithmetic implementation. The compiler specializes the
-installed one-write logger for the artifact lifetime and rejects updates to
-the callback. Changing its implementation requires a new checked artifact.
-The combined handler must concatenate the independent handlers in order.
+select the f64 arithmetic implementation. The combined handler must
+concatenate the independent handlers in order.
+
+The example exports both a quiet alternative and an incompatible writer
+so the host can exercise the one-write ceiling on the same artifact.
+The harness compiles the inline root as `main`. After loading source or
+bytecode, select the writer between packets with the runtime API.
+
+```rust
+runtime.select_callback("status", "main", "echo")?;
+runtime.select_callback("status", "relay", "log")?;
+assert!(runtime.select_callback("status", "main", "twice").is_err());
+```
+
+The last attempted change leaves `log` active. Every GPS packet still
+requires the declared permission to write a string at `line`.
 
 A variable-width u16 row must declare both axes, as in
 `~current<[mm_u16]:1,*> := []`. The event compiler rejects an omitted
@@ -291,11 +303,22 @@ Specialization of linked declarations still covers fewer language forms
 than the checker. Both local and linked graphs pass through artifact
 construction and provider preflight. A type error ends compilation.
 
+The [numeric planner](../../src/core/src/type_system/quantity/operations.rs)
+resolves open operands before promotion. The result records both operand
+kinds, any residual scale and the result kind. The canonical frontend uses
+the same exact literal conversion for typed peers and destinations.
+For example, `n<u32> := 5` followed by `x := n / 2` gives `2u32` with or
+without unrelated quantities. An explicit `2<f64>` yields `2.5`. An interval
+or matrix peer supplies its base representation only.
+
 The [ordinary Draft 16 arithmetic builder](../../src/engine/src/source_semantics/numeric_boundaries.rs)
 checks known f32 and f64 results at the operation precision. It inspects
 the result schema of calls and operators, including `matrix/dot` and
 `math/sqrt`. It retains `core/require-finite` on unproved floating results
-including compound updates and selected matrix stores. The [source and decoded tests](../../src/runtime/tests/draft16_graph.rs)
+including compound updates and selected matrix stores. A repeated index
+uses the checked result of the preceding visit. A failed intermediate aborts
+the turn even if a later visit would produce a finite value. Browser compute
+preserves these guards as per-lane integrity conditions. The [source and decoded tests](../../src/runtime/tests/draft16_graph.rs)
 check that failed updates leave the previous publication readable.
 
 The [closed-call lowering](../../src/engine/src/source_semantics/typed_calls.rs)
@@ -304,8 +327,10 @@ results and terminal text sends. It refuses to erase a required grant
 when an implementation is silent. The [scalar lowering](../../src/engine/src/source_semantics/typed_scalar.rs)
 keeps open literals exact up to their destination, specializes real scalar
 functions with unit parameters, and emits checked `core/rescale-f64`
-and `core/quantity-ratio` operations where needed. Live ratios of unit
-scales use positive u64 factors. Rational division cross-cancels factors
+and `core/quantity-ratio` operations where needed. When units cancel with a
+residual scale, a [scaled product or quotient](../../src/engine/src/resident/numeric/quantity_float.rs)
+combines the binary significands and exact ratio before rounding once to
+binary32 or binary64. Live ratios of unit scales use positive u64 factors. Rational division cross-cancels factors
 before validating the reduced signed numerator and positive denominator.
 A lossless change such as `ft_u32` to `m_f64` widens before scaling.
 `core/quantity-compare` compares exact scaled real magnitudes, including
@@ -319,6 +344,15 @@ An explicit occurrence cast still requests a conversion. For a plain
 scalar `value := 3.9`, the expression `value<i32>` truncates to 3.
 An integer destination such as `count<i32> := value` checks for a
 whole number. The compiler keeps this distinction through lowering.
+
+The [linked aggregate lowering](../../src/engine/src/source_semantics/typed_aggregates.rs)
+uses ordinary matrix and table packing, field selection and indexed updates.
+A typed column guides the literal in each cell. Later updates obey ordinary
+assignment rules. A floating or rational row stored in an integer row must
+pass the same whole-number check in every lane. The graph supports real
+scalar functions returning a selected match arm, including tuple patterns,
+and consuming or forwarding affine numeric wrappers in checked calls.
+Opaque owners cannot be published as raw scalars.
 
 Fixed f64 matrices support same-unit addition and subtraction. The public
 numeric snapshot describes physical storage. A complete exported semantic
@@ -342,9 +376,12 @@ An unbound `tick` is an explicit resident step trigger. A declared trigger
 keeps its existing event identity. Bytecode and AOT consume ordinary
 graph operations. Backend restrictions on those operations still apply.
 
-Linked writer selection currently supports straight-line text callbacks
-using terminal sends and explicit tick handlers. Arbitrary new code, other
-effectful signatures and providers, and unrestricted composition of
+Linked writer selection supports straight-line text callbacks in explicit
+tick handlers and packet handlers. The GPS example's `status` slot can switch
+between a quiet body and a one-line logger between packets. A two-send body
+fails selection before staging anything. Admission retains the typed path
+and grant of the declared slot, including while the quiet body is installed.
+Arbitrary new code, other effectful signatures and unrestricted composition of
 higher-order functions still need compiler work. The selector is a
 between-turn host edit. Replaying a sequence of edits requires the host to
 reapply them. Pending deliveries block edits. Imported generics with
@@ -372,10 +409,12 @@ cargo test --locked -p mech-syntax --features compiler,serde \
   --test canonical_draft16 --test canonical_parser_isolation --test canonical_function_arrows \
   --test canonical_multiline_comprehensions --test canonical_document_classification
 cargo test --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full \
-  --lib --test canonical_source_structures --test resident_ekf_artifact_closure
+  --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure
 cargo test --locked -p mech-runtime --no-default-features \
   --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks \
   --lib --test source_acceptance --test draft16_graph
+MECH_REQUIRE_GPU=1 cargo test --locked -p mech-gpu --no-default-features \
+  --features gps-imu --bin draft16-gps-imu -- --test-threads=1 --nocapture
 cargo rustc --locked --release -p mech-gpu --features gps-imu --bin draft16-gps-imu -- --test
 MECH_REQUIRE_GPU=1 target/release/draft16-gps-imu --test-threads 1 --nocapture
 cargo build --locked --release -p mech-gpu --features gps-imu --bin draft16-gps-imu

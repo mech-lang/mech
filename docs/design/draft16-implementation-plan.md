@@ -43,7 +43,7 @@ Only the first case requires the new public guarantee. A replaceable slot remain
 | Stage | Present on this branch | Exit criteria for the remaining work |
 | --- | --- | --- |
 | 1–2. Source and interfaces | The canonical document parser supplies retained syntax. Core owns semantic kinds, substitution, size solving and variance. The compiler checks linked bodies against decoded interfaces. An import requires import authority even when the root has no URI. | Generalize mixed-module linking, preserve source ranges through specialization, and unify remaining provider schema declarations. |
-| 3–4. Lowering | The graph builder emits ordinary activation, state, projection, arithmetic and terminal send nodes. It specializes linked text writers and numeric callbacks into retained selectors, match arms and guarded sends. Scalar quantities share the promotion planner. | Generalize checked scaling, interval and finite results, live quantities and typed output metadata. Extend replacement beyond linked terminal writers. |
+| 3–4. Lowering | The graph builder emits ordinary activation, state, projection, arithmetic and terminal send nodes. It specializes linked text writers and numeric callbacks into retained selectors, match arms and guarded sends. Scalar quantities share the promotion planner. | Generalize checked scaling, interval and finite results, live quantities and typed output metadata. Extend replacement beyond linked text writers. |
 | 5–6. Measured optimizations | The GPS/IMU graph measures seven passes independently. Ordinary compiled filters can also select the packed path. | Repeat on other comprehensions and workloads. Preserve the unoptimized control and the negative cases. |
 | 7. Portability and recovery | Source and bytecode use the same graph, revision, resident coordinator and evidence API for the closed relay. The counter exercises retained migration and abort. The isolated native build owner generated standalone Rust applications for the scalar counter and relay. Both ran using ordinary bytecode. | Verify whole-program Cranelift lowering, provider protocols beyond terminal sends, revocation during commit and retry after uncertain delivery. Preserve typed metadata through decoding before enabling broader storage reuse. |
 | 8. Retained planning | The resident graph runs multi-event handlers with actual filter widths, two retained lags, rollback and pinned readers. The planner indexes allocation families and shares immutable type contracts. It measures live footprints and checks limits on each path. | Compare activation cost and retained storage on other programs, including finite managed accounts and dynamic shapes. |
@@ -79,6 +79,40 @@ specialized lowering for linked typed declarations. The available writer
 targets are fixed at link time. The checker accepts additional nominal,
 generic, affine, complex and aggregate programs that the graph cannot yet
 execute. A passing GPS/IMU replay alone cannot establish full conformance.
+
+### Conformance after the review of `19fdaba4ae`
+
+The [production fixture](../../src/runtime/tests/support/draft16_parity.rs)
+runs through the public compiler, then activates both source and decoded
+bytecode. It compares scalar kinds, stored bits, successful updates and
+publication after a rejected turn with optimizations enabled and disabled.
+The [four-executor harness](../../hosts/gpu/src/bin/draft16_gps_imu.rs)
+also checks selection of linked writers in event handlers.
+
+| Boundary | Cases covered |
+| --- | --- |
+| Operand resolution | A typed peer on either side of division, a separate unit declaration, an explicit float suffix, direct signed integers above 2^53 and direct binary32 rounding. |
+| Storage and repeated addresses | A valid integer matrix store followed by a fractional lane, a fractional promoted update, repeated powers that overflow then mask the failure, and a successful repeated update. |
+| Linked functions | Unit-inheriting match results, tuple patterns with a skipped failing conversion, nominal construction and legal unwrapping, consuming generic and concrete scalar calls, stale reuse and missing transfer markers. |
+| Units and columns | Column initializers, both orders of cell selection, conversion on update, binary32 live scaling, and exact residual scales for a quotient and product. |
+| Reactive state | Ordinary consumers after either form of handler read a retained version. Changing an independent input updates the output while the handler is dormant. A failing sample stays dormant until its own trigger fires. |
+| Effects | Replace a one-send GPS logger with a quiet callback and restore it, then reject a two-send alternative while preserving the selected logger. |
+| Compute | A [browser canary](../../scripts/smoke-canonical-compute-browser.py) checks that an overflowing intermediate invalidates a frame even when the final result would be finite. |
+
+The local core and engine run passed 478 core tests, 997 engine tests
+and 195 canonical and EKF integration tests. The runtime CI profile
+passed 890 unit tests, 69 source acceptance tests and 10 graph tests.
+The manual admission profiler stayed disabled. The four-executor test
+ran on an Apple M3 with Metal required. The separate browser compute
+canary used Chrome's software WebGPU adapter and the scalar CPU path.
+The native checks covered five canonical artifact cases, three lowering
+cases and three conformance cases.
+
+Remaining release work includes unifying the full document and linked
+expression builders, richer aggregate and size witnesses, general affine
+storage, additional callback protocols and independent target qualification.
+The experiments below measure earlier revisions. This correctness campaign
+does not update the performance claims.
 
 ### Default readiness
 

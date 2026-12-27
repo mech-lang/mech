@@ -482,18 +482,6 @@ mod graph_parity;
 
 #[cfg(test)]
 fn replace_sensor_writer(executor: &GraphNumericBackend, options: Optimizations, decoded: bool) {
-    let source = SOURCE.replace(
-        "{<limited>, log}",
-        r#"{<limited>, <logger>, log}
-
-echo(@dest<logger>, s<string>) => <string> := s.
-twice(@dest<logger>, s<string>) => (out<string>) :=
-  @dest/line <- "audit"
-  @dest/line <- s
-  out := s.
-<+ echo
-<+ twice"#,
-    );
     let feed = Sensor::new();
     let mut rt = graph_sensor::runtime(&feed, true, RuntimeConfig::default());
     rt.set_graph_optimizations(options);
@@ -503,11 +491,11 @@ twice(@dest<logger>, s<string>) => (out<string>) :=
                 .build_compiler()
                 .unwrap()
                 .with_graph_optimizations(options);
-            let product = compiler.compile_source_artifact(&source).unwrap();
+            let product = compiler.compile_source_artifact(SOURCE).unwrap();
             let bytes = encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
             rt.load_bytecode_program(&bytes, Volatile).unwrap();
         } else {
-            rt.load_source_program(&source, Volatile).unwrap();
+            rt.load_source_program(SOURCE, Volatile).unwrap();
         }
         feed.assert_inactive();
         let sample = sensor::Frame::new("status", "gps", vec![42, 30001], [0.; 3], 0.5);

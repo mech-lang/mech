@@ -1,5 +1,14 @@
 +> sequence
-+> relay/{<limited>, log}
++> relay/{<limited>, <logger>, log}
+
+echo(@dest<logger>, s<string>) => <string> := s.
+twice(@dest<logger>, s<string>) => (out<string>) :=
+  @dest/line <- "audit"
+  @dest/line <- s
+  out := s.
+<+ echo
+<+ twice
+
 @feed := sensor://flight/events{:read(row<[u16]:1,*>), :read(accel<[f64]:1,3>), :read(elapsed<f64>), :write(line<string>)}
 
 ~status<limited> := log
