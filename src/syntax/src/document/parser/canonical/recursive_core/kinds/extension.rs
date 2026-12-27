@@ -29,7 +29,7 @@ impl Probe {
                 Decision::NeedInput
             };
         };
-        if !final_input && matches!(b, b'*' | b'/' | b'|') && c.byte_at(at + 1).is_none() {
+        if !final_input && matches!(b, b'*' | b'/' | b'|' | b'_') && c.byte_at(at + 1).is_none() {
             return Decision::NeedInput;
         }
         let prev = if at == 0 {
@@ -100,9 +100,18 @@ impl Probe {
             {
                 self.extended = true
             }
-            // A standalone axis hole belongs to the ordinary matrix kind.
-            // Keep the structural children of e.g. <[(u64,u64)]:1,_>.
-            b'_' if self.axis && matches!(prev, b':' | b',' | b' ' | b'\t') => (),
+            // Empty kinds and digit separators belong to the structural
+            // grammar. Only a separator after a unit starts a quantity.
+            b'_' if at == 0
+                || matches!(
+                    prev,
+                    b':' | b',' | b' ' | b'\t' | b'[' | b'{' | b'(' | b'<' | b'_'
+                )
+                || prev.is_ascii_digit()
+                    && c.byte_at(at + 1).is_some_and(|n| n.is_ascii_digit()) =>
+            {
+                ()
+            }
             b'@' | b'!' | b'_' | b'^' | b'+' => self.extended = true,
             b'*' if self.axis
                 || !matches!(
@@ -114,7 +123,13 @@ impl Probe {
             }
             b'/' if prev == b' ' || c.byte_at(at + 1) == Some(b' ') => self.extended = true,
             b'\n' if self.delimiters.is_empty() => return Decision::Ordinary,
-            b if b.is_ascii_alphabetic() && (self.axis || prev == b'.' || prev == b'=') => {
+            // A dependent axis starts with a name. Letters inside 2u8
+            // and 1<count> are part of an ordinary typed integer extent.
+            b if b.is_ascii_alphabetic()
+                && ((self.axis && matches!(prev, b':' | b',' | b' ' | b'\t'))
+                    || prev == b'.'
+                    || prev == b'=') =>
+            {
                 self.extended = true
             }
             _ => (),
