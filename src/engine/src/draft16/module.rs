@@ -526,7 +526,16 @@ impl Module {
             return Err("unable to establish recursive function effects".into());
         }
         let mut frame = Frame::new(self, 0);
-        frame.block(&self.globals, None)?;
+        // A dependent declaration after a handler can observe its successor.
+        // Never fold such a call against the retained initializer or retain
+        // its first result shape as a permanent type.
+        let mut start = 0;
+        for &end in self.handler_positions.values().collect::<BTreeSet<_>>() {
+            frame.block(&self.globals[start..end], None)?;
+            frame.enter_turn();
+            start = end;
+        }
+        frame.block(&self.globals[start..], None)?;
         let writes = frame.flow.writes();
         let mut requirements = frame.flow.actions.clone();
         requests.append(&mut frame.specializations);

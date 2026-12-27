@@ -440,13 +440,19 @@ impl<'a> Inliner<'a, '_> {
                 }
                 // Filtering preserves the element type, not the population.
                 // Check the actual return before applying any caller context.
-                let Kind::Matrix(element, _) = row else {
+                let (Kind::Matrix(element, axes), Kind::Matrix(_, mask_axes)) = (row, mask_kind)
+                else {
                     unreachable!()
                 };
-                let width = self
-                    .builder
-                    .mask_population(mask)
-                    .map_or(Size::Any, Size::Fixed);
+                // The population of the entire mask is evidence only if
+                // this generator visits precisely that many positions.
+                let width = match (&axes[1], &mask_axes[1]) {
+                    (Size::Fixed(a), Size::Fixed(b)) if a == b => {
+                        self.builder.mask_population(mask)
+                    }
+                    _ => None,
+                }
+                .map_or(Size::Any, Size::Fixed);
                 let selected = if matches!(width, Size::Fixed(_)) {
                     self.builder
                         .select_values(data, vec![None, Some(mask)], self.source)?

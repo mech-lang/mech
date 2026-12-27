@@ -859,8 +859,32 @@ fn retained_kinds(executor: &GraphNumericBackend, options: Optimizations) {
     }
 }
 
+fn assert_row(rt: &mech_runtime::MechRuntime, expected: &[f64]) {
+    use mech_core::{FloatWidth, SchemaBody, ValueDataDraft as Data, snapshot::F64Bits};
+    let snapshot = rt.program_output_value().unwrap().unwrap();
+    let value = snapshot.value();
+    let schemas = value.schemas().unwrap();
+    let SchemaBody::Matrix {
+        element,
+        dimensions,
+    } = schemas.get(value.schema()).unwrap().body()
+    else {
+        panic!("row output must have a matrix schema");
+    };
+    assert_eq!(**element, SchemaBody::FloatingPoint(FloatWidth::W64));
+    let axes: Vec<_> = dimensions
+        .iter()
+        .map(|d| value.shape().resolve_dimension(d).unwrap())
+        .collect();
+    assert_eq!(axes, [1, expected.len() as u64]);
+    let cells = expected
+        .iter()
+        .map(|&x| Data::F64(F64Bits::from_f64(x)))
+        .collect();
+    assert_eq!(output(rt), Data::Matrix(cells));
+}
+
 fn fresh_rows(executor: &GraphNumericBackend, options: Optimizations) {
-    use mech_core::{ValueDataDraft as Data, snapshot::F64Bits};
     let functions = "+> sequence\nsame(x<*T>) => <T> := x.\nselect-row(x<[*T]:1,*n>, mask<[bool]:1,n>) => <[T]:1,*k> := [x[j] | j <- 1..=x_length, mask[j]].";
     for (mask, expected) in [
         ("false false false", vec![]),
@@ -871,15 +895,7 @@ fn fresh_rows(executor: &GraphNumericBackend, options: Optimizations) {
             "{functions}\nfew := select-row([1 2 3], [{mask}])\nresult<[f64]:1,{}> := same(few)",
             expected.len()
         );
-        let expected = Data::Matrix(
-            expected
-                .into_iter()
-                .map(|x| Data::F64(F64Bits::from_f64(x)))
-                .collect(),
-        );
-        on_routes(executor, options, &source, |rt| {
-            assert_eq!(output(rt), expected, "{source}")
-        });
+        on_routes(executor, options, &source, |rt| assert_row(rt, &expected));
     }
     rejects(
         options,
@@ -934,92 +950,101 @@ fn optional_literals(executor: &GraphNumericBackend, options: Optimizations) {
 }
 
 fn filter_returns(executor: &GraphNumericBackend, options: Optimizations) {
-    use mech_core::{ValueDataDraft as Data, snapshot::F64Bits};
     use mech_runtime::{InMemorySourceResolver, ModuleBuildOptions, SourceRequest};
     const ROWS: &str = "+> sequence\nkeep(x<[f64]:1,3>, mask<[bool]:1,3>) => <[f64]:1,3> :=\n  [x[j] | j <- 1..=x_length, mask[j]].";
-    let full = Data::Matrix([1., 2., 3.].map(|x| Data::F64(F64Bits::from_f64(x))).into());
     let request = || SourceRequest::new("main.mec");
     let config = || ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]);
     for imported in [false, true] {
         for linked in [false, true] {
-            let header = if imported { "+> rows/{keep}" } else { ROWS };
-            let neighbor = if linked { "length<m> := 1\n" } else { "" };
-            for (mask, valid, live) in [
-                ("[true false true]", false, false),
-                ("[false false false]", false, false),
-                ("[true true true]", true, false),
-                ("mask", true, true),
-            ] {
-                let state = if live {
-                    "~mask<[bool]:1,3> := [true true true]\n~> tick { mask[2] = false }\n"
-                } else {
-                    ""
-                };
-                let source = format!(
-                    "{neighbor}{header}\n{state}out<[f64]:1,3> := keep([1 2 3], {mask})\nout"
-                );
-                let sources = || {
-                    builder().source_resolver(
-                        InMemorySourceResolver::new()
-                            .with_string("main.mec", source.clone())
-                            .with_string("rows", format!("{ROWS}\n<+ keep"))
-                            .with_string("./rows.mec", format!("{ROWS}\n<+ keep")),
-                    )
-                };
-                let product = sources()
-                    .build_compiler()
-                    .unwrap()
-                    .with_graph_optimizations(options)
-                    .compile_canonical_roots_artifact(&[request()], config());
-                if !valid {
-                    let error = product.err().unwrap_or_else(|| panic!("accepted {source}"));
-                    let why = format!("{error:?}");
-                    assert!(
-                        why.contains("CanonicalProgramCompilationError")
-                            && why.contains("shape mismatch")
-                            && !why.contains("unsupported-checked-call"),
-                        "{source}: {why}"
-                    );
+            let fresh = ROWS.replace("=> <[f64]:1,3>", "=> <[f64]:1,*k>");
+            for (body, fixed) in [(ROWS, true), (fresh.as_str(), false)] {
+                // The starred return already selects typed shape resolution.
+                if !fixed && linked {
                     continue;
                 }
-                let product = product.unwrap_or_else(|e| panic!("{source}: {e:?}"));
-                let artifact = product.artifact();
-                let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
-                for route in [Route::Source, Route::Artifact, Route::Bytecode] {
-                    let mut rt = match route {
-                        Route::Source => sources(),
-                        _ => builder(),
+                let header = if imported { "+> rows/{keep}" } else { body };
+                let neighbor = if linked { "length<m> := 1\n" } else { "" };
+                let full = &[1., 2., 3.][..];
+                for (mask, expected, live) in [
+                    ("[true false true]", &[1., 3.][..], false),
+                    ("[false false false]", &[][..], false),
+                    ("[true true true]", full, false),
+                    ("mask", full, true),
+                ] {
+                    let state = if live {
+                        "~mask<[bool]:1,3> := [true true true]\n~> tick { mask[2] = false }\n"
+                    } else {
+                        ""
+                    };
+                    let receiver = if fixed { "<[f64]:1,3>" } else { "" };
+                    let source = format!(
+                        "{neighbor}{header}\n{state}out{receiver} := keep([1 2 3], {mask})\nout"
+                    );
+                    let sources = || {
+                        builder().source_resolver(
+                            InMemorySourceResolver::new()
+                                .with_string("main.mec", source.clone())
+                                .with_string("rows", format!("{body}\n<+ keep"))
+                                .with_string("./rows.mec", format!("{body}\n<+ keep")),
+                        )
+                    };
+                    let product = sources()
+                        .build_compiler()
+                        .unwrap()
+                        .with_graph_optimizations(options)
+                        .compile_canonical_roots_artifact(&[request()], config());
+                    if fixed && expected.len() != 3 {
+                        let error = product.err().unwrap_or_else(|| panic!("accepted {source}"));
+                        let why = format!("{error:?}");
+                        assert!(
+                            why.contains("CanonicalProgramCompilationError")
+                                && why.contains("shape mismatch")
+                                && !why.contains("unsupported-checked-call"),
+                            "{source}: {why}"
+                        );
+                        continue;
                     }
-                    .build()
-                    .unwrap();
-                    rt.set_graph_optimizations(options);
-                    executor.with(|| {
-                        match route {
-                            Route::Source => rt.load_root_program(request(), config(), Retained),
-                            Route::Artifact => rt.load_compiled_program(artifact.clone(), Retained),
-                            Route::Bytecode => rt.load_bytecode_program(&bytes, Retained),
+                    let product = product.unwrap_or_else(|e| panic!("{source}: {e:?}"));
+                    let artifact = product.artifact();
+                    let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
+                    for route in [Route::Source, Route::Artifact, Route::Bytecode] {
+                        let mut rt = match route {
+                            Route::Source => sources(),
+                            _ => builder(),
                         }
-                        .unwrap_or_else(|e| panic!("{source} {route:?}: {e:?}"));
-                        assert_eq!(output(&rt), full, "{source}");
-                        if live {
-                            for _ in 0..2 {
-                                let e = rt
-                                    .step_active_program()
-                                    .err()
-                                    .unwrap_or_else(|| panic!("published short return: {source}"));
-                                let why = format!("{e:?}");
-                                assert!(
-                                    why.contains("InvalidShape") || why.contains("Constraint"),
-                                    "{source}: {why}"
-                                );
-                                assert_eq!(
-                                    output(&rt),
-                                    full,
-                                    "failed return must retain prior row"
-                                );
+                        .build()
+                        .unwrap();
+                        rt.set_graph_optimizations(options);
+                        executor.with(|| {
+                            match route {
+                                Route::Source => {
+                                    rt.load_root_program(request(), config(), Retained)
+                                }
+                                Route::Artifact => {
+                                    rt.load_compiled_program(artifact.clone(), Retained)
+                                }
+                                Route::Bytecode => rt.load_bytecode_program(&bytes, Retained),
                             }
-                        }
-                    });
+                            .unwrap_or_else(|e| panic!("{source} {route:?}: {e:?}"));
+                            assert_row(&rt, expected);
+                            if live && !fixed {
+                                rt.step_active_program().unwrap();
+                                assert_row(&rt, &[1., 3.]);
+                            } else if live {
+                                for _ in 0..2 {
+                                    let e = rt.step_active_program().err().unwrap_or_else(|| {
+                                        panic!("published short return: {source}")
+                                    });
+                                    let why = format!("{e:?}");
+                                    assert!(
+                                        why.contains("InvalidShape") || why.contains("Constraint"),
+                                        "{source}: {why}"
+                                    );
+                                    assert_row(&rt, full);
+                                }
+                            }
+                        });
+                    }
                 }
             }
         }

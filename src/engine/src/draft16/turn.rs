@@ -12,11 +12,7 @@ impl Module {
         for (event, body) in &self.handlers {
             let mut frame = Frame::new(self, 0);
             frame.locals = self.checked.clone();
-            for b in frame.locals.bindings.values_mut() {
-                if b.mutable {
-                    b.value = Value::unknown(b.dynamic_matrix.as_ref().unwrap_or(&b.value.kind));
-                }
-            }
+            frame.enter_turn();
             frame
                 .block(body, None)
                 .map_err(|e| format!("handler {event}: {e}"))?;
@@ -45,6 +41,22 @@ impl Module {
 }
 
 impl Frame<'_> {
+    /// A retained initializer is not evidence about a future version.
+    /// The handler and the expressions it feeds share this boundary.
+    pub(super) fn enter_turn(&mut self) {
+        for (name, binding) in &mut self.locals.bindings {
+            if binding.mutable {
+                self.facts.update(name);
+                binding.value = Value::unknown(
+                    binding
+                        .dynamic_matrix
+                        .as_ref()
+                        .unwrap_or(&binding.value.kind),
+                );
+            }
+        }
+    }
+
     pub(super) fn iterate(&mut self, initial: &Expr, count: &str, callback: &str) -> Result<Value> {
         let value = self.receive(initial, None, Destination::Operand)?;
         let trips = if count.starts_with(|c: char| c.is_ascii_digit()) {
