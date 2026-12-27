@@ -5722,7 +5722,7 @@ fn closed_producer_disposition(
         || operation.module_path.as_ref() == ["convert"]
             && matches!(
                 operation.operation_name.as_str(),
-                "joined-graphemes" | "map"
+                "joined-graphemes" | "map" | "checked-map"
             )
         || operation.module_path.as_ref() == ["stats"] && operation.operation_name == "sum"
         || operation.module_path.as_ref() == ["table"] && operation.operation_name == "sort-indices"

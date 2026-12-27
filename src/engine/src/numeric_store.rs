@@ -26,17 +26,12 @@ pub(crate) fn requires_whole(from: &SchemaBody, to: &SchemaBody) -> bool {
 
 pub(crate) fn whole(v: &ValueDataDraft) -> bool {
     match v {
-        ValueDataDraft::Option(option) => option.value.as_deref().is_none_or(whole),
+        ValueDataDraft::Option(option) => match (option.present, option.value.as_deref()) {
+            (false, None) => true,
+            (true, Some(inner)) => whole(inner),
+            _ => false,
+        },
         ValueDataDraft::Matrix(cells) | ValueDataDraft::Set(cells) => cells.iter().all(whole),
-        ValueDataDraft::Rational64 { denominator, .. } => *denominator == 1,
-        ValueDataDraft::F32(v) => v.to_f32().fract() == 0.0,
-        ValueDataDraft::F64(v) => v.to_f64().fract() == 0.0,
-        ValueDataDraft::Complex32(v) => {
-            v.imaginary().to_f32() == 0.0 && v.real().to_f32().fract() == 0.0
-        }
-        ValueDataDraft::Complex64(v) => {
-            v.imaginary().to_f64() == 0.0 && v.real().to_f64().fract() == 0.0
-        }
-        _ => false,
+        _ => mech_core::integral_magnitude(v),
     }
 }

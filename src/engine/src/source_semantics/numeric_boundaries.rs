@@ -102,14 +102,13 @@ impl SemanticBuilder {
         &mut self,
         expression: &ExpressionSyntax,
         expected: &SchemaDraft,
-        selected: bool,
         compound: bool,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let peer = (compound && open_number(expression.syntax()))
+        let peer = ((compound || matches!(expected.body, SchemaBody::Matrix { .. })) && open_number(expression.syntax()))
             .then(|| representation(&expected.body))
             .flatten()
             .map(builtin_schema_draft);
-        let target = if !selected && !compound {
+        let target = if !compound && peer.is_none() {
             Some(expected)
         } else {
             peer.as_ref()
@@ -195,7 +194,17 @@ impl SemanticBuilder {
 
     fn numeric_evidence(&self, source: PendingValue) -> Option<&ValueDataDraft> {
         match source {
-            PendingValue::Constant(id) => Some(&self.constants[id].data),
+            PendingValue::Constant(mut id) => {
+                // An embedded payload is stored by index until the constant
+                // pool is finalized. Its empty field is not proof of absence.
+                while let Some((inner, dynamic)) = self.constants[id].embedded_constant {
+                    if dynamic || inner >= id {
+                        return None;
+                    }
+                    id = inner;
+                }
+                Some(&self.constants[id].data)
+            },
             PendingValue::Node(index) => match &self.nodes.get(index as usize)?.body {
                 PendingNodeBody::Operation { known_scalar, .. } => known_scalar.as_deref(),
                 _ => None,

@@ -2218,25 +2218,19 @@ impl SemanticBuilder {
             self.ordinary_written_states.insert(state);
         }
         let expected = self.schema_draft_of(PendingValue::State(state))?;
-        let mut value = self.assignment_rhs(
-            &expression,
-            &expected,
-            target.subscripts().is_some(),
-            operation.is_some(),
-        )?;
         if let Some(subscripts) = target.subscripts() {
-            value = self.document_selected_update(
+            let value = self.document_selected_update(
                 self.current_state_value(state),
                 &subscripts.items(),
-                value,
+                &expression,
                 operation,
                 syntax,
-                expression.syntax(),
             )?;
             let writer = self.states[state as usize].producer_node as usize;
             self.nodes[writer].inputs[0] = value;
             return Ok((value, syntax.clone()));
         }
+        let mut value = self.assignment_rhs(&expression, &expected, operation.is_some())?;
         if let Some(operation) = operation {
             let current = self.current_state_value(state);
             let Some((inputs, schema)) =

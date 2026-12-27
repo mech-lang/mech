@@ -51,6 +51,8 @@ pub enum TypeRelation {
 pub enum ConversionMode {
     Implicit,
     Explicit,
+    /// A receiving boundary checks integrality before any narrowing.
+    Store,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -77,6 +79,29 @@ pub enum ConversionStep {
 }
 
 impl ConversionStep {
+    /// Does this plan contain a conversion that could discard a fraction?
+    pub fn contains_checked_narrowing(&self) -> bool {
+        use BuiltinScalarKind as K;
+        match self {
+            Self::Scalar(ScalarConversion::Builtin {
+                source,
+                target,
+                mode: ConversionMode::Store,
+            }) => {
+                matches!(source, K::F32 | K::F64 | K::C32 | K::C64 | K::R64)
+                    && integer_description(*target).is_some()
+            }
+            Self::MatrixToMap { key, value } => {
+                key.step.contains_checked_narrowing() || value.step.contains_checked_narrowing()
+            }
+            Self::MatrixElements(inner)
+            | Self::MatrixToSet(inner)
+            | Self::OptionPayload(inner)
+            | Self::OptionPresent(inner) => inner.step.contains_checked_narrowing(),
+            _ => false,
+        }
+    }
+
     pub fn contains_matrix_to_map(&self) -> bool {
         match self {
             Self::MatrixToMap { .. } => true,
@@ -192,6 +217,30 @@ pub fn plan_explicit_cast(
     plan_conversion(source, target, ConversionMode::Explicit)
 }
 
+/// Preserve destination checks in child plans, including the independent
+/// key and value conversions of a matrix of pairs.
+pub fn plan_checked_store(
+    source: &ResolvedType,
+    target: &ResolvedType,
+) -> Result<ConversionPlan, TypeResolutionError> {
+    plan_conversion(source, target, ConversionMode::Store)
+}
+
+pub fn integral_magnitude(v: &ValueDataDraft) -> bool {
+    match v {
+        ValueDataDraft::Rational64 { denominator, .. } => *denominator == 1,
+        ValueDataDraft::F32(v) => v.to_f32().fract() == 0.0,
+        ValueDataDraft::F64(v) => v.to_f64().fract() == 0.0,
+        ValueDataDraft::Complex32(v) => {
+            v.imaginary().to_f32() == 0.0 && v.real().to_f32().fract() == 0.0
+        }
+        ValueDataDraft::Complex64(v) => {
+            v.imaginary().to_f64() == 0.0 && v.real().to_f64().fract() == 0.0
+        }
+        _ => false,
+    }
+}
+
 pub fn permitted_conversion(source: &ResolvedType, target: &ResolvedType) -> bool {
     plan_implicit_conversion(source, target).is_ok()
 }
@@ -228,7 +277,7 @@ fn plan_conversion(
             let target_kind = BuiltinScalarKind::from_kind_id(*target_kind).ok_or_else(fail)?;
             let allowed = match mode {
                 ConversionMode::Implicit => implicit_scalar_allowed(source_kind, target_kind),
-                ConversionMode::Explicit => explicit_scalar_allowed(source_kind, target_kind),
+                ConversionMode::Explicit | ConversionMode::Store => explicit_scalar_allowed(source_kind, target_kind),
             };
             if !allowed {
                 return Err(fail());
@@ -274,7 +323,7 @@ fn plan_conversion(
                 element: target_element,
                 ..
             },
-        ) if mode == ConversionMode::Explicit => {
+        ) if mode != ConversionMode::Implicit => {
             let source_element = ResolvedType::new(
                 *source_element.clone(),
                 source.dimension_parameters().to_vec().into_boxed_slice(),
@@ -292,7 +341,7 @@ fn plan_conversion(
         (
             KindExpr::Matrix { element, .. },
             KindExpr::Map { key, value, .. },
-        ) if mode == ConversionMode::Explicit => {
+        ) if mode != ConversionMode::Implicit => {
             let KindExpr::Tuple(fields) = element.as_ref() else { return Err(fail()) };
             let [source_key, source_value] = fields.as_ref() else { return Err(fail()) };
             let convert = |from: &KindExpr, to: &KindExpr| {
@@ -312,7 +361,7 @@ fn plan_conversion(
             }
         }
         (KindExpr::Named(source_kind), KindExpr::Option(payload))
-            if mode == ConversionMode::Explicit
+            if mode != ConversionMode::Implicit
                 && *source_kind == BuiltinScalarKind::String.kind_id()
                 && TextNumberKind::from_kind(payload).is_some() =>
         {
@@ -335,7 +384,7 @@ fn plan_conversion(
                 mode,
             )?))
         }
-        (_, KindExpr::Option(target_payload)) if mode == ConversionMode::Explicit => {
+        (_, KindExpr::Option(target_payload)) if mode != ConversionMode::Implicit => {
             let target_payload = ResolvedType::new(
                 *target_payload.clone(),
                 target.dimension_parameters().to_vec().into_boxed_slice(),
@@ -678,6 +727,9 @@ fn execute_conversion_draft_impl(
             }))
         }
         ConversionStep::Scalar(ScalarConversion::Builtin { source, target, .. }) => {
+            if step.contains_checked_narrowing() && !integral_magnitude(&draft) {
+                return Err(ConversionExecutionError::ConversionOutOfRange);
+            }
             execute_scalar_conversion(draft, *source, *target)
         }
         ConversionStep::MatrixElements(element_plan) => {

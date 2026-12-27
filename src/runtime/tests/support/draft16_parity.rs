@@ -18,6 +18,7 @@ const RATE: &str = "rate(d<quantity(*L<unit(length)>, r64)>, t<s_r64>) => <(L / 
 
 pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
     aggregate_boundaries(executor, options);
+    selected_and_nested_stores(executor, options);
     checked_stores(executor, options);
     refined_stores(executor, options);
     aggregate_stores(executor, options);
@@ -645,5 +646,120 @@ fn aggregate_boundaries(executor: &GraphNumericBackend, options: Optimizations) 
         options,
         &format!("a<[m_f32]:1,2> := {left} - [16777216<s_f64> 0<s_f64>]"),
         "arithmetic requires matching dimensions",
+    );
+}
+
+fn selected_and_nested_stores(executor: &GraphNumericBackend, options: Optimizations) {
+    use mech_core::{
+        ValueDataDraft as Data,
+        snapshot::{Complex32Bits, F32Bits, OptionDraft},
+    };
+    const EXACT: i64 = 9007199254740993;
+    for (prefix, index, rhs) in [
+        ("", "1", "9007199254740993"),
+        ("", "1", "9007199254740993i64"),
+        ("v<i64> := 9007199254740993\n", "1 + 0", "v"),
+        ("~i<u32> := 1\n", "i", "9007199254740993"),
+    ] {
+        let source =
+            format!("{prefix}~x<[i64]:1,2> := [0i64 0i64]\n~> tick {{ x[{index}] = {rhs} }}\nx");
+        on_routes(executor, options, &source, |rt| {
+            rt.step_active_program().unwrap();
+            assert_eq!(
+                output(rt),
+                Data::Matrix(vec![Data::I64(EXACT), Data::I64(0)].into()),
+                "{source}"
+            );
+        });
+    }
+    let bounds =
+        "~x<[i64]:1,2> := [0i64 0i64]\n~i<u32> := 3\n~> tick { x[i] = 9007199254740993 }\nx";
+    on_routes(executor, options, bounds, |rt| {
+        for _ in 0..2 {
+            let error = rt.step_active_program().unwrap_err();
+            assert!(
+                format!("{error:?}").contains("IndexOutOfRange"),
+                "{error:?}"
+            );
+            assert_eq!(
+                output(rt),
+                Data::Matrix(vec![Data::I64(0), Data::I64(0)].into())
+            );
+        }
+    });
+    let up = F32Bits::from_f32(f32::from_bits(0x3f800001));
+    let zero = F32Bits::from_f32(0.0);
+    for (suffix, r, i) in [("", up, zero), ("i", zero, up)] {
+        let source = format!("n<c32> := 1.000000059604644775390626{suffix}");
+        on_routes(executor, options, &source, |rt| {
+            assert_eq!(output(rt), Data::Complex32(Complex32Bits::new(r, i)));
+        });
+    }
+    rejects(
+        options,
+        "v := 2.5\np<f64?> := v\nx<i64?> := p",
+        "fractional-integer-store",
+    );
+    for (source, value) in [
+        ("v := 2.0\np<f64?> := v\nx<i64?> := p", Some(Data::I64(2))),
+        ("v<f64?> := _\nx<i64?> := v", None),
+    ] {
+        on_routes(executor, options, source, |rt| {
+            assert_eq!(
+                output(rt),
+                Data::Option(OptionDraft {
+                    present: value.is_some(),
+                    value: value.clone().map(Box::new)
+                })
+            );
+        });
+    }
+    for source in [
+        "a := [(1.0, 2.5) (2.0, 3.0)]\nx<{f64:i64}> := a",
+        "a := [(1.5, 2.0) (2.0, 3.0)]\nx<{i64:f64}> := a",
+    ] {
+        let product = builder()
+            .build_compiler()
+            .unwrap()
+            .with_graph_optimizations(options)
+            .compile_source_artifact(source)
+            .unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+        for route in [Route::Source, Route::Artifact, Route::Bytecode] {
+            let mut rt = builder().build().unwrap();
+            rt.set_graph_optimizations(options);
+            let err = executor
+                .with(|| match route {
+                    Route::Source => rt.load_source_program(source, Retained),
+                    Route::Artifact => {
+                        rt.load_compiled_program(product.artifact().clone(), Retained)
+                    }
+                    Route::Bytecode => rt.load_bytecode_program(&bytes, Retained),
+                })
+                .err()
+                .expect("checked map store");
+            let reason = format!("{err:?}");
+            assert!(
+                reason.contains("ActivationKernelExecution") && reason.contains("Arithmetic"),
+                "{source}: {reason}"
+            );
+        }
+    }
+    on_routes(
+        executor,
+        options,
+        "a := [(1.0, 2.0) (2.0, 3.0)]\nx<{i64:i64}> := a",
+        |rt| {
+            let Data::Map(map) = output(rt) else {
+                panic!("expected map")
+            };
+            assert_eq!(map.len(), 2);
+            for (i, entry) in map.iter().enumerate() {
+                assert_eq!(
+                    entry.items.as_ref(),
+                    [Data::I64(i as i64 + 1), Data::I64(i as i64 + 2)]
+                );
+            }
+        },
     );
 }

@@ -378,7 +378,7 @@ pub fn maintained_operation_contract(
             ))
         }
         "option/some" => Some(full(ShapeRule::Declared)),
-        "convert/set" | "convert/map" | "convert/joined-graphemes" if input_count == 1 => Some(full(ShapeRule::Declared)),
+        "convert/set" | "convert/map" | "convert/checked-map" | "convert/joined-graphemes" if input_count == 1 => Some(full(ShapeRule::Declared)),
         "core/rescale-f64" if input_count == 3 => Some(full(ShapeRule::SameAsInput { input: 0 })),
         "core/quantity-compare" | "core/quantity-integer" if input_count == 5 => {
             Some(full(ShapeRule::Declared))

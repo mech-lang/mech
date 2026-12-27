@@ -71,22 +71,20 @@ impl SemanticBuilder {
         statement: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
         let expected = self.schema_draft_of(current)?;
-        let mut value = self.assignment_rhs(
-            expression,
-            &expected,
-            target.subscripts().is_some(),
-            arithmetic.is_some(),
-        )?;
-        if let Some(subscripts) = target.subscripts() {
-            value = self.document_selected_update(
+        let mut value = if let Some(subscripts) = target.subscripts() {
+            self.document_selected_update(
                 current,
                 &subscripts.items(),
-                value,
+                expression,
                 arithmetic,
                 statement,
-                expression.syntax(),
-            )?;
-        } else if let Some(operation) = arithmetic {
+            )?
+        } else {
+            self.assignment_rhs(expression, &expected, arithmetic.is_some())?
+        };
+        if target.subscripts().is_none()
+            && let Some(operation) = arithmetic
+        {
             let Some((inputs, schema)) =
                 self.resolve_maintained_call(operation, vec![current, value], statement)?
             else {
@@ -120,12 +118,15 @@ impl SemanticBuilder {
         &mut self,
         base: PendingValue,
         items: &[SubscriptItemSyntax],
-        mut replacement: PendingValue,
+        expression: &ExpressionSyntax,
         arithmetic: Option<&str>,
         statement: &SyntaxNode,
-        value_syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
+        // Descend with the unevaluated RHS. Each selector is lowered once
+        // and only the selected place can guide its replacement.
         let Some((item, remaining)) = items.split_first() else {
+            let expected = self.schema_draft_of(base)?;
+            let mut replacement = self.assignment_rhs(expression, &expected, arithmetic.is_some())?;
             if let Some(operation) = arithmetic {
                 let Some((inputs, schema)) =
                     self.resolve_maintained_call(operation, vec![base, replacement], statement)?
@@ -146,8 +147,7 @@ impl SemanticBuilder {
                     None,
                 )?;
             }
-            let expected = self.schema_draft_of(base)?;
-            return self.conform_assignment_value(replacement, expected.into(), value_syntax);
+            return self.conform_assignment_value(replacement, expected.into(), expression.syntax());
         };
         let schema = self.schema_draft_of(base)?;
         if !matches!(
@@ -178,10 +178,9 @@ impl SemanticBuilder {
             return self.document_nested_matrix_update(
                 base,
                 items,
-                replacement,
+                expression,
                 arithmetic.unwrap(),
                 statement,
-                value_syntax,
             );
         }
         let read_selection = !remaining.is_empty()
@@ -229,10 +228,9 @@ impl SemanticBuilder {
                 let replacement = self.document_selected_update(
                     selected,
                     remaining,
-                    replacement,
-                    arithmetic,
-                    statement,
-                    value_syntax,
+                expression,
+                arithmetic,
+                statement,
                 )?;
                 let mut updated = base;
                 for (ordinal, name) in swizzle.identifiers().enumerate() {
@@ -279,6 +277,7 @@ impl SemanticBuilder {
                     format!("assignment operation {arithmetic} has no maintained type declaration"),
                 )
             })?;
+            let replacement = self.assignment_rhs(expression, &selected_schema, true)?;
             let (inputs, _) = self.resolve_declared_call_with_destination(
                 arithmetic,
                 vec![base, replacement],
@@ -300,15 +299,15 @@ impl SemanticBuilder {
             );
         }
         let replacement = if remaining.is_empty() && arithmetic.is_none() {
-            self.conform_assignment_value(replacement, selected_schema, value_syntax)?
+            let replacement = self.assignment_rhs(expression, &selected_schema, false)?;
+            self.conform_assignment_value(replacement, selected_schema, expression.syntax())?
         } else {
             self.document_selected_update(
                 selected.expect("nested and arithmetic assignments retain the selected read"),
                 remaining,
-                replacement,
+                expression,
                 arithmetic,
                 statement,
-                value_syntax,
             )?
         };
         Ok(self.emit_addressed_update(base, replacement, selectors, operation, schema, statement))
@@ -318,10 +317,9 @@ impl SemanticBuilder {
         &mut self,
         base: PendingValue,
         items: &[SubscriptItemSyntax],
-        replacement: PendingValue,
+        expression: &ExpressionSyntax,
         arithmetic: &str,
         statement: &SyntaxNode,
-        _value_syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
         let schema = self.schema_draft_of(base)?;
         let SchemaBody::Matrix { .. } = &schema.body else {
@@ -381,6 +379,7 @@ impl SemanticBuilder {
                 format!("assignment operation {arithmetic} has no maintained type declaration"),
             )
         })?;
+        let replacement = self.assignment_rhs(expression, &selected_schema, true)?;
         let (inputs, _) = self.resolve_declared_call_with_destination(
             arithmetic,
             vec![base, replacement],

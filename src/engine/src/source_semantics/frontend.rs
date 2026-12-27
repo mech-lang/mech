@@ -8795,7 +8795,11 @@ impl SemanticBuilder {
             return Ok(value);
         }
         let operation = if plan.step.contains_matrix_to_map() {
-            "convert/map"
+            if plan.step.contains_checked_narrowing() {
+                "convert/checked-map"
+            } else {
+                "convert/map"
+            }
         } else if plan.step.contains_matrix_to_set() {
             "convert/set"
         } else {
@@ -9014,7 +9018,13 @@ impl SemanticBuilder {
                 .map_err(|error| {
                     internal(SourceSemanticAnchor::for_node(syntax), error.to_string())
                 })?;
-        let plan = match plan_explicit_cast(&actual_type, &expected_type) {
+        let planned = match site {
+            ConversionSite::Destination { .. } => {
+                mech_core::plan_checked_store(&actual_type, &expected_type)
+            }
+            _ => plan_explicit_cast(&actual_type, &expected_type),
+        };
+        let plan = match planned {
             Ok(plan) if has_annotation || !cast_requires_annotation(&plan.step) => plan,
             _ => {
                 return Err(SourceSemanticError {
@@ -11041,6 +11051,22 @@ fn real_value(source: &str) -> Option<f64> {
         .or_else(|| source.parse::<f64>().ok())
 }
 
+/// Decode each component at its own precision. A binary64 intermediate
+/// would move decimal inputs near binary32 ties across the midpoint.
+fn binary32(source: &str) -> Option<F32Bits> {
+    let source = source.strip_prefix('+').unwrap_or(source);
+    let value = if let Some((negative, magnitude)) = integer_parts(source) {
+        if negative {
+            -(magnitude as f32)
+        } else {
+            magnitude as f32
+        }
+    } else {
+        source.parse::<f32>().ok()?
+    };
+    value.is_finite().then(|| F32Bits::from_f32(value))
+}
+
 fn scalar_data(schema: BuiltinSchema, source: &str) -> Option<ValueDataDraft> {
     let signed = || signed_integer_value(source);
     let unsigned = || {
@@ -11066,26 +11092,12 @@ fn scalar_data(schema: BuiltinSchema, source: &str) -> Option<ValueDataDraft> {
         BuiltinSchema::I32 => ValueDataDraft::I32(i32::try_from(signed()?).ok()?),
         BuiltinSchema::I64 => ValueDataDraft::I64(i64::try_from(signed()?).ok()?),
         BuiltinSchema::I128 => ValueDataDraft::I128(signed()?),
-        BuiltinSchema::F32 => {
-            let value = float()?;
-            let narrowed = value as f32;
-            if value.is_finite() && !narrowed.is_finite() {
-                return None;
-            }
-            ValueDataDraft::F32(F32Bits::from_f32(narrowed))
-        }
+        BuiltinSchema::F32 => ValueDataDraft::F32(binary32(source)?),
         BuiltinSchema::F64 => ValueDataDraft::F64(F64Bits::from_f64(float()?)),
-        BuiltinSchema::C32 => {
-            let value = float()?;
-            let narrowed = value as f32;
-            if value.is_finite() && !narrowed.is_finite() {
-                return None;
-            }
-            ValueDataDraft::Complex32(Complex32Bits::new(
-                F32Bits::from_f32(narrowed),
-                F32Bits::from_f32(0.0),
-            ))
-        }
+        BuiltinSchema::C32 => ValueDataDraft::Complex32(Complex32Bits::new(
+            binary32(source)?,
+            F32Bits::from_f32(0.0),
+        )),
         BuiltinSchema::C64 => ValueDataDraft::Complex64(Complex64Bits::new(
             F64Bits::from_f64(float()?),
             F64Bits::from_f64(0.0),
@@ -11128,23 +11140,14 @@ fn decode_number(
         let schema = annotation
             .filter(|schema| *schema != BuiltinSchema::Dynamic)
             .unwrap_or(BuiltinSchema::C64);
-        let real = real_value(real)?;
-        let imaginary = real_value(imaginary)?;
         let data = match schema {
-            BuiltinSchema::C32 => {
-                let real = real as f32;
-                let imaginary = imaginary as f32;
-                if !real.is_finite() || !imaginary.is_finite() {
-                    return None;
-                }
-                ValueDataDraft::Complex32(Complex32Bits::new(
-                    F32Bits::from_f32(real),
-                    F32Bits::from_f32(imaginary),
-                ))
-            }
+            BuiltinSchema::C32 => ValueDataDraft::Complex32(Complex32Bits::new(
+                binary32(real)?,
+                binary32(imaginary)?,
+            )),
             BuiltinSchema::C64 => ValueDataDraft::Complex64(Complex64Bits::new(
-                F64Bits::from_f64(real),
-                F64Bits::from_f64(imaginary),
+                F64Bits::from_f64(real_value(real)?),
+                F64Bits::from_f64(real_value(imaginary)?),
             )),
             _ => return None,
         };
