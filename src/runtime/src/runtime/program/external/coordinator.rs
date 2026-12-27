@@ -2594,7 +2594,7 @@ impl ResidentExternalCoordinator {
         self.outbox
             .reserve(RecordEstimate {
                 records: count,
-                bytes: self.outbox_estimate_bytes(),
+                bytes: self.bound.ordinary_bytes,
             })
             .map(Some)
     }
@@ -2622,37 +2622,6 @@ impl ResidentExternalCoordinator {
                 + MAX_FAILURE_KIND_BYTES
                 + MAX_FAILURE_MESSAGE_BYTES,
         }
-    }
-
-    fn outbox_estimate_bytes(&self) -> usize {
-        self.bound
-            .effects()
-            .iter()
-            .filter(|effect| matches!(effect.interaction, ExternalInteraction::Effect(_)))
-            .map(|effect| {
-                let payload = self
-                    .instance()
-                    .plan
-                    .steps
-                    .iter()
-                    .find_map(|step| match step {
-                        mech_engine::resident::ActivatedTurnStep::External(external)
-                            if external.effect_ordinal == effect.ordinal =>
-                        {
-                            Some(external)
-                        }
-                        _ => None,
-                    })
-                    .expect("bound external step");
-                core::mem::size_of::<OwnedEffectIntent<ResidentOutboxPayload>>()
-                    + payload.payload.region().len
-                        * resident_scalar_bytes(payload.payload.region().kind)
-                    + effect.request.base_uri.len()
-                    + effect.request.path.len()
-                    + effect.request.operation.len()
-                    + 128
-            })
-            .sum()
     }
 
     fn accepted_record(
@@ -3351,7 +3320,7 @@ fn prepared_protocol_matches(
     }
 }
 
-fn resident_scalar_bytes(kind: ResidentValueKind) -> usize {
+pub(super) fn resident_scalar_bytes(kind: ResidentValueKind) -> usize {
     match kind {
         ResidentValueKind::Bool => 1,
         ResidentValueKind::Index | ResidentValueKind::F64 => 8,

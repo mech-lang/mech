@@ -72,6 +72,7 @@ pub struct BoundResidentExternalPlan {
     pub(super) intent_bound: usize,
     pub(super) transactional_bound: usize,
     ordinary_bound: usize,
+    pub(super) ordinary_bytes: usize,
     observations: Box<[BoundResidentObservation]>,
     effects: Box<[BoundResidentEffect]>,
 }
@@ -189,7 +190,34 @@ pub fn bind_replay_requirements(
         });
     }
     effects.sort_unstable_by_key(|effect| effect.ordinal);
+    let ordinary_bytes = plan
+        .ordinary_byte_bound(|site| {
+            let effect = effects.get(site.effect_ordinal as usize)?;
+            if effect.ordinal != site.effect_ordinal || effect.node != site.artifact_node {
+                return None;
+            }
+            let payload = site.payload.region();
+            core::mem::size_of::<crate::outbox::OwnedEffectIntent<super::ResidentOutboxPayload>>()
+                .checked_add(
+                    payload
+                        .len
+                        .checked_mul(super::coordinator::resident_scalar_bytes(payload.kind))?,
+                )?
+                .checked_add(effect.request.base_uri.len())?
+                .checked_add(effect.request.path.len())?
+                .checked_add(effect.request.operation.len())?
+                .checked_add(128)
+        })
+        .ok_or_else(|| {
+            MechError::new(
+                UnsupportedResidentExternalRequirement {
+                    reason: "invalid outbox byte estimate or overflow".to_owned(),
+                },
+                None,
+            )
+        })?;
     Ok(BoundResidentExternalPlan {
+        ordinary_bytes,
         intent_bound: plan.intent_bound(),
         ordinary_bound: plan.ordinary_record_bound(),
         transactional_bound: plan.transactional_record_bound(),

@@ -80,6 +80,17 @@ fn writer_program(body: &str) -> String {
 }
 
 fn exercise(source: &str, records: usize, bytes: usize, expected: Option<&str>, independent: bool) {
+    exercise_targets(source, records, bytes, expected, independent, records == 1);
+}
+
+fn exercise_targets(
+    source: &str,
+    records: usize,
+    bytes: usize,
+    expected: Option<&str>,
+    independent: bool,
+    alternate: bool,
+) {
     let builder = || RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog());
     for options in [Optimizations::NONE, Optimizations::ALL] {
         let mut compiler = builder()
@@ -134,7 +145,7 @@ fn exercise(source: &str, records: usize, bytes: usize, expected: Option<&str>, 
                 }
                 rt.step_active_program().unwrap();
                 assert_eq!(*sink.0.lock().unwrap(), want);
-                if records == 1 {
+                if alternate {
                     rt.select_callback("slot", "main", "alternate").unwrap();
                     rt.step_active_program().unwrap();
                     assert_eq!(*sink.0.lock().unwrap(), format!("{want}alternate\n"));
@@ -162,7 +173,7 @@ fn exercise(source: &str, records: usize, bytes: usize, expected: Option<&str>, 
 }
 
 #[test]
-fn exclusive_targets_share_records_but_not_sites_or_bytes() {
+fn exclusive_targets_share_capacity_but_keep_distinct_sites() {
     let one = writer_program("slot(@out, \"x\")");
     exercise(&one, 1, 32 << 20, Some("x\n"), false);
     exercise(&one, 1, 1, None, false);
@@ -182,9 +193,22 @@ fn independent_selectors_and_changes_cannot_share_one_record() {
         .replace("~> tick", "~other<limited> := echo\n~> tick");
     exercise(&two, 2, 32 << 20, Some("a\nb\n"), true);
     exercise(&two, 1, 32 << 20, None, true);
+    exercise(&two, 2, 96 * 1024, None, true);
     let broad = writer_program("slot(@out, \"x\")").replace("slot<limited>", "slot<writer>");
     exercise(&broad, 1, 32 << 20, None, false);
     let changed = writer_program("slot(@out, \"a\")\n  slot = alternate\n  slot(@out, \"b\")");
     exercise(&changed, 2, 32 << 20, Some("a\nalternate\n"), false);
     exercise(&changed, 1, 32 << 20, None, false);
+}
+
+#[test]
+fn one_sender_fits_one_lane() {
+    let one = include_str!("../../../../../../examples/draft16/replaceable.mec");
+    exercise_targets(one, 1, 96 * 1024, Some("x\n"), false, false);
+}
+
+#[test]
+fn exclusive_senders_fit_one_lane() {
+    let one = writer_program("slot(@out, \"x\")");
+    exercise(&one, 1, 96 * 1024, Some("x\n"), false);
 }

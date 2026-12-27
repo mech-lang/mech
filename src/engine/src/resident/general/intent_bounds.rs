@@ -4,32 +4,19 @@ use super::*;
 use crate::{ControlValue, ExecutableNodeBody, MatchPattern};
 use mech_core::ValueData;
 
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(super) struct IntentBounds {
     pub total: usize,
     pub ordinary: usize,
     pub transactional: usize,
+    // Activation-local proof, independent of the host's byte policy. Keep
+    // physical step indices, never coalesce ordinals or payload regions.
+    sites: Box<[(usize, Guard)]>,
 }
 
-impl IntentBounds {
-    fn add(&mut self, other: Self) -> Result<(), ResidentActivationError> {
-        let checked = |a: usize, b| {
-            a.checked_add(b)
-                .ok_or(ResidentActivationError::RegionSizeOverflow)
-        };
-        self.total = checked(self.total, other.total)?;
-        self.ordinary = checked(self.ordinary, other.ordinary)?;
-        self.transactional = checked(self.transactional, other.transactional)?;
-        Ok(())
-    }
-    fn join(&mut self, other: Self) {
-        self.total = self.total.max(other.total);
-        self.ordinary = self.ordinary.max(other.ordinary);
-        self.transactional = self.transactional.max(other.transactional);
-    }
-}
-
+#[derive(Debug, Clone, Copy)]
 enum Guard {
+    Always,
     Disabled,
     Case(CellSlotId, u64),
 }
@@ -123,32 +110,85 @@ pub(super) fn derive(
     positions: &BTreeMap<NodeId, u32>,
     steps: &[ActivatedTurnStep],
 ) -> Result<IntentBounds, ResidentActivationError> {
-    let mut unconditional = IntentBounds::default();
-    let mut groups = BTreeMap::<CellSlotId, BTreeMap<u64, IntentBounds>>::new();
-    for step in steps {
-        let ActivatedTurnStep::External(site) = step else {
-            continue;
-        };
+    let sites: Box<[_]> = steps
+        .iter()
+        .enumerate()
+        .filter_map(|(i, step)| {
+            let ActivatedTurnStep::External(site) = step else {
+                return None;
+            };
+            Some((i, guard(artifact, positions, site).unwrap_or(Guard::Always)))
+        })
+        .collect();
+    let [total, ordinary, transactional] = measure(&sites, steps, |site| {
         let ordinary = matches!(site.interaction, ExternalInteraction::Effect(_));
-        let counter = match guard(artifact, positions, site) {
-            Some(Guard::Disabled) => continue,
-            Some(Guard::Case(slot, case)) => {
-                groups.entry(slot).or_default().entry(case).or_default()
-            }
-            None => &mut unconditional,
+        Some([1, usize::from(ordinary), usize::from(!ordinary)])
+    })
+    .ok_or(ResidentActivationError::RegionSizeOverflow)?;
+    Ok(IntentBounds {
+        total,
+        ordinary,
+        transactional,
+        sites,
+    })
+}
+
+// Within a case, all sends can execute. Across disjoint selector cases
+// the worst case may differ for each resource (e.g. records and bytes).
+fn measure<const N: usize>(
+    sites: &[(usize, Guard)],
+    steps: &[ActivatedTurnStep],
+    mut weight: impl FnMut(&ActivatedExternalNode) -> Option<[usize; N]>,
+) -> Option<[usize; N]> {
+    let add = |sum: &mut [usize; N], next: [usize; N]| {
+        for (a, b) in sum.iter_mut().zip(next) {
+            *a = a.checked_add(b)?;
+        }
+        Some(())
+    };
+    let mut unconditional = [0; N];
+    let mut groups = BTreeMap::<CellSlotId, BTreeMap<u64, [usize; N]>>::new();
+    for &(index, guard) in sites {
+        let ActivatedTurnStep::External(site) = steps.get(index)? else {
+            return None;
         };
-        counter.add(IntentBounds {
-            total: 1,
-            ordinary: usize::from(ordinary),
-            transactional: usize::from(!ordinary),
-        })?;
+        let counter = match guard {
+            Guard::Disabled => continue,
+            Guard::Case(slot, case) => groups
+                .entry(slot)
+                .or_default()
+                .entry(case)
+                .or_insert([0; N]),
+            Guard::Always => &mut unconditional,
+        };
+        add(counter, weight(site)?)?;
     }
     for alternatives in groups.into_values() {
-        let mut worst = IntentBounds::default();
+        let mut worst = [0; N];
         for case in alternatives.into_values() {
-            worst.join(case);
+            for (maximum, cost) in worst.iter_mut().zip(case) {
+                *maximum = (*maximum).max(cost);
+            }
         }
-        unconditional.add(worst)?;
+        add(&mut unconditional, worst)?;
     }
-    Ok(unconditional)
+    Some(unconditional)
+}
+
+impl ActivatedPlan {
+    /// Apply the host's checked payload estimate to the same selector
+    /// evidence that established the ordinary outbox record bound.
+    pub fn ordinary_byte_bound(
+        &self,
+        mut estimate: impl FnMut(&ActivatedExternalNode) -> Option<usize>,
+    ) -> Option<usize> {
+        let [bytes] = measure(&self.intent_bounds.sites, &self.steps, |site| {
+            if matches!(site.interaction, ExternalInteraction::Effect(_)) {
+                Some([estimate(site)?])
+            } else {
+                Some([0])
+            }
+        })?;
+        Some(bytes)
+    }
 }
