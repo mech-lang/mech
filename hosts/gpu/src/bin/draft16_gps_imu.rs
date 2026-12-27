@@ -350,6 +350,9 @@ fn main() {
     ));
     for name in BACKENDS {
         if selected == "all" || selected == name {
+            if check || selected == "all" {
+                boundaries::check_numeric(name);
+            }
             measure(name, &mode, samples, &frames);
         }
     }
@@ -364,6 +367,7 @@ mod tests {
         let trace = sensor::trace();
         negative_controls();
         source_control(&trace);
+        boundaries::check_numeric("resident");
         for mode in graph_modes() {
             Run::load("resident", mode).replay(&trace, Pass::Warm);
         }

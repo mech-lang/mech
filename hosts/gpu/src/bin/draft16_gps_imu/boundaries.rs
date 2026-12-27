@@ -1,5 +1,5 @@
-//! Production scheduler checks. No numeric override, even when replaying
-//! bytecode compiled with all optional rewrites enabled.
+//! Check the production scheduler with no override, then exercise the
+//! same overflow and recovery cases with each selected numeric executor.
 use super::*;
 
 fn installed(source: &str, test: impl Fn(&mut MechRuntime, &Sensor)) {
@@ -173,6 +173,15 @@ fn grants() {
             "{message}"
         );
         feed.assert_inactive();
+    }
+}
+
+pub(super) fn check_numeric(name: &'static str) {
+    for optimize in [false, true] {
+        let numeric = GraphNumericBackend::new(backend(name), optimize, optimize);
+        numeric.with(|| with_filter_options(optimize, optimize, finite));
+        assert!(numeric.stats().binary_plans > 0);
+        assert!(numeric.take_error().is_some(), "{name} missed overflow");
     }
 }
 
