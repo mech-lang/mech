@@ -179,7 +179,7 @@ retry commits once. The maximum retained row payload is 6,480 bytes
 (three rows of 1,080 u16 values). This excludes the reader pin, rollback
 storage, scratch buffers and effect bookkeeping.
 
-Graph compilation remains opt-in. It recognizes the independent handlers
+Graph compilation was opt-in in this revision. It recognizes the independent handlers
 and verifies that the simultaneous handler is their ordered concatenation.
 The first observation triggers each handler. The provider must supply the
 associated fields together. The compiler specializes the installed logger

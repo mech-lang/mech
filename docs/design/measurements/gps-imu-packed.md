@@ -7,7 +7,7 @@ resident CPU time from 76.940 ms to 1.037 ms per twelve-event replay.**
 The median paired speedup was 74.4×. The graph visited all 6,493 readings,
 including the failed prefix. Its allocation requests fell from 1,614,553 to
 20,406. All 5,808 timed attempts agreed with the oracle, including 484
-deliberate aborts. Draft 16 remains opt-in.
+deliberate aborts. Draft 16 was opt-in for this measurement.
 
 ## Isolating the loop
 

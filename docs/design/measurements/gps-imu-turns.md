@@ -5,7 +5,7 @@
 **Validating the input packet once cut median paired replay time by 7.01%.**
 All 31 paired runs improved. The resident CPU spent 563 µs of the remaining
 996 µs on resource planning. The packed comprehension took 34 µs over the
-same twelve events. Draft 16 remains opt-in.
+same twelve events. Draft 16 was opt-in for this measurement.
 
 ## What changed
 

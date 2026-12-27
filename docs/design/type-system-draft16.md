@@ -1,27 +1,33 @@
-# Draft 16 checker and turn evaluator
+# Draft 16 in the resident graph
 
-Draft 16 is opt-in. Ordinary `mech run` and `mech build` keep their existing
-source semantics. Choose a mode before compilation.
+Full source builds use Draft 16 by default. The canonical parser supplies
+one retained document. The compiler lowers checked expressions, control
+flow and provider actions into the existing graph. Source and bytecode use
+the same resident coordinator.
 
-| Command | What runs | What `--runtime-info` reports on execution |
-| --- | --- | --- |
-| `mech run` | The ordinary resident graph | `resident-pure` or `resident-external` and a program revision |
-| `mech run --draft16` | Supported extensions lowered to the same graph | The same resident routes and a program revision |
-| `mech build --draft16` | The graph compiler followed by the selected bytecode or native build | Inspect the resulting program when running it |
-| `mech run --draft16-reference` | The in-memory conformance evaluator | `draft16-reference`, numeric backend, counters and a null program revision |
-| `mech check` | Check named modules in dependency order. Add `--run` to evaluate the last one. | With `--run`, the same reference route |
+| Command | What runs |
+| --- | --- |
+| `mech run` | The resident graph. `--runtime-info` reports the route and program revision. |
+| `mech build` | The graph compiler followed by the chosen bytecode or native build. |
+| `mech run --legacy-types`, `mech build --legacy-types` | The earlier typing rules for existing source. |
+| `mech run --draft16-reference` | The in-memory conformance evaluator with volatile state. |
+| `mech check` | Check named modules in dependency order. An explicit `--run` calls the reference evaluator. |
 
-Annotations, `--backend` and `--no-opt` never enable either Draft 16 mode.
-The two flags `--draft16` and `--draft16-reference` are mutually exclusive.
-The reference evaluator requires source and volatile execution. Unsupported
-graph programs fail compilation. Bytecode always loads through the ordinary
-graph runtime.
+The old `--draft16` flag still selects the default. Selecting a backend
+or disabling optimizations preserves the source rules. Unsupported graph
+programs fail compilation. Bytecode keeps its compiled operations, including
+when a source compatibility flag is present.
 
-The [default readiness checks](draft16-implementation-plan.md#default-readiness)
-list programs the graph compiler cannot yet lower. The [GPS/IMU graph measurements](measurements/gps-imu-graph.md)
-exercise decoded bytecode. The earlier [callback and row measurements](measurements/draft16.md)
+For older source, check divisors before division and use an explicitly
+typed binding to round a wide integer before passing it to a floating
+parameter. Draft 16 rejects constant nonfinite results and implicit calls
+that can lose precision, even when the current integer fits.
+
+The [default parity checks](draft16-implementation-plan.md#default-readiness)
+exercise both input forms on four numeric executors. The [GPS/IMU graph measurements](measurements/gps-imu-graph.md)
+exercise decoded bytecode. Earlier [callback and row measurements](measurements/draft16.md)
 and [GPS/IMU reference measurements](measurements/gps-imu.md) exercise the
-reference evaluator and its numeric backends.
+reference evaluator.
 
 ## Try a bounded callback
 
@@ -32,8 +38,8 @@ the module and the client checks against the decoded public interface.
 
 ```sh
 cargo build --locked --bin mech --no-default-features --features run,build,pretty_print,draft16-native,draft16-gpu
-target/debug/mech run --draft16 --quiet --runtime-info examples/draft16/client.mec
-target/debug/mech build --draft16 --emit bytecode -o target/client.mecb examples/draft16/client.mec
+target/debug/mech run --quiet --runtime-info examples/draft16/client.mec
+target/debug/mech build --emit bytecode -o target/client.mecb examples/draft16/client.mec
 target/debug/mech run --quiet --runtime-info target/client.mecb
 ```
 
@@ -85,7 +91,7 @@ path that fails. A host budgets payload bytes independently.
 For this client all call targets are fixed at compilation. The compiler
 checks write limits before specializing the calls into ordinary
 `resource/send` operations. The graph still needs the host's stdout grant.
-Running the client with `--draft16 --deny-default-capabilities` fails before
+Running the client with `--deny-default-capabilities` fails before
 delivering a line.
 
 ## Run the resident examples
@@ -104,29 +110,30 @@ against `[11 22 33; 44 55 66]`. The graph carries the underlying f64
 matrix. It does not preserve the unit in public output metadata yet.
 
 ```sh
-target/debug/mech run --draft16 examples/draft16/counter.mec
-target/debug/mech run --draft16 examples/draft16/matrix.mec
-target/debug/mech build --draft16 --emit bytecode -o target/counter.mecb examples/draft16/counter.mec
+target/debug/mech run examples/draft16/counter.mec
+target/debug/mech run examples/draft16/matrix.mec
+target/debug/mech build --emit bytecode -o target/counter.mecb examples/draft16/counter.mec
 target/debug/mech run target/counter.mecb
 ```
 
 ## Selecting numeric backends
 
-Use `run --draft16-reference` or `check --run` with `--backend interpreter`,
-`--backend resident` (the default), `--backend native` or `--backend gpu`.
-Native JIT and GPU kernels require the corresponding build features.
-In these modes `--no-opt` disables initializer reuse, unit tagging, filter
-reservation, snapshot sharing, queue planning, shared lane plans and
-backend specialization. The checker runs in both modes.
+Use `mech run` with `--backend interpreter`, `--backend resident` (the
+default), `--backend native` or `--backend gpu`. The last two require
+`draft16-native` or `draft16-gpu`. Each executor receives eligible f64
+arithmetic. Control, exact scaling and rational operations, validation,
+history and effects run in the resident graph. The interpreter selector
+runs the checked scalar primitive on the CPU. It keeps the resident
+program and its revision. A requested unavailable executor is an error.
 
-For ordinary graphs `run --no-opt` leaves execution unchanged. The CLI
-omits the reference optimizer counters. A configured compute host retains
-its own backend selectors and rejects the Draft 16 flags and `--no-opt`.
-Without a compute host, graph execution accepts only the resident executor.
-For Cranelift AOT on eligible graphs, build a CLI with `cranelift_build`
-and select `build --draft16 --backend cranelift`.
+`--no-opt` turns off optional type-driven graph rewrites, packed filtering,
+lane batching and numeric specialization. Mandatory checks remain active.
+Configured compute hosts keep their own backend selectors and require the
+default source and optimization settings. For Cranelift AOT on eligible
+graphs, build a CLI with `cranelift_build` and select
+`build --backend cranelift`. AOT has a separate operation support matrix.
 
-The following pair shows how to inspect a plan without a benchmark harness.
+The following pair uses the reference evaluator to inspect its planner.
 The JSON emitted by `--runtime-info` exposes the selected backend, planner
 calls, reused lanes, dispatches and queue counters. Both executions must add
 three lanes. Expect three binary plans with optimization disabled and one
@@ -186,8 +193,9 @@ new initializer. Neither policy rescales old history. Pending, sampled
 and published input rows also require a matching observation unit to
 survive a live edit.
 
-These keys participate in program identity. Graphs carrying observation
-units require wire graph revision 16. State-only unit evidence uses
+These keys participate in program identity. Callback selectors require
+wire graph revision 17. Without a selector, graphs carrying observation
+units use revision 16. State-only unit evidence uses
 revision 15. Untagged graphs keep revision 14. This lets older loaders
 refuse graphs whose migration rules they cannot enforce.
 
@@ -212,9 +220,12 @@ python3 scripts/summarize-gps-imu.py gps-imu.csv
 
 ## Embedding
 
-For graph compilation use `ProgramCompiler::with_draft16()` or call
-`MechRuntime::enable_draft16()` before loading source. The ordinary compiler
-and loader APIs remain the same. `compile_executable` accepts a retained
+Use `RuntimeBuilder::build_compiler()` or `RuntimeBuilder::build()`
+with the usual catalog. Full compilers enable Draft 16 automatically.
+For older source use `ProgramCompiler::with_legacy_types()` or
+`MechRuntime::use_legacy_types()`. The existing `with_draft16()` and
+`enable_draft16()` restore the default. Reduced builds without the compiler
+keep their compiled subset. `compile_executable` accepts a retained
 `SourceDocument` and `compile_root_executable` accepts a resolved root.
 A retained document keeps its canonical URI for sibling resolution.
 `SourceRequest::new` selects a host root. Use `SourceRequest::import` for
@@ -280,21 +291,36 @@ check that failed updates leave the previous publication readable.
 The [closed-call lowering](../../src/engine/src/source_semantics/typed_calls.rs)
 currently handles straight-line, statically linked callbacks with string
 results and terminal text sends. It refuses to erase a required grant
-when an implementation is silent. Immutable f64 scalars and fixed matrices
-with identical units lower to ordinary arithmetic for addition and subtraction.
-Their output schema describes the physical f64 storage. Semantic quantity
-metadata at a public graph boundary is still pending. The separate
-[packet handler lowering](../../src/engine/src/source_semantics/typed_events.rs)
-supports mutable rows with a checked integer unit factor, turn-local filter
-widths and history shifts. General mixed-scale operations remain unsupported
-on the graph path.
+when an implementation is silent. The [scalar lowering](../../src/engine/src/source_semantics/typed_scalar.rs)
+keeps open literals exact up to their destination, specializes real scalar
+functions with unit parameters, and emits checked `core/rescale-f64`
+and `core/quantity-ratio` operations where needed. Live ratios of unit
+scales use positive u64 factors. Rational division cross-cancels factors
+before validating the reduced signed numerator and positive denominator.
+Fixed f64 matrices support same-unit addition and subtraction. The public
+numeric snapshot describes physical storage. A complete exported semantic
+quantity schema is still pending.
 
-The opt-in graph compiler also supports
-an unbound `tick` as an explicit resident step trigger. A declared trigger
+The [packet handler lowering](../../src/engine/src/source_semantics/typed_events.rs)
+supports mutable rows with a checked integer unit factor, turn-local filter
+widths and history shifts. General mixed-scale matrix arithmetic remains
+outside this subset.
+
+A pure scalar [tick handler](../../src/engine/src/source_semantics/typed_tick.rs)
+can invoke a mutable scalar callback. The compiler builds one lazy match
+arm per admitted target. The selected index lives in a retained slot.
+Use `MechRuntime::replace_platform_callback(slot, module, export)` between
+turns to select a compatible linked export. An incompatible target leaves
+the current choice active. The selector table uses wire graph revision 17.
+Changes to the signature or alternative ordering invalidate migration of
+that index. The host cannot install arbitrary new code in a compiled slot.
+
+An unbound `tick` is an explicit resident step trigger. A declared trigger
 keeps its existing event identity. Bytecode and AOT consume ordinary
 graph operations. Backend restrictions on those operations still apply.
 
-Live callback replacement and general typed views remain reference-only.
+General effectful callback replacement and general typed views remain
+reference-only.
 In reference mode the host evaluates control flow, exact arithmetic,
 checks and ordered effects. Selected numeric backends receive eligible
 floating-point lanes with representations and rounding sites fixed.
@@ -326,6 +352,9 @@ cargo test --locked -p mech-syntax --features compiler,serde \
 cargo test --locked -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full \
   --test canonical_source_structures --test draft16_contracts --test draft16_numbers --test draft16_tables --test draft16_turns
 cargo test --locked -p mech-runtime --features full_compiler,resident-routing-source,serde,mech-core/full --lib --test draft16_graph
+cargo rustc --locked --release -p mech-gpu --features gps-imu --bin draft16-gps-imu -- --test
+MECH_REQUIRE_GPU=1 target/release/draft16-gps-imu --test-threads 1 --nocapture
+cargo build --locked --release -p mech-gpu --features gps-imu --bin draft16-gps-imu
 MECH_REQUIRE_GPU=1 cargo test --locked -p mech-gpu --features draft16-gpu,draft16-native \
   --lib --test draft16_conformance -- --nocapture
 MECH_REQUIRE_GPU=1 cargo test --locked -p mech --no-default-features \

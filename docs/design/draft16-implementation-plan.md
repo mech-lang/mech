@@ -43,15 +43,15 @@ Only the first case requires the new public guarantee. A replaceable slot remain
 | Stage | Present on this branch | Exit criteria for the remaining work |
 | --- | --- | --- |
 | 1–2. Source and interfaces | The canonical document parser supplies retained syntax. Core owns semantic kinds, substitution, size solving and variance. The compiler checks linked bodies against decoded interfaces. An import requires import authority even when the root has no URI. | Generalize mixed-module linking, preserve source ranges through specialization, and unify remaining provider schema declarations. |
-| 3–4. Lowering | The graph builder emits ordinary activation, state, projection, arithmetic and terminal send nodes. It can specialize closed text callbacks and erase matching units on immutable f64 scalars and fixed-size rows. | Generalize checked scaling, interval and finite results, live quantities and typed output metadata. Extend beyond the straight-line callback subset. |
+| 3–4. Lowering | The graph builder emits ordinary activation, state, projection, arithmetic and terminal send nodes. It specializes closed text callbacks, resolves scalar quantity operations and compiles pure numeric callback slots to retained selectors and match arms. | Generalize checked scaling, interval and finite results, live quantities and typed output metadata. Extend replacement to effectful callbacks. |
 | 5–6. Measured optimizations | The GPS/IMU graph measures seven passes independently. Ordinary compiled filters can also select the packed path. | Repeat on other comprehensions and workloads. Preserve the unoptimized control and the negative cases. |
-| 7. Portability and recovery | Source and bytecode use the same graph, revision, resident coordinator and evidence API for the closed relay. The counter exercises retained migration and abort. The isolated native build owner generated standalone Rust applications for the scalar counter and relay. Both ran using ordinary bytecode. | Verify whole-program Cranelift lowering, live slot replacement, revocation during commit and retry after uncertain delivery. Preserve typed metadata through decoding before enabling broader storage reuse. |
+| 7. Portability and recovery | Source and bytecode use the same graph, revision, resident coordinator and evidence API for the closed relay. The counter exercises retained migration and abort. The isolated native build owner generated standalone Rust applications for the scalar counter and relay. Both ran using ordinary bytecode. | Verify whole-program Cranelift lowering, effectful slot replacement, revocation during commit and retry after uncertain delivery. Preserve typed metadata through decoding before enabling broader storage reuse. |
 | 8. Retained planning | The resident graph runs multi-event handlers with actual filter widths, two retained lags, rollback and pinned readers. The planner indexes allocation families and shares immutable type contracts. It measures live footprints and checks limits on each path. | Compare activation cost and retained storage on other programs, including finite managed accounts and dynamic shapes. |
 
 ### Review gate for PR #1030
 
-Ordinary source uses canonical semantics. The `--draft16` flag enables graph
-lowering. The separate `--draft16-reference` flag runs the conformance oracle.
+Full source builds use Draft 16 in the canonical graph compiler. The
+`--draft16` flag remains a compatibility alias. The separate `--draft16-reference` flag runs the conformance oracle.
 A failed graph compile cannot switch to the oracle. No bytecode variant embeds
 a module, a reference frame or a turn evaluator.
 
@@ -65,41 +65,47 @@ a module, a reference frame or a turn evaluator.
 
 ### Default readiness
 
-Leave Draft 16 opt-in. The packed comprehension, single validation of a
-host packet and [memory planner changes](measurements/gps-imu-planning.md)
-already apply to eligible ordinary resident programs. Those optimizations
-do not require a change in language mode.
+The [source and bytecode suite](../../src/runtime/tests/support/draft16_parity.rs)
+tests the five programs that failed graph compilation at `97c62530d3`.
+Full builds now use Draft 16 by default. The same test runs through
+the [four-executor harness](../../hosts/gpu/src/bin/draft16_gps_imu.rs)
+with Mech optimization disabled and enabled.
 
-[Shared-expression tests](../../src/runtime/tests/draft16_graph.rs) compare
-the ordinary source result with Draft 16 artifacts before and after decoding,
-with the passes off and on. They agree on `1 / 2` with and without an unrelated annotation,
-string equality, `[8 -11 -3]` and `[8 - 11 - 3]`. A separate comparison at
-`97c62530d3` found the following gaps. The reference accepted each case.
-Both optimization settings rejected it at graph compilation.
-
-| Case | Required result | Missing graph support |
+| Program | Required result | Resident implementation |
 |---|---|---|
-| `x<cm_f64> := 1<m>` | 100 cm | Scale change for an open literal |
-| `a<m_f64> := 0.5`, `b<ft_f64> := 1`, `x<cm_f64> := a + b` | 80.48 cm | Direct mixed-scale addition in the receiving unit |
-| `d<m_u32> := 10`, `t<s_u32> := 3`, `x := d / t` | Exact 10/3 m/s | Rational division of integer quantities |
-| `rate(10<ft>, 2<s>)` from §10.2 | Exact 5 ft/s | Generic unit specialization with a rational magnitude |
-| `~slot<f64 => f64> := inc` with `slot(1)` in a tick | Admit the handler and resolve the live target on each call | Mutable callback invocation |
+| `x<cm_f64> := 1<m>` | 100 cm | Convert the open literal directly into the receiving unit. |
+| `a<m_f64> := 0.5`, `b<ft_f64> := 1`, `x<cm_f64> := a + b` | 80.48 cm, bits ending in `1f`. A separate meter binding gives `1e`. | Convert each stored operand with one rounding before addition in centimeters. |
+| `d<m_u32> := 10`, `t<s_u32> := 3`, `x := d / t` | Exact 10/3 m/s | Reduce the factors before checking r64 storage. |
+| `rate(10<ft>, 2<s>)` from §10.2 | Exact 5 ft/s, or 381/250 m/s | Bind the source unit and specialize the parameter and result before converting arguments. |
+| `~slot<f64 => f64> := inc` with `slot(1)` in a tick | Invoke the selected target on each tick | Dispatch through a retained index and lazy compiled match arms. Only compatible linked exports are selectable by the host. |
 
-Reproduce the first case by saving the expression as `scale.mec` and
-running the commands below. The graph diagnostic reports an unsupported
-scale or representation conversion.
+Check each form against independent expected values and the same artifact
+revision. Confirm real float dispatch, incompatible replacement denial and
+recovery after a failing call. The full sensor replay also checks observation
+and effect counts, retained history, pinned snapshots and failed turns.
+The release replay on Apple M3 checked 528 attempts across 11 settings,
+with 484 commits and 44 expected aborts. This single replay verifies behavior.
+The earlier paired measurements remain the basis for timing comparisons.
+The resident coordinator always runs control flow. The interpreter, resident
+CPU, Cranelift JIT and GPU options select eligible floating arithmetic.
+Standalone AOT is separate.
 
-```sh
-mech run --draft16-reference scale.mec
-mech run --draft16 --no-opt scale.mec
-mech run --draft16 scale.mec
-```
+The shared-expression controls keep the earlier type rules explicitly
+and compare `1 / 2` with and without an unrelated annotation, string
+equality, `[8 -11 -3]` and `[8 - 11 - 3]`. For migration, `--legacy-types`
+retains the earlier rules for source. The default rejects `1.0 / 0.0`
+and a typed `u64` passed directly to an `f64` parameter. Use a checked
+divisor or an explicit rounding store as appropriate. Already compiled
+artifacts retain their operations. The reference evaluator remains
+explicit. See the [run notes](type-system-draft16.md) for commands and
+remaining graph limitations.
 
-A default change also needs an explicit migration decision for older
-programs. Ordinary source admitted `1.0 / 0.0` and a typed `u64` passed to
-an `f64` parameter. Both Draft 16 compilers intentionally rejected those
-cases. Verify these diagnostics separately from unsupported lowering.
-Keep the reference evaluator out of automatic dispatch.
+The stored callback table uses graph wire revision 17. A host may only
+select compatible linked exports. The [edit tests](../../src/runtime/src/runtime/program/tests/projection_refresh.rs)
+retain a compatible selection and reset it after a target list change,
+while preserving compatible numeric state. The [numeric checks](../../src/engine/src/resident/numeric/checked_boundary.rs)
+compare 350 signed scaling cases with exact arithmetic, including ties,
+subnormal inputs and overflow.
 
 ### GPS/IMU experiment
 
@@ -134,13 +140,13 @@ Use one GPS producer and an independent IMU producer. Replay a trace containing 
 
 ### Test ownership and current results
 
-The following runs cover specific fixtures. The complete proposed conformance matrix remains a release gate. Build commands and feature choices are in the [run notes](type-system-draft16.md).
+The following runs cover specific fixtures at different revisions. The complete proposed conformance matrix remains a release gate. Build commands and feature choices are in the [run notes](type-system-draft16.md).
 
-| Suite | Evidence in this revision |
+| Suite | Verification on this branch |
 | --- | --- |
 | [Syntax](../../src/syntax/tests/canonical_draft16.rs) and [core](../../src/core/src/type_system) | 555 syntax unit tests, 48 focused syntax integration tests and 489 core tests passed. Includes canonical dimensions across the wire, interval arithmetic, version invalidation, authorization, turn rollback and queue reuse. |
 | [Contracts](../../src/engine/tests/draft16_contracts.rs), [numbers](../../src/engine/tests/draft16_numbers.rs), [tables](../../src/engine/tests/draft16_tables.rs) and [turns](../../src/engine/tests/draft16_turns.rs) | All 67 Draft 16 cases and the 22 canonical structure tests passed. The [shared pure-source harness](../../src/engine/tests/draft16_support/mod.rs) compares visible bindings, aggregate fields and signed numeric results between interpreter and resident runs under both optimization policies. Check negative cases once at the common compiler boundary. |
-| [Runtime](../../src/runtime/src/runtime/program/draft16) and [CLI](../../tests/draft16_run.rs) | 890 runtime tests passed and one was ignored. Seven [graph integration tests](../../src/runtime/tests/draft16_graph.rs) passed, including [rectangular matrix addition](../../examples/draft16/matrix.mec). The earlier CLI run passed 193 CLI and host tests with run and build enabled. The counter, matrix and relay produced byte-for-byte identical CLI output from source and decoded bytecode. |
+| [Runtime](../../src/runtime/src/runtime/program/draft16) and [CLI](../../tests/draft16_run.rs) | 891 runtime tests passed and one was ignored. Nine [graph integration tests](../../src/runtime/tests/draft16_graph.rs) passed, including [rectangular matrix addition](../../examples/draft16/matrix.mec). All 194 CLI and host tests passed with run, build and both hardware backends enabled. The counter, matrix and relay produced byte-for-byte identical CLI output from source and decoded bytecode. |
 | [Backend matrix](../../hosts/gpu/tests/draft16_conformance.rs) | With GPU execution required, 66 library and three cross-backend tests passed. The reference evaluator has separate Apple M3 Metal coverage. The four executors matched the raw results for both 1,080-element rows over two ticks and both optimization settings. Tests also covered decoded interfaces, invalid replacement, overflow after staging and ordered delivery. |
 | [GPS/IMU bytecode](measurements/gps-imu-planning.md) | The release build verified 5,808 attempts across four numeric executors, including 484 aborts. The paired profile isolates four planner changes on top of the [packed loop](measurements/gps-imu-packed.md) and [admission change](measurements/gps-imu-turns.md). Three release harness tests passed. The separate source control checked the stock scheduler against the same oracle. The [first graph report](measurements/gps-imu-graph.md) preserves the original 3,888 observations. |
 | [GPS/IMU reference](measurements/gps-imu.md) | The historical reference benchmark timed 3,888 attempted turns. Four backends ran nine configurations over nine paired replays of 12 events. The host checked each attempt against an independent reference, including the aborted turn and retry. |
@@ -161,8 +167,8 @@ It used `--no-default-features --features full_compiler` and ran the
 engine library, `memory_runtime` and `canonical_source_semantics`. The
 core run also passed 23 memory plan and 14 canonical type contract tests.
 
-The follow-up engine run passed 909 library tests in the ordinary build
-and 910 with the phase recorder enabled. Both builds used
+The default-switch run passed 910 engine library tests in the ordinary build.
+The earlier phase recorder run passed 910 tests at the previous revision. Both builds used
 `full_compiler,serde,resident-artifact,mech-core/full`. This includes the
 nested map carrier, closed producer inventory, tuple row axes, decoded
 filters and metered fallback. The minimal `resident-artifact` build also
