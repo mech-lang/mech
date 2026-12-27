@@ -48,6 +48,33 @@ pub(in crate::native_artifact) enum Recipe {
     Pending(Primitive),
     None,
 }
+pub(super) fn selected_field<'a>(
+    plan: &Plan,
+    key: Value,
+    table: &'a Type,
+) -> Result<&'a super::layout::Field, NativeCompileError> {
+    let selected = plan
+        .constants()
+        .iter()
+        .find(|c| c.value() == key)
+        .ok_or_else(|| backend("compact record selector must be a source constant"))?;
+    let ValueData::Id(id) = selected.constant().data() else {
+        return Err(backend("compact record selector is not an Id"));
+    };
+    let fields = table.fields()?;
+    let mut matching = fields.iter().filter(|f| {
+        f.name
+            .as_ref()
+            .is_some_and(|n| mech_core::hash_str(n) == *id)
+    });
+    let field = matching
+        .next()
+        .ok_or_else(|| backend("compact selected record field is absent"))?;
+    if matching.next().is_some() {
+        return Err(backend("compact record field selector is ambiguous"));
+    }
+    Ok(field)
+}
 fn words(layout: &Layout, value: Value) -> Vec<Word> {
     if matches!(layout.ty(value.get()).kind, LayoutKind::Scalar { .. }) {
         vec![Word::Scalar(value)]
@@ -103,6 +130,33 @@ pub(in crate::native_artifact) fn derive(
             }
             Primitive::CompositePack(arity) => {
                 let fields = layout.ty(output.get()).fields()?;
+                // Fixed tables pack scalar arguments one column at a time.
+                // Only their column products add a level of nesting.
+                if matches!(
+                    template.output().body(),
+                    mech_core::SchemaBody::Table { .. }
+                ) {
+                    let mut values = operands.iter();
+                    let mut result = Vec::with_capacity(arity);
+                    for column in fields {
+                        for cell in column.ty.fields()? {
+                            let value =
+                                *values.next().ok_or_else(|| backend("missing table cell"))?;
+                            if cell.ty != *layout.ty(value.get()) {
+                                return Err(backend("compact table cell type mismatch"));
+                            }
+                            result.extend(words(layout, value));
+                        }
+                    }
+                    if values.next().is_some() || arity != operands.len() {
+                        return Err(backend("compact table arity mismatch"));
+                    }
+                    check_width(layout, *output, result.len())?;
+                    return Ok(Recipe::Aggregate(Aggregate::Pack {
+                        output: *output,
+                        words: result.into(),
+                    }));
+                }
                 if arity != fields.len() || arity != operands.len() {
                     return Err(backend("compact product source arity mismatch"));
                 }
@@ -123,26 +177,7 @@ pub(in crate::native_artifact) fn derive(
                 if operands.len() != 2 {
                     return Err(backend("compact record selector arity differs"));
                 }
-                let selected = plan
-                    .constants()
-                    .iter()
-                    .find(|c| c.value() == operands[1])
-                    .ok_or_else(|| backend("compact record selector must be a source constant"))?;
-                let ValueData::Id(id) = selected.constant().data() else {
-                    return Err(backend("compact record selector is not an Id"));
-                };
-                let fields = layout.ty(operands[0].get()).fields()?;
-                let mut matching = fields.iter().filter(|f| {
-                    f.name
-                        .as_ref()
-                        .is_some_and(|n| mech_core::hash_str(n) == *id)
-                });
-                let field = matching
-                    .next()
-                    .ok_or_else(|| backend("compact selected record field is absent"))?;
-                if matching.next().is_some() {
-                    return Err(backend("compact record field selector is ambiguous"));
-                }
+                let field = selected_field(plan, operands[1], layout.ty(operands[0].get()))?;
                 check_width(layout, *output, field.ty.words)?;
                 Recipe::Aggregate(Aggregate::Project {
                     source: operands[0],
@@ -213,6 +248,34 @@ pub(in crate::native_artifact) fn derive(
                 let cell = primitive == Primitive::MatrixCellAccess;
                 if operands.len() != 2 + usize::from(cell) {
                     return Err(backend("compact scalar access source arity differs"));
+                }
+                if let LayoutKind::Product(fields) = &layout.ty(operands[0].get()).kind {
+                    let index = |value: Value| {
+                        plan.constants()
+                            .iter()
+                            .find(|c| c.value() == value)
+                            .and_then(|c| {
+                                mech_core::canonical_positional_ordinal(c.constant().data()).ok()
+                            })
+                            .and_then(|n| usize::try_from(n).ok())
+                            .and_then(|n| n.checked_sub(1))
+                            .ok_or_else(|| {
+                                backend("compact inline column requires a constant selector")
+                            })
+                    };
+                    if cell && index(operands[2])? != 0 {
+                        return Err(backend("compact column selector outside matrix"));
+                    }
+                    let field = fields
+                        .get(index(operands[1])?)
+                        .ok_or_else(|| backend("compact selector outside column"))?;
+                    check_width(layout, *output, field.ty.words)?;
+                    return Ok(Recipe::Aggregate(Aggregate::Project {
+                        source: operands[0],
+                        offset: field.offset,
+                        guards: Box::new([]),
+                        output: *output,
+                    }));
                 }
                 let element = layout.ty(operands[0].get()).element()?;
                 check_width(layout, *output, element.words)?;

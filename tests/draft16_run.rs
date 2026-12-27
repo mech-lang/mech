@@ -410,10 +410,7 @@ fn compact_scalar_units_execute_standalone_from_source_and_decoded_graph() {
                 .unwrap(),
         )
     };
-    let source = dir.path().join("speed.mec");
-    std::fs::write(&source, include_str!("../examples/draft16/speed.mec")).unwrap();
-    build(&["--emit", "bytecode", "-o", "speed.mecb", "speed.mec"]);
-    let compile = |input, out| {
+    let compile = |input: &str, out: &str| {
         build(&[
             "--backend",
             "compact",
@@ -424,26 +421,62 @@ fn compact_scalar_units_execute_standalone_from_source_and_decoded_graph() {
             input,
         ]);
     };
-    compile("speed.mec", "from-source");
-    std::fs::remove_file(source).unwrap();
-    compile("speed.mecb", "from-bytes");
-    std::fs::remove_file(dir.path().join("speed.mecb")).unwrap();
     std::fs::write(dir.path().join("inputs"), "").unwrap();
-    for binary in ["from-source", "from-bytes"] {
-        let result = success(
-            Command::new(dir.path().join(binary))
-                .current_dir(dir.path())
-                .arg("inputs")
-                .output()
-                .unwrap(),
-        );
-        assert_eq!(result.trim(), "3.048", "{binary}");
+    let speed = 0x4008624dd2f1a9fc;
+    for (label, program, expected) in [
+        (
+            "speed",
+            include_str!("../examples/draft16/speed.mec"),
+            speed,
+        ),
+        (
+            "journey",
+            include_str!("../examples/draft16/journey.mec"),
+            speed,
+        ),
+        (
+            "named",
+            "raw := | d<ft> t<s> | 100 10 |\ntrip<| d<m> t<s> |:1> := raw\nspeed<(m / s)_f64> := trip[1].d / trip[1].t",
+            speed,
+        ),
+        (
+            "second",
+            "raw := | d<ft> t<s> | 100 8 | 200 10 |\ntrip<| d<m> t<s> |:2> := raw\nspeed<(m / s)_f64> := trip[2].d / trip[2].t",
+            0x4018624dd2f1a9fc,
+        ),
+        ("stored", "x<ft> := 1.3\ny<m> := x", 0x3fd95bff04577d96),
+    ] {
+        let source = format!("{label}.mec");
+        let bytes = format!("{label}.mecb");
+        std::fs::write(dir.path().join(&source), program).unwrap();
+        build(&["--emit", "bytecode", "-o", &bytes, &source]);
+        let from_source = format!("{label}-source");
+        let from_bytes = format!("{label}-bytes");
+        compile(&source, &from_source);
+        std::fs::remove_file(dir.path().join(source)).unwrap();
+        compile(&bytes, &from_bytes);
+        std::fs::remove_file(dir.path().join(bytes)).unwrap();
+        for binary in [from_source, from_bytes] {
+            let result = success(
+                Command::new(dir.path().join(&binary))
+                    .current_dir(dir.path())
+                    .arg("inputs")
+                    .output()
+                    .unwrap(),
+            );
+            assert_eq!(
+                result.trim().parse::<f64>().unwrap().to_bits(),
+                expected,
+                "{binary}"
+            );
+        }
     }
 
     // The heap-free entry takes input and output in positions zero and one.
     // Also exercise the input pointer with a live scalar.
     std::fs::write(dir.path().join("live.mec"), "answer := value * 2.0").unwrap();
     compile("live.mec", "live");
+    std::fs::remove_file(dir.path().join("live.mec")).unwrap();
     for (input, expected) in [("value 1.5", "3"), ("value -3.25", "-6.5")] {
         std::fs::write(dir.path().join("inputs"), input).unwrap();
         let result = success(
