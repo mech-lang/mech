@@ -16,17 +16,32 @@ Use the matching `codex/parallel-array-languages` branch of
 [mech-lang/benchmarks](https://github.com/mech-lang/benchmarks) for the
 programs, references and runner in `experiments/mech/parallel-arrays-v1/`.
 The compiler baseline is `a000f9ebf9`, the parent of the first Draft 16 change.
-From the Mech repository root, build and test the qualification driver with
+Run these commands from the Mech repository root to build and check both
+qualification drivers.
 
 ```sh
 cargo build --locked --release -p mech-gpu --no-default-features \
-  --features canonical-native-program --example polybench_qualification
+  --features canonical-native-program --example polybench_qualification --example fused_qualification
 cargo test --locked --release -p mech-gpu --no-default-features \
   --features canonical-native-program --example polybench_qualification
+driver=target/release/examples/fused_qualification
+python3 scripts/test-array-aot.py "$driver"
+python3 scripts/test-packed-f32.py "$driver"
+python3 scripts/test-fused-stream.py "$driver"
 ```
 
-The driver takes `SOURCE.mec INPUTS.json SAMPLES [MODE]`. With no mode it
-keeps the PolyBench cache walk. Two opt-in modes support this study.
+The benchmark repository's `optimized.py` uses the
+[standalone CPU array compiler](../hosts/gpu/README.md#experimental-cpu-array-schedules)
+in `fused_qualification` for the original `nbody.mec` and `attention-f32.mec`.
+The compiler derives the schedule from the program and input shapes for
+the requested worker count. The shared runner times the call including
+allocation, packing, synchronization and result assembly. This path
+publishes one result per call. Resident execution and GPU admission
+are separate checks.
+
+The `polybench_qualification` driver takes `SOURCE.mec INPUTS.json SAMPLES [MODE]`.
+Its default mode keeps the PolyBench cache walk. Two opt-in modes support
+this study.
 
 * `verified-warm` compiles once with Cranelift, makes one untimed call and
   times subsequent checked calls on the same inputs. After each sample it
