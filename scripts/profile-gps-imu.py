@@ -27,9 +27,6 @@ def fields_for(phases):
             *(f"{phase}_{metric}" for phase in phases for metric in METRICS)]
 
 
-FIELDS = fields_for(PHASES)
-
-
 def order(sample):
     return ("before", "after") if sample % 2 else ("after", "before")
 
@@ -63,16 +60,19 @@ def collect(args):
     if args.samples < 1:
         raise ValueError("at least one pair required")
     out = csv.writer(sys.stdout, lineterminator="\n")
-    out.writerow(["variant", *FIELDS])
+    phases = None
     for sample in range(1, args.samples + 1):
         for variant in order(sample):
             raw = subprocess.check_output(
                 [getattr(args, variant), "--profile", "--backend", "resident",
                  "--mode", "on", "--samples", "1"], text=True)
             fields, *rows = csv.reader(raw.splitlines())
-            if fields != FIELDS or len(rows) != len(EVENTS):
-                raise ValueError("unexpected profile format")
-            read_turns(iter(rows), 1, variant)
+            if phases is None:
+                phases = LEGACY if fields == fields_for(LEGACY) else PHASES
+                out.writerow(["variant", *fields_for(phases)])
+            if fields != fields_for(phases) or len(rows) != len(EVENTS):
+                raise ValueError("unexpected or mixed profile formats")
+            read_turns(iter(rows), 1, variant, phases)
             for row in rows:
                 row[2] = sample
                 out.writerow([variant, *row])
