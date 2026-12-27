@@ -186,11 +186,19 @@ pub(crate) fn run(executor: &GraphNumericBackend, options: Optimizations, count:
                 [2., 1., 0.15, 1., 0., 0., 0., 1., 0., 0., 0., 0.05]
             );
             for _ in 0..2 {
+                executor.reset_stats();
                 let err = step(&mut rt, rows().next().unwrap(), BAD)
                     .expect_err("geometry must fail before division");
                 assert!(format!("{err:?}").contains("LexicalIntegrity"), "{err:?}");
-                assert_eq!(state(&rt, 0), initial);
+                assert_eq!(state(&rt, 0).map(f64::to_bits), initial.map(f64::to_bits));
                 assert_eq!(rt.resident_staged_effect_count(), Some(0));
+                // Two trigonometric arguments and two angular derivatives.
+                // Even normalization for the root must be after the q guard.
+                assert_eq!(
+                    executor.stats().calls[3],
+                    4,
+                    "continued past invalid geometry"
+                );
             }
             let mut control = ResidentEkfBatch::new(1);
             let mut max = 0.0f64;

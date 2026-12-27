@@ -96,3 +96,7 @@ fn full_trace_native() {
 fn full_trace_gpu() {
     full_trace(|| Some(Box::new(mech_gpu::draft16_gpu::GpuBackend::new().unwrap())))
 }
+
+#[cfg(feature = "draft16-gpu")]
+#[path = "support/trace_batch.rs"]
+mod trace_batch;
