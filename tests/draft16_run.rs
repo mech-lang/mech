@@ -133,10 +133,17 @@ observe(f<slot>, @dest<logger>, s<string>) => <string> := f(@dest,s).
 observe(echo,@out,"x")"#;
     let quiet = source.replace("writes-at-most(writer,1)", "no-writes(writer)");
     assert!(success(run(&["--deny-default-capabilities", &quiet])).is_empty());
-    rejected(
-        run(&["--deny-default-capabilities", source]),
-        "grant requirement",
-    );
+    for flags in [&[][..], &["--no-opt"]] {
+        let args = [flags, &[source]].concat();
+        assert!(success(check(&args)).is_empty());
+        assert!(success(run(&args)).is_empty());
+        let denied = [&["--deny-default-capabilities"][..], &args].concat();
+        rejected(run(&denied), "AuthorizationDenied");
+        rejected(
+            check(&[&["--run"][..], &denied].concat()),
+            "AuthorizationDenied",
+        );
+    }
     let send = source.replace("observe(echo,", "observe(log,");
     for code in [&send, &send.replace("writes-at-most(writer,1)", "writer")] {
         for flags in [&[][..], &["--no-opt"]] {
@@ -190,6 +197,23 @@ fn ordinary_source_keeps_its_graph_across_flags_and_annotations() {
                 "{source}, {flags:?}"
             );
         }
+    }
+}
+
+#[cfg(feature = "pretty_print")]
+#[test]
+fn journey_converts_the_literal_column_before_dividing() {
+    for flags in [&[][..], &["--no-opt"]] {
+        let output = success(
+            Command::new(env!("CARGO_BIN_EXE_mech"))
+                .args(["--no-config", "run"])
+                .args(flags)
+                .arg("examples/draft16/journey.mec")
+                .current_dir(env!("CARGO_MANIFEST_DIR"))
+                .output()
+                .unwrap(),
+        );
+        assert!(output.trim().ends_with("f64\n3.048"), "{output:?}");
     }
 }
 
@@ -366,4 +390,69 @@ fn build_uses_the_same_default_graph_and_bytecode_needs_no_source_flags() {
     let client = client.to_str().unwrap();
     success(build("", CLIENT, client));
     assert_eq!(client_revision(&[CLIENT]), client_revision(&[client]));
+}
+
+#[cfg(all(
+    feature = "cranelift_build",
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+))]
+#[test]
+fn compact_scalar_units_execute_standalone_from_source_and_decoded_graph() {
+    let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let build = |args: &[&str]| {
+        success(
+            Command::new(env!("CARGO_BIN_EXE_mech"))
+                .args(["--no-config", "build", "--offline"])
+                .args(args)
+                .current_dir(dir.path())
+                .output()
+                .unwrap(),
+        )
+    };
+    let source = dir.path().join("speed.mec");
+    std::fs::write(&source, include_str!("../examples/draft16/speed.mec")).unwrap();
+    build(&["--emit", "bytecode", "-o", "speed.mecb", "speed.mec"]);
+    let compile = |input, out| {
+        build(&[
+            "--backend",
+            "compact",
+            "--profile",
+            "debug",
+            "-o",
+            out,
+            input,
+        ]);
+    };
+    compile("speed.mec", "from-source");
+    std::fs::remove_file(source).unwrap();
+    compile("speed.mecb", "from-bytes");
+    std::fs::remove_file(dir.path().join("speed.mecb")).unwrap();
+    std::fs::write(dir.path().join("inputs"), "").unwrap();
+    for binary in ["from-source", "from-bytes"] {
+        let result = success(
+            Command::new(dir.path().join(binary))
+                .current_dir(dir.path())
+                .arg("inputs")
+                .output()
+                .unwrap(),
+        );
+        assert_eq!(result.trim(), "3.048", "{binary}");
+    }
+
+    // The heap-free entry takes input and output in positions zero and one.
+    // Also exercise the input pointer with a live scalar.
+    std::fs::write(dir.path().join("live.mec"), "answer := value * 2.0").unwrap();
+    compile("live.mec", "live");
+    for (input, expected) in [("value 1.5", "3"), ("value -3.25", "-6.5")] {
+        std::fs::write(dir.path().join("inputs"), input).unwrap();
+        let result = success(
+            Command::new(dir.path().join("live"))
+                .current_dir(dir.path())
+                .arg("inputs")
+                .output()
+                .unwrap(),
+        );
+        assert_eq!(result.trim(), expected);
+    }
 }

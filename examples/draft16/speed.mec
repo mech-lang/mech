@@ -1,0 +1,3 @@
+distance<m> := 100<ft>
+duration<s> := 10
+speed<(m / s)_f64> := distance / duration
