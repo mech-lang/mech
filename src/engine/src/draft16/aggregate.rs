@@ -253,7 +253,10 @@ impl Frame<'_> {
             Expr::Matrix(rows) => {
                 let columns = rows.first().map_or(0, Vec::len);
                 let element = match hint {
-                    Some(Kind::Matrix(k, _)) => Some(k.as_ref()),
+                    // A kind binder learns its argument from the actual cells.
+                    // Applying an unresolved parameter as a storage destination
+                    // would lose their representation before specialization.
+                    Some(Kind::Matrix(k, _)) if !k.has_parameters() => Some(k.as_ref()),
                     _ => None,
                 };
                 // Evaluate each cell in source order, including effects and

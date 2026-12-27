@@ -71,7 +71,7 @@ impl<'a> Inliner<'a, '_> {
         if source == target {
             return Ok(edge);
         }
-        let (Kind::Matrix(a, _), Kind::Matrix(b, _)) = (source, target) else {
+        let (Kind::Matrix(a, _), Kind::Matrix(b, axes)) = (source, target) else {
             return Err(self.unsupported("expected a checked matrix"));
         };
         let (Kind::Numeric(a), Kind::Numeric(b)) = (&**a, &**b) else {
@@ -90,8 +90,43 @@ impl<'a> Inliner<'a, '_> {
         let result =
             self.builder
                 .conform_matrix_block(edge, &builtin_schema_draft(k), self.source, true)?;
-        if a.repr != b.repr {
-            return self.builder.require_finite(result, self.source);
+        let result = if a.repr != b.repr {
+            self.builder.require_finite(result, self.source)?
+        } else {
+            result
+        };
+        // A mask changes only the column axis of a row. A fresh result
+        // owns a live size. Never substitute the caller's requested width
+        // for the number of lanes actually selected this turn.
+        if let [Size::Fixed(1), Size::Fixed(width)] = axes.as_slice()
+            && let Kind::Matrix(_, from) = source
+            && matches!(from.as_slice(),[Size::Fixed(1),w] if !matches!(w, Size::Fixed(_)))
+        {
+            let (args, schema) = self
+                .builder
+                .resolve_maintained_call("sequence/length", vec![result], self.source)?
+                .ok_or_else(|| self.unsupported("an unavailable sequence/length"))?;
+            let length = self.builder.emit_with_schema_draft(
+                "sequence/length",
+                args,
+                schema,
+                self.source,
+                "fresh-row-width",
+                None,
+            );
+            let expected = self
+                .builder
+                .constant(BuiltinSchema::U64, ValueDataDraft::U64(*width));
+            let value = self.builder.emit_operator(
+                CanonicalOperator::EqualTo,
+                length,
+                expected,
+                self.source,
+            )?;
+            self.builder.constraints.push(PendingConstraint {
+                name: format!("row-width-{}", self.builder.constraints.len()),
+                value,
+            });
         }
         Ok(result)
     }
@@ -105,6 +140,12 @@ impl<'a> Inliner<'a, '_> {
         kind: &Kind,
     ) -> Result<PendingValue> {
         match (expr, kind) {
+            (Expr::Call(name, args, checked), Kind::Matrix(..)) => {
+                let plan = checked
+                    .get()
+                    .ok_or_else(|| self.unsupported("an unchecked aggregate call"))?;
+                self.matrix_call(module, scope, locals, name, args, plan, kind)
+            }
             (Expr::Name(name), _) => match scope.get(name.as_str()) {
                 Some(Operand::Numeric(edge, actual)) => self.store_matrix(*edge, actual, kind),
                 _ => Err(self.unsupported("a change of aggregate storage kind")),
@@ -241,6 +282,107 @@ impl<'a> Inliner<'a, '_> {
             }
             _ => Err(self.unsupported("an unsupported aggregate expression")),
         }
+    }
+
+    /// Materialize each argument once at its checked parameter. A row
+    /// comprehension driven by its own indices and guarded by a peer
+    /// mask is exactly ordinary rectangular selection. The mask producer
+    /// owns the live population, even for an empty result.
+    fn matrix_call(
+        &mut self,
+        module: &Module,
+        scope: &Scope<'a>,
+        locals: &Locals<'_>,
+        name: &str,
+        args: &[Expr],
+        plan: &crate::draft16::CheckedCall,
+        target: &Kind,
+    ) -> Result<PendingValue> {
+        let origin = module
+            .callable_origin(name)
+            .ok_or_else(|| self.unsupported("an unresolved matrix function"))?;
+        let (home, key) = origin
+            .rsplit_once('/')
+            .ok_or_else(|| self.unsupported("an invalid function origin"))?;
+        let f = self
+            .modules
+            .module(home)
+            .and_then(|m| m.implementation(key))
+            .ok_or_else(|| self.unsupported("an unlinked matrix function"))?;
+        let Body::Block(body) = &f.body else {
+            return Err(self.unsupported("a conditional matrix function"));
+        };
+        let [
+            Statement {
+                form: Form::Evaluate(result),
+                ..
+            },
+        ] = body.as_slice()
+        else {
+            return Err(self.unsupported("a multi-statement matrix function"));
+        };
+        let mut bindings = BTreeMap::new();
+        for ((param, source), arg) in plan.signature.inputs.iter().zip(&plan.inputs).zip(args) {
+            let name = param
+                .name
+                .as_deref()
+                .ok_or_else(|| self.unsupported("an unnamed matrix parameter"))?;
+            let raw = self.aggregate(module, scope, locals, arg, source)?;
+            let edge = self.store_matrix(raw, source, &param.kind)?;
+            bindings.insert(name, (edge, &param.kind));
+        }
+        let lookup = |name: &str| bindings.get(name).copied();
+        let edge = match result {
+            Expr::Name(name) => {
+                let (edge, from) =
+                    lookup(name).ok_or_else(|| self.unsupported("a non-parameter row result"))?;
+                self.store_matrix(edge, from, &plan.signature.result)?
+            }
+            Expr::Comprehension {
+                value,
+                name,
+                source,
+                guard: Some(condition),
+            } => {
+                let Expr::Binary(lo, range, hi, _) = source.as_ref() else {
+                    return Err(self.unsupported("an unindexed generator"));
+                };
+                let Expr::Project(receiver, member) = hi.as_ref() else {
+                    return Err(self.unsupported("a non-axis generator extent"));
+                };
+                let indexed = |e: &Expr| match e {
+                    Expr::Index(base, idx) if matches!(idx.as_ref(),Expr::Name(n) if n==name) => {
+                        match base.as_ref() {
+                            Expr::Name(key) => lookup(key),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                let (Some((data, row)), Some((mask, mask_kind))) =
+                    (indexed(value), indexed(condition))
+                else {
+                    return Err(self.unsupported("a non-positional mask or yield"));
+                };
+                let row_element = |k: &Kind| matches!(k, Kind::Matrix(_,axes) if matches!(axes.as_slice(), [Size::Fixed(1),_]));
+                if !row_element(row)
+                    || !row_element(mask_kind)
+                    || !matches!(mask_kind,Kind::Matrix(k,_) if **k==Kind::Bool)
+                    || !matches!(lo.as_ref(),Expr::Number(n,_) if n.as_u64()==Some(1))
+                    || range != "..="
+                    || member != "length"
+                    || !matches!(value.as_ref(),Expr::Index(base,_) if matches!(base.as_ref(),Expr::Name(n) if n==receiver))
+                {
+                    return Err(self.unsupported("a mask without a matching input axis"));
+                }
+                let selected =
+                    self.builder
+                        .select_values(data, vec![None, Some(mask)], self.source)?;
+                self.store_matrix(selected, row, &plan.signature.result)?
+            }
+            _ => return Err(self.unsupported("a matrix result outside the checked row operations")),
+        };
+        self.store_matrix(edge, &plan.signature.result, target)
     }
 
     pub(super) fn update_numeric_place(

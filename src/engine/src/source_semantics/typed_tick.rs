@@ -495,7 +495,7 @@ impl Slot<'_> {
                         syntax: graph.syntax,
                         remaining: graph.remaining,
                     };
-                    let raw = arm.call(module, origin, values.clone(), &[], depth)?;
+                    let raw = arm.call(module, origin, values.clone(), &[], None, depth)?;
                     Ok(arm.convert(raw, result, Destination::Return)?.edge())
                 },
             )?;

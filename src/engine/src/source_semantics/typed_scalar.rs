@@ -462,7 +462,7 @@ impl Scalars<'_> {
                 });
                 self.binary(a, op, b, hint.as_ref())
             }
-            Expr::Call(name, args) if depth < 32 => {
+            Expr::Call(name, args, plan) if depth < 32 => {
                 if let Some(slot) = slots.get(name.as_str()) {
                     return slot.call(self, module, locals, args, depth + 1, slots);
                 }
@@ -487,7 +487,10 @@ impl Scalars<'_> {
                 let function = module
                     .callable(name)
                     .ok_or_else(|| self.error(format!("unresolved function {name}")))?;
-                let params = &function.signature.inputs;
+                let plan = plan.get().map(Box::as_ref);
+                let params = &plan
+                    .map_or(&function.signature, |checked| &checked.signature)
+                    .inputs;
                 if args.len() != params.len() {
                     return Err(self.error("function arity mismatch"));
                 }
@@ -509,7 +512,7 @@ impl Scalars<'_> {
                         slots,
                     )?);
                 }
-                self.call(module, &function.origin, values, args, depth + 1)
+                self.call(module, &function.origin, values, args, plan, depth + 1)
             }
             _ => Err(self.error("unsupported scalar expression or recursive call")),
         }
@@ -521,6 +524,7 @@ impl Scalars<'_> {
         origin: &str,
         args: Vec<Scalar>,
         expressions: &[Expr],
+        plan: Option<&crate::draft16::CheckedCall>,
         depth: usize,
     ) -> Result<Scalar> {
         let (home, key) = origin
@@ -536,16 +540,26 @@ impl Scalars<'_> {
         // A generic unit witness comes from the original argument. Keep the
         // magnitude open until conversion to the specialized parameter.
         let mut actual = Vec::new();
-        for arg in &args {
-            actual.push(match arg.nominal.as_deref() {
-                Some(kind) => kind.clone(),
-                None => Kind::Numeric(arg.number.resolved_kind(None).map_err(|e| self.error(e))?),
-            });
+        if plan.is_none() {
+            for arg in &args {
+                actual.push(match arg.nominal.as_deref() {
+                    Some(kind) => kind.clone(),
+                    None => {
+                        Kind::Numeric(arg.number.resolved_kind(None).map_err(|e| self.error(e))?)
+                    }
+                });
+            }
         }
-        let signature = f
-            .signature
-            .specialize(&actual, &BTreeMap::new())
-            .map_err(|e| self.error(e))?;
+        let specialized;
+        let signature = if let Some(plan) = plan {
+            &plan.signature
+        } else {
+            specialized = f
+                .signature
+                .specialize(&actual, &BTreeMap::new())
+                .map_err(|e| self.error(e))?;
+            &specialized
+        };
         let mut locals = Locals::new();
         for (i, (param, arg)) in signature.inputs.iter().zip(args).enumerate() {
             // The checker has already accounted for observations and moves
@@ -555,9 +569,13 @@ impl Scalars<'_> {
                 .name
                 .as_deref()
                 .ok_or_else(|| self.error("unnamed scalar input"))?;
-            let site = match (self.facts, expressions.get(i)) {
-                (Some(facts), Some(expr)) => facts.argument_site(expr, &actual[i], &param.kind),
-                _ => Destination::Argument,
+            let site = if let Some(plan) = plan {
+                plan.conversions[i]
+            } else {
+                match (self.facts, expressions.get(i)) {
+                    (Some(facts), Some(expr)) => facts.argument_site(expr, &actual[i], &param.kind),
+                    _ => Destination::Argument,
+                }
             };
             let value = self.convert_kind(caller, arg, &param.kind, site)?;
             locals.insert(key, value);

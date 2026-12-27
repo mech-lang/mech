@@ -105,7 +105,7 @@ pub(super) fn writer_call<'a>(
         } => (value, Some(name.as_str())),
         _ => return None,
     };
-    let Expr::Call(name, args) = expr else {
+    let Expr::Call(name, args, _) = expr else {
         return None;
     };
     let mut keys = Vec::new();

@@ -463,7 +463,7 @@ impl<'a> Inliner<'a, '_> {
                     .constant(BuiltinSchema::String, ValueDataDraft::String(text.clone())),
             )),
             Expr::Name(name) => self.lookup(module, scope, name, depth),
-            Expr::Call(name, args) if depth < 32 => {
+            Expr::Call(name, args, _) if depth < 32 => {
                 let Operand::Function(origin) = self.lookup(module, scope, name, depth)? else {
                     return Err(self.unsupported("a non-static callback"));
                 };

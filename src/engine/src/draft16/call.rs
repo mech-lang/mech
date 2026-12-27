@@ -285,6 +285,15 @@ impl Frame<'_> {
     }
 
     pub fn call(&mut self, name: &str, args: &[Expr]) -> Result<Value> {
+        self.checked_call(name, args, None)
+    }
+
+    pub(super) fn checked_call(
+        &mut self,
+        name: &str,
+        args: &[Expr],
+        site: Option<&std::sync::OnceLock<Box<CheckedCall>>>,
+    ) -> Result<Value> {
         if let Some(Export::Constructor(decl)) = self.module.symbols.get(name) {
             return self.construct(decl, args);
         }
@@ -337,9 +346,30 @@ impl Frame<'_> {
                 "a context requires an explicit context parameter and cannot escape a call".into(),
             );
         }
+        let conversions: Vec<_> = specialized
+            .inputs
+            .iter()
+            .zip(&raw)
+            .zip(args)
+            .map(|((p, v), expr)| self.facts.argument_site(expr, &v.kind, &p.kind))
+            .collect();
+        if self.depth == 0
+            && self.checking()
+            && let Some(record) = site
+        {
+            let checked = CheckedCall {
+                signature: specialized.clone(),
+                inputs: kinds,
+                conversions: conversions.clone(),
+            };
+            if let Err(attempt) = record.set(Box::new(checked))
+                && record.get() != Some(&attempt)
+            {
+                return Err("conflicting monomorphic call specializations".into());
+            }
+        }
         let mut values = vec![];
-        for (p, v) in specialized.inputs.iter().zip(raw) {
-            let site = self.facts.argument_site(&args[values.len()], &v.kind, &p.kind);
+        for ((p, v), site) in specialized.inputs.iter().zip(raw).zip(conversions) {
             let value = self
                 .convert(v, &p.kind, site)
                 .map_err(|why| format!("argument {} of {name}: {why}", values.len() + 1))?;

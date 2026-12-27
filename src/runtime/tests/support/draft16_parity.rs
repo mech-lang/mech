@@ -19,6 +19,7 @@ const RATE: &str = "rate(d<quantity(*L<unit(length)>, r64)>, t<s_r64>) => <(L / 
 pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
     aggregate_boundaries(executor, options);
     retained_kinds(executor, options);
+    fresh_rows(executor, options);
     evidence_boundaries(executor, options);
     selected_and_nested_stores(executor, options);
     checked_stores(executor, options);
@@ -196,12 +197,12 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
             rt.set_graph_optimizations(options);
             executor.reset_stats();
             let loaded = executor
-                .with(|| {
-                    match route {
-                        Route::Source => rt.load_source_program(source, Retained),
-                        Route::Artifact => rt.load_compiled_program(compiled.artifact().clone(), Retained),
-                        Route::Bytecode => rt.load_bytecode_program(&bytes, Retained),
+                .with(|| match route {
+                    Route::Source => rt.load_source_program(source, Retained),
+                    Route::Artifact => {
+                        rt.load_compiled_program(compiled.artifact().clone(), Retained)
                     }
+                    Route::Bytecode => rt.load_bytecode_program(&bytes, Retained),
                 })
                 .unwrap_or_else(|e| panic!("{source}, route={route:?}: {e:?}"));
             assert_eq!(
@@ -885,5 +886,36 @@ fn retained_kinds(executor: &GraphNumericBackend, options: Optimizations) {
             "next := pass(owner)\n  old := pass(owner)\n  owner = next",
         ),
         "stale owner owner",
+    );
+}
+
+fn fresh_rows(executor: &GraphNumericBackend, options: Optimizations) {
+    use mech_core::{ValueDataDraft as Data, snapshot::F64Bits};
+    let functions = "+> sequence\nsame(x<*T>) => <T> := x.\nselect-row(x<[*T]:1,*n>, mask<[bool]:1,n>) => <[T]:1,*k> := [x[j] | j <- 1..=x_length, mask[j]].";
+    for (mask, expected) in [
+        ("false false false", vec![]),
+        ("true false true", vec![1., 3.]),
+        ("true true true", vec![1., 2., 3.]),
+    ] {
+        let source = format!(
+            "{functions}\nfew := select-row([1 2 3], [{mask}])\nresult<[f64]:1,{}> := same(few)",
+            expected.len()
+        );
+        let expected = Data::Matrix(
+            expected
+                .into_iter()
+                .map(|x| Data::F64(F64Bits::from_f64(x)))
+                .collect(),
+        );
+        on_routes(executor, options, &source, |rt| {
+            assert_eq!(output(rt), expected, "{source}")
+        });
+    }
+    rejects(
+        options,
+        &format!(
+            "{functions}\nfew := select-row([1 2 3], [true false true])\nresult<[f64]:1,1> := same(few)"
+        ),
+        "shape mismatch",
     );
 }

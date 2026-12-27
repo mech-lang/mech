@@ -429,7 +429,7 @@ impl<'a> Inliner<'a, '_> {
                             .values
                             .insert(name, EventValue::new(next, target_kind));
                     }
-                    Form::Evaluate(expr @ Expr::Call(key, args)) => {
+                    Form::Evaluate(expr @ Expr::Call(key, args, _)) => {
                         let trigger = context
                             .trigger
                             .ok_or_else(|| self.unsupported("an unconditional callback"))?;

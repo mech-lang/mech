@@ -629,7 +629,7 @@ impl<'a> Frame<'a> {
                 }
                 Ok(result)
             }
-            Expr::Call(name, args) => self.call(name, args),
+            Expr::Call(name, args, plan) => self.checked_call(name, args, Some(plan)),
             Expr::Lambda(inputs, body) => self.lambda(inputs, body, expected),
             Expr::Index(base, index) => self.indexed_value(base, index),
             Expr::Field(base, key) => self.field(base, key),

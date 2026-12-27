@@ -56,6 +56,15 @@ pub(crate) struct CheckedBinary {
     pub result: Kind,
 }
 
+/// Argument roles and conversions at a checked call site. Open literals
+/// are materialized at the specialized parameter, never at their default.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedCall {
+    pub signature: Signature,
+    pub inputs: Vec<Kind>,
+    pub conversions: Vec<Destination>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Expr {
     Pipe {
@@ -77,7 +86,7 @@ pub(crate) enum Expr {
         Box<Expr>,
         std::sync::OnceLock<Box<CheckedBinary>>,
     ),
-    Call(String, Vec<Expr>),
+    Call(String, Vec<Expr>, std::sync::OnceLock<Box<CheckedCall>>),
     Lambda(Vec<(String, Option<Param>)>, Box<Expr>),
     Project(String, String),
     Index(Box<Expr>, Box<Expr>),
@@ -197,7 +206,7 @@ impl Module {
             S::Kind(k) => Expr::Kind(Box::new(self.kinds.resolve(&k)?)),
             S::Negate(x) => Expr::Negate(boxed(x)?),
             S::Binary(x, op, y) => Expr::Binary(boxed(x)?, op, boxed(y)?, Default::default()),
-            S::Call(name, args) => Expr::Call(name, many(args)?),
+            S::Call(name, args) => Expr::Call(name, many(args)?, Default::default()),
             S::Lambda(args, body) => Expr::Lambda(
                 args.into_iter()
                     .map(|(name, k)| {
