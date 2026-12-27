@@ -37,21 +37,16 @@ fn bind(
 pub(super) fn bind_whole(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    let schema = request
+        .schemas
+        .get(request.output.schema_id)
+        .ok_or(ResidentKernelBindError::UnsupportedLayout)?;
     if !matches!(
-        (
-            request.output.kind,
-            request
-                .schemas
-                .get(request.output.schema_id)
-                .map(|s| s.body())
-        ),
-        (
-            ResidentValueKind::Snapshot,
-            Some(SchemaBody::Rational64 | SchemaBody::FloatingPoint(mech_core::FloatWidth::W32))
-        ) | (
-            ResidentValueKind::F64,
-            Some(SchemaBody::FloatingPoint(mech_core::FloatWidth::W64))
-        )
+        crate::numeric_store::leaf(schema.body()),
+        SchemaBody::Rational64 | SchemaBody::FloatingPoint(_) | SchemaBody::Complex(_)
+    ) || !matches!(
+        request.output.kind,
+        ResidentValueKind::Snapshot | ResidentValueKind::F64
     ) {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
@@ -63,27 +58,24 @@ fn whole(
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
-    PreparedKernel::new(
-        (),
-        budget::resident_cost! {
-            compute_work: 1, ..budget::KernelCostEstimate::default()
+    check_lanes(
+        kernel,
+        inputs,
+        output,
+        |x| x.fract() == 0.0,
+        |v| match v {
+            ValueData::F32(n) => n.to_f32().fract() == 0.0,
+            ValueData::F64(n) => n.to_f64().fract() == 0.0,
+            ValueData::Complex32(n) => {
+                n.imaginary().to_f32() == 0.0 && n.real().to_f32().fract() == 0.0
+            }
+            ValueData::Complex64(n) => {
+                n.imaginary().to_f64() == 0.0 && n.real().to_f64().fract() == 0.0
+            }
+            ValueData::Rational64(n) => n.denominator() == 1,
+            _ => false,
         },
     )
-    .admit()?
-    .into_plan();
-    let valid = match input(inputs, 0)? {
-        ResidentValueRef::F64([v]) => v.is_finite() && v.fract() == 0.0,
-        ResidentValueRef::Snapshot([Some(v)]) => match v.data() {
-            ValueData::F32(x) => x.to_f32().is_finite() && x.to_f32().fract() == 0.0,
-            ValueData::Rational64(x) => x.denominator() == 1,
-            _ => return Err(ResidentKernelError::InvalidInput),
-        },
-        _ => return Err(ResidentKernelError::InvalidInput),
-    };
-    if !valid {
-        return Err(ResidentKernelError::Arithmetic);
-    }
-    hold_state(kernel, inputs, output)
 }
 
 pub(super) fn bind_finite(
@@ -116,38 +108,67 @@ fn finite(
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
-    let scalar = |v: &ValueData| match v {
+    check_lanes(kernel, inputs, output, f64::is_finite, |v| match v {
         ValueData::F32(n) => n.to_f32().is_finite(),
         ValueData::F64(n) => n.to_f64().is_finite(),
         _ => false,
-    };
-    let source = input(inputs, 0)?;
-    let n = match source {
-        ResidentValueRef::F64(xs) => xs.len(),
-        ResidentValueRef::Snapshot([Some(v)]) => match v.data() {
-            ValueData::Matrix(m) => m.elements().len(),
-            _ => 1,
-        },
-        _ => return Err(ResidentKernelError::InvalidInput),
-    };
-    PreparedKernel::new(
-        (),
-        budget::resident_cost! {
-            compute_work: n, ..budget::KernelCostEstimate::default()
-        },
-    )
-    .admit()?
-    .into_plan();
-    let valid = match source {
-        ResidentValueRef::F64(xs) => xs.iter().all(|x| x.is_finite()),
-        ResidentValueRef::Snapshot([Some(v)]) => match v.data() {
-            ValueData::Matrix(m) => {
-                let cells = m.elements();
-                (0..n).all(|i| cells.value_at(i).as_ref().is_some_and(scalar))
+    })
+}
+
+fn check_lanes(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+    dense: impl Fn(f64) -> bool,
+    scalar: impl Fn(&ValueData) -> bool,
+) -> Result<bool, ResidentKernelError> {
+    fn check_value(
+        v: &ValueData,
+        scalar: &impl Fn(&ValueData) -> bool,
+        meter: &mut ResidentBudgetMeter,
+    ) -> Result<bool, ResidentKernelError> {
+        match v {
+            ValueData::Option(None) => Ok(true),
+            ValueData::Option(Some(inner)) => {
+                meter.charge_compute_work(1)?;
+                check_value(inner, scalar, meter)
             }
-            x => scalar(x),
-        },
-        _ => false,
+            ValueData::Set(set) => {
+                meter.charge_compute_work(budget::checked_u64(set.elements().len())?)?;
+                for key in set.elements() {
+                    if !check_value(key.data(), scalar, meter)? {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            }
+            ValueData::Matrix(matrix) => {
+                let cells = matrix.elements();
+                meter.charge_compute_work(budget::checked_u64(cells.len())?)?;
+                for i in 0..cells.len() {
+                    let cell = cells.value_at(i).ok_or(ResidentKernelError::InvalidInput)?;
+                    if !check_value(&cell, scalar, meter)? {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            }
+            x => Ok(scalar(x)),
+        }
+    }
+    let mut meter = ResidentBudgetMeter::default();
+    let valid = match input(inputs, 0)? {
+        ResidentValueRef::F64(xs) => {
+            meter.charge_compute_work(budget::checked_u64(xs.len())?)?;
+            xs.iter().copied().all(dense)
+        }
+        ResidentValueRef::Snapshot([Some(v)]) => {
+            if !matches!(v.data(), ValueData::Matrix(_)) {
+                meter.charge_compute_work(1)?;
+            }
+            check_value(v.data(), &scalar, &mut meter)?
+        }
+        _ => return Err(ResidentKernelError::InvalidInput),
     };
     if !valid {
         return Err(ResidentKernelError::Arithmetic);
@@ -369,38 +390,56 @@ pub(super) use compare::bind_compare;
 pub(super) fn bind_quantity_ratio(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    if !scale_ports(request, 2)
-        || request.output.kind != ResidentValueKind::Snapshot
-        || !matches!(
-            request
-                .schemas
-                .get(request.output.schema_id)
-                .map(|s| s.body()),
-            Some(SchemaBody::Rational64)
-        )
-        || !request.inputs[..2].iter().all(|port| {
-            port.kind == ResidentValueKind::Snapshot
-                && matches!(
-                    request.schemas.get(port.schema_id).map(|s| s.body()),
-                    Some(
-                        SchemaBody::UnsignedInteger(_)
-                            | SchemaBody::SignedInteger(_)
-                            | SchemaBody::Rational64
-                    )
-                )
-        })
-    {
+    bind_scaled::<false>(request)
+}
+
+pub(super) fn bind_quantity_product(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_scaled::<true>(request)
+}
+
+fn bind_scaled<const PRODUCT: bool>(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    use mech_core::FloatWidth;
+    if !scale_ports(request, 2) || !compare::numeric_inputs(request) {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
+    let schema = |port: &mech_core::ResidentPortLayout| {
+        request.schemas.get(port.schema_id).map(|s| s.body())
+    };
+    let executor: mech_core::ResidentKernelExecutor =
+        match (request.output.kind, schema(&request.output)) {
+            (ResidentValueKind::Snapshot, Some(SchemaBody::Rational64))
+                if request.inputs[..2]
+                    .iter()
+                    .all(|p| !matches!(schema(p), Some(SchemaBody::FloatingPoint(_)))) =>
+            {
+                quantity_ratio::<PRODUCT>
+            }
+            (ResidentValueKind::Snapshot, Some(SchemaBody::FloatingPoint(FloatWidth::W32))) => {
+                compare::quantity_float::<PRODUCT, true>
+            }
+            (ResidentValueKind::F64, Some(SchemaBody::FloatingPoint(FloatWidth::W64))) => {
+                compare::quantity_float::<PRODUCT, false>
+            }
+            _ => return Err(ResidentKernelBindError::UnsupportedLayout),
+        };
     validate_full_write(
         request,
         4,
         ShapeRule::Declared,
         ChangeDetectionPolicy::KernelReported,
     )?;
-    Ok(bound(quantity_ratio, Vec::<u64>::new())?
-        .with_snapshot_schemas(request.schemas.clone())
-        .with_snapshot_output(snapshot_output_metadata(request)))
+    let kernel = bound(executor, Vec::<u64>::new())?;
+    Ok(if request.output.kind == ResidentValueKind::Snapshot {
+        kernel
+            .with_snapshot_schemas(request.schemas.clone())
+            .with_snapshot_output(snapshot_output_metadata(request))
+    } else {
+        kernel
+    })
 }
 
 fn ratio_parts(data: &ValueData) -> Result<(bool, u128, u128), ResidentKernelError> {
@@ -427,10 +466,10 @@ fn ratio_parts(data: &ValueData) -> Result<(bool, u128, u128), ResidentKernelErr
 
 // Cancel across both magnitudes and the residual unit scale before
 // checking either reduced component. Neither input has to fit r64.
-fn quantity_ratio(
+fn quantity_ratio<'a, const PRODUCT: bool>(
     kernel: &BoundResidentKernel,
-    inputs: &dyn ResidentKernelInputs,
-    output: ResidentValueMut<'_>,
+    inputs: &'a dyn ResidentKernelInputs,
+    output: ResidentValueMut<'a>,
 ) -> Result<bool, ResidentKernelError> {
     let x = scalar_input(inputs, 0)?;
     let y = scalar_input(inputs, 1)?;
@@ -449,9 +488,10 @@ fn quantity_ratio(
     )?;
     let (sx, a, b) = ratio_parts(x.data())?;
     let (sy, c, e) = ratio_parts(y.data())?;
-    if c == 0 || b == 0 || e == 0 {
+    if b == 0 || e == 0 || (!PRODUCT && c == 0) {
         return Err(ResidentKernelError::Arithmetic);
     }
+    let (c, e) = if PRODUCT { (e, c) } else { (c, e) };
     let mut top = [a, e, u128::from(n)];
     let mut bottom = [b, c, u128::from(d)];
     for numerator in &mut top {

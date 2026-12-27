@@ -621,7 +621,7 @@ fn execute(
                 plan.arithmetic,
                 target[destination],
                 source[source_position],
-            );
+            )?;
             target[destination] = next;
         }
         let changed = positions.iter().zip(original).any(|(position, original)| {
@@ -666,10 +666,9 @@ fn execute(
         let value = if plan.rational_power {
             numeric_rational_power(left, right)?
         } else {
-            numeric_arithmetic(plan.arithmetic, left, right)?
+            compound_snapshot(plan.arithmetic, left, right)?
         };
-        next[destination] = execute_conversion_draft(value, &plan.assign.step)
-            .map_err(|_| ResidentKernelError::Arithmetic)?;
+        next[destination] = checked_assignment_cast(value, &plan.assign.step)?;
     }
     let next = finalize_snapshot_data_with_work_budget(kernel, ValueDataDraft::Matrix(next), None)?;
     let changed = match output {

@@ -946,6 +946,7 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     linkage_factories::NUMERIC_RESCALE_U16.install(builder)?;
     linkage_factories::NUMERIC_RESCALE_F64.install(builder)?;
     linkage_factories::NUMERIC_QUANTITY_RATIO.install(builder)?;
+    linkage_factories::NUMERIC_QUANTITY_PRODUCT.install(builder)?;
     linkage_factories::NUMERIC_QUANTITY_COMPARE.install(builder)?;
     linkage_factories::NUMERIC_QUANTITY_INTEGER.install(builder)?;
     linkage_factories::NUMERIC_CORE_ASSIGN.install(builder)?;
@@ -4410,15 +4411,71 @@ fn bind_compound_selection<const MODE: u8, const OPERATION: u64>(
     Ok(kernel.with_retained_state(Arc::new(plan)))
 }
 
-fn compound_f64(arithmetic: SemanticArithmetic, left: f64, right: f64) -> f64 {
-    match arithmetic {
+// Each visit to a selected cell is an independent checked operation.
+// A later visit to the same destination must never see a failed result.
+fn compound_f64(
+    arithmetic: SemanticArithmetic,
+    left: f64,
+    right: f64,
+) -> Result<f64, ResidentKernelError> {
+    let next = match arithmetic {
         SemanticArithmetic::Add => left + right,
         SemanticArithmetic::Subtract => left - right,
         SemanticArithmetic::Multiply => left * right,
         SemanticArithmetic::Divide => left / right,
         SemanticArithmetic::Remainder => left % right,
         SemanticArithmetic::Power => left.powf(right),
+    };
+    next.is_finite()
+        .then_some(next)
+        .ok_or(ResidentKernelError::Arithmetic)
+}
+
+fn checked_update(value: ValueDataDraft) -> Result<ValueDataDraft, ResidentKernelError> {
+    let finite = match &value {
+        ValueDataDraft::F32(v) => v.to_f32().is_finite(),
+        ValueDataDraft::F64(v) => v.to_f64().is_finite(),
+        ValueDataDraft::Complex32(v) => {
+            v.real().to_f32().is_finite() && v.imaginary().to_f32().is_finite()
+        }
+        ValueDataDraft::Complex64(v) => {
+            v.real().to_f64().is_finite() && v.imaginary().to_f64().is_finite()
+        }
+        _ => true,
+    };
+    finite
+        .then_some(value)
+        .ok_or(ResidentKernelError::Arithmetic)
+}
+
+// A repeated selection reads the preceding converted version. Validate
+// every intermediate write, even when that lane is replaced again.
+fn checked_assignment_cast(
+    value: ValueDataDraft,
+    step: &mech_core::ConversionStep,
+) -> Result<ValueDataDraft, ResidentKernelError> {
+    if let mech_core::ConversionStep::Scalar(mech_core::ScalarConversion::Builtin {
+        source,
+        target,
+        ..
+    }) = step
+        && crate::numeric_store::requires_whole(&source.schema_body(), &target.schema_body())
+        && !crate::numeric_store::whole(&value)
+    {
+        return Err(ResidentKernelError::Arithmetic);
     }
+    checked_update(
+        mech_core::execute_conversion_draft(value, step)
+            .map_err(|_| ResidentKernelError::Arithmetic)?,
+    )
+}
+
+fn compound_snapshot(
+    operation: SemanticArithmetic,
+    left: ValueDataDraft,
+    right: ValueDataDraft,
+) -> Result<ValueDataDraft, ResidentKernelError> {
+    checked_update(numeric_arithmetic(operation, left, right)?)
 }
 
 pub(super) fn bind_indexed_assign(
@@ -8855,9 +8912,9 @@ fn indexed_assign(
                 let incoming = source[source_index(ordinal, position)];
                 let next = kernel
                     .retained_state::<SemanticArithmetic>()
-                    .map_or(incoming, |arithmetic| {
+                    .map_or(Ok(incoming), |arithmetic| {
                         compound_f64(*arithmetic, output[position], incoming)
-                    });
+                    })?;
                 changed |= output[position].to_bits() != next.to_bits();
                 output[position] = next;
                 Ok::<(), ResidentKernelError>(())
@@ -9443,7 +9500,7 @@ fn indexed_assign_snapshot_dense(
         let incoming = source.draft_at(source_index(ordinal, position)?)?;
         next[destination] = match kernel.retained_state::<SemanticArithmetic>() {
             Some(arithmetic) => {
-                numeric_arithmetic(*arithmetic, next[destination].clone(), incoming)?
+                compound_snapshot(*arithmetic, next[destination].clone(), incoming)?
             }
             None => incoming,
         };
@@ -9734,7 +9791,7 @@ fn indexed_assign_snapshot(
         let incoming = source[source_index].clone();
         next[destination] = match kernel.retained_state::<SemanticArithmetic>() {
             Some(arithmetic) => {
-                numeric_arithmetic(*arithmetic, next[destination].clone(), incoming)?
+                compound_snapshot(*arithmetic, next[destination].clone(), incoming)?
             }
             None => incoming,
         };
@@ -10729,9 +10786,8 @@ fn indexed_assign_matrix_selection(
                 plan,
                 |left, right| left.to_bits() != right.to_bits(),
                 |left, right| {
-                    Ok(plan
-                        .arithmetic
-                        .map_or(*right, |arithmetic| compound_f64(arithmetic, *left, *right)))
+                    plan.arithmetic
+                        .map_or(Ok(*right), |arithmetic| compound_f64(arithmetic, *left, *right))
                 },
             )
         }
@@ -10792,7 +10848,7 @@ fn indexed_assign_matrix_selection(
                     let incoming = source.draft_at(source_index)?;
                     next[destination] = match plan.arithmetic {
                         Some(arithmetic) => {
-                            numeric_arithmetic(arithmetic, next[destination].clone(), incoming)?
+                            compound_snapshot(arithmetic, next[destination].clone(), incoming)?
                         }
                         None => incoming,
                     };
@@ -10883,7 +10939,7 @@ fn indexed_assign_matrix_selection(
                         .clone();
                     next[destination] = match plan.arithmetic {
                         Some(arithmetic) => {
-                            numeric_arithmetic(arithmetic, next[destination].clone(), incoming)?
+                            compound_snapshot(arithmetic, next[destination].clone(), incoming)?
                         }
                         None => incoming,
                     };

@@ -383,7 +383,7 @@ pub fn maintained_operation_contract(
         "core/quantity-compare" | "core/quantity-integer" if input_count == 5 => {
             Some(full(ShapeRule::Declared))
         }
-        "core/quantity-ratio" if input_count == 4 => Some(full(ShapeRule::Declared)),
+        "core/quantity-ratio" | "core/quantity-product" if input_count == 4 => Some(full(ShapeRule::Declared)),
         "core/require-finite" | "core/require-whole" if input_count == 1 => {
             Some(full(ShapeRule::SameAsInput { input: 0 }))
         }

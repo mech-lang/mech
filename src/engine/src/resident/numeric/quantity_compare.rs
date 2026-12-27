@@ -24,26 +24,7 @@ pub(in crate::resident::numeric) fn bind_compare(
                 .map(|s| s.body()),
             Some(SchemaBody::UnsignedInteger(IntegerWidth::W64))
         )
-        || !request.inputs[..2].iter().all(|port| {
-            matches!(
-                (
-                    port.kind,
-                    request.schemas.get(port.schema_id).map(|s| s.body())
-                ),
-                (
-                    ResidentValueKind::F64,
-                    Some(SchemaBody::FloatingPoint(mech_core::FloatWidth::W64))
-                ) | (
-                    ResidentValueKind::Snapshot,
-                    Some(
-                        SchemaBody::UnsignedInteger(_)
-                            | SchemaBody::SignedInteger(_)
-                            | SchemaBody::Rational64
-                            | SchemaBody::FloatingPoint(mech_core::FloatWidth::W32)
-                    )
-                )
-            )
-        })
+        || !numeric_inputs(request)
     {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
@@ -56,7 +37,30 @@ pub(in crate::resident::numeric) fn bind_compare(
     bound(compare, Vec::<u64>::new())
 }
 
-struct Magnitude {
+pub(super) fn numeric_inputs(request: &ResidentKernelBindRequest<'_>) -> bool {
+    request.inputs[..2].iter().all(|port| {
+        matches!(
+            (
+                port.kind,
+                request.schemas.get(port.schema_id).map(|s| s.body())
+            ),
+            (
+                ResidentValueKind::F64,
+                Some(SchemaBody::FloatingPoint(mech_core::FloatWidth::W64))
+            ) | (
+                ResidentValueKind::Snapshot,
+                Some(
+                    SchemaBody::UnsignedInteger(_)
+                        | SchemaBody::SignedInteger(_)
+                        | SchemaBody::Rational64
+                        | SchemaBody::FloatingPoint(mech_core::FloatWidth::W32)
+                )
+            )
+        )
+    })
+}
+
+pub(super) struct Magnitude {
     negative: bool,
     numerator: u128,
     denominator: u64,
@@ -72,14 +76,17 @@ impl Magnitude {
         let exponent = ((bits >> 52) & 2047) as i32;
         let mantissa = (bits & ((1 << 52) - 1)) | (u64::from(exponent != 0) << 52);
         Ok(Self {
-            negative: value < 0.0,
+            negative: value.is_sign_negative(),
             numerator: mantissa.into(),
             denominator: 1,
             exponent: exponent.max(1) - 1075,
         })
     }
 
-    fn read(inputs: &dyn ResidentKernelInputs, i: usize) -> Result<Self, ResidentKernelError> {
+    pub(super) fn read(
+        inputs: &dyn ResidentKernelInputs,
+        i: usize,
+    ) -> Result<Self, ResidentKernelError> {
         match input(inputs, i)? {
             ResidentValueRef::F64([x]) => Self::float(*x),
             ResidentValueRef::Snapshot([Some(value)]) => {
@@ -131,6 +138,9 @@ impl Magnitude {
     }
 
     fn order(&self, rhs: &Self, n: u64, d: u64) -> Ordering {
+        if self.numerator == 0 && rhs.numerator == 0 {
+            return Ordering::Equal;
+        }
         if self.negative != rhs.negative {
             return rhs.negative.cmp(&self.negative);
         }
@@ -170,6 +180,10 @@ fn compare(
     };
     write_bool(output, *mask & bit != 0)
 }
+
+#[path = "quantity_float.rs"]
+mod float;
+pub(super) use float::quantity_float;
 
 #[cfg(all(test, feature = "compiler", not(feature = "no_std")))]
 #[test]

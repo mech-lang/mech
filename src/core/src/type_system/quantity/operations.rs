@@ -11,6 +11,27 @@ pub enum BinaryPlan {
     },
 }
 
+/// Semantic decisions that must survive lowering. The left and right
+/// magnitudes have their own rounding points. A residual scale belongs
+/// to the *operation*, before its result is rounded or checked for fit.
+pub struct ResolvedBinary<T> {
+    pub left: Number,
+    pub right: Number,
+    pub residual: Unit,
+    pub result: T,
+}
+
+impl<T> ResolvedBinary<T> {
+    fn map<U>(self, f: impl FnOnce(T) -> U) -> ResolvedBinary<U> {
+        ResolvedBinary {
+            left: self.left,
+            right: self.right,
+            residual: self.residual,
+            result: f(self.result),
+        }
+    }
+}
+
 impl Number {
     pub fn negate(&self) -> Result<Self, String> {
         let value = self.value.as_ref().map(|v| match &self.form {
@@ -47,7 +68,29 @@ impl Number {
         expected: Option<&NumericKind>,
         op: &str,
     ) -> Result<(Self, Self), String> {
-        let matching = !matches!(op, "*" | "/");
+        self.resolve_peers(rhs, expected, Some(op))
+    }
+
+    /// Resolve two literal spellings before the ordinary catalog has
+    /// selected its primitive. There can be no unit or scale decision here.
+    pub fn scalar_literals(
+        &self,
+        rhs: &Self,
+        expected: Option<Repr>,
+    ) -> Result<(Self, Self), String> {
+        if !self.is_open() || !rhs.is_open() || self.unit().is_some() || rhs.unit().is_some() {
+            return Err("expected two untyped scalar literals".into());
+        }
+        self.resolve_peers(rhs, expected.map(NumericKind::scalar).as_ref(), None)
+    }
+
+    fn resolve_peers(
+        &self,
+        rhs: &Self,
+        expected: Option<&NumericKind>,
+        op: Option<&str>,
+    ) -> Result<(Self, Self), String> {
+        let matching = !matches!(op, None | Some("*" | "/"));
         // An integer spelling may take its open peer's default without
         // first becoming a fixed i64 (which would preclude f64 promotion).
         let common = match (&self.form, &rhs.form) {
@@ -64,7 +107,7 @@ impl Number {
         let resolve = |x: &Self, other: &Self| {
             // Resolve the two scales before converting either open float.
             // Comparisons instead round each literal in its own unit.
-            if matches!(op, "+" | "-")
+            if matches!(op, Some("+" | "-"))
                 && x.is_open()
                 && let (Some(unit), Some(peer)) = (x.unit(), other.unit())
                 && unit != peer
@@ -92,7 +135,7 @@ impl Number {
         match (resolve(self, rhs), resolve(rhs, self)) {
             (Ok(a), Ok(b)) => Ok((a, b)),
             _ if self.is_open() && rhs.is_open() && expected.is_some() => {
-                self.operands(rhs, None, op)
+                self.resolve_peers(rhs, None, op)
             }
             (Err(e), _) | (_, Err(e)) => Err(e),
         }
@@ -107,6 +150,14 @@ impl Number {
     }
 
     pub fn compare(&self, op: &str, rhs: &Self) -> Result<Option<bool>, String> {
+        Ok(self.resolve_comparison(op, rhs)?.result)
+    }
+
+    pub fn resolve_comparison(
+        &self,
+        op: &str,
+        rhs: &Self,
+    ) -> Result<ResolvedBinary<Option<bool>>, String> {
         let (left, right) = self.operands(rhs, None, op)?;
         let (a, b) = (left.kind().unwrap(), right.kind().unwrap());
         let repr = a.repr.promote(b.repr)?;
@@ -122,18 +173,24 @@ impl Number {
         ) {
             return Err(format!("unknown comparison {op}"));
         }
-        let (Some(x), Some(y)) = (left.comparison_key(), right.comparison_key()) else {
-            return Ok(None);
-        };
-        Ok(Some(match op {
-            "=" | "==" => x == y,
-            "!=" | "≠" => x != y,
-            "<" => x < y,
-            "<=" | "≤" => x <= y,
-            ">" => x > y,
-            ">=" | "≥" => x >= y,
-            _ => unreachable!(),
-        }))
+        let result = left
+            .comparison_key()
+            .zip(right.comparison_key())
+            .map(|(x, y)| match op {
+                "=" | "==" => x == y,
+                "!=" | "≠" => x != y,
+                "<" => x < y,
+                "<=" | "≤" => x <= y,
+                ">" => x > y,
+                ">=" | "≥" => x >= y,
+                _ => unreachable!(),
+            });
+        Ok(ResolvedBinary {
+            left,
+            right,
+            residual: Unit::one(),
+            result,
+        })
     }
 
     /// Supply expected only at a directly receiving boundary, never to a
@@ -144,10 +201,26 @@ impl Number {
         rhs: &Self,
         expected: Option<&NumericKind>,
     ) -> Result<Self, String> {
-        match self.plan_binary(op, rhs, expected, false)? {
-            BinaryPlan::Evaluated(value) => Ok(value),
-            BinaryPlan::Float { .. } => unreachable!("no backend requested"),
+        if op == "^" {
+            return self.power(rhs, expected);
         }
+        Ok(self.resolve_binary(op, rhs, expected)?.result)
+    }
+
+    /// Resolve the operands and result together for a binary arithmetic edge.
+    /// Exponentiation has a distinct fixed exponent contract.
+    pub fn resolve_binary(
+        &self,
+        op: &str,
+        rhs: &Self,
+        expected: Option<&NumericKind>,
+    ) -> Result<ResolvedBinary<Number>, String> {
+        Ok(self
+            .plan_binary(op, rhs, expected, false)?
+            .map(|plan| match plan {
+                BinaryPlan::Evaluated(value) => value,
+                BinaryPlan::Float { .. } => unreachable!("no backend requested"),
+            }))
     }
 
     /// Specialize integer multiplication by one unit, in either order.
@@ -190,7 +263,10 @@ impl Number {
         rhs: &Self,
         expected: Option<&NumericKind>,
     ) -> Result<BinaryPlan, String> {
-        self.plan_binary(op, rhs, expected, true)
+        if op == "^" {
+            return self.power(rhs, expected).map(BinaryPlan::Evaluated);
+        }
+        Ok(self.plan_binary(op, rhs, expected, true)?.result)
     }
 
     pub fn from_float_lane(kind: NumericKind, lane: f64) -> Result<Self, String> {
@@ -206,10 +282,7 @@ impl Number {
         rhs: &Self,
         expected: Option<&NumericKind>,
         lower: bool,
-    ) -> Result<BinaryPlan, String> {
-        if op == "^" {
-            return self.power(rhs, expected).map(BinaryPlan::Evaluated);
-        }
+    ) -> Result<ResolvedBinary<BinaryPlan>, String> {
         let additive = matches!(op, "+" | "-" | "%");
         let (left, right) = self.operands(rhs, expected, op)?;
         let (a, b) = (left.kind().unwrap(), right.kind().unwrap());
@@ -294,10 +367,15 @@ impl Number {
         let value = match (operand(&left, a)?, operand(&right, b)?) {
             (Some(x), Some(y)) => {
                 if lower && repr.is_float() && !cancel_scale {
-                    return Ok(BinaryPlan::Float {
-                        kind: result,
-                        left: x.re.as_float().ok_or("nonfinite left operand")?,
-                        right: y.re.as_float().ok_or("nonfinite right operand")?,
+                    return Ok(ResolvedBinary {
+                        left,
+                        right,
+                        residual: Unit::one(),
+                        result: BinaryPlan::Float {
+                            kind: result,
+                            left: x.re.as_float().ok_or("nonfinite left operand")?,
+                            right: y.re.as_float().ok_or("nonfinite right operand")?,
+                        },
                     });
                 }
                 let z = x.arithmetic(op, &y, repr)?;
@@ -309,7 +387,12 @@ impl Number {
             }
             _ => None,
         };
-        Self::checked(result, value).map(BinaryPlan::Evaluated)
+        Ok(ResolvedBinary {
+            left,
+            right,
+            residual: if cancel_scale { unit } else { Unit::one() },
+            result: BinaryPlan::Evaluated(Self::checked(result, value)?),
+        })
     }
 
     fn power(&self, rhs: &Self, expected: Option<&NumericKind>) -> Result<Self, String> {

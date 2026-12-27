@@ -101,6 +101,8 @@ pub mod __resident {
         activate_external, activate_with_options,
     };
 }
+#[cfg(any(feature = "source", feature = "resident-artifact"))]
+mod numeric_store;
 #[cfg(feature = "source")]
 pub mod source_semantics;
 #[cfg(all(test, feature = "semantic-compiler", feature = "functions"))]

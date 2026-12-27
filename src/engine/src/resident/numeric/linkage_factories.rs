@@ -800,6 +800,13 @@ factory!(
     super::checked_boundary::bind_compare
 );
 factory!(
+    NUMERIC_QUANTITY_PRODUCT,
+    &["core"],
+    "quantity-product",
+    CanonicalFinalize,
+    super::checked_boundary::bind_quantity_product
+);
+factory!(
     NUMERIC_QUANTITY_RATIO,
     &["core"],
     "quantity-ratio",

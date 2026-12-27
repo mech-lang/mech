@@ -24,7 +24,7 @@ macro_rules! representations {
                 }
             }
 
-            fn from_builtin(kind: BuiltinScalarKind) -> Option<Self> {
+            pub fn from_builtin(kind: BuiltinScalarKind) -> Option<Self> {
                 match kind {
                     $(BuiltinScalarKind::$kind => Some(Self::$kind),)+
                     _ => None,

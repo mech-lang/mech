@@ -42,6 +42,7 @@ impl Real {
         let negative = text.starts_with('-');
         let unsigned = text.strip_prefix(['-', '+']).unwrap_or(text);
         let (radix, digits) = match unsigned.get(..2) {
+            Some("0d" | "0D") => (10, &unsigned[2..]),
             Some("0x" | "0X") => (16, &unsigned[2..]),
             Some("0o" | "0O") => (8, &unsigned[2..]),
             Some("0b" | "0B") => (2, &unsigned[2..]),

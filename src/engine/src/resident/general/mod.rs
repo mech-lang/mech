@@ -5681,6 +5681,7 @@ fn closed_producer_disposition(
                 "rescale-u16"
                     | "rescale-f64"
                     | "quantity-ratio"
+                    | "quantity-product"
                     | "quantity-compare"
                     | "quantity-integer"
                     | "require-whole"
