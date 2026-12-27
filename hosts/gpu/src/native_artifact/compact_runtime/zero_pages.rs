@@ -148,6 +148,16 @@ impl LargeScratch {
         const MAX_MAPPINGS: usize = 4;
         let bytes = layout.size();
         debug_assert!(layout.align() == 8 && bytes >= LARGE_BYTES && bytes % 8 == 0);
+        // Prefer a whole matching mapping. When splitting is necessary,
+        // pack smaller allocations in the largest mapping first, leaving
+        // other sizes available for subsequent whole-buffer requests.
+        if let Some(mapping) = self
+            .0
+            .iter_mut()
+            .find(|m| m.bytes == bytes && m.live.is_empty())
+        {
+            return Ok(mapping.acquire(bytes));
+        }
         if let Some(data) = self.0.iter_mut().find_map(|m| m.acquire(bytes)) {
             return Ok(Some(data));
         }
@@ -163,6 +173,7 @@ impl LargeScratch {
                 bytes,
                 live: std::iter::once(0..bytes).collect(),
             });
+            self.0.sort_unstable_by_key(|m| std::cmp::Reverse(m.bytes));
         }
         Ok(Some(base))
     }
@@ -228,6 +239,28 @@ mod scratch_tests {
         assert_eq!(unsafe { (clean[0] as *const u64).add(n).read() }, 0);
         heap.discard_private();
         assert!(heap.registry.as_ref().unwrap().large_scratch.0.is_empty());
+        assert_eq!(heap.counters.live_mapped_payload_bytes, 0);
+    }
+
+    #[test]
+    fn compact_large_scratch_preserves_exact_sizes_across_mixed_requests() {
+        let mut storage = OwnerStorage::default();
+        let mut heap = Heap::with_owner_storage(&mut storage);
+        let n = LARGE_BYTES / 8;
+        let medium = heap.allocate(2 * n, 8, 8, false).unwrap();
+        let large = heap.allocate(4 * n, 8, 8, false).unwrap();
+        retire(&mut heap, medium);
+        retire(&mut heap, large);
+        let small = heap.allocate(n, 8, 8, false).unwrap();
+        let again = heap.allocate(2 * n, 8, 8, false).unwrap();
+        assert_eq!(small[0], large[0]);
+        assert_eq!(again[0], medium[0]);
+        retire(&mut heap, small);
+        let full = heap.allocate(4 * n, 8, 8, false).unwrap();
+        assert_eq!(full[0], large[0]);
+        retire(&mut heap, again);
+        retire(&mut heap, full);
+        heap.discard_private();
         assert_eq!(heap.counters.live_mapped_payload_bytes, 0);
     }
 

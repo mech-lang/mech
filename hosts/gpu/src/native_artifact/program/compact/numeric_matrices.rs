@@ -183,6 +183,9 @@ pub(super) mod storage;
 #[path = "ordered_reductions.rs"]
 pub(super) mod reductions;
 
+#[path = "range_tail.rs"]
+pub(super) mod range_tail;
+
 #[path = "scaled_pointwise.rs"]
 pub(super) mod scaled_pointwise;
 
@@ -395,12 +398,16 @@ impl View {
         Self { data, len, capacity, rows, columns, owner }
     }
     fn disjoint(&self, b: &mut FunctionBuilder<'_>, peer: &Self) -> Value {
+        self.disjoint_span(b, peer.data, peer.len)
+    }
+
+    fn disjoint_span(&self, b: &mut FunctionBuilder<'_>, data: Value, len: Value) -> Value {
         // The complete current spans passed the overflow check.
         let source_bytes = b.ins().ishl_imm(self.len, 3);
-        let peer_bytes = b.ins().ishl_imm(peer.len, 3);
+        let peer_bytes = b.ins().ishl_imm(len, 3);
         let source_end = b.ins().iadd(self.data, source_bytes);
-        let peer_end = b.ins().iadd(peer.data, peer_bytes);
-        let source_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, source_end, peer.data);
+        let peer_end = b.ins().iadd(data, peer_bytes);
+        let source_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, source_end, data);
         let peer_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, peer_end, self.data);
         b.ins().bor(source_first, peer_first)
     }

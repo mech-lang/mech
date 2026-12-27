@@ -64,6 +64,7 @@ impl RangeRuns<'_> {
         masks: ResultMasks,
         output: Value,
         n: Value,
+        combine: Option<(Value, Op, bool)>,
     ) -> Result<(), NativeCompileError> {
         let step = self.stride[&self.region.element];
         let windows = self.neighbors(floats);
@@ -159,8 +160,9 @@ impl RangeRuns<'_> {
             }
             let id = self.region.result;
             let value = values.get(&id).copied().unwrap_or_else(|| word(b, id));
-            masks.push(b, value, vector);
             let offset = b.ins().imul_imm(bytes, i64::from(step));
+            let value = combine_cell(b, combine, offset, step, vector, value);
+            masks.push(b, value, vector);
             let address = b.ins().iadd(output, offset);
             if vector && step == 2 {
                 for lane in [0, 1] {
@@ -231,5 +233,37 @@ impl RangeRuns<'_> {
         b.ins().brif(more, scalar, &[next.into()], done, &[]);
         b.switch_to_block(done);
         Ok(())
+    }
+}
+
+// Only add, subtract and multiply are admitted. A nonfinite input cannot
+// disappear in any of those operations, so the final mask covers both maps.
+pub(super) fn combine_cell(
+    b: &mut FunctionBuilder<'_>,
+    combine: Option<(Value, Op, bool)>,
+    offset: Value,
+    step: u8,
+    vector: bool,
+    x: Value,
+) -> Value {
+    let Some((base, op, map_first)) = combine else {
+        return x;
+    };
+    let addr = b.ins().iadd(base, offset);
+    let flags = MemFlags::new();
+    let y = if !vector {
+        b.ins().load(types::F64, flags, addr, 0)
+    } else if step == 1 {
+        b.ins().load(types::F64X2, flags, addr, 0)
+    } else {
+        let a = b.ins().load(types::F64, flags, addr, 0);
+        let c = b.ins().load(types::F64, flags, addr, 16);
+        let pair = b.ins().splat(types::F64X2, a);
+        b.ins().insertlane(pair, c, 1)
+    };
+    if map_first {
+        f64_arithmetic(b, op, x, y)
+    } else {
+        f64_arithmetic(b, op, y, x)
     }
 }

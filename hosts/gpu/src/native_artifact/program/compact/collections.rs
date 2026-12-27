@@ -11,6 +11,7 @@ mod linear_map_body;
 mod rectangular_literals;
 
 use rectangular_literals::RectangularLiteral;
+use super::numeric_matrices::range_tail::Tail;
 
 use super::{
     arrays::{self, Arrays},
@@ -1008,10 +1009,21 @@ impl Collections {
         Ok(())
     }
 
+    pub(super) fn linear_region<'a>(
+        &'a self, prepared: &'a PreparedNativeProgram, site: usize, iteration: u32,
+    ) -> Option<&'a Region> {
+        if !self.linear_maps.contains(&iteration) {
+            return None;
+        }
+        prepared.metadata().numeric_maps.at_header(site)
+            .or_else(|| self.large_maps.iter().find(|r| r.iteration == iteration))
+    }
+
     fn linear_map<M: Module>(
         &self,
         module: &mut M,
         range_runs: &mut Vec<serde_json::Value>,
+        tail: Option<&Tail>,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
         layout: &Layout,
@@ -1064,19 +1076,39 @@ impl Collections {
         };
         let (views, captures) = checked_map_inputs(b, words, layout, region, ordinary);
         let element = layout.ty(region.output).element()?;
-        let mut result = arrays.allocate(b, count, element, false, declined)?;
+        let reusable = tail.is_some_and(|tail| tail.reuse.is_some());
+        let (combine, mut result) = if let Some(tail) = tail {
+            let first = b.use_var(cursor.start);
+            let (peer, result) = tail.bind(
+                b, words, layout, arrays, element, &views, &captures, first, count, declined,
+            )?;
+            (Some(peer), result)
+        } else {
+            (None, arrays.allocate(b, count, element, false, declined)?)
+        };
         linear_map_body::call(
             module, range_runs, b, plan, region, self.linear_packet.expect("proved scalar map packet"),
-            input, &views, &captures, result[0], failed,
+            input, &views, &captures, result[0], combine, reusable, failed,
         )?;
         arrays.work(b, arrays::work_events::CELLS, |_| count);
         result[1] = count;
         result[4] = count;
-        self.replace(b, arrays, region.collection, &result, error);
-        b.def_var(cursor.index, count);
-        b.ins().jump(exit, &[]);
+        if let Some(tail) = tail {
+            tail.publish(b, words, arrays, &result, error);
+        } else {
+            self.replace(b, arrays, region.collection, &result, error);
+            b.def_var(cursor.index, count);
+            b.ins().jump(exit, &[]);
+        }
 
         b.switch_to_block(failed);
+        if reusable {
+            // A borrowed destination is still owned by the source on a miss.
+            let free = b.create_block();
+            let borrowed = b.ins().icmp(IntCC::Equal, result[0], combine.unwrap().0);
+            b.ins().brif(borrowed, ordinary, &[], free, &[]);
+            b.switch_to_block(free);
+        }
         arrays.free_private(b, result[5], error);
         b.ins().jump(ordinary, &[]);
         b.switch_to_block(declined);
@@ -1587,6 +1619,7 @@ impl Collections {
         &self,
         module: &mut M,
         range_runs: &mut Vec<serde_json::Value>,
+        tail: Option<&Tail>,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
         layout: &Layout,
@@ -1713,7 +1746,7 @@ impl Collections {
                         )?;
                     }
                 } else if self.linear_maps.contains(&iteration) {
-                    self.linear_map(module, range_runs, b, words, layout, arrays, plan, region, cursor, exit, error)?;
+                    self.linear_map(module, range_runs, tail, b, words, layout, arrays, plan, region, cursor, exit, error)?;
                 }
             }
             let index = b.use_var(cursor.index);

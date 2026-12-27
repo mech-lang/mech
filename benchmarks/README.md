@@ -63,8 +63,10 @@ The MultiGrid CPU comparison uses `polybench_qualification` in
 `emit-compact=PATH` mode. The object metadata lists `range_run_maps`
 when the compiler emits two-lane code for flat array reads. Each record
 identifies the source loop header, body step count, read count and lane
-count. It records code generation. Runtime checks still decide which
-elements use the vector loop.
+count. The optional `periodic_dimensions` field identifies a square or
+cube traversal. The `pointwise` and `reuse` flags indicate a fused matrix
+consumer and eligibility for storage reuse. Runtime guards decide which
+path runs.
 
 For an immutable input and a fresh private result, Cranelift checks the
 first element of a run and stops the run before a wrap, branch change,
@@ -74,8 +76,26 @@ emitter keeps the scalar order of floating-point operations in every lane.
 A failed check or nonfinite result discards the private output and replays
 the original loop. Caller workspaces keep source allocation order.
 
+For periodic stencils, the compiler proves that each array read has the
+same relative offset throughout the grid, including the corners. It
+follows the source branches symbolically in each of 9 or 27 regions and
+checks that they all evaluate the same floating-point expression. A
+complete square or cube with an even side from 4 through 2¹⁸ can use
+the row loop. It computes the neighboring row addresses once, reuses
+adjacent pairs and wraps the last pair back to the first column. Other
+extents retain the ordinary checked runs.
+
+A sole immediate addition, subtraction or multiplication of equal-sized
+rows can run inside the map. A periodic traversal may write its answer
+over the other operand if that operand is an exclusive last use with the
+right capacity and disjoint from every map input. The loop validates all
+indices before writing. In this case it recomputes exceptional pairs in
+scalar order before either store, since a full replay would need the
+original operand.
+
 On macOS, an invocation that borrows owner storage can reuse retired
-spans of large uninitialized word arrays. Worker heaps and zero-filled
+spans of large uninitialized word arrays. It prefers an exact fit, then
+splits the largest available mapping first. Worker heaps and zero-filled
 requests keep their original allocation paths. Peak logical payload in
 the report excludes unused spans, runtime metadata and host input.
 

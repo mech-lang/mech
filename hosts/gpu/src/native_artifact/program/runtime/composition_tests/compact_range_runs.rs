@@ -40,6 +40,25 @@ fn run(entry: Entry, heap: &mut runtime::Heap<'_>, input: &[u64]) -> (u64, u64, 
 }
 
 fn check(source: &str, large: bool, cases: &[(u64, u64, u64, bool)]) {
+    verify(source, large, 0, None, Tail::None, cases);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tail {
+    None,
+    Pointwise,
+    LastUse,
+    Shared,
+}
+
+fn verify(
+    source: &str,
+    large: bool,
+    rank: u32,
+    periodic: Option<u8>,
+    tail: Tail,
+    cases: &[(u64, u64, u64, bool)],
+) {
     let catalog = mech_stdlib::source_catalog();
     for artifact in super::artifacts(source) {
         let plan = mech_engine::native_artifact::lower_native_program_artifact(&artifact, &catalog)
@@ -69,6 +88,15 @@ fn check(source: &str, large: bool, cases: &[(u64, u64, u64, bool)]) {
             .expect("expected a native range map");
         assert_eq!(routes.len(), 1);
         assert_eq!(routes[0]["steps"].as_u64().unwrap() > 64, large);
+        assert_eq!(
+            routes[0]["periodic_dimensions"],
+            serde_json::json!(periodic)
+        );
+        assert_eq!(
+            routes[0]["pointwise"],
+            matches!(tail, Tail::Pointwise | Tail::LastUse)
+        );
+        assert_eq!(routes[0]["reuse"], tail == Tail::LastUse);
         assert_eq!(meta["input_words"], 9);
         assert_eq!(meta["output_words"], 6);
         let Some(FuncOrDataId::Func(id)) = module.get_name(meta["symbol"].as_str().unwrap()) else {
@@ -78,13 +106,21 @@ fn check(source: &str, large: bool, cases: &[(u64, u64, u64, bool)]) {
         // SAFETY: verified heap ABI, with the module live for all calls.
         let entry: Entry = unsafe { std::mem::transmute(module.get_finalized_function(id)) };
         for &(lo, hi, width, ok) in cases {
-            for nonfinite in [false, true] {
-                let mut a: Vec<_> = (0..128)
+            for sample in 0..3 {
+                let n = if rank == 0 { 128 } else { width.pow(rank) };
+                let mut a: Vec<_> = (0..n)
                     .map(|i| (((i * 37 % 67) as f64 - 43.) / 10.).to_bits())
                     .collect();
-                if nonfinite {
+                a[1] = (-0.0_f64).to_bits();
+                if sample == 1 {
                     a[3] = 0x7ff8_0000_0000_abcd;
+                } else if sample == 2 {
+                    a[0] = 0x7ff8_0000_0000_dcba;
+                    a[2] = 0x7ff0_0000_0000_1234;
+                    a[3] = f64::INFINITY.to_bits();
+                    a[n as usize - 1] = 0xfff8_0000_0000_abcd;
                 }
+                let original = a.clone();
                 let mut input = [0u64; 9];
                 for port in meta["inputs"].as_array().unwrap() {
                     let name =
@@ -94,10 +130,10 @@ fn check(source: &str, large: bool, cases: &[(u64, u64, u64, bool)]) {
                     match name.as_str() {
                         "data" => input[offset..offset + 6].copy_from_slice(&[
                             a.as_ptr() as u64,
-                            128,
-                            128,
+                            n,
+                            n,
                             1,
-                            128,
+                            n,
                             0,
                         ]),
                         "lo" => input[offset] = lo,
@@ -106,10 +142,10 @@ fn check(source: &str, large: bool, cases: &[(u64, u64, u64, bool)]) {
                         _ => panic!("unexpected input {name}"),
                     }
                 }
-                let mut storage = [MaybeUninit::<u64>::uninit(); 1024];
+                let mut storage = [MaybeUninit::<u64>::uninit(); 4096];
                 let mut owners: [runtime::WorkspaceSlot; 32] =
                     std::array::from_fn(|_| Default::default());
-                let bound = runtime::WorkspaceRequirements::from_limits(8192, 32, 8).unwrap();
+                let bound = runtime::WorkspaceRequirements::from_limits(32768, 32, 8).unwrap();
                 let mut workspace =
                     runtime::Workspace::new(bound, &mut storage, &mut owners).unwrap();
                 let reference = run(
@@ -121,10 +157,17 @@ fn check(source: &str, large: bool, cases: &[(u64, u64, u64, bool)]) {
                 let mut heap = runtime::Heap::new();
                 let actual = run(entry, &mut heap, &input);
                 assert_eq!(actual, reference, "range {lo}..{hi} width {width}");
-                if ok && !nonfinite && hi > lo {
+                assert_eq!(a, original);
+                let borrowed = tail == Tail::LastUse && width >= 4 && width % 2 == 0;
+                if ok && hi > lo && (sample == 0 || borrowed) {
                     assert_eq!(actual.2.len() as u64, hi - lo);
                     assert_eq!(
-                        heap.counters.payload_requests, 1,
+                        heap.counters.payload_requests,
+                        if tail == Tail::Shared || (tail == Tail::LastUse && !borrowed) {
+                            2
+                        } else {
+                            1
+                        },
                         "unexpected source replay"
                     );
                 }
@@ -187,4 +230,112 @@ fn compact_range_runs_clip_strided_reads_overflow_and_predicate_transitions() {
         cases.push((3, 34, w, true));
     }
     check(code, false, &cases);
+}
+
+const DIFFUSE: &str = r#"diffuse(g<[f64]:1,_>, w<u64>, i<u64>) => (out<f64>) :=
+  x := i % w
+  row := i - x
+  area := w * w
+  up := (row < w? | true => row + area - w | false => row - w)
+  down := (row + w >= area? | true => row + w - area | false => row + w)
+  west := (x < 1u64? | true => x + w | false => x)
+  east := (x + 1u64 >= w? | true => x + 2u64 - w | false => x + 2u64)
+  out := (g[row + west] + g[row + east]) - 0.25 * (g[up + x + 1u64] + g[down + x + 1u64]).
+a := data<[f64]:1,_>
+a - [diffuse(a, width<u64>, i) | i <- lo<u64>..hi<u64>]
+"#;
+
+#[test]
+fn compact_range_runs_square_periodic_flux_and_pointwise_subtract() {
+    verify(
+        DIFFUSE,
+        false,
+        2,
+        Some(2),
+        Tail::Pointwise,
+        &[
+            (0, 4, 2, true),
+            (0, 16, 4, true),
+            (0, 36, 6, true),
+            (0, 49, 7, true),
+            (0, 64, 8, true),
+            (0, 35, 6, false),
+            (0, 37, 6, false),
+        ],
+    );
+}
+
+#[test]
+fn compact_range_runs_decline_incorrect_wrap_even_if_interior_matches() {
+    let code = DIFFUSE.replace("x + w |", "x + w - 1u64 |");
+    verify(&code, false, 2, None, Tail::Pointwise, &[(0, 36, 6, true)]);
+}
+
+#[test]
+fn compact_range_runs_cube_directed_transport_and_pointwise_add() {
+    let code = r#"shifted(g<[f64]:1,_>, w<u64>, i<u64>) => (out<f64>) :=
+  x := i % w
+  plane := w * w
+  y := i % plane - x
+  z := i - y - x
+  below := (z < plane? | true => z + plane * w - plane | false => z - plane)
+  east := (x + 1u64 >= w? | true => x + 2u64 - w | false => x + 2u64)
+  out := (g[below + y + x + 1u64] + g[z + y + east]) * 0.5 - g[i + 1u64].
+a := data<[f64]:1,_>
+[shifted(a, width<u64>, i) | i <- lo<u64>..hi<u64>] + a
+"#;
+    verify(
+        code,
+        false,
+        3,
+        Some(3),
+        Tail::Pointwise,
+        &[
+            (0, 64, 4, true),
+            (0, 125, 5, true),
+            (0, 216, 6, true),
+            (0, 512, 8, true),
+        ],
+    );
+}
+
+#[test]
+fn compact_range_runs_reuse_only_an_exclusive_final_pointwise_input() {
+    let code = DIFFUSE.replace("a - [diffuse", "b := 0.25 * a\nb - [diffuse");
+    verify(
+        &code,
+        false,
+        2,
+        Some(2),
+        Tail::LastUse,
+        &[
+            (0, 16, 4, true),
+            (0, 36, 6, true),
+            (0, 64, 8, true),
+            (0, 49, 7, true),
+            (0, 33, 6, false),
+        ],
+    );
+}
+
+#[test]
+fn compact_range_runs_decline_a_shared_temporary() {
+    let mut code = DIFFUSE.replace("a - [diffuse", "b := [diffuse");
+    code.push_str("b + b\n");
+    verify(&code, false, 2, Some(2), Tail::Shared, &[(0, 36, 6, true)]);
+}
+
+#[test]
+fn compact_range_runs_failed_constant_read_preserves_borrowed_storage() {
+    let code = DIFFUSE
+        .replace("a - [diffuse", "b := 0.25 * a\nb - [diffuse")
+        .replace("0.25 * (g[up", "g[17u64] * (g[up");
+    verify(
+        &code,
+        false,
+        2,
+        Some(2),
+        Tail::LastUse,
+        &[(0, 16, 4, false), (0, 36, 6, true)],
+    );
 }

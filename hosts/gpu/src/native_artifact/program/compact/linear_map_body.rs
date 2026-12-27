@@ -1,10 +1,11 @@
 //! Closed scalar maps use a synchronous numeric leaf. The caller owns the
-//! immutable bindings and the private result, including all replay and cleanup.
+//! immutable bindings and result storage, including all replay and cleanup.
 use super::*;
-use crate::native_artifact::program::codegen::RangeRuns;
 use crate::native_artifact::compiler::offset;
+use crate::native_artifact::program::codegen::RangeRuns;
 use cranelift_codegen::ir::AbiParam;
 use cranelift_frontend::FunctionBuilderContext;
+use mech_engine::native_artifact::NativeScalarOp;
 
 const MATRIX_WORDS: usize = 4;
 
@@ -21,12 +22,16 @@ fn define<M: Module>(
     range_runs: &mut Vec<serde_json::Value>,
     plan: &Plan,
     region: &Region,
+    combine: Option<(NativeScalarOp, bool)>,
+    reusable: bool,
 ) -> Result<cranelift_module::FuncId, NativeCompileError> {
     let mut signature = module.make_signature();
-    // Range start or borrowed stream, cell count, bindings, private result.
-    signature.params = vec![AbiParam::new(types::I64); 4];
+    // Range start or borrowed stream, cell count, bindings, private result, optional pointwise input.
+    signature.params = vec![AbiParam::new(types::I64); 4 + usize::from(combine.is_some())];
     signature.returns.push(AbiParam::new(types::I64));
-    let function = module.declare_anonymous_function(&signature).map_err(backend)?;
+    let function = module
+        .declare_anonymous_function(&signature)
+        .map_err(backend)?;
     let mut context = module.make_context();
     context.func.signature = signature;
     let mut frontend = FunctionBuilderContext::new();
@@ -36,7 +41,7 @@ fn define<M: Module>(
     b.set_cold_block(miss);
     b.append_block_params_for_function_params(entry);
     b.switch_to_block(entry);
-    let [source, count, packet, output] = b.block_params(entry)[..] else {
+    let [source, count, packet, output] = b.block_params(entry)[..4] else {
         unreachable!("fixed compact numeric leaf signature")
     };
     let mut word = 0;
@@ -48,25 +53,48 @@ fn define<M: Module>(
     let matrices = (0..region.matrices.len())
         .map(|_| Ok([load(&mut b)?, load(&mut b)?, load(&mut b)?, load(&mut b)?]))
         .collect::<Result<Vec<_>, NativeCompileError>>()?;
-    let captures = region.captures.iter().map(|&id| Ok((id, load(&mut b)?)))
+    let captures = region
+        .captures
+        .iter()
+        .map(|&id| Ok((id, load(&mut b)?)))
         .collect::<Result<BTreeMap<_, _>, NativeCompileError>>()?;
     if let Some(runs) = RangeRuns::derive(plan, region) {
-        runs.emit(&mut b, source, count, output, &matrices, &captures, miss)?;
+        let peer = combine.map(|(op, first)| (b.block_params(entry)[4], op, first));
+        let periodic = runs.emit(
+            &mut b, source, count, output, &matrices, &captures, peer, reusable, miss,
+        )?;
         range_runs.push(serde_json::json!({
             "header": region.header,
             "steps": region.steps.len(),
             "reads": region.reads.len(),
             "lanes": 2,
+            "periodic_dimensions": periodic,
+            "pointwise": combine.is_some(),
+            "reuse": reusable,
         }));
     } else {
+        if combine.is_some() {
+            return Err(backend("pointwise consumer lost its checked range"));
+        }
         let input = if region.range {
-            CompactMapInput::Range { first: source, count }
+            CompactMapInput::Range {
+                first: source,
+                count,
+            }
         } else {
-            CompactMapInput::Values { data: source, count }
+            CompactMapInput::Values {
+                data: source,
+                count,
+            }
         };
         let bytes = b.ins().imul_imm(count, 8);
         emit_compact_map(
-            &mut b, region, plan, input, &matrices, &captures,
+            &mut b,
+            region,
+            plan,
+            input,
+            &matrices,
+            &captures,
             Some(CompactMapOutput {
                 data: output,
                 bytes,
@@ -74,7 +102,8 @@ fn define<M: Module>(
                 deferred: false,
                 current_rectangle: None,
             }),
-            None, miss,
+            None,
+            miss,
         )?;
     }
     let complete = b.ins().iconst(types::I64, 0);
@@ -84,7 +113,9 @@ fn define<M: Module>(
     b.ins().return_(&[declined]);
     b.seal_all_blocks();
     b.finalize();
-    module.define_function(function, &mut context).map_err(backend)?;
+    module
+        .define_function(function, &mut context)
+        .map_err(backend)?;
     Ok(function)
 }
 
@@ -99,12 +130,27 @@ pub(super) fn call<M: Module>(
     matrices: &[[Value; MATRIX_WORDS]],
     captures: &BTreeMap<u32, Value>,
     result: Value,
+    combine: Option<(Value, NativeScalarOp, bool)>,
+    reusable: bool,
     miss: Block,
 ) -> Result<(), NativeCompileError> {
-    let body = define(module, range_runs, plan, region)?;
+    let body = define(
+        module,
+        range_runs,
+        plan,
+        region,
+        combine.map(|(_, op, first)| (op, first)),
+        reusable,
+    )?;
     let body = module.declare_func_in_func(body, b.func);
     let capture_words = region.captures.iter().map(|id| captures[id]);
-    for (word, value) in matrices.iter().flatten().copied().chain(capture_words).enumerate() {
+    for (word, value) in matrices
+        .iter()
+        .flatten()
+        .copied()
+        .chain(capture_words)
+        .enumerate()
+    {
         b.ins().stack_store(value, slot, offset(word)?);
     }
     let packet = b.ins().stack_addr(types::I64, slot, 0);
@@ -112,7 +158,11 @@ pub(super) fn call<M: Module>(
         CompactMapInput::Range { first, count } => (first, count),
         CompactMapInput::Values { data, count } => (data, count),
     };
-    let call = b.ins().call(body, &[source, count, packet, result]);
+    let call = if let Some((peer, ..)) = combine {
+        b.ins().call(body, &[source, count, packet, result, peer])
+    } else {
+        b.ins().call(body, &[source, count, packet, result])
+    };
     let status = b.inst_results(call)[0];
     let done = b.create_block();
     b.ins().brif(status, miss, &[], done, &[]);

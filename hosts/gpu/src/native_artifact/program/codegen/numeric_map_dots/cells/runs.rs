@@ -3,8 +3,9 @@
 //! times the local offset. Shorten the run until every operation and chosen
 //! edge holds throughout. Only then issue the independent F64 loads.
 //!
-//! The compact caller lends immutable inputs and a fresh disjoint output.
-//! Failure discards the entire private result and replays the source loop.
+//! General runs use a private result and can replay the source loop. A
+//! complete periodic traversal may consume a separate last-use operand
+//! after proving that no failure is possible during the traversal.
 use super::{ResultMasks, require};
 use crate::native_artifact::{
     NativeCompileError, compiler::primitive, program::prepare::numeric_maps::Region,
@@ -19,6 +20,8 @@ use mech_engine::native_artifact::{
 use std::collections::BTreeMap;
 
 mod packed;
+mod periodic;
+pub(in crate::native_artifact::program) use periodic::PeriodicShape;
 
 pub(in crate::native_artifact::program) struct RangeRuns<'a> {
     plan: &'a Plan,
@@ -247,6 +250,9 @@ impl<'a> RangeRuns<'a> {
         })
     }
 
+    pub(in crate::native_artifact::program) fn periodic_shape(&self) -> Option<PeriodicShape> {
+        periodic::Periodic::derive(self).map(|grid| grid.shape)
+    }
     pub(in crate::native_artifact::program) fn emit(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -255,8 +261,10 @@ impl<'a> RangeRuns<'a> {
         output: Value,
         matrices: &[[Value; 4]],
         captures: &BTreeMap<u32, Value>,
+        combine: Option<(Value, Op, bool)>,
+        reusable: bool,
         miss: Block,
-    ) -> Result<(), NativeCompileError> {
+    ) -> Result<Option<u8>, NativeCompileError> {
         for (matrix, &view) in self.region.matrices.iter().zip(matrices) {
             let (_, rows, columns) =
                 crate::native_artifact::program::codegen::numeric_map::guard_matrix_view(
@@ -272,6 +280,25 @@ impl<'a> RangeRuns<'a> {
             let col = b.ins().icmp_imm(IntCC::Equal, columns, 1);
             let vector = b.ins().bor(row, col);
             require(b, vector, miss);
+        }
+        // Keep the ordinary checked run loop for odd extents, partial
+        // traversals and other shapes the same source can receive.
+        let periodic = periodic::Periodic::derive(self).map(|grid| {
+            let fallback = b.create_block();
+            let done = b.create_block();
+            grid.emit(
+                self, b, first, count, output, matrices, captures, combine, reusable, fallback,
+                miss,
+            );
+            b.ins().jump(done, &[]);
+            b.switch_to_block(fallback);
+            (done, grid.shape.dimensions)
+        });
+        // Generic runs may decline after making progress. They must
+        // never write into a borrowed final-use operand.
+        if reusable {
+            let private = b.ins().icmp(IntCC::NotEqual, output, combine.unwrap().0);
+            require(b, private, miss);
         }
         let zero = b.ins().iconst(types::I64, 0);
         let last = b.ins().iadd_imm(count, -1);
@@ -361,7 +388,8 @@ impl<'a> RangeRuns<'a> {
                     let n = b.ins().iadd_imm(delta, 1);
                     let bytes = b.ins().ishl_imm(at, 3);
                     let dest = b.ins().iadd(output, bytes);
-                    self.inner(b, &node.floats, &streams, captures, masks, dest, n)?;
+                    let peer = combine.map(|(ptr, op, left)| (b.ins().iadd(ptr, bytes), op, left));
+                    self.inner(b, &node.floats, &streams, captures, masks, dest, n, peer)?;
                     let advance = b.ins().imul_imm(n, i64::from(step));
                     let next = b.ins().iadd(at, advance);
                     let more = b.ins().icmp(IntCC::UnsignedLessThan, next, count);
@@ -403,7 +431,11 @@ impl<'a> RangeRuns<'a> {
         b.ins().jump(miss, &[]);
         b.switch_to_block(exit);
         masks.validate(b, miss);
-        Ok(())
+        if let Some((done, _)) = periodic {
+            b.ins().jump(done, &[]);
+            b.switch_to_block(done);
+        }
+        Ok(periodic.map(|(_, dim)| dim))
     }
 }
 
