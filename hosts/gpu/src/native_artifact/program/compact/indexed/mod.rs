@@ -176,6 +176,47 @@ impl Formula {
         Some(())
     }
 
+    // Sparse index streams hide the dependent row load poorly. Only look
+    // ahead in a checked full group. Clamp speculative IDs to a valid row
+    // for the hint. The consuming iteration still checks each source ID.
+    fn prefetch(
+        &self,
+        b: &mut FunctionBuilder,
+        bound: &Bound,
+        src: Value,
+        index: Value,
+        count: Value,
+        remaining: Value,
+    ) {
+        const AHEAD: i64 = 32;
+        let issue = b.create_block();
+        let resume = b.create_block();
+        let enough = b
+            .ins()
+            .icmp_imm(I::UnsignedGreaterThanOrEqual, remaining, AHEAD + 4);
+        let limit = b.ins().ushr_imm(bound.rows, 3);
+        let sparse = b.ins().icmp(I::UnsignedLessThan, count, limit);
+        let enabled = b.ins().band(enough, sparse);
+        b.ins().brif(enabled, issue, &[], resume, &[]);
+        b.switch_to_block(issue);
+        // The preceding checked group establishes at least one readable row.
+        let last = b.ins().iadd_imm(bound.rows, -1);
+        let offset = b.ins().ishl_imm(index, 3);
+        let base = b.ins().iadd(src, offset);
+        for j in 0..4 {
+            let id = b
+                .ins()
+                .load(types::I64, MemFlags::new(), base, ((AHEAD + j) * 8) as i32);
+            let row = b.ins().iadd_imm(id, -1);
+            let safe = b.ins().umin(row, last);
+            let offset = b.ins().imul_imm(safe, 8 * i64::from(self.width));
+            let addr = b.ins().iadd(bound.ptr, offset);
+            b.ins().prefetch_read(addr);
+        }
+        b.ins().jump(resume, &[]);
+        b.switch_to_block(resume);
+    }
+
     // The column count is a runtime specialization. Both logical rows and
     // initialized physical storage must admit the complete fixed-width read.
     fn bind(&self, b: &mut FunctionBuilder, words: &Words, miss: Block) -> Bound {
@@ -223,6 +264,10 @@ impl Formula {
 
     fn eval(&self, b: &mut FunctionBuilder, bound: &Bound, item: Value, miss: Block) -> Vec<Value> {
         let addr = row_address(b, bound.ptr, bound.rows, i64::from(self.width), item, miss);
+        self.eval_at(b, bound, addr)
+    }
+
+    fn eval_at(&self, b: &mut FunctionBuilder, bound: &Bound, addr: Value) -> Vec<Value> {
         let mut values = Vec::new();
         for (&step, &fixed) in self.steps.iter().zip(&bound.fixed) {
             let v = fixed.unwrap_or_else(|| match step {
@@ -275,7 +320,7 @@ impl Bound {
         module: &mut M,
         b: &mut FunctionBuilder,
         inputs: [Value; N],
-        emit: impl FnOnce(&mut FunctionBuilder, &Bound, [Value; N]),
+        emit: impl FnOnce(&mut FunctionBuilder, Bound, [Value; N]),
     ) -> Result<[Value; 2], NativeCompileError> {
         let mut args = vec![self.ptr, self.rows];
         args.extend(inputs);
@@ -307,7 +352,7 @@ impl Bound {
                 .map(|v| v.map(|_| *fixed.next().unwrap()))
                 .collect(),
         };
-        emit(&mut leaf, &bound, params[2..2 + N].try_into().unwrap());
+        emit(&mut leaf, bound, params[2..2 + N].try_into().unwrap());
         leaf.seal_all_blocks();
         leaf.finalize();
         module

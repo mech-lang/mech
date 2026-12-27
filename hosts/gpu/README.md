@@ -518,5 +518,16 @@ including ties. It leaves allocation and exceptional reads to the ordinary
 checked path. Filtering writes only to a unique builder's spare capacity.
 The fast path is disabled when source work is observed.
 
+For lexicographic extrema the compiler derives the primary and secondary
+columns from both comparisons and checks the physical stride. A strictly
+interior primary value leaves both winners unchanged. Ties and unordered
+keys follow the full comparison. For indexed reductions, four scores can
+be compared against the incoming winner independently. A possible update
+still runs the original fold in order. A range filter proves the whole
+one-based interval before walking rows directly. Indirect filters and
+reductions can prefetch sparse rows, with independent bounds checks on
+the actual reads. The lookahead distance and density threshold affect
+scheduling only.
+
 Run `python3 scripts/test-indexed-scans.py target/release/examples/polybench_qualification`
 to check both original and decoded objects, including failed guards.

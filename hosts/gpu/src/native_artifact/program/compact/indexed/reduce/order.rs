@@ -7,17 +7,21 @@ pub(super) struct Order {
     pub(super) less: [bool; 2],
     pub(super) limit: Option<usize>,
     pub(super) table: Option<usize>,
+    pub(super) keys: Option<[u32; 2]>,
+    pub(super) required: u32,
 }
 
 impl Order {
-    pub(super) fn compare(&self, op: Op, x: Word, y: Word) -> Option<Word> {
+    pub(super) fn compare(&mut self, op: Op, x: Word, y: Word) -> Option<Word> {
         use Word::*;
         Some(match (op, x, y) {
-            (Op::F64Lt, Key(i @ 1..=2, 1), Key(0, 1)) => FirstLess(i),
-            (Op::F64Eq, Key(i @ 1..=2, 1), Key(0, 1)) => FirstEqual(i),
-            (Op::F64Lt, Key(i @ 1..=2, 2), Key(0, 2)) => SecondLess(i),
-            (Op::BoolAnd, FirstEqual(i), SecondLess(j)) if i == j => Tie(i),
-            (Op::BoolOr, FirstLess(i), Tie(j)) if i == j => {
+            (Op::F64Lt, Key(i @ 1..=2, a), Key(0, b)) if a == b => KeyLess(i, a),
+            (Op::F64Eq, Key(i @ 1..=2, a), Key(0, b)) if a == b => KeyEqual(i, a),
+            (Op::BoolAnd, KeyEqual(i, a), KeyLess(j, b)) if i == j => Tie(i, a, b),
+            (Op::BoolOr, KeyLess(i, a), Tie(j, primary, b)) if i == j && a == primary => {
+                if *self.keys.get_or_insert([a, b]) != [a, b] {
+                    return None;
+                }
                 Bits(u64::from(self.less[usize::from(i - 1)]))
             }
             _ => return None,
@@ -46,25 +50,35 @@ impl Order {
         let tag = words.read(b, base);
         let start = words.read(b, base + 1);
         let zero = b.ins().icmp_imm(I::Equal, tag, 0);
-        let shape = b.ins().icmp_imm(I::Equal, columns, 2);
+        let [primary, secondary] = self.keys.unwrap().map(|col| (8 * col) as i32);
+        let shape = b.ins().icmp_imm(
+            I::UnsignedGreaterThanOrEqual,
+            columns,
+            i64::from(self.required),
+        );
         let ok = b.ins().band(zero, shape);
+        check(b, ok, fallback);
         let first = b.ins().iadd_imm(start, -1);
-        let source = b.ins().ushr_imm(len, 1);
+        let source = b.ins().udiv(len, columns);
+        let stride = b.ins().ishl_imm(columns, 3);
         let valid = b.ins().umin(rows, source);
         let bound = b.ins().icmp(I::UnsignedLessThanOrEqual, count, valid);
         let more = b.ins().icmp(I::UnsignedLessThan, first, count);
         let range = b.ins().band(bound, more);
-        let ready = b.ins().band(ok, range);
-        check(b, ready, fallback);
+        check(b, range, fallback);
         let body = b.create_block();
         let done = b.create_block();
         let i = b.append_block_param(body, types::I64);
         let mut init = vec![first.into()];
         for pos in [base + 2, base + 3] {
             let id = words.read(b, pos);
-            let a = row_address(b, ptr, valid, 2, id, fallback);
-            let x = b.ins().load(types::F64, MemFlags::new(), a, 0);
-            let y = b.ins().load(types::F64, MemFlags::new(), a, 8);
+            let row = b.ins().iadd_imm(id, -1);
+            let readable = b.ins().icmp(I::UnsignedLessThan, row, valid);
+            check(b, readable, fallback);
+            let offset = b.ins().imul(row, stride);
+            let addr = b.ins().iadd(ptr, offset);
+            let x = b.ins().load(types::F64, MemFlags::new(), addr, primary);
+            let y = b.ins().load(types::F64, MemFlags::new(), addr, secondary);
             for v in [id, x, y] {
                 b.append_block_param(body, b.func.dfg.value_type(v));
                 init.push(v.into());
@@ -72,11 +86,27 @@ impl Order {
         }
         b.ins().jump(body, &init);
         b.switch_to_block(body);
-        let offset = b.ins().ishl_imm(i, 4);
+        let offset = b.ins().imul(i, stride);
         let addr = b.ins().iadd(ptr, offset);
-        let x = b.ins().load(types::F64, MemFlags::new(), addr, 0);
-        let y = b.ins().load(types::F64, MemFlags::new(), addr, 8);
+        let x = b.ins().load(types::F64, MemFlags::new(), addr, primary);
         let next = b.ins().iadd_imm(i, 1);
+        let more = b.ins().icmp(I::UnsignedLessThan, next, count);
+        // Strictly interior primary keys leave both extrema unchanged.
+        // Ties, unordered keys and the last row use the original update.
+        let low = b.block_params(body)[2];
+        let high = b.block_params(body)[5];
+        let above = f64_comparison(b, Op::F64Lt, low, x);
+        let below = f64_comparison(b, Op::F64Lt, x, high);
+        let interior = b.ins().band(above, below);
+        let skip = b.ins().band(interior, more);
+        let update = b.create_block();
+        let mut carry = vec![next.into()];
+        for &v in &b.block_params(body)[1..] {
+            carry.push(v.into());
+        }
+        b.ins().brif(skip, body, &carry, update, &[]);
+        b.switch_to_block(update);
+        let y = b.ins().load(types::F64, MemFlags::new(), addr, secondary);
         let mut args = vec![next.into()];
         let mut winners = Vec::new();
         for offset in [1, 4] {
@@ -101,7 +131,6 @@ impl Order {
                 args.push(v.into());
             }
         }
-        let more = b.ins().icmp(I::UnsignedLessThan, next, count);
         b.ins().brif(more, body, &args, done, &[]);
         b.switch_to_block(done);
         let end = b.ins().iadd_imm(count, 1);
@@ -130,19 +159,20 @@ impl Input<'_> {
         }
         let mut sites = BTreeSet::new();
         let mut inactive = BTreeSet::new();
-        let mut result = None;
+        let mut result: Option<Order> = None;
         for mask in 0..4 {
             let order = Order {
                 less: [mask & 1 != 0, mask & 2 != 0],
                 ..Order::default()
             };
             let visit = Visit::trace(self, tail, false, Some(order))?;
-            let next = visit.order?;
-            if result
-                .as_ref()
-                .is_some_and(|r: &Order| r.table != next.table || r.limit != next.limit)
-            {
-                return None;
+            let mut next = visit.order?;
+            if let Some(prior) = &result {
+                if prior.table != next.table || prior.limit != next.limit || prior.keys != next.keys
+                {
+                    return None;
+                }
+                next.required = next.required.max(prior.required);
             }
             result = Some(next);
             for (&id, values) in &visit.values {

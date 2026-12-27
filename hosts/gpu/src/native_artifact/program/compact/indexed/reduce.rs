@@ -10,11 +10,10 @@ use mech_engine::native_artifact::{
 enum Word {
     Bits(u64),
     // Components of a lexicographic ordering of two columns.
-    Key(u8, u64),
-    FirstLess(u8),
-    FirstEqual(u8),
-    SecondLess(u8),
-    Tie(u8),
+    Key(u8, u32),
+    KeyLess(u8, u32),
+    KeyEqual(u8, u32),
+    Tie(u8, u32, u32),
     Cursor,
     Id,
     Best,
@@ -101,7 +100,7 @@ impl Visit {
                     })
                     .collect::<Option<Vec<_>>>()?,
             ),
-            Recipe::Length { source, output } if self.source.is_none() => {
+            Recipe::Length { source, output } if self.order.is_none() && self.source.is_none() => {
                 self.source = Some(*source);
                 (*output, vec![Length])
             }
@@ -130,10 +129,15 @@ impl Visit {
                     _ => return None,
                 };
                 let table = input.array(*source, DOUBLE)?;
-                if *self.order.as_mut()?.table.get_or_insert(table) != table {
+                let column = u32::try_from(input.bits(*col)?).ok()?.checked_sub(1)?;
+                let order = self.order.as_mut()?;
+                if *order.table.get_or_insert(table) != table || column > i32::MAX as u32 / 8 {
                     return None;
                 }
-                (*output, vec![Key(row, input.bits(*col)?)])
+                // Guard every read on every traced path, even if its result
+                // does not contribute to the final choice of index.
+                order.required = order.required.max(column + 1);
+                (*output, vec![Key(row, column)])
             }
             Recipe::Read {
                 index,
@@ -176,7 +180,7 @@ impl Visit {
                             if self.order.is_some() =>
                         {
                             let (x, y) = (self.word(input, a)?, self.word(input, b)?);
-                            self.order.as_ref()?.compare(*op, x, y)?
+                            self.order.as_mut()?.compare(*op, x, y)?
                         }
                         Op::U64Le
                             if self.word(input, a)? == Cursor && self.word(input, b)? == Length =>
@@ -269,6 +273,7 @@ impl Visit {
         }
         if let Some(order) = &visit.order {
             order.table?;
+            order.keys?;
             order.limit?;
             current[1] = Next;
             for (i, v) in current[2..4].iter_mut().enumerate() {
@@ -380,7 +385,7 @@ impl Input<'_> {
             module,
             b,
             [ptr, first, count, best, top],
-            |b, bound, args| visit.kernel(b, bound, args),
+            |b, bound, args| visit.kernel(b, &bound, args),
         )?;
         // A replay request is encoded by a zero index. If this was also
         // the initial index and no item won, replay is harmless.
@@ -436,13 +441,35 @@ impl Visit {
                 let score = self.formula.eval(b, bound, item, miss)[k];
                 items.push((item, score));
             }
+            if group == 4 {
+                self.formula.prefetch(b, bound, ptr, i, count, remaining);
+            }
+            let next = b.ins().iadd_imm(i, group);
+            if group > 1 {
+                // All scores can be compared with the incoming accumulator
+                // in parallel. Only skip the ordered fold if every update
+                // would be a no-op, using the exact source predicate.
+                let mut any = f64_comparison(b, op, items[0].1, prev);
+                for &(_, score) in &items[1..] {
+                    let take = f64_comparison(b, op, score, prev);
+                    any = b.ins().bor(any, take);
+                }
+                let update = b.create_block();
+                b.ins().brif(
+                    any,
+                    update,
+                    &[],
+                    test,
+                    &[next.into(), selected.into(), prev.into()],
+                );
+                b.switch_to_block(update);
+            }
             let (mut winner, mut high) = (selected, prev);
             for (item, score) in items {
                 let take = f64_comparison(b, op, score, high);
                 winner = b.ins().select(take, item, winner);
                 high = b.ins().select(take, score, high);
             }
-            let next = b.ins().iadd_imm(i, group);
             b.ins()
                 .jump(test, &[next.into(), winner.into(), high.into()]);
             b.switch_to_block(done);

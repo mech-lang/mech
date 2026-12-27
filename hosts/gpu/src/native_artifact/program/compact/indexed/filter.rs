@@ -165,7 +165,15 @@ impl Filter {
         } else {
             b.ins().iadd(source, i)
         };
-        let values = self.formula.eval(b, bound, item, miss);
+        let values = if self.source.is_some() {
+            self.formula.eval(b, bound, item, miss)
+        } else {
+            // kernel checked the full unit-stride range against logical
+            // rows and initialized storage, including its one-based start.
+            let offset = b.ins().imul_imm(i, 8 * i64::from(self.formula.width));
+            let addr = b.ins().iadd(bound.ptr, offset);
+            self.formula.eval_at(b, bound, addr)
+        };
         let (op, l, r) = self.predicate;
         (item, f64_comparison(b, op, values[l], values[r]))
     }
@@ -181,11 +189,25 @@ impl Filter {
     fn kernel(
         &self,
         b: &mut FunctionBuilder,
-        bound: &Bound,
+        mut bound: Bound,
         [src, index, count, dst, length, capacity]: [Value; 6],
     ) {
         let miss = b.create_block();
         b.set_cold_block(miss);
+        // A range consists of count consecutive indices. Prove its extent
+        // by subtraction so neither endpoint arithmetic nor a zero start
+        // can wrap into a valid row. On failure replay at the same cursor.
+        if self.source.is_none() {
+            let base = b.ins().iadd_imm(src, -1);
+            let start_ok = b.ins().icmp(I::UnsignedLessThan, base, bound.rows);
+            let available = b.ins().isub(bound.rows, base);
+            let fits = b.ins().icmp(I::UnsignedLessThanOrEqual, count, available);
+            let ok = b.ins().band(start_ok, fits);
+            check(b, ok, miss);
+            let offset = b.ins().imul_imm(base, 8 * i64::from(self.formula.width));
+            bound.ptr = b.ins().iadd(bound.ptr, offset);
+        }
+        let bound = &bound;
         let mut first = index;
         let mut size = length;
         // Leave allocation to the original append. A miss only dirties the
@@ -210,6 +232,9 @@ impl Filter {
             for k in 0..group {
                 let at = b.ins().iadd_imm(i, k);
                 items.push(self.item(b, bound, src, at, miss));
+            }
+            if self.source.is_some() && group == 4 {
+                self.formula.prefetch(b, bound, src, i, count, rest);
             }
             let mut out = len;
             for (item, keep) in items {

@@ -51,7 +51,7 @@ lt(a<u64>, b<u64>) => <bool> :=
 """
 
 
-def check(driver, source, rows, expected, scans, *, excess=0, scalar=False):
+def check(driver, source, rows, expected, scans, *, excess=0, scalar=False, invalid=False):
     inputs = dict(P=dict(shape=[len(rows), len(rows[0])], values=[x for row in rows for x in row]),
                   count=dict(u64=len(rows) + excess))
     shapes = [] if scalar else [[1, len(expected)]]
@@ -77,7 +77,7 @@ def check(driver, source, rows, expected, scans, *, excess=0, scalar=False):
         command = ["rustc", "--edition=2024", "-C", "link-arg=entry.o", "main.rs", "-o", "worker"]
         subprocess.run(API["compact_runtime_link"](command, tmp / "entry.o"), cwd=tmp, check=True)
         proc = subprocess.run([tmp / "worker", "check"], text=True, capture_output=True, cwd=tmp)
-        if excess:
+        if excess or invalid:
             assert proc.returncode != 0 and "failed at source origin" in proc.stderr, proc
         else:
             assert proc.returncode == 0, proc
@@ -97,6 +97,36 @@ def main(driver):
     # Even a single changed state component must prevent recurrence fusion.
     check(driver, SELECT.replace("false => best", "false => i"), ROWS, [7], [keep], scalar=True)
     check(driver, ORDER, ROWS, [5, 3], ["lexicographic-extrema"])
+    bounds = ["lexicographic-extrema"]
+    # Interior rows have large secondary keys. Equal primaries, a final
+    # replacement, and opposite signed zeros must retain the source tie rule.
+    check(driver, ORDER, [(0., 3.), (8., 5.), (4., -99.), (2., 99.), (1., 3.),
+                          (-0., 3.), (8., 5.), (3., 4.), (8., 6.)], [6, 9], bounds)
+    check(driver, ORDER, [(0., 1.), (-0., 1.), (0., 1.)], [3, 1], bounds)
+    check(driver, ORDER, [(5., 1.), (-4., 2.), (0., 9.), (2., -3.)], [2, 1], bounds)
+    check(driver, ORDER, ROWS, [5, 3], bounds, excess=1)
+    # Ranking offers by price, then quantity, in a wider table. Neither
+    # the layout nor the key order matches a two-coordinate input.
+    offers = [(42., 5., 90., 11.), (4., 2., 99., 9.), (7., 3., 2., 15.),
+              (1., 1., 1., 9.), (0., 6., 0., 12.), (50., 3., 88., 15.)]
+    rank = ORDER.replace("#Find", "#Rank").replace(",1u64]", ",4u64]")
+    check(driver, rank, offers, [4, 3], bounds)
+    check(driver, rank, ROWS, [1, 1], bounds, invalid=True)
+    # A secondary test against the wrong primary is not lexicographic.
+    wrong = ORDER.replace("p[a,1u64] == p[b,1u64]", "p[a,2u64] == p[b,2u64]")
+    check(driver, wrong, ROWS, [5, 3], [])
+    check(driver, FILTER.replace("1u64..=n", "3u64..=n"), ROWS, [4, 7], [keep, keep])
+    check(driver, FILTER.replace("1u64..=n", "0u64..=n"), ROWS, [], [keep, keep], invalid=True)
+    # More than a lookahead of sparse IDs, including an equal winner
+    # across groups and a partial group at the end.
+    sparse = [(3. if i % 19 == 0 else -10., 4.) for i in range(1024)]
+    check(driver, SELECT, sparse, [1008], [keep, best], scalar=True)
+    check(driver, SELECT.replace(">= top", "> top"), sparse, [1], [keep, best], scalar=True)
+    check(driver, FILTER, sparse, list(range(1, 1025, 19)), [keep, keep])
+    # A future invalid ID may be in a prefetch window. It must still
+    # produce the original checked failure when its turn arrives.
+    check(driver, FILTER.replace("<- ids", "<- [ids, [1025u64]]"), sparse, [],
+          [keep, keep], invalid=True)
     print("Original and decoded checked scans passed")
 
 
