@@ -16536,16 +16536,19 @@ fn sequence_for_each_access_index(
         }
         values => {
             for offset in 0..values.len() {
-                let index = mech_core::selector::canonical_positional_index_at(values, offset, upper)
-                    .or_else(|error| match error {
-                        // Only numeric lanes can be out of range. Preserve the
-                        // scalar diagnostic without materializing the selector.
-                        mech_core::selector::CanonicalSelectorError::OutOfRange => {
-                            let lane = values.value_at(offset).ok_or(ResidentKernelError::InvalidInput)?;
-                            access_index(&lane, upper)
-                        }
-                        _ => Err(ResidentKernelError::InvalidInput),
-                    })?;
+                let index =
+                    mech_core::selector::canonical_positional_index_at(values, offset, upper)
+                        .or_else(|error| match error {
+                            // Only numeric lanes can be out of range. Preserve the
+                            // scalar diagnostic without materializing the selector.
+                            mech_core::selector::CanonicalSelectorError::OutOfRange => {
+                                let lane = values
+                                    .value_at(offset)
+                                    .ok_or(ResidentKernelError::InvalidInput)?;
+                                access_index(&lane, upper)
+                            }
+                            _ => Err(ResidentKernelError::InvalidInput),
+                        })?;
                 visit(index)?;
             }
             Ok(())

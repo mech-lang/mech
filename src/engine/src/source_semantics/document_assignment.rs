@@ -76,14 +76,7 @@ impl SemanticBuilder {
         let operation = format!("{operation}/{}", arithmetic.strip_prefix("math/").unwrap());
         let mut inputs = vec![base, replacement];
         inputs.extend(selectors);
-        self.emit_checked_operation(
-            &operation,
-            inputs,
-            schema,
-            statement,
-            "state-update",
-            None,
-        )
+        self.emit_checked_operation(&operation, inputs, schema, statement, "state-update", None)
     }
 
     pub(in super::super) fn emit_addressed_update(
@@ -311,7 +304,13 @@ impl SemanticBuilder {
         {
             let replacement = self.assignment_rhs(expression, &selected_schema, true)?;
             return self.emit_indexed_compound(
-                base, replacement, selectors, operation, arithmetic, selected_schema, statement,
+                base,
+                replacement,
+                selectors,
+                operation,
+                arithmetic,
+                selected_schema,
+                statement,
             );
         }
         let replacement = if remaining.is_empty() && arithmetic.is_none() {
