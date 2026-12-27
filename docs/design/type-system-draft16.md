@@ -160,7 +160,13 @@ The [comparison tests](../../src/runtime/tests/support/typed_physics.rs)
 check the published state after every tick. A separate input driver supplies
 each of 4,096 fixture frames to the same equations. See the
 [physics ledger](measurements/draft16-physics.md) for the thresholds,
-abort tests and hardware coverage.
+abort tests and hardware coverage. The [refactoring tests](measurements/draft16-composability.md)
+also run the same equations after naming a gathered row or extracting
+subtraction into a helper. The trace driver requires a complete frame of
+speed, yaw rate, range, bearing, landmark east and landmark north for each
+step. Incomplete frames cannot borrow a held observation. The example assumes
+its fixed initial covariance. Checking positive posterior diagonal entries
+alone cannot establish positive semidefiniteness for arbitrary restored state.
 
 ```sh
 cargo test --locked -p mech-runtime --no-default-features \
@@ -484,6 +490,11 @@ scalar `value := 3.9`, the expression `value<i32>` truncates to 3.
 An integer destination such as `count<i32> := value` checks for a
 whole number. The compiler keeps this distinction through lowering.
 
+An existing numeric option keeps its presence tag through a store or
+return. For example, `p<f64?> := 2.0` followed by `x<i64?> := p` gives
+present 2. Absence remains absent. A present 2.5 fails the whole-number
+check. An option still requires explicit handling before ordinary arithmetic.
+
 The [linked aggregate lowering](../../src/engine/src/source_semantics/typed_aggregates.rs)
 uses ordinary matrix and table packing, field selection and indexed updates.
 A literal header types the cell before conversion to the receiving column.
@@ -496,6 +507,24 @@ pass the same whole-number check in every lane. The graph supports real
 scalar functions returning a selected match arm, including tuple patterns,
 and consuming or forwarding affine numeric wrappers in checked calls.
 Opaque owners cannot be published as raw scalars.
+
+Naming a gather or extracting a subtraction need not change its dimensions.
+For example, `left` below is a row of ordinals. The checked gather
+`positions[left]` therefore supplies a 1 × 2 row to `difference`.
+
+```mech
+difference(a<[m]:1,*n>, b<[m]:1,n>) => <[m]:1,n> := a - b.
+positions<[m]:1,3> := [5 7 8]
+left<[u64]:1,2> := [1 2]
+right<[u64]:1,2> := [2 3]
+xl := positions[left]
+dx := difference(xl, positions[right])
+```
+
+The result is `[-2 -1]` in meters. The compiler checks each concrete
+specialization and carries the operand kinds into the graph. The same
+function can use another width at a different call. For live rows with
+a shared width binder, equality must hold for the current values.
 
 The compiler types each operand of supported matrix sums and differences
 before narrowing the result. It preserves binary64 subtraction when a

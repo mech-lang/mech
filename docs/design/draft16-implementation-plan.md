@@ -13,6 +13,17 @@ Its open operands default to binary64, giving 2.5. The product stores as
 An explicit peer in `5u32 / 2 * 2` selects integer division and gives
 `4u32`. The single rational token `1/2` remains distinct from division.
 
+## Refactoring checks after 5b69fac79b
+
+The [composition and latency ledger](measurements/draft16-composability.md)
+records the four reproduced compiler failures, further width tests, the
+six-field EKF packet contract and verification on source and both artifact
+routes. Keep #1030 in draft. The checker records each receiving kind and
+operation inside the concrete body being checked. The graph builder must
+carry these decisions through named intermediates, arguments, helper bodies
+and updates. New forms need direct, named and extracted cases plus a
+failure test that checks the committed state.
+
 ## Physics and option follow-up at 14f52c001d
 
 See the [physics ledger](measurements/draft16-physics.md) for the original
