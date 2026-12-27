@@ -193,8 +193,9 @@ def report(totals, samples):
         print("\nMeasured work per trace, including the aborted prefix. "
               "Each comparison changes one pass from baseline.\n")
         print("| Backend | Filter growths baseline → capacity | Reserved elements | "
+              "Occupied slots at growth baseline → capacity | "
               "Binary plans baseline → lanes | Completed dispatches baseline → lanes |")
-        print("|---|---:|---:|---:|---:|")
+        print("|---|---:|---:|---:|---:|---:|")
         for b in BACKENDS:
             def count(mode, field):
                 return f"{median(values(mode, field)):,.0f}"

@@ -1,5 +1,7 @@
 # GPS and IMU turns on Apple M3
 
+For the resident bytecode experiment, see the [graph measurements](gps-imu-graph.md).
+
 The [Mech program](../../../examples/draft16/gps-imu.mec) ran in the Draft 16
 reference evaluator. These timings cover its numeric kernels and host turns.
 They do not measure a compiled resident graph, decoded bytecode or native AOT. The [host](../../../hosts/gpu/src/bin/draft16_gps_imu/sensor.rs)
@@ -83,7 +85,7 @@ its send before dividing by a live zero. The harness checks the previous
 velocity, GPS rows, point count and rate, then retries the same sensor data
 with a corrected interval. The failed turn advances neither state nor delivery.
 
-The [harness](../../../hosts/gpu/src/bin/draft16_gps_imu.rs) compares every
+The [harness](../../../hosts/gpu/src/bin/draft16_reference_gps_imu.rs) compares every
 retained reading in order, all floating bits, observed paths, delivered text
 and commit counts to an independent reference after each event. It holds a
 reader across each attempt. Startup controls independently fail a missing
@@ -96,8 +98,8 @@ Use a release build from this branch on a machine with hardware wgpu support.
 The commands below write a new CSV in the working directory.
 
 ```sh
-cargo build --release --locked -p mech-gpu --features gps-imu --bin draft16-gps-imu
-target/release/draft16-gps-imu --backend all --samples 9 > gps-imu.csv
+cargo build --release --locked -p mech-gpu --features gps-imu --bin draft16-reference-gps-imu
+target/release/draft16-reference-gps-imu --backend all --samples 9 > gps-imu.csv
 python3 scripts/summarize-gps-imu.py gps-imu.csv
 ```
 

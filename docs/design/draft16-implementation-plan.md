@@ -65,6 +65,11 @@ a module, a reference frame or a turn evaluator.
 
 ### GPS/IMU experiment
 
+The [resident graph benchmark](measurements/gps-imu-graph.md) now uses the
+same source and trace with ordinary bytecode, driver packets and a pinned
+reader. It checks the three retained rows, IMU state, rates, pending effects
+and delivery after every attempt. A fixed installed callback and one
+coordinator are shared across the four numeric executor choices.
 The historical [reference benchmark and data](measurements/gps-imu.md) cover the event trace, pinned
 readers, failed and retried turns, provider grants, per-pass controls and the
 sequential schedule on four numeric backends. The following acceptance criteria
@@ -97,9 +102,10 @@ The following runs cover specific fixtures. The complete proposed conformance ma
 | --- | --- |
 | [Syntax](../../src/syntax/tests/canonical_draft16.rs) and [core](../../src/core/src/type_system) | 555 syntax unit tests, 48 focused syntax integration tests and 489 core tests passed. Includes canonical dimensions across the wire, interval arithmetic, version invalidation, authorization, turn rollback and queue reuse. |
 | [Contracts](../../src/engine/tests/draft16_contracts.rs), [numbers](../../src/engine/tests/draft16_numbers.rs), [tables](../../src/engine/tests/draft16_tables.rs) and [turns](../../src/engine/tests/draft16_turns.rs) | All 67 Draft 16 cases and the 22 canonical structure tests passed. The [shared pure-source harness](../../src/engine/tests/draft16_support/mod.rs) compares visible bindings, aggregate fields and signed numeric results between interpreter and resident runs under both optimization policies. Check negative cases once at the common compiler boundary. |
-| [Runtime](../../src/runtime/src/runtime/program/draft16) and [CLI](../../tests/draft16_run.rs) | 885 runtime tests passed and one was ignored. Three [graph integration tests](../../src/runtime/tests/draft16_graph.rs) passed, including [rectangular matrix addition](../../examples/draft16/matrix.mec). 193 CLI and host tests passed with run and build enabled. The counter, matrix and relay produced byte-for-byte identical CLI output from source and decoded bytecode. |
+| [Runtime](../../src/runtime/src/runtime/program/draft16) and [CLI](../../tests/draft16_run.rs) | 886 runtime tests passed and one was ignored. Three [graph integration tests](../../src/runtime/tests/draft16_graph.rs) passed, including [rectangular matrix addition](../../examples/draft16/matrix.mec). 193 CLI and host tests passed with run and build enabled. The counter, matrix and relay produced byte-for-byte identical CLI output from source and decoded bytecode. |
 | [Backend matrix](../../hosts/gpu/tests/draft16_conformance.rs) | With GPU execution required, 66 library and three cross-backend tests passed. The reference evaluator has separate Apple M3 Metal coverage. The four executors matched the raw results for both 1,080-element rows over two ticks and both optimization settings. Tests also covered decoded interfaces, invalid replacement, overflow after staging and ordered delivery. |
-| [GPS/IMU](measurements/gps-imu.md) | The historical reference benchmark timed 3,888 attempted turns. Four backends ran nine configurations over nine paired replays of 12 events. The host checked each attempt against an independent reference, including the aborted turn and retry. |
+| [GPS/IMU bytecode](measurements/gps-imu-graph.md) | The release harness verified 3,888 timed attempts across four numeric executors. Five focused engine tests and two replay tests passed. The separate source control checked the unmodified scheduler against the same oracle. |
+| [GPS/IMU reference](measurements/gps-imu.md) | The historical reference benchmark timed 3,888 attempted turns. Four backends ran nine configurations over nine paired replays of 12 events. The host checked each attempt against an independent reference, including the aborted turn and retry. |
 
 Broader repository checks still have failures. Three engine library tests also fail on parent `2c084ec712`. They cover nested map shape validation, the inventory of resident contracts and a native validation cache assertion. The standard distribution graph rejects `u64` in `mech-core` and `mech-set` on both branches. The unsafe-boundary audit stops on the existing code generator in `hosts/gpu/build.rs`, which is unchanged from the parent. The type-system architecture and semantic type authority checks passed. Keep these results visible when assessing readiness.
 

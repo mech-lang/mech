@@ -18,10 +18,10 @@ graph programs fail compilation. Bytecode always loads through the ordinary
 graph runtime.
 
 The [implementation plan](draft16-implementation-plan.md) tracks conformance
-work. The [callback and row measurements](measurements/draft16.md) and
-[GPS/IMU measurements](measurements/gps-imu.md) exercise the reference
-evaluator and its numeric backends. They establish no speedup for bytecode
-or standalone native builds.
+work. The [GPS/IMU graph measurements](measurements/gps-imu-graph.md)
+exercise decoded bytecode. The earlier [callback and row measurements](measurements/draft16.md)
+and [GPS/IMU reference measurements](measurements/gps-imu.md) exercise the
+reference evaluator and its numeric backends.
 
 ## Try a bounded callback
 
@@ -148,16 +148,22 @@ requires an explicit trigger from the host.
 
 ## Running a GPS/IMU host
 
-This benchmark explicitly selects the reference evaluator. The interpreter,
-resident kernels, Cranelift JIT kernels and wgpu kernels share the same host
-event loop. The GPS/IMU program still needs support for replaceable slots,
-dynamic filter widths, sampled rows and named events in portable artifacts.
+The [benchmark](../../hosts/gpu/src/bin/draft16_gps_imu.rs) compiles the
+[Mech source](../../examples/draft16/gps-imu.mec) and its relay import,
+encodes the resident artifact and loads the bytes into a new runtime. The
+[driver](../../hosts/gpu/src/bin/draft16_gps_imu/graph_sensor.rs) authorizes
+and samples only the paths present in the packet. A GPS packet carries both
+the row and elapsed time. An IMU packet carries acceleration. A simultaneous
+packet supplies both in one turn. Idle periods submit no packet.
 
-The [Mech source](../../examples/draft16/gps-imu.mec) imports a one-write slot
-from relay. A deterministic [resource provider](../../hosts/gpu/src/bin/draft16_gps_imu/sensor.rs)
-supplies accelerometer vectors, GPS rows and time intervals. The host selects
-`imu`, `gps` or `both` only when the corresponding samples exist. With neither
-event present there is no evaluation. See the [trace and results](measurements/gps-imu.md).
+The existing resident scheduler runs the filter, history shifts, length
+projections, state updates and deferred send. The four backend choices
+select the f64 arithmetic implementation. The compiler specializes the
+installed one-write logger for the artifact lifetime and rejects updates to
+the callback. Changing its implementation requires a new checked artifact.
+The combined handler must concatenate the independent handlers in order.
+See the [trace, isolated switches and results](measurements/gps-imu-graph.md).
+Use the separate `draft16-reference-gps-imu` binary for the historical evaluator.
 
 ```sh
 cargo run --release --locked -p mech-gpu --features gps-imu --bin draft16-gps-imu -- \
@@ -231,15 +237,18 @@ results and terminal text sends. It refuses to erase a required grant
 when an implementation is silent. Immutable f64 scalars and fixed matrices
 with identical units lower to ordinary arithmetic for addition and subtraction.
 Their output schema describes the physical f64 storage. Semantic quantity
-metadata at a public graph boundary is still pending. Mutable and mixed-scale
-quantity operations are unsupported on this path.
+metadata at a public graph boundary is still pending. The separate
+[packet handler lowering](../../src/engine/src/source_semantics/typed_events.rs)
+supports mutable rows with a checked integer unit factor, turn-local filter
+widths and history shifts. General mixed-scale operations remain unsupported
+on the graph path.
 
 The opt-in graph compiler also supports
 an unbound `tick` as an explicit resident step trigger. A declared trigger
 keeps its existing event identity. Bytecode and AOT consume ordinary
 graph operations. Backend restrictions on those operations still apply.
 
-Replaceable callbacks and general typed views remain reference-only.
+Live callback replacement and general typed views remain reference-only.
 In reference mode the host evaluates control flow, exact arithmetic,
 checks and ordered effects. Selected numeric backends receive eligible
 floating-point lanes with representations and rounding sites fixed.
