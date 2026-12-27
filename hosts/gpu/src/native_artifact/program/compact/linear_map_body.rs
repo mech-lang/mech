@@ -101,6 +101,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
             "rolling_scratch_bytes": periodic.map_or(0, |p| p.scratch_bytes),
             "pointwise": combine.is_some(),
             "paired_expansion": expanded,
+            "overlapping_reads": !windowed && runs.has_overlapping_reads(),
             "reuse": reusable,
             "repeated_input": repeated,
         }))

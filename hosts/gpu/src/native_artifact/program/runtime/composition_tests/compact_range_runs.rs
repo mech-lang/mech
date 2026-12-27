@@ -741,3 +741,66 @@ fn compact_range_runs_keep_unfinished_or_shared_periodic_maps_separate() {
         });
     }
 }
+
+#[test]
+fn compact_range_runs_share_overlapping_stride_two_reads() {
+    let code = r#"blend(g<[f64]:1,_>, w<u64>, i<u64>) => (out<f64>) :=
+  left := (i % 64u64) * 2u64 + 1u64
+  out := g[left + 1u64] - (g[left] * g[left + w]).
+a := data<[f64]:1,_>
+[blend(a, width<u64>, i) | i <- lo<u64>..hi<u64>]
+"#;
+    let mut cases = vec![
+        (0, 63, 2, true),
+        (0, 64, 2, false),
+        (4, 64, 1, true),
+        (2, 63, 3, true),
+        (0, 60, 7, true),
+        (0, 64, u64::MAX, false),
+        (64, 127, 2, true),
+    ];
+    // Short runs, all three tail lengths, repeated addresses, and
+    // nonadjacent reads of the same matrix with an identical stride.
+    for n in 1..=17 {
+        for delta in [0, 1, 2, 3, 9] {
+            cases.push((0, n, delta, true));
+            cases.push((7, 7 + n, delta, true));
+        }
+    }
+    check(code, false, &cases);
+    let aligned = code.replace("2u64 + 1u64", "2u64 + 2u64");
+    // Word 128 is exactly the last lane of a complete group.
+    check(&aligned, false, &[(3, 63, 2, true), (3, 64, 2, false)]);
+    compile_maps(code, |_, meta| {
+        assert_eq!(
+            meta["range_run_maps"][0]["overlapping_reads"],
+            cfg!(all(target_arch = "aarch64", target_endian = "little"))
+        );
+    });
+}
+
+#[test]
+fn compact_range_runs_reconstruct_center_pairs_across_a_periodic_seam() {
+    // Either direction can occur first in a source expression. The
+    // left-only case still carries a pair into the next iteration.
+    for cell in [
+        "g[row + west] - g[i + 1u64]",
+        "g[i + 1u64] - g[row + east]",
+        "g[row + east] * (g[i + 1u64] - g[row + west])",
+    ] {
+        let source = DIFFUSE.replace("(g[row + west] + g[row + east])", &format!("({cell})"));
+        verify(
+            &source,
+            false,
+            2,
+            Some(2),
+            Tail::Pointwise,
+            &[
+                (0, 16, 4, true),
+                (0, 36, 6, true),
+                (0, 64, 8, true),
+                (0, 100, 10, true),
+            ],
+        );
+    }
+}

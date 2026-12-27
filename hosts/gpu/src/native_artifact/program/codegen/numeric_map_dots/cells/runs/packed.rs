@@ -55,6 +55,131 @@ impl RangeRuns<'_> {
             .collect()
     }
 
+    fn overlap_sites(&self, floats: &[u32]) -> Option<[u32; 3]> {
+        if !cfg!(all(target_arch = "aarch64", target_endian = "little"))
+            || self.stride[&self.region.element] != 1
+        {
+            return None;
+        }
+        let mut reads = self
+            .region
+            .reads
+            .iter()
+            .filter(|r| floats.contains(&r.site));
+        let middle = reads.next()?;
+        let left = reads.next()?;
+        let right = reads.next()?;
+        if reads.next().is_some()
+            || [middle, left, right]
+                .iter()
+                .any(|r| r.matrix != middle.matrix || self.stride[&r.indices[0]] != 2)
+        {
+            return None;
+        }
+        Some([middle.site, left.site, right.site])
+    }
+
+    pub(in crate::native_artifact::program) fn has_overlapping_reads(&self) -> bool {
+        self.nodes.iter().any(|node| {
+            matches!(
+                self.plan.blocks()[node.site as usize].action(),
+                Action::CollectionPush { .. }
+            ) && self.overlap_sites(&node.floats).is_some()
+        })
+    }
+
+    // Adjacent stride-two streams can use the same input words. The
+    // read order is a scheduling hint only. The addresses are checked
+    // after the ordinary range proof for this particular path and run.
+    fn overlapping(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        floats: &[u32],
+        streams: &BTreeMap<u32, Variable>,
+        captures: &BTreeMap<u32, Value>,
+        masks: ResultMasks,
+        output: Value,
+        n: Value,
+        combine: Option<(Value, Op, bool)>,
+        scalar: Block,
+        done: Block,
+    ) {
+        use crate::native_artifact::program::codegen::numeric_transpose::interleave;
+        let Some([mid, low, high]) = self.overlap_sites(floats) else {
+            return;
+        };
+        let base = b.use_var(streams[&low]);
+        let mut ok = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, n, 4);
+        for (site, offset) in [(mid, 8), (high, 16)] {
+            let addr = b.use_var(streams[&site]);
+            let expected = b.ins().iadd_imm(base, offset);
+            let matches = b.ins().icmp(IntCC::Equal, addr, expected);
+            ok = b.ins().band(ok, matches);
+        }
+        let end = b.ins().band_imm(n, -4);
+        let bulk = b.create_block();
+        let at = b.append_block_param(bulk, types::I64);
+        let ordinary = b.create_block();
+        let seed = b.create_block();
+        b.ins().brif(ok, seed, &[], ordinary, &[]);
+        b.switch_to_block(seed);
+        let flags = MemFlags::new();
+        let mut fixed = BTreeMap::new();
+        for (&id, &word) in captures {
+            if self.plan.values()[id as usize].scalar_kind() == Some(Kind::F64) {
+                let x = b.ins().bitcast(types::F64, flags, word);
+                fixed.insert(id, b.ins().splat(types::F64X2, x));
+            }
+        }
+        let zero = b.ins().iconst(types::I64, 0);
+        b.ins().jump(bulk, &[zero.into()]);
+        b.switch_to_block(bulk);
+        // For four outputs, the low stream needs words 0,2,4,6 and the
+        // high stream needs 2,4,6,8. The last load ends at word 8, which
+        // the high stream has proved in bounds. No padding is required.
+        let offset = b.ins().ishl_imm(at, 4);
+        let src = b.ins().iadd(base, offset);
+        let (a, d) = b.ins().load_f64x2_pair(types::F64X2, flags, src, 0);
+        let (e, f) = b.ins().load_f64x2_pair(types::F64X2, flags, src, 32);
+        let last = b.ins().load(types::F64X2, flags, src, 56);
+        let [x0, x1] = interleave(b, a, d);
+        let [x4, x5] = interleave(b, e, f);
+        let x2 = interleave(b, d, e)[0];
+        let x6 = interleave(b, x4, last)[1];
+        let bytes = b.ins().ishl_imm(at, 3);
+        let second = b.ins().iadd_imm(bytes, 16);
+        let [first, next] = [(bytes, x0, x1, x2), (second, x4, x5, x6)].map(|(offset, l, m, h)| {
+            let value = self.evaluate(
+                b,
+                fixed.clone(),
+                floats,
+                |_, _, _| {},
+                |_, site| {
+                    if site == low {
+                        l
+                    } else if site == mid {
+                        m
+                    } else {
+                        h
+                    }
+                },
+            );
+            let v = combine_cell(b, combine, offset, 1, true, value);
+            masks.push(b, v, true);
+            v
+        });
+        let dest = b.ins().iadd(output, bytes);
+        b.ins().store_f64x2_pair(flags, first, next, dest, 0);
+        let next = b.ins().iadd_imm(at, 4);
+        let again = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
+        let rest = b.create_block();
+        b.ins().brif(again, bulk, &[next.into()], rest, &[]);
+        b.switch_to_block(rest);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, n);
+        b.ins().brif(more, scalar, &[next.into()], done, &[]);
+        b.switch_to_block(ordinary);
+    }
+
     pub(super) fn inner(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -192,6 +317,9 @@ impl RangeRuns<'_> {
         let j = b.append_block_param(scalar, types::I64);
         let done = b.create_block();
         let zero = b.ins().iconst(types::I64, 0);
+        self.overlapping(
+            b, floats, streams, captures, masks, output, n, combine, scalar, done,
+        );
         let group = if windows.is_empty() { 2 } else { 4 };
         let pairs = b.ins().band_imm(n, -group);
         let mut active = b.ins().icmp_imm(IntCC::NotEqual, pairs, 0);

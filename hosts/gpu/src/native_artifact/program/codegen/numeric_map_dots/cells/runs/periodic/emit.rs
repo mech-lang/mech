@@ -1,6 +1,24 @@
 use super::*;
 use cranelift_codegen::ir::MemFlags;
 
+// The shared pairs at x-1 and x+1 already contain x and x+1 in
+// their inner lanes. A byte extract preserves every bit of both words,
+// including NaN payloads and the sign of zero.
+fn center_pair(b: &mut FunctionBuilder<'_>, left: Value, right: Value) -> Value {
+    use cranelift_codegen::ir::{ConstantData, Endianness};
+    let flags = MemFlags::new().with_endianness(Endianness::Little);
+    let a = b.ins().bitcast(types::I8X16, flags, left);
+    let d = b.ins().bitcast(types::I8X16, flags, right);
+    let lanes: [u8; 16] = std::array::from_fn(|lane| lane as u8 + 8);
+    let mask = b
+        .func
+        .dfg
+        .immediates
+        .push(ConstantData::from(lanes.as_slice()));
+    let mixed = b.ins().shuffle(a, d, mask);
+    b.ins().bitcast(types::F64X2, flags, mixed)
+}
+
 // Previous, current and next coordinate in one periodic dimension.
 fn neighbors(b: &mut FunctionBuilder<'_>, at: Value, step: Value, end: Value) -> [Value; 3] {
     let first = b.ins().icmp_imm(IntCC::Equal, at, 0);
@@ -153,6 +171,7 @@ impl Periodic {
         let bytes = b.ins().ishl_imm(n, 3);
         let stop = b.ins().iadd_imm(bytes, -16);
         b.func.preserve_value_placement(stop);
+        let reuse_center = cfg!(all(target_arch = "aarch64", target_endian = "little"));
         let row = |b: &mut FunctionBuilder<'_>,
                    y: Value,
                    z: Value,
@@ -210,10 +229,7 @@ impl Periodic {
                 }
             }
 
-            let cell = |b: &mut FunctionBuilder<'_>,
-                        i: Value,
-                        left: &BTreeMap<_, Value>,
-                        tail: bool| {
+            let cell = |b: &mut FunctionBuilder<'_>, i: Value, left: &BTreeMap<_, Value>, tail| {
                 let mut reads = BTreeMap::new();
                 let right = b.ins().iadd_imm(i, 8);
                 b.func.preserve_value_placement(right);
@@ -243,17 +259,25 @@ impl Periodic {
                     },
                     |b, site| {
                         let v = if let Some(&(key, dx)) = taps.get(&site) {
+                            let mut ahead = |b: &mut FunctionBuilder<'_>| {
+                                if tail {
+                                    return wrap[&key];
+                                }
+                                *next.entry(key).or_insert_with(|| {
+                                    let addr = b.ins().iadd(bases[&key], right);
+                                    b.ins().load(types::F64X2, flags, addr, 0)
+                                })
+                            };
                             match dx {
                                 -1 => left[&key],
-                                1 if tail => wrap[&key],
+                                1 => ahead(b),
+                                0 if reuse_center && left.contains_key(&key) => {
+                                    let right = ahead(b);
+                                    center_pair(b, left[&key], right)
+                                }
                                 _ => {
-                                    let addr =
-                                        b.ins().iadd(bases[&key], if dx == 1 { right } else { i });
-                                    let v = b.ins().load(types::F64X2, flags, addr, 0);
-                                    if dx == 1 {
-                                        next.insert(key, v);
-                                    }
-                                    v
+                                    let addr = b.ins().iadd(bases[&key], i);
+                                    b.ins().load(types::F64X2, flags, addr, 0)
                                 }
                             }
                         } else {

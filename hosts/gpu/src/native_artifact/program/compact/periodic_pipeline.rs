@@ -425,6 +425,9 @@ impl Axis {
 // the range where even two rolling expressions fit at least four rows.
 const ROWS: i64 = 8;
 const DEPTH: i64 = 64;
+// The third stage needs a nonempty first interior after skipping two
+// lines at both ends of each dimension.
+const _: () = assert!(ROWS > 4 && DEPTH > 4);
 
 // Each downstream stage trails its producer by one row and one plane.
 // At the periodic seam the low coordinates depend on the final tile,
