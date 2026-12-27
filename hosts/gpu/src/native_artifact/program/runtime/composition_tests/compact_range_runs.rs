@@ -71,30 +71,7 @@ fn verify_sharing(
     reuse: (u64, u64),
     cases: &[(u64, u64, u64, bool)],
 ) {
-    let catalog = mech_stdlib::source_catalog();
-    for artifact in super::artifacts(source) {
-        let plan = mech_engine::native_artifact::lower_native_program_artifact(&artifact, &catalog)
-            .unwrap();
-        let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, plan).unwrap();
-        let mut builder =
-            JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap();
-        builder.symbol(
-            "mech_compact_allocate",
-            runtime::mech_compact_allocate as *const u8,
-        );
-        builder.symbol("mech_compact_free", runtime::mech_compact_free as *const u8);
-        builder.symbol(
-            "mech_compact_writable",
-            runtime::mech_compact_writable as *const u8,
-        );
-        builder.symbol(
-            "mech_compact_requires_source_allocations",
-            runtime::mech_compact_requires_source_allocations as *const u8,
-        );
-        let mut module = JITModule::new(builder);
-        let meta =
-            crate::native_artifact::program::compact::define(&mut module, &prepared, false, false)
-                .unwrap();
+    compile_maps(source, |entry, meta| {
         let routes = meta["range_run_maps"]
             .as_array()
             .expect("expected a native range map");
@@ -124,12 +101,6 @@ fn verify_sharing(
         assert_eq!(routes[0]["reuse"], tail == Tail::LastUse);
         assert_eq!(meta["input_words"], 9);
         assert_eq!(meta["output_words"], 6);
-        let Some(FuncOrDataId::Func(id)) = module.get_name(meta["symbol"].as_str().unwrap()) else {
-            panic!("missing compact entry")
-        };
-        module.finalize_definitions().unwrap();
-        // SAFETY: verified heap ABI, with the module live for all calls.
-        let entry: Entry = unsafe { std::mem::transmute(module.get_finalized_function(id)) };
         for &(lo, hi, width, ok) in cases {
             for sample in 0..3 {
                 let n = if rank == 0 { 128 } else { width.pow(rank) };
@@ -209,6 +180,44 @@ fn verify_sharing(
                 }
             }
         }
+    });
+}
+
+fn compile_maps(source: &str, mut check: impl FnMut(Entry, &serde_json::Value)) {
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in super::artifacts(source) {
+        let plan = mech_engine::native_artifact::lower_native_program_artifact(&artifact, &catalog)
+            .unwrap();
+        let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, plan).unwrap();
+        let mut builder = JITBuilder::with_flags(
+            &[("opt_level", "speed"), ("preserve_frame_pointers", "true")],
+            default_libcall_names(),
+        )
+        .unwrap();
+        builder.symbol(
+            "mech_compact_allocate",
+            runtime::mech_compact_allocate as *const u8,
+        );
+        builder.symbol("mech_compact_free", runtime::mech_compact_free as *const u8);
+        builder.symbol(
+            "mech_compact_writable",
+            runtime::mech_compact_writable as *const u8,
+        );
+        builder.symbol(
+            "mech_compact_requires_source_allocations",
+            runtime::mech_compact_requires_source_allocations as *const u8,
+        );
+        let mut module = JITModule::new(builder);
+        let meta =
+            crate::native_artifact::program::compact::define(&mut module, &prepared, false, false)
+                .unwrap();
+        let Some(FuncOrDataId::Func(id)) = module.get_name(meta["symbol"].as_str().unwrap()) else {
+            panic!("missing compact entry")
+        };
+        module.finalize_definitions().unwrap();
+        // SAFETY: verified heap ABI, with the module live for all calls.
+        let entry: Entry = unsafe { std::mem::transmute(module.get_finalized_function(id)) };
+        check(entry, &meta);
     }
 }
 
@@ -470,4 +479,154 @@ fn compact_range_runs_keep_independent_plane_expressions_and_short_bands() {
         (2, 9),
         &[(0, 4u64.pow(3), 4, true), (0, 48u64.pow(3), 48, true)],
     );
+}
+
+fn input(meta: &serde_json::Value, data: &[u64], width: u64) -> Vec<u64> {
+    let mut input = vec![0; meta["input_words"].as_u64().unwrap() as usize];
+    for port in meta["inputs"].as_array().unwrap() {
+        let name = mech_engine::decode_source_input_name(port["name"].as_str().unwrap()).unwrap();
+        let off = port["input_offset"].as_u64().unwrap() as usize;
+        let n = data.len() as u64;
+        match name.as_str() {
+            "data" => input[off..off + 6].copy_from_slice(&[data.as_ptr() as u64, n, n, 1, n, 0]),
+            "width" => input[off] = width,
+            _ => panic!("unknown input {name}"),
+        }
+    }
+    input
+}
+
+fn workspace_run<T>(words: usize, f: impl FnOnce(&mut runtime::Heap<'_>) -> T) -> T {
+    let mut storage = vec![MaybeUninit::<u64>::uninit(); words];
+    let mut owners: [runtime::WorkspaceSlot; 128] = std::array::from_fn(|_| Default::default());
+    let bound = runtime::WorkspaceRequirements::from_limits(words * 8, 128, 8).unwrap();
+    let mut workspace = runtime::Workspace::new(bound, &mut storage, &mut owners).unwrap();
+    f(&mut runtime::Heap::with_workspace(&mut workspace).unwrap())
+}
+
+#[test]
+fn compact_range_runs_repeat_external_blocks_only_after_exact_comparison() {
+    let source = r#"shift(g<[f64]:1,_>, d<[f64]:1,_>, w<u64>, i<u64>) => (out<f64>) :=
+  x := i % w
+  plane := w * w
+  y := i % plane - x
+  z := i - y - x
+  below := (z < plane? | true => z + plane * w - plane | false => z - plane)
+  east := (x + 1u64 >= w? | true => x + 2u64 - w | false => x + 2u64)
+  out := d[i + 1u64] - (g[below + y + x + 1u64] + g[z + y + east]) * 0.5.
+a := data<[f64]:1,_>
+w := width<u64>
+n := w * w * w
+b := 0.25 * a
+c := [shift(b, a, w, i) | i <- 0u64..n]
+[shift(c, a, w, i) | i <- 0u64..n]
+"#;
+    compile_maps(source, |entry, meta| {
+        assert_eq!(meta["output_words"], 6);
+        let routes = meta["range_run_maps"].as_array().unwrap();
+        assert_eq!(routes.len(), 2);
+        assert!(routes.iter().all(|r| r["repeated_input"].is_number()));
+        for w in [4u64, 32, 42, 48, 41] {
+            const BLOCK: usize = 16384;
+            let n = w.pow(3) as usize;
+            let mut data = (0..n)
+                .map(|i| ((i % BLOCK % 103) as f64 / 11.).to_bits())
+                .collect::<Vec<_>>();
+            if n >= 3 * BLOCK {
+                data[3 * BLOCK - 1] = (-139.25f64).to_bits();
+                data[3 * BLOCK] = (-0.0f64).to_bits();
+                data[n - 1] = 7.75f64.to_bits();
+            }
+            for exceptional in [false, true] {
+                if exceptional {
+                    data[n / 2] = 0x7ff8_0000_0000_1234;
+                }
+                let saved = data.clone();
+                let packet = input(meta, &data, w);
+                let reference = workspace_run(n * 12, |heap| run(entry, heap, &packet));
+                assert_eq!(reference.0, 0);
+                let actual = run(entry, &mut runtime::Heap::new(), &packet);
+                assert_eq!(actual.0, 0);
+                assert_eq!(actual.2.len(), n);
+                assert_eq!(reference.2.len(), n);
+                for (i, (a, b)) in actual.2.iter().zip(&reference.2).enumerate() {
+                    assert_eq!(a, b, "width {w}, cell {i}");
+                }
+                assert_eq!(data, saved);
+            }
+        }
+    });
+}
+
+fn scalar_result(
+    entry: Entry,
+    heap: &mut runtime::Heap<'_>,
+    packet: &[u64],
+) -> (u64, u64, u64, u64) {
+    let mut out = 0;
+    // SAFETY: tests admit one scalar result and a complete live input packet.
+    let status = unsafe {
+        entry(
+            (heap as *mut runtime::Heap<'_>).cast(),
+            packet.as_ptr(),
+            &mut out,
+        )
+    };
+    let allocations = heap.counters.payload_requests;
+    heap.discard_private();
+    assert_eq!(heap.counters.live_payload_bytes, 0);
+    (status.status, status.origin, out, allocations)
+}
+
+#[test]
+fn compact_range_runs_internal_rows_keep_aliases_across_prepend_and_split() {
+    let source = r#"+> sequence
+prepend(x<[f64]:1,_>, y<[f64]:1,_>) => <[f64]:1,_> := [x, y].
+#Build(a<[f64]:1,_>, n<u64>) => <[f64]:1,_>
+  | :Next(row<[f64]:1,_>, left<u64>)
+  | :Done(result<[f64]:1,_>).
+#Build(a, n) -> :Next(a, n)
+  :Next(row, left)
+    | left > 0u64 -> {
+        head := [a[left], a[left + 1u64]]
+      } -> :Next(prepend(head, row), left - 1u64)
+    | * -> :Done(row)
+  :Done(result) => result.
+xs := data<[f64]:1,_>
+k := width<u64>
+s := #Build(xs, k)
+first := [s[i] | i <- 1u64..=k]
+last := [s[i] | i <- (k + 1u64)..=sequence/length(s)]
+v := #Build(last, 2u64)
+((first[1u64] + s[k]) - last[1u64]) + v[5u64] + first[k] + s[1u64]
+"#;
+    compile_maps(source, |entry, meta| {
+        assert_eq!(meta["output_words"], 1);
+        let rows = &meta["internal_row_views"];
+        assert!(!rows["prepend_sites"].as_array().unwrap().is_empty());
+        assert_eq!(rows["slice_headers"].as_array().unwrap().len(), 2);
+        let values = (0..80)
+            .map(|i| ((i * 23 % 71) as f64 - 34.).to_bits())
+            .collect::<Vec<_>>();
+        let saved = values.clone();
+        for k in [1, 2, 7, 16, 32, 80] {
+            let packet = input(meta, &values, k);
+            let expected = workspace_run(65536, |heap| scalar_result(entry, heap, &packet));
+            let actual = scalar_result(entry, &mut runtime::Heap::new(), &packet);
+            assert_eq!(
+                (actual.0, actual.1, actual.2),
+                (expected.0, expected.1, expected.2),
+                "k={k}"
+            );
+            if k == 80 {
+                assert_ne!(actual.0, 0);
+            } else {
+                assert_eq!(actual.0, 0);
+                if k >= 7 {
+                    assert!(actual.3 < expected.3, "{actual:?} vs {expected:?}");
+                }
+            }
+            assert_eq!(values, saved);
+        }
+    });
 }

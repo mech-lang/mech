@@ -278,6 +278,7 @@ pub(super) struct Collections {
     linear_maps: Vec<u32>,
     large_maps: Vec<Region>,
     linear_packet: Option<StackSlot>,
+    repeated_input: Option<(u32,StackSlot)>,
     generators: generator_rows::Generators,
     uniform_f64: Vec<NativeUniformWordCollection>,
 }
@@ -547,8 +548,42 @@ impl Collections {
             linear_maps,
             large_maps,
             linear_packet,
+            repeated_input: None,
             uniform_f64,
         })
+    }
+    /// Share one bounded block directory across synchronous reads of the
+    /// same immutable port. Nothing survives the native entry invocation.
+    pub(super) fn bind_repeated_input(
+        &mut self, b: &mut FunctionBuilder<'_>, prepared: &PreparedNativeProgram,
+        flow: &Flow, zero: Value,
+    ) {
+        use crate::native_artifact::program::codegen::RangeRuns;
+        let plan = prepared.plan();
+        let mut uses = BTreeMap::<u32, usize>::new();
+        for region in prepared.metadata().numeric_maps.regions.iter().chain(&self.large_maps) {
+            if self.linear_maps.contains(&region.iteration)
+                && let Some(runs) = RangeRuns::derive(plan, region)
+                && let Some((id, _)) = runs.repeated_input()
+            {
+                *uses.entry(id).or_default() += 1;
+            }
+        }
+        if let Some((id, _)) = uses.into_iter()
+            .filter(|&(id, count)| count > 1 && flow.inputs.contains(&id)
+                && !flow.defs.iter().any(|v| v.contains(&id)))
+            .max_by_key(|&(_, count)| count)
+        {
+            let slot = b.create_sized_stack_slot(StackSlotData::new(
+                StackSlotKind::ExplicitSlot, RangeRuns::DIRECTORY_BYTES, 3,
+            ));
+            // Block zero is its own representative and the safe fallback
+            // flag even for a traversal shorter than one block.
+            let one = b.ins().iconst(types::I64, 1);
+            b.ins().stack_store(one, slot, 0);
+            b.ins().stack_store(zero, slot, 8);
+            self.repeated_input = Some((id, slot));
+        }
     }
     /// The heap's workspace loan cannot change during a compact invocation.
     /// Preserve the queried mode across repeated rectangular evaluations.
@@ -1076,6 +1111,19 @@ impl Collections {
         };
         let (views, captures) = checked_map_inputs(b, words, layout, region, ordinary);
         let element = layout.ty(region.output).element()?;
+        if tail.is_none()
+            && let Some(id) = arrays.rows.as_ref().and_then(|rows| rows.source(region))
+        {
+            let first = b.use_var(cursor.start);
+            let owner = words.read(b, layout.slot(id) + ARRAY_OWNER);
+            let copy = b.create_block();
+            let sub = arrays::Rows::bind(b, plan, id, views[0], owner, first, count, copy);
+            arrays.work(b, arrays::work_events::CELLS, |_| count);
+            self.replace(b, arrays, region.collection, &sub, error);
+            b.def_var(cursor.index, count);
+            b.ins().jump(exit, &[]);
+            b.switch_to_block(copy);
+        }
         let reusable = tail.is_some_and(|tail| tail.reuse.is_some());
         let (combine, mut result) = if let Some(tail) = tail {
             let first = b.use_var(cursor.start);
@@ -1088,7 +1136,7 @@ impl Collections {
         };
         linear_map_body::call(
             module, range_runs, b, plan, region, self.linear_packet.expect("proved scalar map packet"),
-            input, &views, &captures, result[0], combine, reusable, failed,
+            input, &views, &captures, result[0], combine, reusable, self.repeated_input, failed,
         )?;
         arrays.work(b, arrays::work_events::CELLS, |_| count);
         result[1] = count;

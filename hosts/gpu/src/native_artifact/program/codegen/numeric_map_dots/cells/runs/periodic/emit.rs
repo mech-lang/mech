@@ -144,6 +144,7 @@ impl Periodic {
         captures: &BTreeMap<u32, Value>,
         combine: Option<(Value, Op, bool)>,
         reusable: bool,
+        directory: Option<(usize, Value)>,
         fallback: Block,
         miss: Block,
     ) -> Option<(usize, usize)> {
@@ -184,6 +185,12 @@ impl Periodic {
         }
         let flags = MemFlags::new();
         let plan = self.reuse(runs);
+        let repeated = directory.map(|(index, table)| {
+            (
+                index,
+                repeated::Repeated::prepare(b, table, matrices[index][0], size),
+            )
+        });
         let masks = ResultMasks::new(b);
         let bytes = b.ins().ishl_imm(n, 3);
         let stop = b.ins().iadd_imm(bytes, -16);
@@ -202,6 +209,10 @@ impl Periodic {
                 bases.entry(key).or_insert_with(|| {
                     let offset = b.ins().iadd(ys[(dy + 1) as usize], zs[(dz + 1) as usize]);
                     let position = b.ins().ishl_imm(offset, 3);
+                    let position = match &repeated {
+                        Some((index, dir)) if *index == matrix => dir.offset(b, position, bytes),
+                        _ => position,
+                    };
                     b.ins().iadd(matrices[matrix][0], position)
                 });
             }

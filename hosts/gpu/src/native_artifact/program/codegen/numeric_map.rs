@@ -953,7 +953,7 @@ pub(in crate::native_artifact::program) fn fixed_geometry(schema: &mech_core::Sc
     Some([rows.checked_mul(*columns)?, *rows, *columns])
 }
 
-pub(super) fn guard_matrix_view(
+pub(in crate::native_artifact::program) fn guard_matrix_view(
     b: &mut FunctionBuilder<'_>,
     schema: &mech_core::SchemaBody,
     width: u8,

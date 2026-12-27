@@ -24,10 +24,14 @@ fn define<M: Module>(
     region: &Region,
     combine: Option<(NativeScalarOp, bool)>,
     reusable: bool,
+    repeated: Option<usize>,
 ) -> Result<cranelift_module::FuncId, NativeCompileError> {
     let mut signature = module.make_signature();
     // Range start or borrowed stream, cell count, bindings, private result, optional pointwise input.
-    signature.params = vec![AbiParam::new(types::I64); 4 + usize::from(combine.is_some())];
+    signature.params = vec![
+        AbiParam::new(types::I64);
+        4 + usize::from(combine.is_some()) + usize::from(repeated.is_some())
+    ];
     signature.returns.push(AbiParam::new(types::I64));
     let function = module
         .declare_anonymous_function(&signature)
@@ -60,8 +64,9 @@ fn define<M: Module>(
         .collect::<Result<BTreeMap<_, _>, NativeCompileError>>()?;
     let report = if let Some(runs) = RangeRuns::derive(plan, region) {
         let peer = combine.map(|(op, first)| (b.block_params(entry)[4], op, first));
+        let directory = repeated.map(|index| (index, *b.block_params(entry).last().unwrap()));
         let periodic = runs.emit(
-            &mut b, source, count, output, &matrices, &captures, peer, reusable, miss,
+            &mut b, source, count, output, &matrices, &captures, peer, reusable, directory, miss,
         )?;
         Some(serde_json::json!({
             "header": region.header,
@@ -74,6 +79,7 @@ fn define<M: Module>(
             "rolling_scratch_bytes": periodic.map_or(0, |p| p.scratch_bytes),
             "pointwise": combine.is_some(),
             "reuse": reusable,
+            "repeated_input": repeated,
         }))
     } else {
         if combine.is_some() {
@@ -144,8 +150,13 @@ pub(super) fn call<M: Module>(
     result: Value,
     combine: Option<(Value, NativeScalarOp, bool)>,
     reusable: bool,
+    directory: Option<(u32, StackSlot)>,
     miss: Block,
 ) -> Result<(), NativeCompileError> {
+    let repeated = directory.and_then(|(id, slot)| {
+        let (port, index) = RangeRuns::derive(plan, region)?.repeated_input()?;
+        (port == id).then_some((index, slot))
+    });
     let body = define(
         module,
         range_runs,
@@ -153,6 +164,7 @@ pub(super) fn call<M: Module>(
         region,
         combine.map(|(_, op, first)| (op, first)),
         reusable,
+        repeated.map(|r| r.0),
     )?;
     let body = module.declare_func_in_func(body, b.func);
     let capture_words = region.captures.iter().map(|id| captures[id]);
@@ -170,11 +182,14 @@ pub(super) fn call<M: Module>(
         CompactMapInput::Range { first, count } => (first, count),
         CompactMapInput::Values { data, count } => (data, count),
     };
-    let call = if let Some((peer, ..)) = combine {
-        b.ins().call(body, &[source, count, packet, result, peer])
-    } else {
-        b.ins().call(body, &[source, count, packet, result])
-    };
+    let mut args = vec![source, count, packet, result];
+    if let Some((peer, ..)) = combine {
+        args.push(peer);
+    }
+    if let Some((_, slot)) = repeated {
+        args.push(b.ins().stack_addr(types::I64, slot, 0));
+    }
+    let call = b.ins().call(body, &args);
     let status = b.inst_results(call)[0];
     let done = b.create_block();
     b.ins().brif(status, miss, &[], done, &[]);

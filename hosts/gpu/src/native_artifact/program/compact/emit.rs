@@ -1105,6 +1105,7 @@ fn define_entry<M: Module>(
         let controllers;
         let capacity_growth;
         let row_generators;
+        let internal_rows;
         let mut range_runs = Vec::new();
         let mut traversals = BTreeMap::<_, Vec<_>>::new();
         let mut output_words = 0;
@@ -1152,6 +1153,12 @@ fn define_entry<M: Module>(
             let arrays = if memory {
                 let heap = b.block_params(entry)[0];
                 let mut arrays = Arrays::new(compiler_inputs, module, &mut b, heap, observe)?;
+                if worker.is_none() && !partitioned && !observe && phases.is_empty() {
+                    arrays.rows = arrays::Rows::derive(
+                        module, &mut b, &arrays, actions, &layout, &flow,
+                        &prepared.metadata().numeric_maps.regions,
+                    )?;
+                }
                 if outline_allowed && !partitioned {
                     arrays.inline_small_f64_writes(module, &mut b, plan, actions)?;
                 }
@@ -1263,6 +1270,10 @@ fn define_entry<M: Module>(
                 .filter(|u| !u.helper && !share_source_packets)
                 .map(|u| u.split.reserve(&mut b))
                 .transpose()?;
+            if worker.is_none() && !partitioned {
+                collections.bind_repeated_input(&mut b, prepared, &flow, zero);
+            }
+            internal_rows = arrays.as_ref().and_then(|a| a.rows.as_ref()).map(arrays::Rows::summary);
             row_generators = collections.row_generator_summary(prepared);
             for (&site, view) in &mut product_views {
                 if let super::numeric_matrices::ProductView::SameSourceGram { diagonal_fill } = view {
@@ -3508,6 +3519,9 @@ fn define_entry<M: Module>(
                     report["phase_call_storage"]["output_borrowed_from_private_source_result"] =
                         serde_json::json!(true);
                 }
+            }
+            if let Some(rows) = internal_rows {
+                report["internal_row_views"] = rows;
             }
             if !range_runs.is_empty() {
                 report["range_run_maps"] = serde_json::Value::Array(range_runs);

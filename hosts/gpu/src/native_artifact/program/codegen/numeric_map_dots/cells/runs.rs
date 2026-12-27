@@ -21,6 +21,7 @@ use std::collections::BTreeMap;
 
 mod packed;
 mod periodic;
+mod repeated;
 pub(in crate::native_artifact::program) use periodic::PeriodicShape;
 
 #[derive(Clone, Copy)]
@@ -258,6 +259,25 @@ impl<'a> RangeRuns<'a> {
         })
     }
 
+    pub(in crate::native_artifact::program) const DIRECTORY_BYTES: u32 = 8 + repeated::LIMIT as u32;
+    pub(in crate::native_artifact::program) fn repeated_input(&self) -> Option<(u32, usize)> {
+        let mut ports = self
+            .region
+            .matrices
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| {
+                self.plan
+                    .inputs()
+                    .iter()
+                    .any(|p| p.value().get() == m.value)
+            })
+            .peekable();
+        ports.peek()?;
+        let grid = periodic::Periodic::derive(self)?;
+        ports.find_map(|(index, m)| grid.only_center(self, index).then_some((m.value, index)))
+    }
+
     pub(in crate::native_artifact::program) fn periodic_shape(&self) -> Option<PeriodicShape> {
         periodic::Periodic::derive(self).map(|grid| grid.shape)
     }
@@ -271,6 +291,7 @@ impl<'a> RangeRuns<'a> {
         captures: &BTreeMap<u32, Value>,
         combine: Option<(Value, Op, bool)>,
         reusable: bool,
+        directory: Option<(usize, Value)>,
         miss: Block,
     ) -> Result<Option<PeriodicStats>, NativeCompileError> {
         for (matrix, &view) in self.region.matrices.iter().zip(matrices) {
@@ -296,8 +317,8 @@ impl<'a> RangeRuns<'a> {
             let done = b.create_block();
             let (expressions, saved_ops) = grid
                 .emit(
-                    self, b, first, count, output, matrices, captures, combine, reusable, fallback,
-                    miss,
+                    self, b, first, count, output, matrices, captures, combine, reusable,
+                    directory, fallback, miss,
                 )
                 .unwrap_or_default();
             b.ins().jump(done, &[]);

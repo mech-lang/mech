@@ -156,6 +156,19 @@ pub(super) struct Periodic {
 }
 
 impl Periodic {
+    // At least one live tap must prove the whole input extent before the
+    // directory can compare blocks. An unused binding proves no length.
+    pub(super) fn only_center(&self, runs: &RangeRuns<'_>, index: usize) -> bool {
+        let mut seen = false;
+        for r in runs.region.reads.iter().filter(|r| r.matrix == index) {
+            if self.taps.get(&r.site) != Some(&Tap::Offset([0; 3])) {
+                return false;
+            }
+            seen = true;
+        }
+        seen
+    }
+
     pub(super) fn derive(runs: &RangeRuns<'_>) -> Option<Self> {
         let region = runs.region;
         if runs.stride[&region.element] != 1 {

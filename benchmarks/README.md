@@ -103,6 +103,16 @@ ordinary periodic loop. The `shared_expressions`, `saved_vector_ops` and
 are per steady-state SIMD pair. The map's `code_bytes` and `stack_bytes`
 include the generated paths and the complete frame respectively.
 
+When multiple periodic maps read the same unmodified input at the current
+cell, they can share an 8,200-byte directory for the duration of the call.
+The generated loop compares each newly reached 128 KiB block with the
+first block using integer vector operations. A mismatch at any byte
+keeps the original block. Only complete rows inside a matching block
+can read from the first block. The directory covers up to 1 GiB and
+leaves any suffix on the ordinary path. The optional `repeated_input`
+field gives the matrix index within the map. The directory never relies
+on the input distribution, a numerical tolerance or a saved pointer.
+
 A sole immediate addition, subtraction or multiplication of equal-sized
 rows can run inside the map. A periodic traversal may write its answer
 over the other operand if that operand is an exclusive last use with the
@@ -110,6 +120,16 @@ right capacity and disjoint from every map input. The loop validates all
 indices before writing. In this case it recomputes exceptional pairs in
 scalar order before either store, since a full replay would need the
 original operand.
+
+In closed computations returning scalars, the compiler can also retain
+an internal contiguous FP64 subrow instead of copying its cells. Repeated
+horizontal concatenations can reserve a prefix up to a quarter of the
+new row length, capped at 64 MiB. A later prepend can write there only
+when the backing is exclusive and the prefix is large enough. Live aliases
+keep their original words. The owner retains the full allocation for
+accounting and release. The `internal_row_views` report lists eligible
+sites. Caller workspaces and entries with mutating array operations keep
+the original storage path.
 
 On macOS, an invocation that borrows owner storage can reuse retired
 spans of large uninitialized word arrays. It prefers an exact fit, then
