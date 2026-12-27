@@ -123,13 +123,15 @@ impl Default for ActiveProgramExecution {
     }
 }
 
-/// Source semantics are chosen explicitly, independently of execution policy.
+/// Source semantics are independent of execution policy. Full source builds
+/// use Draft 16. Reduced builds retain the subset compiled into them.
 /// Only the two graph modes produce portable artifacts.
 #[cfg(feature = "resident-routing-source")]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum SourceMode {
-    #[default]
+    #[cfg_attr(not(all(feature = "compiler", not(feature = "no_std"))), default)]
     Canonical,
+    #[cfg_attr(all(feature = "compiler", not(feature = "no_std")), default)]
     Draft16,
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     Reference,

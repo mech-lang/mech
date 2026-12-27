@@ -329,7 +329,14 @@ impl ProgramCompiler {
         }
     }
 
-    /// Enable the supported Draft 16 extensions in the canonical graph compiler.
+    /// Use the pre-Draft 16 source rules for compatibility with earlier programs.
+    /// This has no effect on previously compiled artifacts.
+    pub fn with_legacy_types(mut self) -> Self {
+        self.source_mode = super::SourceMode::Canonical;
+        self
+    }
+
+    /// Select the default source rules explicitly after a compatibility override.
     pub fn with_draft16(mut self) -> Self {
         self.source_mode = super::SourceMode::Draft16;
         self

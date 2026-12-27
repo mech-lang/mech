@@ -47,14 +47,21 @@ struct Run {
 }
 
 impl Run {
-    fn load(name: &'static str, (mode, passes): (&'static str, Optimizations)) -> Self {
+    fn load(name: &'static str, mode: (&'static str, Optimizations)) -> Self {
+        Self::install(name, mode, true)
+    }
+
+    fn install(
+        name: &'static str,
+        (mode, passes): (&'static str, Optimizations),
+        decoded: bool,
+    ) -> Self {
         let feed = Sensor::new();
         let numeric = GraphNumericBackend::new(backend(name), mode != "off", passes.lanes);
         assert_eq!(numeric.name(), name);
         let mut compiler = graph_sensor::builder(&feed)
             .build_compiler()
             .unwrap()
-            .with_draft16()
             .with_draft16_graph_options(passes);
         let start = Instant::now();
         let product = compiler
@@ -68,10 +75,17 @@ impl Run {
         let bytes = encode_program_artifact_bytecode_v1(artifact).unwrap();
         let encode_ns = start.elapsed().as_nanos();
         let mut runtime = graph_sensor::runtime(&feed, true, RuntimeConfig::default());
+        runtime.set_platform_optimizations(passes);
         let start = Instant::now();
         let info = numeric
-            .with(|| runtime.load_bytecode_program(&bytes, Volatile))
-            .unwrap_or_else(|e| panic!("{name}/{mode} bytecode activation: {e:?}"))
+            .with(|| {
+                if decoded {
+                    runtime.load_bytecode_program(&bytes, Volatile)
+                } else {
+                    runtime.load_source_program(SOURCE, Volatile)
+                }
+            })
+            .unwrap_or_else(|e| panic!("{name}/{mode} activation (decoded={decoded}): {e:?}"))
             .info;
         runtime.set_resident_effect_reservation(passes.staging);
         let load_ns = start.elapsed().as_nanos();
@@ -448,8 +462,7 @@ mod tests {
         let feed = Sensor::new();
         let mut compiler = graph_sensor::builder(&feed)
             .build_compiler()
-            .unwrap()
-            .with_draft16();
+            .unwrap();
         let changed = SOURCE.replacen("1.0 / @feed/elapsed", "2.0 / @feed/elapsed", 1);
         assert_ne!(changed, SOURCE);
         for opts in [Optimizations::NONE, Optimizations::ALL] {
@@ -464,5 +477,32 @@ mod tests {
             );
         }
         feed.assert_inactive();
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../src/runtime/tests/support/draft16_parity.rs"]
+mod graph_parity;
+
+#[test]
+fn source_and_bytecode_agree_across_graph_executors() {
+    for name in BACKENDS {
+        for optimized in [false, true] {
+            let executor = GraphNumericBackend::new(backend(name), optimized, optimized);
+            assert_eq!(executor.name(), name);
+            let options = if optimized {
+                Optimizations::ALL
+            } else {
+                Optimizations::NONE
+            };
+            graph_parity::quantities(&executor, options);
+            graph_parity::callbacks(&executor, options);
+            let mode = if optimized { "on" } else { "off" };
+            let trace = sensor::trace();
+            for decoded in [false, true] {
+                Run::install(name, (mode, options), decoded).replay(&trace, Pass::Warm);
+            }
+            eprintln!("{name} optimized={optimized} source and decoded graph checks passed");
+        }
     }
 }

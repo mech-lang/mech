@@ -899,3 +899,52 @@ fn annotations_and_options_never_intercept_standard_recurrences() {
         }
     }
 }
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+#[test]
+fn editing_a_callback_keeps_compatible_choices_without_relabelling_indices() {
+    let source = r#"
+inc(x<f64>) => <f64> := x + 1.
+twice(x<f64>) => <f64> := x * 2.
+<+ inc
+<+ twice
+~slot<f64 => f64> := inc
+~value<f64> := 2
+~> tick { value = slot(value) }
+"#;
+    for decoded in [false, true] {
+        let mut previous = load(source, decoded);
+        previous
+            .replace_platform_callback("slot", "main", "twice")
+            .unwrap();
+        previous.step_active_program().unwrap();
+        for (edit, expected) in [
+            (source.to_owned(), 8.0),
+            (
+                source
+                    .replace("twice", "triple")
+                    .replace("x * 2.", "x * 3."),
+                5.0,
+            ),
+        ] {
+            let mut candidate = load(&edit, decoded);
+            candidate
+                .preserve_compatible_resident_state_from(&previous, &BTreeSet::new())
+                .unwrap();
+            assert_eq!(
+                canonical_f64(candidate.root_symbol_value("value").unwrap().value()),
+                4.0
+            );
+            candidate.step_active_program().unwrap();
+            assert_eq!(
+                canonical_f64(candidate.root_symbol_value("value").unwrap().value()),
+                expected
+            );
+        }
+        previous.step_active_program().unwrap();
+        assert_eq!(
+            canonical_f64(previous.root_symbol_value("value").unwrap().value()),
+            8.0
+        );
+    }
+}

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 pub(crate) enum SourceMode {
     #[default]
     Standard,
-    Draft16,
+    Legacy,
     Draft16Reference,
 }
 
@@ -64,7 +64,7 @@ impl RunCliArgs {
                 .and_then(|matches| matches.get_one::<usize>("max-live-turns").copied()),
             source_mode: match run_matches {
                 Some(m) if m.get_flag("draft16-reference") => SourceMode::Draft16Reference,
-                Some(m) if m.get_flag("draft16") => SourceMode::Draft16,
+                Some(m) if m.get_flag("legacy-types") => SourceMode::Legacy,
                 _ => SourceMode::Standard,
             },
             optimized: !run_matches.is_some_and(|matches| matches.get_flag("no-opt")),

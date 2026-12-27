@@ -18,5 +18,14 @@ fn draft16_graph_arg() -> clap::Arg {
     clap::Arg::new("draft16")
         .long("draft16")
         .action(clap::ArgAction::SetTrue)
-        .help("Enable supported Draft 16 extensions in the ordinary graph compiler")
+        .help("Use the default Draft 16 graph compiler (accepted for compatibility)")
+}
+
+#[cfg(any(feature = "run", feature = "build"))]
+fn legacy_types_arg() -> clap::Arg {
+    clap::Arg::new("legacy-types")
+        .long("legacy-types")
+        .conflicts_with("draft16")
+        .action(clap::ArgAction::SetTrue)
+        .help("Compile source with the earlier type rules. Existing bytecode keeps its original semantics.")
 }

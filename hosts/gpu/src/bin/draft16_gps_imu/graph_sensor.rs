@@ -108,7 +108,6 @@ pub fn runtime(sensor: &Sensor, write: bool, config: RuntimeConfig) -> MechRunti
                 .unwrap();
         }
     }
-    runtime.enable_draft16();
     runtime
 }
 

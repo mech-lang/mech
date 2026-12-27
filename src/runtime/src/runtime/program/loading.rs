@@ -61,7 +61,14 @@ fn initial_output_index(
 }
 
 impl MechRuntime {
-    /// Opt in before compiling source. Bytecode has already selected its operations.
+    /// Compile subsequent source using the pre-Draft 16 rules. This does
+    /// not affect the active instance or reinterpret bytecode.
+    #[cfg(feature = "resident-routing-source")]
+    pub fn use_legacy_types(&mut self) {
+        self.source_mode = super::SourceMode::Canonical;
+    }
+
+    /// Restore Draft 16 for subsequent source compilation.
     #[cfg(feature = "resident-routing-source")]
     pub fn enable_draft16(&mut self) {
         self.source_mode = super::SourceMode::Draft16;
@@ -365,6 +372,10 @@ impl MechRuntime {
             self.config.limits.max_source_bytes,
         );
         view.source_mode = self.source_mode;
+        #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+        if let Some(options) = self.platform_options.passes {
+            view.graph_options = options;
+        }
         Ok(view)
     }
 

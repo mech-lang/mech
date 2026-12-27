@@ -55,13 +55,9 @@ fn closed_relay_uses_the_resident_coordinator_and_rechecks_grants_after_decode()
         (runtime, sink)
     };
     let (mut source, original) = build(true);
-    source.enable_draft16();
     let client = include_str!("../../../examples/draft16/client.mec");
     source.load_source_program(client, Retained).unwrap();
-    let mut compiler = builder(Sink::default())
-        .build_compiler()
-        .unwrap()
-        .with_draft16();
+    let mut compiler = builder(Sink::default()).build_compiler().unwrap();
     let product = compiler.compile_source_artifact(client).unwrap();
     let revision = product.artifact().revision();
     let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
@@ -86,7 +82,7 @@ fn scalar_call_and_store_boundaries_are_selected_before_encoding() {
     use mech_core::ValueData;
     use mech_runtime::{ResidentDurabilityPolicy::Retained, RuntimeBuilder};
     let builder = || RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog());
-    let mut compiler = builder().build_compiler().unwrap().with_draft16();
+    let mut compiler = builder().build_compiler().unwrap();
     for (source, reason) in [
         ("x := 1.0 / 0.0", "nonzero divisor"),
         ("x := 0.0 / 0.0", "nonzero divisor"),
@@ -126,7 +122,6 @@ fn scalar_call_and_store_boundaries_are_selected_before_encoding() {
             let loaded = if decoded {
                 runtime.load_bytecode_program(&bytes, Retained)
             } else {
-                runtime.enable_draft16();
                 runtime.load_source_program(source, Retained)
             }
             .unwrap_or_else(|e| panic!("{source}: {e:?}"));
@@ -148,7 +143,7 @@ fn rectangular_quantity_addition_decodes_as_one_ordinary_matrix_operation() {
     use mech_core::{ValueData, snapshot::SequenceView};
     use mech_runtime::{ResidentDurabilityPolicy::Retained, RuntimeBuilder};
     let builder = || RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog());
-    let mut compiler = builder().build_compiler().unwrap().with_draft16();
+    let mut compiler = builder().build_compiler().unwrap();
     let mut operation = None;
     for element in ["f64", "m_f64"] {
         let source = include_str!("../../../examples/draft16/matrix.mec").replace("m_f64", element);
@@ -166,7 +161,6 @@ fn rectangular_quantity_addition_decodes_as_one_ordinary_matrix_operation() {
             let loaded = if decoded {
                 runtime.load_bytecode_program(&bytes, Retained)
             } else {
-                runtime.enable_draft16();
                 runtime.load_source_program(&source, Retained)
             }
             .unwrap();
@@ -196,7 +190,7 @@ fn float_overflow_is_checked_in_arithmetic_and_compound_stores() {
     use mech_core::ValueData;
     use mech_runtime::{ResidentDurabilityPolicy::Retained, RuntimeBuilder};
     let builder = || RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog());
-    let mut compiler = builder().build_compiler().unwrap().with_draft16();
+    let mut compiler = builder().build_compiler().unwrap();
     for source in [
         "x := 1.0e309",
         "+> math\nx := math/sqrt(-1.0)",
@@ -230,7 +224,6 @@ fn float_overflow_is_checked_in_arithmetic_and_compound_stores() {
             if decoded {
                 runtime.load_bytecode_program(&bytes, Retained).unwrap();
             } else {
-                runtime.enable_draft16();
                 runtime
                     .load_interactive_source_program(&source, Retained)
                     .unwrap();
@@ -256,7 +249,7 @@ fn selected_compound_overflow_preserves_every_cell() {
     use mech_core::{ValueDataDraft as Data, snapshot::F64Bits};
     use mech_runtime::{ResidentDurabilityPolicy::Retained, RuntimeBuilder};
     let builder = || RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog());
-    let mut compiler = builder().build_compiler().unwrap().with_draft16();
+    let mut compiler = builder().build_compiler().unwrap();
     let source = "~x<[f64]:1,2> := [5.0e307 1.0]\n~> tick { x[1] *= 2.0 }\nx\n";
     let product = compiler.compile_source_artifact(source).unwrap();
     let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
@@ -265,7 +258,6 @@ fn selected_compound_overflow_preserves_every_cell() {
         if decoded {
             runtime.load_bytecode_program(&bytes, Retained).unwrap();
         } else {
-            runtime.enable_draft16();
             runtime.load_source_program(source, Retained).unwrap();
         }
         runtime.step_active_program().unwrap();
@@ -286,7 +278,7 @@ fn floating_catalog_results_fail_before_publication_even_outside_basic_arithmeti
     use mech_core::ValueData;
     use mech_runtime::{ResidentDurabilityPolicy::Retained, RuntimeBuilder};
     let builder = || RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog());
-    let mut compiler = builder().build_compiler().unwrap().with_draft16();
+    let mut compiler = builder().build_compiler().unwrap();
     for (init, expression, first) in [
         ("4.0", "math/sqrt(x) - 3.0", -1.0),
         ("5.0e307", "matrix/dot([x 0.0], [2.0 1.0])", 1.0e308),
@@ -302,7 +294,6 @@ fn floating_catalog_results_fail_before_publication_even_outside_basic_arithmeti
             if decoded {
                 runtime.load_bytecode_program(&bytes, Retained).unwrap();
             } else {
-                runtime.enable_draft16();
                 runtime
                     .load_interactive_source_program(&source, Retained)
                     .unwrap();
@@ -334,6 +325,7 @@ fn ordinary_and_draft_graphs_agree_on_shared_expressions_before_and_after_decode
         "values := [8 - 11 - 3]",
     ] {
         let mut ordinary = builder().build().unwrap();
+        ordinary.use_legacy_types();
         let baseline = ordinary.load_source_program(source, Retained).unwrap();
         let expected = baseline
             .initial_value
@@ -371,5 +363,48 @@ fn ordinary_and_draft_graphs_agree_on_shared_expressions_before_and_after_decode
                 assert!(instance.platform_stats().is_none());
             }
         }
+    }
+}
+
+#[path = "support/draft16_parity.rs"]
+mod parity;
+
+#[test]
+fn quantities_use_the_resident_graph_in_both_modes() {
+    use mech_engine::{
+        draft16::Optimizations,
+        resident::{GraphNumericBackend, ResidentBackend},
+    };
+    for opt in [false, true] {
+        let executor =
+            GraphNumericBackend::new(Some(Box::new(ResidentBackend::default())), opt, opt);
+        parity::quantities(
+            &executor,
+            if opt {
+                Optimizations::ALL
+            } else {
+                Optimizations::NONE
+            },
+        );
+    }
+}
+
+#[test]
+fn live_callbacks_use_retained_control_and_keep_prior_state_on_failure() {
+    use mech_engine::{
+        draft16::Optimizations,
+        resident::{GraphNumericBackend, ResidentBackend},
+    };
+    for opt in [false, true] {
+        let executor =
+            GraphNumericBackend::new(Some(Box::new(ResidentBackend::default())), opt, opt);
+        parity::callbacks(
+            &executor,
+            if opt {
+                Optimizations::ALL
+            } else {
+                Optimizations::NONE
+            },
+        );
     }
 }

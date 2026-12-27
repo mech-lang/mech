@@ -20,6 +20,7 @@ gps-imu = [
   "mech-runtime/matrixd", "mech-core/full",
   "dep:mech-stdlib", "mech-stdlib/compiler", "mech-stdlib/standard_values",
   "mech-stdlib/u16", "mech-stdlib/u64", "mech-stdlib/matrix_comprehensions",
+  "mech-stdlib/u32", "mech-stdlib/r64", "mech-runtime/u32", "mech-runtime/r64",
   "mech-engine/pure_text", "mech-engine/convert",
   "mech-stdlib/math_add", "mech-stdlib/math_sub", "mech-stdlib/math_mul",
   "mech-stdlib/math_div", "mech-stdlib/compare_lte", "mech-stdlib/compare_neq",

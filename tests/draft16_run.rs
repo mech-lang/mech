@@ -15,6 +15,13 @@ fn run(args: &[&str]) -> Output {
         .output()
         .unwrap()
 }
+fn unavailable_optional_gpu(backend: &str, output: &Output) -> bool {
+    backend == "gpu"
+        && !output.status.success()
+        && std::env::var("MECH_REQUIRE_GPU").as_deref() != Ok("1")
+        && String::from_utf8_lossy(&output.stderr).contains("no hardware wgpu adapter is available")
+}
+
 fn success(output: Output) -> String {
     assert!(
         output.status.success(),
@@ -86,12 +93,7 @@ fn reference_routes_both_modes_to_requested_executors() {
             let mut trial = args.clone();
             trial.extend(["--runtime-info", source]);
             let output = reference(&trial);
-            if backend == "gpu"
-                && !output.status.success()
-                && std::env::var("MECH_REQUIRE_GPU").as_deref() != Ok("1")
-                && String::from_utf8_lossy(&output.stderr)
-                    .contains("no hardware wgpu adapter is available")
-            {
+            if unavailable_optional_gpu(backend, &output) {
                 continue;
             }
             let info = success(output);
@@ -164,8 +166,13 @@ fn graph_revision(args: &[&str]) -> String {
         serde_json::from_str(output.trim().strip_prefix("MECH_RUNTIME_INFO ").unwrap()).unwrap();
     assert_eq!(stats["route"], "resident-pure");
     assert_eq!(stats["routing_policy"], "require-resident");
-    assert!(stats.get("backend").is_none());
-    assert!(stats.get("optimized").is_none());
+    let selected = args.windows(2).find(|a| a[0] == "--backend").map(|a| a[1]);
+    if selected.is_some() || args.contains(&"--no-opt") {
+        assert_eq!(stats["backend"], selected.unwrap_or("resident"));
+        assert_eq!(stats["optimized"], !args.contains(&"--no-opt"));
+    } else {
+        assert!(stats.get("backend").is_none());
+    }
     let revision = stats["program_revision"].as_str().unwrap();
     assert_eq!(revision.len(), 64);
     revision.to_owned()
@@ -197,7 +204,7 @@ fn ordinary_source_keeps_its_graph_across_flags_and_annotations() {
 
 #[cfg(feature = "pretty_print")]
 #[test]
-fn standard_and_opt_in_graphs_preserve_literals_layout_and_catalog_calls() {
+fn default_and_explicit_graphs_preserve_literals_layout_and_catalog_calls() {
     for (expression, expected) in [
         ("1 / 2", "f64\n0.5"),
         ("1/2", "r64\n1/2"),
@@ -225,22 +232,78 @@ fn standard_and_opt_in_graphs_preserve_literals_layout_and_catalog_calls() {
 
 #[test]
 fn executor_selection_cannot_opt_into_reference_evaluation() {
-    for backend in ["interpreter", "native", "gpu"] {
-        for mode in [&[][..], &["--draft16"][..]] {
-            rejected(
-                run(&[mode, &["--backend", backend, "plain := 1 / 2"]].concat()),
-                "cannot execute a resident graph",
-            );
+    let source = "a<m_f64> := 0.5\nb<ft_f64> := 1\nx<cm_f64> := a + b";
+    let expected = graph_revision(&[source]);
+    for backend in [
+        "interpreter",
+        "resident",
+        #[cfg(feature = "draft16-native")]
+        "native",
+        #[cfg(feature = "draft16-gpu")]
+        "gpu",
+    ] {
+        for mode in [&[][..], &["--draft16", "--no-opt"][..]] {
+            let args = [mode, &["--runtime-info", "--backend", backend, source]].concat();
+            let result = run(&args);
+            if unavailable_optional_gpu(backend, &result) {
+                continue;
+            }
+            let text = success(result);
+            let info: serde_json::Value =
+                serde_json::from_str(text.trim().strip_prefix("MECH_RUNTIME_INFO ").unwrap())
+                    .unwrap();
+            assert_eq!(info["route"], "resident-pure");
+            assert_eq!(info["program_revision"], expected);
+            assert_eq!(info["backend"], backend);
+            assert_eq!(info["optimized"], !args.contains(&"--no-opt"));
+            let key = if backend == "interpreter" {
+                "host_lanes"
+            } else {
+                "dispatched_lanes"
+            };
+            assert_eq!(info[key], 1);
         }
     }
+    #[cfg(not(feature = "draft16-native"))]
     rejected(
-        run(&["--draft16", "--draft16-reference", "x := 1"]),
-        "--draft16-reference",
+        run(&["--backend", "native", source]),
+        "native backend unavailable",
     );
-    // Unsupported standard syntax must not fall through to either opt-in mode.
-    let output = run(&[CLIENT]);
-    assert!(!output.status.success());
-    assert!(output.stdout.is_empty());
+    #[cfg(not(feature = "draft16-gpu"))]
+    rejected(
+        run(&["--backend", "gpu", source]),
+        "GPU backend unavailable",
+    );
+    for flag in ["--draft16", "--legacy-types"] {
+        rejected(
+            run(&[flag, "--draft16-reference", "x := 1"]),
+            "--draft16-reference",
+        );
+    }
+}
+
+#[test]
+fn migration_requires_an_explicit_source_override() {
+    for source in [
+        "x := 1.0 / 0.0",
+        "take(x<f64>) => <f64> := x.\nn<u64> := 5\ny := take(n)",
+    ] {
+        for flags in [&[][..], &["--no-opt"], &["--draft16"]] {
+            assert!(
+                !run(&[flags, &[source]].concat()).status.success(),
+                "{source}"
+            );
+        }
+        success(run(&["--legacy-types", source]));
+    }
+    assert_eq!(
+        client_revision(&[CLIENT]),
+        client_revision(&["--draft16", CLIENT])
+    );
+    assert_eq!(
+        graph_revision(&["x<cm_f64> := 1<m>"]),
+        graph_revision(&["--draft16", "x<cm_f64> := 1<m>"])
+    );
 }
 
 fn client_revision(args: &[&str]) -> String {
@@ -254,7 +317,7 @@ fn client_revision(args: &[&str]) -> String {
     .unwrap();
     assert_eq!(stats["route"], "resident-external");
     assert_eq!(stats["routing_policy"], "require-resident");
-    assert!(stats.get("backend").is_none());
+    assert_eq!(stats.get("backend").is_some(), args.contains(&"--no-opt"));
     let revision = stats["program_revision"].as_str().unwrap();
     assert_eq!(revision.len(), 64);
     revision.to_owned()
@@ -275,7 +338,7 @@ fn draft16_closed_calls_use_the_resident_external_graph() {
 
 #[cfg(feature = "build")]
 #[test]
-fn build_uses_the_same_opt_in_graph_and_bytecode_needs_no_source_flags() {
+fn build_uses_the_same_default_graph_and_bytecode_needs_no_source_flags() {
     let directory = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
     let source = directory.path().join("counter.mec");
     let bytecode = source.with_extension("mecb");
@@ -285,16 +348,9 @@ fn build_uses_the_same_opt_in_graph_and_bytecode_needs_no_source_flags() {
     let bytecode = bytecode.to_str().unwrap();
     let build = |flag: &str, source: &str, bytecode: &str| {
         Command::new(env!("CARGO_BIN_EXE_mech"))
-            .args([
-                "--no-config",
-                "build",
-                flag,
-                "--emit",
-                "bytecode",
-                "-o",
-                bytecode,
-                source,
-            ])
+            .args(["--no-config", "build"])
+            .args((!flag.is_empty()).then_some(flag))
+            .args(["--emit", "bytecode", "-o", bytecode, source])
             .current_dir(env!("CARGO_MANIFEST_DIR"))
             .output()
             .unwrap()
@@ -304,14 +360,29 @@ fn build_uses_the_same_opt_in_graph_and_bytecode_needs_no_source_flags() {
             .status
             .success()
     );
-    success(build("--draft16", source, bytecode));
+    success(build("", source, bytecode));
     let revision = graph_revision(&["--draft16", source]);
     assert_eq!(revision, graph_revision(&[bytecode]));
     rejected(reference(&[bytecode]), "requires a Mech source root");
 
+    std::fs::write(
+        source,
+        "a<m_f64> := 0.5\nb<ft_f64> := 1\nx<cm_f64> := a + b",
+    )
+    .unwrap();
+    let typed = directory.path().join("scaled.mecb");
+    let typed = typed.to_str().unwrap();
+    success(build("", source, typed));
+    let rev = graph_revision(&[source]);
+    assert_eq!(rev, graph_revision(&[typed]));
+    assert_eq!(rev, graph_revision(&["--legacy-types", typed]));
+    assert_eq!(
+        rev,
+        graph_revision(&["--backend", "interpreter", "--no-opt", typed])
+    );
     let client = directory.path().join("client.mecb");
     let client = client.to_str().unwrap();
-    success(build("--draft16", CLIENT, client));
+    success(build("", CLIENT, client));
     assert_eq!(
         client_revision(&["--draft16", CLIENT]),
         client_revision(&[client])

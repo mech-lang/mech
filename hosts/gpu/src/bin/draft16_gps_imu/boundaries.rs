@@ -10,7 +10,6 @@ fn installed(source: &str, test: impl Fn(&mut MechRuntime, &Sensor)) {
             let mut compiler = graph_sensor::builder(&feed)
                 .build_compiler()
                 .unwrap()
-                .with_draft16()
                 .with_draft16_graph_options(options);
             let product = compiler.compile_source_artifact(source).unwrap();
             let bytes = encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
@@ -161,7 +160,6 @@ fn grants() {
         let mut compiler = graph_sensor::builder(&feed)
             .build_compiler()
             .unwrap()
-            .with_draft16()
             .with_draft16_graph_options(options);
         let err = compiler
             .compile_source_artifact(&source)

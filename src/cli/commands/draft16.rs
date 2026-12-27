@@ -47,7 +47,7 @@ pub(super) fn no_opt_arg() -> Arg {
     Arg::new("no-opt")
         .long("no-opt")
         .action(ArgAction::SetTrue)
-        .help("Disable reference evaluator passes and numeric backend optimizations")
+        .help("Disable optional type-driven rewrites and numeric backend optimizations")
 }
 
 #[cfg(feature = "run")]

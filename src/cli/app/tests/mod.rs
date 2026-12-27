@@ -237,7 +237,7 @@ mod build_input_tests {
                 .map(|path| path.display().to_string())
                 .collect(),
             emit: BuildEmit::Bytecode,
-            draft16: false,
+            legacy_types: false,
             cranelift: false,
             compact: false,
             thin_host: false,
