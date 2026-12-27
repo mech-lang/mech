@@ -69,6 +69,8 @@ pub(crate) enum CheckedOperation {
 /// are materialized at the specialized parameter, never at their default.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedCall {
+    /// Selected canonical operation, including calls through local aliases.
+    pub catalog: Option<&'static str>,
     pub signature: Signature,
     pub inputs: Vec<Kind>,
     pub conversions: Vec<Destination>,

@@ -20,7 +20,7 @@ impl CanonicalTypedModule {
                 return None;
             }
             let name = selector.split('/').next()?;
-            (!matches!(name, "map" | "sequence" | "set")).then_some(name)
+            Module::catalog_exports(name).is_empty().then_some(name)
         })
     }
 }

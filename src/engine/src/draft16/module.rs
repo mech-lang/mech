@@ -5,6 +5,18 @@ fn bracketed(text: &str) -> Option<&str> {
 }
 
 impl Module {
+    // Import discovery and binding must agree on which canonical paths
+    // come from the host catalog rather than another source module.
+    pub(crate) fn catalog_exports(module: &str) -> &'static [&'static str] {
+        match module {
+            "map" => &["map/keys"],
+            "sequence" => &["sequence/length"],
+            "set" => &["set/proper-subset", "set/not-equals"],
+            "math" => &["math/sqrt", "math/sin", "math/cos", "math/atan2"],
+            _ => &[],
+        }
+    }
+
     pub(super) fn empty(name: &str) -> Result<Self> {
         identifier(name)?;
         Ok(Self {
@@ -337,12 +349,7 @@ impl Module {
         // A local call alias changes only the call spelling. Projection
         // resolution still uses the member of the canonical export.
         let (module, selection) = selector.split_once('/').unwrap_or((selector, ""));
-        let catalog: &[&'static str] = match module {
-            "map" => &["map/keys"],
-            "sequence" => &["sequence/length"],
-            "set" => &["set/proper-subset", "set/not-equals"],
-            _ => &[],
-        };
+        let catalog = Self::catalog_exports(module);
         if !catalog.is_empty() {
             let group = selection
                 .strip_prefix('{')

@@ -519,12 +519,13 @@ impl Scalars<'_> {
                     stored.nominal = Some(Box::new(kind.clone()));
                     return Ok(stored);
                 }
-                let function = module
-                    .callable(name)
-                    .ok_or_else(|| self.error(format!("unresolved function {name}")))?;
                 let plan = plan.get().map(Box::as_ref);
+                let function = module.callable(name);
+                let unresolved = || self.error(format!("unresolved function {name}"));
                 let params = &plan
-                    .map_or(&function.signature, |checked| &checked.signature)
+                    .map(|p| &p.signature)
+                    .or_else(|| function.map(|f| &f.signature))
+                    .ok_or_else(unresolved)?
                     .inputs;
                 if args.len() != params.len() {
                     return Err(self.error("function arity mismatch"));
@@ -547,6 +548,35 @@ impl Scalars<'_> {
                         slots,
                     )?);
                 }
+                if let Some(plan) = plan
+                    && let Some(op) = plan.catalog
+                {
+                    let mut inputs = Vec::with_capacity(values.len());
+                    for ((value, param), site) in
+                        values.into_iter().zip(params).zip(&plan.conversions)
+                    {
+                        inputs.push(self.convert_kind(module, value, &param.kind, *site)?.edge());
+                    }
+                    let (inputs, output) = self
+                        .builder
+                        .resolve_maintained_call(op, inputs, self.syntax)?
+                        .ok_or_else(|| self.error(format!("missing catalog operation {op}")))?;
+                    let edge = self.builder.emit_checked_operation(
+                        op,
+                        inputs,
+                        output,
+                        self.syntax,
+                        "call",
+                        None,
+                    )?;
+                    let result = self.numeric(&plan.signature.result)?;
+                    if self.builder.schema_of(edge)? != Some(self.schema(result.repr)?) {
+                        return Err(self.error(format!("unexpected result kind for {op}")));
+                    }
+                    return Ok(Scalar::stored(edge, result));
+                }
+                let function =
+                    function.ok_or_else(|| self.error(format!("unresolved function {name}")))?;
                 self.call(module, &function.origin, values, plan, depth + 1)
             }
             _ => Err(self.error("unsupported scalar expression or recursive call")),

@@ -321,17 +321,38 @@ impl Frame<'_> {
         if let Some(Export::Constructor(decl)) = self.module.symbols.get(name) {
             return self.construct(decl, args);
         }
-        if !self.module.symbols.contains_key(name)
+        let catalog = if !self.module.symbols.contains_key(name)
             && !self.locals.bindings.contains_key(name)
             && !self.captures.contains_key(name)
         {
-            let canonical = self.module.builtins.get(name).copied();
-            if canonical.is_none() && matches!(name, "map/keys" | "sequence/length") {
-                return Err(format!("missing import for {name}"));
+            match self.module.builtins.get(name).copied() {
+                Some(op) if op.starts_with("math/") => Some(op),
+                None if matches!(name, "map/keys" | "sequence/length") => {
+                    return Err(format!("missing import for {name}"));
+                }
+                canonical => return self.intrinsic(canonical.unwrap_or(name), args),
             }
-            return self.intrinsic(canonical.unwrap_or(name), args);
-        }
-        let target = self.read(name)?;
+        } else {
+            None
+        };
+        // Transcendentals take dimensionless magnitudes. A call site
+        // explicitly divides out the reference unit (e.g. one radian).
+        // Use the normal parameter checks, including lossless admission.
+        let target = if let Some(op) = catalog {
+            let kind = Kind::Numeric(NumericKind::scalar(Repr::F64));
+            let input = Param {
+                name: None,
+                kind: kind.clone(),
+                consume: false,
+            };
+            Value::unknown(&Kind::Function(Signature {
+                inputs: vec![input; if op == "math/atan2" { 2 } else { 1 }],
+                result: Box::new(kind),
+                writes: Some(0),
+            }))
+        } else {
+            self.read(name)?
+        };
         let Kind::Function(signature) = &target.kind else {
             return Err(format!("{name} is not callable"));
         };
@@ -382,6 +403,7 @@ impl Frame<'_> {
             && let Some(record) = site
         {
             let checked = CheckedCall {
+                catalog,
                 signature: specialized.clone(),
                 inputs: kinds,
                 conversions: conversions.clone(),
@@ -418,6 +440,12 @@ impl Frame<'_> {
                 }
             }
             values.push(value);
+        }
+        if catalog.is_some() {
+            // The catalog owns evaluation. The graph builder must resolve
+            // this operation against the enabled distribution before use.
+            self.flow.may_fail |= catalog == Some("math/sqrt");
+            return Ok(Value::unknown(&specialized.result));
         }
         let closed = if self.locals.bindings.contains_key(name) {
             None
