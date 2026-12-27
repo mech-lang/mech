@@ -10,6 +10,40 @@ address. Compiler regression tests remain in this repository under `hosts/gpu/te
 and `src/engine/src/native_sequence`. New benchmark results belong in the benchmark
 repository.
 
+## Parallel functional arrays
+
+Use the matching `codex/parallel-array-languages` branch of
+[mech-lang/benchmarks](https://github.com/mech-lang/benchmarks) for the
+programs, references and runner in `experiments/mech/parallel-arrays-v1/`.
+The compiler baseline is `a000f9ebf9`, the parent of the first Draft 16 change.
+From the Mech repository root, build and test the qualification driver with
+
+```sh
+cargo build --locked --release -p mech-gpu --no-default-features \
+  --features canonical-native-program --example polybench_qualification
+cargo test --locked --release -p mech-gpu --no-default-features \
+  --features canonical-native-program --example polybench_qualification
+```
+
+The driver takes `SOURCE.mec INPUTS.json SAMPLES [MODE]`. With no mode it
+keeps the PolyBench cache walk. Two opt-in modes support this study.
+
+* `verified-warm` compiles once with Cranelift, makes one untimed call and
+  times subsequent checked calls on the same inputs. After each sample it
+  checks the last output's resolved dimensions and canonical value against
+  the untimed result. The runner separately checks that result against a
+  reference implementation.
+* `resident-check` requires zero samples. It activates a resident instance,
+  prepares and publishes one turn, and returns its final output. Only that
+  instance receives the qualification driver's compute and comparison
+  allowances of 10¹⁵ each. The ordinary `resident-reference` mode retains
+  the runtime defaults.
+
+Both modes report the element type and shape. Scalars have a null shape.
+The examples use round-trip JSON parsing to preserve double-precision inputs.
+
+## Archived campaigns
+
 The compression records from [Mech PR #973](https://github.com/mech-lang/mech/pull/973)
 are preserved in the [benchmarks archive](https://github.com/mech-lang/benchmarks/blob/4fb50f3879599b4a799e85a73fa39eccd8706e2c/archive/compiler/mech-pr-973-9087b1f077/)
 and its [pinned payload release](https://github.com/mech-lang/benchmarks/releases/tag/mech-pr-973-evidence-9087b1f077).
