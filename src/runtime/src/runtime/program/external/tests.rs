@@ -1696,6 +1696,53 @@ fn capacity_is_reserved_before_observation_capture() -> MResult<()> {
 }
 
 #[test]
+fn capture_uses_the_admitted_packet_once_and_never_resamples_it() -> MResult<()> {
+    let trace = Arc::new(Mutex::new(ProviderTrace::default()));
+    let (artifact, instance, providers) = fixture(trace.clone(), ProviderProtocol::AfterCommit)?;
+    let mut active = coordinator(
+        instance,
+        &artifact,
+        &providers,
+        ResidentExternalLimits::default(),
+    )?;
+    let mut update = crate::RuntimeHostInputUpdate {
+        source: crate::RuntimeHostInputSource::new("test-resource://ekf/frame", "sample")?,
+        value: RuntimeHostInputValue::F64Matrix {
+            rows: 4,
+            columns: 1,
+            values: vec![0.2, 0.01, 5.0, -2.0],
+        },
+    };
+    assert!(
+        active
+            .admit_host_turn(&[update.clone(), update.clone()])
+            .is_err()
+    );
+    assert_eq!(active.input_facts().count(), 0);
+    let admission = active.admit_host_turn(std::slice::from_ref(&update))?;
+    // Editing the host packet after admission cannot change the checked facts.
+    let RuntimeHostInputValue::F64Matrix { values, .. } = &mut update.value else {
+        unreachable!()
+    };
+    values[2] = 42.0;
+    active.execute_admitted_host_turn(admission, |_| Ok(()))?;
+    active.execute_turn_with_host_updates(&[update])?;
+    let mut captured = Vec::new();
+    for (_, batch) in active.input_facts() {
+        let ValueData::Matrix(matrix) = batch.facts[0].value.data() else {
+            panic!("expected matrix")
+        };
+        let SequenceView::F64(values) = matrix.elements() else {
+            panic!("expected dense f64")
+        };
+        captured.push(values[2].to_f64());
+    }
+    assert_eq!(captured, [5.0, 42.0]);
+    assert_eq!(trace.lock().unwrap().reads, 0);
+    Ok(())
+}
+
+#[test]
 fn sample_only_host_updates_obey_the_live_snapshot_byte_limit() -> MResult<()> {
     let trace = Arc::new(Mutex::new(ProviderTrace::default()));
     let (artifact, instance, providers) = fixture(trace, ProviderProtocol::AfterCommit)?;

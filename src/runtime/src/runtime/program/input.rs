@@ -319,7 +319,6 @@ impl crate::runtime::MechRuntime {
             drop(admission_phase);
             let before = execution.coordinator.structural_probe();
             let turn = execution.coordinator.execute_admitted_host_turn(
-                &latest_updates,
                 admission,
                 move |_| {
                     super::super::limits::enforce_turn_duration_limit(

@@ -244,6 +244,14 @@ pub(crate) struct ResidentExternalTurnAdmission {
     before_epoch: InstanceEpoch,
 }
 
+/// A one-use admission owns the checked values in observation order.
+/// A caller cannot swap the packet between admission and capture. Missing
+/// paths remain absent so held samples do not become new triggers.
+pub(crate) struct AdmittedHostTurn {
+    admission: ResidentExternalTurnAdmission,
+    values: Vec<Option<Value>>,
+}
+
 impl ResidentExternalCoordinator {
     #[cfg(feature = "resident-routing")]
     pub(crate) fn reserve_effect_workspace(&mut self, enabled: bool) {
@@ -681,23 +689,10 @@ impl ResidentExternalCoordinator {
         updates: &[crate::RuntimeHostInputUpdate],
     ) -> MResult<()> {
         self.ensure_live_bindings()?;
-        self.validate_host_updates(updates)?;
+        let values = self.bind_host_updates(updates)?;
         let mut replacements = Vec::new();
-        for (ordinal, observation) in self.bound.observations().iter().enumerate() {
-            let Some(update) = updates.iter().rev().find(|update| {
-                update.source.base_uri() == observation.request.base_uri
-                    && update.source.path() == observation.request.path
-            }) else {
-                continue;
-            };
-            let source_value = update.value.clone().into_value()?;
-            let value = self
-                .rebind_observation_value(observation, &source_value)
-                .map_err(|error| {
-                    invalid_value(format!(
-                        "host input does not match the observed schema: {error:?}"
-                    ))
-                })?;
+        for (ordinal, value) in values.into_iter().enumerate() {
+            let Some(value) = value else { continue };
             let retained_bytes =
                 retained_input_value_bytes(&value, value.shape(), self.artifact.schemas())?;
             replacements.push((ordinal, value, retained_bytes));
@@ -845,37 +840,30 @@ impl ResidentExternalCoordinator {
         updates: &[crate::RuntimeHostInputUpdate],
     ) -> MResult<ResidentExternalTurnOutcome> {
         let admission = self.admit_host_turn(updates)?;
-        self.execute_live_turn(
-            Some(updates),
-            admission,
-            ResidentExternalTurnMode::Ordinary,
-            true,
-            |_| Ok(()),
-        )
+        self.execute_admitted_host_turn(admission, |_| Ok(()))
     }
 
     pub(crate) fn admit_host_turn(
         &mut self,
         updates: &[crate::RuntimeHostInputUpdate],
-    ) -> MResult<ResidentExternalTurnAdmission> {
+    ) -> MResult<AdmittedHostTurn> {
         self.ensure_live_bindings()?;
-        self.validate_host_updates(updates)?;
-        self.reserve_live_turn()
+        let values = self.bind_host_updates(updates)?;
+        let admission = self.reserve_live_turn()?;
+        Ok(AdmittedHostTurn { admission, values })
     }
 
-    #[cfg(feature = "resident-routing")]
     pub(crate) fn execute_admitted_host_turn<F>(
         &mut self,
-        updates: &[crate::RuntimeHostInputUpdate],
-        admission: ResidentExternalTurnAdmission,
+        host: AdmittedHostTurn,
         prepublication: F,
     ) -> MResult<ResidentExternalTurnOutcome>
     where
         F: FnOnce(&PreparedResidentTurn<'_>) -> MResult<()>,
     {
         self.execute_live_turn(
-            Some(updates),
-            admission,
+            Some(&host.values),
+            host.admission,
             ResidentExternalTurnMode::Ordinary,
             true,
             prepublication,
@@ -1050,37 +1038,45 @@ impl ResidentExternalCoordinator {
             })
     }
 
-    fn validate_host_updates(&self, updates: &[crate::RuntimeHostInputUpdate]) -> MResult<()> {
+    fn bind_host_updates(
+        &self,
+        updates: &[crate::RuntimeHostInputUpdate],
+    ) -> MResult<Vec<Option<Value>>> {
         #[cfg(feature = "runtime_bench_probes")]
         let _phase = enter(Phase::Validation);
+        let observations = self.bound.observations();
+        let mut values = vec![None; observations.len()];
         let mut sources = std::collections::BTreeSet::new();
         for update in updates {
-            if !sources.insert(update.source.clone()) {
+            if !sources.insert(&update.source) {
                 return invalid_coordinator("host input repeats an activated source value");
             }
-            let matching = self
-                .bound
-                .observations()
+            let mut matching = observations
                 .iter()
-                .filter(|observation| {
+                .enumerate()
+                .filter(|(_, observation)| {
                     update.source.base_uri() == observation.request.base_uri
                         && update.source.path() == observation.request.path
                 })
-                .collect::<Vec<_>>();
-            if matching.is_empty() {
+                .peekable();
+            if matching.peek().is_none() {
                 return invalid_coordinator("host input does not match an activated observation");
             }
             let value = update.value.clone().into_value()?;
-            for observation in matching {
-                self.rebind_observation_value(observation, &value)
-                    .map_err(|error| {
-                        invalid_value(format!(
-                            "host input does not match its activated schema: {error:?}"
-                        ))
-                    })?;
+            for (ordinal, observation) in matching {
+                // Several ports can observe the same source. Validate each
+                // declared schema, including its current shape and lifetime.
+                values[ordinal] = Some(
+                    self.rebind_observation_value(observation, &value)
+                        .map_err(|error| {
+                            invalid_value(format!(
+                                "host input does not match its activated schema: {error:?}"
+                            ))
+                        })?,
+                );
             }
         }
-        Ok(())
+        Ok(values)
     }
 
     /// Replays one canonical recorded turn attempt.
@@ -1124,7 +1120,7 @@ impl ResidentExternalCoordinator {
 
     fn execute_live_turn<F>(
         &mut self,
-        host_updates: Option<&[crate::RuntimeHostInputUpdate]>,
+        host_updates: Option<&[Option<Value>]>,
         admission: ResidentExternalTurnAdmission,
         mode: ResidentExternalTurnMode,
         consumes_pending_inputs: bool,
@@ -2122,7 +2118,7 @@ impl ResidentExternalCoordinator {
 
     fn capture_with_providers(
         &self,
-        host_updates: Option<&[crate::RuntimeHostInputUpdate]>,
+        host_updates: Option<&[Option<Value>]>,
         mode: ResidentExternalTurnMode,
     ) -> Result<LiveInputBatch, CaptureFailure> {
         let mut facts: Vec<LiveInputFact> = Vec::with_capacity(self.bound.observations().len());
@@ -2134,20 +2130,11 @@ impl ResidentExternalCoordinator {
                     .checked_add(ordinal as u64)
                     .ok_or_else(sequence_exhausted)?;
                 let sequence = InputSequence::new(sequence_value).ok_or_else(sequence_exhausted)?;
-                let packet_value = host_updates.and_then(|updates| {
-                    updates.iter().rev().find(|update| {
-                        update.source.base_uri() == observation.request.base_uri
-                            && update.source.path() == observation.request.path
-                    })
-                });
-                let value = if let Some(update) = packet_value {
-                    let source_value = update.value.clone().into_value()?;
-                    self.rebind_observation_value(observation, &source_value)
-                        .map_err(|error| {
-                            invalid_value(format!(
-                                "host input does not match the observed schema: {error:?}"
-                            ))
-                        })?
+                let packet_value = host_updates
+                    .and_then(|values| values.get(ordinal))
+                    .and_then(Option::as_ref);
+                let value = if let Some(value) = packet_value {
+                    value.clone()
                 } else if let Some(value) = matches!(
                     mode,
                     ResidentExternalTurnMode::Ordinary
