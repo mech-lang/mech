@@ -4,6 +4,15 @@ The first demonstration asks whether a host can plan a turn with eight action sl
 
 The parent is `codex/clbg-native-unification` at `2c084ec712`. [Run the examples and conformance suites](type-system-draft16.md) or [inspect the measured results and raw samples](measurements/draft16.md).
 
+## Expression boundaries under §§1.5 and 4.2.1
+
+In `x<u32> := 5 / 2 * 2` the division is an operand of multiplication.
+Its open operands default to binary64, giving 2.5. The product stores as
+`5u32`. The same holds with parentheses around the division. A direct
+`x<u32> := 5 / 2` uses the receiving representation and gives `2u32`.
+An explicit peer in `5u32 / 2 * 2` selects integer division and gives
+`4u32`. The single rational token `1/2` remains distinct from division.
+
 ## What the new guarantee buys
 
 The client compiles against the serialized relay interface. The eight calls to the same replaceable slot are independent of which body the host will install next. An eight-slot host can ask whether `module.handler_writes("tick")` is at most `Bound::Finite(8)` before activation.

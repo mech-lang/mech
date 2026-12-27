@@ -8065,3 +8065,33 @@ fn interactive_planning_projection_keeps_mutable_binding_state_identity() {
         mech_engine::SlotRole::State,
     );
 }
+
+#[test]
+fn destination_guides_only_the_direct_literal_operation() {
+    for (expression, integer) in [
+        ("5 / 2", true),
+        ("5 / 2 * 2", false),
+        ("(5 / 2) * 2", false),
+        ("5u32 / 2 * 2", true),
+    ] {
+        let source = format!("x<u32> := {expression}\nx\n");
+        let graph = CanonicalSourceFrontend
+            .compile_document(&document(&source))
+            .unwrap();
+        let first = graph.program().nodes.first().expect("division");
+        assert_eq!(first.inputs.len(), 2);
+        for input in &first.inputs {
+            let SourceValue::Constant(id) = input else {
+                panic!("expected literal operands")
+            };
+            let data = graph.constants().get(*id).unwrap().data();
+            assert!(
+                matches!(
+                    (integer, data),
+                    (true, ValueData::U32(_)) | (false, ValueData::F64(_))
+                ),
+                "{source} {data:?}"
+            );
+        }
+    }
+}

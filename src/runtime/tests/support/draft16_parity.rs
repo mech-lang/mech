@@ -3,6 +3,13 @@ use mech_core::ValueData;
 use mech_engine::{draft16::Optimizations, resident::GraphNumericBackend};
 use mech_runtime::{ResidentDurabilityPolicy::Retained, RuntimeBuilder};
 
+#[derive(Clone, Copy, Debug)]
+enum Route {
+    Source,
+    Artifact,
+    Bytecode,
+}
+
 fn builder() -> RuntimeBuilder {
     RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog())
 }
@@ -47,6 +54,14 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
             "d<m> := 1\nf(n<u32>) => <u32> := n.\nx := f(5 / 2)",
             Count(2),
         ),
+        ("x<u32> := 5 / 2 * 2", Count(5)),
+        ("x<u32> := (5 / 2) * 2", Count(5)),
+        ("d<m> := 1\nx<u32> := 5 / 2 * 2", Count(5)),
+        ("d<m> := 1\nx<u32> := (5 / 2) * 2", Count(5)),
+        ("x<u32> := 5 / 2", Count(2)),
+        ("d<m> := 1\nx<u32> := 5 / 2", Count(2)),
+        ("x<u32> := 5u32 / 2 * 2", Count(4)),
+        ("d<m> := 1\nx<u32> := 5u32 / 2 * 2", Count(4)),
         ("n<u32> := 5\nx := n / 2", Count(2)),
         ("d<m> := 1\nn<u32> := 5\nx := n / 2", Count(2)),
         ("n<u32> := 2\nx := (5) / n", Count(2)),
@@ -172,19 +187,19 @@ pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
             .compile_source_artifact(source)
             .unwrap_or_else(|e| panic!("{source}: {e:?}"));
         let bytes = mech_engine::encode_program_artifact_bytecode_v1(compiled.artifact()).unwrap();
-        for decode in [false, true] {
+        for route in [Route::Source, Route::Artifact, Route::Bytecode] {
             let mut rt = builder().build().unwrap();
             rt.set_graph_optimizations(options);
             executor.reset_stats();
             let loaded = executor
                 .with(|| {
-                    if decode {
-                        rt.load_bytecode_program(&bytes, Retained)
-                    } else {
-                        rt.load_source_program(source, Retained)
+                    match route {
+                        Route::Source => rt.load_source_program(source, Retained),
+                        Route::Artifact => rt.load_compiled_program(compiled.artifact().clone(), Retained),
+                        Route::Bytecode => rt.load_bytecode_program(&bytes, Retained),
                     }
                 })
-                .unwrap_or_else(|e| panic!("{source}, decoded={decode}: {e:?}"));
+                .unwrap_or_else(|e| panic!("{source}, route={route:?}: {e:?}"));
             assert_eq!(
                 loaded.info.program_revision,
                 Some(compiled.artifact().revision())

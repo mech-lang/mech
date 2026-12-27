@@ -4569,6 +4569,9 @@ impl SemanticBuilder {
         if operators.is_empty() {
             return self.formula_with_expected(&first, expected);
         }
+        // Chains are left associative. In (a / b) * c, the division
+        // is an operand even when its parentheses were omitted.
+        let expected = expected.filter(|_| operators.len() == 1);
         let mut accumulated = None;
         for (operator, rhs) in operators.into_iter().zip(operands) {
             use CanonicalOperator::*;
