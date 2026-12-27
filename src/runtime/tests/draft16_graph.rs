@@ -199,6 +199,9 @@ fn float_overflow_is_checked_in_arithmetic_and_compound_stores() {
     let mut compiler = builder().build_compiler().unwrap().with_draft16();
     for source in [
         "x := 1.0e309",
+        "+> math\nx := math/sqrt(-1.0)",
+        "x := matrix/dot([1.0e308 1.0], [2.0 1.0])",
+        "a<[f32]:1,2> := [3.0e38 3.0e38]\nb<[f32]:1,2> := [1.0 1.0]\nx := matrix/dot(a, b)",
         "x := 1.0e308 * 2.0",
         "x := [1.0 1.0e308] * 2.0",
         "x := math/mul(1.0e308, 2.0)",
@@ -275,5 +278,44 @@ fn selected_compound_overflow_preserves_every_cell() {
                 .collect(),
         );
         assert_eq!(value.value().canonical_data_draft().unwrap(), expected);
+    }
+}
+
+#[test]
+fn floating_catalog_results_fail_before_publication_even_outside_basic_arithmetic() {
+    use mech_core::ValueData;
+    use mech_runtime::{ResidentDurabilityPolicy::Retained, RuntimeBuilder};
+    let builder = || RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog());
+    let mut compiler = builder().build_compiler().unwrap().with_draft16();
+    for (init, expression, first) in [
+        ("4.0", "math/sqrt(x) - 3.0", -1.0),
+        ("5.0e307", "matrix/dot([x 0.0], [2.0 1.0])", 1.0e308),
+        ("5.0e307", "[x 0.0] · [2.0 1.0]", 1.0e308),
+    ] {
+        let source = format!("+> math\n~x<f64> := {init}\n~> tick {{ x = {expression} }}\nx\n");
+        let product = compiler
+            .compile_source_artifact(&source)
+            .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
+        for decoded in [false, true] {
+            let mut runtime = builder().build().unwrap();
+            if decoded {
+                runtime.load_bytecode_program(&bytes, Retained).unwrap();
+            } else {
+                runtime.enable_draft16();
+                runtime
+                    .load_interactive_source_program(&source, Retained)
+                    .unwrap();
+            }
+            runtime.step_active_program().unwrap();
+            for _ in 0..2 {
+                assert!(
+                    runtime.step_active_program().is_err(),
+                    "{source} decoded={decoded}"
+                );
+                let prior = runtime.program_output_value().unwrap().unwrap();
+                assert!(matches!(prior.value().data(), ValueData::F64(n) if n.to_f64() == first));
+            }
+        }
     }
 }

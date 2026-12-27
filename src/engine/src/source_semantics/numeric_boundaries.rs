@@ -86,17 +86,56 @@ impl SemanticBuilder {
             }
         }
         let output = output.into();
-        let mut check = self.draft16 && (arithmetic || selected);
+        // A catalog name is not evidence of finiteness. Every call or
+        // operator producing floating storage needs a checked edge unless
+        // all results were proved finite at the operation's precision.
+        let mut check = self.draft16;
+        let error = || SourceSemanticError {
+            code: "source-semantics/non-finite-result",
+            message: format!("{name} produces a non-finite result"),
+            anchor: SourceSemanticAnchor::for_node(syntax),
+        };
+        if check
+            && name == "math/sqrt"
+            && let [PendingValue::Constant(input)] = inputs.as_slice()
+        {
+            let cells = match &self.constants[*input].data {
+                ValueDataDraft::Matrix(cells) => cells.as_ref(),
+                cell => core::slice::from_ref(cell),
+            };
+            if cells.iter().any(|cell| match cell {
+                ValueDataDraft::F64(value) => value.to_f64() < 0.0,
+                ValueDataDraft::F32(value) => value.to_f32() < 0.0,
+                _ => false,
+            }) {
+                return Err(error());
+            }
+        }
+        if check
+            && name == "matrix/dot"
+            && let [PendingValue::Constant(a), PendingValue::Constant(b)] = inputs.as_slice()
+            && let (ValueDataDraft::Matrix(xs), ValueDataDraft::Matrix(ys)) =
+                (&self.constants[*a].data, &self.constants[*b].data)
+            && xs.len() == ys.len()
+        {
+            // Match resident reduction order, including the rounding of
+            // each f32 multiply and add. Keep the checked graph edge too.
+            let mut sum = None;
+            for (x, y) in xs.iter().zip(ys.iter()) {
+                let Some(product) = scalar("math/mul", x, y).map_err(|_| error())? else {
+                    break;
+                };
+                sum = match sum {
+                    Some(previous) => scalar("math/add", &previous, &product).map_err(|_| error())?,
+                    None => Some(product),
+                };
+            }
+        }
         if check
             && arithmetic
             && let [PendingValue::Constant(a), PendingValue::Constant(b)] = inputs.as_slice()
         {
             let (a, b) = (&self.constants[*a], &self.constants[*b]);
-            let error = || SourceSemanticError {
-                code: "source-semantics/non-finite-result",
-                message: format!("{name} produces a non-finite result"),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            };
             // Preserve the operation's own rounding point for the next
             // constant expression. A receiver can have a different precision.
             let evaluate =
