@@ -3042,6 +3042,7 @@ fn observations_share_snapshot(
     right: &super::BoundResidentObservation,
 ) -> bool {
     left.request == right.request
+        && left.unit == right.unit
         && left.input.schema_key == right.input.schema_key
         && left.input.shape == right.input.shape
 }
@@ -3058,6 +3059,7 @@ fn observations_share_host_payload(
     right: &super::BoundResidentObservation,
 ) -> bool {
     observations_share_host_source(left, right)
+        && left.unit == right.unit
         && left.input.schema_key == right.input.schema_key
         && left.input.shape == right.input.shape
 }

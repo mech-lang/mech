@@ -18,7 +18,7 @@ use mech_core::{
 
 use super::CompilerIrError;
 
-pub(crate) type StateUnitKeys = BTreeMap<CellSlotId, [u8; 32]>;
+pub(crate) type SlotUnitKeys = BTreeMap<CellSlotId, [u8; 32]>;
 
 fn append_block_contract_handles(
     block: &super::ControlBlock<OperationContractDeclaration>,
@@ -601,7 +601,7 @@ pub struct ProgramArtifact {
     source_nominal_declarations: Box<[SourceNominalDeclaration]>,
     // Kept out of physical storage. A runtime without the semantic compiler
     // still has to distinguish mg from kg when installing an edited program.
-    pub(crate) state_units: StateUnitKeys,
+    pub(crate) slot_units: SlotUnitKeys,
     // Current-process compiler planning evidence. This is intentionally not
     // part of ProgramArtifactDraft, ProgramRevision, or bytecode-v1 encoding.
     slot_shape_hints: BTreeMap<CellSlotId, ShapeInstance>,
@@ -744,17 +744,51 @@ impl ProgramArtifact {
         Ok(self)
     }
 
+    /// Only the output slot of a resource read can carry observation units.
+    pub(crate) fn observation_request(
+        &self,
+        slot: CellSlotId,
+    ) -> Option<&mech_core::ExecutionResourceRequest> {
+        let declaration = self.slots.get(slot.get() as usize)?;
+        let ProducerReference::NodeOutput { node, .. } = declaration.producer else {
+            return None;
+        };
+        let requirement = self
+            .nodes
+            .get(node.get() as usize)?
+            .as_operation()?
+            .requirement?;
+        match self.requirements.get(requirement)? {
+            mech_core::ApplicationRequirement::Resource(request)
+                if declaration.role == SlotRole::Derived
+                    && request.intent == mech_core::ResourceIntent::Read =>
+            {
+                Some(request)
+            }
+            _ => None,
+        }
+    }
+
     /// Identity of the normalized dimension and scale for migration. Legacy
     /// artifacts without this evidence never match an explicitly typed row.
     pub fn state_unit_key(&self, slot: CellSlotId) -> Option<[u8; 32]> {
-        self.state_units.get(&slot).copied()
+        self.slots
+            .get(slot.get() as usize)
+            .filter(|s| s.role == SlotRole::State)
+            .and_then(|_| self.slot_unit_key(slot))
     }
 
-    pub(crate) fn with_state_units(
+    /// State and observation slots carry the same normalized unit identity.
+    /// Held samples are reusable only under the original slot contract.
+    pub fn slot_unit_key(&self, slot: CellSlotId) -> Option<[u8; 32]> {
+        self.slot_units.get(&slot).copied()
+    }
+
+    pub(crate) fn with_slot_units(
         mut self,
-        units: StateUnitKeys,
+        units: SlotUnitKeys,
     ) -> Result<Self, ArtifactBuildError> {
-        if units == self.state_units {
+        if units == self.slot_units {
             return Ok(self);
         }
         for &slot in units.keys() {
@@ -762,11 +796,11 @@ impl ProgramArtifact {
                 .slots
                 .get(slot.get() as usize)
                 .ok_or(ArtifactBuildError::UnknownSlot { slot })?;
-            if declaration.role != SlotRole::State {
+            if declaration.role != SlotRole::State && self.observation_request(slot).is_none() {
                 return Err(ArtifactBuildError::InvalidSlotRole { slot });
             }
         }
-        self.state_units = units;
+        self.slot_units = units;
         self.revision =
             super::encoding::program_artifact_revision(&self, &self.source_nominal_declarations)?;
         Ok(self)
@@ -826,7 +860,7 @@ impl ProgramArtifact {
         }
         .finalize()?
         .with_source_nominal_declarations(source_nominal_declarations)?
-        .with_state_units(self.state_units)?
+        .with_slot_units(self.slot_units)?
         .with_slot_shape_hints(shape_hints)
     }
 }
@@ -864,7 +898,7 @@ impl ProgramArtifactDraft {
             constraints: self.constraints,
             compute_regions: self.compute_regions,
             source_nominal_declarations: Box::new([]),
-            state_units: BTreeMap::new(),
+            slot_units: BTreeMap::new(),
             slot_shape_hints: BTreeMap::new(),
             #[cfg(all(
                 feature = "native-artifact",

@@ -522,15 +522,20 @@ impl<'a> Inliner<'a, '_> {
             {
                 return Err(self.unsupported("an event without an exact send contract"));
             }
-            observed.extend(context.read.into_values().map(|(_, req)| req));
+            observed.extend(context.read.into_values());
         }
         if module.requirements().iter().any(|r| !covered.contains(&r)) {
             return Err(self.unsupported("unaccounted provider access"));
         }
         self.builder.order_document_state_writers();
         let mut graph = self.builder.finish()?;
-        for request in observed {
+        for (value, request) in observed {
             let name = format!("@{}/{}", request.context_name, request.path);
+            if let Some(element) = value.row {
+                graph
+                    .observation_units
+                    .insert(name.clone(), unit_key(element));
+            }
             graph = graph.bind_resource_input(&name, request)?;
         }
         graph.document_owner = Some(document.scope_id());

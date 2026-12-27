@@ -613,12 +613,21 @@ pub struct ActivatedPlan {
     pub(crate) structural_projections: execution::StructuralProjectionTable,
     pub(crate) constant_regions: Box<[ResidentRegion]>,
     pub(crate) state_slots: Box<[CellSlotId]>,
-    state_units: crate::artifact::StateUnitKeys,
+    slot_units: crate::artifact::SlotUnitKeys,
     pub(crate) rmw_state_slots: Box<[CellSlotId]>,
     pub(crate) state_hash_seed: u64,
 }
 
 impl ActivatedPlan {
+    // Both reactivation and migration between live instances must retain
+    // semantic units even when the storage layouts happen to be identical.
+    fn can_migrate(&self, target: &ResolvedSlot, prior: &Self, source: &ResolvedSlot) -> bool {
+        target.role == source.role
+            && target.schema_key == source.schema_key
+            && target.shape == source.shape
+            && self.slot_units.get(&target.artifact_id) == prior.slot_units.get(&source.artifact_id)
+    }
+
     pub fn schemas(&self) -> &mech_core::SchemaTable {
         &self.schemas
     }
@@ -1857,12 +1866,8 @@ impl ReactiveInstance {
             let Some(source_slot) = source.plan.slots.get(mapping.source.get() as usize) else {
                 return Err(ResidentActivationError::InvalidStateMigration);
             };
-            if target.role != source_slot.role
-                || !matches!(target.role, SlotRole::State | SlotRole::Output)
-                || self.plan.state_units.get(&mapping.target)
-                    != source.plan.state_units.get(&mapping.source)
-                || target.schema_key != source_slot.schema_key
-                || target.shape != source_slot.shape
+            if !matches!(target.role, SlotRole::State | SlotRole::Output)
+                || !self.plan.can_migrate(target, &source.plan, source_slot)
             {
                 return Err(ResidentActivationError::IncompatibleState {
                     slot: mapping.target,
@@ -1925,7 +1930,8 @@ impl ReactiveInstance {
         if self.candidate_active {
             return Err(ResidentActivationError::ActiveCandidate);
         }
-        if artifact.revision() == self.plan.program_revision
+        if state_map.is_empty()
+            && artifact.revision() == self.plan.program_revision
             && activation_facts_fingerprint(facts) == self.plan.activation_facts_fingerprint
         {
             return Ok(());
@@ -2000,9 +2006,7 @@ impl ReactiveInstance {
                     .slots
                     .get(source_id.get() as usize)
                     .filter(|source| {
-                        source.role == SlotRole::State
-                            && source.schema_key == target.schema_key
-                            && source.shape == target.shape
+                        replacement.plan.can_migrate(target, &self.plan, source)
                     })
             });
             if let Some(source) = compatible {
@@ -14504,7 +14508,7 @@ fn build_plan(
         structural_projections,
         constant_regions: layout.constant_regions,
         state_slots,
-        state_units: artifact.state_units.clone(),
+        slot_units: artifact.slot_units.clone(),
         rmw_state_slots,
         state_hash_seed,
     };

@@ -32,6 +32,8 @@ const DEFAULT_MAX_CONSTANT_CANONICALIZATION_WORK: u64 = 65_536;
 const WIRE_GRAPH_REVISION: u32 = 14;
 // An older decoder must refuse graphs whose migration requires unit evidence.
 const UNIT_GRAPH_REVISION: u32 = 15;
+// Older loaders must not reuse magnitude-only provider snapshots.
+const OBSERVATION_UNIT_REVISION: u32 = 16;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ArtifactDecodeLimits {
@@ -166,6 +168,8 @@ struct WireSlot {
     initializer: Option<WireSource>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     state_unit: Option<[u8; 32]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    observation_unit: Option<[u8; 32]>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -549,6 +553,9 @@ pub fn encode_program_artifact_sections(
                 SlotRole::Output => 4,
             },
             state_unit: artifact.state_unit_key(slot.slot),
+            observation_unit: artifact
+                .slot_unit_key(slot.slot)
+                .filter(|_| slot.role == SlotRole::Derived),
             initializer: slot.initializer.map(|initializer| match initializer {
                 InitializerReference::Constant(constant) => WireSource::Constant(constant.get()),
                 InitializerReference::Activation(slot) => WireSource::Slot(slot.get()),
@@ -591,7 +598,9 @@ pub fn encode_program_artifact_sections(
         slots: encode(&slots)?,
         producers: encode(&producers)?,
         nodes: encode(&WireGraph {
-            revision: if artifact.state_units.is_empty() {
+            revision: if slots.iter().any(|slot| slot.observation_unit.is_some()) {
+                OBSERVATION_UNIT_REVISION
+            } else if artifact.slot_units.is_empty() {
                 WIRE_GRAPH_REVISION
             } else {
                 UNIT_GRAPH_REVISION
@@ -793,11 +802,23 @@ fn decode_program_artifact_sections_owned(
     decoder.disable_recursion_limit();
     let graph = WireGraph::deserialize(&mut decoder)?;
     decoder.end()?;
-    let state_units = slots
-        .iter()
-        .filter_map(|s| s.state_unit.map(|key| (CellSlotId(s.slot), key)))
-        .collect::<BTreeMap<_, _>>();
-    let expected_revision = if state_units.is_empty() {
+    let mut slot_units = BTreeMap::new();
+    for slot in &slots {
+        if (slot.state_unit.is_some() && slot.role != 2)
+            || (slot.observation_unit.is_some() && slot.role != 3)
+        {
+            return Err(ArtifactBytecodeError::InvalidWireTag {
+                section: "unit slot",
+                tag: slot.role,
+            });
+        }
+        if let Some(key) = slot.state_unit.or(slot.observation_unit) {
+            slot_units.insert(CellSlotId(slot.slot), key);
+        }
+    }
+    let expected_revision = if slots.iter().any(|slot| slot.observation_unit.is_some()) {
+        OBSERVATION_UNIT_REVISION
+    } else if slot_units.is_empty() {
         WIRE_GRAPH_REVISION
     } else {
         UNIT_GRAPH_REVISION
@@ -1043,7 +1064,7 @@ fn decode_program_artifact_sections_owned(
     draft
         .finalize()?
         .with_source_nominal_declarations(source_nominal_declarations)?
-        .with_state_units(state_units)
+        .with_slot_units(slot_units)
         .map_err(ArtifactBytecodeError::from)
 }
 

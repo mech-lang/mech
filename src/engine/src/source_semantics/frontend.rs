@@ -172,6 +172,7 @@ pub struct CanonicalSourceProgram {
     compute_region: Option<(String, ComputePlacement)>,
     source_nominal_declarations: Box<[crate::SourceNominalDeclaration]>,
     state_units: BTreeMap<String, [u8; 32]>,
+    observation_units: BTreeMap<String, [u8; 32]>,
 }
 
 fn closed_input_schema_drafts(
@@ -572,9 +573,23 @@ impl CanonicalSourceProgram {
             };
             units.insert(slot, *key);
         }
+        if !self.observation_units.is_empty() {
+            let mut pending = self.observation_units.clone();
+            for slot in artifact.slots() {
+                if let Some(read) = artifact.observation_request(slot.slot) {
+                    let name = format!("@{}/{}", read.context_name, read.path);
+                    if let Some(key) = pending.remove(&name) {
+                        units.insert(slot.slot, key);
+                    }
+                }
+            }
+            if let Some((name, _)) = pending.into_iter().next() {
+                return Err(ArtifactBuildError::InvalidInteractiveBinding { name });
+            }
+        }
         artifact
             .with_source_nominal_declarations(declarations.into_boxed_slice())?
-            .with_state_units(units)
+            .with_slot_units(units)
     }
 
     fn attach_compute_region(
@@ -9681,6 +9696,7 @@ impl SemanticBuilder {
             compute_region: None,
             source_nominal_declarations: schemas.declarations,
             state_units: BTreeMap::new(),
+            observation_units: BTreeMap::new(),
         })
     }
 }

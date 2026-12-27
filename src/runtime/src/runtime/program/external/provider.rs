@@ -49,6 +49,7 @@ impl mech_engine::ExternalRequirementContractResolver for ResidentExternalContra
 
 #[derive(Clone, Debug)]
 pub struct BoundResidentObservation {
+    pub(crate) unit: Option<[u8; 32]>,
     pub input: ActivatedInput,
     pub node: NodeId,
     pub requirement: ApplicationRequirementId,
@@ -156,6 +157,7 @@ pub fn bind_replay_requirements(
             return invalid_binding(node, "observation requirement is not a read");
         }
         observations.push(BoundResidentObservation {
+            unit: artifact.slot_unit_key(input.artifact_slot),
             input: input.clone(),
             node,
             requirement,

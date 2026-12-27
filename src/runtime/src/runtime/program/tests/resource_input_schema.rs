@@ -601,4 +601,115 @@ fn replacing_an_event_program_never_relabels_committed_magnitudes() {
             assert_eq!(current(&previous), cells(&[20, 40]));
         }
     }
+    // An explicitly mapped storage-compatible slot cannot override its unit.
+    // Use the engine directly, without asking the runtime to select the map.
+    use mech_engine::__resident::{StateMigrationMapping, StateMigrationPolicy::*};
+    let state = |artifact: &mech_engine::ProgramArtifact| {
+        artifact
+            .slots()
+            .iter()
+            .find(|s| s.role == SlotRole::State)
+            .unwrap()
+            .slot
+    };
+    let edit = load(&source.replace("mm_u16", "cm_u16"), true);
+    let target = &execution(&edit).artifact;
+    let facts =
+        crate::runtime::program::loading::plan_resident_activation_facts(&edit.resources, target)
+            .unwrap();
+    let catalog = mech_stdlib::source_native_plan_catalog();
+    let mut previous = load(source, false);
+    send(&mut previous, vec![20]);
+    let map = [StateMigrationMapping {
+        source: state(&execution(&previous).artifact),
+        target: state(target),
+    }];
+    let ActiveProgramExecution::ResidentExternal(active) = &mut previous.active_program else {
+        panic!()
+    };
+    let instance = active.coordinator.instance_mut();
+    let epoch = instance.published_epoch();
+    let snapshot = |instance: &mech_engine::resident::ReactiveInstance| {
+        let Some(mech_engine::resident::ResidentValueBorrow::Snapshot {
+            values: [Some(value)],
+            ..
+        }) = instance.state_borrow(map[0].target)
+        else {
+            panic!()
+        };
+        value.canonical_data_draft().unwrap()
+    };
+    assert!(matches!(
+        instance.reactivate_with_state_map(
+            target,
+            &catalog,
+            &facts,
+            PreserveCompatibleRejectIncompatible,
+            &map
+        ),
+        Err(mech_engine::resident::ResidentActivationError::IncompatibleState { .. })
+    ));
+    assert_eq!(snapshot(instance), cells(&[20]));
+    assert_eq!(instance.published_epoch(), epoch);
+    instance
+        .reactivate_with_state_map(
+            target,
+            &catalog,
+            &facts,
+            PreserveCompatibleResetIncompatible,
+            &map,
+        )
+        .unwrap();
+    assert_eq!(snapshot(instance), cells(&[]));
+
+    // A held or pending reading cannot reintroduce the old magnitude when
+    // state has just been reset. A same-unit edit keeps its sample.
+    let typed = "@feed := test://typed/value{:read(data<[mm_u16]:1,*>)}\n\
+                 ~current<[mm_u16]:1,*> := []\n\
+                 ~> gps { current = @feed/data }\n";
+    for decoded in [false, true] {
+        for pending in [false, true] {
+            let mut previous = load(typed, decoded);
+            send(&mut previous, vec![20]);
+            let ActiveProgramExecution::ResidentExternal(old) = &mut previous.active_program else {
+                panic!()
+            };
+            if pending {
+                old.coordinator
+                    .sample_host_updates(&[crate::RuntimeHostInputUpdate {
+                        source: RuntimeHostInputSource::new("test://typed/value", "data").unwrap(),
+                        value: RuntimeHostInputValue::U16Matrix {
+                            rows: 1,
+                            columns: 1,
+                            values: vec![25],
+                        },
+                    }])
+                    .unwrap();
+            }
+            for (unit, expected) in [
+                ("mm", cells(&[if pending { 25 } else { 20 }])),
+                ("cm", cells(&[])),
+                ("s", cells(&[])),
+            ] {
+                let mut edited = load(&typed.replace("mm_u16", &format!("{unit}_u16")), !decoded);
+                edited
+                    .preserve_compatible_resident_state_from(&previous, &BTreeSet::new())
+                    .unwrap();
+                let ActiveProgramExecution::ResidentExternal(next) = &mut edited.active_program
+                else {
+                    panic!()
+                };
+                next.coordinator
+                    .execute_turn_with_host_updates(&[])
+                    .unwrap();
+                let captured = next.coordinator.input_facts().last().unwrap().1;
+                assert_eq!(
+                    captured.facts[0].value.canonical_data_draft().unwrap(),
+                    expected
+                );
+                send(&mut edited, vec![3]);
+                assert_eq!(current(&edited), cells(&[3]));
+            }
+        }
+    }
 }
