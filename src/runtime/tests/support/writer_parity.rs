@@ -79,6 +79,7 @@ const CLIENT: &str = include_str!("../../../../examples/draft16/replaceable.mec"
 
 pub fn writers(executor: &GraphNumericBackend, options: Optimizations) {
     rollback(executor, options);
+    independent_arguments(executor, options);
     for (kind, call) in [
         ("limited", "slot(@out, \"x\")"),
         ("quiet", "slot(@out, \"x\")"),
@@ -268,4 +269,32 @@ fn rollback(executor: &GraphNumericBackend, options: Optimizations) {
         reason.contains("capability") || reason.contains("authority"),
         "{reason}"
     );
+}
+
+fn independent_arguments(executor: &GraphNumericBackend, options: Optimizations) {
+    let source = CLIENT
+        .replace(
+            "~slot<limited>",
+            r#"banner := "audit"
+report(@dest<logger>, s<string>) => (out<string>) :=
+  @dest/line <- banner
+  out := s.
+<+ report
+both(f<limited>, g<limited>, @dest<logger>, banner<string>) => (out<string>) :=
+  first := f(@dest, banner)
+  out := g(@dest, first).
+~second<limited> := echo
+~slot<limited>"#,
+        )
+        .replace("slot(@out, \"x\")", "both(slot, second, @out, \"x\")");
+    writer_routes(executor, options, &source, |rt, sink| {
+        rt.select_callback("slot", "relay", "log").unwrap();
+        rt.select_callback("second", "main", "report").unwrap();
+        rt.step_active_program().unwrap();
+        assert_eq!(sink.0.lock().unwrap().concat(), "x\naudit\n");
+        rt.select_callback("slot", "main", "echo").unwrap();
+        assert!(rt.select_callback("second", "main", "twice").is_err());
+        rt.step_active_program().unwrap();
+        assert_eq!(sink.0.lock().unwrap().concat(), "x\naudit\naudit\n");
+    });
 }

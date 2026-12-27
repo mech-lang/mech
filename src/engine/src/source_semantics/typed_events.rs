@@ -429,7 +429,7 @@ impl<'a> Inliner<'a, '_> {
                             .values
                             .insert(name, EventValue::new(next, target_kind));
                     }
-                    Form::Evaluate(expr @ Expr::Call(key, args, _)) => {
+                    Form::Evaluate(Expr::Call(key, args, _)) => {
                         let trigger = context
                             .trigger
                             .ok_or_else(|| self.unsupported("an unconditional callback"))?;
@@ -444,14 +444,12 @@ impl<'a> Inliner<'a, '_> {
                                 .unsupported("an event argument requiring additional evaluation"));
                         }
                         self.event = Some((event, trigger));
-                        self.writer_alternatives(
-                            module,
-                            &mut Scope::new(),
-                            expr,
-                            key,
-                            slot,
-                            slot.selected,
-                        )?;
+                        let scope = Scope::new();
+                        let values = args
+                            .iter()
+                            .map(|a| self.operand(module, &scope, a, 0))
+                            .collect::<Result<Vec<_>>>()?;
+                        self.writer_alternatives(&values, slot, 0)?;
                         self.event = None;
                     }
                     _ => return Err(self.unsupported("an unsupported event statement")),

@@ -22,13 +22,14 @@ impl<'a> Inliner<'a, '_> {
     /// costs within a body, then join the mutually exclusive alternatives.
     pub(in super::super) fn writer_alternatives(
         &mut self,
-        module: &'a Module,
-        scope: &mut Scope<'a>,
-        expr: &'a Expr,
-        key: &'a str,
+        args: &[Operand<'a>],
         slot: &Slot<'a>,
-        selector: PendingValue,
+        depth: usize,
     ) -> Result<Vec<PendingValue>> {
+        if self.send_guard.is_some() {
+            return Err(self.unsupported("a nested dynamic selector in a guarded alternative"));
+        }
+        let selector = slot.selected;
         let before = self.writes;
         let mut worst = Bound::ZERO;
         let mut returns = Vec::new();
@@ -39,8 +40,7 @@ impl<'a> Inliner<'a, '_> {
                     self.builder
                         .writer_guard(selector, i, self.event.is_none(), self.source)?,
                 );
-            scope.insert(key, Operand::Function(origin));
-            let Operand::Value(result) = self.operand(module, scope, expr, 0)? else {
+            let Operand::Value(result) = self.invoke_text(origin, args, depth)? else {
                 return Err(self.unsupported("a writer with a non-text result"));
             };
             returns.push(result);
@@ -48,7 +48,6 @@ impl<'a> Inliner<'a, '_> {
         }
         self.writes = before.sequence(worst);
         self.send_guard = None;
-        scope.remove(key);
         Ok(returns)
     }
 
@@ -76,16 +75,19 @@ impl<'a> Inliner<'a, '_> {
         binding: Option<&'a str>,
         keys: &[&'a str],
     ) -> Result<()> {
-        let [key] = keys else {
-            return Err(self.unsupported("multiple dynamic writer targets in one call"));
-        };
-        let slot = &slots[key];
-        let returns = self.writer_alternatives(module, scope, expr, key, slot, slot.selected)?;
-        if let Some(binding) = binding {
-            let result = self
-                .builder
-                .writer_choice(slot.selected, &returns, false, self.source)?;
-            scope.insert(binding, Operand::Value(result));
+        // Keep the caller's slot versions until each invocation. Expanding
+        // a forwarding function once per combination duplicates its argument
+        // effects and loses the independence of the selectors.
+        let start = self.writers.len();
+        let mut actuals = scope.clone();
+        for &key in keys {
+            actuals.insert(key, Operand::Writer(self.writers.len()));
+            self.writers.push(slots[key].clone());
+        }
+        let result = self.operand(module, &actuals, expr, 0)?;
+        self.writers.truncate(start);
+        if let Some(key) = binding {
+            scope.insert(key, result);
         }
         Ok(())
     }
@@ -138,7 +140,7 @@ impl SemanticBuilder {
         )
     }
 
-    fn writer_choice(
+    pub(in super::super) fn writer_choice(
         &mut self,
         selector: PendingValue,
         values: &[PendingValue],

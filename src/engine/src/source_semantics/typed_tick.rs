@@ -13,6 +13,7 @@ type Result<T> = std::result::Result<T, SourceSemanticError>;
 
 pub(super) type Slots<'a> = BTreeMap<&'a str, Slot<'a>>;
 
+#[derive(Clone)]
 pub(super) struct Slot<'a> {
     pub(super) selected: PendingValue,
     signature: &'a Signature,

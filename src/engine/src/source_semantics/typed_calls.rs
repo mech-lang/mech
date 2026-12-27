@@ -12,6 +12,9 @@ enum Operand<'a> {
     Value(PendingValue),
     Numeric(PendingValue, &'a Kind),
     Function(&'a str),
+    // Index in the current call's immutable selector snapshots. Passing a
+    // callback does not pick a target or issue an effect.
+    Writer(usize),
     Context { provider: &'a str, name: &'a str },
 }
 
@@ -37,6 +40,7 @@ struct Inliner<'a, 'd> {
     emitted: BTreeSet<(&'a str, &'a str)>,
     writes: Bound,
     send_guard: Option<PendingValue>,
+    writers: Vec<tick::Slot<'a>>,
     event: Option<(&'a str, PendingValue)>,
     state_units: BTreeMap<String, [u8; 32]>,
     retained: BTreeMap<String, u32>,
@@ -83,6 +87,7 @@ impl CanonicalSourceFrontend {
             emitted: BTreeSet::new(),
             writes: Bound::ZERO,
             send_guard: None,
+            writers: Vec::new(),
             event: None,
             state_units: BTreeMap::new(),
             retained: BTreeMap::new(),
@@ -464,59 +469,82 @@ impl<'a> Inliner<'a, '_> {
             )),
             Expr::Name(name) => self.lookup(module, scope, name, depth),
             Expr::Call(name, args, _) if depth < 32 => {
-                let Operand::Function(origin) = self.lookup(module, scope, name, depth)? else {
-                    return Err(self.unsupported("a non-static callback"));
-                };
-                let (home, key) = origin
-                    .rsplit_once('/')
-                    .ok_or_else(|| self.unsupported("an invalid call origin"))?;
-                let home = self
-                    .modules
-                    .module(home)
-                    .ok_or_else(|| self.unsupported("an unlinked call"))?;
-                let function = home
-                    .implementation(key)
-                    .ok_or_else(|| self.unsupported("an absent body"))?;
-                let Body::Block(body) = &function.body else {
-                    return Err(self.unsupported("a conditional callback"));
-                };
-                let signature = &function.signature;
-                if signature.inputs.len() != args.len() || *signature.result != Kind::String {
-                    return Err(self.unsupported("a non-text result or incompatible arity"));
-                }
-                // Evaluate actuals in order before emitting any instruction
-                // in the body. Reuse the resulting edge at every observation.
-                let mut locals = Scope::new();
-                for (p, arg) in signature.inputs.iter().zip(args) {
-                    let value = self.operand(module, scope, arg, depth)?;
-                    if p.consume
-                        || !matches!(
-                            (&p.kind, value),
-                            (Kind::String, Operand::Value(_))
-                                | (Kind::Function(_), Operand::Function(_))
-                                | (Kind::Context(_), Operand::Context { .. })
-                        )
-                    {
-                        return Err(self.unsupported("a nontrivial parameter conversion"));
+                let target = self.lookup(module, scope, name, depth)?;
+                let values = args
+                    .iter()
+                    .map(|a| self.operand(module, scope, a, depth))
+                    .collect::<Result<Vec<_>, _>>()?;
+                match target {
+                    Operand::Function(origin) => self.invoke_text(origin, &values, depth),
+                    Operand::Writer(i) => {
+                        let slot = self.writers[i].clone();
+                        let returns = self.writer_alternatives(&values, &slot, depth)?;
+                        Ok(Operand::Value(self.builder.writer_choice(
+                            slot.selected,
+                            &returns,
+                            false,
+                            self.source,
+                        )?))
                     }
-                    let key = p
-                        .name
-                        .as_deref()
-                        .ok_or_else(|| self.unsupported("an unnamed parameter"))?;
-                    locals.insert(key, value);
-                }
-                let last = self.block(home, &mut locals, body, depth + 1)?;
-                let result = match &function.output {
-                    Some(output) => locals.get(output.as_str()).copied(),
-                    None => last,
-                };
-                if let Some(text @ Operand::Value(_)) = result {
-                    Ok(text)
-                } else {
-                    Err(self.unsupported("an absent text result"))
+                    _ => Err(self.unsupported("a non-callable argument")),
                 }
             }
             _ => Err(self.unsupported("an unsupported operand or recursive call")),
+        }
+    }
+
+    fn invoke_text(
+        &mut self,
+        origin: &'a str,
+        args: &[Operand<'a>],
+        depth: usize,
+    ) -> Result<Operand<'a>, SourceSemanticError> {
+        let (home, key) = origin
+            .rsplit_once('/')
+            .ok_or_else(|| self.unsupported("an invalid call origin"))?;
+        let home = self
+            .modules
+            .module(home)
+            .ok_or_else(|| self.unsupported("an unlinked call"))?;
+        let function = home
+            .implementation(key)
+            .ok_or_else(|| self.unsupported("an absent body"))?;
+        let Body::Block(body) = &function.body else {
+            return Err(self.unsupported("a conditional callback"));
+        };
+        let signature = &function.signature;
+        if signature.inputs.len() != args.len() || *signature.result != Kind::String {
+            return Err(self.unsupported("a non-text result or incompatible arity"));
+        }
+        // Evaluate actuals in order before emitting any instruction
+        // in the body. Reuse the resulting edge at every observation.
+        let mut locals = Scope::new();
+        for (p, &value) in signature.inputs.iter().zip(args) {
+            if p.consume
+                || !matches!(
+                    (&p.kind, value),
+                    (Kind::String, Operand::Value(_))
+                        | (Kind::Function(_), Operand::Function(_) | Operand::Writer(_))
+                        | (Kind::Context(_), Operand::Context { .. })
+                )
+            {
+                return Err(self.unsupported("a nontrivial parameter conversion"));
+            }
+            let key = p
+                .name
+                .as_deref()
+                .ok_or_else(|| self.unsupported("an unnamed parameter"))?;
+            locals.insert(key, value);
+        }
+        let last = self.block(home, &mut locals, body, depth + 1)?;
+        let result = match &function.output {
+            Some(output) => locals.get(output.as_str()).copied(),
+            None => last,
+        };
+        if let Some(text @ Operand::Value(_)) = result {
+            Ok(text)
+        } else {
+            Err(self.unsupported("an absent text result"))
         }
     }
 }
