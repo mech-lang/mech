@@ -1992,6 +1992,7 @@ fn wgsl_elementwise_expression(operation: ElementwiseOperation, inputs: &[String
                 UnaryOperation::Cos => "cos",
                 UnaryOperation::Sqrt => "sqrt",
                 UnaryOperation::Ceil => "ceil",
+                UnaryOperation::Exp => "exp",
             };
             format!("{function}({})", inputs[0])
         }

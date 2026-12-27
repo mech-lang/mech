@@ -183,6 +183,7 @@ impl NativeKernel {
             .symbol("mech_jit_cosf", mech_jit_cosf as *const u8)
             .symbol("mech_jit_sqrtf", mech_jit_sqrtf as *const u8)
             .symbol("mech_jit_ceilf", mech_jit_ceilf as *const u8)
+            .symbol("mech_jit_expf", mech_jit_expf as *const u8)
             .symbol("mech_jit_fmodf", mech_jit_fmodf as *const u8)
             .symbol("mech_jit_atan2f", mech_jit_atan2f as *const u8);
         let mut module = JITModule::new(jit_builder);
@@ -195,6 +196,7 @@ impl NativeKernel {
                 cos: "mech_jit_cosf",
                 sqrt: "mech_jit_sqrtf",
                 ceil: "mech_jit_ceilf",
+                exp: "mech_jit_expf",
                 fmod: "mech_jit_fmodf",
                 atan2: "mech_jit_atan2f",
             },
@@ -217,16 +219,19 @@ pub(super) struct NativeMathSymbols<'a> {
     pub cos: &'a str,
     pub sqrt: &'a str,
     pub ceil: &'a str,
+    pub exp: &'a str,
     pub fmod: &'a str,
     pub atan2: &'a str,
 }
 
-pub(super) fn define_native_turn<M: Module>(
+#[cfg(feature = "aot")]
+mod rows;
+
+fn import_math<M: Module>(
     module: &mut M,
-    program: &FixedShapeKernel,
-    linkage: Linkage,
+    builder: &mut FunctionBuilder<'_>,
     symbols: NativeMathSymbols<'_>,
-) -> Result<FuncId, BatchedExecutionError> {
+) -> Result<MathFunctions, BatchedExecutionError> {
     let unary_signature = {
         let mut signature = module.make_signature();
         signature.params.push(AbiParam::new(types::F32));
@@ -252,6 +257,9 @@ pub(super) fn define_native_turn<M: Module>(
     let ceil_id = module
         .declare_function(symbols.ceil, Linkage::Import, &unary_signature)
         .map_err(cranelift_error)?;
+    let exp_id = module
+        .declare_function(symbols.exp, Linkage::Import, &unary_signature)
+        .map_err(cranelift_error)?;
     let fmod_id = module
         .declare_function(symbols.fmod, Linkage::Import, &binary_signature)
         .map_err(cranelift_error)?;
@@ -259,6 +267,30 @@ pub(super) fn define_native_turn<M: Module>(
         .declare_function(symbols.atan2, Linkage::Import, &binary_signature)
         .map_err(cranelift_error)?;
 
+    let sin_ref = module.declare_func_in_func(sin_id, builder.func);
+    let cos_ref = module.declare_func_in_func(cos_id, builder.func);
+    let sqrt_ref = module.declare_func_in_func(sqrt_id, builder.func);
+    let ceil_ref = module.declare_func_in_func(ceil_id, builder.func);
+    let exp_ref = module.declare_func_in_func(exp_id, builder.func);
+    let atan2_ref = module.declare_func_in_func(atan2_id, builder.func);
+    let functions = MathFunctions {
+        sin: sin_ref,
+        cos: cos_ref,
+        sqrt: sqrt_ref,
+        ceil: ceil_ref,
+        exp: exp_ref,
+        atan2: atan2_ref,
+        fmod: module.declare_func_in_func(fmod_id, builder.func),
+    };
+    Ok(functions)
+}
+
+pub(super) fn define_native_turn<M: Module>(
+    module: &mut M,
+    program: &FixedShapeKernel,
+    linkage: Linkage,
+    symbols: NativeMathSymbols<'_>,
+) -> Result<FuncId, BatchedExecutionError> {
     let pointer_type = module.target_config().pointer_type();
     let mut signature = module.make_signature();
     for _ in 0..4 {
@@ -335,19 +367,7 @@ pub(super) fn define_native_turn<M: Module>(
         builder.ins().brif(has_instance, body, &[], exit, &[]);
 
         builder.switch_to_block(body);
-        let sin_ref = module.declare_func_in_func(sin_id, builder.func);
-        let cos_ref = module.declare_func_in_func(cos_id, builder.func);
-        let sqrt_ref = module.declare_func_in_func(sqrt_id, builder.func);
-        let ceil_ref = module.declare_func_in_func(ceil_id, builder.func);
-        let atan2_ref = module.declare_func_in_func(atan2_id, builder.func);
-        let functions = MathFunctions {
-            sin: sin_ref,
-            cos: cos_ref,
-            sqrt: sqrt_ref,
-            ceil: ceil_ref,
-            atan2: atan2_ref,
-            fmod: module.declare_func_in_func(fmod_id, builder.func),
-        };
+        let functions = import_math(module, &mut builder, symbols)?;
         let mut registers = vec![None; program.fixed_ir().register_count];
         for (index, input) in program.inputs.iter().enumerate() {
             let offset = program.register_offsets[&input.slot];
@@ -459,6 +479,7 @@ struct MathFunctions {
     cos: cranelift_codegen::ir::FuncRef,
     sqrt: cranelift_codegen::ir::FuncRef,
     ceil: cranelift_codegen::ir::FuncRef,
+    exp: cranelift_codegen::ir::FuncRef,
     atan2: cranelift_codegen::ir::FuncRef,
     fmod: cranelift_codegen::ir::FuncRef,
 }
@@ -542,6 +563,7 @@ fn lower_computation(
                     UnaryOperation::Cos => call_math(builder, functions.cos, &values),
                     UnaryOperation::Sqrt => call_math(builder, functions.sqrt, &values),
                     UnaryOperation::Ceil => call_math(builder, functions.ceil, &values),
+                    UnaryOperation::Exp => call_math(builder, functions.exp, &values),
                 },
                 ElementwiseOperation::Atan2 => call_math(builder, functions.atan2, &values),
                 ElementwiseOperation::Identity => values[0],
@@ -784,6 +806,9 @@ extern "C" fn mech_jit_sqrtf(value: f32) -> f32 {
 
 extern "C" fn mech_jit_ceilf(value: f32) -> f32 {
     value.ceil()
+}
+extern "C" fn mech_jit_expf(value: f32) -> f32 {
+    value.exp()
 }
 
 extern "C" fn mech_jit_atan2f(y: f32, x: f32) -> f32 {

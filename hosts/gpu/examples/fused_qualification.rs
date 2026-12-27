@@ -1,4 +1,5 @@
-//! Compile a fixed-shape program with the existing fused FP64 backend.
+//! Compile fixed-shape FP64 turns, FP32 register tiles or scalar FP32 rows.
+//! The row and product profiles reuse the batched backend’s scalar IR.
 //! The fast profile uses the optional arithmetic and scheduling passes of
 //! the five-body campaign. Its rounding contract differs from strict FP64.
 use mech_core::ReactiveInstanceId;
@@ -17,9 +18,15 @@ fn err(e: impl std::fmt::Debug) -> String {
 }
 fn main() -> Result<(), String> {
     let a: Vec<String> = std::env::args().collect();
-    if a.len() < 4 || !matches!(a[3].as_str(), "strict" | "fast") {
+    if a.len() < 4
+        || !matches!(
+            a[3].as_str(),
+            "strict" | "fast" | "product" | "map" | "fold"
+        )
+    {
         return Err(
-            "usage: fused_qualification SOURCE.mec OUTPUT.o strict|fast [STREAM_INPUT ...]".into(),
+            "usage: fused_qualification SOURCE.mec OUTPUT.o strict|fast|product|map|fold [STREAM_INPUT ...]"
+                .into(),
         );
     }
     let src = std::fs::read_to_string(&a[1]).map_err(err)?;
@@ -37,6 +44,37 @@ fn main() -> Result<(), String> {
         .map_err(err)?
         .compile_artifact()
         .map_err(err)?;
+    if matches!(a[3].as_str(), "map" | "fold") {
+        if a.len() != 6 {
+            return Err("row lowering needs the varying input and exported symbol".into());
+        }
+        let (object, inputs) = mech_gpu::ComputeLowerer
+            .aot_scalar_row(&art, &a[5], &a[4], a[3] == "fold")
+            .map_err(err)?;
+        std::fs::write(&a[2], object).map_err(err)?;
+        println!(
+            "{}",
+            json!({"profile":a[3],"element":"f32", "varying":a[4],"symbol":a[5],
+            "inputs":inputs.iter().map(|n|(n,1)).collect::<Vec<_>>()})
+        );
+        return Ok(());
+    }
+    if a[3] == "product" {
+        if a.len() != 4 {
+            return Err("product takes no stream arguments".into());
+        }
+        let fixed = mech_gpu::ComputeLowerer
+            .compile_batched(&art, 1)
+            .map_err(err)?;
+        let tile = fixed.aot_packed_product()?;
+        std::fs::write(&a[2], tile.object).map_err(err)?;
+        println!(
+            "{}",
+            json!({"profile":"product","element":"f32",
+            "inputs":[tile.left,tile.right],"tile":[tile.rows, tile.depth, tile.columns]})
+        );
+        return Ok(());
+    }
     let mut initial = std::collections::BTreeMap::new();
     if art.slots().iter().any(|s| s.role == SlotRole::State) {
         let inst = activate(
