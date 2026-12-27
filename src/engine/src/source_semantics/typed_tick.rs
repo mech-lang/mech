@@ -376,6 +376,18 @@ impl<'a> Inliner<'a, '_> {
                     if op == "=" || (target.is_some() && op != ":=") {
                         return Err(graph.error("unknown retained place"));
                     }
+                    if let (Some(name), Some(kind @ Kind::Option(_))) = (target, annotation) {
+                        let edge = graph.optional_store(
+                            module,
+                            locals,
+                            expr,
+                            kind,
+                            Destination::Initializer,
+                        )?;
+                        values.insert(name, Operand::Numeric(edge, kind));
+                        outputs.insert(name, edge);
+                        continue;
+                    }
                     let expected = annotation.map(|k| graph.representation(k)).transpose()?;
                     let raw = graph.expression_in(
                         module,

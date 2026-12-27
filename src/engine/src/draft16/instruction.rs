@@ -87,6 +87,7 @@ pub(crate) enum Expr {
     // Keep the magnitude open until the operation or receiving boundary
     // fixes its representation. A suffix is a checked conversion site.
     Number(Box<Number>, Option<Box<Kind>>),
+    Empty,
     Text(String),
     Bool(bool),
     Kind(Box<Kind>),
@@ -212,6 +213,7 @@ impl Module {
                 };
                 Expr::Number(Box::new(Number::literal(&text, unit)?), destination)
             }
+            S::Empty => Expr::Empty,
             S::Text(text) => Expr::Text(text),
             S::Bool(b) => Expr::Bool(b),
             S::Kind(k) => Expr::Kind(Box::new(self.kinds.resolve(&k)?)),

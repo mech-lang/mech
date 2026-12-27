@@ -932,6 +932,10 @@ fn optional_literals(executor: &GraphNumericBackend, options: Optimizations) {
     for (kind, literal, expected) in [
         ("i64", "9007199254740993", Data::I64(big)),
         ("i64", "9007199254740993i64", Data::I64(big)),
+        ("i64", "9007199254740993 + 0", Data::I64(big)),
+        ("u32", "5 / 2", Data::U32(2)),
+        ("u32", "5 / 2 * 2", Data::U32(5)),
+        ("u32", "5u32 / 2 * 2", Data::U32(4)),
         ("i64", "-9007199254740993", Data::I64(-big)),
         ("i64", "(9007199254740993)", Data::I64(big)),
         (
@@ -956,6 +960,38 @@ fn optional_literals(executor: &GraphNumericBackend, options: Optimizations) {
                     "{source}"
                 );
             });
+        }
+    }
+    for (prefix, category) in [
+        ("", "non-numeric-arithmetic-kind"),
+        ("d<m> := 1\n", "no + operation"),
+    ] {
+        rejects(
+            options,
+            &format!("{prefix}p<i64?> := 7\nx := p + 1"),
+            category,
+        );
+        for (token, payload) in [("7", Some(Data::I64(7))), ("_", None)] {
+            for (binding, tick) in [
+                ("x<i64?> := p", false),
+                ("~x<i64?> := 0\nx = p", false),
+                ("~x<i64?> := 0\n~> tick { x = p }", true),
+            ] {
+                let source = format!("{prefix}p<i64?> := {token}\n{binding}\nx");
+                let expect = |v: Option<Data>| {
+                    Data::Option(OptionDraft {
+                        present: v.is_some(),
+                        value: v.map(Box::new),
+                    })
+                };
+                on_routes(executor, options, &source, |rt| {
+                    if tick {
+                        assert_eq!(output(rt), expect(Some(Data::I64(0))));
+                        rt.step_active_program().unwrap();
+                    }
+                    assert_eq!(output(rt), expect(payload.clone()), "{source}");
+                });
+            }
         }
     }
     for source in [

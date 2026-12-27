@@ -401,6 +401,7 @@ fn literal(n: &Node) -> Result<Expr> {
         return Err(unsupported(n));
     }
     match lit.value() {
+        Some(Value::Empty(_)) => Ok(Expr::Empty),
         Some(Value::KindAnnotation(kind)) => Ok(Expr::Kind(kirby(kind.syntax())?)),
         Some(Value::String(s)) => Ok(Expr::Text(s.decoded_text().ok_or_else(|| unsupported(n))?)),
         None if lit.true_token().is_some() => Ok(Expr::Bool(true)),

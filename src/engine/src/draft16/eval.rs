@@ -595,6 +595,13 @@ impl<'a> Frame<'a> {
                 }
                 Ok(value)
             }
+            Expr::Empty => match expected {
+                Some(kind @ Kind::Option(_)) => Ok(Value {
+                    kind: kind.clone(),
+                    data: Data::Items(Vec::new()),
+                }),
+                _ => Err("an empty literal needs an optional destination".into()),
+            },
             Expr::Text(s) => Ok(Value::string(s)),
             Expr::Bool(b) => Ok(Value::bool(*b)),
             Expr::Kind(k) => Ok(Value {
@@ -622,6 +629,12 @@ impl<'a> Frame<'a> {
                 let right = self.arithmetic_operand(y, op)?;
                 // A call may fix the representation of two open operands.
                 // It cannot select a scale for their mixed-unit sum.
+                // The operation produces a payload. Only its direct receiver
+                // supplies a hint. Never unwrap an operand to make it numeric.
+                let expected = expected.map(|k| match k {
+                    Kind::Option(inner) => inner.as_ref(),
+                    _ => k,
+                });
                 let base = expected
                     .and_then(numeric)
                     .map(|n| Kind::Numeric(NumericKind::scalar(n.repr)));

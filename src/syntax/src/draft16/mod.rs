@@ -77,6 +77,7 @@ pub enum Expr {
     },
     Name(String),
     Number(String, Option<String>),
+    Empty,
     Text(String),
     Bool(bool),
     Kind(String),

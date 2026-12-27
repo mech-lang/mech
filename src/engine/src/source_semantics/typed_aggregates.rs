@@ -178,13 +178,7 @@ impl<'a> Inliner<'a, '_> {
                     .ok_or_else(|| self.unsupported("an unchecked aggregate call"))?;
                 self.matrix_call(module, scope, locals, name, args, plan, kind)
             }
-            (_, Kind::Option(payload)) => {
-                if let Expr::Name(name) = expr
-                    && let Some(Operand::Numeric(edge, actual)) = scope.get(name.as_str())
-                    && *actual == kind
-                {
-                    return Ok(*edge);
-                }
+            (_, Kind::Option(_)) => {
                 let mut graph = Scalars {
                     builder: &mut self.builder,
                     aggregates: Some(scope),
@@ -192,7 +186,7 @@ impl<'a> Inliner<'a, '_> {
                     syntax: self.source,
                     remaining: &mut self.remaining,
                 };
-                graph.some_cell(module, locals, expr, payload, Destination::Initializer)
+                graph.optional_store(module, locals, expr, kind, Destination::Initializer)
             }
             (Expr::Name(name), _) => match scope.get(name.as_str()) {
                 Some(Operand::Numeric(edge, actual)) if *actual == kind => Ok(*edge),
@@ -605,11 +599,8 @@ impl<'g> Scalars<'g> {
         kind: &Kind,
         slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
-        if let Kind::Option(payload) = kind
-            && op == "="
-            && matches!(target, Expr::Name(_))
-        {
-            return self.some_cell(module, locals, rhs, payload, Destination::Assignment);
+        if matches!(kind, Kind::Option(_)) && op == "=" && matches!(target, Expr::Name(_)) {
+            return self.optional_store(module, locals, rhs, kind, Destination::Assignment);
         }
         if matches!(kind, Kind::Nominal { .. }) {
             if op != "=" {
@@ -743,15 +734,36 @@ impl<'g> Scalars<'g> {
             .assemble_table(headers, converted, self.syntax.clone())
     }
 
-    fn some_cell(
+    pub(super) fn optional_store(
         &mut self,
         module: &Module,
         locals: &Locals<'_>,
         expr: &Expr,
-        payload: &Kind,
+        kind: &Kind,
         site: Destination,
     ) -> Result<PendingValue> {
-        let edge = self.cell(module, locals, expr, payload, site)?;
+        let Kind::Option(payload) = kind else {
+            return Err(self.error("expected an optional destination"));
+        };
+        // Existing options already carry their presence tag and payload.
+        // An empty literal instead uses the ordinary absent-value store.
+        let edge = match expr {
+            Expr::Name(name)
+                if let Some(Operand::Numeric(edge, actual @ Kind::Option(_))) = self
+                    .aggregates
+                    .and_then(|scope| scope.get(name.as_str()))
+                    .copied() =>
+            {
+                if actual != kind {
+                    return Err(self.error("incompatible optional payload kind"));
+                }
+                return Ok(edge);
+            }
+            Expr::Empty => {
+                PendingValue::UnresolvedEmpty(SourceSemanticAnchor::for_node(self.syntax))
+            }
+            _ => self.cell(module, locals, expr, payload, site)?,
+        };
         let mut schema = self.cell_schema(payload)?;
         schema.body = SchemaBody::Option(Box::new(schema.body));
         self.builder.conform_schema_draft(
