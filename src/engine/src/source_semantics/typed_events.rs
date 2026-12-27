@@ -167,10 +167,8 @@ impl<'a> Inliner<'a, '_> {
                     return Err(self.unsupported("a refined row"));
                 }
                 match (k.repr, axes.as_slice()) {
-                    (
-                        Repr::U16,
-                        [] | [Size::Any] | [Size::Any, Size::Any] | [Size::Fixed(1), Size::Any],
-                    ) => comprehension::dynamic_row_schema(
+                    // Only an explicit row contract proves that axis 0 is one.
+                    (Repr::U16, [Size::Fixed(1), Size::Any]) => comprehension::dynamic_row_schema(
                         &builtin_schema_draft(BuiltinSchema::U16),
                         self.source,
                     ),
@@ -306,6 +304,7 @@ impl<'a> Inliner<'a, '_> {
             .ok_or_else(|| self.unsupported("overlapping or non-compositional handlers"))?;
         let mut symbols = Scope::new();
         let mut globals = Bindings::new();
+        let mut state_units = BTreeMap::new();
         let mut kinds = BTreeMap::new();
         for statement in &module.globals {
             let Form::Define {
@@ -337,6 +336,9 @@ impl<'a> Inliner<'a, '_> {
             let mut storage = self.initializer(value, kind, checked, opts.folding)?;
             if *mutable {
                 storage = self.builder.event_state(name, storage, self.source)?;
+                if let Some(k) = EventValue::new(storage, kind).row {
+                    state_units.insert(name.clone(), unit_key(k));
+                }
                 self.builder
                     .publish_interactive_binding(name, storage, self.source);
             }
@@ -532,8 +534,30 @@ impl<'a> Inliner<'a, '_> {
             graph = graph.bind_resource_input(&name, request)?;
         }
         graph.document_owner = Some(document.scope_id());
+        graph.state_units = state_units;
         Ok(graph)
     }
+}
+
+// Hash declaration identities in canonical order with length-delimited names
+// and the reduced exact scale. Equivalent aliases have identical keys.
+fn unit_key(kind: &NumericKind) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let unit = &kind.unit;
+    let mut hash = Sha256::new();
+    hash.update(b"mech-state-unit-v1");
+    hash.update((unit.dimensions().len() as u64).to_le_bytes());
+    for (name, exponent) in unit.dimensions() {
+        hash.update((name.len() as u64).to_le_bytes());
+        hash.update(name.as_bytes());
+        hash.update(exponent.to_le_bytes());
+    }
+    for n in [unit.scale().numer(), unit.scale().denom()] {
+        let bytes = n.to_signed_bytes_le();
+        hash.update((bytes.len() as u64).to_le_bytes());
+        hash.update(bytes);
+    }
+    hash.finalize().into()
 }
 
 struct Handler<'a> {

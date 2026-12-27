@@ -30,6 +30,8 @@ const DEFAULT_MAX_ARTIFACT_SECTION_BYTES: usize = 16_777_216;
 const DEFAULT_MAX_ARTIFACT_BYTES: usize = 67_108_864;
 const DEFAULT_MAX_CONSTANT_CANONICALIZATION_WORK: u64 = 65_536;
 const WIRE_GRAPH_REVISION: u32 = 14;
+// An older decoder must refuse graphs whose migration requires unit evidence.
+const UNIT_GRAPH_REVISION: u32 = 15;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ArtifactDecodeLimits {
@@ -162,6 +164,8 @@ struct WireSlot {
     schema: u32,
     role: u8,
     initializer: Option<WireSource>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    state_unit: Option<[u8; 32]>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -544,6 +548,7 @@ pub fn encode_program_artifact_sections(
                 SlotRole::Derived => 3,
                 SlotRole::Output => 4,
             },
+            state_unit: artifact.state_unit_key(slot.slot),
             initializer: slot.initializer.map(|initializer| match initializer {
                 InitializerReference::Constant(constant) => WireSource::Constant(constant.get()),
                 InitializerReference::Activation(slot) => WireSource::Slot(slot.get()),
@@ -586,7 +591,11 @@ pub fn encode_program_artifact_sections(
         slots: encode(&slots)?,
         producers: encode(&producers)?,
         nodes: encode(&WireGraph {
-            revision: WIRE_GRAPH_REVISION,
+            revision: if artifact.state_units.is_empty() {
+                WIRE_GRAPH_REVISION
+            } else {
+                UNIT_GRAPH_REVISION
+            },
             requirements: artifact
                 .requirements()
                 .iter()
@@ -784,7 +793,16 @@ fn decode_program_artifact_sections_owned(
     decoder.disable_recursion_limit();
     let graph = WireGraph::deserialize(&mut decoder)?;
     decoder.end()?;
-    if graph.revision != WIRE_GRAPH_REVISION {
+    let state_units = slots
+        .iter()
+        .filter_map(|s| s.state_unit.map(|key| (CellSlotId(s.slot), key)))
+        .collect::<BTreeMap<_, _>>();
+    let expected_revision = if state_units.is_empty() {
+        WIRE_GRAPH_REVISION
+    } else {
+        UNIT_GRAPH_REVISION
+    };
+    if graph.revision != expected_revision {
         return Err(ArtifactBytecodeError::InvalidWireTag {
             section: "graph revision",
             tag: graph.revision.min(255) as u8,
@@ -1024,7 +1042,8 @@ fn decode_program_artifact_sections_owned(
     draft.compute_regions = compute_regions.into_boxed_slice();
     draft
         .finalize()?
-        .with_source_nominal_declarations(source_nominal_declarations)
+        .with_source_nominal_declarations(source_nominal_declarations)?
+        .with_state_units(state_units)
         .map_err(ArtifactBytecodeError::from)
 }
 

@@ -18,6 +18,8 @@ use mech_core::{
 
 use super::CompilerIrError;
 
+pub(crate) type StateUnitKeys = BTreeMap<CellSlotId, [u8; 32]>;
+
 fn append_block_contract_handles(
     block: &super::ControlBlock<OperationContractDeclaration>,
     constants: &ConstantStore,
@@ -597,6 +599,9 @@ pub struct ProgramArtifact {
     constraints: Box<[IntegrityConstraintDeclaration]>,
     compute_regions: Box<[ComputeRegionDeclaration]>,
     source_nominal_declarations: Box<[SourceNominalDeclaration]>,
+    // Kept out of physical storage. A runtime without the semantic compiler
+    // still has to distinguish mg from kg when installing an edited program.
+    pub(crate) state_units: StateUnitKeys,
     // Current-process compiler planning evidence. This is intentionally not
     // part of ProgramArtifactDraft, ProgramRevision, or bytecode-v1 encoding.
     slot_shape_hints: BTreeMap<CellSlotId, ShapeInstance>,
@@ -739,6 +744,34 @@ impl ProgramArtifact {
         Ok(self)
     }
 
+    /// Identity of the normalized dimension and scale for migration. Legacy
+    /// artifacts without this evidence never match an explicitly typed row.
+    pub fn state_unit_key(&self, slot: CellSlotId) -> Option<[u8; 32]> {
+        self.state_units.get(&slot).copied()
+    }
+
+    pub(crate) fn with_state_units(
+        mut self,
+        units: StateUnitKeys,
+    ) -> Result<Self, ArtifactBuildError> {
+        if units == self.state_units {
+            return Ok(self);
+        }
+        for &slot in units.keys() {
+            let declaration = self
+                .slots
+                .get(slot.get() as usize)
+                .ok_or(ArtifactBuildError::UnknownSlot { slot })?;
+            if declaration.role != SlotRole::State {
+                return Err(ArtifactBuildError::InvalidSlotRole { slot });
+            }
+        }
+        self.state_units = units;
+        self.revision =
+            super::encoding::program_artifact_revision(&self, &self.source_nominal_declarations)?;
+        Ok(self)
+    }
+
     /// Returns the compiler-proven current shape for a parameterized slot.
     ///
     /// These hints are non-wire planning sidecars. Durable artifacts recover
@@ -793,6 +826,7 @@ impl ProgramArtifact {
         }
         .finalize()?
         .with_source_nominal_declarations(source_nominal_declarations)?
+        .with_state_units(self.state_units)?
         .with_slot_shape_hints(shape_hints)
     }
 }
@@ -830,6 +864,7 @@ impl ProgramArtifactDraft {
             constraints: self.constraints,
             compute_regions: self.compute_regions,
             source_nominal_declarations: Box::new([]),
+            state_units: BTreeMap::new(),
             slot_shape_hints: BTreeMap::new(),
             #[cfg(all(
                 feature = "native-artifact",

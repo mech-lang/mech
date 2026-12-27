@@ -449,6 +449,7 @@ pub(super) fn program_revision(
         constraints: &draft.constraints,
         compute_regions: &draft.compute_regions,
         source_nominal_declarations: &[],
+        state_units: &Default::default(),
     })
 }
 
@@ -469,6 +470,7 @@ pub(super) fn program_artifact_revision(
         constraints: artifact.constraints(),
         compute_regions: artifact.compute_regions(),
         source_nominal_declarations: declarations,
+        state_units: &artifact.state_units,
     })
 }
 
@@ -485,6 +487,7 @@ struct RevisionData<'a> {
     constraints: &'a [super::IntegrityConstraintDeclaration],
     compute_regions: &'a [super::ComputeRegionDeclaration],
     source_nominal_declarations: &'a [SourceNominalDeclaration],
+    state_units: &'a super::model::StateUnitKeys,
 }
 
 fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildError> {
@@ -752,6 +755,15 @@ fn revision(draft: RevisionData<'_>) -> Result<ProgramRevision, ArtifactBuildErr
                 writer.string(segment);
             }
             writer.u32(declaration.schema.get());
+        }
+    }
+
+    if !draft.state_units.is_empty() {
+        writer.bytes(b"state-units-v1");
+        writer.u64(draft.state_units.len() as u64);
+        for (slot, key) in draft.state_units {
+            writer.u32(slot.get());
+            writer.bytes(key);
         }
     }
 

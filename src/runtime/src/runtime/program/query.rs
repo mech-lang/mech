@@ -978,6 +978,9 @@ fn state_initializers_semantically_equal(
     )>,
     cache: &mut std::collections::BTreeMap<(ArtifactSource, ArtifactSource), bool>,
 ) -> bool {
+    if source_artifact.state_unit_key(source.slot) != target_artifact.state_unit_key(target.slot) {
+        return false;
+    }
     let source = match source.initializer {
         Some(InitializerReference::Constant(constant)) => ArtifactSource::Constant(constant),
         Some(InitializerReference::Activation(slot)) => ArtifactSource::Slot(slot),
@@ -1283,6 +1286,79 @@ mod tests {
                 ArtifactSource::Slot(_) | ArtifactSource::Constant(_) => None,
             })
             .unwrap_or_else(|| panic!("state binding {name}"))
+    }
+
+    #[cfg(all(feature = "full_compiler", not(feature = "no_std")))]
+    #[test]
+    fn event_state_migration_requires_matching_units_and_explicit_row_axes() {
+        use mech_engine::{decode_program_artifact_bytecode_v1, encode_program_artifact_bytecode_v1};
+        #[derive(Debug)]
+        struct Feed;
+        impl crate::RuntimeResourceProvider for Feed {
+            fn scheme(&self) -> &str {
+                "sensor"
+            }
+            fn base_uris(&self) -> Vec<String> {
+                vec!["sensor://flight/events".into()]
+            }
+            fn semantic_read_contract(
+                &self,
+            ) -> Option<&'static mech_core::OperationContractDeclaration> {
+                Some(crate::resource_observation_contract())
+            }
+            fn read(
+                &self,
+                _: crate::RuntimeResourceReadRequest,
+            ) -> mech_core::MResult<mech_core::Value> {
+                panic!("a migration comparison must not sample the provider")
+            }
+        }
+        let source = "@feed := sensor://flight/events{:read(row<[u16]:1,*>)}\n\
+                      ~current<[mm_u16]:1,*> := []\n\
+                      ~> gps {\n  raw := @feed/row\n  current = [r * 1<mm_u16> | r <- raw, r <= 30000u16]\n}\n";
+        let mut compiler = crate::RuntimeBuilder::new()
+            .function_catalog(mech_stdlib::source_catalog())
+            .resource_provider(Box::new(Feed))
+            .build_compiler()
+            .unwrap()
+            .with_draft16();
+        let mut compile = |source: &str| {
+            compiler
+                .compile_source_artifact(source)
+                .map(|p| p.artifact().clone())
+        };
+        let mm = compile(source).unwrap();
+        let cm = compile(&source.replace("mm_u16", "cm_u16")).unwrap();
+        let seconds = compile(&source.replace("mm_u16", "s_u16")).unwrap();
+        let same = compile(&source.replace("30000u16", "20000u16")).unwrap();
+        let decode = |a: &ProgramArtifact| {
+            let bytes = encode_program_artifact_bytecode_v1(a).unwrap();
+            let decoded = decode_program_artifact_bytecode_v1(&bytes).unwrap();
+            assert_eq!(decoded.revision(), a.revision());
+            decoded
+        };
+        assert_ne!(mm.revision(), cm.revision());
+        for a in [&mm, &decode(&mm)] {
+            let from = named_state(a, "current");
+            assert!(a.state_unit_key(from).is_some());
+            for (edit, compatible) in [(&same, true), (&cm, false), (&seconds, false)] {
+                for b in [edit, &decode(edit)] {
+                    let to = named_state(b, "current");
+                    let mappings = compatible_state_mappings(a, b, &Default::default());
+                    assert_eq!(
+                        mappings.iter().any(|m| m.source == from && m.target == to),
+                        compatible
+                    );
+                }
+            }
+        }
+        for shape in ["", ":*", ":*,*", ":*,1", ":2,*"] {
+            for element in ["u16", "mm_u16"] {
+                let edited =
+                    source.replace(&format!("[{element}]:1,*"), &format!("[{element}]{shape}"));
+                assert!(compile(&edited).is_err(), "erased shape in {edited}");
+            }
+        }
     }
 
     #[test]

@@ -57,7 +57,7 @@ fn conversion() {
             .replace("mm_u16", &format!("{src}_u16"))
             .replace(
                 "~points",
-                &format!("~converted<[{dst}_u16]> := []\n~points"),
+                &format!("~converted<[{dst}_u16]:1,*> := []\n~points"),
             )
             .replace(
                 "  points =",

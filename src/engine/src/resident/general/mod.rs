@@ -613,6 +613,7 @@ pub struct ActivatedPlan {
     pub(crate) structural_projections: execution::StructuralProjectionTable,
     pub(crate) constant_regions: Box<[ResidentRegion]>,
     pub(crate) state_slots: Box<[CellSlotId]>,
+    state_units: crate::artifact::StateUnitKeys,
     pub(crate) rmw_state_slots: Box<[CellSlotId]>,
     pub(crate) state_hash_seed: u64,
 }
@@ -1858,6 +1859,8 @@ impl ReactiveInstance {
             };
             if target.role != source_slot.role
                 || !matches!(target.role, SlotRole::State | SlotRole::Output)
+                || self.plan.state_units.get(&mapping.target)
+                    != source.plan.state_units.get(&mapping.source)
                 || target.schema_key != source_slot.schema_key
                 || target.shape != source_slot.shape
             {
@@ -14501,6 +14504,7 @@ fn build_plan(
         structural_projections,
         constant_regions: layout.constant_regions,
         state_slots,
+        state_units: artifact.state_units.clone(),
         rmw_state_slots,
         state_hash_seed,
     };
