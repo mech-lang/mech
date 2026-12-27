@@ -27,6 +27,42 @@ pub(super) fn storage_key(kind: &Kind) -> Option<[u8; 32]> {
 }
 
 impl<'a> Inliner<'a, '_> {
+    /// Matrix layout comes from the actual edge, never from a destination
+    /// axis. Preserve the producer's representation until after arithmetic.
+    fn store_matrix(
+        &mut self,
+        edge: PendingValue,
+        source: &Kind,
+        target: &Kind,
+    ) -> Result<PendingValue> {
+        if source == target {
+            return Ok(edge);
+        }
+        let (Kind::Matrix(a, _), Kind::Matrix(b, _)) = (source, target) else {
+            return Err(self.unsupported("expected a checked matrix"));
+        };
+        let (Kind::Numeric(a), Kind::Numeric(b)) = (&**a, &**b) else {
+            return Err(self.unsupported("a change of matrix element kind"));
+        };
+        if a.unit != b.unit || b.interval.is_some() && a.interval != b.interval {
+            return Err(
+                self.unsupported("a matrix conversion requiring per-element scaling or refinement")
+            );
+        }
+        let k = b
+            .repr
+            .builtin()
+            .and_then(builtin_schema)
+            .ok_or_else(|| self.unsupported("unsupported matrix representation"))?;
+        let result =
+            self.builder
+                .conform_matrix_block(edge, &builtin_schema_draft(k), self.source, true)?;
+        if a.repr != b.repr {
+            return self.builder.require_finite(result, self.source);
+        }
+        Ok(result)
+    }
+
     pub(super) fn aggregate(
         &mut self,
         module: &Module,
@@ -37,20 +73,32 @@ impl<'a> Inliner<'a, '_> {
     ) -> Result<PendingValue> {
         match (expr, kind) {
             (Expr::Name(name), _) => match scope.get(name.as_str()) {
-                Some(Operand::Numeric(edge, actual)) if *actual == kind => Ok(*edge),
+                Some(Operand::Numeric(edge, actual)) => self.store_matrix(*edge, actual, kind),
                 _ => Err(self.unsupported("a change of aggregate storage kind")),
             },
-            (Expr::Binary(left, op, right), Kind::Matrix(..))
+            (Expr::Binary(left, op, right, resolved), Kind::Matrix(..))
                 if matches!(op.as_str(), "+" | "-") =>
             {
-                let a = self.aggregate(module, scope, locals, left, kind)?;
-                let b = self.aggregate(module, scope, locals, right, kind)?;
+                let plan = resolved.get().ok_or_else(|| self.unsupported("an unchecked matrix operation"))?;
+                let unit = |k: &Kind| match k {
+                    Kind::Matrix(element, _) => match &**element {
+                        Kind::Numeric(n) => Some(n.unit.clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if unit(&plan.left) != unit(&plan.result) || unit(&plan.right) != unit(&plan.result) {
+                    return Err(self.unsupported("mixed-scale matrix arithmetic"));
+                }
+                let a = self.aggregate(module, scope, locals, left, &plan.left)?;
+                let b = self.aggregate(module, scope, locals, right, &plan.right)?;
                 let op = if op == "+" {
                     CanonicalOperator::Add
                 } else {
                     CanonicalOperator::Subtract
                 };
-                self.builder.emit_operator(op, a, b, self.source)
+                let result = self.builder.emit_operator(op, a, b, self.source)?;
+                self.store_matrix(result, &plan.result, kind)
             }
             (Expr::Matrix(rows), Kind::Matrix(element, axes)) => {
                 let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice() else {
@@ -62,6 +110,7 @@ impl<'a> Inliner<'a, '_> {
                     );
                 }
                 let mut graph = Scalars {
+
                     builder: &mut self.builder,
                     aggregates: Some(scope),
                     program: self.modules,
@@ -99,14 +148,18 @@ impl<'a> Inliner<'a, '_> {
                     .builder
                     .assemble_matrix(cells, Some(&schema), false, self.source)
             }
-            (Expr::Table { rows, .. }, Kind::Table(columns, _)) => {
+            (Expr::Table { columns: source, rows }, Kind::Table(columns, _)) => {
                 let mut graph = Scalars {
+
                     builder: &mut self.builder,
                     aggregates: Some(scope),
                     program: self.modules,
                     syntax: self.source,
                     remaining: &mut self.remaining,
                 };
+                if source.iter().map(|p| &p.0).ne(columns.iter().map(|p| &p.0)) {
+                    return Err(graph.error("inconsistent checked table columns"));
+                }
                 let headers = columns
                     .iter()
                     .map(|(name, k)| Ok((name.clone(), Some(graph.cell_schema(k)?))))
@@ -117,13 +170,24 @@ impl<'a> Inliner<'a, '_> {
                         return Err(graph.error("inconsistent table row width"));
                     }
                     let mut cells = Vec::new();
-                    for (cell, (_, kind)) in row.iter().zip(columns) {
+                    for (cell, (_, kind)) in row.iter().zip(source) {
                         cells.push((
                             graph.cell(module, locals, cell, kind, Destination::Column)?,
                             self.source.clone(),
                         ));
                     }
                     values.push(cells);
+                }
+                // Materialize the literal under its own header first. Only
+                // afterwards convert the resulting table to its destination.
+                for row in &mut values {
+                    for ((edge, _), ((_, from), (_, to))) in row.iter_mut().zip(source.iter().zip(columns)) {
+                        if from != to {
+                            let value = Scalar::declared(*edge, from)
+                                .ok_or_else(|| graph.error("unsupported table conversion"))?;
+                            *edge = graph.convert_kind(module, value, to, Destination::Initializer)?.edge();
+                        }
+                    }
                 }
                 graph
                     .builder
@@ -153,6 +217,7 @@ impl<'a> Inliner<'a, '_> {
             return Err(self.unsupported("an update without a retained owner"));
         };
         let mut graph = Scalars {
+
             builder: &mut self.builder,
             aggregates: Some(scope),
             program: self.modules,

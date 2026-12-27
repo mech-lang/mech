@@ -649,7 +649,7 @@ impl<'a> Handler<'a> {
                 .get(name.as_str())
                 .copied()
                 .ok_or_else(|| graph.unsupported("an unbound event operand")),
-            Expr::Binary(x, op, y) => {
+            Expr::Binary(x, op, y, _) => {
                 // Resolve both peers before materializing an open literal.
                 // Only already typed edges can carry observations or checks.
                 let mut operand = |expr: &'a Expr| -> Result<(Option<EventValue<'a>>, Number)> {
@@ -740,10 +740,10 @@ impl<'a> Handler<'a> {
                 source,
                 guard: Some(test),
             } => {
-                let Expr::Binary(item, times, unit) = value.as_ref() else {
+                let Expr::Binary(item, times, unit, _) = value.as_ref() else {
                     return Err(graph.unsupported("an unsupported filter yield"));
                 };
-                let Expr::Binary(subject, predicate, limit) = test.as_ref() else {
+                let Expr::Binary(subject, predicate, limit, _) = test.as_ref() else {
                     return Err(graph.unsupported("an unsupported filter predicate"));
                 };
                 let Expr::Number(factor, Some(suffix)) = unit.as_ref() else {

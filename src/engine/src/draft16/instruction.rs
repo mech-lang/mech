@@ -46,6 +46,16 @@ pub(crate) struct Arm {
     pub value: Expr,
 }
 
+/// Monomorphic operand and result kinds before a store. A receiving
+/// annotation may differ in precision, scale and refinement from all three.
+/// Specializations inside functions must never share an instantiation.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedBinary {
+    pub left: Kind,
+    pub right: Kind,
+    pub result: Kind,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Expr {
     Pipe {
@@ -61,7 +71,12 @@ pub(crate) enum Expr {
     Bool(bool),
     Kind(Box<Kind>),
     Negate(Box<Expr>),
-    Binary(Box<Expr>, String, Box<Expr>),
+    Binary(
+        Box<Expr>,
+        String,
+        Box<Expr>,
+        std::sync::OnceLock<Box<CheckedBinary>>,
+    ),
     Call(String, Vec<Expr>),
     Lambda(Vec<(String, Option<Param>)>, Box<Expr>),
     Project(String, String),
@@ -181,7 +196,7 @@ impl Module {
             S::Bool(b) => Expr::Bool(b),
             S::Kind(k) => Expr::Kind(Box::new(self.kinds.resolve(&k)?)),
             S::Negate(x) => Expr::Negate(boxed(x)?),
-            S::Binary(x, op, y) => Expr::Binary(boxed(x)?, op, boxed(y)?),
+            S::Binary(x, op, y) => Expr::Binary(boxed(x)?, op, boxed(y)?, Default::default()),
             S::Call(name, args) => Expr::Call(name, many(args)?),
             S::Lambda(args, body) => Expr::Lambda(
                 args.into_iter()

@@ -603,7 +603,7 @@ impl<'a> Frame<'a> {
                     n.number().ok_or("expected numeric operand")?.negate()?,
                 ))
             }
-            Expr::Binary(x, op, y) => {
+            Expr::Binary(x, op, y, resolved) => {
                 let left = self.arithmetic_operand(x, op)?;
                 let right = self.arithmetic_operand(y, op)?;
                 // A call may fix the representation of two open operands.
@@ -616,7 +616,18 @@ impl<'a> Frame<'a> {
                 } else {
                     base.as_ref()
                 };
-                self.binary(&left, op, &right, dest)
+                let result = self.binary(&left, op, &right, dest)?;
+                if self.depth == 0 && self.checking() && matches!(result.kind, Kind::Matrix(..)) {
+                    let kinds = instruction::CheckedBinary {
+                        left: left.kind,
+                        right: right.kind,
+                        result: result.kind.clone(),
+                    };
+                    if *resolved.get_or_init(|| Box::new(kinds.clone())).as_ref() != kinds {
+                        return Err("inconsistent kinds for a monomorphic operation".into());
+                    }
+                }
+                Ok(result)
             }
             Expr::Call(name, args) => self.call(name, args),
             Expr::Lambda(inputs, body) => self.lambda(inputs, body, expected),

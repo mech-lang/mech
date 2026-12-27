@@ -589,7 +589,7 @@ impl Closed for Expr {
                 frame.depth > 0 && frame.module.constants.contains_key(key)
             }
             Expr::Negate(x) => closed(x),
-            Expr::Binary(x, _, y) => closed(x) && closed(y),
+            Expr::Binary(x, _, y, _) => closed(x) && closed(y),
             Expr::Tuple(xs) | Expr::Set(xs) => xs.iter().all(closed),
             Expr::Record(xs) => xs.iter().all(|(_, x)| closed(x)),
             Expr::Map(xs) => xs.iter().all(|(k, v)| closed(k) && closed(v)),

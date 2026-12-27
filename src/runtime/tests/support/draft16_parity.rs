@@ -17,6 +17,7 @@ fn builder() -> RuntimeBuilder {
 const RATE: &str = "rate(d<quantity(*L<unit(length)>, r64)>, t<s_r64>) => <(L / s)_r64> := d / t.\nx := rate(10<ft>, 2<s>)";
 
 pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
+    aggregate_boundaries(executor, options);
     checked_stores(executor, options);
     refined_stores(executor, options);
     aggregate_stores(executor, options);
@@ -534,4 +535,115 @@ fn aggregate_stores(executor: &GraphNumericBackend, options: Optimizations) {
             )
         );
     });
+}
+
+/// The load route may affect execution, never the independently expected kind or bits.
+fn on_routes(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+    source: &str,
+    check: impl Fn(&mut mech_runtime::MechRuntime),
+) {
+    let product = builder()
+        .build_compiler()
+        .unwrap()
+        .with_graph_optimizations(options)
+        .compile_source_artifact(source)
+        .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+    let artifact = product.artifact();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
+    for route in [Route::Source, Route::Artifact, Route::Bytecode] {
+        let mut rt = builder().build().unwrap();
+        rt.set_graph_optimizations(options);
+        executor.with(|| {
+            let loaded = match route {
+                Route::Source => rt.load_source_program(source, Retained),
+                Route::Artifact => rt.load_compiled_program(artifact.clone(), Retained),
+                Route::Bytecode => rt.load_bytecode_program(&bytes, Retained),
+            }
+            .unwrap_or_else(|e| panic!("{route:?} {source}: {e:?}"));
+            assert_eq!(loaded.info.program_revision, Some(artifact.revision()));
+            check(&mut rt);
+        });
+    }
+}
+
+fn output(rt: &mech_runtime::MechRuntime) -> mech_core::ValueDataDraft {
+    rt.program_output_value()
+        .unwrap()
+        .unwrap()
+        .value()
+        .canonical_data_draft()
+        .unwrap()
+}
+
+fn rejects(options: Optimizations, source: &str, category: &str) {
+    let error = builder()
+        .build_compiler()
+        .unwrap()
+        .with_graph_optimizations(options)
+        .compile_source_artifact(source)
+        .err()
+        .expect("required static rejection");
+    let diagnostic = format!("{error:?}");
+    assert!(
+        diagnostic.contains("CanonicalProgramCompilationError")
+            && diagnostic.contains(category)
+            && !diagnostic.contains("unsupported-checked-call"),
+        "{source} expected {category}, found {diagnostic}"
+    );
+}
+
+fn aggregate_boundaries(executor: &GraphNumericBackend, options: Optimizations) {
+    use mech_core::{
+        ValueDataDraft as Data,
+        snapshot::{F32Bits, F64Bits},
+    };
+    for (header, cell, meters) in [
+        ("ft", "100", 30.48),
+        ("ft", "100<ft>", 30.48),
+        ("m", "100", 100.0),
+        ("m_f32", "16777217", 16777216.0),
+    ] {
+        for (column, expected) in [("d", meters), ("t", 10.0)] {
+            let source = format!(
+                "<samples> := <| d<m> t<s> |:1>\nmeasurements<samples> := | d<{header}> t<s> | {cell} 10 |\nx := measurements[1].{column}"
+            );
+            on_routes(executor, options, &source, |rt| {
+                assert_eq!(
+                    output(rt),
+                    Data::F64(F64Bits::from_f64(expected)),
+                    "{source}"
+                );
+            });
+        }
+    }
+    let left = "[16777217<m_f64> 0<m_f64>]";
+    let right = "[16777216<m_f64> 0<m_f64>]";
+    for source in [
+        format!("a<[m_f32]:1,2> := {left} - {right}\na"),
+        format!("u := {left}\nv := {right}\na<[m_f32]:1,2> := u - v\na"),
+        format!("~u := {left}\nv := {right}\na<[m_f32]:1,2> := u - v\na"),
+    ] {
+        on_routes(executor, options, &source, |rt| {
+            let data = Data::Matrix(
+                vec![
+                    Data::F32(F32Bits::from_f32(1.0)),
+                    Data::F32(F32Bits::from_f32(0.0)),
+                ]
+                .into(),
+            );
+            assert_eq!(output(rt), data, "{source}");
+        });
+    }
+    rejects(
+        options,
+        "a := | d<m> t<s> | 100<s> 10 |\nx := a[1].d",
+        "column d: incompatible dimensions",
+    );
+    rejects(
+        options,
+        &format!("a<[m_f32]:1,2> := {left} - [16777216<s_f64> 0<s_f64>]"),
+        "arithmetic requires matching dimensions",
+    );
 }

@@ -17,10 +17,10 @@ impl Facts {
     pub fn enter(&mut self, guard: &Expr) -> Result<()> {
         // The guard has already been type checked (including equal scales
         // for remainder). Inspect its syntax without evaluating it again.
-        if let Expr::Binary(left, comparison, right) = guard
+        if let Expr::Binary(left, comparison, right, _) = guard
             && comparison == "=="
             && matches!(right.as_ref(),Expr::Number(zero,_) if zero.is_zero())
-            && let Expr::Binary(value, op, divisor) = left.as_ref()
+            && let Expr::Binary(value, op, divisor, _) = left.as_ref()
             && op == "%"
             && let Expr::Name(key) = value.as_ref()
             && let Expr::Number(number, _) = divisor.as_ref()

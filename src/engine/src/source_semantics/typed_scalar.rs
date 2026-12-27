@@ -237,7 +237,7 @@ impl Scalars<'_> {
         expr: &Expr,
         slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
-        let Expr::Binary(lhs, op, rhs) = expr else {
+        let Expr::Binary(lhs, op, rhs, _) = expr else {
             return Err(self.error("expected a scalar comparison"));
         };
         let left = self.expression_in(module, locals, lhs, None, Destination::Operand, 0, slots)?;
@@ -416,7 +416,7 @@ impl Scalars<'_> {
                 .get(name.as_str())
                 .cloned()
                 .ok_or_else(|| self.error(format!("unknown scalar {name}"))),
-            Expr::Binary(x, op, y) => {
+            Expr::Binary(x, op, y, _) => {
                 let a = self.expression_in(
                     module,
                     locals,
