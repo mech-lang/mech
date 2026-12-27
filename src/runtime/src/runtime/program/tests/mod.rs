@@ -2463,29 +2463,55 @@ empty
 }
 
 #[test]
-fn live_comprehension_membership_is_rejected_before_resident_activation() {
+fn live_comprehension_membership_tracks_each_committed_version() {
     const FILTER: &str = r#"
 ~gate := 0.0
+gate = 1.0 - gate
 samples := 1..=3
 values := [sample | sample <- samples, gate > 0.0]
 values
 "#;
     const GENERATOR: &str = r#"
 ~samples := [1.0 2.0 3.0]
+samples[2] += 1.0
 values := [sample | sample <- samples]
 values
 "#;
-
-    for (qualifier, source) in [("filter", FILTER), ("generator", GENERATOR)] {
-        let error = runtime()
-            .load_source_program(source, crate::ResidentDurabilityPolicy::Volatile)
-            .unwrap_err();
-        let failure = error.kind_as::<ResidentRouteFailure>().unwrap();
-        assert!(
-            failure.class == ResidentRouteFailureClass::SemanticUnsupported
-                && failure.reason.contains("UnsupportedControlLayout"),
-            "live {qualifier} membership must fail explicitly instead of freezing its initial cardinality: {error:?}",
-        );
+    let mut compiler = RuntimeBuilder::new()
+        .function_catalog(mech_stdlib::source_catalog())
+        .build_compiler()
+        .unwrap();
+    let durability = crate::ResidentDurabilityPolicy::Volatile;
+    for (source, expected) in [
+        (FILTER, [vec![1., 2., 3.], vec![], vec![1., 2., 3.]]),
+        (
+            GENERATOR,
+            [vec![1., 3., 3.], vec![1., 4., 3.], vec![1., 5., 3.]],
+        ),
+    ] {
+        let compiled = compiler.compile_source(source).unwrap();
+        for decoded in [false, true] {
+            let mut rt = runtime();
+            let load = if decoded {
+                rt.load_bytecode_program(compiled.bytecode(), durability)
+            } else {
+                rt.load_source_program(source, durability)
+            }
+            .unwrap();
+            assert_eq!(load.route, RuntimeProgramRoute::ResidentPure);
+            for (step, row) in expected.iter().enumerate() {
+                if step != 0 {
+                    rt.step_active_program().unwrap();
+                }
+                let result = rt.program_output_value().unwrap().unwrap();
+                assert_eq!(canonical_matrix_shape(result.value()), (1, row.len()));
+                assert_eq!(
+                    canonical_f64_matrix(result.value()),
+                    *row,
+                    "{source}, step {step}, decoded {decoded}"
+                );
+            }
+        }
     }
 }
 
