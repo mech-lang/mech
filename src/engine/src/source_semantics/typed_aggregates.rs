@@ -67,7 +67,6 @@ impl<'a> Inliner<'a, '_> {
             return self.aggregate(module, scope, locals, expr, kind);
         }
         let mut graph = Scalars {
-            facts: None,
             builder: &mut self.builder,
             aggregates: Some(scope),
             program: self.modules,
@@ -187,7 +186,6 @@ impl<'a> Inliner<'a, '_> {
                     return Ok(*edge);
                 }
                 let mut graph = Scalars {
-                    facts: None,
                     builder: &mut self.builder,
                     aggregates: Some(scope),
                     program: self.modules,
@@ -210,7 +208,6 @@ impl<'a> Inliner<'a, '_> {
                         .checked_sub(count)
                         .ok_or_else(|| self.unsupported("excessive table specialization"))?;
                     let mut graph = Scalars {
-                        facts: None,
                         builder: &mut self.builder,
                         aggregates: Some(scope),
                         program: self.modules,
@@ -282,7 +279,6 @@ impl<'a> Inliner<'a, '_> {
                     );
                 }
                 let mut graph = Scalars {
-                    facts: None,
                     builder: &mut self.builder,
                     aggregates: Some(scope),
                     program: self.modules,
@@ -328,7 +324,6 @@ impl<'a> Inliner<'a, '_> {
                 Kind::Table(columns, _),
             ) => {
                 let mut graph = Scalars {
-                    facts: None,
                     builder: &mut self.builder,
                     aggregates: Some(scope),
                     program: self.modules,
@@ -375,7 +370,7 @@ impl<'a> Inliner<'a, '_> {
         let f = self
             .modules
             .module(home)
-            .and_then(|m| m.implementation(key))
+            .and_then(|m| m.checked_instance(key, &plan.signature))
             .ok_or_else(|| self.unsupported("an unlinked matrix function"))?;
         let Body::Block(body) = &f.body else {
             return Err(self.unsupported("a conditional matrix function"));
@@ -486,7 +481,6 @@ impl<'a> Inliner<'a, '_> {
             return Err(self.unsupported("an update without a retained owner"));
         };
         let mut graph = Scalars {
-            facts: None,
             builder: &mut self.builder,
             aggregates: Some(scope),
             program: self.modules,

@@ -50,7 +50,6 @@ impl Scalar {
 }
 
 pub(super) struct Scalars<'g> {
-    pub(super) facts: Option<&'g crate::draft16::guards::Facts>,
     pub(super) aggregates: Option<&'g Scope<'g>>,
     pub(super) builder: &'g mut SemanticBuilder,
     pub(super) program: &'g Program,
@@ -240,14 +239,30 @@ impl Scalars<'_> {
         module: &Module,
         locals: &Locals<'_>,
         expr: &Expr,
+        depth: usize,
         slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
         let Expr::Binary(lhs, op, rhs, site) = expr else {
             return Err(self.error("expected a scalar comparison"));
         };
-        let left = self.expression_in(module, locals, lhs, None, Destination::Operand, 0, slots)?;
-        let right =
-            self.expression_in(module, locals, rhs, None, Destination::Operand, 0, slots)?;
+        let left = self.expression_in(
+            module,
+            locals,
+            lhs,
+            None,
+            Destination::Operand,
+            depth,
+            slots,
+        )?;
+        let right = self.expression_in(
+            module,
+            locals,
+            rhs,
+            None,
+            Destination::Operand,
+            depth,
+            slots,
+        )?;
         if left.nominal.is_some() || right.nominal.is_some() {
             return Err(self.error("a nominal value cannot be compared as a number"));
         }
@@ -532,7 +547,7 @@ impl Scalars<'_> {
                         slots,
                     )?);
                 }
-                self.call(module, &function.origin, values, args, plan, depth + 1)
+                self.call(module, &function.origin, values, plan, depth + 1)
             }
             _ => Err(self.error("unsupported scalar expression or recursive call")),
         }
@@ -543,7 +558,6 @@ impl Scalars<'_> {
         caller: &Module,
         origin: &str,
         args: Vec<Scalar>,
-        expressions: &[Expr],
         plan: Option<&crate::draft16::CheckedCall>,
         depth: usize,
     ) -> Result<Scalar> {
@@ -580,6 +594,9 @@ impl Scalars<'_> {
                 .map_err(|e| self.error(e))?;
             &specialized
         };
+        let f = module
+            .checked_instance(key, signature)
+            .ok_or_else(|| self.error(format!("missing checked specialization of {origin}")))?;
         let mut locals = Locals::new();
         for (i, (param, arg)) in signature.inputs.iter().zip(args).enumerate() {
             // The checker has already accounted for observations and moves
@@ -592,10 +609,7 @@ impl Scalars<'_> {
             let site = if let Some(plan) = plan {
                 plan.conversions[i]
             } else {
-                match (self.facts, expressions.get(i)) {
-                    (Some(facts), Some(expr)) => facts.argument_site(expr, &actual[i], &param.kind),
-                    _ => Destination::Argument,
-                }
+                Destination::Argument
             };
             let value = self.convert_kind(caller, arg, &param.kind, site)?;
             locals.insert(key, value);
@@ -605,7 +619,6 @@ impl Scalars<'_> {
         let mut callee = Scalars {
             builder: self.builder,
             aggregates: None,
-            facts: None,
             program: self.program,
             syntax: self.syntax,
             remaining: self.remaining,
@@ -735,13 +748,6 @@ impl Scalars<'_> {
                 }
                 _ => MatchPattern::Structural(CollectionPattern::Tuple(items.into_boxed_slice())),
             };
-            let mut arm_facts = crate::draft16::guards::Facts::default();
-            if let Some(guard) = &arm.guard {
-                for name in locals.keys() {
-                    arm_facts.update(name);
-                }
-                arm_facts.enter(guard).map_err(|e| self.error(e))?;
-            }
             let mut block = |expr: &Expr, guard: bool| {
                 self.builder.control_block_with(
                     self.syntax,
@@ -752,7 +758,6 @@ impl Scalars<'_> {
                     &mut captures,
                     |builder| {
                         let mut graph = Scalars {
-                            facts: (!guard).then_some(&arm_facts),
                             builder,
                             aggregates: None,
                             program: self.program,
@@ -760,7 +765,7 @@ impl Scalars<'_> {
                             remaining: self.remaining,
                         };
                         if guard {
-                            return graph.comparison(module, locals, expr, &BTreeMap::new());
+                            return graph.comparison(module, locals, expr, depth, &BTreeMap::new());
                         }
                         let raw = graph.expression(
                             module,

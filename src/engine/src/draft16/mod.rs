@@ -134,6 +134,9 @@ pub struct Module {
     builtins: BTreeMap<String, &'static str>,
     symbols: BTreeMap<String, Export>,
     functions: BTreeMap<String, Function>,
+    // A template is never annotated in place. Only a symbolic check of a
+    // concrete signature can populate the expression records in its copy.
+    instances: Arc<std::sync::RwLock<BTreeMap<String, Vec<Arc<Function>>>>>,
     dependencies: BTreeMap<String, Interface>,
     specializations: Vec<(String, Signature)>,
     contexts: BTreeMap<String, Value>,
@@ -494,6 +497,7 @@ struct Frame<'a> {
     tx: Option<&'a mut dyn oracle::Transaction>,
     depth: usize,
     selecting: bool,
+    recording: bool,
     #[cfg(test)]
     optimized: bool,
     active: BTreeMap<String, Vec<Kind>>,

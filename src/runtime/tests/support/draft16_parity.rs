@@ -722,6 +722,34 @@ fn selected_and_nested_stores(executor: &GraphNumericBackend, options: Optimizat
 
 fn evidence_boundaries(executor: &GraphNumericBackend, options: Optimizations) {
     use mech_core::{ValueDataDraft as Data, snapshot::F64Bits};
+    let cap = "limit<m> := 2\ncap(x<m>) => <m>\n  ├ * if x > limit => limit\n  └ * => x.\nouter(limit<m>) => <m> := cap(limit).";
+    for (x, value) in [(3, 2.), (1, 1.)] {
+        on_routes(
+            executor,
+            options,
+            &format!("{cap}\ny := outer({x}<m>)"),
+            |rt| {
+                assert_eq!(output(rt), Data::F64(F64Bits::from_f64(value)));
+            },
+        );
+    }
+    rejects(
+        options,
+        &format!("~{cap}\ny := outer(3<m>)"),
+        "unknown name limit",
+    );
+    // The nested call and arithmetic occur at the same lexical sites but
+    // use different specialized signatures and division representations.
+    let twice = "half(x<*T>) => <T> := x / 2.\npart(x<*U>) => <U> := half(x).";
+    for (last, value) in [
+        ("integer", Data::U32(2)),
+        ("real-part", Data::F64(F64Bits::from_f64(2.5))),
+    ] {
+        let source = format!("{twice}\ninteger := part(5u32)\nreal-part := part(5.0<f64>)\n{last}");
+        on_routes(executor, options, &source, |rt| {
+            assert_eq!(output(rt), value)
+        });
+    }
     let guarded = "whole(x<m_u32>) => <m_u32> := x.\nguarded(c<cm_u32>) => <m_u32>\n  ├ * if c % 100<cm_u32> == 0 => whole(c)\n  └ * => 0.";
     for (n, m) in [(100, 1), (101, 0), (200, 2)] {
         let source = format!("{guarded}\nx := guarded({n}<cm_u32>)");

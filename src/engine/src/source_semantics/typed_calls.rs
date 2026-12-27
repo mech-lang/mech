@@ -310,7 +310,6 @@ impl<'a> Inliner<'a, '_> {
                     && matches!(expr, Expr::Binary(..))
                 {
                     let mut graph = Scalars {
-                        facts: None,
                         builder: &mut self.builder,
                         aggregates: Some(scope),
                         program: self.modules,
@@ -321,6 +320,7 @@ impl<'a> Inliner<'a, '_> {
                         module,
                         &locals,
                         expr,
+                        depth,
                         &BTreeMap::new(),
                     )?);
                     if let Some(key) = name {

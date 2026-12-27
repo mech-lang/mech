@@ -17,6 +17,7 @@ impl Module {
                 values: BTreeMap::new(),
             },
             functions: BTreeMap::new(),
+            instances: Default::default(),
             symbols: BTreeMap::new(),
             dependencies: BTreeMap::new(),
             specializations: vec![],
@@ -497,7 +498,7 @@ impl Module {
                     continue;
                 }
                 frame
-                    .body(body, sig)
+                    .check_instance(body, sig)
                     .map_err(|e| format!("{} in {name}: {e}", self.locations[name]))?;
                 requests.extend(frame.specializations);
                 graph.insert(name.clone(), frame.flow.calls.clone());
@@ -655,6 +656,20 @@ impl Module {
 
     pub(crate) fn callable_origin(&self, name: &str) -> Option<&str> {
         Some(&self.callable(name)?.origin)
+    }
+
+    pub(crate) fn checked_instance(
+        &self,
+        name: &str,
+        signature: &Signature,
+    ) -> Option<Arc<Function>> {
+        self.instances
+            .read()
+            .ok()?
+            .get(name)?
+            .iter()
+            .find(|body| body.signature == *signature)
+            .cloned()
     }
 
     pub(crate) fn implementation(&self, name: &str) -> Option<&Function> {

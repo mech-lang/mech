@@ -305,7 +305,6 @@ impl<'a> Inliner<'a, '_> {
             |builder| {
                 for stmt in body {
                     let mut graph = Scalars {
-                        facts: None,
                         aggregates: Some(values),
                         builder,
                         program: self.modules,
@@ -496,14 +495,13 @@ impl Slot<'_> {
                 &mut captures,
                 |builder| {
                     let mut arm = Scalars {
-                        facts: None,
                         aggregates: None,
                         builder,
                         program: graph.program,
                         syntax: graph.syntax,
                         remaining: graph.remaining,
                     };
-                    let raw = arm.call(module, origin, values.clone(), &[], None, depth)?;
+                    let raw = arm.call(module, origin, values.clone(), None, depth)?;
                     Ok(arm.convert(raw, result, Destination::Return)?.edge())
                 },
             )?;

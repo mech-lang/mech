@@ -29,6 +29,30 @@ impl Frame<'_> {
         Ok(converted)
     }
 
+    /// Always check the full body with symbolic inputs, including guards
+    /// and skipped arms. Folding a particular invocation never writes here.
+    pub(super) fn check_instance(&mut self, template: &Function, sig: &Signature) -> Result<()> {
+        let mut instance = template.clone();
+        instance.signature = sig.clone();
+        self.recording = true;
+        self.body(&instance, sig)?;
+        self.recording = false;
+        // During effect inference a callee's summary may still change.
+        // Only the most recent successful pass for this signature survives.
+        let mut cache = self
+            .module
+            .instances
+            .write()
+            .map_err(|_| "unavailable checked instances")?;
+        let versions = cache.entry(template.name.clone()).or_default();
+        if let Some(old) = versions.iter_mut().find(|f| f.signature == *sig) {
+            *old = Arc::new(instance);
+        } else {
+            versions.push(Arc::new(instance));
+        }
+        Ok(())
+    }
+
     pub fn body(&mut self, f: &Function, sig: &Signature) -> Result<Value> {
         match &f.body {
             Body::Block(block) => {
@@ -216,7 +240,7 @@ impl Frame<'_> {
         frame.active = self.active.clone();
         frame.active.insert(id.clone(), args);
         frame.parameters(sig, None)?;
-        frame.body(function, sig)?;
+        frame.check_instance(function, sig)?;
         self.specializations.extend(frame.specializations);
         Ok(Some(frame.flow.summary(sig)?))
     }
@@ -353,7 +377,7 @@ impl Frame<'_> {
             .zip(args)
             .map(|((p, v), expr)| self.facts.argument_site(expr, &v.kind, &p.kind))
             .collect();
-        if self.depth == 0
+        if self.recording
             && self.checking()
             && let Some(record) = site
         {

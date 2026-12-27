@@ -79,6 +79,7 @@ impl<'a> Frame<'a> {
             tx: None,
             depth,
             selecting: false,
+            recording: depth == 0,
             #[cfg(test)]
             optimized: false,
             line: 0,
@@ -629,7 +630,7 @@ impl<'a> Frame<'a> {
                     base.as_ref()
                 };
                 let mut operation = None;
-                let record = self.depth == 0 && self.checking() && resolved.get().is_none();
+                let record = self.recording && self.checking() && resolved.get().is_none();
                 let result = self.binary_with_plan(
                     &left,
                     op,
