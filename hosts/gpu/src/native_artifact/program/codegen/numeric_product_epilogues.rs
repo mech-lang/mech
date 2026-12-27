@@ -248,6 +248,11 @@ impl CompactProductCell<'_> {
 /// A lane mask for nonfinite values. Callers choose the validation boundary;
 /// ordinary product/epilogue guards retain their original immediate check.
 pub(super) fn nonfinite_mask(b: &mut FunctionBuilder<'_>, value: Value, vector: bool) -> Value {
+    let (exponent, mask) = exponent_bits(b, value, vector);
+    b.ins().icmp(IntCC::Equal, exponent, mask)
+}
+
+pub(super) fn exponent_bits(b: &mut FunctionBuilder<'_>, value: Value, vector: bool) -> (Value, Value) {
     let kind = if vector {
         types::I64.by(2).unwrap()
     } else {
@@ -261,7 +266,7 @@ pub(super) fn nonfinite_mask(b: &mut FunctionBuilder<'_>, value: Value, vector: 
         mask
     };
     let exponent = b.ins().band(bits, mask);
-    b.ins().icmp(IntCC::Equal, exponent, mask)
+    (exponent, mask)
 }
 pub(super) fn finite(b: &mut FunctionBuilder<'_>, value: Value, vector: bool, cancelled: Block) {
     let bad = nonfinite_mask(b, value, vector);

@@ -6,12 +6,12 @@ mod generator_rows;
 #[path = "diagonal_overwrite.rs"]
 mod diagonal_overwrite;
 #[path = "linear_map_body.rs"]
-mod linear_map_body;
+pub(super) mod linear_map_body;
 #[path = "rectangular_literals.rs"]
 mod rectangular_literals;
 
 use rectangular_literals::RectangularLiteral;
-use super::numeric_matrices::range_tail::Tail;
+use super::numeric_matrices::range_tail::{Tail, pipeline::Pipeline};
 
 use super::{
     arrays::{self, Arrays},
@@ -1059,6 +1059,7 @@ impl Collections {
         module: &mut M,
         range_runs: &mut Vec<serde_json::Value>,
         tail: Option<&Tail>,
+        pipeline: Option<&Pipeline<'_>>,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
         layout: &Layout,
@@ -1134,6 +1135,13 @@ impl Collections {
         } else {
             (None, arrays.allocate(b, count, element, false, declined)?)
         };
+        if let Some(pipeline) = pipeline {
+            let first = b.use_var(cursor.start);
+            pipeline.emit(
+                module, range_runs, b, plan, layout, words, arrays, self.repeated_input,
+                first, count, &result, error,
+            )?;
+        }
         linear_map_body::call(
             module, range_runs, b, plan, region, self.linear_packet.expect("proved scalar map packet"),
             input, &views, &captures, result[0], combine, reusable, self.repeated_input, failed,
@@ -1668,6 +1676,7 @@ impl Collections {
         module: &mut M,
         range_runs: &mut Vec<serde_json::Value>,
         tail: Option<&Tail>,
+        pipeline: Option<&Pipeline<'_>>,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
         layout: &Layout,
@@ -1794,7 +1803,7 @@ impl Collections {
                         )?;
                     }
                 } else if self.linear_maps.contains(&iteration) {
-                    self.linear_map(module, range_runs, tail, b, words, layout, arrays, plan, region, cursor, exit, error)?;
+                    self.linear_map(module, range_runs, tail, pipeline, b, words, layout, arrays, plan, region, cursor, exit, error)?;
                 }
             }
             let index = b.use_var(cursor.index);

@@ -20,9 +20,11 @@ pub(super) fn emit(
     n: Value,
     plane: Value,
     size: Value,
+    window: Option<[Value; 4]>,
     mut emit_row: impl FnMut(&mut FunctionBuilder<'_>, Value, Value, Option<Band<'_>>),
 ) {
     let zero = b.ins().iconst(types::I64, 0);
+    let [yb, ye, zb, ze] = window.unwrap_or([zero, plane, zero, size]);
     let done = b.create_block();
     let ordinary = b.create_block();
     if let Some(plan) = plan {
@@ -58,16 +60,16 @@ pub(super) fn emit(
         let z = b.append_block_param(planes, types::I64);
         let lines = b.create_block();
         let y = b.append_block_param(lines, types::I64);
-        b.ins().jump(tiles, &[zero.into()]);
+        b.ins().jump(tiles, &[zb.into()]);
         b.switch_to_block(tiles);
         let end = b.ins().iadd(tile, depth);
-        let end = b.ins().umin(end, size);
+        let end = b.ins().umin(end, ze);
         let two = b.ins().imul_imm(plane, 2);
         let ready = b.ins().iadd(tile, two);
-        b.ins().jump(bands, &[zero.into()]);
+        b.ins().jump(bands, &[yb.into()]);
         b.switch_to_block(bands);
         let until = b.ins().iadd(base, span);
-        let until = b.ins().umin(until, plane);
+        let until = b.ins().umin(until, ye);
         b.ins().jump(planes, &[tile.into()]);
         b.switch_to_block(planes);
         let level = b.ins().udiv(z, plane);
@@ -117,24 +119,30 @@ pub(super) fn emit(
         let more = b.ins().icmp(IntCC::UnsignedLessThan, z, end);
         b.ins().brif(more, planes, &[z.into()], next_band, &[]);
         b.switch_to_block(next_band);
-        let more = b.ins().icmp(IntCC::UnsignedLessThan, until, plane);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, until, ye);
         b.ins().brif(more, bands, &[until.into()], next_tile, &[]);
         b.switch_to_block(next_tile);
-        let more = b.ins().icmp(IntCC::UnsignedLessThan, end, size);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, end, ze);
         b.ins().brif(more, tiles, &[end.into()], done, &[]);
     } else {
         b.ins().jump(ordinary, &[]);
     }
     b.switch_to_block(ordinary);
     let rows = b.create_block();
-    let row = b.append_block_param(rows, types::I64);
-    b.ins().jump(rows, &[zero.into()]);
+    let y = b.append_block_param(rows, types::I64);
+    let z = b.append_block_param(rows, types::I64);
+    b.ins().jump(rows, &[yb.into(), zb.into()]);
     b.switch_to_block(rows);
-    let y = b.ins().urem(row, plane);
-    let z = b.ins().isub(row, y);
     emit_row(b, y, z, None);
-    let next = b.ins().iadd(row, n);
-    let more = b.ins().icmp(IntCC::UnsignedLessThan, next, size);
-    b.ins().brif(more, rows, &[next.into()], done, &[]);
+    let next = b.ins().iadd(y, n);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, next, ye);
+    let advance = b.create_block();
+    b.ins()
+        .brif(more, rows, &[next.into(), z.into()], advance, &[]);
+    b.switch_to_block(advance);
+    let next = b.ins().iadd(z, plane);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, next, ze);
+    b.ins()
+        .brif(more, rows, &[yb.into(), next.into()], done, &[]);
     b.switch_to_block(done);
 }

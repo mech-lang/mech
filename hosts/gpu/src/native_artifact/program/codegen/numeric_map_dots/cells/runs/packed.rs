@@ -118,6 +118,12 @@ impl RangeRuns<'_> {
                             carried[index]
                         } else if !vector {
                             b.ins().load(types::F64, MemFlags::new(), address, 0)
+                        } else if stride == 2 {
+                            // Both selected cells and the intervening word
+                            // are within this checked contiguous input.
+                            let first = b.ins().load(types::F64X2, MemFlags::new(), address, 0);
+                            let second = b.ins().load(types::F64, MemFlags::new(), address, 16);
+                            b.ins().insertlane(first, second, 1)
                         } else if stride == 1 {
                             b.ins().load(types::F64X2, MemFlags::new(), address, 0)
                         } else {

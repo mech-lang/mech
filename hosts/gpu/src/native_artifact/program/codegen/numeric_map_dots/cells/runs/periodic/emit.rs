@@ -1,5 +1,4 @@
 use super::*;
-use crate::native_artifact::compiler::f64_arithmetic;
 use cranelift_codegen::ir::MemFlags;
 
 // Previous, current and next coordinate in one periodic dimension.
@@ -47,47 +46,6 @@ impl PeriodicShape {
 }
 
 impl Periodic {
-    // Use the identical sequence of source operations for vector evaluation
-    // and for both lanes of an exceptional pair. Only the loads differ.
-    fn evaluate(
-        &self,
-        runs: &RangeRuns<'_>,
-        b: &mut FunctionBuilder<'_>,
-        mut values: BTreeMap<u32, Value>,
-        list: &[u32],
-        mut computed: impl FnMut(&mut FunctionBuilder<'_>, u32, Value),
-        mut read: impl FnMut(&mut FunctionBuilder<'_>, u32) -> Value,
-    ) -> Value {
-        for &site in list {
-            let (id, value) = match runs.plan.blocks()[site as usize].action() {
-                Action::LibraryCall { output, .. } => (output.get(), read(b, site)),
-                Action::Scalar(Scalar::Primitive {
-                    op,
-                    operands,
-                    output,
-                }) => {
-                    let value = f64_arithmetic(
-                        b,
-                        *op,
-                        values[&operands[0].get()],
-                        values[&operands[1].get()],
-                    );
-                    if matches!(op, Op::F64Add | Op::F64Mul) {
-                        b.func.preserve_value_placement(value);
-                    }
-                    (output.get(), value)
-                }
-                Action::Scalar(Scalar::Copy { source, output }) => {
-                    (output.get(), values[&source.get()])
-                }
-                _ => unreachable!(),
-            };
-            computed(b, id, value);
-            values.insert(id, value);
-        }
-        values[&runs.region.result]
-    }
-
     // A borrowed destination cannot be discarded after the first store.
     // Repair nonfinite pairs from the original reads before either store,
     // so payload selection follows scalar evaluation without a full replay.
@@ -115,8 +73,7 @@ impl Periodic {
                 .iter()
                 .map(|(&id, &v)| (id, b.ins().extractlane(v, lane)))
                 .collect();
-            let value = self.evaluate(
-                runs,
+            let value = runs.evaluate(
                 b,
                 captures,
                 &self.floats,
@@ -145,6 +102,7 @@ impl Periodic {
         combine: Option<(Value, Op, bool)>,
         reusable: bool,
         directory: Option<(usize, Value)>,
+        window: Option<[Value; 4]>,
         fallback: Block,
         miss: Block,
     ) -> Option<(usize, usize)> {
@@ -195,7 +153,11 @@ impl Periodic {
         let bytes = b.ins().ishl_imm(n, 3);
         let stop = b.ins().iadd_imm(bytes, -16);
         b.func.preserve_value_placement(stop);
-        bands::emit(b, plan.as_ref(), n, plane, size, |b, y, z, band| {
+        let row = |b: &mut FunctionBuilder<'_>,
+                   y: Value,
+                   z: Value,
+                   band: Option<bands::Band<'_>>,
+                   reusable: bool| {
             let zero = b.ins().iconst(types::I64, 0);
             let row = b.ins().iadd(y, z);
             let ys = neighbors(b, y, n, plane);
@@ -267,8 +229,7 @@ impl Periodic {
                         initial.insert(key, v);
                     }
                 }
-                let value = self.evaluate(
-                    runs,
+                let value = runs.evaluate(
                     b,
                     initial,
                     list,
@@ -365,9 +326,28 @@ impl Periodic {
             b.ins().brif(more, inner, &args, end, &[]);
             b.switch_to_block(end);
             cell(b, stop, &next, true);
+        };
+        bands::emit(b, plan.as_ref(), n, plane, size, window, |b, y, z, band| {
+            row(b, y, z, band, reusable)
         });
         if !reusable {
-            masks.validate(b, miss);
+            if window.is_some() {
+                // A different window may already have consumed its peer.
+                // Replay just this private window before its inputs change.
+                let retry = b.create_block();
+                b.set_cold_block(retry);
+                let done = b.create_block();
+                masks.validate(b, retry);
+                b.ins().jump(done, &[]);
+                b.switch_to_block(retry);
+                bands::emit(b, None, n, plane, size, window, |b, y, z, band| {
+                    row(b, y, z, band, true)
+                });
+                b.ins().jump(done, &[]);
+                b.switch_to_block(done);
+            } else {
+                masks.validate(b, miss);
+            }
         }
         plan.map(|p| (p.save.len(), p.saved_ops))
     }

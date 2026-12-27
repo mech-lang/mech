@@ -156,6 +156,41 @@ pub(super) struct Periodic {
 }
 
 impl Periodic {
+    // A window can overwrite only inputs addressed relative to the
+    // current coordinate. A fixed read may refer to any earlier window.
+    // For other inputs return the required fixed prefix, or the full grid.
+    pub(super) fn window_inputs(
+        &self,
+        runs: &RangeRuns<'_>,
+        moving: u32,
+    ) -> Option<(u32, Vec<Option<i32>>)> {
+        if self.shape.dimensions != 3 || self.reuse(runs).is_none() {
+            return None;
+        }
+        let mut lengths = vec![Some(0); runs.region.matrices.len()];
+        let mut found = false;
+        for read in &runs.region.reads {
+            let moving = runs.region.matrices[read.matrix].value == moving;
+            let extent = &mut lengths[read.matrix];
+            match self.taps.get(&read.site)? {
+                Tap::Offset(_) => {
+                    if extent.is_some_and(|k| k > 0) {
+                        return None;
+                    }
+                    *extent = None;
+                    found |= moving;
+                }
+                Tap::Fixed(k) => {
+                    if moving {
+                        return None;
+                    }
+                    *extent = Some((*extent)?.max(*k));
+                }
+            }
+        }
+        found.then_some((self.shape.side, lengths))
+    }
+
     // At least one live tap must prove the whole input extent before the
     // directory can compare blocks. An unused binding proves no length.
     pub(super) fn only_center(&self, runs: &RangeRuns<'_>, index: usize) -> bool {

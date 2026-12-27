@@ -17,7 +17,7 @@ pub(super) fn binding_words(region: &Region) -> usize {
     region.matrices.len() * MATRIX_WORDS + region.captures.len()
 }
 
-fn define<M: Module>(
+pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     module: &mut M,
     range_runs: &mut Vec<serde_json::Value>,
     plan: &Plan,
@@ -25,12 +25,16 @@ fn define<M: Module>(
     combine: Option<(NativeScalarOp, bool)>,
     reusable: bool,
     repeated: Option<usize>,
+    windowed: bool,
 ) -> Result<cranelift_module::FuncId, NativeCompileError> {
     let mut signature = module.make_signature();
-    // Range start or borrowed stream, cell count, bindings, private result, optional pointwise input.
+    // Optional trailing words name a pointwise peer, a directory and the
+    // y/z bounds of a complete-row window, in that order.
     signature.params = vec![
         AbiParam::new(types::I64);
-        4 + usize::from(combine.is_some()) + usize::from(repeated.is_some())
+        4 + 4 * usize::from(windowed)
+            + usize::from(combine.is_some())
+            + usize::from(repeated.is_some())
     ];
     signature.returns.push(AbiParam::new(types::I64));
     let function = module
@@ -64,10 +68,28 @@ fn define<M: Module>(
         .collect::<Result<BTreeMap<_, _>, NativeCompileError>>()?;
     let report = if let Some(runs) = RangeRuns::derive(plan, region) {
         let peer = combine.map(|(op, first)| (b.block_params(entry)[4], op, first));
-        let directory = repeated.map(|index| (index, *b.block_params(entry).last().unwrap()));
-        let periodic = runs.emit(
-            &mut b, source, count, output, &matrices, &captures, peer, reusable, directory, miss,
-        )?;
+        let directory = repeated.map(|index| {
+            (
+                index,
+                b.block_params(entry)[4 + usize::from(combine.is_some())],
+            )
+        });
+        let (periodic, expanded) = if windowed {
+            let args = b.block_params(entry);
+            let window = args[args.len() - 4..].try_into().unwrap();
+            (
+                Some(runs.emit_window(
+                    &mut b, source, count, output, &matrices, &captures, peer, directory, window,
+                    miss,
+                )),
+                false,
+            )
+        } else {
+            runs.emit(
+                &mut b, source, count, output, &matrices, &captures, peer, reusable, directory,
+                miss,
+            )?
+        };
         Some(serde_json::json!({
             "header": region.header,
             "steps": region.steps.len(),
@@ -78,6 +100,7 @@ fn define<M: Module>(
             "saved_vector_ops": periodic.map_or(0, |p| p.saved_ops),
             "rolling_scratch_bytes": periodic.map_or(0, |p| p.scratch_bytes),
             "pointwise": combine.is_some(),
+            "paired_expansion": expanded,
             "reuse": reusable,
             "repeated_input": repeated,
         }))
@@ -127,6 +150,9 @@ fn define<M: Module>(
         .define_function(function, &mut context)
         .map_err(backend)?;
     if let Some(mut map) = report {
+        if windowed {
+            map["windowed"] = true.into();
+        }
         let compiled = context
             .compiled_code()
             .ok_or_else(|| backend("range map lacks native code"))?;
@@ -165,6 +191,7 @@ pub(super) fn call<M: Module>(
         combine.map(|(_, op, first)| (op, first)),
         reusable,
         repeated.map(|r| r.0),
+        false,
     )?;
     let body = module.declare_func_in_func(body, b.func);
     let capture_words = region.captures.iter().map(|id| captures[id]);

@@ -161,24 +161,41 @@ pub(in crate::native_artifact::program::codegen) struct ResultMasks {
 impl ResultMasks {
     pub(in crate::native_artifact::program::codegen) fn new(b: &mut FunctionBuilder<'_>) -> Self {
         let scalar = b.declare_var(types::I8);
-        let packed = b.declare_var(types::I64.by(2).unwrap());
+        let packed = b.declare_var(types::I32X4);
         let zero = b.ins().iconst(types::I8, 0);
         b.def_var(scalar, zero);
-        let zero = b.ins().iconst(types::I64, 0);
-        let zero = b.ins().splat(types::I64.by(2).unwrap(), zero);
+        let zero = b.ins().iconst(types::I32, 0);
+        let zero = b.ins().splat(types::I32X4, zero);
         b.def_var(packed, zero);
         Self { scalar, packed }
     }
     pub(in crate::native_artifact::program::codegen) fn push(self, b: &mut FunctionBuilder<'_>, value: Value, vector: bool) {
-        let bad = super::super::numeric_product_epilogues::nonfinite_mask(b, value, vector);
-        let variable = if vector { self.packed } else { self.scalar };
-        let previous = b.use_var(variable);
-        let combined = b.ins().bor(previous, bad);
-        b.def_var(variable, combined);
+        use super::super::numeric_product_epilogues::{exponent_bits, nonfinite_mask};
+        if vector {
+            // Each exponent fits in the high 32 bits of its F64 word.
+            // An unsigned maximum over the four halves preserves an all-ones
+            // exponent in either lane. Compare just once at publication.
+            let flags = MemFlags::new().with_endianness(cranelift_codegen::ir::Endianness::Little);
+            let (exponent, _) = exponent_bits(b, value, true);
+            let halves = b.ins().bitcast(types::I32X4, flags, exponent);
+            let previous = b.use_var(self.packed);
+            let largest = b.ins().umax(previous, halves);
+            b.def_var(self.packed, largest);
+        } else {
+            let bad = nonfinite_mask(b, value, false);
+            let previous = b.use_var(self.scalar);
+            let combined = b.ins().bor(previous, bad);
+            b.def_var(self.scalar, combined);
+        }
     }
     pub(in crate::native_artifact::program::codegen) fn validate(self, b: &mut FunctionBuilder<'_>, slow: Block) {
         let packed = b.use_var(self.packed);
-        let packed = b.ins().vany_true(packed);
+        let flags = MemFlags::new().with_endianness(cranelift_codegen::ir::Endianness::Little);
+        let largest = b.ins().bitcast(types::I64X2, flags, packed);
+        let mask = b.ins().iconst(types::I64, 0x7ff0000000000000);
+        let mask = b.ins().splat(types::I64X2, mask);
+        let bad = b.ins().icmp(IntCC::Equal, largest, mask);
+        let packed = b.ins().vany_true(bad);
         let scalar = b.use_var(self.scalar);
         let bad = b.ins().bor(scalar, packed);
         let good = b.create_block();

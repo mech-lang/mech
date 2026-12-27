@@ -630,3 +630,114 @@ v := #Build(last, 2u64)
         }
     });
 }
+
+fn neighboring_passes() -> String {
+    let (cell, _) = NEIGHBORS.split_once("a := data").unwrap();
+    format!(
+        "{cell}{}",
+        r#"a := data<[f64]:1,_>
+w := width<u64>
+u := 0.125 * a
+r := [mix(u, w, i) | i <- 0u64..(w * w * w)]
+v := u - [mix(r, w, i) | i <- 0u64..(w * w * w)]
+t := [mix(v, w, i) | i <- 0u64..(w * w * w)]
+[v, t]
+"#
+    )
+}
+
+#[test]
+fn compact_range_runs_tile_periodic_neighbors_with_two_outputs() {
+    compile_maps(&neighboring_passes(), |entry, meta| {
+        let routes = meta["range_run_maps"].as_array().unwrap();
+        assert_eq!(
+            routes.iter().filter(|m| m["windowed"] == true).count(),
+            3,
+            "{routes:?}"
+        );
+        for w in [6u64, 64, 65, 66, 128] {
+            let n = w.pow(3) as usize;
+            let mut data = (0..n)
+                .map(|i| (((i * 119 + i / 197) % 331) as f64 / 13. - 11.).to_bits())
+                .collect::<Vec<_>>();
+            for exceptional in [false, true] {
+                if exceptional {
+                    data[0] = 0x7ff8_0000_0000_1234;
+                    data[n - 1] = 0xfff8_0000_0000_0001;
+                    data[n / 2] = 0x7ff0_0000_0000_0002;
+                    data[(w * 8) as usize] = f64::INFINITY.to_bits();
+                    data[n - 2] = (-0.0f64).to_bits();
+                }
+                let original = data.clone();
+                let packet = input(meta, &data, w);
+                let reference = workspace_run(n * 14, |heap| run(entry, heap, &packet));
+                let actual = run(entry, &mut runtime::Heap::new(), &packet);
+                assert_eq!(reference.0, 0);
+                assert_eq!(actual.0, 0);
+                assert_eq!(actual.2.len(), 2 * n);
+                assert_eq!(reference.2.len(), 2 * n);
+                for (i, (a, b)) in actual.2.iter().zip(&reference.2).enumerate() {
+                    assert_eq!(a, b, "width {w}, cell {i}, exceptional {exceptional}");
+                }
+                assert_eq!(data, original);
+            }
+        }
+    });
+}
+
+#[test]
+fn compact_range_runs_pair_two_phases_with_ordered_arithmetic() {
+    let source = r#"update(grid<[f64]:1,_>, span<u64>, stride<u64>, i<u64>) => (out<f64>) :=
+  j := (i / (2u64 * stride)) * stride + i % stride
+  back := (j % span < stride? | true => j + span - stride | false => j - stride)
+  out := ((i / stride) % 2u64 == 1u64? | true => grid[j + 1u64] - 0.25 | false => (grid[back + 1u64] - grid[j + 1u64]) * 0.125).
+a := data<[f64]:1,_>
+d := width<u64>
+span := d * 4u64
+[update(a, span, d, i) | i <- lo<u64>..hi<u64>]
+"#;
+    let tests = &[
+        (0, 256, 2, true),
+        (0, 256, 4, true),
+        (0, 256, 8, true),
+        (0, 256, 1, true),
+        (0, 256, 32, true),
+        (1, 255, 8, true),
+        (0, 257, 8, false),
+        (0, 256, 0, false),
+    ];
+    check(source, false, tests);
+    let unit = source.replace("span, d, i)", "span, 1u64, i)");
+    check(&unit, false, &tests[..7]);
+    for code in [source.to_owned(), unit] {
+        compile_maps(&code, |_, meta| {
+            assert_eq!(meta["range_run_maps"][0]["paired_expansion"], true);
+        });
+        let incorrect = code.replace("j + span - stride", "j + span - 2u64");
+        compile_maps(&incorrect, |_, meta| {
+            assert_ne!(meta["range_run_maps"][0]["paired_expansion"], true);
+        });
+    }
+}
+
+#[test]
+fn compact_range_runs_keep_unfinished_or_shared_periodic_maps_separate() {
+    for source in [
+        neighboring_passes().replace("[v, t]", "[r, t]"),
+        neighboring_passes().replace("[v, t]", "[u, t]"),
+        neighboring_passes().replace(
+            "t := [mix(v, w, i) | i <- 0u64",
+            "t := [mix(v, w, i) | i <- 1u64",
+        ),
+        neighboring_passes().replace(
+            "out := (low + mid) - high.",
+            "out := (low + mid) - high + g[1u64].",
+        ),
+        neighboring_passes().replace("w * w * w", "w * w + w"),
+    ] {
+        compile_maps(&source, |_, meta| {
+            let maps = meta["range_run_maps"].as_array().unwrap();
+            assert!(maps.iter().all(|r| r["windowed"] != true), "{maps:?}");
+        });
+    }
+}

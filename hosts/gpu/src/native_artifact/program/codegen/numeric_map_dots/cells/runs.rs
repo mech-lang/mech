@@ -19,6 +19,7 @@ use mech_engine::native_artifact::{
 };
 use std::collections::BTreeMap;
 
+mod expansion;
 mod packed;
 mod periodic;
 mod repeated;
@@ -260,6 +261,46 @@ impl<'a> RangeRuns<'a> {
     }
 
     pub(in crate::native_artifact::program) const DIRECTORY_BYTES: u32 = 8 + repeated::LIMIT as u32;
+    // Use the identical sequence of source operations for vector evaluation
+    // and for both lanes of an exceptional pair. Only the loads differ.
+    fn evaluate(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        mut values: BTreeMap<u32, Value>,
+        list: &[u32],
+        mut computed: impl FnMut(&mut FunctionBuilder<'_>, u32, Value),
+        mut read: impl FnMut(&mut FunctionBuilder<'_>, u32) -> Value,
+    ) -> Value {
+        for &site in list {
+            let (id, value) = match self.plan.blocks()[site as usize].action() {
+                Action::LibraryCall { output, .. } => (output.get(), read(b, site)),
+                Action::Scalar(Scalar::Primitive {
+                    op,
+                    operands,
+                    output,
+                }) => {
+                    let value = crate::native_artifact::compiler::f64_arithmetic(
+                        b,
+                        *op,
+                        values[&operands[0].get()],
+                        values[&operands[1].get()],
+                    );
+                    if matches!(op, Op::F64Add | Op::F64Mul) {
+                        b.func.preserve_value_placement(value);
+                    }
+                    (output.get(), value)
+                }
+                Action::Scalar(Scalar::Copy { source, output }) => {
+                    (output.get(), values[&source.get()])
+                }
+                _ => unreachable!(),
+            };
+            computed(b, id, value);
+            values.insert(id, value);
+        }
+        values[&self.region.result]
+    }
+
     pub(in crate::native_artifact::program) fn repeated_input(&self) -> Option<(u32, usize)> {
         let mut ports = self
             .region
@@ -278,8 +319,54 @@ impl<'a> RangeRuns<'a> {
         ports.find_map(|(index, m)| grid.only_center(self, index).then_some((m.value, index)))
     }
 
+    pub(in crate::native_artifact::program) fn window_inputs(
+        &self,
+        moving: u32,
+    ) -> Option<(u32, Vec<Option<i32>>)> {
+        periodic::Periodic::derive(self)?.window_inputs(self, moving)
+    }
     pub(in crate::native_artifact::program) fn periodic_shape(&self) -> Option<PeriodicShape> {
         periodic::Periodic::derive(self).map(|grid| grid.shape)
+    }
+    // The window caller validates all bindings, extents and destinations
+    // for every stage before the first call. A stage cannot decline midway.
+    pub(in crate::native_artifact::program) fn emit_window(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        first: Value,
+        count: Value,
+        output: Value,
+        matrices: &[[Value; 4]],
+        captures: &BTreeMap<u32, Value>,
+        combine: Option<(Value, Op, bool)>,
+        directory: Option<(usize, Value)>,
+        window: [Value; 4],
+        miss: Block,
+    ) -> PeriodicStats {
+        let grid = periodic::Periodic::derive(self).expect("proved periodic window");
+        let (expressions, saved_ops) = grid
+            .emit(
+                self,
+                b,
+                first,
+                count,
+                output,
+                matrices,
+                captures,
+                combine,
+                combine.is_some(),
+                directory,
+                Some(window),
+                miss,
+                miss,
+            )
+            .expect("rolling periodic window");
+        PeriodicStats {
+            dimensions: 3,
+            expressions,
+            saved_ops,
+            scratch_bytes: periodic::SCRATCH_BYTES,
+        }
     }
     pub(in crate::native_artifact::program) fn emit(
         &self,
@@ -293,7 +380,7 @@ impl<'a> RangeRuns<'a> {
         reusable: bool,
         directory: Option<(usize, Value)>,
         miss: Block,
-    ) -> Result<Option<PeriodicStats>, NativeCompileError> {
+    ) -> Result<(Option<PeriodicStats>, bool), NativeCompileError> {
         for (matrix, &view) in self.region.matrices.iter().zip(matrices) {
             let (_, rows, columns) =
                 crate::native_artifact::program::codegen::numeric_map::guard_matrix_view(
@@ -310,6 +397,28 @@ impl<'a> RangeRuns<'a> {
             let vector = b.ins().bor(row, col);
             require(b, vector, miss);
         }
+        let expanded = (!reusable)
+            .then(|| expansion::Expansion::derive(self))
+            .flatten()
+            .map(|expansion| {
+                let done = b.create_block();
+                let fallback = b.create_block();
+                expansion.emit(
+                    self,
+                    b,
+                    first,
+                    count,
+                    output,
+                    matrices[0],
+                    captures,
+                    combine,
+                    miss,
+                    fallback,
+                );
+                b.ins().jump(done, &[]);
+                b.switch_to_block(fallback);
+                done
+            });
         // Keep the ordinary checked run loop for odd extents, partial
         // traversals and other shapes the same source can receive.
         let periodic = periodic::Periodic::derive(self).map(|grid| {
@@ -318,7 +427,7 @@ impl<'a> RangeRuns<'a> {
             let (expressions, saved_ops) = grid
                 .emit(
                     self, b, first, count, output, matrices, captures, combine, reusable,
-                    directory, fallback, miss,
+                    directory, None, fallback, miss,
                 )
                 .unwrap_or_default();
             b.ins().jump(done, &[]);
@@ -478,7 +587,11 @@ impl<'a> RangeRuns<'a> {
             b.ins().jump(done, &[]);
             b.switch_to_block(done);
         }
-        Ok(periodic.map(|(_, stats)| stats))
+        if let Some(done) = expanded {
+            b.ins().jump(done, &[]);
+            b.switch_to_block(done);
+        }
+        Ok((periodic.map(|(_, stats)| stats), expanded.is_some()))
     }
 }
 

@@ -18,6 +18,9 @@ use mech_engine::{
 };
 use std::collections::BTreeMap;
 
+#[path = "periodic_pipeline.rs"]
+pub(in crate::native_artifact::program::compact) mod pipeline;
+
 pub(in crate::native_artifact::program::compact) struct Tail {
     operation: Operation,
     peer: Source,

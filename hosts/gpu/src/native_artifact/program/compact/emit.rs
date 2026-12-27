@@ -2515,24 +2515,42 @@ fn define_entry<M: Module>(
                                 region, &retire, after, error,
                             )?;
                         }
-                        let tail = if worker.is_none() && memory && !partitioned && !is_helper
+                        let (tail, pipeline) = if worker.is_none() && memory && !partitioned && !is_helper
                             && automatic.is_none() && shared_products.is_none()
                             && let Some(region) = collections.linear_region(prepared, site, iteration)
                         {
-                            super::numeric_matrices::range_tail::Tail::derive(
-                                prepared, region, actions, layout, &owner_flow, &matrix_reuses,
-                                |at| owns_source(at) && cfg_reachable[at]
+                            use super::numeric_matrices::range_tail::{Tail, pipeline::Pipeline};
+                            let available = |at: usize| {
+                                owns_source(at) && cfg_reachable[at]
                                     && !product_views.contains_key(&at)
                                     && phases.iter().all(|p| !p.destinations().contains(&at) && !p.covers_source(plan, at))
                                     && projections.iter().all(|p| !p.sites.contains(&at)
-                                        && p.preceding.as_ref().is_none_or(|m| !m.sites.contains(&at))),
-                                |at| blocks[source_routes[at]].filter(|&dest| owns_source(at) && cfg_reachable[at] && !b.is_block_sealed(dest)),
-                            )
-                        } else { None };
+                                        && p.preceding.as_ref().is_none_or(|m| !m.sites.contains(&at)))
+                            };
+                            let resume = |at: usize| {
+                                blocks[source_routes[at]].filter(|&dest| {
+                                    owns_source(at) && cfg_reachable[at] && !b.is_block_sealed(dest)
+                                })
+                            };
+                            let tail = Tail::derive(
+                                prepared, region, actions, layout, &owner_flow, &matrix_reuses,
+                                available, resume,
+                            );
+                            let pipeline = if tail.is_none() && !arrays.as_ref().unwrap().observes_source_work() {
+                                Pipeline::derive(
+                                    prepared, &collections, region, actions, layout, &owner_flow,
+                                    &matrix_reuses, available, resume,
+                                )
+                            } else {
+                                None
+                            };
+                            (tail, pipeline)
+                        } else { (None, None) };
                         collections.header(
                             module,
                             &mut range_runs,
                             tail.as_ref(),
+                            pipeline.as_ref(),
                             &mut b,
                             &words,
                             &layout,
