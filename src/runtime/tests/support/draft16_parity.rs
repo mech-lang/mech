@@ -17,6 +17,7 @@ fn builder() -> RuntimeBuilder {
 const RATE: &str = "rate(d<quantity(*L<unit(length)>, r64)>, t<s_r64>) => <(L / s)_r64> := d / t.\nx := rate(10<ft>, 2<s>)";
 
 pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
+    table_sources(executor, options);
     optional_literals(executor, options);
     aggregate_boundaries(executor, options);
     retained_kinds(executor, options);
@@ -995,4 +996,56 @@ fn filter_returns(executor: &GraphNumericBackend, options: Optimizations) {
             }
         }
     }
+}
+
+pub const NAMED_JOURNEY: &str = "<journey> := <| distance<m> duration<s> |:1>\nraw := | distance<ft> duration<s> | 100 10 |\ntrip<journey> := raw\nspeed<(m / s)_f64> := trip[1].distance / trip[1].duration";
+
+fn table_sources(executor: &GraphNumericBackend, options: Optimizations) {
+    use mech_core::{ValueDataDraft as Data, snapshot::F64Bits};
+    let speed = |bits| Data::F64(F64Bits::from_f64(f64::from_bits(bits)));
+    on_routes(executor, options, NAMED_JOURNEY, |rt| {
+        assert_eq!(output(rt), speed(0x4008624dd2f1a9fc));
+    });
+    let two = NAMED_JOURNEY
+        .replace(":1>", ":2>")
+        .replace("100 10 |", "100 10 | 200 10 |")
+        .replace("[1]", "[2]");
+    on_routes(executor, options, &two, |rt| {
+        assert_eq!(output(rt), speed(0x4018624dd2f1a9fc));
+    });
+    let widened = "<samples> := <| d<m_f64> |:1>\nraw := | d<m_f32> | 16777217 |\na<samples> := raw\nx := a[1].d";
+    on_routes(executor, options, widened, |rt| {
+        assert_eq!(output(rt), speed(0x4170000000000000));
+    });
+    rejects(
+        options,
+        &NAMED_JOURNEY.replace("distance<ft>", "distance<s>"),
+        "incompatible dimensions",
+    );
+    let live = NAMED_JOURNEY.replace("raw :=", "~raw :=").replace(
+        "trip<journey>",
+        "~> tick { raw[1].distance += 100<ft> }\ntrip<journey>",
+    ) + "\nspeed";
+    on_routes(executor, options, &live, |rt| {
+        assert_eq!(output(rt), speed(0x4008624dd2f1a9fc));
+        executor.reset_stats();
+        rt.step_active_program().unwrap();
+        assert_eq!(output(rt), speed(0x4018624dd2f1a9fc));
+        assert_eq!(executor.stats().calls[3], 1, "one live division");
+        eprintln!(
+            "live journey {} {options:?} {:?}",
+            executor.name(),
+            executor.stats()
+        );
+        assert_float_dispatch(executor);
+    });
+    let fraction = "<samples> := <| d<m_u32> |:1>\n~raw := | d<cm_u32> | 100 |\n~> tick { raw[1].d += 1<cm_u32> }\ntrip<samples> := raw\ntrip[1].d";
+    on_routes(executor, options, fraction, |rt| {
+        assert_eq!(output(rt), Data::U32(1));
+        for _ in 0..2 {
+            let error = rt.step_active_program().err().expect("fractional column");
+            assert!(format!("{error:?}").contains("Arithmetic"), "{error:?}");
+            assert_eq!(output(rt), Data::U32(1));
+        }
+    });
 }

@@ -490,20 +490,24 @@ fn journey_publishes_length_per_time_at_scale_one() {
         key.update([1]);
     }
     let expected: [u8; 32] = key.finalize().into();
-    let source = include_str!("../../../examples/draft16/journey.mec");
-    for options in [Optimizations::NONE, Optimizations::ALL] {
-        let mut compiler = RuntimeBuilder::new()
-            .function_catalog(mech_stdlib::source_catalog())
-            .build_compiler()
-            .unwrap()
-            .with_graph_optimizations(options);
-        let product = compiler.compile_source_artifact(source).unwrap();
-        let artifact = product.artifact();
-        let bytes = encode_program_artifact_bytecode_v1(artifact).unwrap();
-        let decoded = decode_program_artifact_bytecode_v1(&bytes).unwrap();
-        for graph in [artifact, &decoded] {
-            let speed = graph.outputs()[0].source;
-            assert_eq!(graph.slot_unit_key(speed), Some(expected));
+    for source in [
+        include_str!("../../../examples/draft16/journey.mec"),
+        parity::NAMED_JOURNEY,
+    ] {
+        for options in [Optimizations::NONE, Optimizations::ALL] {
+            let mut compiler = RuntimeBuilder::new()
+                .function_catalog(mech_stdlib::source_catalog())
+                .build_compiler()
+                .unwrap()
+                .with_graph_optimizations(options);
+            let product = compiler.compile_source_artifact(source).unwrap();
+            let artifact = product.artifact();
+            let bytes = encode_program_artifact_bytecode_v1(artifact).unwrap();
+            let decoded = decode_program_artifact_bytecode_v1(&bytes).unwrap();
+            for graph in [artifact, &decoded] {
+                let speed = graph.outputs()[0].source;
+                assert_eq!(graph.slot_unit_key(speed), Some(expected));
+            }
         }
     }
 }

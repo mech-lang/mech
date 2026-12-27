@@ -197,7 +197,52 @@ impl<'a> Inliner<'a, '_> {
                 graph.some_cell(module, locals, expr, payload, Destination::Initializer)
             }
             (Expr::Name(name), _) => match scope.get(name.as_str()) {
-                Some(Operand::Numeric(edge, actual)) => self.store_matrix(*edge, actual, kind),
+                Some(Operand::Numeric(edge, actual)) if *actual == kind => Ok(*edge),
+                Some(Operand::Numeric(edge, Kind::Table(source, Size::Fixed(rows))))
+                    if matches!(kind, Kind::Table(..)) =>
+                {
+                    let count = usize::try_from(*rows)
+                        .ok()
+                        .and_then(|n| n.checked_mul(source.len()))
+                        .ok_or_else(|| self.unsupported("table projection overflow"))?;
+                    self.remaining = self
+                        .remaining
+                        .checked_sub(count)
+                        .ok_or_else(|| self.unsupported("excessive table specialization"))?;
+                    let mut graph = Scalars {
+                        facts: None,
+                        builder: &mut self.builder,
+                        aggregates: Some(scope),
+                        program: self.modules,
+                        syntax: self.source,
+                        remaining: &mut self.remaining,
+                    };
+                    // Project each column once. Row indices refer to the same
+                    // checked, immutable source edge throughout this store.
+                    let columns = source
+                        .iter()
+                        .map(|(key, _)| graph.builder.select_field(*edge, key, self.source))
+                        .collect::<Result<Vec<_>>>()?;
+                    let mut values = Vec::new();
+                    for i in 1..=*rows {
+                        let index = graph
+                            .builder
+                            .constant(BuiltinSchema::U64, ValueDataDraft::U64(i));
+                        let cells = columns
+                            .iter()
+                            .map(|column| {
+                                graph
+                                    .builder
+                                    .select_values(*column, vec![Some(index)], self.source)
+                            })
+                            .collect::<Result<Vec<_>>>()?;
+                        values.push(cells);
+                    }
+                    graph.store_table(module, source, values, kind)
+                }
+                Some(Operand::Numeric(edge, actual @ Kind::Matrix(..))) => {
+                    self.store_matrix(*edge, actual, kind)
+                }
                 _ => Err(self.unsupported("a change of aggregate storage kind")),
             },
             (Expr::Binary(left, op, right, resolved), Kind::Matrix(..))
@@ -290,13 +335,6 @@ impl<'a> Inliner<'a, '_> {
                     syntax: self.source,
                     remaining: &mut self.remaining,
                 };
-                if source.iter().map(|p| &p.0).ne(columns.iter().map(|p| &p.0)) {
-                    return Err(graph.error("inconsistent checked table columns"));
-                }
-                let headers = columns
-                    .iter()
-                    .map(|(name, k)| Ok((name.clone(), Some(graph.cell_schema(k)?))))
-                    .collect::<Result<Vec<_>>>()?;
                 let mut values = Vec::new();
                 for row in rows {
                     if row.len() != columns.len() {
@@ -304,31 +342,11 @@ impl<'a> Inliner<'a, '_> {
                     }
                     let mut cells = Vec::new();
                     for (cell, (_, kind)) in row.iter().zip(source) {
-                        cells.push((
-                            graph.cell(module, locals, cell, kind, Destination::Column)?,
-                            self.source.clone(),
-                        ));
+                        cells.push(graph.cell(module, locals, cell, kind, Destination::Column)?);
                     }
                     values.push(cells);
                 }
-                // Materialize the literal under its own header first. Only
-                // afterwards convert the resulting table to its destination.
-                for row in &mut values {
-                    for ((edge, _), ((_, from), (_, to))) in
-                        row.iter_mut().zip(source.iter().zip(columns))
-                    {
-                        if from != to {
-                            let value = Scalar::declared(*edge, from)
-                                .ok_or_else(|| graph.error("unsupported table conversion"))?;
-                            *edge = graph
-                                .convert_kind(module, value, to, Destination::Initializer)?
-                                .edge();
-                        }
-                    }
-                }
-                graph
-                    .builder
-                    .assemble_table(headers, values, self.source.clone())
+                graph.store_table(module, source, values, kind)
             }
             _ => Err(self.unsupported("an unsupported aggregate expression")),
         }
@@ -679,6 +697,50 @@ impl<'g> Scalars<'g> {
             );
         }
         Ok(value)
+    }
+
+    /// Both literal and projected tables arrive with concrete source cells.
+    /// Conversion is a second boundary, including for a widening store.
+    fn store_table(
+        &mut self,
+        module: &Module,
+        source: &[(String, Kind)],
+        values: Vec<Vec<PendingValue>>,
+        destination: &Kind,
+    ) -> Result<PendingValue> {
+        let Kind::Table(columns, count) = destination else {
+            return Err(self.error("missing checked table type"));
+        };
+        if matches!(count, Size::Fixed(n) if *n != values.len() as u64)
+            || source.iter().map(|p| &p.0).ne(columns.iter().map(|p| &p.0))
+        {
+            return Err(self.error("inconsistent checked table shape"));
+        }
+        let headers = columns
+            .iter()
+            .map(|(name, k)| Ok((name.clone(), Some(self.cell_schema(k)?))))
+            .collect::<Result<Vec<_>>>()?;
+        let mut converted = Vec::with_capacity(values.len());
+        for row in values {
+            if row.len() != columns.len() {
+                return Err(self.error("inconsistent table row width"));
+            }
+            let mut cells = Vec::with_capacity(row.len());
+            for (edge, ((_, from), (_, to))) in row.into_iter().zip(source.iter().zip(columns)) {
+                let edge = if from == to {
+                    edge
+                } else {
+                    let value = Scalar::declared(edge, from)
+                        .ok_or_else(|| self.error("unsupported table conversion"))?;
+                    self.convert_kind(module, value, to, Destination::Initializer)?
+                        .edge()
+                };
+                cells.push((edge, self.syntax.clone()));
+            }
+            converted.push(cells);
+        }
+        self.builder
+            .assemble_table(headers, converted, self.syntax.clone())
     }
 
     fn some_cell(
