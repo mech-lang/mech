@@ -35,7 +35,23 @@ impl Frame<'_> {
 
     /// Always check the full body with symbolic inputs, including guards
     /// and skipped arms. Folding a particular invocation never writes here.
-    pub(super) fn check_instance(&mut self, template: &Function, sig: &Signature) -> Result<()> {
+    pub(super) fn check_instance(
+        &mut self,
+        template: &Function,
+        sig: &Signature,
+    ) -> Result<Arc<CheckedInstance>> {
+        // Do not hold the read lease across a nested specialization.
+        if let Some(instance) = self
+            .module
+            .instances
+            .read()
+            .map_err(|_| "unavailable checked instances")?
+            .get(&template.name)
+            .and_then(|entries| entries.iter().find(|i| i.body.signature == *sig))
+            .cloned()
+        {
+            return Ok(instance);
+        }
         let mut instance = template.clone();
         instance.signature = sig.clone();
         // Local annotations refer to the declared witnesses. Substitution
@@ -58,20 +74,24 @@ impl Frame<'_> {
         self.recording = true;
         self.body(&instance, sig)?;
         self.recording = false;
-        // During effect inference a callee's summary may still change.
-        // Only the most recent successful pass for this signature survives.
+        let checked = Arc::new(CheckedInstance {
+            body: instance,
+            summary: self.flow.summary(sig)?,
+            calls: std::mem::take(&mut self.flow.calls),
+            requests: std::mem::take(&mut self.specializations),
+        });
         let mut cache = self
             .module
             .instances
             .write()
             .map_err(|_| "unavailable checked instances")?;
         let versions = cache.entry(template.name.clone()).or_default();
-        if let Some(old) = versions.iter_mut().find(|f| f.signature == *sig) {
-            *old = Arc::new(instance);
-        } else {
-            versions.push(Arc::new(instance));
+        // Linked clones can request the same implementation concurrently.
+        if let Some(existing) = versions.iter().find(|i| i.body.signature == *sig) {
+            return Ok(existing.clone());
         }
-        Ok(())
+        versions.push(checked.clone());
+        Ok(checked)
     }
 
     pub fn body(&mut self, f: &Function, sig: &Signature) -> Result<Value> {
@@ -260,20 +280,19 @@ impl Frame<'_> {
         })
     }
 
-    pub fn check_specialization(&mut self, v: &Value, sig: &Signature) -> Result<Option<Summary>> {
-        let Data::Function(id) = &v.data else {
-            return Ok(None);
-        };
+    pub(super) fn check_specialization(
+        &mut self,
+        id: &str,
+        sig: &Signature,
+    ) -> Result<Option<Summary>> {
         let Some((module, name)) = id.rsplit_once('/') else {
             return Err("invalid function identity".into());
         };
         if module != self.module.name {
-            if sig.inputs.iter().any(|p| p.kind.affine() && !p.consume) {
-                return Err(
-                    "an imported generic lacks evidence for a borrowed affine argument".into(),
-                );
-            }
-            self.specializations.push((id.clone(), sig.clone()));
+            // A client has only the public signature. The producer must
+            // validate every borrowed parameter in its own lexical scope
+            // before linking, even when this request came from a cache hit.
+            self.specializations.push((id.into(), sig.clone()));
             return Ok(None);
         }
         let function = self
@@ -295,11 +314,12 @@ impl Frame<'_> {
         }
         let mut frame = Frame::new(self.module, self.depth + 1);
         frame.active = self.active.clone();
-        frame.active.insert(id.clone(), args);
+        frame.active.insert(id.into(), args);
         frame.parameters(sig, None)?;
-        frame.check_instance(function, sig)?;
-        self.specializations.extend(frame.specializations);
-        Ok(Some(frame.flow.summary(sig)?))
+        let instance = frame.check_instance(function, sig)?;
+        self.specializations
+            .extend(instance.requests.iter().cloned());
+        Ok(Some(instance.summary.clone()))
     }
 
     fn construct(
@@ -567,12 +587,14 @@ impl Frame<'_> {
         };
         // Size binders are independent of kind and unit parameters. A
         // concrete width changes the body even for a fixed element type.
-        let specialization =
-            if self.checking() && (target.kind.has_parameters() || signature != &specialized) {
-                self.check_specialization(&target, &specialized)?
-            } else {
-                None
-            };
+        let specialization = if self.checking()
+            && let Some(declared) = closed
+            && (target.kind.has_parameters() || signature != &specialized)
+        {
+            self.check_specialization(&declared.origin, &specialized)?
+        } else {
+            None
+        };
         let summary = if catalog.is_some() {
             Summary {
                 may_fail: true,
@@ -625,7 +647,10 @@ impl Frame<'_> {
                     Some(operation) => Dispatch::Catalog(Arc::clone(operation)),
                     // A current slot value can be known after an assignment.
                     // Its selector and guard still belong to this invocation.
-                    None => closed.map_or(Dispatch::Slot, |f| Dispatch::Linked(f.origin.clone())),
+                    None => closed.map_or_else(
+                        || Dispatch::Slot(Box::new(signature.clone())),
+                        |f| Dispatch::Linked(f.origin.clone()),
+                    ),
                 },
                 summary: summary.clone(),
                 functions: args.iter().zip(&values).map(|(arg,value)| {
@@ -687,7 +712,8 @@ impl Frame<'_> {
         let (module, body) = match &target.data {
             #[cfg(test)]
             Data::Host(foreign) => return self.foreign(foreign, &values, &specialized),
-            Data::Function(id) => {
+            Data::Function(target) => {
+                let id = &target.origin;
                 let (module, key) = id.rsplit_once('/').ok_or("invalid callable origin")?;
                 let Some(module) = self.defining_module(module) else {
                     return Ok(Value::unknown(&specialized.result));

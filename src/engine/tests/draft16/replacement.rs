@@ -73,7 +73,7 @@ impl Program {
             state,
             slot,
             implementation,
-            Data::Function(implementation.origin.clone()),
+            Data::Function(Arc::new(implementation.into())),
         )
     }
 

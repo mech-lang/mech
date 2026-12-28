@@ -1,0 +1,183 @@
+//! Concrete implementations keep their own body and scope when viewed through a slot.
+use super::*;
+
+const SAME: &str = "same(x<*T>) => <T> := x.";
+const ZEROS: &str = "zeros(n<u64>) => <[f64]:1,n> := [0.0 | i <- 1..=n].";
+
+#[test]
+fn named_function_values_keep_the_selected_instance() {
+    cpu(aliases);
+}
+
+pub fn aliases(ex: &GraphNumericBackend, opt: Optimizations) {
+    let library = format!("{SAME}\n<+ same");
+    for (header, deps) in [
+        (SAME, vec![]),
+        ("+> funcs/same", vec![("funcs", library.as_str())]),
+    ] {
+        let src = format!("{header}\nid<f64 => f64> := same\nout := id(3)\nout");
+        on_modules(ex, opt, &src, Default::default(), &deps, |rt| {
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(3.0)));
+        });
+        let src = format!(
+            "{header}
+apply(f<u8 => u8>, y<u8>) => <u8> := f(y).
+id<f64 => f64> := same
+as-byte<u8 => u8> := same
+alias := as-byte
+n := apply(alias, 5u8)
+out := id(2) + n
+out"
+        );
+        on_modules(ex, opt, &src, Default::default(), &deps, |rt| {
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(7.0)));
+        });
+        let live = format!(
+            "{header}\nid<f64 => f64> := same\n~n<f64> := 3\n~> tick {{ n = id(n + 1) }}\nn"
+        );
+        on_modules(ex, opt, &live, Default::default(), &deps, |rt| {
+            for expected in [4., 5.] {
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), Data::F64(F64Bits::from_f64(expected)));
+            }
+        });
+        reject_module(
+            opt,
+            &format!("{header}\nid := same"),
+            &deps,
+            "missing specialization for id",
+        );
+    }
+}
+
+#[test]
+fn function_storage_preserves_sizes_across_calls() {
+    cpu(dependent);
+}
+
+pub fn dependent(ex: &GraphNumericBackend, opt: Optimizations) {
+    let library = format!("{ZEROS}\n<+ zeros");
+    for (header, deps) in [
+        (ZEROS, vec![]),
+        ("+> rows/zeros", vec![("rows", library.as_str())]),
+    ] {
+        for target in ["g", "g<(size<u64>) => [f64]:1,size>"] {
+            let src = format!(
+                "{header}\n{target} := zeros\nfirst<[f64]:1,2> := g(2u64)\nout<[f64]:1,3> := g(3u64)\nout"
+            );
+            on_modules(ex, opt, &src, Default::default(), &deps, |rt| {
+                assert_row(rt, &[0., 0., 0.])
+            });
+            reject_module(
+                opt,
+                &src.replace("out<[f64]:1,3>", "out<[f64]:1,2>"),
+                &deps,
+                "shape mismatch",
+            );
+        }
+    }
+    let src = format!(
+        "{ZEROS}
+g<(size<u64>) => [f64]:1,size> := zeros
+~width<u64> := 3
+~> tick {{ width = 2u64 }}
+out<[f64]:1,3> := g(width)
+out"
+    );
+    on_routes(ex, opt, &src, |rt| {
+        assert_row(rt, &[0., 0., 0.]);
+        for _ in 0..2 {
+            rt.step_active_program()
+                .expect_err("the new width must satisfy the receiver");
+            assert_row(rt, &[0., 0., 0.]);
+            assert_eq!(rt.resident_staged_effect_count(), Some(0));
+        }
+    });
+    let src = "identity(x<[f64]:1,*n>) => <[f64]:1,n> := x.\ng := identity\nout := g([1 2])\nout";
+    on_routes(ex, opt, src, |rt| assert_row(rt, &[1., 2.]));
+}
+
+#[test]
+fn later_arguments_select_concrete_callback_bodies() {
+    cpu(higher_order);
+}
+
+pub fn higher_order(ex: &GraphNumericBackend, opt: Optimizations) {
+    let src = format!(
+        "{SAME}
+map(f<*A => *B>, x<[A]:1,*n>) => <[B]:1,n> := [f(v) | v <- x].
+xs<[f64]:1,3> := [1 2 3]
+out := map(same, xs)
+out"
+    );
+    on_routes(ex, opt, &src, |rt| assert_row(rt, &[1., 2., 3.]));
+    let apply = "apply(f<f64 => f64>, x<f64>) => <f64> := f(x).";
+    for (f, answer) in [("x => x + 6", 9.), ("same", 3.)] {
+        let src = format!("{SAME}\n{apply}\nout := apply({f}, 3)\nout");
+        on_routes(ex, opt, &src, |rt| {
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(answer)))
+        });
+    }
+}
+
+#[test]
+fn imported_generic_observation_requires_a_checked_body() {
+    cpu(observe);
+}
+
+pub fn observe(ex: &GraphNumericBackend, opt: Optimizations) {
+    let observe = "observe(x<*T>) => <u64> := 1u64.\n<+ observe";
+    let src = "+> util/observe
+<ticket!> ::= <u64>
+finish(x<ticket!>) => <u64> := 7u64.
+t := ticket(7u64)
+n := observe(t)
+out := n + finish(t)
+out";
+    on_modules(
+        ex,
+        opt,
+        src,
+        Default::default(),
+        &[("util", observe)],
+        |rt| assert_eq!(output(rt), Data::U64(8)),
+    );
+    let bad = "+> util/same\n<ticket!> ::= <u64>\nt := ticket(7u64)\nout := same(t)\nout";
+    reject_module(
+        opt,
+        bad,
+        &[("util", &format!("{SAME}\n<+ same"))],
+        "cannot transfer observed x",
+    );
+}
+
+#[test]
+fn callback_substitution_preserves_input_output_and_transfer_direction() {
+    cpu(variance);
+}
+
+pub fn variance(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prefix in ["", "tag<m> := 1\n"] {
+        for (candidate, slot, valid) in [
+            ("x<u8>) => <u8>", "u8:1..10 => u8", true),
+            ("x<u8:1..5>) => <u8>", "u8:1..10 => u8", false),
+            ("x<u8:1..5>) => <u8:1..5>", "u8:1..5 => u8:1..10", true),
+            ("x<u8>) => <u8>", "u8 => u8:1..10", false),
+        ] {
+            let src = format!(
+                "{prefix}candidate({candidate} := x.\napply(f<{slot}>) => <u8> := f(3u8).\nout := apply(candidate)\nout"
+            );
+            if valid {
+                on_routes(ex, opt, &src, |rt| assert_eq!(output(rt), Data::U8(3)));
+            } else {
+                rejects(opt, &src, "incompatible callback");
+            }
+        }
+        for (param, slot) in [("ticket!", "ticket"), ("ticket", "ticket!")] {
+            let src = format!(
+                "{prefix}<ticket!> ::= <u64>\nignore(x<{param}>) => <u64> := 1u64.\ncb<{slot} => u64> := ignore\nout := 2u64\nout"
+            );
+            rejects(opt, &src, "transfer mode");
+        }
+    }
+}

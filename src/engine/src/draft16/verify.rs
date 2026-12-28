@@ -356,7 +356,7 @@ impl Verify<'_> {
         Ok(())
     }
 
-    fn module<'m>(&mut self, m: &'m Module) -> Check<Instances<'m>> {
+    fn module<'m>(&mut self, m: &'m Module) -> Check<Lease<'m>> {
         self.block(&m.globals)?;
         for stmts in m.handlers.values() {
             self.block(stmts)?;
@@ -366,17 +366,17 @@ impl Verify<'_> {
             .read()
             .map_err(|_| Failure(None, "unavailable checked instances".into()))?;
         for f in instances.values().flatten() {
-            self.function(f)?;
+            self.function(&f.body)?;
         }
         Ok(instances)
     }
 }
 
-type Instances<'a> = std::sync::RwLockReadGuard<'a, BTreeMap<String, Vec<Arc<Function>>>>;
+type Lease<'a> = std::sync::RwLockReadGuard<'a, super::Instances>;
 
 /// Read leases on the very cache entries that passed verification. The
 /// compiler must never specialize or replace bodies during emission.
-pub(crate) struct Verified<'a>(BTreeMap<&'a str, (&'a Module, Instances<'a>)>);
+pub(crate) struct Verified<'a>(BTreeMap<&'a str, (&'a Module, Lease<'a>)>);
 impl Verified<'_> {
     pub fn module(&self, name: &str) -> Option<&Module> {
         Some(self.0.get(name)?.0)
@@ -386,32 +386,44 @@ impl Verified<'_> {
         &self,
         origin: &str,
         site: Option<&CheckedCall>,
+        selected: Option<&Signature>,
     ) -> Result<(&Module, &Function)> {
         let (home, key) = origin.rsplit_once('/').ok_or("missing module origin")?;
         let (module, instances) = self
             .0
             .get(home)
             .ok_or_else(|| format!("unlinked function {origin}"))?;
-        // A slot may widen the write bound and forget parameter names.
-        // Use the target signature for its instance, never the slot's.
+        // A direct call carries its specialization at the call site. A
+        // forwarded target carries it at the binding or argument. Dynamic
+        // selectors are restricted to concrete, linked declarations.
         let signature = match site {
             Some(call) if matches!(call.target, Dispatch::Linked(_)) => &call.signature,
-            _ => {
-                let signature = &module
-                    .functions
-                    .get(key)
-                    .ok_or("absent slot implementation")?
-                    .signature;
-                if site.is_some_and(|call| !call.signature.accepts(signature)) {
-                    return Err("incompatible checked callback target".into());
+            _ => match selected {
+                Some(signature) => signature,
+                None => {
+                    &module
+                        .callable(key)
+                        .ok_or("absent slot implementation")?
+                        .signature
                 }
-                signature
-            }
+            },
         };
-        let body = instances
+        let instance = instances
             .get(key)
-            .and_then(|list| list.iter().find(|f| &f.signature == signature))
+            .and_then(|list| list.iter().find(|i| &i.body.signature == signature))
             .ok_or_else(|| format!("missing checked specialization of {origin}"))?;
+        if let Some(CheckedCall {
+            target: Dispatch::Slot(contract),
+            ..
+        }) = site
+        {
+            let mut candidate = signature.clone();
+            candidate.writes = instance.summary.writes.limit();
+            if !contract.accepts(&candidate) {
+                return Err("incompatible checked callback target".into());
+            }
+        }
+        let body = &instance.body;
         Ok((module, body))
     }
 }
@@ -439,6 +451,48 @@ impl Program {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cached_instances_replay_requests_across_decoded_interfaces() {
+        fn public(module: &Module) -> Interface {
+            Interface::decode(&module.interface().encode().unwrap()).unwrap()
+        }
+        let library = Module::compile("lib", "plus(x<*T>) => <T> := x + 1.\n<+ plus", &[]).unwrap();
+        let bridge = Module::compile(
+            "bridge",
+            "+> lib/plus\nforward(x<*T>) => <T> := plus(x).\n<+ forward",
+            &[public(&library)],
+        )
+        .unwrap();
+        let mut program = Program::default();
+        program.link(library).unwrap();
+        program.link(bridge.clone()).unwrap();
+        let client = |name: &str, arg: &str| {
+            Module::compile(
+                name,
+                &format!("+> bridge/forward\nout := forward({arg})"),
+                &[public(&bridge)],
+            )
+            .unwrap()
+        };
+        // An unsuccessful link may still have checked the intermediate
+        // specialization. Its producer must be checked again on a cache hit.
+        let first = program.link(client("app", r#""text""#)).unwrap_err();
+        assert!(first.contains("specialization of lib/plus"), "{first}");
+        let entry = || bridge.instances.read().unwrap()["forward"][0].clone();
+        let cached = entry();
+        assert_eq!(program.link(client("app", r#""text""#)).unwrap_err(), first);
+        assert!(Arc::ptr_eq(&cached, &entry()));
+        assert!(program.module("app").is_none());
+        for (name, arg) in [("byte", "3u8"), ("again", "8u8"), ("number", "3.0")] {
+            program.link(client(name, arg)).unwrap();
+        }
+        assert_eq!(bridge.instances.read().unwrap()["forward"].len(), 3);
+        assert_eq!(
+            program.module("lib").unwrap().instances.read().unwrap()["plus"].len(),
+            2
+        );
+    }
+
     #[test]
     fn catalog_call_requires_selected_conversion_and_overload() {
         let module = Module::compile("app", "+> math\nx := math/sqrt(4.0)", &[]).unwrap();

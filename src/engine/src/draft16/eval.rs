@@ -155,7 +155,7 @@ impl<'a> Frame<'a> {
         if let Some(Export::Function(f)) = self.module.symbols.get(name) {
             return Ok(Value {
                 kind: Kind::Function(f.signature.clone()),
-                data: Data::Function(f.origin.clone()),
+                data: Data::Function(Arc::new(f.into())),
             });
         }
         Err(format!(
@@ -224,6 +224,7 @@ impl<'a> Frame<'a> {
                     kind: kind.clone(),
                     site,
                     witnesses: Default::default(),
+                    function: None,
                     constant: None,
                 })
             });
@@ -358,6 +359,10 @@ impl<'a> Frame<'a> {
                             kind,
                             site,
                             witnesses,
+                            function: match &v.data {
+                                Data::Function(f) if !*mutable => Some(f.clone()),
+                                _ => None,
+                            },
                             constant: v
                                 .number()
                                 .filter(|_| constant && matches!(v.kind, Kind::Numeric(_)))
@@ -665,9 +670,12 @@ impl<'a> Frame<'a> {
                     .map(|p| p.kind.clone())
                     .collect::<Vec<_>>();
                 candidate = candidate.specialize(&actual, &BTreeMap::new())?;
-                if let Some(summary) = self.check_specialization(&v, &candidate)? {
-                    summary.check_slot_protocol()?;
-                    candidate.writes = summary.writes.limit();
+                if let Data::Function(target) = &mut v.data {
+                    Arc::make_mut(target).signature = candidate.clone();
+                    if let Some(summary) = self.check_specialization(&target.origin, &candidate)? {
+                        summary.check_slot_protocol()?;
+                        candidate.writes = summary.writes.limit();
+                    }
                 }
             }
             if !slot.accepts(&candidate) {
@@ -676,7 +684,7 @@ impl<'a> Frame<'a> {
                 {
                     let count = candidate.writes.map_or(Bound::Unknown, Bound::Finite);
                     let source = if let Data::Function(id) = &v.data {
-                        id.as_str()
+                        id.origin.as_str()
                     } else {
                         "callback"
                     };
@@ -770,7 +778,7 @@ impl<'a> Frame<'a> {
                 // including when its binding has no explicit annotation.
                 if let Data::Function(id) = &value.data
                     && let Some(Export::Function(f)) = self.module.symbols.get(name)
-                    && &f.origin == id
+                    && f.origin == id.origin
                 {
                     f.summary.check_slot_protocol()?;
                 }

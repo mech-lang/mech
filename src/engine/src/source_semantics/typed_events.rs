@@ -233,13 +233,22 @@ impl<'a> Inliner<'a, '_> {
             let Form::Define {
                 name,
                 mutable,
-                annotation: Some(kind),
                 value,
+                ..
             } = &statement.form
             else {
-                return Err(self.unsupported("an untyped or executable event initializer"));
+                return Err(self.unsupported("an executable event initializer"));
             };
-            if let Kind::Function(signature) = kind.as_ref() {
+            if let Some(target) = Operand::bound(statement) {
+                globals.insert(name, target);
+                continue;
+            }
+            let kind = &statement
+                .checked
+                .get()
+                .ok_or_else(|| self.unsupported("an unchecked event initializer"))?
+                .kind;
+            if let Kind::Function(signature) = kind {
                 let Expr::Name(target) = value else {
                     return Err(self.unsupported("a dynamic callback initializer"));
                 };
@@ -268,7 +277,7 @@ impl<'a> Inliner<'a, '_> {
                 self.builder
                     .publish_interactive_binding(name, storage, self.source);
             }
-            kinds.insert(name.as_str(), kind.as_ref());
+            kinds.insert(name.as_str(), kind);
             globals.insert(name, Operand::Numeric(storage, kind));
         }
         let mut observed = Vec::new();

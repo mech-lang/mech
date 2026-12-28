@@ -29,7 +29,7 @@ impl<'a> Inliner<'a, '_> {
                 matches!(self.event, Some(Trigger::Tick(_))),
                 self.source,
             )?);
-            let Operand::Value(result) = self.invoke_text(call, origin, args, depth)? else {
+            let Operand::Value(result) = self.invoke_text(call, origin, None, args, depth)? else {
                 return Err(self.unsupported("a writer with a non-text result"));
             };
             returns.push(result);

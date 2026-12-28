@@ -261,6 +261,11 @@ impl<'a> Inliner<'a, '_> {
                 .checked()
                 .get(name)
                 .ok_or_else(|| self.unsupported("an unresolved tick binding"))?;
+            if let Some(target) = Operand::bound(stmt) {
+                values.insert(name, target);
+                text.insert(name, target);
+                continue;
+            }
             if let Kind::Function(sig) = checked.kind() {
                 let Expr::Name(initial) = value else {
                     return Err(self.unsupported("an anonymous callback initializer"));

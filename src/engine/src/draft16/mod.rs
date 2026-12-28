@@ -59,6 +59,23 @@ pub struct Callable {
     pub summary: Summary,
 }
 
+/// An immutable target keeps its declaration's labels and concrete type
+/// substitutions even after coercion to a wider or renamed slot.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SelectedFunction {
+    pub origin: String,
+    pub signature: Signature,
+}
+
+impl From<&Callable> for SelectedFunction {
+    fn from(f: &Callable) -> Self {
+        Self {
+            origin: f.origin.clone(),
+            signature: f.signature.clone(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Export {
     Function(Callable),
@@ -132,6 +149,18 @@ struct HandlerContract {
     required: Vec<ProviderAccess>,
 }
 
+/// A symbolic check is reusable only in the defining module and for the
+/// same signature. A cache hit must replay its transitive obligations too.
+#[derive(Clone, Debug)]
+struct CheckedInstance {
+    body: Function,
+    summary: Summary,
+    calls: BTreeSet<String>,
+    requests: Vec<(String, Signature)>,
+}
+
+type Instances = BTreeMap<String, Vec<Arc<CheckedInstance>>>;
+
 #[derive(Clone, Debug)]
 pub struct Module {
     name: String,
@@ -145,7 +174,7 @@ pub struct Module {
     functions: BTreeMap<String, Function>,
     // A template is never annotated in place. Only a symbolic check of a
     // concrete signature can populate the expression records in its copy.
-    instances: Arc<std::sync::RwLock<BTreeMap<String, Vec<Arc<Function>>>>>,
+    instances: Arc<std::sync::RwLock<Instances>>,
     dependencies: BTreeMap<String, Interface>,
     specializations: Vec<(String, Signature)>,
     contexts: BTreeMap<String, Value>,
@@ -231,7 +260,7 @@ enum Data {
     Items(Vec<Value>),
     SharedMatrix(Arc<Vec<Value>>),
     Context(String),
-    Function(String),
+    Function(Arc<SelectedFunction>),
     Lambda(Arc<Inline>),
     #[cfg(test)]
     Host(Arc<replacement::Foreign>),
@@ -501,12 +530,8 @@ impl Program {
                 .get(module)
                 .ok_or_else(|| format!("missing implementation {id}"))?;
             let mut frame = Frame::new(module, 0);
-            let target = Value {
-                kind: Kind::Function(signature.clone()),
-                data: Data::Function(id.clone()),
-            };
             let actual = frame
-                .check_specialization(&target, &signature)
+                .check_specialization(&id, &signature)
                 .map_err(|e| format!("specialization of {id}: {e}"))?
                 .ok_or("missing implementation")?;
             let contract = Summary::open(&signature)?;

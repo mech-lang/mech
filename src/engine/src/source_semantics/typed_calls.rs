@@ -12,12 +12,30 @@ use mech_core::{ExecutionResourceRequest, ResourceDelivery, ResourceIntent};
 enum Operand<'a> {
     Value(PendingValue),
     Numeric(PendingValue, &'a Kind),
-    Function(&'a str),
+    Function(&'a str, Option<&'a crate::draft16::Signature>),
     Lambda(&'a Module, &'a crate::draft16::CheckedLambda),
     // Index in the current call's immutable selector snapshots. Passing a
     // callback does not pick a target or issue an effect.
     Writer(usize),
     Context { provider: &'a str, name: &'a str },
+}
+
+impl<'a> Operand<'a> {
+    fn function(target: &'a crate::draft16::SelectedFunction) -> Self {
+        Self::Function(&target.origin, Some(&target.signature))
+    }
+
+    // The checker only supplies a target for an immutable closed binding.
+    // Neither the presence of a handler nor a call's result type can turn
+    // such a binding into a replaceable host selector.
+    fn bound(statement: &'a Statement) -> Option<Self> {
+        statement
+            .checked
+            .get()?
+            .function
+            .as_deref()
+            .map(Self::function)
+    }
 }
 
 #[path = "typed_scalar.rs"]
@@ -305,8 +323,8 @@ impl<'a> Inliner<'a, '_> {
             return Ok(Operand::Context { provider, name });
         }
         module
-            .callable_origin(name)
-            .map(Operand::Function)
+            .callable(name)
+            .map(|f| Operand::Function(&f.origin, Some(&f.signature)))
             .ok_or_else(|| self.unsupported(&format!("unresolved static operand {name}")))
     }
 
@@ -406,7 +424,10 @@ impl<'a> Inliner<'a, '_> {
                     value,
                     ..
                 } => {
-                    let operand = self.operand(module, scope, value, depth)?;
+                    let operand = match Operand::bound(statement) {
+                        Some(f) => f,
+                        None => self.operand(module, scope, value, depth)?,
+                    };
                     scope.insert(name, operand);
                     last = Some(operand);
                 }
@@ -552,18 +573,24 @@ impl<'a> Inliner<'a, '_> {
                     .get()
                     .ok_or_else(|| self.unsupported("missing call record"))?;
                 let target = match &call.target {
-                    Dispatch::Linked(id) => Operand::Function(id),
-                    Dispatch::Slot => self.lookup(module, scope, name, depth)?,
+                    Dispatch::Linked(id) => Operand::Function(id, None),
+                    Dispatch::Slot(_) => self.lookup(module, scope, name, depth)?,
                     _ => {
                         return Err(self.unsupported("non-effectful catalog or constructor target"));
                     }
                 };
                 let values = args
                     .iter()
-                    .map(|a| self.operand(module, scope, a, depth))
+                    .enumerate()
+                    .map(|(i, a)| match call.functions[i].as_deref() {
+                        Some(f) => Ok(Operand::function(f)),
+                        None => self.operand(module, scope, a, depth),
+                    })
                     .collect::<Result<Vec<_>, _>>()?;
                 match target {
-                    Operand::Function(origin) => self.invoke_text(call, origin, &values, depth),
+                    Operand::Function(origin, instance) => {
+                        self.invoke_text(call, origin, instance, &values, depth)
+                    }
                     Operand::Writer(i) => {
                         let slot = self.writers[i].clone();
                         let returns = self.writer_alternatives(&values, &slot, call, depth)?;
@@ -585,12 +612,13 @@ impl<'a> Inliner<'a, '_> {
         &mut self,
         call: &crate::draft16::CheckedCall,
         origin: &'a str,
+        instance: Option<&crate::draft16::Signature>,
         args: &[Operand<'a>],
         depth: usize,
     ) -> Result<Operand<'a>, SourceSemanticError> {
         let (home, function) = self
             .modules
-            .resolve(origin, Some(call))
+            .resolve(origin, Some(call), instance)
             .map_err(|msg| self.unsupported(&msg))?;
         let Body::Block(body) = &function.body else {
             return Err(self.unsupported("a conditional callback"));
@@ -607,7 +635,10 @@ impl<'a> Inliner<'a, '_> {
                 || !matches!(
                     (&p.kind, value),
                     (Kind::String, Operand::Value(_))
-                        | (Kind::Function(_), Operand::Function(_) | Operand::Writer(_))
+                        | (
+                            Kind::Function(_),
+                            Operand::Function(..) | Operand::Writer(_)
+                        )
                         | (Kind::Context(_), Operand::Context { .. })
                 )
             {

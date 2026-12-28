@@ -481,6 +481,9 @@ impl Module {
         let mut stable = false;
         let mut requests = vec![];
         for _ in 0..=self.functions.len() * 2 + 2 {
+            // Previous passes may have used incomplete capture or effect
+            // environments. Only the stable pass can serve later callers.
+            self.instances = Default::default();
             requests.clear();
             let mut changes = vec![];
             for (name, body) in &self.functions {
@@ -498,12 +501,12 @@ impl Module {
                     changes.push((name.clone(), Summary::open(&open)?));
                     continue;
                 }
-                frame
+                let instance = frame
                     .check_instance(body, sig)
                     .map_err(|e| format!("{} in {name}: {e}", self.locations[name]))?;
-                requests.extend(frame.specializations);
-                graph.insert(name.clone(), frame.flow.calls.clone());
-                let mut summary = frame.flow.summary(sig)?;
+                requests.extend(instance.requests.iter().cloned());
+                graph.insert(name.clone(), instance.calls.clone());
+                let mut summary = instance.summary.clone();
                 if summary.writes != Bound::ZERO && recursive(&graph, name) {
                     summary.writes = Bound::Unknown;
                 }

@@ -16,6 +16,7 @@ pub(crate) struct CheckedValue {
     pub kind: Kind,
     pub site: Destination,
     pub witnesses: ReceiverSizes,
+    pub function: Option<Arc<SelectedFunction>>,
     // An immutable, closed initializer may discharge later conversions.
     // An observed value or the initial contents of a state slot may not.
     pub constant: Option<Box<Number>>,
@@ -107,13 +108,14 @@ pub(crate) enum Dispatch {
     Length,
     Component(crate::numeric_storage::Component),
     Linked(String),
-    Slot,
+    /// Contract before instantiating this invocation’s size arguments.
+    Slot(Box<Signature>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedCall {
     pub target: Dispatch,
-    pub functions: Vec<Option<String>>,
+    pub functions: Vec<Option<Arc<SelectedFunction>>>,
     pub summary: Summary,
     pub signature: Signature,
     pub inputs: Vec<Kind>,

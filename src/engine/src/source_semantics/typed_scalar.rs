@@ -497,7 +497,7 @@ impl Scalars<'_> {
     ) -> Result<Scalar> {
         let (module, f) = self
             .program
-            .resolve(origin, None)
+            .resolve(origin, None, None)
             .map_err(|e| self.error(e))?;
         let mut values = Vec::with_capacity(args.len());
         for (param, arg) in f.signature.inputs.iter().zip(args) {
@@ -560,7 +560,7 @@ impl Scalars<'_> {
                     ),
                     _ => plan.functions[i]
                         .as_deref()
-                        .map(Operand::Function)
+                        .map(Operand::function)
                         .or_else(|| {
                             let Expr::Name(key) = arg else { return None };
                             self.aggregates?.get(key.as_str()).copied()
@@ -654,15 +654,15 @@ impl Scalars<'_> {
             return Ok(*edge);
         }
         let target = match &plan.target {
-            Dispatch::Linked(id) => Some(Operand::Function(id)),
-            Dispatch::Slot => self.aggregates.and_then(|s| s.get(name)).copied(),
+            Dispatch::Linked(id) => Some(Operand::Function(id, None)),
+            Dispatch::Slot(_) => self.aggregates.and_then(|s| s.get(name)).copied(),
             _ => None,
         };
         let (home, body, captures) = match target {
-            Some(Operand::Function(id)) => {
+            Some(Operand::Function(id, instance)) => {
                 let (home, body) = self
                     .program
-                    .resolve(id, Some(plan))
+                    .resolve(id, Some(plan), instance)
                     .map_err(|e| self.error(e))?;
                 (home, body, None)
             }
