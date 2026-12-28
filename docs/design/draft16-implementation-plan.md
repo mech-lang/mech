@@ -13,6 +13,15 @@ decisions. The [case ledger](measurements/draft16-platform.csv) and
 [tracker](https://github.com/mech-lang/mech/issues/1032) separate observations
 from required work. A case with only a related control remains unverified.
 
+The [tuple and optional row checks](measurements/draft16-platform.md#checking-axes-through-tuples-and-options)
+use the existing graph assertion at call entry, return and storage. Keep
+`fresh_tuple_extents`, `nested_receiver_extents` and
+`absent_payload_has_no_result_axis` as controls while adding separate live
+rectangular axes. Require the actual selected width even when the caller
+only projects the first member. Check closed arithmetic with
+`closed_rational_operations_fail_before_activation`. Keep mutable initial
+values separate from immutable evidence.
+
 The [exact receiver tests](measurements/draft16-platform.md#exact-stores-argument-checks-and-tuple-positions)
 cover stored float magnitudes, signed limits after rational reduction,
 independent argument diagnostics and tuple member conversions. Track live

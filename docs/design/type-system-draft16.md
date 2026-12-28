@@ -8,6 +8,13 @@ and lowers operations, checks, state and provider requirements to a
 `ProgramArtifact`. The resident coordinator activates that graph from
 source or bytecode. Unsupported programs fail during compilation.
 
+Rebuild programs that rely on a size shared between tuple members or on
+a size declared inside a tuple. Older artifacts can lack the required check
+even when they decode successfully. Newly compiled graphs check the actual
+members before entering a call, using a return or publishing a store.
+For optional matrices, absence supplies no result axis. A present sibling
+can supply a shared size. See the [size and option cases](measurements/draft16-platform.md#checking-axes-through-tuples-and-options).
+
 Recompile modules that refer to a locally declared unit before defining
 it, including through aliases. Earlier builds could bake a prelude scale
 into the artifact. Decoding preserves the compiled scale. The corrected

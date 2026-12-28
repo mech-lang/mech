@@ -593,11 +593,160 @@ initial value during compilation. This difference in timing remains
 part of [#1034](https://github.com/mech-lang/mech/issues/1034).
 
 [CI at dc6022fef2](https://github.com/mech-lang/mech/actions/runs/52254503548)
-was still running at this comparison. The failing file lists for formatting
+ended with 18 successful, ten failed and two cancelled jobs. The failing
+file lists for formatting
 and native policy matched `46db3292cb`, as did 26 Windows checkout paths,
 the distribution diagnostic, native application failure and the failing
-test names in four mutation jobs. This comparison covers those diagnostics
-only. The jobs remain red.
+test names in four mutation jobs. The public native CLI reported the same
+selection list mismatch. The same-binary and native plan jobs were
+cancelled. This comparison covers those diagnostics only.
+
+## Checking axes through tuples and options
+
+A function can promise that two rows share a width even when its caller
+only reads the first. Specialization now records the member path along
+with each axis. Before using a result, the graph checks the promised
+equalities on the selected values. Receiver checks use the same paths.
+The member paths are compiler information. The serialized graph contains
+ordinary selection, length and assertion operations. Rebuild older artifacts
+to add the checks. The bytecode version and graph revision are unchanged.
+
+| Commit | All files +/− | Production +/− | Decision moved or removed |
+| --- | ---: | ---: | --- |
+| `9957b1fecd` | 205/62 | 139/62 | One recursive walk pairs signature and actual axes. It replaces three root-only matches for input, result and specialization evidence. |
+| `5c24948b5a` | 55/23 | 42/23 | Apply store equalities at the checked member. The receiver no longer stops at the enclosing tuple. |
+| `386115908c` | 192/38 | 89/38 | Both return checks consume size evidence from present values. Matrix cells use the same schema constructor for either placement of the option. |
+| `24c438e661` | 69/4 | 0/0 | Test §11.7 values and compare decoded semantic keys with separate annotated controls. |
+| `dd0f57ef92` | 76/17 | 32/17 | The ordinary constant check uses the catalog-selected representation and core arithmetic. It removes a second integer decoder and promotion decision. |
+
+### Results before and after the checks
+
+| Input or transition | Reproduced outcome | Required behavior now observed |
+| --- | --- | --- |
+| Return a filtered row and mask sharing `k`. Only the row shrinks to two. | At `dc6022fef2` the turn published `[1 3]` with a three-lane mask. | Two attempts fail with `LexicalIntegrity` and retain `[1 2 3]`. With matching masks the result can have three, two or zero elements. |
+| Call an imported function, then select lane 3 from the first returned row. | The local case above lost the return check. | The size failure precedes indexing. Both attempts retain the prior scalar 3. Repeated input sizes and nested returned members have separate controls. |
+| Store a filtered row in `v<tuple(bool,matrix(f64,1,n))>` with live `n` equal to 3. | At `9957b1fecd` the second position published two lanes. | Each attempt fails before publication. No actions are staged. |
+| Return `_` as `option(matrix(f64,1,*k))`. | At `dc6022fef2` the CLI reported an unsupported scalar kind. | Checking reports an unobservable result size. Another present member can supply the same witness. |
+| Initialize `p<[m]:1,2?> := [1 2]` or `p<[m?]:1,2> := [1 _]`. | Both were refused. Fixed absence also failed. | One present row or two independently tagged cells. An absent row stays absent through conversion. |
+| Convert a live optional row in meters to whole centimeters. | Legal row initialization was unavailable. | Publish 200 and 125 cm. A second value of binary64 0.1 m fails the exact integer store on both attempts. The previous row stays visible. |
+| Compute `1/4611686018427387904 * 1/2` with ordinary literal or immutable operands. | At `24c438e661` ordinary compilation succeeded. A unit declaration caused a compile-time refusal. | Both reject the product during compilation. A later factor of two cannot repair overflow in an earlier operation. A single product with `2/3` reduces to `1/6917529027641081856`. |
+
+The quotient controls check that `6<m_u32> / 3<s_u32>` gives 2/1 in
+rational meters per second. A plain `10u32 / 3u32` still gives integer
+3 with the singleton interval. Both integer and rational units cancel in
+one meter divided by one foot, leaving exactly 1250/381. A foot alias in
+the generic rate case preserves the foot-per-second key. A bare zero or
+time cannot bind the length unit.
+
+### Signed arithmetic and range evidence
+
+The first ordinary rational fix in `dd0f57ef92` exposed a regression.
+`mech check` accepted `x<i8> := -128` followed by `y := x % -1`.
+Execution failed at activation. The mathematical remainder is zero even
+though the input pair makes signed division invalid. Testing only the
+stored result cannot detect this.
+
+| Commit | All files +/− | Production +/− | Change |
+| --- | ---: | ---: | --- |
+| `737c5eba2d` | 20/0 | 0/0 | Both CLI commands check width and dimensions for either presence tag. |
+| `d22551ca87` | 121/16 | 20/16 | Bounds and represented magnitudes share the signed operand rule. Removed the second concrete check from binary planning. |
+| `0146f9b9f1` | 38/0 | 0/0 | Verify the live operations through the public loader and the backend harness. |
+
+The core regression covers the minimum paired with −1 for i8, i16,
+i32, i64 and i128. The same values in a wider valid operation succeed.
+For each of the signed i8 domains −128 through −124, −4 through 4 and
+123 through 127, the test generates every nonempty interval. It tries all
+75 × 75 pairs under five operators. Every successful result of the
+independent checked integer operations must fit the inferred interval.
+An entirely invalid combination must be rejected. The §11.4 examples
+also exercise unsigned overflow and underflow.
+
+With a live divisor changed from 1 to −1 or zero, both attempts fail with
+`Arithmetic`. The quotient retains −128 and the remainder retains zero.
+No intent is staged. An independent signed control gives −90 for
+−450 % 360. These tests run with and without a neighboring unit.
+
+For the CLI interval controls, initialize `x<u8:1..=10> := 8` and
+`y<u8:1..=10> := 3`. The expression `z := x + y` publishes 11.
+`z<u8:1..=10> := x + y` fails at the receiver. The same commands refuse
+2 minus 7 with inputs in 2..=5 and 4..=7, and 255 plus 10 with inputs
+in 200..=255 and 1..=10. Both optimization settings agree.
+
+For the CLI remainder controls, set `x<u64>` to 0, 359, 360, 450 and
+18446744073709551615. Both `x % 360` and `x % 360u64` yield 0, 359, 0,
+90 and 15. The explicit `360<f64>` fails with `invalid-modulus-kind`.
+To compare emitted operations, save the following as `heading.mec`.
+
+```mech
+heading(x<u64>) => <u64:0..=359> := x % 360.
+~x<u64> := 450
+~> tick { x = 360u64 }
+out := heading(x)
+out
+```
+
+Use `mech --no-config build --emit bytecode -o heading.mecb heading.mec`.
+Repeat with `d<m> := 0` above the declaration and with `360u64`. In both
+forms the bytecode inventory lists `math/mod`. Only the ordinary form
+lists `core/quantity-integer` for the 0..=359 result. A narrower return
+of 0..=99 includes that conversion on both paths. A plain u64 return
+omits it on both. Running all twelve bytecode files in a directory with
+no source files gave u64 90 for all 24 executions with and without
+`--no-opt`. A reference in the inventory does not establish its dynamic
+execution count. See [#1070](https://github.com/mech-lang/mech/issues/1070).
+
+### Remaining limits
+
+The tested live axes belong to rows. A rectangular change from 2×3 to 3×2
+in a retained wildcard matrix still fails compilation with `unresolved
+matrix axes`. Length cannot distinguish those rectangles. General live
+rectangular and optional axes remain in [#1036](https://github.com/mech-lang/mech/issues/1036).
+Ordinary and linked resolution, specialized handler scheduling and the
+timing of checks on mutable initial values remain distinct. See
+[#1034](https://github.com/mech-lang/mech/issues/1034).
+
+### Verification through 0146f9b9f1
+
+Use the [recorded commands](#reproduction) with separate feature sets.
+The signed fix is `d22551ca87`. The following commit adds the live
+test to the runtime and backend harnesses. The documentation commit
+does not change executable code.
+
+| Local configuration | Passed | Scope |
+| --- | ---: | --- |
+| Core | 479 | The separate no_std check compiled. |
+| Syntax | 603 | Library, canonical syntax and parser controls |
+| Engine, compiler only | 514 | Library, memory runtime and canonical semantics |
+| Engine, resident | 1,200 | Library, canonical semantics and structures, EKF closure |
+| Runtime | 1,072 | 897 library, 52 constant binding, 69 source acceptance, 54 graph. One manual source profiler ignored. |
+| CLI and host | 208 | 158 library, 19 Draft 16 and 31 CLI host |
+| Standard library | 18 | Profile contracts and managed functions |
+| Backend | 2 | Focused test selection. The command filtered 46 other tests. |
+
+The two backend tests ran the shared production cases with optimizations
+disabled and enabled on interpreter, resident CPU, native JIT and Apple M3
+Metal configurations. Each positive tuple, optional row, quotient and signed
+division case uses fresh source, artifact and decoded runtimes. The last
+live table division executed one interpreter host lane or one dispatched
+lane on the other three executors. Metal recorded one readback for that
+division. Scaling, exact arithmetic, guards and publication are host work.
+
+```sh
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 --exact live_float_edges_all_executors checked_call_boundaries
+```
+
+This run includes the graph suite's EKF and orbit controls. The earlier
+GPS/IMU run, unit-erasure comparison and longer hardware measurements
+apply to their own revisions. No new full-trace Metal, standalone physics
+or browser qualification is claimed here.
+
+At [0146f9b9f1](https://github.com/mech-lang/mech/actions/runs/52260075505)
+the native policy and architecture checks reported the same affected
+file lists as `46db3292cb`. The 26 Windows checkout paths, distribution
+diagnostic and hosted application failure also matched. This compares
+the reported errors only. These checks still fail. The public CLI
+selection and same-binary checks require separate results at the
+current head.
 
 ## Test evidence for this series
 
@@ -802,7 +951,7 @@ comparisons cover those diagnostics only. Check the current run separately.
 
 ## Review and issue links
 
-The ledger has 560 rows, including 269 marked unverified. It keeps all 307 source locators, including context, examples and
+The ledger has 572 rows, including 248 marked unverified. It keeps all 307 source locators, including context, examples and
 deferred experiments. Suffixes split compound requirements. Rows beginning
 with `P-` record narrower executable probes. Counts of rows cannot be read
 as test counts or a passing percentage. A related test in an unverified row
@@ -836,6 +985,8 @@ corresponding acceptance cases. The tracker separates the following groups.
 * [#1062](https://github.com/mech-lang/mech/issues/1062) · Worked case passed · Preserve opaque nominal values at the program output boundary
 * [#1049](https://github.com/mech-lang/mech/issues/1049) · Worked case passed · Carry complex rational quantities through live operations and checked approximation
 * [#1050](https://github.com/mech-lang/mech/issues/1050) · Closed after counted provider coverage. Exercise the typed clock and scene exchange with a counted provider
+* [#1070](https://github.com/mech-lang/mech/issues/1070) · Use proven integer result bounds consistently in ordinary and linked graphs
+* [#1069](https://github.com/mech-lang/mech/issues/1069) · Keep optional matrix tags and require an observable size at return
 * [#1065](https://github.com/mech-lang/mech/issues/1065) · Exact stores from represented floating magnitudes, including scaled integers and rational results
 * [#1066](https://github.com/mech-lang/mech/issues/1066) · Reject out-of-domain rational results after cancellation
 * [#1067](https://github.com/mech-lang/mech/issues/1067) · Report independent argument failures at the correct positions
