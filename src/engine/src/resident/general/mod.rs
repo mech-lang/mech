@@ -4888,6 +4888,14 @@ fn closed_binary_numeric_operation(
             return Some(ClosedBinaryNumericOperation::Arithmetic(arithmetic));
         }
     }
+    if operation.module_path.as_ref() == ["compare"] {
+        let arithmetic = match operation.operation_name.as_str() {
+            "min" => super::numeric::SemanticArithmetic::Minimum,
+            "max" => super::numeric::SemanticArithmetic::Maximum,
+            _ => return None,
+        };
+        return Some(ClosedBinaryNumericOperation::Arithmetic(arithmetic));
+    }
     super::numeric::semantic_float_binary_operation(
         operation.module_path.as_ref(),
         operation.operation_name.as_str(),

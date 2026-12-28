@@ -443,6 +443,8 @@ pub(super) enum SemanticArithmetic {
     Divide = 3,
     Remainder = 4,
     Power = 5,
+    Minimum = 6,
+    Maximum = 7,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -721,6 +723,8 @@ impl SemanticArithmetic {
             3 => Self::Divide,
             4 => Self::Remainder,
             5 => Self::Power,
+            6 => Self::Minimum,
+            7 => Self::Maximum,
             _ => return None,
         })
     }
@@ -885,6 +889,8 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     linkage_factories::NUMERIC_COMPARE_LTE.install(builder)?;
     linkage_factories::NUMERIC_COMPARE_GT.install(builder)?;
     linkage_factories::NUMERIC_COMPARE_GTE.install(builder)?;
+    linkage_factories::NUMERIC_COMPARE_MIN.install(builder)?;
+    linkage_factories::NUMERIC_COMPARE_MAX.install(builder)?;
     linkage_factories::NUMERIC_COMPARE_SEQ.install(builder)?;
     linkage_factories::NUMERIC_COMPARE_SNEQ.install(builder)?;
     #[cfg(any(
@@ -2131,6 +2137,18 @@ fn bind_mul(
     })
 }
 
+fn bind_minimum(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_snapshot_numeric_binary(request, SemanticArithmetic::Minimum)
+}
+
+fn bind_maximum(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_snapshot_numeric_binary(request, SemanticArithmetic::Maximum)
+}
+
 fn bind_semantic_mul(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
@@ -3227,6 +3245,10 @@ pub(super) fn snapshot_arithmetic_element_supported(
                 || (cfg!(feature = "c64")
                     && matches!(element, SchemaBody::Complex(FloatWidth::W64)))
         }
+        SemanticArithmetic::Minimum | SemanticArithmetic::Maximum => matches!(
+            element,
+            SchemaBody::UnsignedInteger(_) | SchemaBody::SignedInteger(_)
+        ),
         SemanticArithmetic::Remainder => matches!(
             element,
             SchemaBody::UnsignedInteger(_)
@@ -3564,7 +3586,12 @@ fn bind_snapshot_numeric_binary(
         {
             super::native_semantics::NativeScalarOp::U64Power
         }
-        (_, SemanticArithmetic::Power) => return Ok(kernel),
+        (
+            _,
+            SemanticArithmetic::Power | SemanticArithmetic::Minimum | SemanticArithmetic::Maximum,
+        ) => {
+            return Ok(kernel);
+        }
     };
     Ok(super::native_semantics::certify(request, kernel, op))
 }
@@ -4448,6 +4475,9 @@ fn compound_f64(
         SemanticArithmetic::Divide => left / right,
         SemanticArithmetic::Remainder => left % right,
         SemanticArithmetic::Power => left.powf(right),
+        SemanticArithmetic::Minimum | SemanticArithmetic::Maximum => {
+            return Err(ResidentKernelError::InvalidInput);
+        }
     };
     next.is_finite()
         .then_some(next)
@@ -19902,39 +19932,21 @@ fn numeric_one(body: &SchemaBody) -> Result<ValueDataDraft, ResidentKernelError>
     }
 }
 
+// Keep representation matching identical for partial arithmetic and total
+// integer comparisons. No intermediate floating representation is involved.
 macro_rules! checked_numeric_binary {
     ($left:expr, $right:expr, $method:ident) => {
+        checked_numeric_binary!($left, $right, |a, b| a.$method(b))
+    };
+    ($left:expr, $right:expr, |$a:ident, $b:ident| $operation:expr) => {
+        checked_numeric_binary!(@apply $left, $right, |$a, $b| $operation;
+            U8, U16, U32, U64, U128, I8, I16, I32, I64, I128)
+    };
+    (@apply $left:expr, $right:expr, |$a:ident, $b:ident| $operation:expr; $($lane:ident),+) => {
         match ($left, $right) {
-            (ValueDataDraft::U8(left), ValueDataDraft::U8(right)) => {
-                left.$method(right).map(ValueDataDraft::U8)
-            }
-            (ValueDataDraft::U16(left), ValueDataDraft::U16(right)) => {
-                left.$method(right).map(ValueDataDraft::U16)
-            }
-            (ValueDataDraft::U32(left), ValueDataDraft::U32(right)) => {
-                left.$method(right).map(ValueDataDraft::U32)
-            }
-            (ValueDataDraft::U64(left), ValueDataDraft::U64(right)) => {
-                left.$method(right).map(ValueDataDraft::U64)
-            }
-            (ValueDataDraft::U128(left), ValueDataDraft::U128(right)) => {
-                left.$method(right).map(ValueDataDraft::U128)
-            }
-            (ValueDataDraft::I8(left), ValueDataDraft::I8(right)) => {
-                left.$method(right).map(ValueDataDraft::I8)
-            }
-            (ValueDataDraft::I16(left), ValueDataDraft::I16(right)) => {
-                left.$method(right).map(ValueDataDraft::I16)
-            }
-            (ValueDataDraft::I32(left), ValueDataDraft::I32(right)) => {
-                left.$method(right).map(ValueDataDraft::I32)
-            }
-            (ValueDataDraft::I64(left), ValueDataDraft::I64(right)) => {
-                left.$method(right).map(ValueDataDraft::I64)
-            }
-            (ValueDataDraft::I128(left), ValueDataDraft::I128(right)) => {
-                left.$method(right).map(ValueDataDraft::I128)
-            }
+            $((ValueDataDraft::$lane($a), ValueDataDraft::$lane($b)) => {
+                ($operation).map(ValueDataDraft::$lane)
+            })+
             _ => None,
         }
     };
@@ -21100,6 +21112,10 @@ pub(super) fn numeric_arithmetic(
         SemanticArithmetic::Divide => numeric_divide(left, right),
         SemanticArithmetic::Remainder => numeric_remainder(left, right),
         SemanticArithmetic::Power => numeric_power(left, right),
+        SemanticArithmetic::Minimum => checked_numeric_binary!(left, right, |a, b| Some(a.min(b)))
+            .ok_or(ResidentKernelError::InvalidInput),
+        SemanticArithmetic::Maximum => checked_numeric_binary!(left, right, |a, b| Some(a.max(b)))
+            .ok_or(ResidentKernelError::InvalidInput),
     }
 }
 
@@ -25920,6 +25936,32 @@ mod tests {
             Ok(true),
         );
         assert_eq!(output, [0, 1, 1, 0]);
+    }
+
+    #[test]
+    fn integer_extrema_keep_exact_representations() {
+        use SemanticArithmetic::{Maximum, Minimum};
+        use ValueDataDraft::{I128, U8, U64};
+        for (lo, hi) in [
+            (U8(0), U8(255)),
+            (U64(u64::MAX - 1), U64(u64::MAX)),
+            (I128(i128::MIN), I128(i128::MAX)),
+        ] {
+            for (a, b) in [(&lo, &hi), (&hi, &lo)] {
+                assert_eq!(
+                    numeric_arithmetic(Minimum, a.clone(), b.clone()),
+                    Ok(lo.clone())
+                );
+                assert_eq!(
+                    numeric_arithmetic(Maximum, a.clone(), b.clone()),
+                    Ok(hi.clone())
+                );
+            }
+        }
+        assert_eq!(
+            numeric_arithmetic(Maximum, I128(-1), U64(1)),
+            Err(ResidentKernelError::InvalidInput)
+        );
     }
 
     #[test]

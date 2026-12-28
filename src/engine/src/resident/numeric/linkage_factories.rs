@@ -573,6 +573,20 @@ factory!(
     super::bind_semantic_greater_equal
 );
 factory!(
+    NUMERIC_COMPARE_MIN,
+    &["compare"],
+    "min",
+    NoAdditionalScratch,
+    super::bind_minimum
+);
+factory!(
+    NUMERIC_COMPARE_MAX,
+    &["compare"],
+    "max",
+    NoAdditionalScratch,
+    super::bind_maximum
+);
+factory!(
     NUMERIC_COMPARE_SEQ,
     &["compare"],
     "seq",

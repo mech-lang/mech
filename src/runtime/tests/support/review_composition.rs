@@ -360,6 +360,63 @@ out"#;
     });
 }
 #[test]
+fn computed_witnesses_recheck_the_entire_expression() {
+    cpu(check_computed_witnesses);
+}
+
+pub fn check_computed_witnesses(ex: &GraphNumericBackend, opt: Optimizations) {
+    // Inverting a filtered axis would make the type depend on the first mask.
+    for term in ["2 * *k + 1", "min(*k, 3)", "max(*k, 3)"] {
+        let src = format!(
+            "{KEEP}\nconsume(x<[f64]:1,{term}>) => <f64> := x[1].\n{MASK}\nout := consume(keep([1 2 3], q))"
+        );
+        rejects(opt, &src, "missing a direct size witness");
+    }
+    for (term, next) in [("min(n, 3)", 2), ("max(n, 3)", 4)] {
+        let src = format!(
+            "sized(n<u64>, x<[f64]:1,{term}>) => <[f64]:1,3> := x.\n~n<u64> := 3\n~> tick {{ n = {next}u64 }}\nout := sized(n, [1 2 3])\nout"
+        );
+        row(ex, opt, &src, false);
+    }
+    // No amount of saturation or later cancellation can make a failed
+    // intermediate legal. Conversely, multiplying the largest size by
+    // zero is itself safe. These functions need no data from n in the body.
+    for (term, fails) in [
+        ("min(n + 1, 3)", true),
+        ("min(2 * n, 3)", true),
+        ("(n + 1) * 0 + 3", true),
+        ("n * 0 + 3", false),
+        ("min(n, 3)", false),
+        ("max(n * 0, 3)", false),
+        ("max(3, (n + 1) * 0)", true),
+    ] {
+        let src = format!(
+            "sized(n<u64>, x<[f64]:1,{term}>) => <[f64]:1,3> := x.\n~n<u64> := 3\n~> tick {{ n = 18446744073709551615u64 }}\nout := sized(n, [1 2 3])\nout"
+        );
+        if fails {
+            let closed = format!(
+                "sized(n<u64>, x<[f64]:1,{term}>) => <[f64]:1,3> := x.\nout := sized(18446744073709551615u64, [1 2 3])"
+            );
+            rejects(opt, &closed, "does not fit u64");
+        }
+        on_routes(ex, opt, &src, |rt| {
+            assert_row(rt, &[1., 2., 3.]);
+            for _ in 0..2 {
+                let step = rt.step_active_program();
+                if fails {
+                    let err = step.expect_err("an intermediate size overflowed");
+                    assert!(format!("{err:?}").contains("Arithmetic"), "{term} {err:?}");
+                    assert_eq!(rt.resident_staged_effect_count(), Some(0));
+                } else {
+                    step.unwrap();
+                }
+                assert_row(rt, &[1., 2., 3.]);
+            }
+        });
+    }
+}
+
+#[test]
 fn exact_scaling() {
     cpu(check_exact_scaling)
 }
