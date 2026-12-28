@@ -68,8 +68,6 @@ impl Primitive {
             match (r, port.kind) {
                 (Repr::F64, ResidentValueKind::F64) => Some(r),
                 (Repr::F64, _) => None,
-                (Repr::Cr64, _) if !cfg!(feature = "r64") => None,
-                (Repr::C32 | Repr::C64, _) if !cfg!(feature = "complex") => None,
                 (_, ResidentValueKind::Snapshot) => Some(r),
                 _ => None,
             }

@@ -400,7 +400,7 @@ pub(super) use integer::bind_integer;
 mod compare;
 pub(super) use compare::bind_compare;
 
-#[cfg(any(feature = "complex", feature = "r64"))]
+#[cfg(feature = "quantity-arithmetic")]
 #[path = "complex.rs"]
 pub(super) mod complex;
 

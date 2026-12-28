@@ -108,11 +108,8 @@ pub mod __resident {
     };
 }
 #[cfg(any(
-    all(feature = "semantic-compiler", feature = "source"),
-    all(
-        feature = "resident-artifact",
-        any(feature = "complex", feature = "r64")
-    )
+    feature = "semantic-compiler",
+    all(feature = "resident-artifact", feature = "quantity-arithmetic")
 ))]
 mod numeric_storage;
 #[cfg(any(feature = "source", feature = "resident-artifact"))]

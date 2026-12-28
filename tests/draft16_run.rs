@@ -359,6 +359,18 @@ fn draft16_closed_calls_use_the_resident_external_graph() {
     );
 }
 
+#[test]
+fn run_activates_checked_complex_operations_with_the_cli_catalog() {
+    let source = "voltage<V_cr64> := 3<V> + 4i<V>\n\
+                  amperage<A_cr64> := 1<A> + 2i<A>\n\
+                  impedance<Ohm_cr64> := voltage / amperage\n\
+                  approx<Ohm_c64> := impedance\n\
+                  imag(conj(approx))";
+    for flags in [&[][..], &["--no-opt"]] {
+        success(run(&[flags, &[source]].concat()));
+    }
+}
+
 #[cfg(feature = "pretty_print")]
 #[test]
 fn run_does_not_print_private_storage() {

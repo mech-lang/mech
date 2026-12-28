@@ -785,7 +785,7 @@ factory!(
     CanonicalFinalize,
     super::checked_boundary::bind_float_scale
 );
-#[cfg(any(feature = "complex", feature = "r64"))]
+#[cfg(feature = "quantity-arithmetic")]
 macro_rules! complex_factories {
     ($($token:ident, $name:literal, $bind:ident;)+) => {
         $(factory!($token, &["core"], $name, CanonicalFinalize, super::checked_boundary::complex::$bind);)+
@@ -796,7 +796,7 @@ macro_rules! complex_factories {
     };
 }
 
-#[cfg(any(feature = "complex", feature = "r64"))]
+#[cfg(feature = "quantity-arithmetic")]
 complex_factories! {
     NUMERIC_COMPLEX_ADD, "complex-add", add;
     NUMERIC_COMPLEX_SUBTRACT, "complex-subtract", subtract;
