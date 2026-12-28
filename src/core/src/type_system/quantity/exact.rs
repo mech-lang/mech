@@ -330,11 +330,16 @@ impl Magnitude {
                     Self::real(quotient)
                 }
             }
-            "%" if repr.is_integer() => {
+            "%" if repr.is_integer() || repr.is_float() => {
                 if c.exact.is_zero() {
                     return Err("remainder by zero".into());
                 }
-                Self::real(Real::new(&a.exact % &c.exact, false))
+                // Remainder uses a quotient truncated toward zero. The exact
+                // result has no zero sign, so retain the represented dividend's.
+                Self::real(Real::new(
+                    &a.exact % &c.exact,
+                    repr.is_float() && a.negative(),
+                ))
             }
             "*" => Self {
                 re: primitive(a.multiply(c))?.add(&primitive(b.multiply(d))?.negate()),

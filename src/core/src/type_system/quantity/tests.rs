@@ -176,6 +176,44 @@ fn represented_quotients_and_remainders_check_the_signed_division_domain() {
 }
 
 #[test]
+fn remainder_keeps_the_operand_family_and_dividend_sign() {
+    let scalar = |text, repr| lit(text).resolve(Some(&NumericKind::scalar(repr))).unwrap();
+    for repr in [F32, F64] {
+        let modulus = scalar("-2", repr);
+        for (input, expected) in [
+            ("5.5", 1.5f64),
+            ("-5.5", -1.5),
+            ("-4", -0.0),
+            ("-0.0", -0.0),
+        ] {
+            let n = scalar(input, repr).binary("%", &modulus, None).unwrap();
+            assert_eq!(n.kind().unwrap().repr, repr);
+            assert_eq!(n.as_f64().unwrap().to_bits(), expected.to_bits());
+        }
+        let zero = scalar("-0.0", repr);
+        assert!(modulus.binary("%", &zero, None).is_err());
+        for other in [U8, I32, R64, C32, C64] {
+            let peer = scalar("2", other);
+            assert!(modulus.binary("%", &peer, None).is_err());
+            assert!(peer.binary("%", &modulus, None).is_err());
+        }
+    }
+    let promoted = scalar("5.25", F32)
+        .resolve_binary("%", &scalar("2", F64), None)
+        .unwrap();
+    assert_eq!(promoted.result.as_f64(), Some(1.25));
+    assert_eq!(
+        promoted.steps,
+        [OperandStep::Promote(F64), OperandStep::Keep]
+    );
+    assert!(
+        typed("5", F64, "m")
+            .binary("%", &typed("2", F64, "cm"), None)
+            .is_err()
+    );
+}
+
+#[test]
 fn integer_bounds_contain_all_small_checked_results() {
     // Treat the fixed-width language operations as an independent oracle.
     // Remainder may overapproximate. Every successful result must fit.

@@ -301,6 +301,23 @@ impl Number {
         let additive = matches!(op, "+" | "-" | "%");
         let (left, right) = self.operands(rhs, expected, op)?;
         let (a, b) = (left.kind().unwrap(), right.kind().unwrap());
+        if op == "%" {
+            let compatible = super::super::scheme::MODULUS_DOMAINS
+                .into_iter()
+                .any(|domain| {
+                    [a, b].iter().all(|kind| {
+                        kind.repr
+                            .builtin()
+                            .is_some_and(|repr| repr.satisfies(domain))
+                    })
+                });
+            if !compatible {
+                return Err("remainder requires two integers or two floating operands".into());
+            }
+            if a.unit != b.unit {
+                return Err("remainder requires matching units at the same scale".into());
+            }
+        }
         let promoted = a.repr.promote(b.repr)?;
         let mut repr = promoted;
         let dimensional = !a.unit.is_scalar() || !b.unit.is_scalar();
@@ -313,9 +330,6 @@ impl Number {
             "+" | "-" | "%" => {
                 if !a.unit.same_dimension(&b.unit) {
                     return Err("arithmetic requires matching dimensions".into());
-                }
-                if op == "%" && (!repr.is_integer() || a.unit != b.unit) {
-                    return Err("remainder requires integers at the same scale".into());
                 }
                 if a.unit == b.unit {
                     a.unit.clone()

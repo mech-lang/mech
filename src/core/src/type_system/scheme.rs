@@ -1858,6 +1858,13 @@ pub enum MaintainedMathOperation {
     FloatingUnary,
 }
 
+// Both operands must satisfy the same alternative before promotion.
+// The quantity planner and the catalog use this same ordered overload set.
+pub(crate) const MODULUS_DOMAINS: [BuiltinKindPredicate; 2] = [
+    BuiltinKindPredicate::Integer,
+    BuiltinKindPredicate::FloatingPoint,
+];
+
 impl MaintainedMathOperation {
     pub const fn input_count(self) -> usize {
         match self {
@@ -1929,10 +1936,10 @@ pub fn maintained_source_schemes(
                 schemes
             }
             Modulus => {
-                let mut schemes = numeric_binary_for_predicate(BuiltinKindPredicate::Integer)?;
-                schemes.extend(numeric_binary_for_predicate(
-                    BuiltinKindPredicate::FloatingPoint,
-                )?);
+                let mut schemes = Vec::new();
+                for domain in MODULUS_DOMAINS {
+                    schemes.extend(numeric_binary_for_predicate(domain)?);
+                }
                 schemes
             }
             Negate => predicate_unary_same(BuiltinKindPredicate::Negatable)?,

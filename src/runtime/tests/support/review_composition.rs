@@ -18,6 +18,56 @@ fn cpu(probe: Probe) {
     }
 }
 
+#[test]
+fn remainder_obeys_the_same_operand_contract_in_both_environments() {
+    cpu(check_remainder);
+}
+
+pub fn check_remainder(ex: &GraphNumericBackend, opt: Optimizations) {
+    use mech_core::snapshot::F32Bits;
+    for (prefix, invalid) in [
+        ("", "invalid-modulus-kind"),
+        (
+            "d<m> := 1\n",
+            "remainder requires two integers or two floating operands",
+        ),
+    ] {
+        for (expression, expected) in [
+            ("5.0 % 2.0", 1.0),
+            ("5 % 2", 1.0),
+            ("-4.0 % 2.0", -0.0),
+            ("-5.5 % -2.0", -1.5),
+        ] {
+            let source = format!("{prefix}x := {expression}\nx");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), Data::F64(F64Bits::from_f64(expected)));
+            });
+        }
+        let source = format!("{prefix}~v<f32> := 5\n~> tick {{ v = -4.0 }}\nx := v % 2\nx");
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), Data::F32(F32Bits::from_f32(1.0)));
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::F32(F32Bits::from_f32(-0.0)));
+        });
+        let source =
+            format!("{prefix}~v<f32> := 5.5\n~w<f64> := 2\n~> tick {{ w = 0.0 }}\nx := v % w\nx");
+        on_routes(ex, opt, &source, |rt| {
+            for _ in 0..2 {
+                assert_eq!(output(rt), Data::F64(F64Bits::from_f64(1.5)));
+                let error = rt.step_active_program().err().expect("live zero divisor");
+                assert!(format!("{error:?}").contains("Arithmetic"), "{error:?}");
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+            }
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(1.5)));
+        });
+        rejects(
+            opt,
+            &format!("{prefix}v<u8> := 5\nw<f32> := 2\nx := v % w"),
+            invalid,
+        );
+    }
+}
+
 const KEEP: &str = r#"+> sequence
 keep(x<[f64]:1,3>, mask<[bool]:1,3>) => <[f64]:1,*k> :=
   [x[j] | j <- 1..=x_length, mask[j]]."#;
