@@ -1,0 +1,2398 @@
+{
+  "original": {
+    "previous": {
+      "system": {
+        "sha256": "00c8b6094d712248a1097b3508716d8b2a55a0800261486f471bdbd16c5ddb77",
+        "storage": {
+          "recorded": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "wrong-right-rows": [
+            1,
+            3200,
+            0,
+            3200
+          ],
+          "wrong-left-shape": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "range-short": [
+            1,
+            2888,
+            0,
+            2888
+          ],
+          "range-long": [
+            3,
+            3952,
+            0,
+            3528
+          ],
+          "long-range": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "bias-row": [
+            3,
+            8240,
+            0,
+            8000
+          ],
+          "bias-column": [
+            3,
+            8160,
+            0,
+            8000
+          ],
+          "bias-wrong-shape": [
+            3,
+            12640,
+            0,
+            9440
+          ],
+          "signed-zero": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "subnormal": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "cancellation": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "left-infinite": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "right-infinite": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "left-quiet-nan": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "right-signaling-nan": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "simultaneous-nans": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "odd": [
+            3,
+            760,
+            0,
+            560
+          ],
+          "wide": [
+            3,
+            3160,
+            0,
+            2960
+          ],
+          "alias": [
+            3,
+            600,
+            0,
+            400
+          ],
+          "singleton": [
+            3,
+            488,
+            0,
+            480
+          ],
+          "one-column": [
+            3,
+            280,
+            0,
+            240
+          ],
+          "empty-rows": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "empty-columns": [
+            1,
+            200,
+            0,
+            200
+          ]
+        }
+      },
+      "bounded": {
+        "sha256": "8e680be2e5dc7fa0d6a7706c94caa4b7969cd412d96ced97b13ebb05d2582ca4",
+        "storage": {
+          "recorded": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "wrong-right-rows": [
+            27,
+            18400,
+            0,
+            8320
+          ],
+          "wrong-left-shape": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "range-short": [
+            26,
+            17328,
+            0,
+            7752
+          ],
+          "range-long": [
+            1,
+            256,
+            0,
+            256
+          ],
+          "long-range": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "bias-row": [
+            31,
+            33040,
+            0,
+            9840
+          ],
+          "bias-column": [
+            31,
+            32960,
+            0,
+            9760
+          ],
+          "bias-wrong-shape": [
+            30,
+            32640,
+            0,
+            9600
+          ],
+          "signed-zero": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "subnormal": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "cancellation": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "left-infinite": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "right-infinite": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "left-quiet-nan": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "right-signaling-nan": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "simultaneous-nans": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "odd": [
+            13,
+            2088,
+            0,
+            840
+          ],
+          "wide": [
+            13,
+            6888,
+            0,
+            4440
+          ],
+          "alias": [
+            13,
+            1768,
+            0,
+            600
+          ],
+          "singleton": [
+            6,
+            1056,
+            0,
+            720
+          ],
+          "one-column": [
+            13,
+            1128,
+            0,
+            456
+          ],
+          "empty-rows": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "empty-columns": [
+            9,
+            968,
+            0,
+            456
+          ]
+        }
+      },
+      "small": {
+        "sha256": "0448e0ac8bd7261a26b4263645e73dec9eb6320e29a6738c950c2188de358931",
+        "storage": {
+          "recorded": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "wrong-right-rows": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "wrong-left-shape": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "range-short": [
+            8,
+            2344,
+            0,
+            1168
+          ],
+          "range-long": [
+            1,
+            256,
+            0,
+            256
+          ],
+          "long-range": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "bias-row": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "bias-column": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "bias-wrong-shape": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "signed-zero": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "subnormal": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "cancellation": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "left-infinite": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "right-infinite": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "left-quiet-nan": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "right-signaling-nan": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "simultaneous-nans": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "odd": [
+            8,
+            768,
+            0,
+            448
+          ],
+          "wide": [
+            8,
+            768,
+            0,
+            448
+          ],
+          "alias": [
+            8,
+            768,
+            0,
+            448
+          ],
+          "singleton": [
+            6,
+            1056,
+            0,
+            720
+          ],
+          "one-column": [
+            8,
+            768,
+            0,
+            448
+          ],
+          "empty-rows": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "empty-columns": [
+            8,
+            768,
+            0,
+            448
+          ]
+        }
+      },
+      "denied": {
+        "sha256": "30ce5db1b6fd7863edf97bfcf1ecec39c62bae248681c89711fcc70ea26453a9",
+        "storage": {
+          "recorded": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "wrong-right-rows": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "wrong-left-shape": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "range-short": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "range-long": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "long-range": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "bias-row": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "bias-column": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "bias-wrong-shape": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "signed-zero": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "subnormal": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "cancellation": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "left-infinite": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "right-infinite": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "left-quiet-nan": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "right-signaling-nan": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "simultaneous-nans": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "odd": [
+            1,
+            64,
+            0,
+            64
+          ],
+          "wide": [
+            1,
+            64,
+            0,
+            64
+          ],
+          "alias": [
+            1,
+            64,
+            0,
+            64
+          ],
+          "singleton": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "one-column": [
+            1,
+            64,
+            0,
+            64
+          ],
+          "empty-rows": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "empty-columns": [
+            1,
+            64,
+            0,
+            64
+          ]
+        }
+      }
+    },
+    "current": {
+      "system": {
+        "sha256": "3981d8d87437769835305e4cb0c8058ff423a3ec003beb5ec71020549d989219",
+        "storage": {
+          "recorded": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "wrong-right-rows": [
+            1,
+            3200,
+            0,
+            3200
+          ],
+          "wrong-left-shape": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "range-short": [
+            1,
+            2888,
+            0,
+            2888
+          ],
+          "range-long": [
+            3,
+            3952,
+            0,
+            3528
+          ],
+          "long-range": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "bias-row": [
+            3,
+            8240,
+            0,
+            8000
+          ],
+          "bias-column": [
+            3,
+            8160,
+            0,
+            8000
+          ],
+          "bias-wrong-shape": [
+            3,
+            12640,
+            0,
+            9440
+          ],
+          "signed-zero": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "subnormal": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "cancellation": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "left-infinite": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "right-infinite": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "left-quiet-nan": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "right-signaling-nan": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "simultaneous-nans": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "odd": [
+            3,
+            760,
+            0,
+            560
+          ],
+          "wide": [
+            3,
+            3160,
+            0,
+            2960
+          ],
+          "alias": [
+            3,
+            600,
+            0,
+            400
+          ],
+          "singleton": [
+            1,
+            240,
+            0,
+            240
+          ],
+          "one-column": [
+            3,
+            280,
+            0,
+            240
+          ],
+          "empty-rows": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "empty-columns": [
+            1,
+            200,
+            0,
+            200
+          ]
+        }
+      },
+      "bounded": {
+        "sha256": "8e680be2e5dc7fa0d6a7706c94caa4b7969cd412d96ced97b13ebb05d2582ca4",
+        "storage": {
+          "recorded": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "wrong-right-rows": [
+            27,
+            18400,
+            0,
+            8320
+          ],
+          "wrong-left-shape": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "range-short": [
+            26,
+            17328,
+            0,
+            7752
+          ],
+          "range-long": [
+            1,
+            256,
+            0,
+            256
+          ],
+          "long-range": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "bias-row": [
+            31,
+            33040,
+            0,
+            9840
+          ],
+          "bias-column": [
+            31,
+            32960,
+            0,
+            9760
+          ],
+          "bias-wrong-shape": [
+            30,
+            32640,
+            0,
+            9600
+          ],
+          "signed-zero": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "subnormal": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "cancellation": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "left-infinite": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "right-infinite": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "left-quiet-nan": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "right-signaling-nan": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "simultaneous-nans": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "odd": [
+            13,
+            2088,
+            0,
+            840
+          ],
+          "wide": [
+            13,
+            6888,
+            0,
+            4440
+          ],
+          "alias": [
+            13,
+            1768,
+            0,
+            600
+          ],
+          "singleton": [
+            6,
+            1056,
+            0,
+            720
+          ],
+          "one-column": [
+            13,
+            1128,
+            0,
+            456
+          ],
+          "empty-rows": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "empty-columns": [
+            9,
+            968,
+            0,
+            456
+          ]
+        }
+      },
+      "small": {
+        "sha256": "0448e0ac8bd7261a26b4263645e73dec9eb6320e29a6738c950c2188de358931",
+        "storage": {
+          "recorded": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "wrong-right-rows": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "wrong-left-shape": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "range-short": [
+            8,
+            2344,
+            0,
+            1168
+          ],
+          "range-long": [
+            1,
+            256,
+            0,
+            256
+          ],
+          "long-range": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "bias-row": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "bias-column": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "bias-wrong-shape": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "signed-zero": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "subnormal": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "cancellation": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "left-infinite": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "right-infinite": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "left-quiet-nan": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "right-signaling-nan": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "simultaneous-nans": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "odd": [
+            8,
+            768,
+            0,
+            448
+          ],
+          "wide": [
+            8,
+            768,
+            0,
+            448
+          ],
+          "alias": [
+            8,
+            768,
+            0,
+            448
+          ],
+          "singleton": [
+            6,
+            1056,
+            0,
+            720
+          ],
+          "one-column": [
+            8,
+            768,
+            0,
+            448
+          ],
+          "empty-rows": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "empty-columns": [
+            8,
+            768,
+            0,
+            448
+          ]
+        }
+      },
+      "denied": {
+        "sha256": "30ce5db1b6fd7863edf97bfcf1ecec39c62bae248681c89711fcc70ea26453a9",
+        "storage": {
+          "recorded": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "wrong-right-rows": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "wrong-left-shape": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "range-short": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "range-long": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "long-range": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "bias-row": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "bias-column": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "bias-wrong-shape": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "signed-zero": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "subnormal": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "cancellation": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "left-infinite": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "right-infinite": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "left-quiet-nan": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "right-signaling-nan": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "simultaneous-nans": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "odd": [
+            1,
+            64,
+            0,
+            64
+          ],
+          "wide": [
+            1,
+            64,
+            0,
+            64
+          ],
+          "alias": [
+            1,
+            64,
+            0,
+            64
+          ],
+          "singleton": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "one-column": [
+            1,
+            64,
+            0,
+            64
+          ],
+          "empty-rows": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "empty-columns": [
+            1,
+            64,
+            0,
+            64
+          ]
+        }
+      }
+    }
+  },
+  "decoded": {
+    "previous": {
+      "system": {
+        "sha256": "00c8b6094d712248a1097b3508716d8b2a55a0800261486f471bdbd16c5ddb77",
+        "storage": {
+          "recorded": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "wrong-right-rows": [
+            1,
+            3200,
+            0,
+            3200
+          ],
+          "wrong-left-shape": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "range-short": [
+            1,
+            2888,
+            0,
+            2888
+          ],
+          "range-long": [
+            3,
+            3952,
+            0,
+            3528
+          ],
+          "long-range": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "bias-row": [
+            3,
+            8240,
+            0,
+            8000
+          ],
+          "bias-column": [
+            3,
+            8160,
+            0,
+            8000
+          ],
+          "bias-wrong-shape": [
+            3,
+            12640,
+            0,
+            9440
+          ],
+          "signed-zero": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "subnormal": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "cancellation": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "left-infinite": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "right-infinite": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "left-quiet-nan": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "right-signaling-nan": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "simultaneous-nans": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "odd": [
+            3,
+            760,
+            0,
+            560
+          ],
+          "wide": [
+            3,
+            3160,
+            0,
+            2960
+          ],
+          "alias": [
+            3,
+            600,
+            0,
+            400
+          ],
+          "singleton": [
+            3,
+            488,
+            0,
+            480
+          ],
+          "one-column": [
+            3,
+            280,
+            0,
+            240
+          ],
+          "empty-rows": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "empty-columns": [
+            1,
+            200,
+            0,
+            200
+          ]
+        }
+      },
+      "bounded": {
+        "sha256": "8e680be2e5dc7fa0d6a7706c94caa4b7969cd412d96ced97b13ebb05d2582ca4",
+        "storage": {
+          "recorded": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "wrong-right-rows": [
+            27,
+            18400,
+            0,
+            8320
+          ],
+          "wrong-left-shape": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "range-short": [
+            26,
+            17328,
+            0,
+            7752
+          ],
+          "range-long": [
+            1,
+            256,
+            0,
+            256
+          ],
+          "long-range": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "bias-row": [
+            31,
+            33040,
+            0,
+            9840
+          ],
+          "bias-column": [
+            31,
+            32960,
+            0,
+            9760
+          ],
+          "bias-wrong-shape": [
+            30,
+            32640,
+            0,
+            9600
+          ],
+          "signed-zero": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "subnormal": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "cancellation": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "left-infinite": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "right-infinite": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "left-quiet-nan": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "right-signaling-nan": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "simultaneous-nans": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "odd": [
+            13,
+            2088,
+            0,
+            840
+          ],
+          "wide": [
+            13,
+            6888,
+            0,
+            4440
+          ],
+          "alias": [
+            13,
+            1768,
+            0,
+            600
+          ],
+          "singleton": [
+            6,
+            1056,
+            0,
+            720
+          ],
+          "one-column": [
+            13,
+            1128,
+            0,
+            456
+          ],
+          "empty-rows": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "empty-columns": [
+            9,
+            968,
+            0,
+            456
+          ]
+        }
+      },
+      "small": {
+        "sha256": "0448e0ac8bd7261a26b4263645e73dec9eb6320e29a6738c950c2188de358931",
+        "storage": {
+          "recorded": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "wrong-right-rows": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "wrong-left-shape": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "range-short": [
+            8,
+            2344,
+            0,
+            1168
+          ],
+          "range-long": [
+            1,
+            256,
+            0,
+            256
+          ],
+          "long-range": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "bias-row": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "bias-column": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "bias-wrong-shape": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "signed-zero": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "subnormal": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "cancellation": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "left-infinite": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "right-infinite": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "left-quiet-nan": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "right-signaling-nan": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "simultaneous-nans": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "odd": [
+            8,
+            768,
+            0,
+            448
+          ],
+          "wide": [
+            8,
+            768,
+            0,
+            448
+          ],
+          "alias": [
+            8,
+            768,
+            0,
+            448
+          ],
+          "singleton": [
+            6,
+            1056,
+            0,
+            720
+          ],
+          "one-column": [
+            8,
+            768,
+            0,
+            448
+          ],
+          "empty-rows": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "empty-columns": [
+            8,
+            768,
+            0,
+            448
+          ]
+        }
+      },
+      "denied": {
+        "sha256": "30ce5db1b6fd7863edf97bfcf1ecec39c62bae248681c89711fcc70ea26453a9",
+        "storage": {
+          "recorded": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "wrong-right-rows": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "wrong-left-shape": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "range-short": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "range-long": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "long-range": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "bias-row": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "bias-column": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "bias-wrong-shape": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "signed-zero": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "subnormal": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "cancellation": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "left-infinite": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "right-infinite": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "left-quiet-nan": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "right-signaling-nan": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "simultaneous-nans": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "odd": [
+            1,
+            64,
+            0,
+            64
+          ],
+          "wide": [
+            1,
+            64,
+            0,
+            64
+          ],
+          "alias": [
+            1,
+            64,
+            0,
+            64
+          ],
+          "singleton": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "one-column": [
+            1,
+            64,
+            0,
+            64
+          ],
+          "empty-rows": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "empty-columns": [
+            1,
+            64,
+            0,
+            64
+          ]
+        }
+      }
+    },
+    "current": {
+      "system": {
+        "sha256": "3981d8d87437769835305e4cb0c8058ff423a3ec003beb5ec71020549d989219",
+        "storage": {
+          "recorded": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "wrong-right-rows": [
+            1,
+            3200,
+            0,
+            3200
+          ],
+          "wrong-left-shape": [
+            3,
+            12800,
+            0,
+            9600
+          ],
+          "range-short": [
+            1,
+            2888,
+            0,
+            2888
+          ],
+          "range-long": [
+            3,
+            3952,
+            0,
+            3528
+          ],
+          "long-range": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "bias-row": [
+            3,
+            8240,
+            0,
+            8000
+          ],
+          "bias-column": [
+            3,
+            8160,
+            0,
+            8000
+          ],
+          "bias-wrong-shape": [
+            3,
+            12640,
+            0,
+            9440
+          ],
+          "signed-zero": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "subnormal": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "cancellation": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "left-infinite": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "right-infinite": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "left-quiet-nan": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "right-signaling-nan": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "simultaneous-nans": [
+            1,
+            4800,
+            0,
+            4800
+          ],
+          "odd": [
+            3,
+            760,
+            0,
+            560
+          ],
+          "wide": [
+            3,
+            3160,
+            0,
+            2960
+          ],
+          "alias": [
+            3,
+            600,
+            0,
+            400
+          ],
+          "singleton": [
+            1,
+            240,
+            0,
+            240
+          ],
+          "one-column": [
+            3,
+            280,
+            0,
+            240
+          ],
+          "empty-rows": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "empty-columns": [
+            1,
+            200,
+            0,
+            200
+          ]
+        }
+      },
+      "bounded": {
+        "sha256": "8e680be2e5dc7fa0d6a7706c94caa4b7969cd412d96ced97b13ebb05d2582ca4",
+        "storage": {
+          "recorded": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "wrong-right-rows": [
+            27,
+            18400,
+            0,
+            8320
+          ],
+          "wrong-left-shape": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "range-short": [
+            26,
+            17328,
+            0,
+            7752
+          ],
+          "range-long": [
+            1,
+            256,
+            0,
+            256
+          ],
+          "long-range": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "bias-row": [
+            31,
+            33040,
+            0,
+            9840
+          ],
+          "bias-column": [
+            31,
+            32960,
+            0,
+            9760
+          ],
+          "bias-wrong-shape": [
+            30,
+            32640,
+            0,
+            9600
+          ],
+          "signed-zero": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "subnormal": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "cancellation": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "left-infinite": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "right-infinite": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "left-quiet-nan": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "right-signaling-nan": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "simultaneous-nans": [
+            31,
+            37600,
+            0,
+            14400
+          ],
+          "odd": [
+            13,
+            2088,
+            0,
+            840
+          ],
+          "wide": [
+            13,
+            6888,
+            0,
+            4440
+          ],
+          "alias": [
+            13,
+            1768,
+            0,
+            600
+          ],
+          "singleton": [
+            6,
+            1056,
+            0,
+            720
+          ],
+          "one-column": [
+            13,
+            1128,
+            0,
+            456
+          ],
+          "empty-rows": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "empty-columns": [
+            9,
+            968,
+            0,
+            456
+          ]
+        }
+      },
+      "small": {
+        "sha256": "0448e0ac8bd7261a26b4263645e73dec9eb6320e29a6738c950c2188de358931",
+        "storage": {
+          "recorded": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "wrong-right-rows": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "wrong-left-shape": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "range-short": [
+            8,
+            2344,
+            0,
+            1168
+          ],
+          "range-long": [
+            1,
+            256,
+            0,
+            256
+          ],
+          "long-range": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "bias-row": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "bias-column": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "bias-wrong-shape": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "signed-zero": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "subnormal": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "cancellation": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "left-infinite": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "right-infinite": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "left-quiet-nan": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "right-signaling-nan": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "simultaneous-nans": [
+            8,
+            2400,
+            0,
+            1216
+          ],
+          "odd": [
+            8,
+            768,
+            0,
+            448
+          ],
+          "wide": [
+            8,
+            768,
+            0,
+            448
+          ],
+          "alias": [
+            8,
+            768,
+            0,
+            448
+          ],
+          "singleton": [
+            6,
+            1056,
+            0,
+            720
+          ],
+          "one-column": [
+            8,
+            768,
+            0,
+            448
+          ],
+          "empty-rows": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "empty-columns": [
+            8,
+            768,
+            0,
+            448
+          ]
+        }
+      },
+      "denied": {
+        "sha256": "30ce5db1b6fd7863edf97bfcf1ecec39c62bae248681c89711fcc70ea26453a9",
+        "storage": {
+          "recorded": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "wrong-right-rows": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "wrong-left-shape": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "range-short": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "range-long": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "long-range": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "bias-row": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "bias-column": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "bias-wrong-shape": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "signed-zero": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "subnormal": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "cancellation": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "left-infinite": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "right-infinite": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "left-quiet-nan": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "right-signaling-nan": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "simultaneous-nans": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "odd": [
+            1,
+            64,
+            0,
+            64
+          ],
+          "wide": [
+            1,
+            64,
+            0,
+            64
+          ],
+          "alias": [
+            1,
+            64,
+            0,
+            64
+          ],
+          "singleton": [
+            1,
+            32,
+            0,
+            32
+          ],
+          "one-column": [
+            1,
+            64,
+            0,
+            64
+          ],
+          "empty-rows": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "empty-columns": [
+            1,
+            64,
+            0,
+            64
+          ]
+        }
+      }
+    }
+  }
+}

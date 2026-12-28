@@ -1,0 +1,80 @@
+{
+  "whole": {
+    "cases": {
+      "correlation": {
+        "previous_ratio": 0.9085605544702329,
+        "new_ratio": 0.9108012760372196,
+        "speedup_percent": -0.24601651599960306,
+        "interval95_percent": [
+          -4.847206798465164,
+          4.799929950255688
+        ]
+      },
+      "covariance": {
+        "previous_ratio": 0.7520775071259059,
+        "new_ratio": 0.728091449286742,
+        "speedup_percent": 3.294374334798378,
+        "interval95_percent": [
+          -1.0393734391170306,
+          7.260907878285128
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.8266244352055555,
+        "new_ratio": 0.8143381491015591,
+        "speedup_percent": 1.508744999549827,
+        "interval95_percent": [
+          -1.6515751241711452,
+          4.693809518415604
+        ]
+      }
+    },
+    "campaigns": [
+      "covariance-scalar-dividend",
+      "covariance-scalar-dividend-recheck"
+    ],
+    "observation_sha256": [
+      "29a5d856f9d5e453884ea06df8e743194f14460b2c9be03365c997a20e8714d6",
+      "59273c59072a4530464ac8b159005ee49f22b91f87441fbd6799e858002b7895"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "correlation": {
+        "previous_ratio": 0.8994309610707429,
+        "new_ratio": 0.9089611652026475,
+        "speedup_percent": -1.0484720906398515,
+        "interval95_percent": [
+          -4.717264271993904,
+          1.8826121900428427
+        ]
+      },
+      "covariance": {
+        "previous_ratio": 1.0139000579774342,
+        "new_ratio": 1.0021838480178225,
+        "speedup_percent": 1.169067929281109,
+        "interval95_percent": [
+          -3.0018401960299146,
+          4.029175944449337
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.9549518854771301,
+        "new_ratio": 0.9544350152009056,
+        "speedup_percent": 0.054154580248266804,
+        "interval95_percent": [
+          -2.798292081482523,
+          2.02147420045824
+        ]
+      }
+    },
+    "campaigns": [
+      "covariance-scalar-dividend",
+      "covariance-scalar-dividend-recheck"
+    ],
+    "observation_sha256": [
+      "3e966b31c6d4de545ca2c315bbf97fb246df9232d376d3ffce2ab17f407ddec5",
+      "f424dde0718cb06035b0fad7a596abb1db274f39ebdca382777180552061911e"
+    ]
+  }
+}

@@ -1,0 +1,242 @@
+{
+  "mini": {
+    "original": {
+      "folds": [
+        [
+          32
+        ]
+      ],
+      "object_sha256": "1975346490db59ccd41e29b6046123ce6fe0928df143a285cf90fe29a313f675",
+      "runs": {
+        "system": {
+          "calls": 16,
+          "stdout_sha256": "450d0aa1899526121cf440cc8426d091825067ad2eeed05ac89f1caa7921fdd7"
+        },
+        "bounded": {
+          "calls": 15,
+          "stdout_sha256": "074cd0005897b2121ef25d8aa9aea3409bfa852047a67877158f8504694d613f"
+        },
+        "record-denial": {
+          "calls": 15,
+          "stdout_sha256": "8145afb56c948101e18110ed2c8f34668fc887241dcf1e6bba46017f09b5869b"
+        },
+        "byte-denial": {
+          "calls": 15,
+          "stdout_sha256": "8145afb56c948101e18110ed2c8f34668fc887241dcf1e6bba46017f09b5869b"
+        },
+        "deep-denial": {
+          "calls": 15,
+          "stdout_sha256": "074cd0005897b2121ef25d8aa9aea3409bfa852047a67877158f8504694d613f"
+        }
+      }
+    },
+    "decoded": {
+      "folds": [
+        [
+          32
+        ]
+      ],
+      "object_sha256": "1975346490db59ccd41e29b6046123ce6fe0928df143a285cf90fe29a313f675",
+      "runs": {
+        "system": {
+          "calls": 16,
+          "stdout_sha256": "450d0aa1899526121cf440cc8426d091825067ad2eeed05ac89f1caa7921fdd7"
+        },
+        "bounded": {
+          "calls": 15,
+          "stdout_sha256": "074cd0005897b2121ef25d8aa9aea3409bfa852047a67877158f8504694d613f"
+        },
+        "record-denial": {
+          "calls": 15,
+          "stdout_sha256": "8145afb56c948101e18110ed2c8f34668fc887241dcf1e6bba46017f09b5869b"
+        },
+        "byte-denial": {
+          "calls": 15,
+          "stdout_sha256": "8145afb56c948101e18110ed2c8f34668fc887241dcf1e6bba46017f09b5869b"
+        },
+        "deep-denial": {
+          "calls": 15,
+          "stdout_sha256": "074cd0005897b2121ef25d8aa9aea3409bfa852047a67877158f8504694d613f"
+        }
+      }
+    }
+  },
+  "small": {
+    "original": {
+      "folds": [
+        [
+          32
+        ]
+      ],
+      "object_sha256": "e7b5ebe0bd5d8ad150d65eef4a791478bbe28196df23847269fce538de0281f0",
+      "runs": {
+        "system": {
+          "calls": 16,
+          "stdout_sha256": "c01e77314ca8874351d8bff95e3cb753937a3d89e588c828dd88e2a08358db00"
+        },
+        "bounded": {
+          "calls": 15,
+          "stdout_sha256": "fa581a124b439c4ec3144051d38e642274079626f3bd53b70c038be77c134bdc"
+        },
+        "record-denial": {
+          "calls": 15,
+          "stdout_sha256": "8145afb56c948101e18110ed2c8f34668fc887241dcf1e6bba46017f09b5869b"
+        },
+        "byte-denial": {
+          "calls": 15,
+          "stdout_sha256": "8145afb56c948101e18110ed2c8f34668fc887241dcf1e6bba46017f09b5869b"
+        },
+        "deep-denial": {
+          "calls": 15,
+          "stdout_sha256": "fa581a124b439c4ec3144051d38e642274079626f3bd53b70c038be77c134bdc"
+        }
+      }
+    },
+    "decoded": {
+      "folds": [
+        [
+          32
+        ]
+      ],
+      "object_sha256": "e7b5ebe0bd5d8ad150d65eef4a791478bbe28196df23847269fce538de0281f0",
+      "runs": {
+        "system": {
+          "calls": 16,
+          "stdout_sha256": "c01e77314ca8874351d8bff95e3cb753937a3d89e588c828dd88e2a08358db00"
+        },
+        "bounded": {
+          "calls": 15,
+          "stdout_sha256": "fa581a124b439c4ec3144051d38e642274079626f3bd53b70c038be77c134bdc"
+        },
+        "record-denial": {
+          "calls": 15,
+          "stdout_sha256": "8145afb56c948101e18110ed2c8f34668fc887241dcf1e6bba46017f09b5869b"
+        },
+        "byte-denial": {
+          "calls": 15,
+          "stdout_sha256": "8145afb56c948101e18110ed2c8f34668fc887241dcf1e6bba46017f09b5869b"
+        },
+        "deep-denial": {
+          "calls": 15,
+          "stdout_sha256": "fa581a124b439c4ec3144051d38e642274079626f3bd53b70c038be77c134bdc"
+        }
+      }
+    }
+  },
+  "reverse-right": {
+    "original": {
+      "folds": [
+        [
+          32
+        ]
+      ],
+      "object_sha256": "b3da3298ec5edf94663f94c856fa5c13aeae2d712b208cc7d8ce0831980cf297",
+      "runs": {
+        "system": {
+          "calls": 16,
+          "stdout_sha256": "c01e77314ca8874351d8bff95e3cb753937a3d89e588c828dd88e2a08358db00"
+        },
+        "bounded": {
+          "calls": 15,
+          "stdout_sha256": "fa581a124b439c4ec3144051d38e642274079626f3bd53b70c038be77c134bdc"
+        },
+        "record-denial": {
+          "calls": 15,
+          "stdout_sha256": "8145afb56c948101e18110ed2c8f34668fc887241dcf1e6bba46017f09b5869b"
+        },
+        "byte-denial": {
+          "calls": 15,
+          "stdout_sha256": "8145afb56c948101e18110ed2c8f34668fc887241dcf1e6bba46017f09b5869b"
+        },
+        "deep-denial": {
+          "calls": 15,
+          "stdout_sha256": "fa581a124b439c4ec3144051d38e642274079626f3bd53b70c038be77c134bdc"
+        }
+      }
+    },
+    "decoded": {
+      "folds": [
+        [
+          32
+        ]
+      ],
+      "object_sha256": "b3da3298ec5edf94663f94c856fa5c13aeae2d712b208cc7d8ce0831980cf297",
+      "runs": {
+        "system": {
+          "calls": 16,
+          "stdout_sha256": "c01e77314ca8874351d8bff95e3cb753937a3d89e588c828dd88e2a08358db00"
+        },
+        "bounded": {
+          "calls": 15,
+          "stdout_sha256": "fa581a124b439c4ec3144051d38e642274079626f3bd53b70c038be77c134bdc"
+        },
+        "record-denial": {
+          "calls": 15,
+          "stdout_sha256": "8145afb56c948101e18110ed2c8f34668fc887241dcf1e6bba46017f09b5869b"
+        },
+        "byte-denial": {
+          "calls": 15,
+          "stdout_sha256": "8145afb56c948101e18110ed2c8f34668fc887241dcf1e6bba46017f09b5869b"
+        },
+        "deep-denial": {
+          "calls": 15,
+          "stdout_sha256": "fa581a124b439c4ec3144051d38e642274079626f3bd53b70c038be77c134bdc"
+        }
+      }
+    }
+  },
+  "forward": {
+    "original": {
+      "folds": [],
+      "object_sha256": "a54f58f2e1e6399feb26e476db9367ca475d324a6d6788cd8f240e0114d3c355",
+      "runs": {
+        "system": {
+          "calls": 16,
+          "stdout_sha256": "6aa37334ab31c8448d206fde558fd5d0417bc593726595bada98cab440e12238"
+        },
+        "bounded": {
+          "calls": 15,
+          "stdout_sha256": "15c20e149d1296eca538fd9ed4ea89443f90c2115524cda1ac0d967f1b19c96f"
+        },
+        "record-denial": {
+          "calls": 15,
+          "stdout_sha256": "8145afb56c948101e18110ed2c8f34668fc887241dcf1e6bba46017f09b5869b"
+        },
+        "byte-denial": {
+          "calls": 15,
+          "stdout_sha256": "8145afb56c948101e18110ed2c8f34668fc887241dcf1e6bba46017f09b5869b"
+        },
+        "deep-denial": {
+          "calls": 15,
+          "stdout_sha256": "15c20e149d1296eca538fd9ed4ea89443f90c2115524cda1ac0d967f1b19c96f"
+        }
+      }
+    },
+    "decoded": {
+      "folds": [],
+      "object_sha256": "a54f58f2e1e6399feb26e476db9367ca475d324a6d6788cd8f240e0114d3c355",
+      "runs": {
+        "system": {
+          "calls": 16,
+          "stdout_sha256": "6aa37334ab31c8448d206fde558fd5d0417bc593726595bada98cab440e12238"
+        },
+        "bounded": {
+          "calls": 15,
+          "stdout_sha256": "15c20e149d1296eca538fd9ed4ea89443f90c2115524cda1ac0d967f1b19c96f"
+        },
+        "record-denial": {
+          "calls": 15,
+          "stdout_sha256": "8145afb56c948101e18110ed2c8f34668fc887241dcf1e6bba46017f09b5869b"
+        },
+        "byte-denial": {
+          "calls": 15,
+          "stdout_sha256": "8145afb56c948101e18110ed2c8f34668fc887241dcf1e6bba46017f09b5869b"
+        },
+        "deep-denial": {
+          "calls": 15,
+          "stdout_sha256": "15c20e149d1296eca538fd9ed4ea89443f90c2115524cda1ac0d967f1b19c96f"
+        }
+      }
+    }
+  }
+}

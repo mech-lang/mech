@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.1985473408807052,
+        "new_ratio": 1.2120468220965313,
+        "speedup_percent": -1.1137755546832273,
+        "interval95_percent": [
+          -3.575838977941004,
+          1.0141547815033736
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.1985473408807052,
+        "new_ratio": 1.2120468220965313,
+        "speedup_percent": -1.1137755546832273,
+        "interval95_percent": [
+          -3.575838977941004,
+          1.0141547815033736
+        ]
+      }
+    },
+    "campaigns": [
+      "paired-projection-transfers",
+      "paired-projection-transfers-recheck",
+      "paired-projection-transfers-confirm-three",
+      "paired-projection-transfers-confirm-four"
+    ],
+    "observation_sha256": [
+      "7d6f2133d487b902187f644b28d4bb9dda481e74e901d7461cc07d6972cb8acd",
+      "5b4c032737f8f386fe476ae40a1773ff24a4ea353df419cb57e0b79a0194c4f1",
+      "ee672038e3ef31bd9127f01621e69adda07560a99a75c09437dc9261e408d816",
+      "989cfd2920e7e4b0e1e92cbd59c68c9aec5cc6b0055291a02636abfffbfaa899"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.1536842866968668,
+        "new_ratio": 1.1445997134030588,
+        "speedup_percent": 0.7936899850165435,
+        "interval95_percent": [
+          -1.8333896592608978,
+          3.2561752428838853
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.1536842866968668,
+        "new_ratio": 1.1445997134030588,
+        "speedup_percent": 0.7936899850165435,
+        "interval95_percent": [
+          -1.8333896592608978,
+          3.2561752428838853
+        ]
+      }
+    },
+    "campaigns": [
+      "paired-projection-transfers",
+      "paired-projection-transfers-recheck",
+      "paired-projection-transfers-confirm-three",
+      "paired-projection-transfers-confirm-four"
+    ],
+    "observation_sha256": [
+      "4a7af53a2baafb00ee27e9b92eb5d1872ab1f480f9e49699993471d1100aa34f",
+      "23b2308aa04da75727dda0902fb6aee342254cb6b1b325e2d32f23551a18433d",
+      "6dfe9da21e6424782fdd857e236f26b321e6a5100d6f5d949cd986fe7eb73b00",
+      "230217e58594d7847a23086fbb79eeebf0144fddd1b98c3c38edb8955d07f979"
+    ]
+  }
+}

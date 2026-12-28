@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "load-broadcast",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/physical-work.json",
+      "sha256": "6c70b17dc4749e68191d908438fd7a092413712eca8a0adf5a7bf780d882d031"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/measured.patch",
+      "sha256": "c945098f58be2378c673b7e9d3ded9a0c435f41b9a4a60f5b9374cbcc023dd98"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-full-product-row-pairs/physical-work.json",
+      "sha256": "b31b1a5668bcdf10e048aed8216919a19caa7b9a7b908aaf6dd29b371118eb81"
+    }
+  ],
+  "hypothesis": "Compare the combined load-and-broadcast lowering directly with the first rolling row kernel.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

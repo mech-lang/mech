@@ -1,0 +1,90 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "The two-row kernel computes its first ordered term before entering the steady loop. Each accumulator starts with the original addition to +0. The generated compiled entry has no copies from the shared zero vector into the initial accumulators. 2mm compiled entry moved from 1.024\u00d7 to 0.988\u00d7 C (+3.67%, 95% interval -0.54% to +7.18%). Complete calls moved from 0.831\u00d7 to 0.803\u00d7 C (+3.43%, 95% interval -1.15% to +6.62%).",
+  "scope": [
+    "2mm"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/compiler",
+      "sha256": "498ed220935b23bab5e390600b4f37607dacd63b69c0e1eabbd3f4606ddc1a9a"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/compiler",
+      "sha256": "ff755c1bfeb5226a20db4c939094b49df09390f189e6758f7e3cf97d4d89daec"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/studies/entry-first-term-product-pair-confirm-four/intent.json",
+    "sha256": "28ea44db3e10229460d828e9cb2c9dfbfb1b4c222687cb64b63e952fc937ec05"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/studies/entry-first-term-product-pair-confirm-four/plan.json",
+    "sha256": "e6a32c078d83e5af47986a7f0be35f7998616ab87ec2a4a556df239935e375c8"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/studies/entry-first-term-product-pair-confirm-four/screen-whole/result.json",
+        "sha256": "a40813dd60ea64211bb06e2bc5bc9554d10c32c2749ae56c2b30cbebc30f053e"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/studies/entry-first-term-product-pair-confirm-four/screen-whole/observations.jsonl",
+        "sha256": "07292e26e259779d8b55751ec1fe6f7b5cf9d3dd58b04c657fa070009829b680"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/studies/entry-first-term-product-pair-confirm-four/screen-entry/result.json",
+        "sha256": "449b3525171e2f85e4be152ee617feb1a4fb897a133dba6fa726e0ba45d29d04"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/studies/entry-first-term-product-pair-confirm-four/screen-entry/observations.jsonl",
+        "sha256": "8a9c3d2b4b6174d7b75ae39f20cf4787dc6a9948d14d999939fb7541aade550a"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/studies/entry-first-term-product-pair-confirm-four/confirm-whole/result.json",
+        "sha256": "df5b363bff50b287317b6409ddfe91ceae2e1d1b91e4e541ca88272361b75e3c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/studies/entry-first-term-product-pair-confirm-four/confirm-whole/observations.jsonl",
+        "sha256": "ae0dffc3aeb4be54856e22b54d3839fd3ff2076114d1a7d2b30717780349e7f1"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/studies/entry-first-term-product-pair-confirm-four/confirm-entry/result.json",
+        "sha256": "d93271fa60b731dfc9706190fbc8a1a62cd4839e8b302a4ce9e928609c426de7"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/studies/entry-first-term-product-pair-confirm-four/confirm-entry/observations.jsonl",
+        "sha256": "a7f076c57a9d53fd5fa0e2a28364fecce6ac13c98809c18c0d5149b05c6eab95"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/edge-2mm/qualification.json",
+      "sha256": "1423613f3aa32a8f13c3326de097f54e569f6805b08f497269c4d3190c7d3f77"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/entry-first-term-product-pair-four-confirmations.json",
+      "sha256": "5c5bc2376218c69ba47b41c06a3ca6076e378a2d945d5d6aa9e61fda9649415b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/absolute-ratios.json",
+      "sha256": "f1c42e4098bccd3807ce911ee9b100de6158a9cf915c3ede27c23c13cf4f72b9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-producer-epilogue-bias/physical.json",
+      "sha256": "d4ce75a0ca481ce34684bbfafd22a9acbe68faa7824afc44406730b574d3161e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-producer-epilogue-bias/corrected/receipt.json",
+      "sha256": "0d8b432808f6a7116a874f113946d3784255d2f491a023619351377271f254eb"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

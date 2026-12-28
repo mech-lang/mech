@@ -1,0 +1,13 @@
+{
+  "schema": "mech.polybench.fresh-paired-formal-provenance.v1",
+  "created_at": "2026-12-01T13:06:24.076464+00:00",
+  "freeze_sha256": "9240d9c26fea9eacf4367f3a8ca64a4bec5e7e3824a64618af56d6ee05569824",
+  "selection": "training-experiments/source-axis-witnesses-screen.json",
+  "selection_sha256": "21ef4af488558696f1d273aae6477dd577ce97931790ada8e6eff5171a11f6ec",
+  "qualification": "training-experiments/source-axis-witnesses-qualification.json",
+  "qualification_sha256": "a1de4a8351afaeed444003e4dd90c5095b46491f2c06343e5fff8e90629cc734",
+  "adapter_sha256": "f937297e580b6272a33be5cae3f244d13cfcd1d16da0c0bfdd7280e250008233",
+  "optimization_observations": 525,
+  "holdout_observations": 525,
+  "holdout_use": "reporting only"
+}

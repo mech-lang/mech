@@ -1,0 +1,88 @@
+{
+  "compiler_source_commit": "3a59b8a320b7950f8fedae261b595725bbef298c",
+  "reason": "Increase precision at the measured parity boundary with unchanged timing actors.",
+  "original_manifest": {
+    "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/plan.json",
+    "sha256": "53fd5557f160d83056f012ba9f45d64358728d80a5dc083f3d2e880701420613"
+  },
+  "fresh_manifest": {
+    "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/plan.json",
+    "sha256": "30690c6e3e94e7a960e9abeb86aca9a9ca7b053b3f5775b046ed1322355796d9"
+  },
+  "planned_sweeps": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-01/plan.json",
+      "sha256": "6d5a4e2c7391d2110190fe15089fa56194a8d339c090119fc1041345518b73f5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-02/plan.json",
+      "sha256": "c8584ca8749110be4eb8440f6b88435905e72e22a34ed23dbba7254398d39056"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-03/plan.json",
+      "sha256": "f321aff90f53fe31261b7b6724176972aa58d5b38931c09125b6c4e7ed11d759"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-04/plan.json",
+      "sha256": "50607c15526dd25cea3fa0f2f86f74919fd11ea0c04de723852c43c73565b19a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-05/plan.json",
+      "sha256": "a7c82d4e93ae67c7676b05ea14c88e3a6538e3e7d21479dc00ee058104b9c59a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-06/plan.json",
+      "sha256": "9745a7463be98bed751eb1563a4015591cfbf48c6acc7c0827f25288a80fc211"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-07/plan.json",
+      "sha256": "151ce73ec93ac55a5a20d0bf8a28419856a8990d9754081971e360a0e8bab00c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-08/plan.json",
+      "sha256": "13814fd646e866b97bf4d47d90d8ad1779c9b91546f603b9cdf5a9325d06229d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-09/plan.json",
+      "sha256": "698b391e7e355237d2d6b056657ca22ba19afbd9cd27e23d741987884e3283c8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-01/plan.json",
+      "sha256": "2202d792f7957fc9c8abf0203b882ea18fefb74a6a3d52b54ad1c5b6e939f15d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-02/plan.json",
+      "sha256": "6d7ff88cac0304f5d299acf222e55f235ae6c8838c144710a4896aac17ba3f2e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-03/plan.json",
+      "sha256": "50b9fefc276cfc5ca9801ab9e1c6360c07fd3901dbcd64089f0c0cd977b4049e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-04/plan.json",
+      "sha256": "ea58bb9fcfc3f7e9bbdc3f04892abeaeaa087970a8c51dd77b99259c39450e96"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-05/plan.json",
+      "sha256": "1918eba5b09cbecb9a0c76decc87637c57eff5aee6093a1c3c5e4b2e3887f70c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-06/plan.json",
+      "sha256": "a1834bf3133a15c3ae7430c49c1dfea252b191d32ce2d5cf34127fb309b1d29c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-07/plan.json",
+      "sha256": "eb98698c8946b7855aff307a80f7dded1825039c556c411f90097cdbb4a728ea"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-08/plan.json",
+      "sha256": "cf21179f96b5158b157427ed7e31eefc656f50a3384bb19c79df40e29bd88660"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-09/plan.json",
+      "sha256": "94f2d0018bd383a62bfe04e13c531f028e00a219a1601132900e234461f27d04"
+    }
+  ],
+  "pooling": "Equal geometric weight for each sweep ratio of medians.",
+  "threshold": "Each pooled unrounded program ratio must be strictly below 1.0 on both clocks."
+}

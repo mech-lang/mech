@@ -1,0 +1,302 @@
+{
+  "schema": "mech.polybench.fresh-working-screen.v1",
+  "started": "2026-12-01T01:00:33.826341+00:00",
+  "complete": true,
+  "compiler_fingerprint": "69c88f2d3ab0469446fbf5a648a4c1fc99fe43c817ee2aabc9b216afb00a7422",
+  "qualification_sha256": "e7ed0bfbda9c00fc2b444e53afbb0f5605ed91f07dd6729c71d529ba2dc2ac61",
+  "working_driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+  "candidate_driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+  "partition": "optimization",
+  "plan_sha256": "8093cfffa1750292537f9d64cc180ddfd9689a8138de60979fd6d0fb2fe16f88",
+  "holdout_performance_observations": 0,
+  "completed_at": "2026-12-01T01:01:01.017018+00:00",
+  "performance_observations": 315,
+  "previous": "retained in-place phase state",
+  "comparison": "Each of the two Mech/C ratios uses the C kernel measured in the identical seven-block campaign.",
+  "total_runtime": {
+    "previous_mech_over_c": 3.6764899179822335,
+    "new_mech_over_c": 3.683143485612435,
+    "speedup_percent": -0.18064915624906863
+  },
+  "equal_weight_geometric_mean": {
+    "previous_mech_over_c": 6.628154549736913,
+    "new_mech_over_c": 6.480757334311567,
+    "speedup_percent": 2.274382573236755
+  },
+  "programs_by_descending_new_ratio": [
+    {
+      "program": "durbin",
+      "previous_mech_over_c": 18.322685912413167,
+      "new_mech_over_c": 19.133424227121715,
+      "speedup_percent": -4.23728813559322,
+      "candidate_faster_blocks": 3,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "mvt",
+      "previous_mech_over_c": 13.346497702469499,
+      "new_mech_over_c": 13.9178339780313,
+      "speedup_percent": -4.105066035876204,
+      "candidate_faster_blocks": 3,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "gramschmidt",
+      "previous_mech_over_c": 12.763248425913375,
+      "new_mech_over_c": 13.12684498412295,
+      "speedup_percent": -2.7698701298701223,
+      "candidate_faster_blocks": 3,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "bicg",
+      "previous_mech_over_c": 11.976307156674828,
+      "new_mech_over_c": 10.69055989536562,
+      "speedup_percent": 12.02694034637588,
+      "candidate_faster_blocks": 4,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "atax",
+      "previous_mech_over_c": 10.06884095041996,
+      "new_mech_over_c": 9.184845602594596,
+      "speedup_percent": 9.624498724024777,
+      "candidate_faster_blocks": 4,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "correlation",
+      "previous_mech_over_c": 8.171638149654072,
+      "new_mech_over_c": 7.885916536029803,
+      "speedup_percent": 3.6231884057971175,
+      "candidate_faster_blocks": 4,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "2mm",
+      "previous_mech_over_c": 8.458424050251276,
+      "new_mech_over_c": 7.828008437424058,
+      "speedup_percent": 8.053333333333335,
+      "candidate_faster_blocks": 6,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "nussinov",
+      "previous_mech_over_c": 6.186718808967355,
+      "new_mech_over_c": 6.179267865685833,
+      "speedup_percent": 0.12057971014491908,
+      "candidate_faster_blocks": 3,
+      "tied_blocks": 1,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "3mm",
+      "previous_mech_over_c": 6.3061080672486804,
+      "new_mech_over_c": 5.792072086929525,
+      "speedup_percent": 8.874820143884898,
+      "candidate_faster_blocks": 7,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "cholesky",
+      "previous_mech_over_c": 5.601587292198507,
+      "new_mech_over_c": 5.497403455454267,
+      "speedup_percent": 1.8951462738445057,
+      "candidate_faster_blocks": 4,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "covariance",
+      "previous_mech_over_c": 4.652352365606206,
+      "new_mech_over_c": 4.834218130772072,
+      "speedup_percent": -3.762051282051271,
+      "candidate_faster_blocks": 3,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "deriche",
+      "previous_mech_over_c": 3.835065349762869,
+      "new_mech_over_c": 4.0285375737496425,
+      "speedup_percent": -4.802542372881369,
+      "candidate_faster_blocks": 0,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "doitgen",
+      "previous_mech_over_c": 4.505147776896069,
+      "new_mech_over_c": 3.7465321209520734,
+      "speedup_percent": 20.248475962651447,
+      "candidate_faster_blocks": 4,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "gemm",
+      "previous_mech_over_c": 2.931038959203006,
+      "new_mech_over_c": 3.103599067347529,
+      "speedup_percent": -5.560000000000009,
+      "candidate_faster_blocks": 3,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "seidel-2d",
+      "previous_mech_over_c": 1.5630102866199245,
+      "new_mech_over_c": 1.582663522472394,
+      "speedup_percent": -1.241782322863405,
+      "candidate_faster_blocks": 5,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    }
+  ],
+  "parity": {
+    "working_at_or_below_C": [],
+    "candidate_at_or_below_C": []
+  },
+  "observations_sha256": "48cd144895e065b1928259cc719df0e4f224b37627647148c17acc307710a91f",
+  "formal_selected_on_optimization_geomean": true,
+  "holdout_used_for_selection": false,
+  "previous_gain_comparisons": {
+    "last_direct_comparison": "training-experiments/phase-state-borrow-screen.json",
+    "cases": {
+      "durbin": {
+        "previous_faster_driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+        "previously_tied": false,
+        "current_candidate_against_that_driver": {
+          "previous_mech_over_c": 18.322685912413167,
+          "new_mech_over_c": 19.133424227121715,
+          "speedup_percent": -4.23728813559322,
+          "candidate_faster_blocks": 3,
+          "tied_blocks": 0
+        }
+      },
+      "mvt": {
+        "previous_faster_driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+        "previously_tied": false,
+        "current_candidate_against_that_driver": {
+          "previous_mech_over_c": 13.346497702469499,
+          "new_mech_over_c": 13.9178339780313,
+          "speedup_percent": -4.105066035876204,
+          "candidate_faster_blocks": 3,
+          "tied_blocks": 0
+        }
+      },
+      "gramschmidt": {
+        "previous_faster_driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+        "previously_tied": false,
+        "current_candidate_against_that_driver": {
+          "previous_mech_over_c": 12.763248425913375,
+          "new_mech_over_c": 13.12684498412295,
+          "speedup_percent": -2.7698701298701223,
+          "candidate_faster_blocks": 3,
+          "tied_blocks": 0
+        }
+      },
+      "bicg": {
+        "previous_faster_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+        "previously_tied": false,
+        "current_candidate_against_that_driver": null
+      },
+      "atax": {
+        "previous_faster_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+        "previously_tied": false,
+        "current_candidate_against_that_driver": null
+      },
+      "correlation": {
+        "previous_faster_driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+        "previously_tied": false,
+        "current_candidate_against_that_driver": {
+          "previous_mech_over_c": 8.171638149654072,
+          "new_mech_over_c": 7.885916536029803,
+          "speedup_percent": 3.6231884057971175,
+          "candidate_faster_blocks": 4,
+          "tied_blocks": 0
+        }
+      },
+      "2mm": {
+        "previous_faster_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+        "previously_tied": false,
+        "current_candidate_against_that_driver": null
+      },
+      "nussinov": {
+        "previous_faster_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+        "previously_tied": false,
+        "current_candidate_against_that_driver": null
+      },
+      "3mm": {
+        "previous_faster_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+        "previously_tied": false,
+        "current_candidate_against_that_driver": null
+      },
+      "cholesky": {
+        "previous_faster_driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+        "previously_tied": false,
+        "current_candidate_against_that_driver": {
+          "previous_mech_over_c": 5.601587292198507,
+          "new_mech_over_c": 5.497403455454267,
+          "speedup_percent": 1.8951462738445057,
+          "candidate_faster_blocks": 4,
+          "tied_blocks": 0
+        }
+      },
+      "covariance": {
+        "previous_faster_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+        "previously_tied": false,
+        "current_candidate_against_that_driver": null
+      },
+      "deriche": {
+        "previous_faster_driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+        "previously_tied": false,
+        "current_candidate_against_that_driver": {
+          "previous_mech_over_c": 3.835065349762869,
+          "new_mech_over_c": 4.0285375737496425,
+          "speedup_percent": -4.802542372881369,
+          "candidate_faster_blocks": 0,
+          "tied_blocks": 0
+        }
+      },
+      "doitgen": {
+        "previous_faster_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+        "previously_tied": false,
+        "current_candidate_against_that_driver": null
+      },
+      "gemm": {
+        "previous_faster_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+        "previously_tied": false,
+        "current_candidate_against_that_driver": null
+      },
+      "seidel-2d": {
+        "previous_faster_driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+        "previously_tied": false,
+        "current_candidate_against_that_driver": {
+          "previous_mech_over_c": 1.5630102866199245,
+          "new_mech_over_c": 1.582663522472394,
+          "speedup_percent": -1.241782322863405,
+          "candidate_faster_blocks": 5,
+          "tied_blocks": 0
+        }
+      }
+    },
+    "meaning": "Retain the executable that had the faster median in the preceding optimization comparison. The current measurement is shown only when it directly included that executable. A null comparison leaves cumulative recovery open. No ratios from separate campaigns are chained.",
+    "used_for_selection_or_veto": false
+  },
+  "archive": {
+    "path": "qualification/round-170-shared-shape-resolution/optimization-screen.tar.gz",
+    "sha256": "fcd2b926e149763d9a9d706587209121d3c4d099143be99d814724370424470a",
+    "bytes": 1240559,
+    "files": 636
+  },
+  "physical_evidence": "training-experiments/shared-shape-resolution-qualification.json",
+  "raw_observations_reconciled": 315
+}

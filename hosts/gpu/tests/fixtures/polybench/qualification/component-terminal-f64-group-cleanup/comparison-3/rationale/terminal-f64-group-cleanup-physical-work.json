@@ -1,0 +1,198 @@
+{
+  "original": {
+    "previous": {
+      "object_sha256": "438367865a2431666110e5c5df3bbdf096e01d82ff1c1cd86a6818b86d7d91aa",
+      "entry_code_sha256": "33e5657ed55a8d0c0eaf5e4ad8c3f5e905e7e57413a6b38a4ca502cc2b36b640",
+      "numerical_code_sha256": "059b93ba7aaaed655996b1da25f8d4acd4137e02f4f5bf43c1f615e509110dfa",
+      "worker": "88a26aa504ff47fcde0746c3e6c943209ce7c05fd82351f6591fb0c4900b615e",
+      "probe": "8177bbb95ba31a4a20eb58fc3c5f0fcc77ec49eb59bcce0af8a6410a9c6b0443",
+      "trace": "f46115e14a1b6488207acb7d259e3edd1fe089a0390864e7920932e65d46e6e2",
+      "cleanup": [
+        [
+          3,
+          2,
+          1,
+          0
+        ],
+        [
+          3,
+          2,
+          1,
+          0
+        ]
+      ],
+      "allocator": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "logical": [
+        [
+          3,
+          16800,
+          0,
+          0,
+          16800
+        ],
+        [
+          3,
+          16800,
+          0,
+          0,
+          16800
+        ]
+      ]
+    },
+    "candidate": {
+      "object_sha256": "2502de08153ad4c653d893816d8f8155c71693d7f7714231a4b3825aaeebce9a",
+      "entry_code_sha256": "33e5657ed55a8d0c0eaf5e4ad8c3f5e905e7e57413a6b38a4ca502cc2b36b640",
+      "numerical_code_sha256": "059b93ba7aaaed655996b1da25f8d4acd4137e02f4f5bf43c1f615e509110dfa",
+      "worker": "8e5a434ee61e1622d7155301a58d6e0baec9e89ab7721338aed7da653dbb4ccc",
+      "probe": "074ac955e08ca66a56c8fc36b75904a7252f4196de95d71ff52e470e7239a31a",
+      "trace": "bf44f029a2f9799c5cc3aa0ec6ab941ace3824c9ca9360a76685b3fee3348196",
+      "cleanup": [
+        [
+          0,
+          0,
+          1,
+          1
+        ],
+        [
+          0,
+          0,
+          1,
+          1
+        ]
+      ],
+      "allocator": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "logical": [
+        [
+          3,
+          16800,
+          0,
+          0,
+          16800
+        ],
+        [
+          3,
+          16800,
+          0,
+          0,
+          16800
+        ]
+      ]
+    }
+  },
+  "decoded": {
+    "previous": {
+      "object_sha256": "438367865a2431666110e5c5df3bbdf096e01d82ff1c1cd86a6818b86d7d91aa",
+      "entry_code_sha256": "33e5657ed55a8d0c0eaf5e4ad8c3f5e905e7e57413a6b38a4ca502cc2b36b640",
+      "numerical_code_sha256": "059b93ba7aaaed655996b1da25f8d4acd4137e02f4f5bf43c1f615e509110dfa",
+      "worker": "88a26aa504ff47fcde0746c3e6c943209ce7c05fd82351f6591fb0c4900b615e",
+      "probe": "8177bbb95ba31a4a20eb58fc3c5f0fcc77ec49eb59bcce0af8a6410a9c6b0443",
+      "trace": "f46115e14a1b6488207acb7d259e3edd1fe089a0390864e7920932e65d46e6e2",
+      "cleanup": [
+        [
+          3,
+          2,
+          1,
+          0
+        ],
+        [
+          3,
+          2,
+          1,
+          0
+        ]
+      ],
+      "allocator": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "logical": [
+        [
+          3,
+          16800,
+          0,
+          0,
+          16800
+        ],
+        [
+          3,
+          16800,
+          0,
+          0,
+          16800
+        ]
+      ]
+    },
+    "candidate": {
+      "object_sha256": "2502de08153ad4c653d893816d8f8155c71693d7f7714231a4b3825aaeebce9a",
+      "entry_code_sha256": "33e5657ed55a8d0c0eaf5e4ad8c3f5e905e7e57413a6b38a4ca502cc2b36b640",
+      "numerical_code_sha256": "059b93ba7aaaed655996b1da25f8d4acd4137e02f4f5bf43c1f615e509110dfa",
+      "worker": "8e5a434ee61e1622d7155301a58d6e0baec9e89ab7721338aed7da653dbb4ccc",
+      "probe": "074ac955e08ca66a56c8fc36b75904a7252f4196de95d71ff52e470e7239a31a",
+      "trace": "bf44f029a2f9799c5cc3aa0ec6ab941ace3824c9ca9360a76685b3fee3348196",
+      "cleanup": [
+        [
+          0,
+          0,
+          1,
+          1
+        ],
+        [
+          0,
+          0,
+          1,
+          1
+        ]
+      ],
+      "allocator": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "logical": [
+        [
+          3,
+          16800,
+          0,
+          0,
+          16800
+        ],
+        [
+          3,
+          16800,
+          0,
+          0,
+          16800
+        ]
+      ]
+    }
+  }
+}

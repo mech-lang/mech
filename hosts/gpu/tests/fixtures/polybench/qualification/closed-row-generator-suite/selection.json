@@ -1,0 +1,72 @@
+{
+  "source": "optimization15 evidence only",
+  "decision": "Retain the compiler-derived contiguous row loans and private generator banks. Deriche is the only changed optimization program. Both complete-call and prepared-entry confirmations improved, allocated payload requests fell from 666 to 6, and all fresh numerical and source-order failure checks passed. Selection uses optimization-set evidence only.",
+  "all_qualified": {
+    "A": {
+      "compiler": {
+        "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/qualified-driver",
+        "sha256": "0ff93e37a053e54b1d47f8227cae1486510193b1e72c4652d7728a9f8371e636"
+      },
+      "qualification": [
+        {
+          "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/all-previous/qualification.json",
+          "sha256": "a5ea1f35cfd1f3e52438aaa26e71fa4e755cfedff122bcf82ee0af36c46a316a"
+        }
+      ]
+    },
+    "B": {
+      "compiler": {
+        "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/deriche-qualified-driver",
+        "sha256": "c38af337c7df7389ac40cfe3f3d68be3b4516612d581da9071336a086850e599"
+      },
+      "qualification": [
+        {
+          "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/all-candidate/qualification.json",
+          "sha256": "9ee1ca7d44849a4cd557b0c1ecb3d82b28f147838c66f8c027440e9faecf41ce"
+        }
+      ]
+    }
+  },
+  "qualified_forms_per_arm": 60,
+  "component_studies": [
+    {
+      "binding": {
+        "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/binding.json",
+        "sha256": "bb569291e2f3fb60d28e711dda5aed7beb387d4d99106a512bd01f547a4ab08c"
+      },
+      "expected": [
+        "deriche"
+      ],
+      "changed": [
+        "deriche"
+      ],
+      "screen": {
+        "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/screen/result.json",
+        "sha256": "85433eeddd778bcd7a770570b5daa99025a27ceb09f0992685165f7d550135c1"
+      },
+      "confirm": {
+        "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/confirm/result.json",
+        "sha256": "8920e2fdfb466e5049e0ee90b15a480ff8bc62a2137537c0fc7eba1dc0232140"
+      }
+    }
+  ],
+  "integration_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/fresh-qualification.json",
+      "sha256": "949edea24ee9fa901537e720b5f4d50264b52dce309c9884254548a67b923b60"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deriche-complete-controls/whole-confirm/result.json",
+      "sha256": "2969fa941575b82ecee92c0bac4931e9d09644156cfe842e58df9b0725327e7f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deriche-complete-controls/prepared-confirm/result.json",
+      "sha256": "7dda824645b669699a1b99f5707e7c4b9005733ad6be9ee8bb9ad6608ed46896"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/matched-candidate-work/report.json",
+      "sha256": "fedb0d901eb677ea7ab2c9662b8f856d9a9a9aefec3ac6f0a2ff18e7d1b7de97"
+    }
+  ],
+  "holdout_observations": 0
+}

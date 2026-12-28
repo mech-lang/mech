@@ -1,0 +1,1131 @@
+{
+  "2mm": {
+    "binding": {
+      "mech_object": "1d2489679553cadfc0becc071f64d34de9edc4fabbe6a2bc3197cad62a73c5a3",
+      "strict_sources": {
+        "entry": {
+          "original_executable_sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+          "offset": 4294974424,
+          "bytes": 1988
+        },
+        "whole": {
+          "original_executable_sha256": "388c140b730eff7caff453bad756f0ef5b5e1b008d396c54cf31cacc667cd837",
+          "offset": 4294972928,
+          "bytes": 1988
+        }
+      },
+      "strict_kernel_sha256": "cd8cfc047fd2cee7f09886a415778266e132a38030c16a5ec7d3db7d79b3d7b1",
+      "diagnostic_workers": {
+        "mech": "9abc853b803a84bac317881b1727dc71e4d628ee1be9a11f6e1e7764be8cb748",
+        "strict": "2e0b47b260962c973185f2a1c10fd130559e2f3d90d851a7f81a8eeea898a36c"
+      }
+    },
+    "mech-127": {
+      "samples": 1511,
+      "regions": {
+        "ordinary_entry": 12,
+        "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 5,
+        "arithmetic": 1484,
+        "_xzm_xzone_malloc": 2,
+        "xzm_malloc": 2,
+        "mech_compact_allocate": 1,
+        "_xzm_xzone_malloc_tiny": 5
+      },
+      "hot": [
+        [
+          [
+            "arithmetic",
+            1788,
+            "cmp",
+            "x12, x4"
+          ],
+          487
+        ],
+        [
+          [
+            "arithmetic",
+            1384,
+            "cmp",
+            "x12, x6"
+          ],
+          469
+        ],
+        [
+          [
+            "arithmetic",
+            1560,
+            "ld1r.2d",
+            "{ v5 }, [x0]"
+          ],
+          197
+        ],
+        [
+          [
+            "arithmetic",
+            1928,
+            "ld1r.2d",
+            "{ v24 }, [x0]"
+          ],
+          85
+        ],
+        [
+          [
+            "arithmetic",
+            1940,
+            "ld1r.2d",
+            "{ v24 }, [x21]"
+          ],
+          72
+        ],
+        [
+          [
+            "arithmetic",
+            1132,
+            "cmp",
+            "x11, x5"
+          ],
+          25
+        ],
+        [
+          [
+            "arithmetic",
+            1392,
+            "mul",
+            "x0, x7, x5"
+          ],
+          18
+        ],
+        [
+          [
+            "arithmetic",
+            1120,
+            "cmp",
+            "x11, x3"
+          ],
+          18
+        ],
+        [
+          [
+            "arithmetic",
+            1140,
+            "add",
+            "x7, x7, #4"
+          ],
+          18
+        ],
+        [
+          [
+            "arithmetic",
+            1128,
+            "mov",
+            "x11, #0"
+          ],
+          16
+        ],
+        [
+          [
+            "arithmetic",
+            1916,
+            "ld1r.2d",
+            "{ v24 }, [x22]"
+          ],
+          14
+        ],
+        [
+          [
+            "arithmetic",
+            1148,
+            "sub",
+            "x0, x5, x11"
+          ],
+          11
+        ],
+        [
+          [
+            "arithmetic",
+            1444,
+            "str",
+            "q2, [x19, x21]"
+          ],
+          9
+        ],
+        [
+          [
+            "arithmetic",
+            1480,
+            "ldr",
+            "q1, [x12, x0]"
+          ],
+          9
+        ],
+        [
+          [
+            "arithmetic",
+            1364,
+            "mov",
+            "x12, #0"
+          ],
+          7
+        ],
+        [
+          [
+            "arithmetic",
+            1492,
+            "str",
+            "q0, [x19, x0]"
+          ],
+          6
+        ],
+        [
+          [
+            "arithmetic",
+            1420,
+            "str",
+            "q3, [x19, x21]"
+          ],
+          4
+        ],
+        [
+          [
+            "arithmetic",
+            1768,
+            "mov",
+            "x12, #0"
+          ],
+          4
+        ],
+        [
+          [
+            "arithmetic",
+            1588,
+            "sub",
+            "x12, x3, x11"
+          ],
+          4
+        ],
+        [
+          [
+            "arithmetic",
+            1456,
+            "ldr",
+            "q2, [x12, x21]"
+          ],
+          3
+        ],
+        [
+          [
+            "arithmetic",
+            144,
+            "cmp",
+            "x7, x2"
+          ],
+          3
+        ],
+        [
+          [
+            "arithmetic",
+            152,
+            "add",
+            "sp, sp, #2, lsl #12     ; =8192"
+          ],
+          3
+        ],
+        [
+          [
+            "ordinary_entry",
+            1180,
+            "mov",
+            "w1, #37891"
+          ],
+          2
+        ],
+        [
+          [
+            "ordinary_entry",
+            896,
+            "stur",
+            "x6, [sp, #208]"
+          ],
+          1
+        ],
+        [
+          [
+            "ordinary_entry",
+            952,
+            "mov",
+            "w1, #37891"
+          ],
+          1
+        ],
+        [
+          [
+            "ordinary_entry",
+            972,
+            "mov",
+            "x8, #1152921504606846975"
+          ],
+          1
+        ],
+        [
+          [
+            "ordinary_entry",
+            1480,
+            "mov",
+            "w1, #37891"
+          ],
+          1
+        ],
+        [
+          [
+            "ordinary_entry",
+            1308,
+            "cmp",
+            "x0, #1"
+          ],
+          1
+        ],
+        [
+          [
+            "ordinary_entry",
+            1392,
+            "mov",
+            "x2, #4294967295"
+          ],
+          1
+        ],
+        [
+          [
+            "ordinary_entry",
+            1120,
+            "mov",
+            "w1, #37891"
+          ],
+          1
+        ]
+      ]
+    },
+    "strict-127": {
+      "samples": 1132,
+      "regions": {
+        "profile_stage": 1,
+        "arithmetic": 1131
+      },
+      "hot": [
+        [
+          [
+            "arithmetic",
+            1956,
+            "str",
+            "q27, [x12, x14]"
+          ],
+          97
+        ],
+        [
+          [
+            "arithmetic",
+            1080,
+            "str",
+            "q10, [x12, x14]"
+          ],
+          64
+        ],
+        [
+          [
+            "arithmetic",
+            1828,
+            "ldr",
+            "q28, [x13, #1536]"
+          ],
+          36
+        ],
+        [
+          [
+            "arithmetic",
+            1852,
+            "ldr",
+            "q28, [x13, #1920]"
+          ],
+          34
+        ],
+        [
+          [
+            "arithmetic",
+            1792,
+            "ldr",
+            "q28, [x13, #960]"
+          ],
+          33
+        ],
+        [
+          [
+            "arithmetic",
+            1020,
+            "ldr",
+            "q11, [x13, #2592]"
+          ],
+          32
+        ],
+        [
+          [
+            "arithmetic",
+            1928,
+            "ldr",
+            "q28, [x13, #3072]"
+          ],
+          31
+        ],
+        [
+          [
+            "arithmetic",
+            1864,
+            "ldr",
+            "q28, [x13, #2112]"
+          ],
+          30
+        ],
+        [
+          [
+            "arithmetic",
+            1888,
+            "ldr",
+            "q28, [x13, #2496]"
+          ],
+          29
+        ],
+        [
+          [
+            "arithmetic",
+            840,
+            "ldr",
+            "q11, [x13, #576]"
+          ],
+          27
+        ],
+        [
+          [
+            "arithmetic",
+            864,
+            "ldr",
+            "q11, [x13, #864]"
+          ],
+          25
+        ],
+        [
+          [
+            "arithmetic",
+            988,
+            "ldr",
+            "q11, [x13, #2304]"
+          ],
+          25
+        ],
+        [
+          [
+            "arithmetic",
+            1912,
+            "ldr",
+            "q28, [x13, #2880]"
+          ],
+          25
+        ],
+        [
+          [
+            "arithmetic",
+            1816,
+            "ldr",
+            "q28, [x13, #1344]"
+          ],
+          25
+        ],
+        [
+          [
+            "arithmetic",
+            852,
+            "ldr",
+            "q11, [x13, #720]"
+          ],
+          24
+        ],
+        [
+          [
+            "arithmetic",
+            828,
+            "ldr",
+            "q11, [x13, #432]"
+          ],
+          23
+        ],
+        [
+          [
+            "arithmetic",
+            888,
+            "ldr",
+            "q11, [x13, #1152]"
+          ],
+          23
+        ],
+        [
+          [
+            "arithmetic",
+            1840,
+            "ldr",
+            "q28, [x13, #1728]"
+          ],
+          23
+        ],
+        [
+          [
+            "arithmetic",
+            1876,
+            "ldr",
+            "q28, [x13, #2304]"
+          ],
+          23
+        ],
+        [
+          [
+            "arithmetic",
+            1804,
+            "ldr",
+            "q28, [x13, #1152]"
+          ],
+          23
+        ],
+        [
+          [
+            "arithmetic",
+            1780,
+            "ldr",
+            "q28, [x13, #768]"
+          ],
+          23
+        ],
+        [
+          [
+            "arithmetic",
+            924,
+            "ldr",
+            "q11, [x13, #1584]"
+          ],
+          22
+        ],
+        [
+          [
+            "arithmetic",
+            1900,
+            "ldr",
+            "q28, [x13, #2688]"
+          ],
+          22
+        ],
+        [
+          [
+            "arithmetic",
+            936,
+            "ldr",
+            "q11, [x13, #1728]"
+          ],
+          21
+        ],
+        [
+          [
+            "arithmetic",
+            1052,
+            "ldr",
+            "q11, [x13, #2880]"
+          ],
+          21
+        ],
+        [
+          [
+            "arithmetic",
+            876,
+            "ldr",
+            "q11, [x13, #1008]"
+          ],
+          19
+        ],
+        [
+          [
+            "arithmetic",
+            960,
+            "ldr",
+            "q11, [x13, #2016]"
+          ],
+          18
+        ],
+        [
+          [
+            "arithmetic",
+            972,
+            "ldr",
+            "q11, [x13, #2160]"
+          ],
+          17
+        ],
+        [
+          [
+            "arithmetic",
+            1004,
+            "ldr",
+            "q11, [x13, #2448]"
+          ],
+          17
+        ],
+        [
+          [
+            "arithmetic",
+            1944,
+            "ldr",
+            "q28, [x13, #3264]"
+          ],
+          17
+        ]
+      ]
+    },
+    "strict-223": {
+      "samples": 527,
+      "regions": {
+        "arithmetic": 527
+      },
+      "hot": [
+        [
+          [
+            "arithmetic",
+            1956,
+            "str",
+            "q27, [x12, x14]"
+          ],
+          52
+        ],
+        [
+          [
+            "arithmetic",
+            1080,
+            "str",
+            "q10, [x12, x14]"
+          ],
+          41
+        ],
+        [
+          [
+            "arithmetic",
+            1816,
+            "ldr",
+            "q28, [x13, #1344]"
+          ],
+          18
+        ],
+        [
+          [
+            "arithmetic",
+            828,
+            "ldr",
+            "q11, [x13, #432]"
+          ],
+          17
+        ],
+        [
+          [
+            "arithmetic",
+            864,
+            "ldr",
+            "q11, [x13, #864]"
+          ],
+          17
+        ],
+        [
+          [
+            "arithmetic",
+            1900,
+            "ldr",
+            "q28, [x13, #2688]"
+          ],
+          17
+        ],
+        [
+          [
+            "arithmetic",
+            1828,
+            "ldr",
+            "q28, [x13, #1536]"
+          ],
+          17
+        ],
+        [
+          [
+            "arithmetic",
+            1852,
+            "ldr",
+            "q28, [x13, #1920]"
+          ],
+          15
+        ],
+        [
+          [
+            "arithmetic",
+            1792,
+            "ldr",
+            "q28, [x13, #960]"
+          ],
+          14
+        ],
+        [
+          [
+            "arithmetic",
+            840,
+            "ldr",
+            "q11, [x13, #576]"
+          ],
+          13
+        ],
+        [
+          [
+            "arithmetic",
+            852,
+            "ldr",
+            "q11, [x13, #720]"
+          ],
+          13
+        ],
+        [
+          [
+            "arithmetic",
+            888,
+            "ldr",
+            "q11, [x13, #1152]"
+          ],
+          13
+        ],
+        [
+          [
+            "arithmetic",
+            1840,
+            "ldr",
+            "q28, [x13, #1728]"
+          ],
+          13
+        ],
+        [
+          [
+            "arithmetic",
+            1804,
+            "ldr",
+            "q28, [x13, #1152]"
+          ],
+          13
+        ],
+        [
+          [
+            "arithmetic",
+            1780,
+            "ldr",
+            "q28, [x13, #768]"
+          ],
+          13
+        ],
+        [
+          [
+            "arithmetic",
+            1928,
+            "ldr",
+            "q28, [x13, #3072]"
+          ],
+          12
+        ],
+        [
+          [
+            "arithmetic",
+            876,
+            "ldr",
+            "q11, [x13, #1008]"
+          ],
+          11
+        ],
+        [
+          [
+            "arithmetic",
+            1944,
+            "ldr",
+            "q28, [x13, #3264]"
+          ],
+          11
+        ],
+        [
+          [
+            "arithmetic",
+            936,
+            "ldr",
+            "q11, [x13, #1728]"
+          ],
+          10
+        ],
+        [
+          [
+            "arithmetic",
+            1052,
+            "ldr",
+            "q11, [x13, #2880]"
+          ],
+          10
+        ],
+        [
+          [
+            "arithmetic",
+            1864,
+            "ldr",
+            "q28, [x13, #2112]"
+          ],
+          10
+        ],
+        [
+          [
+            "arithmetic",
+            1876,
+            "ldr",
+            "q28, [x13, #2304]"
+          ],
+          10
+        ],
+        [
+          [
+            "arithmetic",
+            1912,
+            "ldr",
+            "q28, [x13, #2880]"
+          ],
+          10
+        ],
+        [
+          [
+            "arithmetic",
+            912,
+            "ldr",
+            "q11, [x13, #1440]"
+          ],
+          9
+        ],
+        [
+          [
+            "arithmetic",
+            1888,
+            "ldr",
+            "q28, [x13, #2496]"
+          ],
+          8
+        ],
+        [
+          [
+            "arithmetic",
+            900,
+            "ldr",
+            "q11, [x13, #1296]"
+          ],
+          7
+        ],
+        [
+          [
+            "arithmetic",
+            924,
+            "ldr",
+            "q11, [x13, #1584]"
+          ],
+          7
+        ],
+        [
+          [
+            "arithmetic",
+            972,
+            "ldr",
+            "q11, [x13, #2160]"
+          ],
+          7
+        ],
+        [
+          [
+            "arithmetic",
+            960,
+            "ldr",
+            "q11, [x13, #2016]"
+          ],
+          7
+        ],
+        [
+          [
+            "arithmetic",
+            948,
+            "ldr",
+            "q11, [x13, #1872]"
+          ],
+          7
+        ]
+      ]
+    },
+    "mech-223": {
+      "samples": 702,
+      "regions": {
+        "ordinary_entry": 6,
+        "_xzm_xzone_malloc": 2,
+        "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 3,
+        "arithmetic": 687,
+        "_RNvCsfBzVIH1HIC6_7___rustc35___rust_no_alloc_shim_is_unstable_v2": 1,
+        "_xzm_xzone_malloc_tiny": 2,
+        "mech_compact_allocate": 1
+      },
+      "hot": [
+        [
+          [
+            "arithmetic",
+            1384,
+            "cmp",
+            "x12, x6"
+          ],
+          208
+        ],
+        [
+          [
+            "arithmetic",
+            1788,
+            "cmp",
+            "x12, x4"
+          ],
+          197
+        ],
+        [
+          [
+            "arithmetic",
+            1560,
+            "ld1r.2d",
+            "{ v5 }, [x0]"
+          ],
+          113
+        ],
+        [
+          [
+            "arithmetic",
+            1928,
+            "ld1r.2d",
+            "{ v24 }, [x0]"
+          ],
+          54
+        ],
+        [
+          [
+            "arithmetic",
+            1940,
+            "ld1r.2d",
+            "{ v24 }, [x21]"
+          ],
+          36
+        ],
+        [
+          [
+            "arithmetic",
+            1132,
+            "cmp",
+            "x11, x5"
+          ],
+          10
+        ],
+        [
+          [
+            "arithmetic",
+            1120,
+            "cmp",
+            "x11, x3"
+          ],
+          8
+        ],
+        [
+          [
+            "arithmetic",
+            1916,
+            "ld1r.2d",
+            "{ v24 }, [x22]"
+          ],
+          8
+        ],
+        [
+          [
+            "arithmetic",
+            1392,
+            "mul",
+            "x0, x7, x5"
+          ],
+          7
+        ],
+        [
+          [
+            "arithmetic",
+            1456,
+            "ldr",
+            "q2, [x12, x21]"
+          ],
+          6
+        ],
+        [
+          [
+            "arithmetic",
+            1140,
+            "add",
+            "x7, x7, #4"
+          ],
+          6
+        ],
+        [
+          [
+            "arithmetic",
+            1588,
+            "sub",
+            "x12, x3, x11"
+          ],
+          6
+        ],
+        [
+          [
+            "arithmetic",
+            1420,
+            "str",
+            "q3, [x19, x21]"
+          ],
+          5
+        ],
+        [
+          [
+            "arithmetic",
+            1128,
+            "mov",
+            "x11, #0"
+          ],
+          5
+        ],
+        [
+          [
+            "arithmetic",
+            1148,
+            "sub",
+            "x0, x5, x11"
+          ],
+          4
+        ],
+        [
+          [
+            "arithmetic",
+            1480,
+            "ldr",
+            "q1, [x12, x0]"
+          ],
+          3
+        ],
+        [
+          [
+            "arithmetic",
+            1492,
+            "str",
+            "q0, [x19, x0]"
+          ],
+          3
+        ],
+        [
+          [
+            "arithmetic",
+            1364,
+            "mov",
+            "x12, #0"
+          ],
+          2
+        ],
+        [
+          [
+            "arithmetic",
+            1116,
+            "mov",
+            "x11, #0"
+          ],
+          2
+        ],
+        [
+          [
+            "arithmetic",
+            144,
+            "cmp",
+            "x7, x2"
+          ],
+          2
+        ],
+        [
+          [
+            "ordinary_entry",
+            1564,
+            "mov",
+            "x2, x3"
+          ],
+          1
+        ],
+        [
+          [
+            "ordinary_entry",
+            552,
+            "mov",
+            "w3, #37891"
+          ],
+          1
+        ],
+        [
+          [
+            "ordinary_entry",
+            1480,
+            "mov",
+            "w1, #37891"
+          ],
+          1
+        ],
+        [
+          [
+            "ordinary_entry",
+            492,
+            "mov",
+            "w3, #37891"
+          ],
+          1
+        ],
+        [
+          [
+            "ordinary_entry",
+            228,
+            "ldr",
+            "x21, [x1, #80]"
+          ],
+          1
+        ],
+        [
+          [
+            "arithmetic",
+            152,
+            "add",
+            "sp, sp, #2, lsl #12     ; =8192"
+          ],
+          1
+        ],
+        [
+          [
+            "arithmetic",
+            1768,
+            "mov",
+            "x12, #0"
+          ],
+          1
+        ],
+        [
+          [
+            "ordinary_entry",
+            1644,
+            "ldur",
+            "x5, [sp, #224]"
+          ],
+          1
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "3mm": {
+        "previous_ratio": 1.0123954758765963,
+        "new_ratio": 0.9826328082401493,
+        "speedup_percent": 3.028869724973915,
+        "interval95_percent": [
+          -1.259232133064636,
+          5.669113940416448
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.0123954758765963,
+        "new_ratio": 0.9826328082401493,
+        "speedup_percent": 3.028869724973915,
+        "interval95_percent": [
+          -1.259232133064636,
+          5.669113940416448
+        ]
+      }
+    },
+    "campaigns": [
+      "packed-left-row-bands",
+      "packed-left-row-bands-recheck",
+      "packed-left-row-bands-stability-one",
+      "packed-left-row-bands-stability-two"
+    ],
+    "observation_sha256": [
+      "d3b115038a28eb4f5e538358e5dea4b6e74e21f69407ced1382b4392e72d0d6f",
+      "8d9f955d6135e863dfedfa4f157ff9efa452e5264270d4e62536b912b1f7af43",
+      "4ff28ea63f5cab8f371db4d393811e6bb7b2f6200663deedf34f5b4505f87e4e",
+      "2d0914d43b206767f25b5655e8a453c69e2994124819b0c7e3369a0d8504f275"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "3mm": {
+        "previous_ratio": 1.69718389135205,
+        "new_ratio": 1.6651963485103147,
+        "speedup_percent": 1.9209472126425986,
+        "interval95_percent": [
+          -1.7150959062462556,
+          5.157128674099609
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.69718389135205,
+        "new_ratio": 1.6651963485103147,
+        "speedup_percent": 1.9209472126425986,
+        "interval95_percent": [
+          -1.7150959062462556,
+          5.157128674099609
+        ]
+      }
+    },
+    "campaigns": [
+      "packed-left-row-bands",
+      "packed-left-row-bands-recheck",
+      "packed-left-row-bands-stability-one",
+      "packed-left-row-bands-stability-two"
+    ],
+    "observation_sha256": [
+      "99a40cfbbdb6454cf24fa920b1e0ddf4866bdabc5ac52fdf855b2f662d0fa062",
+      "506b3af7d59a5b69c5326af580df9fec78e0c28c24c952e000864588f2d7a05e",
+      "7108f85bd869bbc66d401c0fe8a8fe10c07c78d291ff719d76ccbafd48f873fc",
+      "7d39df1bd6bd9d100882b3e4410208147e695739d705714546d08ebabe9720e7"
+    ]
+  }
+}

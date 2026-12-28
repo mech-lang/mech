@@ -1,0 +1,69 @@
+{
+  "page_bytes": 16384,
+  "cases": {
+    "two columns": {
+      "original": {
+        "arithmetic_sha256": "75dca6121514af2ed4a1c6bda99419bbe3b2732c8b188d8b913196ccec2a9157",
+        "bytes": 3432,
+        "alignment_bytes": 4096,
+        "boundaries": {
+          "entry": {
+            "function_address": "0x10003b000",
+            "one_executable_page": true
+          },
+          "whole": {
+            "function_address": "0x10003c000",
+            "one_executable_page": true
+          }
+        }
+      },
+      "decoded": {
+        "arithmetic_sha256": "75dca6121514af2ed4a1c6bda99419bbe3b2732c8b188d8b913196ccec2a9157",
+        "bytes": 3432,
+        "alignment_bytes": 4096,
+        "boundaries": {
+          "entry": {
+            "function_address": "0x10003b000",
+            "one_executable_page": true
+          },
+          "whole": {
+            "function_address": "0x10003c000",
+            "one_executable_page": true
+          }
+        }
+      }
+    },
+    "four columns": {
+      "original": {
+        "arithmetic_sha256": "23eedbaf1af18088e55caaf4deb4bcd70f81a6551d07f2286713a35e60c118e7",
+        "bytes": 6124,
+        "alignment_bytes": 8192,
+        "boundaries": {
+          "entry": {
+            "function_address": "0x10003e000",
+            "one_executable_page": true
+          },
+          "whole": {
+            "function_address": "0x10003e000",
+            "one_executable_page": true
+          }
+        }
+      },
+      "decoded": {
+        "arithmetic_sha256": "23eedbaf1af18088e55caaf4deb4bcd70f81a6551d07f2286713a35e60c118e7",
+        "bytes": 6124,
+        "alignment_bytes": 8192,
+        "boundaries": {
+          "entry": {
+            "function_address": "0x10003e000",
+            "one_executable_page": true
+          },
+          "whole": {
+            "function_address": "0x10003e000",
+            "one_executable_page": true
+          }
+        }
+      }
+    }
+  }
+}

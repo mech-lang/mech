@@ -1,0 +1,186 @@
+{
+  "published": {
+    "loops": [
+      {
+        "instruction_count": 147,
+        "last_group_instruction_count": 132,
+        "rows_per_group": 1,
+        "vector_copies": 14,
+        "integer_immediate_moves": 0,
+        "operation_counts": {
+          "ldur": 28,
+          "ldr": 15,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "sub": 1,
+          "add": 3,
+          "cbz": 1,
+          "mov.16b": 14,
+          "b": 1
+        },
+        "header": "0x10003b060",
+        "backedge": "0x10003b2a8"
+      },
+      {
+        "instruction_count": 147,
+        "last_group_instruction_count": 132,
+        "rows_per_group": 1,
+        "vector_copies": 14,
+        "integer_immediate_moves": 0,
+        "operation_counts": {
+          "ldur": 28,
+          "ldr": 15,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "sub": 1,
+          "add": 3,
+          "cbz": 1,
+          "mov.16b": 14,
+          "b": 1
+        },
+        "header": "0x10003b324",
+        "backedge": "0x10003b56c"
+      }
+    ],
+    "repeated_work_per_call": 164040,
+    "reached_vector_copies_per_call": 15120
+  },
+  "unanchored": {
+    "loops": [
+      {
+        "instruction_count": 285,
+        "last_group_instruction_count": 285,
+        "rows_per_group": 2,
+        "vector_copies": 0,
+        "integer_immediate_moves": 26,
+        "operation_counts": {
+          "ldur": 30,
+          "ldr": 56,
+          "fadd.2d": 112,
+          "fmul.2d": 28,
+          "str": 28,
+          "mov": 26,
+          "sub": 1,
+          "add": 3,
+          "cbnz": 1
+        },
+        "header": "0x10003abf8",
+        "backedge": "0x10003b068"
+      },
+      {
+        "instruction_count": 285,
+        "last_group_instruction_count": 285,
+        "rows_per_group": 2,
+        "vector_copies": 0,
+        "integer_immediate_moves": 26,
+        "operation_counts": {
+          "ldur": 30,
+          "ldr": 56,
+          "fadd.2d": 112,
+          "fmul.2d": 28,
+          "str": 28,
+          "mov": 26,
+          "sub": 1,
+          "add": 3,
+          "cbnz": 1
+        },
+        "header": "0x10003b0e4",
+        "backedge": "0x10003b554"
+      }
+    ],
+    "repeated_work_per_call": 159600,
+    "reached_vector_copies_per_call": 0
+  },
+  "anchored": {
+    "loops": [
+      {
+        "instruction_count": 287,
+        "last_group_instruction_count": 287,
+        "rows_per_group": 2,
+        "vector_copies": 0,
+        "integer_immediate_moves": 26,
+        "operation_counts": {
+          "ldur": 30,
+          "ldr": 56,
+          "fadd.2d": 112,
+          "fmul.2d": 28,
+          "str": 28,
+          "add": 5,
+          "mov": 26,
+          "sub": 1,
+          "cbnz": 1
+        },
+        "header": "0x10003ac00",
+        "backedge": "0x10003b078"
+      },
+      {
+        "instruction_count": 287,
+        "last_group_instruction_count": 287,
+        "rows_per_group": 2,
+        "vector_copies": 0,
+        "integer_immediate_moves": 26,
+        "operation_counts": {
+          "ldur": 30,
+          "ldr": 56,
+          "fadd.2d": 112,
+          "fmul.2d": 28,
+          "str": 28,
+          "add": 5,
+          "mov": 26,
+          "sub": 1,
+          "cbnz": 1
+        },
+        "header": "0x10003b0f4",
+        "backedge": "0x10003b56c"
+      }
+    ],
+    "repeated_work_per_call": 160720,
+    "reached_vector_copies_per_call": 0
+  },
+  "signed": {
+    "loops": [
+      {
+        "instruction_count": 262,
+        "last_group_instruction_count": 262,
+        "rows_per_group": 2,
+        "vector_copies": 0,
+        "integer_immediate_moves": 0,
+        "operation_counts": {
+          "ldur": 56,
+          "ldr": 30,
+          "fadd.2d": 112,
+          "fmul.2d": 28,
+          "str": 28,
+          "add": 6,
+          "sub": 1,
+          "cbnz": 1
+        },
+        "header": "0x10003acf8",
+        "backedge": "0x10003b10c"
+      },
+      {
+        "instruction_count": 262,
+        "last_group_instruction_count": 262,
+        "rows_per_group": 2,
+        "vector_copies": 0,
+        "integer_immediate_moves": 0,
+        "operation_counts": {
+          "ldur": 56,
+          "ldr": 30,
+          "fadd.2d": 112,
+          "fmul.2d": 28,
+          "str": 28,
+          "add": 6,
+          "sub": 1,
+          "cbnz": 1
+        },
+        "header": "0x10003b188",
+        "backedge": "0x10003b59c"
+      }
+    ],
+    "repeated_work_per_call": 146720,
+    "reached_vector_copies_per_call": 0
+  }
+}

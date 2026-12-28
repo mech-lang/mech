@@ -1,0 +1,27 @@
+{
+  "schema": "mech.polybench.training-selection.v3",
+  "created_at": "2026-11-29T14:35:31.292201+00:00",
+  "compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+  "driver_sha256": "cdc85a9639f417578fcaf81ec95fba6e33836156bb632694c42044a13d43da6b",
+  "source_parent": "738e766de44aef590cd539d8698d4287061ba4cf",
+  "policy_sha256": "bc05bae13b0ec8da01672daacf4fe8ccb7a8593f75b49715a9144b94f85850c8",
+  "adopted_selection_policy_sha256": "9c3cda614649612594e8729cd55f8f91f9f930e4e971437d8e4ed43a7f071e36",
+  "selected": true,
+  "summary": {
+    "count": 15,
+    "geomean_raw_speedup_vs_accepted59": 1.0248930290314477,
+    "regressions_over_five_percent": 2,
+    "all_visit_changes_proved": true,
+    "all_other_counters_match": true,
+    "all_work_not_reduced": true,
+    "active_target": null,
+    "chosen_case_raw_speedups": {
+      "correlation": 1.7040229885057472
+    },
+    "selected": true
+  },
+  "observations": 210,
+  "gate_passed": true,
+  "formal_gate": "After qualification/probe selection,commit/push clean source and freeze driver. One900 observations/29482 finite C liveouts,append-only formal65. Promote iff O15 Mech/C<7.852513248471486;H report-only. Otherwise preserve failed candidate and restoreaccepted59 thenexactR62. No historical outcome reclassification.",
+  "performance_score": "Raw equal-weight O15 GM accepted59/candidate median runtimes;source-proved physical visit change and full source obligations. No individual-case/H veto."
+}

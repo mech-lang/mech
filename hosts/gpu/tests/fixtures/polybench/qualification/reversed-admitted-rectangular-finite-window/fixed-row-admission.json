@@ -1,0 +1,26 @@
+{
+  "floyd-warshall": {
+    "original": {
+      "before": "ec56cf4b12c3dc84523ff0806b440bcea002669bc9e6900477760fa93d28eb8f",
+      "prototype": "0fc307ef7b10b016df9c997f7c54a15060fd8ae7fef18dd5fa220e47f5701203",
+      "checked_rows": "ec56cf4b12c3dc84523ff0806b440bcea002669bc9e6900477760fa93d28eb8f"
+    },
+    "decoded": {
+      "before": "ec56cf4b12c3dc84523ff0806b440bcea002669bc9e6900477760fa93d28eb8f",
+      "prototype": "0fc307ef7b10b016df9c997f7c54a15060fd8ae7fef18dd5fa220e47f5701203",
+      "checked_rows": "ec56cf4b12c3dc84523ff0806b440bcea002669bc9e6900477760fa93d28eb8f"
+    }
+  },
+  "jacobi-2d": {
+    "original": {
+      "before": "37896905d7e8a5c8e3a413d6baf926ca17e05b35c6adcd58302107cb00f65aaf",
+      "prototype": "06570dc7ed245f60b3c834f3ee97e09868bf18eb34cdefa7baba289550caf6d0",
+      "checked_rows": "06570dc7ed245f60b3c834f3ee97e09868bf18eb34cdefa7baba289550caf6d0"
+    },
+    "decoded": {
+      "before": "37896905d7e8a5c8e3a413d6baf926ca17e05b35c6adcd58302107cb00f65aaf",
+      "prototype": "06570dc7ed245f60b3c834f3ee97e09868bf18eb34cdefa7baba289550caf6d0",
+      "checked_rows": "06570dc7ed245f60b3c834f3ee97e09868bf18eb34cdefa7baba289550caf6d0"
+    }
+  }
+}

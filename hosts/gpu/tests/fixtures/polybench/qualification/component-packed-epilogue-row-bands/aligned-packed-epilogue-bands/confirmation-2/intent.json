@@ -1,0 +1,44 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "aligned-packed-epilogue-bands-recheck",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-packed-epilogue-bands/physical-work.json",
+      "sha256": "1d9de1c0e8a703714b81d872c67075befb8f221a221da1f98455c4bc68ab4006"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/edge-baseline/qualification.json",
+      "sha256": "c2d1fddf5d35120c6e2512117d5e44b4a901cc8a008f34d8a7082a19666d1614"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-packed-epilogue-bands/edge-candidate/qualification.json",
+      "sha256": "2067b27215f8d3a9ccfbb1d17e47de3d9c6950962e07c1c69e8cd3ce67f5d6b2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-packed-epilogue-bands/placement.json",
+      "sha256": "f69a7b54d135f514336b24b0b7e5e5ddbe0d91ea6b16f9511df7de25de0f0bfc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-packed-epilogue-bands/intent.md",
+      "sha256": "4507e766eb0914a6c23468bfd2cf51126e2864cd5cbb2444bb910824af09b6b4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-packed-epilogue-bands/measured.patch",
+      "sha256": "4ceb4cdde11c1db1e500819706dfb9a64531fab6a8952b611e157f1ed1207140"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-packed-epilogue-bands/focused-scope.json",
+      "sha256": "2a55797841bb65a9eeea341ac2efe20e1cd52e36a5b488303133a624cf62566f"
+    }
+  ],
+  "hypothesis": "Retain the reached packed arithmetic and align the short generic packed-epilogue body on Darwin AArch64. The first ordinary compiled-entry worker placed that body across a 16 KiB executable-page boundary. A compact body within 4 KiB of code fits in one such page at any 4 KiB-aligned address. Verify exact arithmetic bytes and measure both ordinary timing boundaries against fresh strict C.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the full-row SIMD right producer on the complete-call parity objective. Four matched optimization-only confirmations move 3mm complete calls from 1.019\u00d7 to 0.913\u00d7 C (+11.54%, 95% interval +6.37% to +17.30%). They move compiled entry from 1.261\u00d7 to 2.190\u00d7 C (-42.42%). This is a supported regression at the separate prepared boundary. Two outlined repairs and an inline spill-forwarding repair gave up the complete-call win. The other 29 Objects and timing executables match in both forms.",
+  "scope": [
+    "3mm"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/compiler",
+      "sha256": "f18f7728f769b45c7635ac3a622300cd65c77b9f97ce150a4856e11f32b050db"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/compiler",
+      "sha256": "c7c9f8e7c4f9ac712401dc86c3a052b3f36fb5bbff68ffa96508048f07cef635"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/studies/full-width-product-rows-confirm-three/intent.json",
+    "sha256": "5fd1eb5629798c6d3ee97460f282345d9ad8926e515dad2835a367c17be49c9d"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/studies/full-width-product-rows-confirm-three/plan.json",
+    "sha256": "409adcbe866e1ea3ea237b9480f4c1d6698de2fe5ae2ec162329cae45d5459a0"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/studies/full-width-product-rows-confirm-three/screen-whole/result.json",
+        "sha256": "fd781807d6a5b5842ab71f2c3a98e606dff85271897654282ef47ba2e4e56c1b"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/studies/full-width-product-rows-confirm-three/screen-whole/observations.jsonl",
+        "sha256": "8874da3612137641f5c575ada42eaca80e5ec5314a327aba5fe7ea2a08bd5c3b"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/studies/full-width-product-rows-confirm-three/screen-entry/result.json",
+        "sha256": "5ffce857c0e1558c42428255a855d73dba1e07ee2a4989d8c6d737014beb3d79"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/studies/full-width-product-rows-confirm-three/screen-entry/observations.jsonl",
+        "sha256": "a238b439f593cf659526523c794a43c5d6498cae2c9de333a597b8ec396bfce6"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/studies/full-width-product-rows-confirm-three/confirm-whole/result.json",
+        "sha256": "300826651ea9db5ee6750abf9d6a330f178b6b6479994cab175a67510fcfd091"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/studies/full-width-product-rows-confirm-three/confirm-whole/observations.jsonl",
+        "sha256": "f1323db99a5ce21fef917836a93f78de7c7bcab89779eb0a89c862e97f8ecc45"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/studies/full-width-product-rows-confirm-three/confirm-entry/result.json",
+        "sha256": "1c80b6a193eaff8cb33de7262c82bebce29b7c1cff659449fe0910f26a79abbe"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/studies/full-width-product-rows-confirm-three/confirm-entry/observations.jsonl",
+        "sha256": "04d22205bf974bed0cae31f193df556a5e3e216b5f3c77741d84c1a7e83a234e"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/full-actor-identity.json",
+      "sha256": "412eb358a1d081d43b6e32f3995dcbfff5cbb6e9aed23bd6cbb75be9437e06be"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/full-width-product-rows-four-confirmations.json",
+      "sha256": "1e0f636ad0f4d12df1084365f4099dae1feea0073a8007fd3c1df1441f0a1497"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/physical-work.json",
+      "sha256": "290c3523c361e8b1a636ba62a28bd8c76312d300219af8149e7c33edb661507a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/stack-reloads.json",
+      "sha256": "b34ef98ba0a0a25c4124b31a43461f7ba6788c15b57fe800643d054f467ace8d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/measured.patch",
+      "sha256": "d4220065dcb1e9f3d96910ad510b0f9c90133484bf2f6d9900dc226505340585"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/edge-B/qualification.json",
+      "sha256": "5c745b9f648c0527631b270f180a4ef8e33f37994cf280b27c445336969e2113"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

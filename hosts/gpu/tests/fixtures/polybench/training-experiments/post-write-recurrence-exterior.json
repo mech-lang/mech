@@ -1,0 +1,222 @@
+{
+  "schema": "mech.polybench.private-recurrence-exterior-instructions.v1",
+  "complete": true,
+  "created_at": "2026-12-01T08:13:24.457877+00:00",
+  "compiler_fingerprint": "887c3a3cf17d0b2077a624e49481d560fde0e40dbdd59a786467767e650e9f3a",
+  "drivers": {
+    "working181": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
+    "candidate": "05c5cb359ff5ece21bcc925223f340f8ed14a2d81b3a5896d10d3d43abb30891"
+  },
+  "processes": 100,
+  "scope": "Each fresh process brackets one interval in the same source call. The generated wrapper and numeric entry/return are verified from that process's exact code. One-instruction controls calibrate each of five blocks independently. Counts can vary between processes; medians of adjacent intervals need not add to the full-call median. Signed calibration outcomes are preserved.",
+  "segment_boundaries": {
+    "before_wrapper": "checked entry to activation wrapper entry",
+    "wrapper_before_numeric": "activation wrapper entry through activation, host transition and turn entry to numeric entry",
+    "numeric": "numeric entry to its callsite return during the turn",
+    "wrapper_after_numeric": "numeric return through turn wrapper return",
+    "after_wrapper": "turn wrapper return to ordinary checked return"
+  },
+  "verified_entry_sequence": {
+    "working181": [
+      {
+        "edge": "enter",
+        "symbol": "wrapper",
+        "phase": 0,
+        "return": "0x1079fae4c",
+        "pc": "0x85ffc4000"
+      },
+      {
+        "edge": "return",
+        "symbol": "wrapper",
+        "pc": "0x1079fae4c"
+      },
+      {
+        "edge": "enter",
+        "symbol": "wrapper",
+        "phase": 1,
+        "return": "0x1079fae4c",
+        "pc": "0x85ffc4000"
+      },
+      {
+        "edge": "enter",
+        "symbol": "numeric",
+        "phase": 1,
+        "return": "0x85ffc4414",
+        "pc": "0x85ffc0000"
+      },
+      {
+        "edge": "return",
+        "symbol": "numeric",
+        "pc": "0x85ffc4414"
+      },
+      {
+        "edge": "return",
+        "symbol": "wrapper",
+        "pc": "0x1079fae4c"
+      }
+    ],
+    "candidate": [
+      {
+        "edge": "enter",
+        "symbol": "wrapper",
+        "phase": 0,
+        "return": "0x10851dfa8",
+        "pc": "0xc8a284000"
+      },
+      {
+        "edge": "return",
+        "symbol": "wrapper",
+        "pc": "0x10851dfa8"
+      },
+      {
+        "edge": "enter",
+        "symbol": "wrapper",
+        "phase": 1,
+        "return": "0x10851dfa8",
+        "pc": "0xc8a284000"
+      },
+      {
+        "edge": "enter",
+        "symbol": "numeric",
+        "phase": 1,
+        "return": "0xc8a284414",
+        "pc": "0xc8a280000"
+      },
+      {
+        "edge": "return",
+        "symbol": "numeric",
+        "pc": "0xc8a284414"
+      },
+      {
+        "edge": "return",
+        "symbol": "wrapper",
+        "pc": "0x10851dfa8"
+      }
+    ]
+  },
+  "measured_intervals": {
+    "working181": {
+      "before_wrapper": {
+        "per_block": [
+          40827,
+          35652,
+          30468,
+          61808,
+          24131
+        ],
+        "median": 35652,
+        "nonpositive": 0
+      },
+      "wrapper_before_numeric": {
+        "per_block": [
+          43595,
+          29562,
+          32623,
+          23797,
+          26610
+        ],
+        "median": 29562,
+        "nonpositive": 0
+      },
+      "numeric": {
+        "per_block": [
+          91335,
+          84713,
+          82624,
+          82971,
+          84311
+        ],
+        "median": 84311,
+        "nonpositive": 0
+      },
+      "wrapper_after_numeric": {
+        "per_block": [
+          19906,
+          22673,
+          15683,
+          14695,
+          29249
+        ],
+        "median": 19906,
+        "nonpositive": 0
+      },
+      "after_wrapper": {
+        "per_block": [
+          13842,
+          33891,
+          31010,
+          19972,
+          16331
+        ],
+        "median": 19972,
+        "nonpositive": 0
+      }
+    },
+    "candidate": {
+      "before_wrapper": {
+        "per_block": [
+          53370,
+          43813,
+          29581,
+          48412,
+          20728
+        ],
+        "median": 43813,
+        "nonpositive": 0
+      },
+      "wrapper_before_numeric": {
+        "per_block": [
+          15965,
+          39193,
+          31275,
+          45216,
+          17461
+        ],
+        "median": 31275,
+        "nonpositive": 0
+      },
+      "numeric": {
+        "per_block": [
+          38707,
+          47948,
+          37066,
+          33592,
+          51102
+        ],
+        "median": 38707,
+        "nonpositive": 0
+      },
+      "wrapper_after_numeric": {
+        "per_block": [
+          8157,
+          4953,
+          16296,
+          6346,
+          18246
+        ],
+        "median": 8157,
+        "nonpositive": 0
+      },
+      "after_wrapper": {
+        "per_block": [
+          18305,
+          16947,
+          20462,
+          7942,
+          26984
+        ],
+        "median": 18305,
+        "nonpositive": 0
+      }
+    }
+  },
+  "comparison": "training-experiments/post-write-recurrence-checked-cost.json",
+  "archive": {
+    "path": "qualification/round-182-post-write-recurrence/outside-recurrence.tar.gz",
+    "sha256": "fc4cd02ceed33e198363b57e418255736d272170da20239366c0cff3902a4c0e",
+    "bytes": 349402,
+    "files": 728
+  },
+  "elapsed_observations": 0,
+  "holdout_observations": 0
+}

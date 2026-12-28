@@ -1,0 +1,80 @@
+{
+  "driver": "b1530502d9e22f956e1bf6a3ea8b717601535c337322afa8ee03f877350c76b3",
+  "numeric_observations": 0,
+  "forms": {
+    "cholesky": {
+      "original": {
+        "file": "/private/tmp/mech-polybench-optimization/gram-next/guard/all/cholesky/original/worker",
+        "object": "6e2acbb4ca5168d86543ccc2d3c5768137b39933249de8e758968f012d532e78",
+        "worker": "450d0767792ff7e7d9a99ed2abc64a5f606ddd9f7c2f66d48a07da3e3f9de604",
+        "symbol": "mech_compact_numeric_5",
+        "helper_from_global": -2816,
+        "code_bytes": 2716,
+        "stack_bytes": 1456,
+        "selected_folds": [],
+        "product_fmul_lanes": {
+          "952": 1,
+          "996": 1,
+          "2184": 1,
+          "2244": 1
+        },
+        "call": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              40
+            ]
+          ],
+          "cells": 1600,
+          "max_absolute_error": 1.887379141862766e-15,
+          "storage": {
+            "requests": 1,
+            "requested_bytes": 12800,
+            "copied_bytes_runtime_counter": 12800,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 12800
+          },
+          "liveout_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+        }
+      },
+      "decoded": {
+        "file": "/private/tmp/mech-polybench-optimization/gram-next/guard/all/cholesky/decoded/worker",
+        "object": "6e2acbb4ca5168d86543ccc2d3c5768137b39933249de8e758968f012d532e78",
+        "worker": "450d0767792ff7e7d9a99ed2abc64a5f606ddd9f7c2f66d48a07da3e3f9de604",
+        "symbol": "mech_compact_numeric_5",
+        "helper_from_global": -2816,
+        "code_bytes": 2716,
+        "stack_bytes": 1456,
+        "selected_folds": [],
+        "product_fmul_lanes": {
+          "952": 1,
+          "996": 1,
+          "2184": 1,
+          "2244": 1
+        },
+        "call": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              40
+            ]
+          ],
+          "cells": 1600,
+          "max_absolute_error": 1.887379141862766e-15,
+          "storage": {
+            "requests": 1,
+            "requested_bytes": 12800,
+            "copied_bytes_runtime_counter": 12800,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 12800
+          },
+          "liveout_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+        }
+      }
+    }
+  }
+}

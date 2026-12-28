@@ -1,0 +1,666 @@
+diff --git a/hosts/gpu/examples/polybench_qualification.rs b/hosts/gpu/examples/polybench_qualification.rs
+index 18acd98687..a3925cbbfe 100644
+--- a/hosts/gpu/examples/polybench_qualification.rs
++++ b/hosts/gpu/examples/polybench_qualification.rs
+@@ -186,7 +186,18 @@ fn run() -> Result<Json, String> {
+                 artifact, &catalog, &config, true, None,
+             )
+         } else {
+-            mech_gpu::native_artifact::emit_compact_closed_object_for_diagnostic(artifact, &catalog)
++            let shapes = artifact.inputs().iter().filter_map(|input| {
++                let label = mech_engine::decode_source_input_name(&input.name)?;
++                let [rows, columns] = config.get(&label)?.get("shape")?.as_array()?.as_slice() else {
++                    return None;
++                };
++                Some((input.name.to_string(), [rows.as_u64()?, columns.as_u64()?]))
++            });
++            let native = mech_gpu::native_artifact::NativeCompilerConfiguration::from_legacy_environment()
++                .with_matrix_input_shapes(shapes);
++            mech_gpu::native_artifact::emit_compact_closed_object_with_configuration_for_diagnostic(
++                artifact, &catalog, &native, false, None,
++            )
+         }.map_err(err)?;
+         use sha2::{Digest, Sha256};
+         let fingerprint = Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+diff --git a/hosts/gpu/src/native_artifact/codegen/compilation_inputs.rs b/hosts/gpu/src/native_artifact/codegen/compilation_inputs.rs
+index 7b68d57120..4c1dea1403 100644
+--- a/hosts/gpu/src/native_artifact/codegen/compilation_inputs.rs
++++ b/hosts/gpu/src/native_artifact/codegen/compilation_inputs.rs
+@@ -16,7 +16,11 @@ const SYMBOL_PROFILES: &[&str] = &[
+ const ROOT_TAIL_PROFILE: &str = "MECH_COMPACT_ROOT_TAIL_PROFILE";
+ 
+ #[derive(Clone)]
+-pub(in crate::native_artifact) struct CompilationInputs(Arc<Captured>);
++pub(in crate::native_artifact) struct CompilationInputs {
++    captured: Arc<Captured>,
++    #[cfg(feature = "canonical-native-program")]
++    matrix_shapes: Arc<BTreeMap<String, [u64; 2]>>,
++}
+ 
+ struct Captured {
+     values: BTreeMap<OsString, OsString>,
+@@ -61,15 +65,32 @@ impl CompilationInputs {
+             }
+             profiles
+         };
+-        Self(Arc::new(Captured {
+-            values,
++        Self {
++            captured: Arc::new(Captured {
++                values,
++                #[cfg(feature = "canonical-native-program")]
++                profiles,
++            }),
+             #[cfg(feature = "canonical-native-program")]
+-            profiles,
+-        }))
++            matrix_shapes: Arc::default(),
++        }
++    }
++
++    #[cfg(feature = "canonical-native-program")]
++    pub fn with_matrix_shapes(
++        mut self, shapes: impl IntoIterator<Item = (String, [u64; 2])>,
++    ) -> Self {
++        self.matrix_shapes = Arc::new(shapes.into_iter().collect());
++        self
++    }
++
++    #[cfg(feature = "canonical-native-program")]
++    pub fn matrix_shape(&self, port: &str) -> Option<[u64; 2]> {
++        self.matrix_shapes.get(port).copied()
+     }
+ 
+     pub fn var_os(&self, key: &str) -> Option<OsString> {
+-        self.0.values.get(std::ffi::OsStr::new(key)).cloned()
++        self.captured.values.get(std::ffi::OsStr::new(key)).cloned()
+     }
+ 
+     pub fn var(&self, key: &str) -> Result<String, VarError> {
+@@ -81,7 +102,7 @@ impl CompilationInputs {
+ 
+     #[cfg(feature = "canonical-native-program")]
+     pub fn has_diagnostic_environment(&self) -> bool {
+-        self.0.values.keys().any(|key| key.as_encoded_bytes().starts_with(b"MECH_COMPACT_"))
++        self.captured.values.keys().any(|key| key.as_encoded_bytes().starts_with(b"MECH_COMPACT_"))
+     }
+ 
+     pub fn aarch64_options(&self) -> Aarch64CompilationOptions {
+@@ -117,7 +138,7 @@ impl CompilationInputs {
+ 
+     #[cfg(feature = "canonical-native-program")]
+     pub fn profile(&self, path: &Path) -> io::Result<&[u8]> {
+-        let record = self.0.profiles.get(path).ok_or_else(|| {
++        let record = self.captured.profiles.get(path).ok_or_else(|| {
+             io::Error::new(io::ErrorKind::InvalidInput, "profile path was not captured")
+         })?;
+         match record {
+@@ -138,14 +159,14 @@ impl CompilationInputs {
+             hash.update(bytes);
+         };
+         frame(b"mech-native-inputs-v1");
+-        frame(&(self.0.values.len() as u64).to_le_bytes());
+-        for (key, value) in &self.0.values {
++        frame(&(self.captured.values.len() as u64).to_le_bytes());
++        for (key, value) in &self.captured.values {
+             frame(key.as_encoded_bytes());
+             frame(value.as_encoded_bytes());
+         }
+-        frame(&(self.0.profiles.len() as u64).to_le_bytes());
++        frame(&(self.captured.profiles.len() as u64).to_le_bytes());
+         let profiles = self
+-            .0
++            .captured
+             .profiles
+             .iter()
+             .map(|(path, contents)| {
+@@ -173,11 +194,23 @@ impl CompilationInputs {
+                 }
+             })
+             .collect::<Vec<_>>();
+-        serde_json::json!({
++        if !self.matrix_shapes.is_empty() {
++            frame(b"matrix-input-shapes");
++            for (name, axes) in self.matrix_shapes.iter() {
++                frame(name.as_bytes());
++                frame(&axes[0].to_le_bytes());
++                frame(&axes[1].to_le_bytes());
++            }
++        }
++        let mut identity = serde_json::json!({
+             "sha256": super::super::identity::hex(&hash.finalize()),
+             "scope": "captured native settings and raw profile contents; includes local path bytes",
+             "profiles": profiles,
+-        })
++        });
++        if !self.matrix_shapes.is_empty() {
++            identity["matrix_input_shapes"] = serde_json::json!(self.matrix_shapes.as_ref());
++        }
++        identity
+     }
+ }
+ 
+diff --git a/hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs b/hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs
+index 5c6bdc060a..c99ddb11ee 100644
+--- a/hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs
++++ b/hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs
+@@ -14,7 +14,7 @@ pub(in crate::native_artifact::program) mod packed_rows;
+ mod rows;
+ 
+ pub(in crate::native_artifact::program) use rows::{
+-    MAX_PAIRED_COLUMNS, PRODUCT_TILE_ROWS, emit_paired_full_width, row_bands,
++    MAX_PAIRED_COLUMNS, PRODUCT_TILE_ROWS, emit_full_width_pair, emit_paired_full_width, row_bands,
+ };
+ 
+ /// Both the inputs and destination start at the first row of this band.
+diff --git a/hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs b/hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs
+index 652fe507e0..8c1ee8ad9b 100644
+--- a/hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs
++++ b/hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs
+@@ -334,33 +334,45 @@ pub(in crate::native_artifact::program) fn emit_paired_full_width(
+     for (pairs, entry) in choices {
+         b.switch_to_block(entry);
+         let width = pairs * 2;
+-        let row_pitch = b.ins().imul_imm(inner, 8);
+-        let right_pitch = b.ins().iconst(types::I64, width * 8);
+-        let term_bytes = b.ins().iconst(types::I64, 8);
+-        let sums = numeric_dot_core::emit_register_tile(
+-            b,
+-            Stream { pointer: left, step: term_bytes, vector: false },
+-            row_pitch,
+-            2,
+-            Stream { pointer: right, step: right_pitch, vector: true },
+-            pairs as usize,
+-            inner,
+-            true,
+-        );
++        emit_full_width_pair(b, left, right, output, width, inner, epilogue, done);
++    }
++}
+ 
+-        let first = b.ins().iconst(types::I64, 0);
+-        let second = b.ins().iconst(types::I64, 1);
+-        for (pair, results) in sums.chunks_exact(2).enumerate() {
+-            let col = (pair * 2) as i64;
+-            let column = b.ins().iconst(types::I64, col);
+-            for (&sum, (row, index)) in results.iter().zip([(first, col), (second, width + col)]) {
+-                let at = b.ins().iconst(types::I64, index);
+-                let value = epilogue.apply(b, sum, row, column, at, true);
+-                b.ins().store(MemFlags::new(), value, output, (index * 8) as i32);
+-            }
++pub(in crate::native_artifact::program) fn emit_full_width_pair(
++    b: &mut FunctionBuilder<'_>,
++    left: Value,
++    right: Value,
++    output: Value,
++    width: i64,
++    inner: Value,
++    epilogue: &dyn ProductCell,
++    done: Block,
++) {
++    let left_pitch = b.ins().imul_imm(inner, 8);
++    let right_pitch = b.ins().iconst(types::I64, width * 8);
++    let lane = b.ins().iconst(types::I64, 8);
++    let sums = numeric_dot_core::emit_register_tile(
++        b,
++        Stream { pointer: left, step: lane, vector: false },
++        left_pitch,
++        2,
++        Stream { pointer: right, step: right_pitch, vector: true },
++        (width / 2) as usize,
++        inner,
++        true,
++    );
++    let first = b.ins().iconst(types::I64, 0);
++    let second = b.ins().iconst(types::I64, 1);
++    for (pair, results) in sums.chunks_exact(2).enumerate() {
++        let col = (pair * 2) as i64;
++        let column = b.ins().iconst(types::I64, col);
++        for (&sum, (row, index)) in results.iter().zip([(first, col), (second, width + col)]) {
++            let at = b.ins().iconst(types::I64, index);
++            let value = epilogue.apply(b, sum, row, column, at, true);
++            b.ins().store(MemFlags::new(), value, output, (index * 8) as i32);
+         }
+-        b.ins().jump(done, &[]);
+     }
++    b.ins().jump(done, &[]);
+ }
+ 
+ #[cfg(test)]
+diff --git a/hosts/gpu/src/native_artifact/program/compact/automatic_product_rows.rs b/hosts/gpu/src/native_artifact/program/compact/automatic_product_rows.rs
+index 957d2131d4..adb0a4071f 100644
+--- a/hosts/gpu/src/native_artifact/program/compact/automatic_product_rows.rs
++++ b/hosts/gpu/src/native_artifact/program/compact/automatic_product_rows.rs
+@@ -1,8 +1,9 @@
+ //! Reuse one producer row band before advancing to its next consumer rows.
+ use super::super::storage::{ProductEpilogue, Step};
+-use super::{Placement, Plan, frame};
++use super::{Op, Placement, Plan, Ready, Shape, frame, load};
+ use crate::native_artifact::{
+     NativeCompileError,
++    codegen::compilation_inputs::CompilationInputs,
+     program::{
+         codegen::{
+             numeric_product::{self, packed_rows, PRODUCT_TILE_ROWS},
+@@ -13,6 +14,7 @@ use crate::native_artifact::{
+ };
+ use cranelift_codegen::ir::{Block, InstBuilder, Value, condcodes::IntCC, types};
+ use cranelift_frontend::FunctionBuilder;
++use mech_engine::native_artifact::NativeProgramArtifactPlan;
+ use serde_json::{Value as Json, json};
+ use std::collections::BTreeMap;
+ 
+@@ -28,6 +30,61 @@ pub(super) struct Schedule<'a> {
+     consumer: Product<'a>,
+ }
+ 
++/// Checked compilation-time geometry for the compact two-row schedule.
++pub(super) struct ExactLayout {
++    input_shapes: BTreeMap<u32, [u64; 2]>,
++    products: [[u64; 2]; 2],
++    output: [u64; 2],
++}
++
++impl ExactLayout {
++    pub(super) fn summary(&self) -> Json {
++        json!({
++            "inputs": self.input_shapes,
++            "products": self.products,
++            "scratch_bytes": self.products[0][0] * 16,
++        })
++    }
++
++    pub(super) fn prepare(
++        &self,
++        b: &mut FunctionBuilder<'_>,
++        plan: &Plan,
++        input: Value,
++        mismatch: Block,
++    ) -> Result<Ready, NativeCompileError> {
++        let zero = b.ins().iconst(types::I64, 0);
++        let mut difference = zero;
++        let mut arguments = Vec::with_capacity(plan.inputs.len());
++        for port in &plan.inputs {
++            let at = port.packet_offset;
++            arguments.push(load(b, input, at)?);
++            if let Some(&[rows, columns]) = self.input_shapes.get(&port.value) {
++                for (field, expected) in [(at + 1, rows * columns), (at + 3, rows), (at + 4, columns)] {
++                    let actual = load(b, input, field)?;
++                    let other = b.ins().bxor_imm(actual, expected as i64);
++                    difference = b.ins().bor(difference, other);
++                }
++            }
++        }
++        let admitted = b.create_block();
++        b.ins().brif(difference, mismatch, &[], admitted, &[]);
++        b.switch_to_block(admitted);
++        let [r, c] = self.output;
++        Ok(Ready {
++            arguments,
++            ranges: Vec::new(),
++            counts: Vec::new(),
++            result: Shape {
++                rows: b.ins().iconst(types::I64, r as i64),
++                columns: b.ins().iconst(types::I64, c as i64),
++                count: b.ins().iconst(types::I64, (r * c) as i64),
++            },
++            streamed_column: None,
++        })
++    }
++}
++
+ fn row_offset(b: &mut FunctionBuilder<'_>, row: Value, columns: Value) -> Value {
+     let cells = b.ins().imul(row, columns);
+     b.ins().imul_imm(cells, 8)
+@@ -88,6 +145,112 @@ impl<'a> Schedule<'a> {
+         })
+     }
+ 
++    pub(super) fn specialize(
++        self,
++        plan: &Plan,
++        source: &NativeProgramArtifactPlan,
++        compiler: &CompilationInputs,
++        stack_limit: usize,
++    ) -> Option<ExactLayout> {
++        let cell_count = |[rows, columns]: [u64; 2]| {
++            rows.checked_mul(columns).filter(|&count| count <= (isize::MAX / 8) as u64)
++        };
++        let input_shapes = plan.inputs.iter().filter(|port| port.matrix).map(|port| {
++            let input = source.inputs().iter().find(|input| input.value().get() == port.value)?;
++            let shape = compiler.matrix_shape(input.name())?;
++            cell_count(shape)?;
++            if port.fixed_shape.is_some_and(|expected| expected != shape) {
++                return None;
++            }
++            Some((port.value, shape))
++        }).collect::<Option<BTreeMap<_, _>>>()?;
++        let mut shapes = input_shapes.clone();
++        let mut products = Vec::with_capacity(2);
++        for step in &plan.steps {
++            let [left, right] = step.operands.map(|value| shapes.get(&value).copied());
++            let shape = match (step.op, left, right) {
++                (Op::Product, Some([rows, inner]), Some([shared, width])) if inner == shared => {
++                    if rows == 0 || rows % 2 != 0 || inner == 0
++                        || !(12..=numeric_product::MAX_PAIRED_COLUMNS as u64).contains(&width)
++                        || width % 2 != 0
++                    {
++                        return None;
++                    }
++                    products.push([width, inner]);
++                    [rows, width]
++                }
++                (Op::Broadcast(_), Some(a), Some(c)) if a == c => a,
++                (Op::Broadcast(_), Some(a), None) | (Op::Broadcast(_), None, Some(a)) => a,
++                _ => return None,
++            };
++            if !step.operation.admits_shape(shape)
++                || (matches!(step.op, Op::Broadcast(_)) && shape.into_iter().any(|axis| axis > u32::MAX as u64))
++                || (matches!(step.placement, Placement::Scratch(_)) && cell_count(shape)? * 8 > stack_limit as u64)
++            {
++                return None;
++            }
++            cell_count(shape)?;
++            shapes.insert(step.output, shape);
++        }
++        Some(ExactLayout {
++            input_shapes,
++            products: products.try_into().ok()?,
++            output: *shapes.get(&plan.result)?,
++        })
++    }
++
++    pub(super) fn emit_exact(
++        self,
++        b: &mut FunctionBuilder<'_>,
++        plan: &Plan,
++        exact: &ExactLayout,
++        pointers: &[Value],
++        output: Value,
++    ) -> Result<(), NativeCompileError> {
++        let leaves = plan.inputs.iter().zip(pointers)
++            .map(|(port, &value)| (value, !port.matrix))
++            .collect::<Vec<_>>();
++        let pointers = plan.inputs.iter().zip(pointers)
++            .map(|(port, &value)| (port.value, value))
++            .collect::<BTreeMap<_, _>>();
++        let [source, coefficients] = self.producer.product.operands.map(|value| pointers[&value]);
++        let right = pointers[&self.consumer.product.operands[1]];
++        let [[width, terms], [columns, inner]] = exact.products;
++        let scratch = frame(b, width as usize * 16)?;
++        let row_pair = b.create_block();
++        let produced = b.create_block();
++        let written = b.create_block();
++        let done = b.create_block();
++        b.append_block_param(row_pair, types::I64);
++        let zero = b.ins().iconst(types::I64, 0);
++        b.ins().jump(row_pair, &[zero.into()]);
++        b.switch_to_block(row_pair);
++        let row = b.block_params(row_pair)[0];
++        let from = b.ins().imul_imm(row, (terms * 8) as i64);
++        let left = b.ins().iadd(source, from);
++        let producer = CompactProductCell {
++            ops: &self.producer.epilogue.ops, inputs: &leaves, transposed_left: false,
++        };
++        let terms = b.ins().iconst(types::I64, terms as i64);
++        numeric_product::emit_full_width_pair(b, left, coefficients, scratch, width as i64, terms, &producer, produced);
++        b.switch_to_block(produced);
++        let columns_value = b.ins().iconst(types::I64, columns as i64);
++        let bias = self.consumer.rebased_leaves(b, row, columns_value, &leaves);
++        let consumer = CompactProductCell {
++            ops: &self.consumer.epilogue.ops, inputs: &bias, transposed_left: false,
++        };
++        let to = b.ins().imul_imm(row, (columns * 8) as i64);
++        let destination = b.ins().iadd(output, to);
++        let inner = b.ins().iconst(types::I64, inner as i64);
++        numeric_product::emit_full_width_pair(b, scratch, right, destination, columns as i64, inner, &consumer, written);
++        b.switch_to_block(written);
++        let next = b.ins().iadd_imm(row, 2);
++        let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, exact.output[0] as i64);
++        b.ins().brif(more, row_pair, &[next.into()], done, &[]);
++        b.switch_to_block(done);
++        Ok(())
++    }
++
+     pub(super) fn summary(self) -> Json {
+         json!({
+             "producer": self.producer.product.site,
+diff --git a/hosts/gpu/src/native_artifact/program/compact/automatic_products.rs b/hosts/gpu/src/native_artifact/program/compact/automatic_products.rs
+index 19435b33ba..bfc4749b50 100644
+--- a/hosts/gpu/src/native_artifact/program/compact/automatic_products.rs
++++ b/hosts/gpu/src/native_artifact/program/compact/automatic_products.rs
+@@ -42,6 +42,7 @@ const STREAM_BODY: &str = "mech_compact_f64_streamed_product_column";
+ /// The loan is synchronous and disjoint from the heap and result packet.
+ /// Geometry and source allocation failures remain in the compact call.
+ const BORROWED_F64_PACKET: &str = "mech_compact_borrowed_f64_packet_v1";
++const GENERIC_BORROWED_PRODUCT: &str = "mech_compact_generic_borrowed_product";
+ 
+ pub(in crate::native_artifact::program::compact) const DYNAMIC: &str =
+     "mech_compact_closed_dynamic";
+@@ -566,6 +567,13 @@ fn disjoint(b: &mut FunctionBuilder<'_>, begin: Value, end: Value, a: Value, z:
+     b.ins().bor(separate, empty)
+ }
+ 
++fn product_matrix_fields(plan: &Plan) -> Option<u64> {
++    plan.inputs.iter().filter(|port| port.matrix).try_fold(0u64, |mask, port| {
++        let shift = u32::try_from(port.packet_offset).ok()?;
++        Some(mask | 1u64.checked_shl(shift)?)
++    })
++}
++
+ fn wrapper<M: Module>(
+     module: &mut M,
+     compiler_inputs: &CompilationInputs,
+@@ -580,10 +588,12 @@ fn wrapper<M: Module>(
+     row_schedule: Option<row_tiles::Schedule<'_>>,
+     fallback: Option<FuncId>,
+     borrowed_f64: bool,
+-) -> Result<Json, NativeCompileError> {
++    exact: Option<&row_tiles::ExactLayout>,
++) -> Result<(FuncId, Json), NativeCompileError> {
+     let signature = signature(module, 3, 2);
++    let linkage = if name == GENERIC_BORROWED_PRODUCT { Linkage::Local } else { Linkage::Export };
+     let id = module
+-        .declare_function(name, Linkage::Export, &signature)
++        .declare_function(name, linkage, &signature)
+         .map_err(backend)?;
+     let mut context = module.make_context();
+     context.func.signature = signature;
+@@ -598,10 +608,7 @@ fn wrapper<M: Module>(
+         let row_tiled = row_schedule.is_some();
+         // Both admitted schedules fully overwrite the terminal product bank.
+         let terminal_product_inputs = if row_tiled || packed.is_some() {
+-            plan.inputs.iter().filter(|port| port.matrix).try_fold(0u64, |mask, port| {
+-                let shift = u32::try_from(port.packet_offset).ok()?;
+-                Some(mask | 1u64.checked_shl(shift)?)
+-            })
++            product_matrix_fields(plan)
+         } else {
+             None
+         };
+@@ -626,8 +633,16 @@ fn wrapper<M: Module>(
+         }
+         let input = args[usize::from(normal)];
+         let mut errors = Vec::new();
+-        let ready = prepare(&mut b, plan, input, bytes, !normal, inline_result && row_tiled,
+-            borrowed_f64, &mut errors)?;
++        let mismatch = exact.map(|_| {
++            let block = b.create_block();
++            b.set_cold_block(block);
++            block
++        });
++        let ready = if let Some((exact, mismatch)) = exact.zip(mismatch) {
++            exact.prepare(&mut b, plan, input, mismatch)?
++        } else {
++            prepare(&mut b, plan, input, bytes, !normal, inline_result && row_tiled, borrowed_f64, &mut errors)?
++        };
+         let origin = plan.steps.last().unwrap().site;
+         let error = checked_site(&mut b, &mut errors, origin);
+         let allocation_error = b.create_block();
+@@ -762,7 +777,9 @@ fn wrapper<M: Module>(
+             }
+             (function, eligible)
+         });
+-        if let Some(schedule) = row_schedule.filter(|_| inline_result) {
++        if let Some((schedule, exact)) = row_schedule.zip(exact) {
++            schedule.emit_exact(&mut b, plan, exact, &ready.arguments, pointer)?;
++        } else if let Some(schedule) = row_schedule.filter(|_| inline_result) {
+             // The checked adapter already has the admitted geometry and input
+             // SSA values. The numerical schedule can consume them directly.
+             let at = plan.inputs.len();
+@@ -862,6 +879,10 @@ fn wrapper<M: Module>(
+             }
+         }
+         if let Some((target, ordinary)) = ordinary {
++            if let Some(mismatch) = mismatch {
++                b.switch_to_block(mismatch);
++                b.ins().jump(target, &[]);
++            }
+             b.switch_to_block(target);
+             let call = b.ins().call(ordinary, &args);
+             let values = b.inst_results(call).to_vec();
+@@ -874,10 +895,8 @@ fn wrapper<M: Module>(
+     let compiled = context
+         .compiled_code()
+         .ok_or_else(|| backend("automatic product adapter missing native code"))?;
+-    Ok(
+-        json!({"symbol":name,"code_bytes":compiled.code_info().total_size,
+-        "stack_bytes":compiled_stack_bytes(&compiled.buffer)?}),
+-    )
++    Ok((id, json!({"symbol":name,"code_bytes":compiled.code_info().total_size,
++        "stack_bytes":compiled_stack_bytes(&compiled.buffer)?})))
+ }
+ 
+ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
+@@ -888,6 +907,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
+     observe: bool,
+     symbol: &str,
+     fallback: FuncId,
++    source: &mech_engine::native_artifact::NativeProgramArtifactPlan,
+ ) -> Result<Json, NativeCompileError> {
+     let bytes = plan.fixed_scratch_bytes.unwrap_or(STACK_LIMIT);
+     let row_tiling = row_tiles::Schedule::derive(plan);
+@@ -909,7 +929,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
+         .then(|| body(module, plan, 0, true, None, None))
+         .transpose()?;
+     let streamed_body = streamed.as_ref().map(|(id, _)| *id);
+-    let call = wrapper(
++    let (_, call) = wrapper(
+         module,
+         compiler_inputs,
+         plan,
+@@ -923,8 +943,9 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
+         row_tiling,
+         Some(fallback),
+         false,
++        None,
+     )?;
+-    let direct = wrapper(
++    let (_, direct) = wrapper(
+         module,
+         compiler_inputs,
+         plan,
+@@ -938,6 +959,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
+         row_tiling,
+         None,
+         false,
++        None,
+     )?;
+     let mut info = json!({"selected":true,"plan":plan.summary(),"stack_tier_bytes":bytes,"arithmetic":math_info,
+         "ordinary_entry":call,"direct_entry":direct,"ordinary_refusal":"original compact dynamic computation",
+@@ -947,11 +969,26 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
+         && cfg!(all(target_arch = "aarch64", target_os = "macos"))
+         && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64
+     {
+-        let borrowed = wrapper(
++        let exact = row_tiling.filter(|_| product_matrix_fields(plan).is_some())
++            .and_then(|schedule| schedule.specialize(plan, source, compiler_inputs, bytes));
++        let replay = if exact.is_some() {
++            let (id, _) = wrapper(
++                module, compiler_inputs, plan, layout, bytes, false,
++                GENERIC_BORROWED_PRODUCT, math, streamed_body, packed_dispatch,
++                row_tiling, Some(fallback), true, None,
++            )?;
++            id
++        } else {
++            fallback
++        };
++        let (_, borrowed) = wrapper(
+             module, compiler_inputs, plan, layout, bytes, false,
+             BORROWED_F64_PACKET, math, streamed_body, packed_dispatch,
+-            row_tiling, Some(fallback), true,
++            row_tiling, Some(replay), true, exact.as_ref(),
+         )?;
++        if let Some(exact) = exact {
++            info["specialized_matrix_shapes"] = exact.summary();
++        }
+         info["borrowed_f64_packet"] = borrowed;
+     }
+     if let Some((_, arithmetic)) = packed {
+diff --git a/hosts/gpu/src/native_artifact/program/compact/emit.rs b/hosts/gpu/src/native_artifact/program/compact/emit.rs
+index c65d3fa5f1..d59a39b056 100644
+--- a/hosts/gpu/src/native_artifact/program/compact/emit.rs
++++ b/hosts/gpu/src/native_artifact/program/compact/emit.rs
+@@ -2990,7 +2990,7 @@ fn define_entry<M: Module>(
+                 .transpose()?
+         };
+         let automatic_report = automatic.map(|plan| super::numeric_matrices::automatic::define(
+-            module, compiler_inputs, plan, layout, observe, symbol, function,
++            module, compiler_inputs, plan, layout, observe, symbol, function, prepared.plan(),
+         )).transpose()?;
+         if shared_products.is_some() {
+             super::numeric_matrices::shared_products::define_terminal_pair_lifetime(module)?;
+diff --git a/hosts/gpu/src/native_artifact/program/compact/numeric_matrices.rs b/hosts/gpu/src/native_artifact/program/compact/numeric_matrices.rs
+index 9ca9425da8..81730fd72c 100644
+--- a/hosts/gpu/src/native_artifact/program/compact/numeric_matrices.rs
++++ b/hosts/gpu/src/native_artifact/program/compact/numeric_matrices.rs
+@@ -227,6 +227,20 @@ impl Operation {
+         })
+     }
+ 
++    fn shared_axis(&self) -> bool {
++        matches!(self.shape, [Axis::Parameter { ordinal: a, .. }, Axis::Parameter { ordinal: c, .. }] if a == c)
++    }
++
++    fn admits_shape(&self, axes: [u64; 2]) -> bool {
++        (!self.shared_axis() || axes[0] == axes[1])
++            && axes.into_iter().zip(self.shape).all(|(extent, axis)| match axis {
++                Axis::Fixed(fixed) => extent == fixed,
++                Axis::Parameter { minimum, maximum, .. } => {
++                    extent >= minimum && maximum.is_none_or(|upper| extent <= upper)
++                }
++            })
++    }
++
+     fn check_shape(&self, b: &mut FunctionBuilder<'_>, axes: [Value; 2], error: Block) {
+         for (extent, axis) in axes.into_iter().zip(self.shape) {
+             match axis {
+@@ -256,8 +270,7 @@ impl Operation {
+                 }
+             }
+         }
+-        if matches!(self.shape, [Axis::Parameter { ordinal: a, .. }, Axis::Parameter { ordinal: c, .. }] if a == c)
+-        {
++        if self.shared_axis() {
+             let valid = b.ins().icmp(IntCC::Equal, axes[0], axes[1]);
+             guard(b, valid, error, INVALID);
+         }
+diff --git a/hosts/gpu/src/native_artifact/program/compilation_report.rs b/hosts/gpu/src/native_artifact/program/compilation_report.rs
+index 4c814b1ca9..a44ab5274c 100644
+--- a/hosts/gpu/src/native_artifact/program/compilation_report.rs
++++ b/hosts/gpu/src/native_artifact/program/compilation_report.rs
+@@ -14,6 +14,14 @@ mod tests;
+ pub struct NativeCompilerConfiguration(pub(super) CompilationInputs);
+ 
+ impl NativeCompilerConfiguration {
++    /// Request a guarded specialization for logical shapes known by the caller.
++    /// This supplies no input values and does not remove the ordinary entry.
++    pub fn with_matrix_input_shapes(
++        self, shapes: impl IntoIterator<Item = (String, [u64; 2])>,
++    ) -> Self {
++        Self(self.0.with_matrix_shapes(shapes))
++    }
++
+     /// Capture the current legacy settings and their profile contents once.
+     pub fn from_legacy_environment() -> Self {
+         Self(CompilationInputs::legacy())

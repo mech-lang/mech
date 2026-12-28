@@ -1,0 +1,113 @@
+{
+  "name": "correlation",
+  "decision": "Retain the diagonal overwrite. Correlation improved at the complete-call and compiled-entry boundaries in both independent comparisons. The final Objects removed 35 of 46 private payload requests and all heap-growth copying while producing matching result words across both source forms and negative witnesses.",
+  "retained_for_suite": true,
+  "measured_source": "c9ab0f1565afbfdb2ac03239a43b901177303490",
+  "previous_source": "207f3345267c09d78208ef3cadcc0a22ba5aa996",
+  "physical_compatibility": {
+    "case": "correlation",
+    "source_intent": {
+      "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/diagonal-overwrite/intent.json",
+      "sha256": "f3b9837dc6abe9f12bda9ab7d760d1d3a9b0a3f50879d243cbc01b2261d76b04"
+    },
+    "full_qualifications": {
+      "A": {
+        "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/arms/final-selected-candidate/entry/qualification.json",
+        "sha256": "5bd164ec0714a77b962f37bc0c99b2fbcb25e5d7e331faf99966c642fa81e305"
+      },
+      "B": {
+        "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/arms/corrected-full-candidate/entry/qualification.json",
+        "sha256": "578bbe611817149398b533368b71a127a3dba4329e35b938adf35a56b0865ab2"
+      }
+    },
+    "control_verification": {
+      "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/publication/strict-c-fold-diagonal-controls/files.json",
+      "sha256": "646755a681f0fb79cfc2e5acf67b03dc9ce9e007a859864c287fcbfe7de54e73"
+    },
+    "strict_c_kernel": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b",
+    "strict_c_complete": "60d4da0db0a53fcba820b3bb3eb0c33bf328ae58fce0967de490243e19926a79",
+    "forms": {
+      "A": {
+        "original": {
+          "object_sha256": "b56e422618d8aae68441a0c2399f4ba540ae445095eaebbbbb443b693f55f847",
+          "entry_sha256": "df734ba9e08450ade60d92700e7fce919fd3ee016e5f70891d6ccdd1e7f08f3b",
+          "whole_sha256": "544386f4459ad0a71ac9e65c7d0235612f01160efd285284c13941d3992c4385",
+          "native_observations": {
+            "payload_requests": 46,
+            "requested_bytes": 56928,
+            "heap_copy_bytes": 6944,
+            "zeroed_bytes": 0,
+            "live_payload_bytes": 6272,
+            "peak_payload_bytes": 17280
+          }
+        },
+        "decoded": {
+          "object_sha256": "b56e422618d8aae68441a0c2399f4ba540ae445095eaebbbbb443b693f55f847",
+          "entry_sha256": "df734ba9e08450ade60d92700e7fce919fd3ee016e5f70891d6ccdd1e7f08f3b",
+          "whole_sha256": "544386f4459ad0a71ac9e65c7d0235612f01160efd285284c13941d3992c4385",
+          "native_observations": {
+            "payload_requests": 46,
+            "requested_bytes": 56928,
+            "heap_copy_bytes": 6944,
+            "zeroed_bytes": 0,
+            "live_payload_bytes": 6272,
+            "peak_payload_bytes": 17280
+          }
+        }
+      },
+      "B": {
+        "original": {
+          "object_sha256": "66ad93f5873325294e61327905b67bee6b25d5ca1d7318de22e68371c1a3b981",
+          "entry_sha256": "2e504be5bc7d0c87755b4fcb862b364dfeb9da7177814b91d0bdbe1954f97585",
+          "whole_sha256": "e00dd94b95bd4a02b1d652bf4a53a33c3952bd30e24c3ea6071e5a9646daf19d",
+          "native_observations": {
+            "payload_requests": 11,
+            "requested_bytes": 29376,
+            "heap_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "live_payload_bytes": 6272,
+            "peak_payload_bytes": 14560
+          }
+        },
+        "decoded": {
+          "object_sha256": "66ad93f5873325294e61327905b67bee6b25d5ca1d7318de22e68371c1a3b981",
+          "entry_sha256": "2e504be5bc7d0c87755b4fcb862b364dfeb9da7177814b91d0bdbe1954f97585",
+          "whole_sha256": "e00dd94b95bd4a02b1d652bf4a53a33c3952bd30e24c3ea6071e5a9646daf19d",
+          "native_observations": {
+            "payload_requests": 11,
+            "requested_bytes": 29376,
+            "heap_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "live_payload_bytes": 6272,
+            "peak_payload_bytes": 14560
+          }
+        }
+      }
+    },
+    "timing_observations": 0,
+    "linked_source_and_correctness": [
+      {
+        "path": "/private/tmp/mech-polybench-optimization/diagonal-overwrite/selected-baseline-work/report.json",
+        "sha256": "288fabfe142353cd3e46d75d9f2f22a179b322d01700eca022a2c2d7661ef8b7"
+      },
+      {
+        "path": "/private/tmp/mech-polybench-optimization/diagonal-overwrite/validation-previous/report.json",
+        "sha256": "d641b71f5a30cc5a4b807a0fa0108053eb35771ad8f417268715cfc022002b88"
+      },
+      {
+        "path": "/private/tmp/mech-polybench-optimization/diagonal-overwrite/corrected-work/report.json",
+        "sha256": "50d14fd8276d028feb7da9b4fa27bbbb38c3c0325e5643c367083f231c93e4ab"
+      },
+      {
+        "path": "/private/tmp/mech-polybench-optimization/diagonal-overwrite/validation-candidate-corrected/report.json",
+        "sha256": "8414a148a3d8681879866ab5a98c03465ea02e034ac8fe26cd391e3cd7d3a2e5"
+      }
+    ],
+    "compiled_source_scope": {
+      "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/corrected-scope.json",
+      "sha256": "7ac83df871709c9831e2e39f0f20609bd14dcead127dfe58f3e3778711b089f0"
+    }
+  },
+  "matched_component_plan": "09181415b6d319c9c3941c89b4560b4359c49c913fc6332f700e5af81b33c4ab",
+  "physical_evidence_sha256": "788beeeb3aaef343eb4ca5523b443ffc276a602473eb20253e9f36c047aa6400"
+}

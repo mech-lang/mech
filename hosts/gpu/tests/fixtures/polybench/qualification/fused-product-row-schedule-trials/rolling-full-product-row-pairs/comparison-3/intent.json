@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "rolling-full-product-row-pairs-confirm-three",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-full-product-row-pairs/physical-work.json",
+      "sha256": "b31b1a5668bcdf10e048aed8216919a19caa7b9a7b908aaf6dd29b371118eb81"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-full-product-row-pairs/focused-scope.json",
+      "sha256": "96b9ddd4557cf631d79c996d2371eb4d198df1a44262a20b97fbd5c9e5cf04b8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-full-product-row-pairs/intent.md",
+      "sha256": "9cecb4a5c69d2ca0a693ccf51d1ceaf558280fa6c0faf2ce60987ee57a6b646f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-full-product-row-pairs/edge-B/qualification.json",
+      "sha256": "55202bbfdfda448aa32c764004c0413e85d8252124d542558b88aa97aadfd307"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-full-product-row-pairs/measured.patch",
+      "sha256": "02876ceea8008db96badaf312f77c7f03d668c8448f1664e05f73db73da61d88"
+    }
+  ],
+  "hypothesis": "Keep only an exact pair of row-major intermediate rows live in the admitted two-product epilogue chain. The full-width SIMD producer feeds the consumer immediately. Share the outer row loop across all width choices and retain placed RHS updates within each term. Preserve all arithmetic, source capacity checks, exact errors, and output publication.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

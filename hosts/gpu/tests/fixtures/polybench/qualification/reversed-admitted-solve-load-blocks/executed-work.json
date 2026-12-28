@@ -1,0 +1,38 @@
+{
+  "A": {
+    "object_sha256": "1e6a31958d53c1a88bffd1c1dac4819d6c0f0826687a62aa4b0bdce419401843",
+    "entry_code_bytes": 5128,
+    "entry_stack_bytes": 1264,
+    "phase_code_bytes": 1212,
+    "phase_stack_bytes": 160,
+    "grouped_pair_admission_attempts": 20,
+    "source_latch_executions": 21,
+    "two_term_pair_iterations": 171,
+    "packed_load_instructions": 513,
+    "four_term_pair_iterations": 0,
+    "two_term_tail_packs": 0,
+    "scalar_tail_terms_per_row_pair": 1
+  },
+  "B": {
+    "object_sha256": "a4705d7ab2d485528a63ec20b6e4f13abfb7db78116a63e0f06c0553a146bb9c",
+    "entry_code_bytes": 5128,
+    "entry_stack_bytes": 1264,
+    "phase_code_bytes": 1384,
+    "phase_stack_bytes": 176,
+    "grouped_pair_admission_attempts": 2,
+    "source_latch_executions": 3,
+    "two_term_pair_iterations": 0,
+    "packed_load_instructions": 270,
+    "four_term_pair_iterations": 81,
+    "two_term_tail_packs": 9,
+    "scalar_tail_terms_per_row_pair": 1
+  },
+  "case": "trisolv",
+  "basis": "The recorded n=40 input and reached paired phase disassembly. An admission attempt includes the final rejected pair at row 40. Loads using a paired vector instruction are counted as one instruction.",
+  "solved_rows": 40,
+  "first_paired_row_one_based": 2,
+  "row_pairs": 19,
+  "packed_two_term_groups": 171,
+  "payload_requests": 1,
+  "peak_payload_bytes": 320
+}

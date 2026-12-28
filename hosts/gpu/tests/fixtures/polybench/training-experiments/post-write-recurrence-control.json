@@ -1,0 +1,128 @@
+{
+  "schema": "mech.polybench.post-write-recurrence-audit.v1",
+  "created_at": "2026-12-01T06:20:20.656771+00:00",
+  "source": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/durbin.mec",
+  "source_sha256": "62da21e96d894e89a7f94f39d14795e70413a86053487aa7cb2e2c35fa4edf77",
+  "descriptor_sha256": "aa8ae314c46bc10df3fec048fd67d2f09f8a3d8756c456a14879b7985cf57487",
+  "states": [
+    {
+      "state": "initial",
+      "ordinal": 0,
+      "next_tags": [
+        1
+      ],
+      "latch_reachable": true,
+      "exit_reachable": false,
+      "writes": [
+        15
+      ],
+      "matrix_reads": [
+        13,
+        16
+      ],
+      "folds": [],
+      "maps": [],
+      "constructors": {
+        "19": 1
+      }
+    },
+    {
+      "state": "recurring",
+      "ordinal": 1,
+      "next_tags": [
+        1,
+        2
+      ],
+      "latch_reachable": true,
+      "exit_reachable": false,
+      "writes": [],
+      "matrix_reads": [
+        49
+      ],
+      "folds": [
+        32
+      ],
+      "maps": [
+        53
+      ],
+      "constructors": {
+        "91": 1,
+        "103": 2
+      }
+    },
+    {
+      "state": "terminal",
+      "ordinal": 2,
+      "next_tags": [],
+      "latch_reachable": false,
+      "exit_reachable": true,
+      "writes": [],
+      "matrix_reads": [],
+      "folds": [],
+      "maps": [],
+      "constructors": {}
+    }
+  ],
+  "first_scalar_write": 15,
+  "initial_to_recurring_constructor": 19,
+  "first_write_dominates_initial_transition": true,
+  "ordinary_array": {
+    "root": 0,
+    "storage": {
+      "TaggedCarrier": {
+        "value": 15,
+        "field": 0
+      }
+    },
+    "schema": 8,
+    "width": 8,
+    "witness": 15,
+    "writable": true,
+    "appends": false
+  },
+  "current_map_banks": [],
+  "root_latch": 5,
+  "source_root_latch_reachable_for_tags": [
+    0,
+    1
+  ],
+  "reflected_map": {
+    "site": 53,
+    "private_target": 0,
+    "reads": [
+      {
+        "site": 67,
+        "index": "element"
+      },
+      {
+        "site": 69,
+        "index": "coefficient minus element",
+        "definition": 68,
+        "coefficient_value": 31
+      },
+      {
+        "site": 83,
+        "index": "element"
+      }
+    ],
+    "source_rectangle": null,
+    "elements": 40
+  },
+  "blockers": {
+    "entry": "The current root proof counts every tag that can reach the latch. Both the one-shot seed and recurring tag reach it. A post-write proof must establish that the seed cannot recur, and start from its coefficient successor.",
+    "lifetime": "The writable tagged carrier has one scalar first-write producer. Its ordinary COW destination must remain live for rollback after entry to any private suffix.",
+    "effects": "The post-write source includes a checked array read, an ordered fold and a reflected vector map. Current transaction admission excludes the Read action and admits only rectangular same-cell maps over an existing private bank.",
+    "replay": "The current gate snapshots the first header visit. A speculative suffix must restore the canonical post-initialization words, exact budgets and retained owner, then enter the same paid continuation once."
+  },
+  "timing_observations": 0,
+  "holdout_inputs_used": 0,
+  "archive": {
+    "path": "qualification/round-182-post-write-recurrence/source-control-audit.tar.gz",
+    "sha256": "61bb89b12cdfcc4f96c059773e82e60af5f69a78626a7bc7b1e4449e379070e5",
+    "bytes": 16007
+  },
+  "existing_pair_implementation": "training-experiments/involution-map-publication-source-checkpoint.json",
+  "proposed_ownership": "Keep the first write on its ordinary COW route. At the unique first transition into the recurring tag, enter only with the exact live private flag and verified extent. A separate working bank holds a copy of the post-write cells. Keep the checked current owner's view pinned and unmodified until all speculative writes finish. Decline on an unchanged first store without a private owner. Evaluate both old reflected operands before either store. On a checked failure restore the post-write paid header, scalar lanes and current owner without repeating the first write. Prove exact source work and both execution attempts before enabling the gate.",
+  "qualification": "Show the recurring gate and replay in original and restored images on ordinary, unchanged initial write, signed-zero, narrow memory/work, bad range, alias and late numerical failure inputs. A source graph alone grants no write or publication authority.",
+  "candidate_implemented": false
+}

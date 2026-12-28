@@ -1,0 +1,21 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-matvec",
+  "optimization_cases": [
+    "bicg",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/declarations/shared-matvec/source.json",
+      "sha256": "e4a53ed0887b21699581624a1f25e0ceab48e9d18d13bd28e08ad03c6987fa05"
+    }
+  ],
+  "hypothesis": "Consume one matrix traversal for sibling forward and transposed ordered products and preserve each output's original term order. Measure both declared cases independently and together.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

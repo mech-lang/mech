@@ -1,0 +1,34 @@
+{
+  "original": {
+    "previous_object": "bf4fc7b267ef48e7bc806f946e635be08088ed3820ab91f0754a882bf5827a24",
+    "object": "35a13d1a921bd30639c4eebc2a214060bf7b98d44c61629547398925cbbe1702",
+    "direct_result_code": {
+      "code_bytes": 964,
+      "header": 5,
+      "stack_bytes": 272,
+      "symbol": "mech_compact_f64_group_into_v1",
+      "terminal": 233
+    },
+    "only_native_call": "_mech_compact_numeric_5",
+    "result_cells": 2100,
+    "runtime_requests": 0,
+    "runtime_allocations": 0,
+    "prepared_entry_code_bytes": 1492
+  },
+  "decoded": {
+    "previous_object": "bf4fc7b267ef48e7bc806f946e635be08088ed3820ab91f0754a882bf5827a24",
+    "object": "35a13d1a921bd30639c4eebc2a214060bf7b98d44c61629547398925cbbe1702",
+    "direct_result_code": {
+      "code_bytes": 964,
+      "header": 5,
+      "stack_bytes": 272,
+      "symbol": "mech_compact_f64_group_into_v1",
+      "terminal": 233
+    },
+    "only_native_call": "_mech_compact_numeric_5",
+    "result_cells": 2100,
+    "runtime_requests": 0,
+    "runtime_allocations": 0,
+    "prepared_entry_code_bytes": 1492
+  }
+}

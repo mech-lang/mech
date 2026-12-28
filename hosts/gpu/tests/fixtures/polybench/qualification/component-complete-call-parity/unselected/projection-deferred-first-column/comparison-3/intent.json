@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "projection-deferred-first-column-confirm-three",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/intent.md",
+      "sha256": "51a97796c55bc46e4535ffe72d5aec8d992f5ec9fcda72e813e5b6e3a710c13d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/candidate.patch",
+      "sha256": "03182dc346c60e9ccadc307cbdb1faaa0537300f266f97fa1fdd160139fadb8f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-deferred-first-column/changed-input/qualification.json",
+      "sha256": "7353d7c5d064e7609a5ada02bf03655f6752350e6d593d586cdcadb7bc0e2fad"
+    }
+  ],
+  "hypothesis": "Admit complete private projections that use the borrowed first column on their first pivot and prove every subsequent matrix read stays at or after the current pivot. Keep that first column unmaterialized until successful publication. The first pass can use the borrowed input without serially waiting for the inherited destination stores. Publication still copies the unchanged bits and partial traversal keeps its initialized result banks.\n",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

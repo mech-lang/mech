@@ -1,0 +1,161 @@
+{
+  "schema": "mech.polybench.compact-workspace-timing-plan.v1",
+  "case": "doitgen",
+  "phase": "screen",
+  "actors": {
+    "system": [
+      "/private/tmp/mech-polybench-optimization/compact-boundary/doitgen-qualified/original/score",
+      "system",
+      "sample"
+    ],
+    "workspace": [
+      "/private/tmp/mech-polybench-optimization/compact-boundary/doitgen-qualified/original/score",
+      "workspace",
+      "sample"
+    ],
+    "strict-c": [
+      "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen",
+      "1"
+    ]
+  },
+  "hashes": {
+    "qualification_sha256": "5aa10b4e7dd2a18fd059dd8057969a72d206e0d52198f100610a47c0420995ad",
+    "compiler_sha256": "327638a038f880d91f6c23bb63c4c282f3b0f87b26d84e536a07d71b1939cc80",
+    "source_sha256": "fdcdb96925e013d913ed4ed88043636116c13e225d4124d0a0495dec97e81f37",
+    "object_sha256": "5beac245577781ddfd6da355eef2121fb09175e49ceff6e4952761c88f4be39a",
+    "worker_sha256": "b80fbdf82353c58b9368b96671dd4252253e7560754e8e4821e53587dc231614",
+    "c_sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+    "harness_sha256": "aa721969a1eec960ae4e9fc383cb0ac71ee2c2f927f44ae591179b6536ed7f4a",
+    "validation_sha256": "b3e23a2e61b3f442b3d4f5c4d754d20807e3b46a0ff67e247ae51b8b85bd6eca"
+  },
+  "seed": 1386172662013168235,
+  "schedule": [
+    [
+      "system",
+      "workspace",
+      "strict-c"
+    ],
+    [
+      "strict-c",
+      "workspace",
+      "system"
+    ],
+    [
+      "system",
+      "strict-c",
+      "workspace"
+    ],
+    [
+      "workspace",
+      "strict-c",
+      "system"
+    ],
+    [
+      "workspace",
+      "system",
+      "strict-c"
+    ],
+    [
+      "strict-c",
+      "system",
+      "workspace"
+    ],
+    [
+      "strict-c",
+      "workspace",
+      "system"
+    ],
+    [
+      "workspace",
+      "strict-c",
+      "system"
+    ],
+    [
+      "system",
+      "workspace",
+      "strict-c"
+    ],
+    [
+      "strict-c",
+      "system",
+      "workspace"
+    ],
+    [
+      "system",
+      "strict-c",
+      "workspace"
+    ],
+    [
+      "workspace",
+      "system",
+      "strict-c"
+    ],
+    [
+      "system",
+      "workspace",
+      "strict-c"
+    ],
+    [
+      "workspace",
+      "strict-c",
+      "system"
+    ],
+    [
+      "strict-c",
+      "workspace",
+      "system"
+    ],
+    [
+      "workspace",
+      "system",
+      "strict-c"
+    ],
+    [
+      "system",
+      "strict-c",
+      "workspace"
+    ],
+    [
+      "strict-c",
+      "system",
+      "workspace"
+    ],
+    [
+      "workspace",
+      "system",
+      "strict-c"
+    ],
+    [
+      "system",
+      "workspace",
+      "strict-c"
+    ],
+    [
+      "system",
+      "strict-c",
+      "workspace"
+    ],
+    [
+      "strict-c",
+      "system",
+      "workspace"
+    ],
+    [
+      "strict-c",
+      "workspace",
+      "system"
+    ],
+    [
+      "workspace",
+      "strict-c",
+      "system"
+    ]
+  ],
+  "calls_timed": 0,
+  "lane": "compact-system-entry versus caller-workspace-entry, normalized to pinned strict C",
+  "timing": "one full v2 entry with typed independent inputs, capacity, context prepared and cache flushed; validated live-outs and cleanup follow timer",
+  "estimator": "24 per-actor medians; previous system/C and new workspace/C; 10,000 resamples of matched triples stratified by six-block epoch, 2.5th/97.5th percentile speedup bounds",
+  "holdout_observations": 0,
+  "cache_flush_bytes": 33556480,
+  "source_revision": "d5446bc65f848a4132a7203c8f81b81395b028eb"
+}

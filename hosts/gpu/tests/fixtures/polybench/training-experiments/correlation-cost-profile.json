@@ -1,0 +1,440 @@
+{
+  "schema": "mech.polybench.correlation-cost-profile-result.v1",
+  "complete": true,
+  "compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "Mech": {
+    "execution_samples": 1683,
+    "self_categories": [
+      {
+        "name": "Other runtime self time",
+        "samples": 487,
+        "percent": 28.93642305407011
+      },
+      {
+        "name": "Generated code, resolved function",
+        "samples": 405,
+        "percent": 24.06417112299465
+      },
+      {
+        "name": "Allocation and deallocation",
+        "samples": 318,
+        "percent": 18.89483065953654
+      },
+      {
+        "name": "Memory planning, schema and snapshot validation",
+        "samples": 287,
+        "percent": 17.052881758764112
+      },
+      {
+        "name": "Byte copy and zeroing",
+        "samples": 114,
+        "percent": 6.7736185383244205
+      },
+      {
+        "name": "Resource bookkeeping and locks",
+        "samples": 72,
+        "percent": 4.278074866310161
+      }
+    ],
+    "general_library_call_samples": 571,
+    "general_library_call_percent": 33.92751039809863,
+    "source_site": 8,
+    "primitive": "MatrixSqrt",
+    "full_same_PID_Object_bytes_identical": 17400,
+    "source_counters_exact": true,
+    "warm_and_final_finite_C_values": 784
+  },
+  "C": {
+    "same_PID_original_kernel_bytes": 3492,
+    "full_kernel_bytes_match_original": true,
+    "finite_C_values": 784,
+    "kernel_self_samples": 2205,
+    "diagnostic_clock_samples_discarded": true,
+    "source_mechanisms": [
+      "Square root is arithmetic inside the standard-deviation loop;no per-operation native call-binding/planning/snapshot boundary.",
+      "Only strictly upper-triangular correlation products are computed;diagonal ones and mirrored off-diagonal cells complete the output.",
+      "Clang compiles fixed MINI dimensions;current Mech source remains a generic rank-two matrix program. No benchmark-specific specialization is proposed."
+    ]
+  },
+  "next_compiler_candidate": "Source-selected dense F64 matrix unary operations using the existing shared numeric loan and scalar/SIMD emission,plus same-cell producer fusion where liveness/geometry permit. This removes a complete observed generic call path;no implementation or speedup forecast in this diagnostic.",
+  "prior_failed_ideas_not_repeated": [
+    "R34/R46 schema-key reuse",
+    "R118 narrow virtual-shape storage removal"
+  ],
+  "limits": "Inclusive function shares overlap. Disjoint self categories are separate. Sample shares identify executing work,not causal speedup or measured latency reduction. Actual standalone source call is confirmed from the same-PID byte-bound return PC and source-derived plan.",
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "accepted_history_index": 59,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "archives": {
+    "analyze-and-preserve.py": {
+      "path": "qualification/round-119-correlation-cost-profile/analyze-and-preserve.py.gz",
+      "sha256": "8bfb4df27c0e82192ac98a53fb99c2ccb538969d20a2d03d217c43b7401f2a5b",
+      "gzip_sha256": "1f5beb5dd8cdd8bc92ad40f1bb06916051e155e49cd29aeacee4883f39fbebb7",
+      "bytes": 10519
+    },
+    "c/c.sample.txt": {
+      "path": "qualification/round-119-correlation-cost-profile/c/c.sample.txt.gz",
+      "sha256": "f51345b0830471862ccd7a68ebc3795a0e41e7a330e957d259127a20c0d4754d",
+      "gzip_sha256": "b7f6790b1be306f9d9ac8dbd9cc89e34fdcd05d3d0cf0bf62d0264de228b0752",
+      "bytes": 9368
+    },
+    "c/c.stderr": {
+      "path": "qualification/round-119-correlation-cost-profile/c/c.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "c/codesign.log": {
+      "path": "qualification/round-119-correlation-cost-profile/c/codesign.log.gz",
+      "sha256": "f9ebecb2c68a66dac83d0756c522fc2b2de6ba444a513e3f57c726a2c6dea131",
+      "gzip_sha256": "ba4b3af2c1d6959f360e07a70572acfd9d9e5604773d9d3c52efee6a28661bbb",
+      "bytes": 132
+    },
+    "c/collect.py": {
+      "path": "qualification/round-119-correlation-cost-profile/c/collect.py.gz",
+      "sha256": "b0b10295610c545b9a84f53dc0718e0d5a4c76b7c84ac00aa0f47a3f2336329f",
+      "gzip_sha256": "88be95af9989466354820cad566743c43f14ee57395efcb13e90bf72576ac630",
+      "bytes": 2121
+    },
+    "c/collection-exit.json": {
+      "path": "qualification/round-119-correlation-cost-profile/c/collection-exit.json.gz",
+      "sha256": "dc0b7ee36abc1e607a50e1f68f9841a0a5a40b70e90b2bbf64d8b5f24c2eea50",
+      "gzip_sha256": "4a1a4032ee2fd982765070a1e611f42df99bc151198cfb2a177035f0198d3bc2",
+      "bytes": 357
+    },
+    "c/live-kernel.bin": {
+      "path": "qualification/round-119-correlation-cost-profile/c/live-kernel.bin.gz",
+      "sha256": "3cdcaafcaad0f06014e150fee53bd4d5675766fdc5730c77b5cdf9dee74e920e",
+      "gzip_sha256": "6a84a42ce0f41598fc539cac0502e3ede5aefaa6b66a1484ebed6ea7959b441c",
+      "bytes": 3492
+    },
+    "c/live-outs.json": {
+      "path": "qualification/round-119-correlation-cost-profile/c/live-outs.json.gz",
+      "sha256": "36ff0fb1f727700342abfc803748ae3153bf048a74ebaa194d8d2f8cb10771a4",
+      "gzip_sha256": "9fb77abea3a785521aa40f83f88de0527e02863deb5804f8cdd4004a43726417",
+      "bytes": 13148
+    },
+    "c/lldb.log": {
+      "path": "qualification/round-119-correlation-cost-profile/c/lldb.log.gz",
+      "sha256": "93c983e2aae58507fdbf1224d8b6942f40cd11e42e394a0a7026d954ddd97299",
+      "gzip_sha256": "ca6f55b4b257830f40b49bcc6c8c69acd588dd7d00e4ac945791e54f1ab01ddd",
+      "bytes": 742
+    },
+    "c/original.disasm.txt": {
+      "path": "qualification/round-119-correlation-cost-profile/c/original.disasm.txt.gz",
+      "sha256": "6a51ade47196b571395c1adaf61a3318c1c8db5588ac0a79e47248f10545a89e",
+      "gzip_sha256": "f044b978334b38da9dd65b70e41c4d7f22ed48d30295afd1d1e556971db2a044",
+      "bytes": 81882
+    },
+    "c/plan.json": {
+      "path": "qualification/round-119-correlation-cost-profile/c/plan.json.gz",
+      "sha256": "e46309c62e3573fb053f197e0b9bbfb9785dd43e1b82136de1a7ed5438d9f7f9",
+      "gzip_sha256": "a8d8ee498999a67bca7103440df300e491e0f4279917be3aa2835c162d4e0204",
+      "bytes": 2847
+    },
+    "c/process.json": {
+      "path": "qualification/round-119-correlation-cost-profile/c/process.json.gz",
+      "sha256": "745e6dd2d2e221ea0b7c1a3e70783fe6e411c085f55f8d81fa8ba35c9b01b4ed",
+      "gzip_sha256": "c349341fea99f4d0612a9521a9a413b5b2607c0f1735993ee274d3a9f5c5fd2b",
+      "bytes": 458
+    },
+    "c/profile_owned.py": {
+      "path": "qualification/round-119-correlation-cost-profile/c/profile_owned.py.gz",
+      "sha256": "9fa3f494f1a106ca8b76beebefedbd069d3f20066505fc1529114128736f5377",
+      "gzip_sha256": "83cdebd5e52ef178c4b8ae9ef324ccd4de1594082f33b7da30f393994609650f",
+      "bytes": 2782
+    },
+    "c/sample.log": {
+      "path": "qualification/round-119-correlation-cost-profile/c/sample.log.gz",
+      "sha256": "3244f43f9deb53664d8552f677727b41199fd791058394c99923828650a4e1d5",
+      "gzip_sha256": "00633f1ad5cc6f25d0719785bd95f1c684aebbaba5a1d56b62e230ec76457a60",
+      "bytes": 266
+    },
+    "c/upstream-correlation.c": {
+      "path": "qualification/round-119-correlation-cost-profile/c/upstream-correlation.c.gz",
+      "sha256": "f35de426846bd8ee6ebb77d4c96176b3cf1dbeafd4efe2d19d06f74043ce5d24",
+      "gzip_sha256": "659c916bb80f62057e0ec51605d54475305f8ab9aea6ef87a4330edcb8801b09",
+      "bytes": 4015
+    },
+    "c/upstream-correlation.h": {
+      "path": "qualification/round-119-correlation-cost-profile/c/upstream-correlation.h.gz",
+      "sha256": "a01fbab134e2b8fcd9591f5349551dadc8f8c9814d6be03901d1977c156cca6f",
+      "gzip_sha256": "271eea987fe092d36df0b0f7d1b3b7717dbcf60312e69577e7ec58c2e278e9e5",
+      "bytes": 1699
+    },
+    "context-attribution.json": {
+      "path": "qualification/round-119-correlation-cost-profile/context-attribution.json.gz",
+      "sha256": "3b516ea61f9664aba9bf20f71b83eb25f9011bb3cabd94b1f6bef30beb91e6d0",
+      "gzip_sha256": "ad530833173d0f48227bc615a894272961fadb474435a63c66d8f0a5bd795c67",
+      "bytes": 2132894
+    },
+    "mech/bind-call-relocations.py": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/bind-call-relocations.py.gz",
+      "sha256": "62d900237570bf74cc2299ccd8fc2745d908c7180d85a7376d1040c8d1d9c09b",
+      "gzip_sha256": "fc1ddab31aecd9b3754e6d20186b1f4a4105c75e8265d920cb7ac66067907c61",
+      "bytes": 3302
+    },
+    "mech/bind-call-relocations.py.stage.log": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/bind-call-relocations.py.stage.log.gz",
+      "sha256": "1a8d35667fde33283e60c273510b00e22d2bffb435c0b13c45c22e57f50e7d11",
+      "gzip_sha256": "0b60b98b9248df77356d7dc5ea06a296201be448ab2eae8a25507b023def7c94",
+      "bytes": 85
+    },
+    "mech/collect.py": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/collect.py.gz",
+      "sha256": "f73ee6bb800081d747195f90ddb5995f4aedd91638d2b984beb95bc8314766e1",
+      "gzip_sha256": "5cccd34622481df069de58a6e876dbd83d02b56ca665d3a4dae33055102f0cb9",
+      "bytes": 4065
+    },
+    "mech/collection-exit.json": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/collection-exit.json.gz",
+      "sha256": "164cf8b4700ea8f318af4eac6e15692be02876e0b5b1b8cf6b1c4d96b1968fb3",
+      "gzip_sha256": "3e6bd325e4378e0f9209c7339b44729e6be7886e872921b20d36a947ccd95966",
+      "bytes": 375
+    },
+    "mech/correlation-cpu.stderr": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/correlation-cpu.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "mech/correlation-cpu.stdout": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/correlation-cpu.stdout.gz",
+      "sha256": "7e97115392080bbadb546283f17982e4b928e106f12564e890e65f25d09514f8",
+      "gzip_sha256": "35ee72467424003e79c17b61a7e6e2e03baa6c42af8840b61cd41b86d634a8ac",
+      "bytes": 20912
+    },
+    "mech/correlation-inputs.json": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/correlation-inputs.json.gz",
+      "sha256": "63def6b801c89d6ec8f56de58e4fada06c3167679c8912a63a3eb93fe64fa2c9",
+      "gzip_sha256": "72fb62f1351c7f69e73a5d1668f3fe0069108fdd03924832411669f2f6defa62",
+      "bytes": 27212
+    },
+    "mech/correlation-object-relocations.txt": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/correlation-object-relocations.txt.gz",
+      "sha256": "e248cb667eeba246c9256839af35a9fffb21716573887a9ff6aec232575395da",
+      "gzip_sha256": "a19b38d0505820d5db0c305b7f3f1ad28a6467883e216f3672e56db820859617",
+      "bytes": 789
+    },
+    "mech/correlation-residence.disasm.txt": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/correlation-residence.disasm.txt.gz",
+      "sha256": "dfd7d4769f2aa7e3b5295591edf8e8c3bac8abca681f1e6c7f75e0cb9630968c",
+      "gzip_sha256": "18568db3442196875e5e1065d9bc078892d98b047babe62dac7c352e1129c61d",
+      "bytes": 171283
+    },
+    "mech/correlation-residence.metadata.json": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/correlation-residence.metadata.json.gz",
+      "sha256": "e2834f159591a02cf29c9b40551e235689c8983099dd5c99274fe555436a35c8",
+      "gzip_sha256": "29ea8edc4db8bd175e57a66ac561cfcbbd9633e36420c1b5edb24afd076cfd8d",
+      "bytes": 9471
+    },
+    "mech/correlation-residence.o": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/correlation-residence.o.gz",
+      "sha256": "6f270a36e84dc947f0c9dbff0fe26b623df0ce0427f6d7265c206d07a4e1f95a",
+      "gzip_sha256": "e3051324533d852415067bd118e43573a35013a1cb0354c2840432a33dafa126",
+      "bytes": 86264
+    },
+    "mech/correlation-sample.log": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/correlation-sample.log.gz",
+      "sha256": "3cf06cbe798abc8968cf4af14ad4d8b82a2841d395ec03ba7aa4a90a1b176fe3",
+      "gzip_sha256": "117cd5263d395e7f78b6bbd87276106606d7c2a830d5132b3f58bf4b215a2869",
+      "bytes": 279
+    },
+    "mech/correlation.perf.map": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/correlation.perf.map.gz",
+      "sha256": "0f6586207a4008526d460a8331d159a6c50f5f4372d568017aa1ee0fde0e7c2f",
+      "gzip_sha256": "44ee6f324678f053c63c8aa0526bc14f1dbb621159db00a32cdc3a3d04fa6974",
+      "bytes": 47
+    },
+    "mech/correlation.sample.txt": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/correlation.sample.txt.gz",
+      "sha256": "f7a478d0e98fd4a0aa66547337c7126bf4ab89e3b2574a653567124e9bd67348",
+      "gzip_sha256": "fedee9810d9041fb9fabcfcc2c4b673d01cb7914296a49a04a4de7764b71b0cc",
+      "bytes": 568751
+    },
+    "mech/cpu-analysis.json": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/cpu-analysis.json.gz",
+      "sha256": "cf4c658a72ed3e705ec142fef47adb595c50a6944abd110f027fb25f0b804122",
+      "gzip_sha256": "b1a609b1b044e423e37f8350fb18f4f0d34560acfd2f2b1abf02ec56ff0e34d1",
+      "bytes": 33299
+    },
+    "mech/cpu-analyzer.log": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/cpu-analyzer.log.gz",
+      "sha256": "548ab4ed2c0541322922380945d6e006c35ed6e5d71f7c918447134a81ca7ff7",
+      "gzip_sha256": "545e631e726b85cf97e4e0db7cfd57855090f615717f08adc21442fd33c86f25",
+      "bytes": 284
+    },
+    "mech/cpu-processes.json": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/cpu-processes.json.gz",
+      "sha256": "6ae12badfb1d7104551559a701f1d4f11eb6ed03a76d6b097002409ae201f8d8",
+      "gzip_sha256": "09b4916df1103ce5ce378232d32a1e4be9dfde0b6f8ee5053cb34814044bc1fe",
+      "bytes": 1326
+    },
+    "mech/instruction-binding.json": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/instruction-binding.json.gz",
+      "sha256": "a4f7d781d0c8b1ae58d732fef3cde30a442d07a268c647f83324b2d8060804af",
+      "gzip_sha256": "7c7207da8e91c069dd788c37004fe6962a8868a7ea5b618d1abbffadb8f35050",
+      "bytes": 699
+    },
+    "mech/jit-object-verification.json": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/jit-object-verification.json.gz",
+      "sha256": "4472b21c78e4ae4f9bcab74dd040e5ec79d73623fa9b5f39cf01b7e4f3d1582a",
+      "gzip_sha256": "8c6b753260c1c15fe679200eed0719cd99e9bca99b389c84dc85f3a65afc3160",
+      "bytes": 79971
+    },
+    "mech/live-code/correlation/jit-code.json": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/live-code/correlation/jit-code.json.gz",
+      "sha256": "a0fc0245e39bc26e7d796896752b7831e57e00a3421cdca6799f9ad2ade70a85",
+      "gzip_sha256": "b5c9f80d5b5acadb0ebef95bd5a54979a082562b9c0cba98322843816ec4c60c",
+      "bytes": 531
+    },
+    "mech/live-code/correlation/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/live-code/correlation/mech_canonical_program_entry_v1.bin.gz",
+      "sha256": "426b7bdba4532fca5b6f1411262bcf4536c0da2743321d8df62c8f4892c87c67",
+      "gzip_sha256": "59c57b5afd35ecaba3513ba9d1016937edd583e88e74e0279683eb4473d248ec",
+      "bytes": 17400
+    },
+    "mech/lldb-collection.log": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/lldb-collection.log.gz",
+      "sha256": "d5b76e961b1ac8522f7509436223d90bfdbb84f6101873d9282e09bb813aa392",
+      "gzip_sha256": "38dfde6f590485e269a4b4c90f0dcec448ddcb7e6407aa442c22de1d275f836f",
+      "bytes": 719
+    },
+    "mech/object-export.stderr": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/object-export.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "mech/object-export.stdout": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/object-export.stdout.gz",
+      "sha256": "ab252782b5df0f9eeb0421729eca99562bc6e86a1a5cc48494ae1805797f3d74",
+      "gzip_sha256": "ade6f110196bdb19621076debd987ca60aee06679aa1c5724e209f23c6440f20",
+      "bytes": 281
+    },
+    "mech/plan.json": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/plan.json.gz",
+      "sha256": "5f1ed65d0388a43d6bcd56761bdf02167931251e0aa85947d9c62e58d67f39d1",
+      "gzip_sha256": "00fb968b1b19f63e5e591b2697ed6f4aabeb7c5e2e9d7fbfa7435fbcdf1453f6",
+      "bytes": 1850
+    },
+    "mech/profile-config.json": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/profile-config.json.gz",
+      "sha256": "8521032bf8948ec149c596d59210d6f4eccb617ca494485982d6d7577109c609",
+      "gzip_sha256": "7048027e2920bfbcc9f74362420de9e7228e576084b80fdd13481ed3130a7893",
+      "bytes": 403
+    },
+    "mech/profile-result.json": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/profile-result.json.gz",
+      "sha256": "c4a16837ebb7e095d6d99b70809ce9133940987d9d35aa3f5d99107221be2f66",
+      "gzip_sha256": "43a5157781710b5977a96caa85955f884e279dfca9706e8e6899470820451682",
+      "bytes": 38570
+    },
+    "mech/profile_owned.py": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/profile_owned.py.gz",
+      "sha256": "8a866aacf021bc4f79e007f62091c7d6b9d978422ebc40f08eb8e208ea642804",
+      "gzip_sha256": "15531a38fa345644830c75bdcb6848add9f9e3f7cf0d118e94094604f6802b88",
+      "bytes": 5639
+    },
+    "mech/residence-build.json": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/residence-build.json.gz",
+      "sha256": "586e7eceab1c032a7010a9af92ce39da22bd7b4c6311701ba51b87f04f426193",
+      "gzip_sha256": "b09788db185d82be6e29e1cab8240ce0708aaf3d8cd5cf6838d33928f5a6d26f",
+      "bytes": 565
+    },
+    "mech/residence.rs": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/residence.rs.gz",
+      "sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+      "gzip_sha256": "49a1bdb6a5d86947b132be290e5b7255bfdd355ab95aadf66cb8ecb9730f4daf",
+      "bytes": 10892
+    },
+    "mech/verify-and-annotate.py": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/verify-and-annotate.py.gz",
+      "sha256": "4c17b5c4f3980564c18b1678fa2addb735fc30a1be82b6160f6744ae44cf034e",
+      "gzip_sha256": "1583c3b501b34e75d2d38c1ab4e704c79af4664942b387cde238da307ccf0294",
+      "bytes": 4282
+    },
+    "mech/verify-and-annotate.py.stage.log": {
+      "path": "qualification/round-119-correlation-cost-profile/mech/verify-and-annotate.py.stage.log.gz",
+      "sha256": "dcbf27d6f5173e5775105e096bee44bcd93367ae0161b1e8867a247ee9d4ecc7",
+      "gzip_sha256": "5450b05576807103e5c0d8d48d9901f75f7e2753768699ca012e9a7a0dfd2040",
+      "bytes": 5839
+    },
+    "plan.json": {
+      "path": "qualification/round-119-correlation-cost-profile/plan.json.gz",
+      "sha256": "47c0d7e4ee3a45471a4cc47be88f1542d158ba5494ad555038c3f39789e6ec9e",
+      "gzip_sha256": "d09d8d6f6f342b5a582dfabf7358159a192d0f5ba473a740e5370ebecdd84950",
+      "bytes": 6466
+    },
+    "prepare-profile.py": {
+      "path": "qualification/round-119-correlation-cost-profile/prepare-profile.py.gz",
+      "sha256": "19e7269a5bb9705e244d975ba716599361264bbf6e102fe80d262c4f0aecf596",
+      "gzip_sha256": "f97f4d63f9efe06fbf900b920ffebc3a024839e5426ed6eaa0b538e7ed1bfb98",
+      "bytes": 7895
+    },
+    "result.json": {
+      "path": "qualification/round-119-correlation-cost-profile/result.json.gz",
+      "sha256": "88979f8749ea72046205502b0e0b3312b7a957ebff29be3484e6b989e8021474",
+      "gzip_sha256": "f066f60423829f3fc28eb1b9f228cce1795bc56526d6b89b8fa35c040d6ff28f",
+      "bytes": 2909
+    },
+    "route-build.json": {
+      "path": "qualification/round-119-correlation-cost-profile/route-build.json.gz",
+      "sha256": "4a986440a8e0490796c537c686d7053cadda122c275d3de3678427b9905fbbd2",
+      "gzip_sha256": "6e07eea7cba132c5d87dac945003fcb1e0fda9e7d14348c6a85ad796a8fbbf72",
+      "bytes": 4525
+    },
+    "route-build.log": {
+      "path": "qualification/round-119-correlation-cost-profile/route-build.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "route-inventory.json": {
+      "path": "qualification/round-119-correlation-cost-profile/route-inventory.json.gz",
+      "sha256": "030039007261e5d131401806de67f4fa2b8e74fb38e7bee1c6393e6623bb86cd",
+      "gzip_sha256": "80edfce912bbcbb5cada267cfd39cd065abd413239521dcac2d48a24d4430192",
+      "bytes": 345469
+    },
+    "route-inventory.stderr": {
+      "path": "qualification/round-119-correlation-cost-profile/route-inventory.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "route-inventory.stdout": {
+      "path": "qualification/round-119-correlation-cost-profile/route-inventory.stdout.gz",
+      "sha256": "f9432dd1bf19f5930f504b59c074c6212f488a1ed62547e7868aaba58d2b93f6",
+      "gzip_sha256": "8acc287de389f596a5f03548e8246f38999d1efaa78c8f27d421b98eec5a1ec3",
+      "bytes": 51
+    },
+    "route_inventory.rs": {
+      "path": "qualification/round-119-correlation-cost-profile/route_inventory.rs.gz",
+      "sha256": "75696c6eaa9d6fdff80f17c4f2eae3ceb8888b57162262df0de56f8019fed744",
+      "gzip_sha256": "1ba9a10d1314e1652effc57376e678f52d010a66a77a49d3d0a82bb690fc5bf9",
+      "bytes": 1832
+    }
+  },
+  "archived_files": 58,
+  "driver_artifacts": {
+    "c/correlation-c-residence": {
+      "path": "/private/tmp/mech-polybench-optimization/round-119/correlation-cost-profile/c/correlation-c-residence",
+      "sha256": "580fb33c29fb81295d168d7f7698c859dbf71e6897af4b6035e4e229a0deb7fd",
+      "bytes": 53376
+    },
+    "mech/residence-driver": {
+      "path": "/private/tmp/mech-polybench-optimization/round-119/correlation-cost-profile/mech/residence-driver",
+      "sha256": "edcb8744748276146a73856970af8aa247c303c10652c273e58d9c7feeeb4df1",
+      "bytes": 275044224
+    },
+    "route-inventory": {
+      "path": "/private/tmp/mech-polybench-optimization/round-119/correlation-cost-profile/route-inventory",
+      "sha256": "8b33dcbbb33d123c1d09b7979c289ce193464571378b7390dad51da31cbe483f",
+      "bytes": 259680048
+    }
+  }
+}

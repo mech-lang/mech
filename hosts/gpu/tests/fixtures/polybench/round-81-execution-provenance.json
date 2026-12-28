@@ -1,0 +1,13 @@
+{
+  "schema": "mech.polybench.fresh-paired-formal-provenance.v1",
+  "created_at": "2026-12-01T09:29:19.241708+00:00",
+  "freeze_sha256": "3cc51b087224a0fca3058f28ef6f602af7588afddd3e58071ffad126dfa76b79",
+  "selection": "training-experiments/product-fallback-capacity-screen.json",
+  "selection_sha256": "d352bc4dd8d8cd145f6d4c91c71bc779038e477639920f743f4005c636cef9d7",
+  "qualification": "training-experiments/product-fallback-capacity-qualification.json",
+  "qualification_sha256": "d19c277ea9e7a212192d55cf8a8591baf7f94b519c3e78baa417f1ef0c33b7fd",
+  "adapter_sha256": "19b6a9a0f8fd8d7ab864c88fe068664177f7000305f9a38035410e1ebf757f1c",
+  "optimization_observations": 525,
+  "holdout_observations": 525,
+  "holdout_use": "reporting only"
+}

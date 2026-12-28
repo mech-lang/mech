@@ -1,0 +1,215 @@
+{
+  "schema": "mech.polybench.matrix-operation-cost-profile.v1",
+  "created_at": "2026-11-29T14:52:24.104134+00:00",
+  "source_commit": "73d8dfbe3e956758d4eaf15693e5eaa4b679646c",
+  "compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+  "previous_goal_turn": "Progress:general unary matrix lowering/fusion accepted65;all900 formal observations and controls audited,4309archives verified and pushed. Correlation targeted gain;formal aggregate raw runtime did not improve,controls retained.",
+  "cases": [
+    "mvt",
+    "doitgen"
+  ],
+  "policy": "optimization-target-policy-v3.json",
+  "Mech": {
+    "schema": "mech.polybench.frozen-compiler-diagnostic.v1",
+    "created_at": "2026-11-29T14:51:17.441072+00:00",
+    "workspace_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+    "workspace_source_commit": "73d8dfbe3e956758d4eaf15693e5eaa4b679646c",
+    "host_source_sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+    "cases": [
+      "mvt",
+      "doitgen"
+    ],
+    "seconds_per_process": 30,
+    "sample_seconds": 3,
+    "method": "One owned30s checked-call residence per actor and case, one3s/1ms sample each, same-PID complete executable-byte binding. Diagnostic only; no timing score, throughput inference, retry, H diagnosis or production source changes.",
+    "census_actor": "candidate",
+    "performance_observations": 0,
+    "holdout_observations": 0,
+    "compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+    "profiled_driver": "/private/tmp/mech-polybench-optimization/round-120/native-unary-expressions/native-unary-expressions-complete-driver",
+    "profiled_driver_sha256": "cdc85a9639f417578fcaf81ec95fba6e33836156bb632694c42044a13d43da6b",
+    "object_census": "/private/tmp/mech-polybench-optimization/round-120/native-unary-expressions/execution-profile/profile-census.json",
+    "counter_gate": "/private/tmp/mech-polybench-optimization/round-120/native-unary-expressions/untimed-counter-gate.json",
+    "typed_ir_version": 462,
+    "reuse_driver": "/private/tmp/mech-polybench-optimization/round-121/matrix-operation-cost-profile/mech/residence-driver",
+    "reuse_driver_sha256": "676005369d6e3fbd5247e2c41458ca9a94c4fcf8a4357e59550cf7ba3d6428e4",
+    "actor": "accepted65",
+    "purpose": "Distinguish actual arithmetic/loop-control cost from numeric preflight,NaN scans,shape preparation,allocation and canonical publication on two O programs. Check source and C before selecting changes;no prediction or performance resampling."
+  },
+  "C": {
+    "mvt": {
+      "schema": "mech.polybench.c-comparison-diagnostic.v1",
+      "created_at": "2026-11-29T14:52:24.089383+00:00",
+      "case": "mvt",
+      "workspace_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+      "c_binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/mvt",
+      "c_binary_sha256": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8",
+      "c_compile_manifest": {
+        "arrays": {
+          "A": [
+            "n",
+            "n"
+          ],
+          "x1": [
+            "n"
+          ],
+          "x2": [
+            "n"
+          ],
+          "y_1": [
+            "n"
+          ],
+          "y_2": [
+            "n"
+          ]
+        },
+        "array_types": {
+          "A": "DATA_TYPE",
+          "x1": "DATA_TYPE",
+          "x2": "DATA_TYPE",
+          "y_1": "DATA_TYPE",
+          "y_2": "DATA_TYPE"
+        },
+        "outputs": [
+          "x1",
+          "x2"
+        ],
+        "source": "linear-algebra/kernels/mvt/mvt.c",
+        "source_sha256": "201dfe26e1119f3901b11f4c802e970dc48c7f6a0e64dca71854292d0c689465",
+        "compile_command": [
+          "clang",
+          "-DDATA_TYPE_IS_DOUBLE",
+          "-O3",
+          "-ffp-contract=off",
+          "-fno-fast-math",
+          "-DMINI_DATASET",
+          "-DPOLYBENCH_TIME",
+          "-I",
+          "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+          "-I",
+          "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/linear-algebra/kernels/mvt",
+          "/private/tmp/mech-polybench-optimization/rebuilt-c/mvt.c",
+          "-lm",
+          "-o",
+          "/private/tmp/mech-polybench-optimization/rebuilt-c/mvt"
+        ],
+        "binary_sha256": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8",
+        "validation_count": 80,
+        "status": "ok"
+      },
+      "c_residence_copy": "/private/tmp/mech-polybench-optimization/round-121/matrix-operation-cost-profile/c-mvt/mvt-c-residence",
+      "c_residence_sha256": "b988676c491080cf0c66f216c6740f775fa94949dca5f695a723a10f0ca9c530",
+      "diagnostic_iterations": 4000000,
+      "patch": {
+        "virtual_address": "0x1000028a8",
+        "branch_target": "0x1000028e4",
+        "bytes": 4,
+        "original_bytes": "00208052",
+        "replacement_bytes": "0f000014",
+        "purpose": "Diagnostic copy bypasses only pre-timer cache flush. Original measured C binary/flags/timer/inputs remain unchanged;discard every diagnostic clock."
+      },
+      "byte_exact_kernel": {
+        "start": "0x1000029e8",
+        "end_exclusive": "0x100003c38",
+        "bytes": 4688,
+        "sha256": "880d51a5c3fe102ca5cfe9fe4a8b823896b555666b1a749048595aec49e7b8e4",
+        "scope": "Post-cache-flush original main instruction range containing inlined kernel and following loop/control. Range excludes patch and is byte-identical to original."
+      },
+      "instruction_section_differences_confined_to_patch": true,
+      "method": "One owned process/one3s1ms sample;capture same-PID postflush main bytes,wait natural exit0,validate all finite outputs;discard diagnostic clocks. No latency estimate or benchmark observation.",
+      "performance_observations": 0,
+      "holdout_observations": 0
+    },
+    "doitgen": {
+      "schema": "mech.polybench.c-comparison-diagnostic.v1",
+      "created_at": "2026-11-29T14:52:24.103902+00:00",
+      "case": "doitgen",
+      "workspace_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+      "c_binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen",
+      "c_binary_sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+      "c_compile_manifest": {
+        "arrays": {
+          "A": [
+            "nr",
+            "nq",
+            "np"
+          ],
+          "sum": [
+            "np"
+          ],
+          "C4": [
+            "np",
+            "np"
+          ]
+        },
+        "array_types": {
+          "A": "DATA_TYPE",
+          "sum": "DATA_TYPE",
+          "C4": "DATA_TYPE"
+        },
+        "outputs": [
+          "A"
+        ],
+        "source": "linear-algebra/kernels/doitgen/doitgen.c",
+        "source_sha256": "fb1aed52d0707a37eb557474703b9503b2b103fd9128cce6f125fbbabfe13a5e",
+        "compile_command": [
+          "clang",
+          "-DDATA_TYPE_IS_DOUBLE",
+          "-O3",
+          "-ffp-contract=off",
+          "-fno-fast-math",
+          "-DMINI_DATASET",
+          "-DPOLYBENCH_TIME",
+          "-I",
+          "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+          "-I",
+          "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/linear-algebra/kernels/doitgen",
+          "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen.c",
+          "-lm",
+          "-o",
+          "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen"
+        ],
+        "binary_sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+        "validation_count": 960,
+        "status": "ok"
+      },
+      "c_residence_copy": "/private/tmp/mech-polybench-optimization/round-121/matrix-operation-cost-profile/c-doitgen/doitgen-c-residence",
+      "c_residence_sha256": "cccc305ef123340b2f383508e36e26052fec4dad5c499b706e6cfbad42d7cf4c",
+      "diagnostic_iterations": 4000000,
+      "patch": {
+        "virtual_address": "0x100001cac",
+        "branch_target": "0x100001ce4",
+        "bytes": 4,
+        "original_bytes": "00208052",
+        "replacement_bytes": "0e000014",
+        "purpose": "Diagnostic copy bypasses only pre-timer cache flush. Original measured C binary/flags/timer/inputs remain unchanged;discard every diagnostic clock."
+      },
+      "byte_exact_kernel": {
+        "start": "0x100001d90",
+        "end_exclusive": "0x100007bec",
+        "bytes": 24156,
+        "sha256": "6624288f057cb05a71f5fde7fdec99720fb909a6e1f468cba038832a2e8907e0",
+        "scope": "Post-cache-flush original main instruction range containing inlined kernel and following loop/control. Range excludes patch and is byte-identical to original."
+      },
+      "instruction_section_differences_confined_to_patch": true,
+      "method": "One owned process/one3s1ms sample;capture same-PID postflush main bytes,wait natural exit0,validate all finite outputs;discard diagnostic clocks. No latency estimate or benchmark observation.",
+      "performance_observations": 0,
+      "holdout_observations": 0
+    }
+  },
+  "questions": [
+    "MVT two fused vector-product epilogues still15.02x C:where does execution spend time?",
+    "Doitgen single product regressed in O probe:actual input scan,arithmetic or surrounding construction?",
+    "Which precise C kernel mechanisms differ while arithmetic remains ordered?"
+  ],
+  "prior_work_check": "Two/four product-row grouping already accepted;transposed views/product epilogues already present in MVT. R34/R46 schema-key reuse failed;R118 shape-only preparation small. R120 new unary input guard might affect old operations but causality unproven. Inspect actual preflight code before blaming it.",
+  "method": "Sequential owned accepted65 MVT/Doitgen then original-C arithmetic residence processes;one3s1ms sample each,complete same-PID executable-byte binding,finite C values and exact current source reports. No Rust edits/builds during profiles;all diagnostic clocks discarded. No H profile,diagnosis,tuning or performance observation.",
+  "accepted_history_index": 65,
+  "formal_history_entries": 66,
+  "accepted_scores": {
+    "optimization": 7.507034995378501,
+    "holdout": 21.59965503756393
+  },
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

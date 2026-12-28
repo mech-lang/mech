@@ -1,0 +1,6 @@
+{
+  "source_patch_sha256": "52856ce584adbe4027ee9a0501c0c7b670b0e5091fd9995abfa5af78ccedf601",
+  "release_tests_sha256": "1f9cb1afffd22d028d374d0b1e9e40a14bc7165d2ffe2e6cf215a01dac0d89b2",
+  "release_tests_passed": 55,
+  "release_tests_failed": 0
+}

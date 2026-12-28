@@ -1,0 +1,94 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "The shared row-band schedule improves prepared entry in both confirmations. Complete-call comparisons and the native slice inside the complete worker leave the complete-call effect unresolved. Exact linked workers show this selected scope preserves the other 29 cases.",
+  "scope": [
+    "2mm"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/compiler",
+      "sha256": "485b5d9580d37afbfbe2ae872bf7aaf36d5cf01e25861693987010cb9349cfea"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/compiler",
+      "sha256": "292c309052168cacd4994d04149a5ad9b2067d00c803a20581463e14441af9b4"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/studies/fused-product-row-tiles/intent.json",
+    "sha256": "c086d8cd6b5ae49205f0f94595e3a5206a7439c7548dc771942cc805e5d16cb3"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/studies/fused-product-row-tiles/plan.json",
+    "sha256": "b3527fba7b1d0cb433be33839cb3fa238bc0ebaa2729f64188fcc37e25a4fdfe"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/studies/fused-product-row-tiles/screen-whole/result.json",
+        "sha256": "ea7bc9bce59880f8d94ea816f31fff64c3a0a5b973a62312e6023d723ebe03a0"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/studies/fused-product-row-tiles/screen-whole/observations.jsonl",
+        "sha256": "37c7cba9b80a2d220229769c3bfeec6d50368ddbcd2acdb1f02e5b4fda30aea7"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/studies/fused-product-row-tiles/screen-entry/result.json",
+        "sha256": "195e662723f94fd3dd81ed5ed568be06c601a2233d514e90b58d8d68f5adf4cb"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/studies/fused-product-row-tiles/screen-entry/observations.jsonl",
+        "sha256": "052e8e2ab32d527019ebdde5b30595e5d266f92e41119e6ff431ea6d7f696757"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/studies/fused-product-row-tiles/confirm-whole/result.json",
+        "sha256": "e58ba35300d0425efed13539b9945384c4e9841b382bd36371d3911d6c697c27"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/studies/fused-product-row-tiles/confirm-whole/observations.jsonl",
+        "sha256": "38b1d088702666075931e4afc6d07181e8c218a5d08cbcbc2e1a35ee10c2f2f8"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/studies/fused-product-row-tiles/confirm-entry/result.json",
+        "sha256": "e47c2f04abf36a665869d9d0df896f018d6f9b5fd3d07c6f7100f478ebd7c675"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/studies/fused-product-row-tiles/confirm-entry/observations.jsonl",
+        "sha256": "f7708c53c6559a88c7e44de95a9999ff5e208bc8b16843ce32695737790ddc85"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/fused-product-row-tiles-pooled-confirmations.json",
+      "sha256": "3fda17fe5a4f29d469db94510f45ca78658748b761eae2d7c45e10332259c3d1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/fused-product-row-tiles-physical.json",
+      "sha256": "9698305f6467cba473ae21f6b7505d283f965fdfce2e3b5a84be3a9703676e85"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/complete-call-slices/fused-product-row-tiles/summary.json",
+      "sha256": "f98799ffd2e981df1601e438d89596117dfe3d3e79739f915c69797e2d2264e9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/selected/edge/qualification.json",
+      "sha256": "55ae0c94fd01f6b56f8515cd848e10d87d0bd5e162993a7c4c0fc30c56a2b81a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/scope.json",
+      "sha256": "b357200f69a0e664eeb5410f490f7ac8dd92d9511ff44fa560a6b61003460768"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/selected/measured-source.patch",
+      "sha256": "4153bce8e0fb93c5dfe16e4c0a944c85f4bf00cf135222ca5c7d4e7b54cf3a46"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

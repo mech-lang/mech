@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "register-product-chain-hot-first",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/register-product-chain-hot-first/physical-work.json",
+      "sha256": "886cc4eb38e20944b40d01c2f7c710ea0e2c9c613264e8c2df33c28cac08e70f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/register-product-chain-hot-first/edge-candidate/qualification.json",
+      "sha256": "9db90f2d1e0ac84850cfec608ca28ac494efcbaa44e99ac1678d547f378d9b62"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/register-product-chain-hot-first/paired-right-intent.md",
+      "sha256": "824358d5fdc51b8a9d8a585450c84988b0be07628ff731e03381bd885fa664aa"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/register-product-chain-hot-first/measured.patch",
+      "sha256": "feac2b8f17759226a04708983cf73e4237201851401aaa6d238eb712a6edfefc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/register-product-chain-hot-first/focused-scope.json",
+      "sha256": "d87d9c71f4a64ff099a24393aead01761eafcc978ebe5b6f8d044cd17b747b62"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/register-product-chain-hot-first/strict-profile.json",
+      "sha256": "0c945e565882a64b84b39a1aabbc68cda4c55399b8b7e15b8ec3956ebcb43cc2"
+    }
+  ],
+  "hypothesis": "Forward each pair of finished producer dots directly into a register-resident pair of result rows. The graph proof admits a sole-use intermediate, immutable inputs, and a scalar producer epilogue. The runtime picks complete narrow SIMD shapes after the existing source storage admission. Carried addresses preserve the combined replicate loads. The short arithmetic body is aligned to stay inside an executable page.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

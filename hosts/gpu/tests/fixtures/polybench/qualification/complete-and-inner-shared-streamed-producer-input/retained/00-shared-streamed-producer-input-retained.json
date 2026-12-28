@@ -1,0 +1,90 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Two independent ATAX confirmations support a 6.80% entry speedup, with complete calls below C in both. The schedule eliminates 378 reached loads of the shared input vector, retains each original ordered sum and produces the same exact live-outs and allocation outcomes. The remaining 14 optimization actors match byte for byte.",
+  "scope": [
+    "atax"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/compiler",
+      "sha256": "43547062e934781a97bc7929b8c14556365a3d1f950f457847298d63e6a1a880"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/compiler",
+      "sha256": "7ba851a74b55cf682072ca78286f08c24988546ca35256db1ee7d2430a0d5fc3"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/studies/shared-streamed-producer-input/intent.json",
+    "sha256": "c760f8488ec85d6d62e8c0bef3b45bd64aaa6fa5f9815df0fb2570f091e5a7d6"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/studies/shared-streamed-producer-input/plan.json",
+    "sha256": "6fa0d9f8be202011f917fc195c2b387bdf77540e1b6cb6527b6c81ca1fdcafd7"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/studies/shared-streamed-producer-input/screen-whole/result.json",
+        "sha256": "ff69b0afc129fc80c600604e0020558d2a49ee5f20235461429b14f7f605098b"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/studies/shared-streamed-producer-input/screen-whole/observations.jsonl",
+        "sha256": "e8a16a28535c16c7161b435b4bb029e5577ac3a52abe88bd75278b3c416e907d"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/studies/shared-streamed-producer-input/screen-entry/result.json",
+        "sha256": "49d90b848217c24fc344dd3311746c040a2a1fdcfdbb3cdbbf9559deba68eaae"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/studies/shared-streamed-producer-input/screen-entry/observations.jsonl",
+        "sha256": "1741d464d267b877d61716081f68821d5dc368d04be4bc8b11201ffb303ddf98"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/studies/shared-streamed-producer-input/confirm-whole/result.json",
+        "sha256": "29797f5f93bd8f7235b81fcbc8deb46710935674e8a091ab36f499341a7c6102"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/studies/shared-streamed-producer-input/confirm-whole/observations.jsonl",
+        "sha256": "63b7a5187b860df4f874c8198f6dcbf4503039191063169fb0eccf37baeaa88d"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/studies/shared-streamed-producer-input/confirm-entry/result.json",
+        "sha256": "d09885e58bdaa6fca8d03a496c22b926f1b5af4d2ace23c76b38226ace7c3dc4"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/studies/shared-streamed-producer-input/confirm-entry/observations.jsonl",
+        "sha256": "426b0fb790bf144f1bee0094b0b9c379fd709b76935ea46a8b130c78db307a2c"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/scope.json",
+      "sha256": "5ea0050668e9d7bc21dbaed789cc2b506184171960980e5b7ffa52dc87119f34"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/producer-work.json",
+      "sha256": "85b5ced5051228e83d8c8f17f15ff0c616ab89d18b92d826db7a6bf4e6231537"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/pooled-confirmations.json",
+      "sha256": "8861d08cf77d8c3f1223c30b1d8701edb998bf899223c7e14345fbf789790c0b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/edge-B/receipt.json",
+      "sha256": "cb0009ddb6f9e691c3ba10343ab81a0c09e2a05a362ce20f49f2b21baa38dedc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/source-binding.json",
+      "sha256": "3210440d68d13e54133310a2b3dc21eb308ab29caba3ff0d715de16a1477a45f"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

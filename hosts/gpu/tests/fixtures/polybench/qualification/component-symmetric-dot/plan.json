@@ -1,0 +1,1165 @@
+{
+  "schema": "mech.polybench.prospective-boundaries.v1",
+  "kind": "component",
+  "id": "symmetric-dot/5d85b016ed38ded521d5457327bdff9560ec7d3b65621bd58ebff7a05af87706",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+      "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "bd6d2880bd742d59dcbe6715e58cd53a0b4f1062a1de4fc0aa8327899ec31c44"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "host": {
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "arms": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/arms/selected-verified-candidate/arm/arm.json",
+      "sha256": "a91b76458f0141498db2206d9dd3284a6637fad8d054a18341a5a4b9ceaa1570"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/arms/symmetric-candidate/arm/arm.json",
+      "sha256": "81b35f8c0d33e5ff76c551668342bd4270ffb2c1e5be76385551fddb459992ed"
+    }
+  },
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/selected/compiler",
+      "sha256": "ff7d5f44454bf7f00d33b8d70343ec3bac21a44667b012ef4b4cc32b860c76aa"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/symmetric/compiler",
+      "sha256": "097540ab8e6e518f04c32a769fd4863dd05417ac48aa0beaca450d5b4f784bd2"
+    }
+  },
+  "c_index": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/index.json",
+    "sha256": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "cases_with_changed_objects": [
+    "correlation",
+    "covariance"
+  ],
+  "actors": {
+    "whole": {
+      "correlation": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/arms/selected-verified-candidate/arm/whole/arm/correlation/original/worker",
+            "whole"
+          ],
+          "sha256": "e00dd94b95bd4a02b1d652bf4a53a33c3952bd30e24c3ea6071e5a9646daf19d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/arms/symmetric-candidate/arm/whole/arm/correlation/original/worker",
+            "whole"
+          ],
+          "sha256": "6aac786626029471c255dc37ec2b381be848559050cbcaf9be2a388c7f26d914",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/correlation/strict-complete",
+            "whole"
+          ],
+          "sha256": "60d4da0db0a53fcba820b3bb3eb0c33bf328ae58fce0967de490243e19926a79",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "covariance": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/arms/selected-verified-candidate/arm/whole/arm/covariance/original/worker",
+            "whole"
+          ],
+          "sha256": "972eaff487f403ef275cfb47f3aba198d86885f91406e0c14e9b4de34c0013a1",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/arms/symmetric-candidate/arm/whole/arm/covariance/original/worker",
+            "whole"
+          ],
+          "sha256": "d22ace3e01059e0a0d1522694fd5f3b1a8727f866b32b6045bfe592ef19406cf",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/covariance/strict-complete",
+            "whole"
+          ],
+          "sha256": "16c6a5aa7edc916fe376b9f4b949cdc80c7f9ffb94e860f7249bea1858ee92e2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "entry": {
+      "correlation": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/arms/selected-verified-candidate/entry/correlation/original/worker",
+            "sample"
+          ],
+          "sha256": "2e504be5bc7d0c87755b4fcb862b364dfeb9da7177814b91d0bdbe1954f97585",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/arms/symmetric-candidate/entry/correlation/original/worker",
+            "sample"
+          ],
+          "sha256": "1e2250be90fb8f2eec7e5c190802e56b4513bf5531404edc1c8b49e107761ca2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/correlation",
+            "1"
+          ],
+          "sha256": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "covariance": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/arms/selected-verified-candidate/entry/covariance/original/worker",
+            "sample"
+          ],
+          "sha256": "ebb108cb55519d0d7bfbb16c765ede8a8528540c092828b9477060525cd9eb5a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/arms/symmetric-candidate/entry/covariance/original/worker",
+            "sample"
+          ],
+          "sha256": "1f6c239af5708c09c4f4c442b12786ccc317ffe49667458787836340962da03c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/covariance",
+            "1"
+          ],
+          "sha256": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "direct": {}
+  },
+  "stages": {
+    "screen-whole": {
+      "scope": [
+        "correlation",
+        "covariance"
+      ],
+      "population": [
+        "correlation",
+        "covariance"
+      ],
+      "group": "screen",
+      "lane": "whole",
+      "seed": 10681218996362439074,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CAB",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BCA",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "CBA",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BAC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "ACB",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "BCA",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "BAC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ACB",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "ABC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "CBA",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "CAB",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ABC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CBA",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "ACB",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "CAB",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "BCA",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BAC",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "BAC",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ACB",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "BCA",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "CBA",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CAB",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        }
+      ]
+    },
+    "screen-entry": {
+      "scope": [
+        "correlation",
+        "covariance"
+      ],
+      "population": [
+        "correlation",
+        "covariance"
+      ],
+      "group": "screen",
+      "lane": "entry",
+      "seed": 1090348880722172081,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ACB",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CAB",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CBA",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BCA",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BAC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "ABC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ACB",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "BCA",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CBA",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "CAB",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BAC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "BAC",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BCA",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CAB",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "ACB",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CBA",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CBA",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CAB",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "BCA",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "ACB",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BAC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        }
+      ]
+    },
+    "confirm-whole": {
+      "scope": [
+        "correlation",
+        "covariance"
+      ],
+      "population": [
+        "correlation",
+        "covariance"
+      ],
+      "group": "confirm",
+      "lane": "whole",
+      "seed": 7492479557648610572,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CBA",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "BCA",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "ABC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ACB",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BAC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CAB",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CAB",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "BAC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CBA",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "ACB",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "ABC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BCA",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CBA",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "ACB",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "CAB",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "BAC",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BCA",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "CBA",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ACB",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "BAC",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BCA",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CAB",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        }
+      ]
+    },
+    "confirm-entry": {
+      "scope": [
+        "correlation",
+        "covariance"
+      ],
+      "population": [
+        "correlation",
+        "covariance"
+      ],
+      "group": "confirm",
+      "lane": "entry",
+      "seed": 16138253888275689863,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "BAC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CAB",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "ACB",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BCA",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "ABC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CBA",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ACB",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "CAB",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "BCA",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BAC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "CBA",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ABC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CBA",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BCA",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "ACB",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CAB",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BAC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ACB",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CAB",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "BAC",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ABC",
+          "cases": [
+            "covariance",
+            "correlation"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BCA",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CBA",
+          "cases": [
+            "correlation",
+            "covariance"
+          ]
+        }
+      ]
+    }
+  },
+  "boundaries": {
+    "whole": "Ordinary complete Mech and strict C calls including required setup, kernel and reclamation, pausing for output inspection.",
+    "entry": "Prepared compact entry versus the original strict C kernel, with binding, outer preparation, inspections and release excluded.",
+    "direct": "Only measured mech_compact_f64_into_v1 leaf versus strict C kernel; caller inputs/visible destination ready. No extrapolation."
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/symmetric-dot/intent.json",
+    "sha256": "5d85b016ed38ded521d5457327bdff9560ec7d3b65621bd58ebff7a05af87706"
+  }
+}

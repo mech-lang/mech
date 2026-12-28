@@ -1,0 +1,64 @@
+{
+  "swept": {
+    "two-rows": {
+      "runtime_ratio": 1.3420435153583619,
+      "speedup_percent": -25.486767861400306,
+      "speedup_interval95_percent": [
+        -29.41176470588236,
+        -17.53155680224403
+      ]
+    },
+    "four-rows": {
+      "runtime_ratio": 1.862094709897611,
+      "speedup_percent": -46.29703877656224,
+      "speedup_interval95_percent": [
+        -52.151872542933994,
+        -30.548148148148147
+      ]
+    }
+  },
+  "unswept": {
+    "two-rows": {
+      "runtime_ratio": 1.324306794227339,
+      "speedup_percent": -24.48879637565813,
+      "speedup_interval95_percent": [
+        -28.863045898799953,
+        -18.673348279045232
+      ]
+    },
+    "four-rows": {
+      "runtime_ratio": 2.0606453705205126,
+      "speedup_percent": -51.47151400692478,
+      "speedup_interval95_percent": [
+        -57.14392189013937,
+        -47.23333333333334
+      ]
+    }
+  },
+  "cache_sweep": {
+    "selected": {
+      "runtime_ratio": 1.5203502513377654,
+      "speedup_percent": -34.22568259385665,
+      "speedup_interval95_percent": [
+        -40.08938981733385,
+        -29.292252734985492
+      ]
+    },
+    "two-rows": {
+      "runtime_ratio": 1.5407126239745317,
+      "speedup_percent": -35.094969403163,
+      "speedup_interval95_percent": [
+        -39.12946262204666,
+        -29.818947368421057
+      ]
+    },
+    "four-rows": {
+      "runtime_ratio": 1.3738589864652186,
+      "speedup_percent": -27.212326020963395,
+      "speedup_interval95_percent": [
+        -36.75147005880235,
+        -5.555555555555558
+      ]
+    }
+  }
+}

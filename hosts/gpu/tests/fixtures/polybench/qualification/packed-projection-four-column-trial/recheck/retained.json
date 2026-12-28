@@ -1,0 +1,82 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Two fresh confirmations support the compiled-entry gain. Complete-call impact is inconclusive.",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/grouped-projection-isolated/compiler",
+      "sha256": "e305dbf012c7a310d5ea4225212fad5843ce15a5dc7d5af7b927a033c777e946"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/placement-compiler",
+      "sha256": "795a99a026f04e7b7cd33658a674f68dec6590dd02b7a1af56080e84cdf4d693"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns-recheck/intent.json",
+    "sha256": "5b3be4bde2650209bc7b91408efe3c047653f2024e264570e89083be63bc2ad0"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns-recheck/plan.json",
+    "sha256": "64c22b17c843683b149e668136e703e9c5b59b76e3c43fefd7a8db05566e761c"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns-recheck/screen-whole/result.json",
+        "sha256": "0dd43d6600201ad8f8537b104c225018f89f831d0c4d5d0f77ed3f4de492c79f"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns-recheck/screen-whole/observations.jsonl",
+        "sha256": "58a1cd74758d38e6f839ba2807e20a3cf84c1225da3427fe0dc626807adfaa3c"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns-recheck/screen-entry/result.json",
+        "sha256": "cd942991b49d87490913a11ae64ba74e41f8039f933097eb43ec42ce34e76ebb"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns-recheck/screen-entry/observations.jsonl",
+        "sha256": "589813d4d89cf8743d6deab98d28884feb5812c22850118f64624fadf4538761"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns-recheck/confirm-whole/result.json",
+        "sha256": "7f0155b8a410b17445bbf8a13c1e2c80bdcc046383f6971022c49c6e6b2b2a35"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns-recheck/confirm-whole/observations.jsonl",
+        "sha256": "3d32eaea4ba9bd5f57c5f9278b02cf587cd9f974fcf9139c3fe7c3c6e38e1fa4"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns-recheck/confirm-entry/result.json",
+        "sha256": "623aa91961eb23a7a768e19199a037094619d69cd7ac011b16cce721ec5e6438"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/studies/packed-projection-four-columns-recheck/confirm-entry/observations.jsonl",
+        "sha256": "7e75c8a90fbda57510dc4e1cedc89b7da247c506c3db61e7282c0387ae85437a"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/packed-projection-four-columns-pooled-confirmations.json",
+      "sha256": "50ad6a1c72c97b53e2f0590fa0515cea5229f9925ce7565dc8c0440073124329"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/physical-work.json",
+      "sha256": "d5f00d289ebb7626a5ddc8e7bd5e6c8456ff9ad4bce3a2708cf4ac94d2ff20db"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-projection-four-columns/placement-replay/receipt.json",
+      "sha256": "432f189e4507ebedd85949dbe3e135492fdc5d20c98e4b0c77ac1686672bd1ef"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

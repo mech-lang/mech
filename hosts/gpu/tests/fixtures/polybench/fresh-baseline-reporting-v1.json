@@ -1,0 +1,27 @@
+{
+  "schema": "mech.polybench.fresh-baseline-reporting.v1",
+  "effective_from_history_index": 73,
+  "selection_policy": "performance-selection-policy-v5.json",
+  "optimization_confirmation": "optimization-confirmation-v1.json",
+  "scope": "Measure the baseline executable, candidate and pinned C executable within each kernel block for every comparison. Use the same measured C median for both Mech/C ratios. Historical receipts identify executables and preserve the record. Every new speedup uses fresh observations.",
+  "primary_reporting": "Sum the fifteen baseline or candidate Mech kernel medians and divide by the sum of the same fifteen C kernel medians. Speedup percent is 100 * (previous_ratio / new_ratio - 1). Also report the equal-weight geometric mean and individual ratios.",
+  "optimization": "Use the optimization set to select and repair compiler changes. When checking a repair against a retained working version, freeze that exact working binary as the reporting baseline and inspect all fifteen paired effects. Independent formal promotion still compares to the accepted compiler on optimization only.",
+  "holdout": "Measure the baseline on the holdout for reporting after the candidate is fixed. Supersedes the older holdout baseline exclusion. The fifteen holdouts never enter compiler selection, repair selection or promotion.",
+  "kernel_actors": [
+    "mech",
+    "c",
+    "reference",
+    "incumbent"
+  ],
+  "fresh_actors": [
+    "mech",
+    "c",
+    "reference"
+  ],
+  "samples_per_actor_case": 5,
+  "optimization_observations": 525,
+  "holdout_observations": 525,
+  "total_observations": 1050,
+  "training": "A Mech-only experiment can report a same-run Mech speedup. Reporting Mech/C in either column requires the C kernel to be measured in that campaign.",
+  "supplement": "A report-only measurement is independent of promotion. Round 72 may receive one report-only paired holdout comparison because its original holdout lacked a fresh incumbent."
+}

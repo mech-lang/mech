@@ -1,0 +1,694 @@
+{
+  "schema": "mech.polybench.activation-instruction-path.v1",
+  "complete": true,
+  "created_at": "2026-12-01T19:51:10.952921+00:00",
+  "compiler_fingerprint": "946a6803a6a3b74ee0c114afde2a54d514c23c4b40e38fb375b1f837e95f6bbd",
+  "driver_sha256": "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1",
+  "scope": "Exact activation path of all 15 optimization programs on the previously frozen binary. Trace every reached instruction inside the executable and the captured JIT functions, including host callbacks from JIT. Record transfers outside those images separately. Verify both phase tags/return addresses; trace activation only. No wall clock samples.",
+  "method": "Follow actual AArch64 branches, calls, returns, JIT entries and Rust callbacks to the unique checked activation return. Count straight-line instructions in each executed block. Bind each reached host symbol to the executable, every JIT function to its original Object and call relocations, and both Prepared::run tags and return PCs. System library transfers are counted but their internal instructions are outside the scope.",
+  "processes": 15,
+  "cases": {
+    "2mm": {
+      "empty_source_activation": true,
+      "host_and_generated_instructions": 1326,
+      "host_instructions": 1231,
+      "jit_instructions": 95,
+      "entry_wrapper_instructions": 95,
+      "external_transfers": {
+        "_tlv_get_addr": 2
+      },
+      "largest_host_symbols": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          349
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          204
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+          84
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admission_predecessor",
+          38
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+          36
+        ]
+      ],
+      "driver_pid": 60601
+    },
+    "3mm": {
+      "empty_source_activation": true,
+      "host_and_generated_instructions": 1330,
+      "host_instructions": 1231,
+      "jit_instructions": 99,
+      "entry_wrapper_instructions": 99,
+      "external_transfers": {
+        "_tlv_get_addr": 2
+      },
+      "largest_host_symbols": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          349
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          204
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+          84
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admission_predecessor",
+          38
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+          36
+        ]
+      ],
+      "driver_pid": 60604
+    },
+    "atax": {
+      "empty_source_activation": true,
+      "host_and_generated_instructions": 1326,
+      "host_instructions": 1231,
+      "jit_instructions": 95,
+      "entry_wrapper_instructions": 95,
+      "external_transfers": {
+        "_tlv_get_addr": 2
+      },
+      "largest_host_symbols": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          349
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          204
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+          84
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admission_predecessor",
+          38
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+          36
+        ]
+      ],
+      "driver_pid": 60665
+    },
+    "bicg": {
+      "empty_source_activation": true,
+      "host_and_generated_instructions": 1326,
+      "host_instructions": 1231,
+      "jit_instructions": 95,
+      "entry_wrapper_instructions": 95,
+      "external_transfers": {
+        "_tlv_get_addr": 2
+      },
+      "largest_host_symbols": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          349
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          204
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+          84
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admission_predecessor",
+          38
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+          36
+        ]
+      ],
+      "driver_pid": 60668
+    },
+    "cholesky": {
+      "empty_source_activation": true,
+      "host_and_generated_instructions": 1482,
+      "host_instructions": 1379,
+      "jit_instructions": 103,
+      "entry_wrapper_instructions": 103,
+      "external_transfers": {
+        "_tlv_get_addr": 2
+      },
+      "largest_host_symbols": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          352
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          232
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+          84
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run_with_window::<<mech_gpu::native_artifact::program::linked::LinkedProgramArtifact>::evaluate_into::{closure#0}>::{closure#14}",
+          71
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+          46
+        ],
+        [
+          "<core::slice::iter::ChunksExact<u64> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::traits::iterator::Iterator::any::check<&[u64], <mech_gpu::native_artifact::program::runtime::session::Prepared>::run_with_window<<mech_gpu::native_artifact::program::linked::LinkedProgramArtifact>::evaluate_into::{closure#0}>::{closure#13}>::{closure#0}, core::ops::control_flow::ControlFlow<()>>",
+          41
+        ]
+      ],
+      "driver_pid": 60671
+    },
+    "correlation": {
+      "empty_source_activation": true,
+      "host_and_generated_instructions": 1509,
+      "host_instructions": 1400,
+      "jit_instructions": 109,
+      "entry_wrapper_instructions": 109,
+      "external_transfers": {
+        "_tlv_get_addr": 2
+      },
+      "largest_host_symbols": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          352
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          232
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+          84
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run_with_window::<<mech_gpu::native_artifact::program::linked::LinkedProgramArtifact>::evaluate_into::{closure#0}>::{closure#14}",
+          77
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admission_predecessor",
+          43
+        ]
+      ],
+      "driver_pid": 60680
+    },
+    "covariance": {
+      "empty_source_activation": true,
+      "host_and_generated_instructions": 1328,
+      "host_instructions": 1231,
+      "jit_instructions": 97,
+      "entry_wrapper_instructions": 97,
+      "external_transfers": {
+        "_tlv_get_addr": 2
+      },
+      "largest_host_symbols": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          349
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          204
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+          84
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admission_predecessor",
+          38
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+          36
+        ]
+      ],
+      "driver_pid": 60684
+    },
+    "deriche": {
+      "empty_source_activation": false,
+      "host_and_generated_instructions": 1997,
+      "host_instructions": 1856,
+      "jit_instructions": 141,
+      "entry_wrapper_instructions": 141,
+      "external_transfers": {
+        "_tlv_get_addr": 3
+      },
+      "largest_host_symbols": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          352
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          245
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run_with_window::<<mech_gpu::native_artifact::program::linked::LinkedProgramArtifact>::evaluate_into::{closure#0}>::{closure#14}",
+          218
+        ],
+        [
+          "<core::slice::iter::ChunksExact<u64> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::traits::iterator::Iterator::any::check<&[u64], <mech_gpu::native_artifact::program::runtime::session::Prepared>::run_with_window<<mech_gpu::native_artifact::program::linked::LinkedProgramArtifact>::evaluate_into::{closure#0}>::{closure#13}>::{closure#0}, core::ops::control_flow::ControlFlow<()>>",
+          140
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+          84
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admission_predecessor",
+          71
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::unscoped_remaining::{closure#0}, core::option::Option<(u64, u64)>>",
+          68
+        ]
+      ],
+      "driver_pid": 60747
+    },
+    "doitgen": {
+      "empty_source_activation": true,
+      "host_and_generated_instructions": 1324,
+      "host_instructions": 1231,
+      "jit_instructions": 93,
+      "entry_wrapper_instructions": 93,
+      "external_transfers": {
+        "_tlv_get_addr": 2
+      },
+      "largest_host_symbols": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          349
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          204
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+          84
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admission_predecessor",
+          38
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+          36
+        ]
+      ],
+      "driver_pid": 60750
+    },
+    "durbin": {
+      "empty_source_activation": true,
+      "host_and_generated_instructions": 1504,
+      "host_instructions": 1394,
+      "jit_instructions": 110,
+      "entry_wrapper_instructions": 110,
+      "external_transfers": {
+        "_tlv_get_addr": 2
+      },
+      "largest_host_symbols": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          352
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          232
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+          84
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run_with_window::<<mech_gpu::native_artifact::program::linked::LinkedProgramArtifact>::evaluate_into::{closure#0}>::{closure#14}",
+          71
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admission_predecessor",
+          43
+        ]
+      ],
+      "driver_pid": 60753
+    },
+    "gemm": {
+      "empty_source_activation": true,
+      "host_and_generated_instructions": 1326,
+      "host_instructions": 1231,
+      "jit_instructions": 95,
+      "entry_wrapper_instructions": 95,
+      "external_transfers": {
+        "_tlv_get_addr": 2
+      },
+      "largest_host_symbols": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          349
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          204
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+          84
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admission_predecessor",
+          38
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+          36
+        ]
+      ],
+      "driver_pid": 60756
+    },
+    "gramschmidt": {
+      "empty_source_activation": true,
+      "host_and_generated_instructions": 1695,
+      "host_instructions": 1586,
+      "jit_instructions": 109,
+      "entry_wrapper_instructions": 109,
+      "external_transfers": {
+        "_tlv_get_addr": 2
+      },
+      "largest_host_symbols": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          352
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          232
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run_with_window::<<mech_gpu::native_artifact::program::linked::LinkedProgramArtifact>::evaluate_into::{closure#0}>::{closure#14}",
+          191
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          138
+        ],
+        [
+          "<core::slice::iter::ChunksExact<u64> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::traits::iterator::Iterator::any::check<&[u64], <mech_gpu::native_artifact::program::runtime::session::Prepared>::run_with_window<<mech_gpu::native_artifact::program::linked::LinkedProgramArtifact>::evaluate_into::{closure#0}>::{closure#13}>::{closure#0}, core::ops::control_flow::ControlFlow<()>>",
+          113
+        ],
+        [
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+          84
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+          46
+        ]
+      ],
+      "driver_pid": 60759
+    },
+    "mvt": {
+      "empty_source_activation": true,
+      "host_and_generated_instructions": 1327,
+      "host_instructions": 1231,
+      "jit_instructions": 96,
+      "entry_wrapper_instructions": 96,
+      "external_transfers": {
+        "_tlv_get_addr": 2
+      },
+      "largest_host_symbols": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          349
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          204
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+          84
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admission_predecessor",
+          38
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+          36
+        ]
+      ],
+      "driver_pid": 60823
+    },
+    "nussinov": {
+      "empty_source_activation": true,
+      "host_and_generated_instructions": 1346,
+      "host_instructions": 1240,
+      "jit_instructions": 106,
+      "entry_wrapper_instructions": 106,
+      "external_transfers": {
+        "_tlv_get_addr": 2
+      },
+      "largest_host_symbols": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          349
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          204
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+          84
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admission_predecessor",
+          38
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+          36
+        ]
+      ],
+      "driver_pid": 60826
+    },
+    "seidel-2d": {
+      "empty_source_activation": true,
+      "host_and_generated_instructions": 1343,
+      "host_instructions": 1240,
+      "jit_instructions": 103,
+      "entry_wrapper_instructions": 103,
+      "external_transfers": {
+        "_tlv_get_addr": 2
+      },
+      "largest_host_symbols": [
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          349
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          204
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          138
+        ],
+        [
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+          84
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+          46
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admission_predecessor",
+          38
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+          36
+        ]
+      ],
+      "driver_pid": 60829
+    }
+  },
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-190-selected-leaf-matrix-factories/activation-instruction-path.tar.gz",
+    "sha256": "d95d841382fbb08b592788509c64b59e0135603b724f41fbfb02cf66e238636a",
+    "bytes": 212468
+  }
+}

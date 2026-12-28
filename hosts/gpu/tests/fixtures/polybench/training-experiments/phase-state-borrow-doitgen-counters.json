@@ -1,0 +1,105 @@
+{
+  "schema": "mech.polybench.phase-state-checked-counters.v1",
+  "created_at": "2026-12-01T00:30:57.082000+00:00",
+  "case": "doitgen",
+  "metrics": {
+    "ri_instructions": {
+      "medians": {
+        "working": 77962,
+        "candidate": 76220,
+        "C": 63998
+      },
+      "corrected_per_block": {
+        "working": [
+          78605,
+          79618,
+          76941,
+          77185,
+          77962,
+          78966,
+          77901
+        ],
+        "candidate": [
+          75512,
+          75792,
+          77022,
+          77566,
+          83566,
+          76029,
+          76220
+        ],
+        "C": [
+          64134,
+          63998,
+          63815,
+          63240,
+          66558,
+          60882,
+          65369
+        ]
+      },
+      "working_over_C": 1.2181943185724553,
+      "candidate_over_C": 1.1909747179599361,
+      "candidate_lower_blocks": 4,
+      "nonpositive": {
+        "working": 0,
+        "candidate": 0,
+        "C": 0
+      }
+    },
+    "ri_cycles": {
+      "medians": {
+        "working": 64470,
+        "candidate": 70336,
+        "C": 9379
+      },
+      "corrected_per_block": {
+        "working": [
+          92650,
+          58971,
+          89568,
+          79964,
+          64470,
+          55457,
+          63116
+        ],
+        "candidate": [
+          56360,
+          83447,
+          75472,
+          92800,
+          70336,
+          65068,
+          65933
+        ],
+        "C": [
+          14086,
+          4979,
+          11226,
+          -499,
+          5608,
+          9379,
+          10727
+        ]
+      },
+      "working_over_C": 6.873867150015993,
+      "candidate_over_C": 7.499306962362725,
+      "candidate_lower_blocks": 2,
+      "nonpositive": {
+        "working": 0,
+        "candidate": 0,
+        "C": 1
+      }
+    }
+  },
+  "observations": 42,
+  "timing_observations": 0,
+  "holdout_observations": 0,
+  "scope": "Each checked-call reading subtracts a separate one-instruction reading from its actor and block. The Mech interval covers checked evaluation with the heap allocations and output publication. The pinned C interval covers its reached inlined kernel. Debugger-stopped process counters are separate from the uninstrumented wall-clock results.",
+  "archive": {
+    "path": "qualification/round-169-phase-state-borrow/doitgen-checked-counters.tar.gz",
+    "sha256": "17b7a4ef8397aa332e75d90e925a95711cf82bde68600269a9e142adceea0194",
+    "bytes": 18236,
+    "files": 218
+  }
+}

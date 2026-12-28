@@ -1,0 +1,54 @@
+{
+  "aggregate": {
+    "previous_ratio": 10.708609537623218,
+    "new_ratio": 6.211503984024688,
+    "speedup_percent": 72.39962439313562,
+    "speedup_interval95": [
+      1.6883061202837328,
+      1.7633831013656869
+    ]
+  },
+  "programs": {
+    "adi": {
+      "previous_ratio": 20.622000065861158,
+      "new_ratio": 11.186539836789363,
+      "speedup_percent": 84.34654832266575,
+      "speedup_interval95": [
+        1.815722362552489,
+        1.8765985063095545
+      ]
+    },
+    "jacobi-1d": {
+      "previous_ratio": 6.641150498619217,
+      "new_ratio": 6.959943190645653,
+      "speedup_percent": -4.580392156862745,
+      "speedup_interval95": [
+        0.8818005664033389,
+        1.0272846811308352
+      ]
+    },
+    "jacobi-2d": {
+      "previous_ratio": 14.335899177182807,
+      "new_ratio": 5.034860375007431,
+      "speedup_percent": 184.73280507131534,
+      "speedup_interval95": [
+        2.764007319532446,
+        2.9084204846211166
+      ]
+    },
+    "fdtd-2d": {
+      "previous_ratio": 6.697817187779323,
+      "new_ratio": 3.797503412249308,
+      "speedup_percent": 76.37422434367542,
+      "speedup_interval95": [
+        1.7378297679340842,
+        1.8085474114227353
+      ]
+    }
+  },
+  "coverage": 4,
+  "population": 4,
+  "observations": 288,
+  "observations_sha256": "996bbdfe46d7ac6e058e685eab87b389d534d7bf72f9ae8f81605b3ce26d70b6",
+  "plan_sha256": "e6cad24949620fe2dadf486c7cc6d77aa61d35488f1594872186a60edf6fe611"
+}

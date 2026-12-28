@@ -1,0 +1,29 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-matvec-paired-rows",
+  "optimization_cases": [
+    "bicg",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/paired-intent.md",
+      "sha256": "2483cb4919549c0c328a90c7033ba538d548cfccd94947ad28c67944453457e2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/reached-work.json",
+      "sha256": "98753904f8746686dfd6a632745997e73153eb195543eacbfaffcf06eb9f4ce5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/studies/shared-matvec-row-blocks/confirm-entry/result.json",
+      "sha256": "130e8068394e9e3c32fd8229fa2889f7df33e75578dc1510ed98a9ce0287f70e"
+    }
+  ],
+  "hypothesis": "Keep the accepted column tile and vectorize the independent forward sums of two rows within it.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

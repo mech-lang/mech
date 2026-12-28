@@ -1,0 +1,3728 @@
+{
+  "schema": "mech.polybench.streamed-input-coverage-plan.v1",
+  "created_at": "2026-12-01T01:59:21.309506+00:00",
+  "parent": "7e36a86bffa4a6c14a3f4bf0b5be6c2b8b04ea65",
+  "source_profile": "training-experiments/streamed-products-host-costs.json",
+  "source_profile_sha256": "e9b762b14463647ed93645e40377b6efd425666e67a3fe9142752de55bdcd869",
+  "selection_source": "The reached ATAX prepare callback used 25,650 retired instructions versus 12,329 in the original C kernel. The working input scan traverses both immutable input buffers before the positive-shape checked products consume every cell. The same direct measurements also locate setup and publication work in Doitgen, which has the largest measured loss and retains identical arithmetic.",
+  "source_safety": "For an already-proved complete streamed X transpose ** (Y ** Z), use the existing complete external inventory predicate. Require all four current extents to be positive. Every input then contributes to a producer dot or final result guarded before publication. Retain the original scan for any empty axis or unused external. Keep source fees, finite result guards, exact replay, scalar ordering and physical allocation rules.",
+  "physical_gate": "Demonstrate absence of the separate scan using the shared native validation observer on the actual aliased ATAX computation and independent matrices. Test NaN payloads, infinities, empty axes and restored helper execution. Compare every optimization generated function and execution counter to working171.",
+  "screen": {
+    "programs": [
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "cholesky",
+      "correlation",
+      "covariance",
+      "deriche",
+      "doitgen",
+      "durbin",
+      "gemm",
+      "gramschmidt",
+      "mvt",
+      "nussinov",
+      "seidel-2d"
+    ],
+    "actors": [
+      "accepted74",
+      "candidate",
+      "working171",
+      "C",
+      "phase169",
+      "accepted70",
+      "working73"
+    ],
+    "blocks": 7,
+    "measurements": 735,
+    "controls": {
+      "accepted74": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+      "working171": "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+      "phase169": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+      "accepted70": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+      "working73": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e"
+    },
+    "schedule": [
+      {
+        "program": "2mm",
+        "block": 0,
+        "actor": "accepted74"
+      },
+      {
+        "program": "2mm",
+        "block": 0,
+        "actor": "candidate"
+      },
+      {
+        "program": "2mm",
+        "block": 0,
+        "actor": "working73"
+      },
+      {
+        "program": "2mm",
+        "block": 0,
+        "actor": "working171"
+      },
+      {
+        "program": "2mm",
+        "block": 0,
+        "actor": "accepted70"
+      },
+      {
+        "program": "2mm",
+        "block": 0,
+        "actor": "C"
+      },
+      {
+        "program": "2mm",
+        "block": 0,
+        "actor": "phase169"
+      },
+      {
+        "program": "2mm",
+        "block": 1,
+        "actor": "candidate"
+      },
+      {
+        "program": "2mm",
+        "block": 1,
+        "actor": "working171"
+      },
+      {
+        "program": "2mm",
+        "block": 1,
+        "actor": "accepted74"
+      },
+      {
+        "program": "2mm",
+        "block": 1,
+        "actor": "C"
+      },
+      {
+        "program": "2mm",
+        "block": 1,
+        "actor": "working73"
+      },
+      {
+        "program": "2mm",
+        "block": 1,
+        "actor": "phase169"
+      },
+      {
+        "program": "2mm",
+        "block": 1,
+        "actor": "accepted70"
+      },
+      {
+        "program": "2mm",
+        "block": 2,
+        "actor": "working171"
+      },
+      {
+        "program": "2mm",
+        "block": 2,
+        "actor": "C"
+      },
+      {
+        "program": "2mm",
+        "block": 2,
+        "actor": "candidate"
+      },
+      {
+        "program": "2mm",
+        "block": 2,
+        "actor": "phase169"
+      },
+      {
+        "program": "2mm",
+        "block": 2,
+        "actor": "accepted74"
+      },
+      {
+        "program": "2mm",
+        "block": 2,
+        "actor": "accepted70"
+      },
+      {
+        "program": "2mm",
+        "block": 2,
+        "actor": "working73"
+      },
+      {
+        "program": "2mm",
+        "block": 3,
+        "actor": "C"
+      },
+      {
+        "program": "2mm",
+        "block": 3,
+        "actor": "phase169"
+      },
+      {
+        "program": "2mm",
+        "block": 3,
+        "actor": "working171"
+      },
+      {
+        "program": "2mm",
+        "block": 3,
+        "actor": "accepted70"
+      },
+      {
+        "program": "2mm",
+        "block": 3,
+        "actor": "candidate"
+      },
+      {
+        "program": "2mm",
+        "block": 3,
+        "actor": "working73"
+      },
+      {
+        "program": "2mm",
+        "block": 3,
+        "actor": "accepted74"
+      },
+      {
+        "program": "2mm",
+        "block": 4,
+        "actor": "phase169"
+      },
+      {
+        "program": "2mm",
+        "block": 4,
+        "actor": "accepted70"
+      },
+      {
+        "program": "2mm",
+        "block": 4,
+        "actor": "C"
+      },
+      {
+        "program": "2mm",
+        "block": 4,
+        "actor": "working73"
+      },
+      {
+        "program": "2mm",
+        "block": 4,
+        "actor": "working171"
+      },
+      {
+        "program": "2mm",
+        "block": 4,
+        "actor": "accepted74"
+      },
+      {
+        "program": "2mm",
+        "block": 4,
+        "actor": "candidate"
+      },
+      {
+        "program": "2mm",
+        "block": 5,
+        "actor": "accepted70"
+      },
+      {
+        "program": "2mm",
+        "block": 5,
+        "actor": "working73"
+      },
+      {
+        "program": "2mm",
+        "block": 5,
+        "actor": "phase169"
+      },
+      {
+        "program": "2mm",
+        "block": 5,
+        "actor": "accepted74"
+      },
+      {
+        "program": "2mm",
+        "block": 5,
+        "actor": "C"
+      },
+      {
+        "program": "2mm",
+        "block": 5,
+        "actor": "candidate"
+      },
+      {
+        "program": "2mm",
+        "block": 5,
+        "actor": "working171"
+      },
+      {
+        "program": "2mm",
+        "block": 6,
+        "actor": "working73"
+      },
+      {
+        "program": "2mm",
+        "block": 6,
+        "actor": "accepted74"
+      },
+      {
+        "program": "2mm",
+        "block": 6,
+        "actor": "accepted70"
+      },
+      {
+        "program": "2mm",
+        "block": 6,
+        "actor": "candidate"
+      },
+      {
+        "program": "2mm",
+        "block": 6,
+        "actor": "phase169"
+      },
+      {
+        "program": "2mm",
+        "block": 6,
+        "actor": "working171"
+      },
+      {
+        "program": "2mm",
+        "block": 6,
+        "actor": "C"
+      },
+      {
+        "program": "3mm",
+        "block": 0,
+        "actor": "candidate"
+      },
+      {
+        "program": "3mm",
+        "block": 0,
+        "actor": "working171"
+      },
+      {
+        "program": "3mm",
+        "block": 0,
+        "actor": "accepted74"
+      },
+      {
+        "program": "3mm",
+        "block": 0,
+        "actor": "C"
+      },
+      {
+        "program": "3mm",
+        "block": 0,
+        "actor": "working73"
+      },
+      {
+        "program": "3mm",
+        "block": 0,
+        "actor": "phase169"
+      },
+      {
+        "program": "3mm",
+        "block": 0,
+        "actor": "accepted70"
+      },
+      {
+        "program": "3mm",
+        "block": 1,
+        "actor": "working171"
+      },
+      {
+        "program": "3mm",
+        "block": 1,
+        "actor": "C"
+      },
+      {
+        "program": "3mm",
+        "block": 1,
+        "actor": "candidate"
+      },
+      {
+        "program": "3mm",
+        "block": 1,
+        "actor": "phase169"
+      },
+      {
+        "program": "3mm",
+        "block": 1,
+        "actor": "accepted74"
+      },
+      {
+        "program": "3mm",
+        "block": 1,
+        "actor": "accepted70"
+      },
+      {
+        "program": "3mm",
+        "block": 1,
+        "actor": "working73"
+      },
+      {
+        "program": "3mm",
+        "block": 2,
+        "actor": "C"
+      },
+      {
+        "program": "3mm",
+        "block": 2,
+        "actor": "phase169"
+      },
+      {
+        "program": "3mm",
+        "block": 2,
+        "actor": "working171"
+      },
+      {
+        "program": "3mm",
+        "block": 2,
+        "actor": "accepted70"
+      },
+      {
+        "program": "3mm",
+        "block": 2,
+        "actor": "candidate"
+      },
+      {
+        "program": "3mm",
+        "block": 2,
+        "actor": "working73"
+      },
+      {
+        "program": "3mm",
+        "block": 2,
+        "actor": "accepted74"
+      },
+      {
+        "program": "3mm",
+        "block": 3,
+        "actor": "phase169"
+      },
+      {
+        "program": "3mm",
+        "block": 3,
+        "actor": "accepted70"
+      },
+      {
+        "program": "3mm",
+        "block": 3,
+        "actor": "C"
+      },
+      {
+        "program": "3mm",
+        "block": 3,
+        "actor": "working73"
+      },
+      {
+        "program": "3mm",
+        "block": 3,
+        "actor": "working171"
+      },
+      {
+        "program": "3mm",
+        "block": 3,
+        "actor": "accepted74"
+      },
+      {
+        "program": "3mm",
+        "block": 3,
+        "actor": "candidate"
+      },
+      {
+        "program": "3mm",
+        "block": 4,
+        "actor": "accepted70"
+      },
+      {
+        "program": "3mm",
+        "block": 4,
+        "actor": "working73"
+      },
+      {
+        "program": "3mm",
+        "block": 4,
+        "actor": "phase169"
+      },
+      {
+        "program": "3mm",
+        "block": 4,
+        "actor": "accepted74"
+      },
+      {
+        "program": "3mm",
+        "block": 4,
+        "actor": "C"
+      },
+      {
+        "program": "3mm",
+        "block": 4,
+        "actor": "candidate"
+      },
+      {
+        "program": "3mm",
+        "block": 4,
+        "actor": "working171"
+      },
+      {
+        "program": "3mm",
+        "block": 5,
+        "actor": "working73"
+      },
+      {
+        "program": "3mm",
+        "block": 5,
+        "actor": "accepted74"
+      },
+      {
+        "program": "3mm",
+        "block": 5,
+        "actor": "accepted70"
+      },
+      {
+        "program": "3mm",
+        "block": 5,
+        "actor": "candidate"
+      },
+      {
+        "program": "3mm",
+        "block": 5,
+        "actor": "phase169"
+      },
+      {
+        "program": "3mm",
+        "block": 5,
+        "actor": "working171"
+      },
+      {
+        "program": "3mm",
+        "block": 5,
+        "actor": "C"
+      },
+      {
+        "program": "3mm",
+        "block": 6,
+        "actor": "accepted74"
+      },
+      {
+        "program": "3mm",
+        "block": 6,
+        "actor": "candidate"
+      },
+      {
+        "program": "3mm",
+        "block": 6,
+        "actor": "working73"
+      },
+      {
+        "program": "3mm",
+        "block": 6,
+        "actor": "working171"
+      },
+      {
+        "program": "3mm",
+        "block": 6,
+        "actor": "accepted70"
+      },
+      {
+        "program": "3mm",
+        "block": 6,
+        "actor": "C"
+      },
+      {
+        "program": "3mm",
+        "block": 6,
+        "actor": "phase169"
+      },
+      {
+        "program": "atax",
+        "block": 0,
+        "actor": "working171"
+      },
+      {
+        "program": "atax",
+        "block": 0,
+        "actor": "C"
+      },
+      {
+        "program": "atax",
+        "block": 0,
+        "actor": "candidate"
+      },
+      {
+        "program": "atax",
+        "block": 0,
+        "actor": "phase169"
+      },
+      {
+        "program": "atax",
+        "block": 0,
+        "actor": "accepted74"
+      },
+      {
+        "program": "atax",
+        "block": 0,
+        "actor": "accepted70"
+      },
+      {
+        "program": "atax",
+        "block": 0,
+        "actor": "working73"
+      },
+      {
+        "program": "atax",
+        "block": 1,
+        "actor": "C"
+      },
+      {
+        "program": "atax",
+        "block": 1,
+        "actor": "phase169"
+      },
+      {
+        "program": "atax",
+        "block": 1,
+        "actor": "working171"
+      },
+      {
+        "program": "atax",
+        "block": 1,
+        "actor": "accepted70"
+      },
+      {
+        "program": "atax",
+        "block": 1,
+        "actor": "candidate"
+      },
+      {
+        "program": "atax",
+        "block": 1,
+        "actor": "working73"
+      },
+      {
+        "program": "atax",
+        "block": 1,
+        "actor": "accepted74"
+      },
+      {
+        "program": "atax",
+        "block": 2,
+        "actor": "phase169"
+      },
+      {
+        "program": "atax",
+        "block": 2,
+        "actor": "accepted70"
+      },
+      {
+        "program": "atax",
+        "block": 2,
+        "actor": "C"
+      },
+      {
+        "program": "atax",
+        "block": 2,
+        "actor": "working73"
+      },
+      {
+        "program": "atax",
+        "block": 2,
+        "actor": "working171"
+      },
+      {
+        "program": "atax",
+        "block": 2,
+        "actor": "accepted74"
+      },
+      {
+        "program": "atax",
+        "block": 2,
+        "actor": "candidate"
+      },
+      {
+        "program": "atax",
+        "block": 3,
+        "actor": "accepted70"
+      },
+      {
+        "program": "atax",
+        "block": 3,
+        "actor": "working73"
+      },
+      {
+        "program": "atax",
+        "block": 3,
+        "actor": "phase169"
+      },
+      {
+        "program": "atax",
+        "block": 3,
+        "actor": "accepted74"
+      },
+      {
+        "program": "atax",
+        "block": 3,
+        "actor": "C"
+      },
+      {
+        "program": "atax",
+        "block": 3,
+        "actor": "candidate"
+      },
+      {
+        "program": "atax",
+        "block": 3,
+        "actor": "working171"
+      },
+      {
+        "program": "atax",
+        "block": 4,
+        "actor": "working73"
+      },
+      {
+        "program": "atax",
+        "block": 4,
+        "actor": "accepted74"
+      },
+      {
+        "program": "atax",
+        "block": 4,
+        "actor": "accepted70"
+      },
+      {
+        "program": "atax",
+        "block": 4,
+        "actor": "candidate"
+      },
+      {
+        "program": "atax",
+        "block": 4,
+        "actor": "phase169"
+      },
+      {
+        "program": "atax",
+        "block": 4,
+        "actor": "working171"
+      },
+      {
+        "program": "atax",
+        "block": 4,
+        "actor": "C"
+      },
+      {
+        "program": "atax",
+        "block": 5,
+        "actor": "accepted74"
+      },
+      {
+        "program": "atax",
+        "block": 5,
+        "actor": "candidate"
+      },
+      {
+        "program": "atax",
+        "block": 5,
+        "actor": "working73"
+      },
+      {
+        "program": "atax",
+        "block": 5,
+        "actor": "working171"
+      },
+      {
+        "program": "atax",
+        "block": 5,
+        "actor": "accepted70"
+      },
+      {
+        "program": "atax",
+        "block": 5,
+        "actor": "C"
+      },
+      {
+        "program": "atax",
+        "block": 5,
+        "actor": "phase169"
+      },
+      {
+        "program": "atax",
+        "block": 6,
+        "actor": "candidate"
+      },
+      {
+        "program": "atax",
+        "block": 6,
+        "actor": "working171"
+      },
+      {
+        "program": "atax",
+        "block": 6,
+        "actor": "accepted74"
+      },
+      {
+        "program": "atax",
+        "block": 6,
+        "actor": "C"
+      },
+      {
+        "program": "atax",
+        "block": 6,
+        "actor": "working73"
+      },
+      {
+        "program": "atax",
+        "block": 6,
+        "actor": "phase169"
+      },
+      {
+        "program": "atax",
+        "block": 6,
+        "actor": "accepted70"
+      },
+      {
+        "program": "bicg",
+        "block": 0,
+        "actor": "C"
+      },
+      {
+        "program": "bicg",
+        "block": 0,
+        "actor": "phase169"
+      },
+      {
+        "program": "bicg",
+        "block": 0,
+        "actor": "working171"
+      },
+      {
+        "program": "bicg",
+        "block": 0,
+        "actor": "accepted70"
+      },
+      {
+        "program": "bicg",
+        "block": 0,
+        "actor": "candidate"
+      },
+      {
+        "program": "bicg",
+        "block": 0,
+        "actor": "working73"
+      },
+      {
+        "program": "bicg",
+        "block": 0,
+        "actor": "accepted74"
+      },
+      {
+        "program": "bicg",
+        "block": 1,
+        "actor": "phase169"
+      },
+      {
+        "program": "bicg",
+        "block": 1,
+        "actor": "accepted70"
+      },
+      {
+        "program": "bicg",
+        "block": 1,
+        "actor": "C"
+      },
+      {
+        "program": "bicg",
+        "block": 1,
+        "actor": "working73"
+      },
+      {
+        "program": "bicg",
+        "block": 1,
+        "actor": "working171"
+      },
+      {
+        "program": "bicg",
+        "block": 1,
+        "actor": "accepted74"
+      },
+      {
+        "program": "bicg",
+        "block": 1,
+        "actor": "candidate"
+      },
+      {
+        "program": "bicg",
+        "block": 2,
+        "actor": "accepted70"
+      },
+      {
+        "program": "bicg",
+        "block": 2,
+        "actor": "working73"
+      },
+      {
+        "program": "bicg",
+        "block": 2,
+        "actor": "phase169"
+      },
+      {
+        "program": "bicg",
+        "block": 2,
+        "actor": "accepted74"
+      },
+      {
+        "program": "bicg",
+        "block": 2,
+        "actor": "C"
+      },
+      {
+        "program": "bicg",
+        "block": 2,
+        "actor": "candidate"
+      },
+      {
+        "program": "bicg",
+        "block": 2,
+        "actor": "working171"
+      },
+      {
+        "program": "bicg",
+        "block": 3,
+        "actor": "working73"
+      },
+      {
+        "program": "bicg",
+        "block": 3,
+        "actor": "accepted74"
+      },
+      {
+        "program": "bicg",
+        "block": 3,
+        "actor": "accepted70"
+      },
+      {
+        "program": "bicg",
+        "block": 3,
+        "actor": "candidate"
+      },
+      {
+        "program": "bicg",
+        "block": 3,
+        "actor": "phase169"
+      },
+      {
+        "program": "bicg",
+        "block": 3,
+        "actor": "working171"
+      },
+      {
+        "program": "bicg",
+        "block": 3,
+        "actor": "C"
+      },
+      {
+        "program": "bicg",
+        "block": 4,
+        "actor": "accepted74"
+      },
+      {
+        "program": "bicg",
+        "block": 4,
+        "actor": "candidate"
+      },
+      {
+        "program": "bicg",
+        "block": 4,
+        "actor": "working73"
+      },
+      {
+        "program": "bicg",
+        "block": 4,
+        "actor": "working171"
+      },
+      {
+        "program": "bicg",
+        "block": 4,
+        "actor": "accepted70"
+      },
+      {
+        "program": "bicg",
+        "block": 4,
+        "actor": "C"
+      },
+      {
+        "program": "bicg",
+        "block": 4,
+        "actor": "phase169"
+      },
+      {
+        "program": "bicg",
+        "block": 5,
+        "actor": "candidate"
+      },
+      {
+        "program": "bicg",
+        "block": 5,
+        "actor": "working171"
+      },
+      {
+        "program": "bicg",
+        "block": 5,
+        "actor": "accepted74"
+      },
+      {
+        "program": "bicg",
+        "block": 5,
+        "actor": "C"
+      },
+      {
+        "program": "bicg",
+        "block": 5,
+        "actor": "working73"
+      },
+      {
+        "program": "bicg",
+        "block": 5,
+        "actor": "phase169"
+      },
+      {
+        "program": "bicg",
+        "block": 5,
+        "actor": "accepted70"
+      },
+      {
+        "program": "bicg",
+        "block": 6,
+        "actor": "working171"
+      },
+      {
+        "program": "bicg",
+        "block": 6,
+        "actor": "C"
+      },
+      {
+        "program": "bicg",
+        "block": 6,
+        "actor": "candidate"
+      },
+      {
+        "program": "bicg",
+        "block": 6,
+        "actor": "phase169"
+      },
+      {
+        "program": "bicg",
+        "block": 6,
+        "actor": "accepted74"
+      },
+      {
+        "program": "bicg",
+        "block": 6,
+        "actor": "accepted70"
+      },
+      {
+        "program": "bicg",
+        "block": 6,
+        "actor": "working73"
+      },
+      {
+        "program": "cholesky",
+        "block": 0,
+        "actor": "phase169"
+      },
+      {
+        "program": "cholesky",
+        "block": 0,
+        "actor": "accepted70"
+      },
+      {
+        "program": "cholesky",
+        "block": 0,
+        "actor": "C"
+      },
+      {
+        "program": "cholesky",
+        "block": 0,
+        "actor": "working73"
+      },
+      {
+        "program": "cholesky",
+        "block": 0,
+        "actor": "working171"
+      },
+      {
+        "program": "cholesky",
+        "block": 0,
+        "actor": "accepted74"
+      },
+      {
+        "program": "cholesky",
+        "block": 0,
+        "actor": "candidate"
+      },
+      {
+        "program": "cholesky",
+        "block": 1,
+        "actor": "accepted70"
+      },
+      {
+        "program": "cholesky",
+        "block": 1,
+        "actor": "working73"
+      },
+      {
+        "program": "cholesky",
+        "block": 1,
+        "actor": "phase169"
+      },
+      {
+        "program": "cholesky",
+        "block": 1,
+        "actor": "accepted74"
+      },
+      {
+        "program": "cholesky",
+        "block": 1,
+        "actor": "C"
+      },
+      {
+        "program": "cholesky",
+        "block": 1,
+        "actor": "candidate"
+      },
+      {
+        "program": "cholesky",
+        "block": 1,
+        "actor": "working171"
+      },
+      {
+        "program": "cholesky",
+        "block": 2,
+        "actor": "working73"
+      },
+      {
+        "program": "cholesky",
+        "block": 2,
+        "actor": "accepted74"
+      },
+      {
+        "program": "cholesky",
+        "block": 2,
+        "actor": "accepted70"
+      },
+      {
+        "program": "cholesky",
+        "block": 2,
+        "actor": "candidate"
+      },
+      {
+        "program": "cholesky",
+        "block": 2,
+        "actor": "phase169"
+      },
+      {
+        "program": "cholesky",
+        "block": 2,
+        "actor": "working171"
+      },
+      {
+        "program": "cholesky",
+        "block": 2,
+        "actor": "C"
+      },
+      {
+        "program": "cholesky",
+        "block": 3,
+        "actor": "accepted74"
+      },
+      {
+        "program": "cholesky",
+        "block": 3,
+        "actor": "candidate"
+      },
+      {
+        "program": "cholesky",
+        "block": 3,
+        "actor": "working73"
+      },
+      {
+        "program": "cholesky",
+        "block": 3,
+        "actor": "working171"
+      },
+      {
+        "program": "cholesky",
+        "block": 3,
+        "actor": "accepted70"
+      },
+      {
+        "program": "cholesky",
+        "block": 3,
+        "actor": "C"
+      },
+      {
+        "program": "cholesky",
+        "block": 3,
+        "actor": "phase169"
+      },
+      {
+        "program": "cholesky",
+        "block": 4,
+        "actor": "candidate"
+      },
+      {
+        "program": "cholesky",
+        "block": 4,
+        "actor": "working171"
+      },
+      {
+        "program": "cholesky",
+        "block": 4,
+        "actor": "accepted74"
+      },
+      {
+        "program": "cholesky",
+        "block": 4,
+        "actor": "C"
+      },
+      {
+        "program": "cholesky",
+        "block": 4,
+        "actor": "working73"
+      },
+      {
+        "program": "cholesky",
+        "block": 4,
+        "actor": "phase169"
+      },
+      {
+        "program": "cholesky",
+        "block": 4,
+        "actor": "accepted70"
+      },
+      {
+        "program": "cholesky",
+        "block": 5,
+        "actor": "working171"
+      },
+      {
+        "program": "cholesky",
+        "block": 5,
+        "actor": "C"
+      },
+      {
+        "program": "cholesky",
+        "block": 5,
+        "actor": "candidate"
+      },
+      {
+        "program": "cholesky",
+        "block": 5,
+        "actor": "phase169"
+      },
+      {
+        "program": "cholesky",
+        "block": 5,
+        "actor": "accepted74"
+      },
+      {
+        "program": "cholesky",
+        "block": 5,
+        "actor": "accepted70"
+      },
+      {
+        "program": "cholesky",
+        "block": 5,
+        "actor": "working73"
+      },
+      {
+        "program": "cholesky",
+        "block": 6,
+        "actor": "C"
+      },
+      {
+        "program": "cholesky",
+        "block": 6,
+        "actor": "phase169"
+      },
+      {
+        "program": "cholesky",
+        "block": 6,
+        "actor": "working171"
+      },
+      {
+        "program": "cholesky",
+        "block": 6,
+        "actor": "accepted70"
+      },
+      {
+        "program": "cholesky",
+        "block": 6,
+        "actor": "candidate"
+      },
+      {
+        "program": "cholesky",
+        "block": 6,
+        "actor": "working73"
+      },
+      {
+        "program": "cholesky",
+        "block": 6,
+        "actor": "accepted74"
+      },
+      {
+        "program": "correlation",
+        "block": 0,
+        "actor": "accepted70"
+      },
+      {
+        "program": "correlation",
+        "block": 0,
+        "actor": "working73"
+      },
+      {
+        "program": "correlation",
+        "block": 0,
+        "actor": "phase169"
+      },
+      {
+        "program": "correlation",
+        "block": 0,
+        "actor": "accepted74"
+      },
+      {
+        "program": "correlation",
+        "block": 0,
+        "actor": "C"
+      },
+      {
+        "program": "correlation",
+        "block": 0,
+        "actor": "candidate"
+      },
+      {
+        "program": "correlation",
+        "block": 0,
+        "actor": "working171"
+      },
+      {
+        "program": "correlation",
+        "block": 1,
+        "actor": "working73"
+      },
+      {
+        "program": "correlation",
+        "block": 1,
+        "actor": "accepted74"
+      },
+      {
+        "program": "correlation",
+        "block": 1,
+        "actor": "accepted70"
+      },
+      {
+        "program": "correlation",
+        "block": 1,
+        "actor": "candidate"
+      },
+      {
+        "program": "correlation",
+        "block": 1,
+        "actor": "phase169"
+      },
+      {
+        "program": "correlation",
+        "block": 1,
+        "actor": "working171"
+      },
+      {
+        "program": "correlation",
+        "block": 1,
+        "actor": "C"
+      },
+      {
+        "program": "correlation",
+        "block": 2,
+        "actor": "accepted74"
+      },
+      {
+        "program": "correlation",
+        "block": 2,
+        "actor": "candidate"
+      },
+      {
+        "program": "correlation",
+        "block": 2,
+        "actor": "working73"
+      },
+      {
+        "program": "correlation",
+        "block": 2,
+        "actor": "working171"
+      },
+      {
+        "program": "correlation",
+        "block": 2,
+        "actor": "accepted70"
+      },
+      {
+        "program": "correlation",
+        "block": 2,
+        "actor": "C"
+      },
+      {
+        "program": "correlation",
+        "block": 2,
+        "actor": "phase169"
+      },
+      {
+        "program": "correlation",
+        "block": 3,
+        "actor": "candidate"
+      },
+      {
+        "program": "correlation",
+        "block": 3,
+        "actor": "working171"
+      },
+      {
+        "program": "correlation",
+        "block": 3,
+        "actor": "accepted74"
+      },
+      {
+        "program": "correlation",
+        "block": 3,
+        "actor": "C"
+      },
+      {
+        "program": "correlation",
+        "block": 3,
+        "actor": "working73"
+      },
+      {
+        "program": "correlation",
+        "block": 3,
+        "actor": "phase169"
+      },
+      {
+        "program": "correlation",
+        "block": 3,
+        "actor": "accepted70"
+      },
+      {
+        "program": "correlation",
+        "block": 4,
+        "actor": "working171"
+      },
+      {
+        "program": "correlation",
+        "block": 4,
+        "actor": "C"
+      },
+      {
+        "program": "correlation",
+        "block": 4,
+        "actor": "candidate"
+      },
+      {
+        "program": "correlation",
+        "block": 4,
+        "actor": "phase169"
+      },
+      {
+        "program": "correlation",
+        "block": 4,
+        "actor": "accepted74"
+      },
+      {
+        "program": "correlation",
+        "block": 4,
+        "actor": "accepted70"
+      },
+      {
+        "program": "correlation",
+        "block": 4,
+        "actor": "working73"
+      },
+      {
+        "program": "correlation",
+        "block": 5,
+        "actor": "C"
+      },
+      {
+        "program": "correlation",
+        "block": 5,
+        "actor": "phase169"
+      },
+      {
+        "program": "correlation",
+        "block": 5,
+        "actor": "working171"
+      },
+      {
+        "program": "correlation",
+        "block": 5,
+        "actor": "accepted70"
+      },
+      {
+        "program": "correlation",
+        "block": 5,
+        "actor": "candidate"
+      },
+      {
+        "program": "correlation",
+        "block": 5,
+        "actor": "working73"
+      },
+      {
+        "program": "correlation",
+        "block": 5,
+        "actor": "accepted74"
+      },
+      {
+        "program": "correlation",
+        "block": 6,
+        "actor": "phase169"
+      },
+      {
+        "program": "correlation",
+        "block": 6,
+        "actor": "accepted70"
+      },
+      {
+        "program": "correlation",
+        "block": 6,
+        "actor": "C"
+      },
+      {
+        "program": "correlation",
+        "block": 6,
+        "actor": "working73"
+      },
+      {
+        "program": "correlation",
+        "block": 6,
+        "actor": "working171"
+      },
+      {
+        "program": "correlation",
+        "block": 6,
+        "actor": "accepted74"
+      },
+      {
+        "program": "correlation",
+        "block": 6,
+        "actor": "candidate"
+      },
+      {
+        "program": "covariance",
+        "block": 0,
+        "actor": "working73"
+      },
+      {
+        "program": "covariance",
+        "block": 0,
+        "actor": "accepted74"
+      },
+      {
+        "program": "covariance",
+        "block": 0,
+        "actor": "accepted70"
+      },
+      {
+        "program": "covariance",
+        "block": 0,
+        "actor": "candidate"
+      },
+      {
+        "program": "covariance",
+        "block": 0,
+        "actor": "phase169"
+      },
+      {
+        "program": "covariance",
+        "block": 0,
+        "actor": "working171"
+      },
+      {
+        "program": "covariance",
+        "block": 0,
+        "actor": "C"
+      },
+      {
+        "program": "covariance",
+        "block": 1,
+        "actor": "accepted74"
+      },
+      {
+        "program": "covariance",
+        "block": 1,
+        "actor": "candidate"
+      },
+      {
+        "program": "covariance",
+        "block": 1,
+        "actor": "working73"
+      },
+      {
+        "program": "covariance",
+        "block": 1,
+        "actor": "working171"
+      },
+      {
+        "program": "covariance",
+        "block": 1,
+        "actor": "accepted70"
+      },
+      {
+        "program": "covariance",
+        "block": 1,
+        "actor": "C"
+      },
+      {
+        "program": "covariance",
+        "block": 1,
+        "actor": "phase169"
+      },
+      {
+        "program": "covariance",
+        "block": 2,
+        "actor": "candidate"
+      },
+      {
+        "program": "covariance",
+        "block": 2,
+        "actor": "working171"
+      },
+      {
+        "program": "covariance",
+        "block": 2,
+        "actor": "accepted74"
+      },
+      {
+        "program": "covariance",
+        "block": 2,
+        "actor": "C"
+      },
+      {
+        "program": "covariance",
+        "block": 2,
+        "actor": "working73"
+      },
+      {
+        "program": "covariance",
+        "block": 2,
+        "actor": "phase169"
+      },
+      {
+        "program": "covariance",
+        "block": 2,
+        "actor": "accepted70"
+      },
+      {
+        "program": "covariance",
+        "block": 3,
+        "actor": "working171"
+      },
+      {
+        "program": "covariance",
+        "block": 3,
+        "actor": "C"
+      },
+      {
+        "program": "covariance",
+        "block": 3,
+        "actor": "candidate"
+      },
+      {
+        "program": "covariance",
+        "block": 3,
+        "actor": "phase169"
+      },
+      {
+        "program": "covariance",
+        "block": 3,
+        "actor": "accepted74"
+      },
+      {
+        "program": "covariance",
+        "block": 3,
+        "actor": "accepted70"
+      },
+      {
+        "program": "covariance",
+        "block": 3,
+        "actor": "working73"
+      },
+      {
+        "program": "covariance",
+        "block": 4,
+        "actor": "C"
+      },
+      {
+        "program": "covariance",
+        "block": 4,
+        "actor": "phase169"
+      },
+      {
+        "program": "covariance",
+        "block": 4,
+        "actor": "working171"
+      },
+      {
+        "program": "covariance",
+        "block": 4,
+        "actor": "accepted70"
+      },
+      {
+        "program": "covariance",
+        "block": 4,
+        "actor": "candidate"
+      },
+      {
+        "program": "covariance",
+        "block": 4,
+        "actor": "working73"
+      },
+      {
+        "program": "covariance",
+        "block": 4,
+        "actor": "accepted74"
+      },
+      {
+        "program": "covariance",
+        "block": 5,
+        "actor": "phase169"
+      },
+      {
+        "program": "covariance",
+        "block": 5,
+        "actor": "accepted70"
+      },
+      {
+        "program": "covariance",
+        "block": 5,
+        "actor": "C"
+      },
+      {
+        "program": "covariance",
+        "block": 5,
+        "actor": "working73"
+      },
+      {
+        "program": "covariance",
+        "block": 5,
+        "actor": "working171"
+      },
+      {
+        "program": "covariance",
+        "block": 5,
+        "actor": "accepted74"
+      },
+      {
+        "program": "covariance",
+        "block": 5,
+        "actor": "candidate"
+      },
+      {
+        "program": "covariance",
+        "block": 6,
+        "actor": "accepted70"
+      },
+      {
+        "program": "covariance",
+        "block": 6,
+        "actor": "working73"
+      },
+      {
+        "program": "covariance",
+        "block": 6,
+        "actor": "phase169"
+      },
+      {
+        "program": "covariance",
+        "block": 6,
+        "actor": "accepted74"
+      },
+      {
+        "program": "covariance",
+        "block": 6,
+        "actor": "C"
+      },
+      {
+        "program": "covariance",
+        "block": 6,
+        "actor": "candidate"
+      },
+      {
+        "program": "covariance",
+        "block": 6,
+        "actor": "working171"
+      },
+      {
+        "program": "deriche",
+        "block": 0,
+        "actor": "accepted74"
+      },
+      {
+        "program": "deriche",
+        "block": 0,
+        "actor": "candidate"
+      },
+      {
+        "program": "deriche",
+        "block": 0,
+        "actor": "working73"
+      },
+      {
+        "program": "deriche",
+        "block": 0,
+        "actor": "working171"
+      },
+      {
+        "program": "deriche",
+        "block": 0,
+        "actor": "accepted70"
+      },
+      {
+        "program": "deriche",
+        "block": 0,
+        "actor": "C"
+      },
+      {
+        "program": "deriche",
+        "block": 0,
+        "actor": "phase169"
+      },
+      {
+        "program": "deriche",
+        "block": 1,
+        "actor": "candidate"
+      },
+      {
+        "program": "deriche",
+        "block": 1,
+        "actor": "working171"
+      },
+      {
+        "program": "deriche",
+        "block": 1,
+        "actor": "accepted74"
+      },
+      {
+        "program": "deriche",
+        "block": 1,
+        "actor": "C"
+      },
+      {
+        "program": "deriche",
+        "block": 1,
+        "actor": "working73"
+      },
+      {
+        "program": "deriche",
+        "block": 1,
+        "actor": "phase169"
+      },
+      {
+        "program": "deriche",
+        "block": 1,
+        "actor": "accepted70"
+      },
+      {
+        "program": "deriche",
+        "block": 2,
+        "actor": "working171"
+      },
+      {
+        "program": "deriche",
+        "block": 2,
+        "actor": "C"
+      },
+      {
+        "program": "deriche",
+        "block": 2,
+        "actor": "candidate"
+      },
+      {
+        "program": "deriche",
+        "block": 2,
+        "actor": "phase169"
+      },
+      {
+        "program": "deriche",
+        "block": 2,
+        "actor": "accepted74"
+      },
+      {
+        "program": "deriche",
+        "block": 2,
+        "actor": "accepted70"
+      },
+      {
+        "program": "deriche",
+        "block": 2,
+        "actor": "working73"
+      },
+      {
+        "program": "deriche",
+        "block": 3,
+        "actor": "C"
+      },
+      {
+        "program": "deriche",
+        "block": 3,
+        "actor": "phase169"
+      },
+      {
+        "program": "deriche",
+        "block": 3,
+        "actor": "working171"
+      },
+      {
+        "program": "deriche",
+        "block": 3,
+        "actor": "accepted70"
+      },
+      {
+        "program": "deriche",
+        "block": 3,
+        "actor": "candidate"
+      },
+      {
+        "program": "deriche",
+        "block": 3,
+        "actor": "working73"
+      },
+      {
+        "program": "deriche",
+        "block": 3,
+        "actor": "accepted74"
+      },
+      {
+        "program": "deriche",
+        "block": 4,
+        "actor": "phase169"
+      },
+      {
+        "program": "deriche",
+        "block": 4,
+        "actor": "accepted70"
+      },
+      {
+        "program": "deriche",
+        "block": 4,
+        "actor": "C"
+      },
+      {
+        "program": "deriche",
+        "block": 4,
+        "actor": "working73"
+      },
+      {
+        "program": "deriche",
+        "block": 4,
+        "actor": "working171"
+      },
+      {
+        "program": "deriche",
+        "block": 4,
+        "actor": "accepted74"
+      },
+      {
+        "program": "deriche",
+        "block": 4,
+        "actor": "candidate"
+      },
+      {
+        "program": "deriche",
+        "block": 5,
+        "actor": "accepted70"
+      },
+      {
+        "program": "deriche",
+        "block": 5,
+        "actor": "working73"
+      },
+      {
+        "program": "deriche",
+        "block": 5,
+        "actor": "phase169"
+      },
+      {
+        "program": "deriche",
+        "block": 5,
+        "actor": "accepted74"
+      },
+      {
+        "program": "deriche",
+        "block": 5,
+        "actor": "C"
+      },
+      {
+        "program": "deriche",
+        "block": 5,
+        "actor": "candidate"
+      },
+      {
+        "program": "deriche",
+        "block": 5,
+        "actor": "working171"
+      },
+      {
+        "program": "deriche",
+        "block": 6,
+        "actor": "working73"
+      },
+      {
+        "program": "deriche",
+        "block": 6,
+        "actor": "accepted74"
+      },
+      {
+        "program": "deriche",
+        "block": 6,
+        "actor": "accepted70"
+      },
+      {
+        "program": "deriche",
+        "block": 6,
+        "actor": "candidate"
+      },
+      {
+        "program": "deriche",
+        "block": 6,
+        "actor": "phase169"
+      },
+      {
+        "program": "deriche",
+        "block": 6,
+        "actor": "working171"
+      },
+      {
+        "program": "deriche",
+        "block": 6,
+        "actor": "C"
+      },
+      {
+        "program": "doitgen",
+        "block": 0,
+        "actor": "candidate"
+      },
+      {
+        "program": "doitgen",
+        "block": 0,
+        "actor": "working171"
+      },
+      {
+        "program": "doitgen",
+        "block": 0,
+        "actor": "accepted74"
+      },
+      {
+        "program": "doitgen",
+        "block": 0,
+        "actor": "C"
+      },
+      {
+        "program": "doitgen",
+        "block": 0,
+        "actor": "working73"
+      },
+      {
+        "program": "doitgen",
+        "block": 0,
+        "actor": "phase169"
+      },
+      {
+        "program": "doitgen",
+        "block": 0,
+        "actor": "accepted70"
+      },
+      {
+        "program": "doitgen",
+        "block": 1,
+        "actor": "working171"
+      },
+      {
+        "program": "doitgen",
+        "block": 1,
+        "actor": "C"
+      },
+      {
+        "program": "doitgen",
+        "block": 1,
+        "actor": "candidate"
+      },
+      {
+        "program": "doitgen",
+        "block": 1,
+        "actor": "phase169"
+      },
+      {
+        "program": "doitgen",
+        "block": 1,
+        "actor": "accepted74"
+      },
+      {
+        "program": "doitgen",
+        "block": 1,
+        "actor": "accepted70"
+      },
+      {
+        "program": "doitgen",
+        "block": 1,
+        "actor": "working73"
+      },
+      {
+        "program": "doitgen",
+        "block": 2,
+        "actor": "C"
+      },
+      {
+        "program": "doitgen",
+        "block": 2,
+        "actor": "phase169"
+      },
+      {
+        "program": "doitgen",
+        "block": 2,
+        "actor": "working171"
+      },
+      {
+        "program": "doitgen",
+        "block": 2,
+        "actor": "accepted70"
+      },
+      {
+        "program": "doitgen",
+        "block": 2,
+        "actor": "candidate"
+      },
+      {
+        "program": "doitgen",
+        "block": 2,
+        "actor": "working73"
+      },
+      {
+        "program": "doitgen",
+        "block": 2,
+        "actor": "accepted74"
+      },
+      {
+        "program": "doitgen",
+        "block": 3,
+        "actor": "phase169"
+      },
+      {
+        "program": "doitgen",
+        "block": 3,
+        "actor": "accepted70"
+      },
+      {
+        "program": "doitgen",
+        "block": 3,
+        "actor": "C"
+      },
+      {
+        "program": "doitgen",
+        "block": 3,
+        "actor": "working73"
+      },
+      {
+        "program": "doitgen",
+        "block": 3,
+        "actor": "working171"
+      },
+      {
+        "program": "doitgen",
+        "block": 3,
+        "actor": "accepted74"
+      },
+      {
+        "program": "doitgen",
+        "block": 3,
+        "actor": "candidate"
+      },
+      {
+        "program": "doitgen",
+        "block": 4,
+        "actor": "accepted70"
+      },
+      {
+        "program": "doitgen",
+        "block": 4,
+        "actor": "working73"
+      },
+      {
+        "program": "doitgen",
+        "block": 4,
+        "actor": "phase169"
+      },
+      {
+        "program": "doitgen",
+        "block": 4,
+        "actor": "accepted74"
+      },
+      {
+        "program": "doitgen",
+        "block": 4,
+        "actor": "C"
+      },
+      {
+        "program": "doitgen",
+        "block": 4,
+        "actor": "candidate"
+      },
+      {
+        "program": "doitgen",
+        "block": 4,
+        "actor": "working171"
+      },
+      {
+        "program": "doitgen",
+        "block": 5,
+        "actor": "working73"
+      },
+      {
+        "program": "doitgen",
+        "block": 5,
+        "actor": "accepted74"
+      },
+      {
+        "program": "doitgen",
+        "block": 5,
+        "actor": "accepted70"
+      },
+      {
+        "program": "doitgen",
+        "block": 5,
+        "actor": "candidate"
+      },
+      {
+        "program": "doitgen",
+        "block": 5,
+        "actor": "phase169"
+      },
+      {
+        "program": "doitgen",
+        "block": 5,
+        "actor": "working171"
+      },
+      {
+        "program": "doitgen",
+        "block": 5,
+        "actor": "C"
+      },
+      {
+        "program": "doitgen",
+        "block": 6,
+        "actor": "accepted74"
+      },
+      {
+        "program": "doitgen",
+        "block": 6,
+        "actor": "candidate"
+      },
+      {
+        "program": "doitgen",
+        "block": 6,
+        "actor": "working73"
+      },
+      {
+        "program": "doitgen",
+        "block": 6,
+        "actor": "working171"
+      },
+      {
+        "program": "doitgen",
+        "block": 6,
+        "actor": "accepted70"
+      },
+      {
+        "program": "doitgen",
+        "block": 6,
+        "actor": "C"
+      },
+      {
+        "program": "doitgen",
+        "block": 6,
+        "actor": "phase169"
+      },
+      {
+        "program": "durbin",
+        "block": 0,
+        "actor": "working171"
+      },
+      {
+        "program": "durbin",
+        "block": 0,
+        "actor": "C"
+      },
+      {
+        "program": "durbin",
+        "block": 0,
+        "actor": "candidate"
+      },
+      {
+        "program": "durbin",
+        "block": 0,
+        "actor": "phase169"
+      },
+      {
+        "program": "durbin",
+        "block": 0,
+        "actor": "accepted74"
+      },
+      {
+        "program": "durbin",
+        "block": 0,
+        "actor": "accepted70"
+      },
+      {
+        "program": "durbin",
+        "block": 0,
+        "actor": "working73"
+      },
+      {
+        "program": "durbin",
+        "block": 1,
+        "actor": "C"
+      },
+      {
+        "program": "durbin",
+        "block": 1,
+        "actor": "phase169"
+      },
+      {
+        "program": "durbin",
+        "block": 1,
+        "actor": "working171"
+      },
+      {
+        "program": "durbin",
+        "block": 1,
+        "actor": "accepted70"
+      },
+      {
+        "program": "durbin",
+        "block": 1,
+        "actor": "candidate"
+      },
+      {
+        "program": "durbin",
+        "block": 1,
+        "actor": "working73"
+      },
+      {
+        "program": "durbin",
+        "block": 1,
+        "actor": "accepted74"
+      },
+      {
+        "program": "durbin",
+        "block": 2,
+        "actor": "phase169"
+      },
+      {
+        "program": "durbin",
+        "block": 2,
+        "actor": "accepted70"
+      },
+      {
+        "program": "durbin",
+        "block": 2,
+        "actor": "C"
+      },
+      {
+        "program": "durbin",
+        "block": 2,
+        "actor": "working73"
+      },
+      {
+        "program": "durbin",
+        "block": 2,
+        "actor": "working171"
+      },
+      {
+        "program": "durbin",
+        "block": 2,
+        "actor": "accepted74"
+      },
+      {
+        "program": "durbin",
+        "block": 2,
+        "actor": "candidate"
+      },
+      {
+        "program": "durbin",
+        "block": 3,
+        "actor": "accepted70"
+      },
+      {
+        "program": "durbin",
+        "block": 3,
+        "actor": "working73"
+      },
+      {
+        "program": "durbin",
+        "block": 3,
+        "actor": "phase169"
+      },
+      {
+        "program": "durbin",
+        "block": 3,
+        "actor": "accepted74"
+      },
+      {
+        "program": "durbin",
+        "block": 3,
+        "actor": "C"
+      },
+      {
+        "program": "durbin",
+        "block": 3,
+        "actor": "candidate"
+      },
+      {
+        "program": "durbin",
+        "block": 3,
+        "actor": "working171"
+      },
+      {
+        "program": "durbin",
+        "block": 4,
+        "actor": "working73"
+      },
+      {
+        "program": "durbin",
+        "block": 4,
+        "actor": "accepted74"
+      },
+      {
+        "program": "durbin",
+        "block": 4,
+        "actor": "accepted70"
+      },
+      {
+        "program": "durbin",
+        "block": 4,
+        "actor": "candidate"
+      },
+      {
+        "program": "durbin",
+        "block": 4,
+        "actor": "phase169"
+      },
+      {
+        "program": "durbin",
+        "block": 4,
+        "actor": "working171"
+      },
+      {
+        "program": "durbin",
+        "block": 4,
+        "actor": "C"
+      },
+      {
+        "program": "durbin",
+        "block": 5,
+        "actor": "accepted74"
+      },
+      {
+        "program": "durbin",
+        "block": 5,
+        "actor": "candidate"
+      },
+      {
+        "program": "durbin",
+        "block": 5,
+        "actor": "working73"
+      },
+      {
+        "program": "durbin",
+        "block": 5,
+        "actor": "working171"
+      },
+      {
+        "program": "durbin",
+        "block": 5,
+        "actor": "accepted70"
+      },
+      {
+        "program": "durbin",
+        "block": 5,
+        "actor": "C"
+      },
+      {
+        "program": "durbin",
+        "block": 5,
+        "actor": "phase169"
+      },
+      {
+        "program": "durbin",
+        "block": 6,
+        "actor": "candidate"
+      },
+      {
+        "program": "durbin",
+        "block": 6,
+        "actor": "working171"
+      },
+      {
+        "program": "durbin",
+        "block": 6,
+        "actor": "accepted74"
+      },
+      {
+        "program": "durbin",
+        "block": 6,
+        "actor": "C"
+      },
+      {
+        "program": "durbin",
+        "block": 6,
+        "actor": "working73"
+      },
+      {
+        "program": "durbin",
+        "block": 6,
+        "actor": "phase169"
+      },
+      {
+        "program": "durbin",
+        "block": 6,
+        "actor": "accepted70"
+      },
+      {
+        "program": "gemm",
+        "block": 0,
+        "actor": "C"
+      },
+      {
+        "program": "gemm",
+        "block": 0,
+        "actor": "phase169"
+      },
+      {
+        "program": "gemm",
+        "block": 0,
+        "actor": "working171"
+      },
+      {
+        "program": "gemm",
+        "block": 0,
+        "actor": "accepted70"
+      },
+      {
+        "program": "gemm",
+        "block": 0,
+        "actor": "candidate"
+      },
+      {
+        "program": "gemm",
+        "block": 0,
+        "actor": "working73"
+      },
+      {
+        "program": "gemm",
+        "block": 0,
+        "actor": "accepted74"
+      },
+      {
+        "program": "gemm",
+        "block": 1,
+        "actor": "phase169"
+      },
+      {
+        "program": "gemm",
+        "block": 1,
+        "actor": "accepted70"
+      },
+      {
+        "program": "gemm",
+        "block": 1,
+        "actor": "C"
+      },
+      {
+        "program": "gemm",
+        "block": 1,
+        "actor": "working73"
+      },
+      {
+        "program": "gemm",
+        "block": 1,
+        "actor": "working171"
+      },
+      {
+        "program": "gemm",
+        "block": 1,
+        "actor": "accepted74"
+      },
+      {
+        "program": "gemm",
+        "block": 1,
+        "actor": "candidate"
+      },
+      {
+        "program": "gemm",
+        "block": 2,
+        "actor": "accepted70"
+      },
+      {
+        "program": "gemm",
+        "block": 2,
+        "actor": "working73"
+      },
+      {
+        "program": "gemm",
+        "block": 2,
+        "actor": "phase169"
+      },
+      {
+        "program": "gemm",
+        "block": 2,
+        "actor": "accepted74"
+      },
+      {
+        "program": "gemm",
+        "block": 2,
+        "actor": "C"
+      },
+      {
+        "program": "gemm",
+        "block": 2,
+        "actor": "candidate"
+      },
+      {
+        "program": "gemm",
+        "block": 2,
+        "actor": "working171"
+      },
+      {
+        "program": "gemm",
+        "block": 3,
+        "actor": "working73"
+      },
+      {
+        "program": "gemm",
+        "block": 3,
+        "actor": "accepted74"
+      },
+      {
+        "program": "gemm",
+        "block": 3,
+        "actor": "accepted70"
+      },
+      {
+        "program": "gemm",
+        "block": 3,
+        "actor": "candidate"
+      },
+      {
+        "program": "gemm",
+        "block": 3,
+        "actor": "phase169"
+      },
+      {
+        "program": "gemm",
+        "block": 3,
+        "actor": "working171"
+      },
+      {
+        "program": "gemm",
+        "block": 3,
+        "actor": "C"
+      },
+      {
+        "program": "gemm",
+        "block": 4,
+        "actor": "accepted74"
+      },
+      {
+        "program": "gemm",
+        "block": 4,
+        "actor": "candidate"
+      },
+      {
+        "program": "gemm",
+        "block": 4,
+        "actor": "working73"
+      },
+      {
+        "program": "gemm",
+        "block": 4,
+        "actor": "working171"
+      },
+      {
+        "program": "gemm",
+        "block": 4,
+        "actor": "accepted70"
+      },
+      {
+        "program": "gemm",
+        "block": 4,
+        "actor": "C"
+      },
+      {
+        "program": "gemm",
+        "block": 4,
+        "actor": "phase169"
+      },
+      {
+        "program": "gemm",
+        "block": 5,
+        "actor": "candidate"
+      },
+      {
+        "program": "gemm",
+        "block": 5,
+        "actor": "working171"
+      },
+      {
+        "program": "gemm",
+        "block": 5,
+        "actor": "accepted74"
+      },
+      {
+        "program": "gemm",
+        "block": 5,
+        "actor": "C"
+      },
+      {
+        "program": "gemm",
+        "block": 5,
+        "actor": "working73"
+      },
+      {
+        "program": "gemm",
+        "block": 5,
+        "actor": "phase169"
+      },
+      {
+        "program": "gemm",
+        "block": 5,
+        "actor": "accepted70"
+      },
+      {
+        "program": "gemm",
+        "block": 6,
+        "actor": "working171"
+      },
+      {
+        "program": "gemm",
+        "block": 6,
+        "actor": "C"
+      },
+      {
+        "program": "gemm",
+        "block": 6,
+        "actor": "candidate"
+      },
+      {
+        "program": "gemm",
+        "block": 6,
+        "actor": "phase169"
+      },
+      {
+        "program": "gemm",
+        "block": 6,
+        "actor": "accepted74"
+      },
+      {
+        "program": "gemm",
+        "block": 6,
+        "actor": "accepted70"
+      },
+      {
+        "program": "gemm",
+        "block": 6,
+        "actor": "working73"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 0,
+        "actor": "phase169"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 0,
+        "actor": "accepted70"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 0,
+        "actor": "C"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 0,
+        "actor": "working73"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 0,
+        "actor": "working171"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 0,
+        "actor": "accepted74"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 0,
+        "actor": "candidate"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 1,
+        "actor": "accepted70"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 1,
+        "actor": "working73"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 1,
+        "actor": "phase169"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 1,
+        "actor": "accepted74"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 1,
+        "actor": "C"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 1,
+        "actor": "candidate"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 1,
+        "actor": "working171"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 2,
+        "actor": "working73"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 2,
+        "actor": "accepted74"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 2,
+        "actor": "accepted70"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 2,
+        "actor": "candidate"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 2,
+        "actor": "phase169"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 2,
+        "actor": "working171"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 2,
+        "actor": "C"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 3,
+        "actor": "accepted74"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 3,
+        "actor": "candidate"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 3,
+        "actor": "working73"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 3,
+        "actor": "working171"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 3,
+        "actor": "accepted70"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 3,
+        "actor": "C"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 3,
+        "actor": "phase169"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 4,
+        "actor": "candidate"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 4,
+        "actor": "working171"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 4,
+        "actor": "accepted74"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 4,
+        "actor": "C"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 4,
+        "actor": "working73"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 4,
+        "actor": "phase169"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 4,
+        "actor": "accepted70"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 5,
+        "actor": "working171"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 5,
+        "actor": "C"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 5,
+        "actor": "candidate"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 5,
+        "actor": "phase169"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 5,
+        "actor": "accepted74"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 5,
+        "actor": "accepted70"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 5,
+        "actor": "working73"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 6,
+        "actor": "C"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 6,
+        "actor": "phase169"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 6,
+        "actor": "working171"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 6,
+        "actor": "accepted70"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 6,
+        "actor": "candidate"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 6,
+        "actor": "working73"
+      },
+      {
+        "program": "gramschmidt",
+        "block": 6,
+        "actor": "accepted74"
+      },
+      {
+        "program": "mvt",
+        "block": 0,
+        "actor": "accepted70"
+      },
+      {
+        "program": "mvt",
+        "block": 0,
+        "actor": "working73"
+      },
+      {
+        "program": "mvt",
+        "block": 0,
+        "actor": "phase169"
+      },
+      {
+        "program": "mvt",
+        "block": 0,
+        "actor": "accepted74"
+      },
+      {
+        "program": "mvt",
+        "block": 0,
+        "actor": "C"
+      },
+      {
+        "program": "mvt",
+        "block": 0,
+        "actor": "candidate"
+      },
+      {
+        "program": "mvt",
+        "block": 0,
+        "actor": "working171"
+      },
+      {
+        "program": "mvt",
+        "block": 1,
+        "actor": "working73"
+      },
+      {
+        "program": "mvt",
+        "block": 1,
+        "actor": "accepted74"
+      },
+      {
+        "program": "mvt",
+        "block": 1,
+        "actor": "accepted70"
+      },
+      {
+        "program": "mvt",
+        "block": 1,
+        "actor": "candidate"
+      },
+      {
+        "program": "mvt",
+        "block": 1,
+        "actor": "phase169"
+      },
+      {
+        "program": "mvt",
+        "block": 1,
+        "actor": "working171"
+      },
+      {
+        "program": "mvt",
+        "block": 1,
+        "actor": "C"
+      },
+      {
+        "program": "mvt",
+        "block": 2,
+        "actor": "accepted74"
+      },
+      {
+        "program": "mvt",
+        "block": 2,
+        "actor": "candidate"
+      },
+      {
+        "program": "mvt",
+        "block": 2,
+        "actor": "working73"
+      },
+      {
+        "program": "mvt",
+        "block": 2,
+        "actor": "working171"
+      },
+      {
+        "program": "mvt",
+        "block": 2,
+        "actor": "accepted70"
+      },
+      {
+        "program": "mvt",
+        "block": 2,
+        "actor": "C"
+      },
+      {
+        "program": "mvt",
+        "block": 2,
+        "actor": "phase169"
+      },
+      {
+        "program": "mvt",
+        "block": 3,
+        "actor": "candidate"
+      },
+      {
+        "program": "mvt",
+        "block": 3,
+        "actor": "working171"
+      },
+      {
+        "program": "mvt",
+        "block": 3,
+        "actor": "accepted74"
+      },
+      {
+        "program": "mvt",
+        "block": 3,
+        "actor": "C"
+      },
+      {
+        "program": "mvt",
+        "block": 3,
+        "actor": "working73"
+      },
+      {
+        "program": "mvt",
+        "block": 3,
+        "actor": "phase169"
+      },
+      {
+        "program": "mvt",
+        "block": 3,
+        "actor": "accepted70"
+      },
+      {
+        "program": "mvt",
+        "block": 4,
+        "actor": "working171"
+      },
+      {
+        "program": "mvt",
+        "block": 4,
+        "actor": "C"
+      },
+      {
+        "program": "mvt",
+        "block": 4,
+        "actor": "candidate"
+      },
+      {
+        "program": "mvt",
+        "block": 4,
+        "actor": "phase169"
+      },
+      {
+        "program": "mvt",
+        "block": 4,
+        "actor": "accepted74"
+      },
+      {
+        "program": "mvt",
+        "block": 4,
+        "actor": "accepted70"
+      },
+      {
+        "program": "mvt",
+        "block": 4,
+        "actor": "working73"
+      },
+      {
+        "program": "mvt",
+        "block": 5,
+        "actor": "C"
+      },
+      {
+        "program": "mvt",
+        "block": 5,
+        "actor": "phase169"
+      },
+      {
+        "program": "mvt",
+        "block": 5,
+        "actor": "working171"
+      },
+      {
+        "program": "mvt",
+        "block": 5,
+        "actor": "accepted70"
+      },
+      {
+        "program": "mvt",
+        "block": 5,
+        "actor": "candidate"
+      },
+      {
+        "program": "mvt",
+        "block": 5,
+        "actor": "working73"
+      },
+      {
+        "program": "mvt",
+        "block": 5,
+        "actor": "accepted74"
+      },
+      {
+        "program": "mvt",
+        "block": 6,
+        "actor": "phase169"
+      },
+      {
+        "program": "mvt",
+        "block": 6,
+        "actor": "accepted70"
+      },
+      {
+        "program": "mvt",
+        "block": 6,
+        "actor": "C"
+      },
+      {
+        "program": "mvt",
+        "block": 6,
+        "actor": "working73"
+      },
+      {
+        "program": "mvt",
+        "block": 6,
+        "actor": "working171"
+      },
+      {
+        "program": "mvt",
+        "block": 6,
+        "actor": "accepted74"
+      },
+      {
+        "program": "mvt",
+        "block": 6,
+        "actor": "candidate"
+      },
+      {
+        "program": "nussinov",
+        "block": 0,
+        "actor": "working73"
+      },
+      {
+        "program": "nussinov",
+        "block": 0,
+        "actor": "accepted74"
+      },
+      {
+        "program": "nussinov",
+        "block": 0,
+        "actor": "accepted70"
+      },
+      {
+        "program": "nussinov",
+        "block": 0,
+        "actor": "candidate"
+      },
+      {
+        "program": "nussinov",
+        "block": 0,
+        "actor": "phase169"
+      },
+      {
+        "program": "nussinov",
+        "block": 0,
+        "actor": "working171"
+      },
+      {
+        "program": "nussinov",
+        "block": 0,
+        "actor": "C"
+      },
+      {
+        "program": "nussinov",
+        "block": 1,
+        "actor": "accepted74"
+      },
+      {
+        "program": "nussinov",
+        "block": 1,
+        "actor": "candidate"
+      },
+      {
+        "program": "nussinov",
+        "block": 1,
+        "actor": "working73"
+      },
+      {
+        "program": "nussinov",
+        "block": 1,
+        "actor": "working171"
+      },
+      {
+        "program": "nussinov",
+        "block": 1,
+        "actor": "accepted70"
+      },
+      {
+        "program": "nussinov",
+        "block": 1,
+        "actor": "C"
+      },
+      {
+        "program": "nussinov",
+        "block": 1,
+        "actor": "phase169"
+      },
+      {
+        "program": "nussinov",
+        "block": 2,
+        "actor": "candidate"
+      },
+      {
+        "program": "nussinov",
+        "block": 2,
+        "actor": "working171"
+      },
+      {
+        "program": "nussinov",
+        "block": 2,
+        "actor": "accepted74"
+      },
+      {
+        "program": "nussinov",
+        "block": 2,
+        "actor": "C"
+      },
+      {
+        "program": "nussinov",
+        "block": 2,
+        "actor": "working73"
+      },
+      {
+        "program": "nussinov",
+        "block": 2,
+        "actor": "phase169"
+      },
+      {
+        "program": "nussinov",
+        "block": 2,
+        "actor": "accepted70"
+      },
+      {
+        "program": "nussinov",
+        "block": 3,
+        "actor": "working171"
+      },
+      {
+        "program": "nussinov",
+        "block": 3,
+        "actor": "C"
+      },
+      {
+        "program": "nussinov",
+        "block": 3,
+        "actor": "candidate"
+      },
+      {
+        "program": "nussinov",
+        "block": 3,
+        "actor": "phase169"
+      },
+      {
+        "program": "nussinov",
+        "block": 3,
+        "actor": "accepted74"
+      },
+      {
+        "program": "nussinov",
+        "block": 3,
+        "actor": "accepted70"
+      },
+      {
+        "program": "nussinov",
+        "block": 3,
+        "actor": "working73"
+      },
+      {
+        "program": "nussinov",
+        "block": 4,
+        "actor": "C"
+      },
+      {
+        "program": "nussinov",
+        "block": 4,
+        "actor": "phase169"
+      },
+      {
+        "program": "nussinov",
+        "block": 4,
+        "actor": "working171"
+      },
+      {
+        "program": "nussinov",
+        "block": 4,
+        "actor": "accepted70"
+      },
+      {
+        "program": "nussinov",
+        "block": 4,
+        "actor": "candidate"
+      },
+      {
+        "program": "nussinov",
+        "block": 4,
+        "actor": "working73"
+      },
+      {
+        "program": "nussinov",
+        "block": 4,
+        "actor": "accepted74"
+      },
+      {
+        "program": "nussinov",
+        "block": 5,
+        "actor": "phase169"
+      },
+      {
+        "program": "nussinov",
+        "block": 5,
+        "actor": "accepted70"
+      },
+      {
+        "program": "nussinov",
+        "block": 5,
+        "actor": "C"
+      },
+      {
+        "program": "nussinov",
+        "block": 5,
+        "actor": "working73"
+      },
+      {
+        "program": "nussinov",
+        "block": 5,
+        "actor": "working171"
+      },
+      {
+        "program": "nussinov",
+        "block": 5,
+        "actor": "accepted74"
+      },
+      {
+        "program": "nussinov",
+        "block": 5,
+        "actor": "candidate"
+      },
+      {
+        "program": "nussinov",
+        "block": 6,
+        "actor": "accepted70"
+      },
+      {
+        "program": "nussinov",
+        "block": 6,
+        "actor": "working73"
+      },
+      {
+        "program": "nussinov",
+        "block": 6,
+        "actor": "phase169"
+      },
+      {
+        "program": "nussinov",
+        "block": 6,
+        "actor": "accepted74"
+      },
+      {
+        "program": "nussinov",
+        "block": 6,
+        "actor": "C"
+      },
+      {
+        "program": "nussinov",
+        "block": 6,
+        "actor": "candidate"
+      },
+      {
+        "program": "nussinov",
+        "block": 6,
+        "actor": "working171"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 0,
+        "actor": "accepted74"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 0,
+        "actor": "candidate"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 0,
+        "actor": "working73"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 0,
+        "actor": "working171"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 0,
+        "actor": "accepted70"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 0,
+        "actor": "C"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 0,
+        "actor": "phase169"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 1,
+        "actor": "candidate"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 1,
+        "actor": "working171"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 1,
+        "actor": "accepted74"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 1,
+        "actor": "C"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 1,
+        "actor": "working73"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 1,
+        "actor": "phase169"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 1,
+        "actor": "accepted70"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 2,
+        "actor": "working171"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 2,
+        "actor": "C"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 2,
+        "actor": "candidate"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 2,
+        "actor": "phase169"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 2,
+        "actor": "accepted74"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 2,
+        "actor": "accepted70"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 2,
+        "actor": "working73"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 3,
+        "actor": "C"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 3,
+        "actor": "phase169"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 3,
+        "actor": "working171"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 3,
+        "actor": "accepted70"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 3,
+        "actor": "candidate"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 3,
+        "actor": "working73"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 3,
+        "actor": "accepted74"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 4,
+        "actor": "phase169"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 4,
+        "actor": "accepted70"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 4,
+        "actor": "C"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 4,
+        "actor": "working73"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 4,
+        "actor": "working171"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 4,
+        "actor": "accepted74"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 4,
+        "actor": "candidate"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 5,
+        "actor": "accepted70"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 5,
+        "actor": "working73"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 5,
+        "actor": "phase169"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 5,
+        "actor": "accepted74"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 5,
+        "actor": "C"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 5,
+        "actor": "candidate"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 5,
+        "actor": "working171"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 6,
+        "actor": "working73"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 6,
+        "actor": "accepted74"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 6,
+        "actor": "accepted70"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 6,
+        "actor": "candidate"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 6,
+        "actor": "phase169"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 6,
+        "actor": "working171"
+      },
+      {
+        "program": "seidel-2d",
+        "block": 6,
+        "actor": "C"
+      }
+    ],
+    "selection": "Fresh candidate against accepted74 optimization geometric mean above one in speedup selects independent formal75. Compare directly with working171 and all four previous executables for each program. Seven interleaved positions and one fresh C measurement per block. Retained individual winners document progress and have no veto."
+  },
+  "promotion": "Fresh independent 525-process optimization and 525-process reporting-only holdout after selection and freeze. Otherwise retain the working result and previous official references.",
+  "holdout_selection": false,
+  "performance_observations": 0
+}

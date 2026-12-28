@@ -1,0 +1,16 @@
+{
+  "address": 4295201664,
+  "page_offset": 4992,
+  "unchanged_executable_text_outside_body": true,
+  "text_sha256": "2aa2e9f9813a501048ee6a757e8480299583162aa865798a0a5a3f3f38da7252",
+  "liveout_transcript_sha256": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+  "seat_role": "old",
+  "base": {
+    "path": "/private/tmp/mech-polybench-optimization/rolling-full-product-row-pairs/qualified/entry/2mm/original/worker",
+    "sha256": "d8012ed95443309826d0221d7de2253f6c71ebaadf6ec404eedb340366b22b0a"
+  },
+  "alternative": {
+    "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/seats/2mm/entry/same-layout-current",
+    "sha256": "f7b270dd0bd2c9c5f42a75695622ee4e3a7cfb9e55687504d16a83f75fb37aff"
+  }
+}

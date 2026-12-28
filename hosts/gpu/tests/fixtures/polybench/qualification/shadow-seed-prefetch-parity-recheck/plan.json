@@ -1,0 +1,3193 @@
+{
+  "reference": {
+    "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch-suite/assembled/plan.json",
+    "sha256": "e6fb4c331ce4e57353d61d23f06ffd6ebee8e4ca9d3b1a8829073927216f7132"
+  },
+  "runner": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+    "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+  },
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "d0f9dbcee708316791451140ed65b70ee56beca5fd6aa67ec4adb704e4d2db8f"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+      "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+    }
+  },
+  "actors": {
+    "whole": {
+      "2mm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/2mm/original/worker",
+            "whole"
+          ],
+          "sha256": "74dd1305323c67a72ef0c281cea22d3a55a52ea9d93dd2536f2693ae15f47758",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/2mm/original/worker",
+            "whole"
+          ],
+          "sha256": "74dd1305323c67a72ef0c281cea22d3a55a52ea9d93dd2536f2693ae15f47758",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/2mm/strict-complete",
+            "whole"
+          ],
+          "sha256": "388c140b730eff7caff453bad756f0ef5b5e1b008d396c54cf31cacc667cd837",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "3mm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/3mm/original/worker",
+            "whole"
+          ],
+          "sha256": "f51282604f0abb2e58c510306073051f5f2dd84fab3af728b5fc874fddefd190",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/3mm/original/worker",
+            "whole"
+          ],
+          "sha256": "f51282604f0abb2e58c510306073051f5f2dd84fab3af728b5fc874fddefd190",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/3mm/strict-complete",
+            "whole"
+          ],
+          "sha256": "f4014bdeb2760846b63ace449b6e611db8e32aaf73ba7ea82826323cf39b0364",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                22
+              ]
+            ],
+            "cells": 352,
+            "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "atax": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/atax/original/worker",
+            "whole"
+          ],
+          "sha256": "00ab49108bef84ffad83417bb9955f5f6141c7645e88c5d88c03f1d61bc3757b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/atax/original/worker",
+            "whole"
+          ],
+          "sha256": "00ab49108bef84ffad83417bb9955f5f6141c7645e88c5d88c03f1d61bc3757b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/atax/strict-complete",
+            "whole"
+          ],
+          "sha256": "d23493804ae57b77bc3bbbb3bd5ac79f956ee31c8dba2d85c701c6977592a0f2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "bicg": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/bicg/original/worker",
+            "whole"
+          ],
+          "sha256": "de6fa77d9915546e071b607fa0d8cf0888e49fd6752608e9fbff15e620e4e01f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/bicg/original/worker",
+            "whole"
+          ],
+          "sha256": "de6fa77d9915546e071b607fa0d8cf0888e49fd6752608e9fbff15e620e4e01f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/bicg/strict-complete",
+            "whole"
+          ],
+          "sha256": "122736fc29cea956f3f3b06e5a95b34b0e2cabf0b22684787b8d7a3e85892e83",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                38,
+                1
+              ],
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "cholesky": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/cholesky/original/worker",
+            "whole"
+          ],
+          "sha256": "e66ac78ec72bcc6249cd1e995d1fa7d9f907dd28a59b9eb24e18c7e139e65736",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c",
+            "max_absolute_error": 1.887379141862766e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/cholesky/original/worker",
+            "whole"
+          ],
+          "sha256": "e66ac78ec72bcc6249cd1e995d1fa7d9f907dd28a59b9eb24e18c7e139e65736",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c",
+            "max_absolute_error": 1.887379141862766e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/cholesky/strict-complete",
+            "whole"
+          ],
+          "sha256": "9f6b50b40132c7bbd1529f566b822daa55a44d9f599c0c5ddd73beb1299d6f1b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "2a755b01a5e73bda138cdd3f24c044de82d7a99100828f87dd9749ff7d6f1def",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "correlation": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/correlation/original/worker",
+            "whole"
+          ],
+          "sha256": "1860e43b37b95563b1343e7e714678f4183aa8d96cb9512534a681c6a18aa5e9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/correlation/original/worker",
+            "whole"
+          ],
+          "sha256": "1860e43b37b95563b1343e7e714678f4183aa8d96cb9512534a681c6a18aa5e9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/correlation/strict-complete",
+            "whole"
+          ],
+          "sha256": "60d4da0db0a53fcba820b3bb3eb0c33bf328ae58fce0967de490243e19926a79",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "covariance": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/covariance/original/worker",
+            "whole"
+          ],
+          "sha256": "5b6e7bf482ee9d8a0535e2fa8c8dd017232ba5f51d6e4f478a4fdc237a562e57",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/covariance/original/worker",
+            "whole"
+          ],
+          "sha256": "5b6e7bf482ee9d8a0535e2fa8c8dd017232ba5f51d6e4f478a4fdc237a562e57",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/covariance/strict-complete",
+            "whole"
+          ],
+          "sha256": "16c6a5aa7edc916fe376b9f4b949cdc80c7f9ffb94e860f7249bea1858ee92e2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "deriche": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/deriche/original/worker",
+            "whole"
+          ],
+          "sha256": "8af22c7c081012d2320cde5dffc538aed550f0b74eed112df71e434a8d21ab0f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/deriche/original/worker",
+            "whole"
+          ],
+          "sha256": "8af22c7c081012d2320cde5dffc538aed550f0b74eed112df71e434a8d21ab0f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/deriche/strict-complete",
+            "whole"
+          ],
+          "sha256": "4d8860f97b2e13948ac49570c280ed939f0a633e224c9d19877365c355d96561",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                64,
+                64
+              ]
+            ],
+            "cells": 4096,
+            "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "doitgen": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/doitgen/original/worker",
+            "whole"
+          ],
+          "sha256": "ded75b2b0905d7677872bb785d6d30e1cffee88a217707e3ab7423eb279cb610",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/doitgen/original/worker",
+            "whole"
+          ],
+          "sha256": "ded75b2b0905d7677872bb785d6d30e1cffee88a217707e3ab7423eb279cb610",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/doitgen/strict-complete",
+            "whole"
+          ],
+          "sha256": "e91ab80f9687f45687bc186c22ec15879a05597acb47e195a489b22450a3919f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "durbin": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/durbin/original/worker",
+            "whole"
+          ],
+          "sha256": "3cf73631f7151ad5548f8ea4283aaefdea7d9f984f1c8d2108e74a3774d3a7c9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/durbin/original/worker",
+            "whole"
+          ],
+          "sha256": "3cf73631f7151ad5548f8ea4283aaefdea7d9f984f1c8d2108e74a3774d3a7c9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/durbin/strict-complete",
+            "whole"
+          ],
+          "sha256": "7336bf81e1ade3eb0862abd9cc4a948f08da75d43f9c6b771ba9398a8f3a13c5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/gemm/original/worker",
+            "whole"
+          ],
+          "sha256": "591c6c8a1dc4a2a772dfefbe341d06498171f99ef2f1aaedba0d1ee91e699c15",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/gemm/original/worker",
+            "whole"
+          ],
+          "sha256": "591c6c8a1dc4a2a772dfefbe341d06498171f99ef2f1aaedba0d1ee91e699c15",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gemm/strict-complete",
+            "whole"
+          ],
+          "sha256": "c9beabcb7a8cb71918919de790c6ef2722f433fe72636b7486141f2a885f757b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gramschmidt": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/gramschmidt/original/worker",
+            "whole"
+          ],
+          "sha256": "e4589efbfe5533a1b68d93b38a90c6f8fe138316197aa2f2862d5044bbaf4219",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/gramschmidt/original/worker",
+            "whole"
+          ],
+          "sha256": "e4589efbfe5533a1b68d93b38a90c6f8fe138316197aa2f2862d5044bbaf4219",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gramschmidt/strict-complete",
+            "whole"
+          ],
+          "sha256": "85a02071e837cabf2f4509ff12f28ae64af49f97fb26ca9a944d7ac3473bdde6",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "mvt": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/mvt/original/worker",
+            "whole"
+          ],
+          "sha256": "deacfa9a60e6d6d5298a0bc1c59f36c3e75f6fa82cab884ab49ac15ae57f4d74",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/mvt/original/worker",
+            "whole"
+          ],
+          "sha256": "deacfa9a60e6d6d5298a0bc1c59f36c3e75f6fa82cab884ab49ac15ae57f4d74",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+            "max_absolute_error": 3.552713678800501e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/mvt/strict-complete",
+            "whole"
+          ],
+          "sha256": "5ad0edd5ff30242c8b6a35fc80b1fa8fc6eb8628cbe4de439eef9573d535a4dd",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ],
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 80,
+            "liveout_sha256": "4a86c2eada28e3df4f814134b2ae9a1abce863ee512dc90af35e5dbe9b76b80f",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "nussinov": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/nussinov/original/worker",
+            "whole"
+          ],
+          "sha256": "528848ef21171866ea0c92383882fbb76644d1a9a15635f7b798af5c4144edef",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/nussinov/original/worker",
+            "whole"
+          ],
+          "sha256": "528848ef21171866ea0c92383882fbb76644d1a9a15635f7b798af5c4144edef",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/nussinov/strict-complete",
+            "whole"
+          ],
+          "sha256": "447b671d1be81c47f1082c43d98faa50c34d098dc94d253cfe56da67f3f48271",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "seidel-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/seidel-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "beadce5d6a4387321a63116d832a44f2d7e8c49cf8f7102889bc089f15c89d56",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/whole/arm/seidel-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "beadce5d6a4387321a63116d832a44f2d7e8c49cf8f7102889bc089f15c89d56",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/seidel-2d/strict-complete",
+            "whole"
+          ],
+          "sha256": "0f6317247d5c533047abb01a2f05ffa16caafbc082de946113b484883c166aa9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    }
+  },
+  "stages": {
+    "complete-call-1": {
+      "lane": "whole",
+      "group": "optimization",
+      "scope": [
+        "2mm",
+        "3mm",
+        "atax",
+        "bicg",
+        "cholesky",
+        "correlation",
+        "covariance",
+        "deriche",
+        "doitgen",
+        "durbin",
+        "gemm",
+        "gramschmidt",
+        "mvt",
+        "nussinov",
+        "seidel-2d"
+      ],
+      "population": [
+        "2mm",
+        "3mm",
+        "atax",
+        "bicg",
+        "cholesky",
+        "correlation",
+        "covariance",
+        "deriche",
+        "doitgen",
+        "durbin",
+        "gemm",
+        "gramschmidt",
+        "mvt",
+        "nussinov",
+        "seidel-2d"
+      ],
+      "seed": 3771984947541816126,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CAB",
+          "cases": [
+            "gemm",
+            "durbin",
+            "atax",
+            "correlation",
+            "3mm",
+            "bicg",
+            "seidel-2d",
+            "mvt",
+            "2mm",
+            "covariance",
+            "deriche",
+            "nussinov",
+            "gramschmidt",
+            "cholesky",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "ACB",
+          "cases": [
+            "nussinov",
+            "seidel-2d",
+            "bicg",
+            "durbin",
+            "3mm",
+            "cholesky",
+            "doitgen",
+            "deriche",
+            "2mm",
+            "gramschmidt",
+            "correlation",
+            "mvt",
+            "atax",
+            "covariance",
+            "gemm"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "ABC",
+          "cases": [
+            "2mm",
+            "bicg",
+            "nussinov",
+            "doitgen",
+            "atax",
+            "gemm",
+            "correlation",
+            "seidel-2d",
+            "cholesky",
+            "covariance",
+            "mvt",
+            "durbin",
+            "gramschmidt",
+            "3mm",
+            "deriche"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BAC",
+          "cases": [
+            "deriche",
+            "gemm",
+            "nussinov",
+            "cholesky",
+            "covariance",
+            "gramschmidt",
+            "mvt",
+            "doitgen",
+            "correlation",
+            "durbin",
+            "bicg",
+            "seidel-2d",
+            "atax",
+            "2mm",
+            "3mm"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "CBA",
+          "cases": [
+            "correlation",
+            "atax",
+            "covariance",
+            "2mm",
+            "3mm",
+            "nussinov",
+            "doitgen",
+            "seidel-2d",
+            "deriche",
+            "mvt",
+            "bicg",
+            "gramschmidt",
+            "gemm",
+            "cholesky",
+            "durbin"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "BCA",
+          "cases": [
+            "durbin",
+            "mvt",
+            "bicg",
+            "gramschmidt",
+            "deriche",
+            "2mm",
+            "cholesky",
+            "atax",
+            "covariance",
+            "correlation",
+            "gemm",
+            "3mm",
+            "seidel-2d",
+            "doitgen",
+            "nussinov"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CAB",
+          "cases": [
+            "nussinov",
+            "3mm",
+            "atax",
+            "seidel-2d",
+            "correlation",
+            "gramschmidt",
+            "cholesky",
+            "doitgen",
+            "gemm",
+            "bicg",
+            "deriche",
+            "2mm",
+            "covariance",
+            "durbin",
+            "mvt"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "BCA",
+          "cases": [
+            "deriche",
+            "durbin",
+            "correlation",
+            "gemm",
+            "seidel-2d",
+            "3mm",
+            "2mm",
+            "nussinov",
+            "bicg",
+            "cholesky",
+            "gramschmidt",
+            "covariance",
+            "atax",
+            "doitgen",
+            "mvt"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CBA",
+          "cases": [
+            "gemm",
+            "mvt",
+            "seidel-2d",
+            "gramschmidt",
+            "3mm",
+            "doitgen",
+            "deriche",
+            "correlation",
+            "nussinov",
+            "bicg",
+            "covariance",
+            "atax",
+            "durbin",
+            "2mm",
+            "cholesky"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "ABC",
+          "cases": [
+            "covariance",
+            "doitgen",
+            "cholesky",
+            "durbin",
+            "gemm",
+            "bicg",
+            "2mm",
+            "atax",
+            "3mm",
+            "nussinov",
+            "gramschmidt",
+            "correlation",
+            "deriche",
+            "seidel-2d",
+            "mvt"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BAC",
+          "cases": [
+            "3mm",
+            "mvt",
+            "covariance",
+            "doitgen",
+            "cholesky",
+            "durbin",
+            "deriche",
+            "gemm",
+            "seidel-2d",
+            "atax",
+            "bicg",
+            "nussinov",
+            "correlation",
+            "gramschmidt",
+            "2mm"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ACB",
+          "cases": [
+            "doitgen",
+            "gramschmidt",
+            "2mm",
+            "mvt",
+            "covariance",
+            "deriche",
+            "seidel-2d",
+            "gemm",
+            "atax",
+            "bicg",
+            "durbin",
+            "nussinov",
+            "cholesky",
+            "3mm",
+            "correlation"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CAB",
+          "cases": [
+            "2mm",
+            "mvt",
+            "gemm",
+            "gramschmidt",
+            "atax",
+            "doitgen",
+            "seidel-2d",
+            "durbin",
+            "nussinov",
+            "covariance",
+            "3mm",
+            "deriche",
+            "correlation",
+            "cholesky",
+            "bicg"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BCA",
+          "cases": [
+            "seidel-2d",
+            "gramschmidt",
+            "gemm",
+            "correlation",
+            "cholesky",
+            "doitgen",
+            "atax",
+            "covariance",
+            "nussinov",
+            "3mm",
+            "mvt",
+            "bicg",
+            "deriche",
+            "durbin",
+            "2mm"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "ABC",
+          "cases": [
+            "3mm",
+            "atax",
+            "mvt",
+            "doitgen",
+            "gramschmidt",
+            "deriche",
+            "durbin",
+            "correlation",
+            "bicg",
+            "cholesky",
+            "nussinov",
+            "2mm",
+            "covariance",
+            "gemm",
+            "seidel-2d"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BAC",
+          "cases": [
+            "durbin",
+            "nussinov",
+            "correlation",
+            "mvt",
+            "covariance",
+            "doitgen",
+            "2mm",
+            "3mm",
+            "gemm",
+            "atax",
+            "deriche",
+            "seidel-2d",
+            "bicg",
+            "gramschmidt",
+            "cholesky"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CBA",
+          "cases": [
+            "nussinov",
+            "durbin",
+            "covariance",
+            "2mm",
+            "correlation",
+            "gramschmidt",
+            "3mm",
+            "doitgen",
+            "mvt",
+            "deriche",
+            "atax",
+            "bicg",
+            "seidel-2d",
+            "cholesky",
+            "gemm"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ACB",
+          "cases": [
+            "bicg",
+            "doitgen",
+            "correlation",
+            "2mm",
+            "cholesky",
+            "durbin",
+            "deriche",
+            "seidel-2d",
+            "gramschmidt",
+            "3mm",
+            "atax",
+            "mvt",
+            "covariance",
+            "gemm",
+            "nussinov"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ABC",
+          "cases": [
+            "doitgen",
+            "gramschmidt",
+            "nussinov",
+            "bicg",
+            "covariance",
+            "durbin",
+            "atax",
+            "gemm",
+            "mvt",
+            "deriche",
+            "correlation",
+            "3mm",
+            "cholesky",
+            "seidel-2d",
+            "2mm"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "BAC",
+          "cases": [
+            "covariance",
+            "seidel-2d",
+            "durbin",
+            "3mm",
+            "correlation",
+            "doitgen",
+            "mvt",
+            "2mm",
+            "gemm",
+            "bicg",
+            "gramschmidt",
+            "atax",
+            "deriche",
+            "cholesky",
+            "nussinov"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "BCA",
+          "cases": [
+            "doitgen",
+            "covariance",
+            "cholesky",
+            "deriche",
+            "correlation",
+            "seidel-2d",
+            "atax",
+            "mvt",
+            "bicg",
+            "nussinov",
+            "3mm",
+            "durbin",
+            "gramschmidt",
+            "gemm",
+            "2mm"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ACB",
+          "cases": [
+            "atax",
+            "durbin",
+            "nussinov",
+            "cholesky",
+            "deriche",
+            "gemm",
+            "2mm",
+            "covariance",
+            "doitgen",
+            "3mm",
+            "seidel-2d",
+            "mvt",
+            "gramschmidt",
+            "correlation",
+            "bicg"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "CAB",
+          "cases": [
+            "doitgen",
+            "correlation",
+            "durbin",
+            "seidel-2d",
+            "gramschmidt",
+            "deriche",
+            "gemm",
+            "nussinov",
+            "bicg",
+            "atax",
+            "covariance",
+            "cholesky",
+            "mvt",
+            "2mm",
+            "3mm"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CBA",
+          "cases": [
+            "deriche",
+            "cholesky",
+            "covariance",
+            "mvt",
+            "bicg",
+            "seidel-2d",
+            "doitgen",
+            "2mm",
+            "gemm",
+            "durbin",
+            "3mm",
+            "correlation",
+            "nussinov",
+            "gramschmidt",
+            "atax"
+          ]
+        }
+      ]
+    },
+    "complete-call-2": {
+      "lane": "whole",
+      "group": "optimization",
+      "scope": [
+        "2mm",
+        "3mm",
+        "atax",
+        "bicg",
+        "cholesky",
+        "correlation",
+        "covariance",
+        "deriche",
+        "doitgen",
+        "durbin",
+        "gemm",
+        "gramschmidt",
+        "mvt",
+        "nussinov",
+        "seidel-2d"
+      ],
+      "population": [
+        "2mm",
+        "3mm",
+        "atax",
+        "bicg",
+        "cholesky",
+        "correlation",
+        "covariance",
+        "deriche",
+        "doitgen",
+        "durbin",
+        "gemm",
+        "gramschmidt",
+        "mvt",
+        "nussinov",
+        "seidel-2d"
+      ],
+      "seed": 16081928760269358109,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "BCA",
+          "cases": [
+            "nussinov",
+            "bicg",
+            "gemm",
+            "gramschmidt",
+            "mvt",
+            "correlation",
+            "doitgen",
+            "2mm",
+            "cholesky",
+            "deriche",
+            "atax",
+            "seidel-2d",
+            "3mm",
+            "covariance",
+            "durbin"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "ABC",
+          "cases": [
+            "deriche",
+            "correlation",
+            "atax",
+            "nussinov",
+            "covariance",
+            "2mm",
+            "durbin",
+            "gramschmidt",
+            "3mm",
+            "bicg",
+            "doitgen",
+            "seidel-2d",
+            "cholesky",
+            "mvt",
+            "gemm"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "ACB",
+          "cases": [
+            "durbin",
+            "doitgen",
+            "seidel-2d",
+            "bicg",
+            "atax",
+            "gemm",
+            "mvt",
+            "gramschmidt",
+            "2mm",
+            "nussinov",
+            "deriche",
+            "covariance",
+            "3mm",
+            "cholesky",
+            "correlation"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "CBA",
+          "cases": [
+            "3mm",
+            "gramschmidt",
+            "mvt",
+            "cholesky",
+            "covariance",
+            "durbin",
+            "seidel-2d",
+            "2mm",
+            "deriche",
+            "bicg",
+            "gemm",
+            "doitgen",
+            "correlation",
+            "nussinov",
+            "atax"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BAC",
+          "cases": [
+            "2mm",
+            "mvt",
+            "nussinov",
+            "covariance",
+            "deriche",
+            "atax",
+            "doitgen",
+            "correlation",
+            "gramschmidt",
+            "cholesky",
+            "durbin",
+            "bicg",
+            "3mm",
+            "gemm",
+            "seidel-2d"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CAB",
+          "cases": [
+            "mvt",
+            "seidel-2d",
+            "deriche",
+            "doitgen",
+            "atax",
+            "bicg",
+            "gemm",
+            "gramschmidt",
+            "covariance",
+            "2mm",
+            "nussinov",
+            "durbin",
+            "cholesky",
+            "correlation",
+            "3mm"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "BAC",
+          "cases": [
+            "correlation",
+            "mvt",
+            "atax",
+            "gemm",
+            "gramschmidt",
+            "cholesky",
+            "deriche",
+            "durbin",
+            "covariance",
+            "doitgen",
+            "seidel-2d",
+            "nussinov",
+            "3mm",
+            "bicg",
+            "2mm"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "BCA",
+          "cases": [
+            "seidel-2d",
+            "gemm",
+            "2mm",
+            "deriche",
+            "correlation",
+            "covariance",
+            "nussinov",
+            "gramschmidt",
+            "cholesky",
+            "mvt",
+            "atax",
+            "bicg",
+            "doitgen",
+            "3mm",
+            "durbin"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt",
+            "2mm",
+            "bicg",
+            "correlation",
+            "mvt",
+            "3mm",
+            "deriche",
+            "nussinov",
+            "gemm",
+            "atax",
+            "covariance",
+            "durbin",
+            "doitgen",
+            "cholesky",
+            "seidel-2d"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CAB",
+          "cases": [
+            "bicg",
+            "3mm",
+            "gramschmidt",
+            "durbin",
+            "correlation",
+            "nussinov",
+            "doitgen",
+            "2mm",
+            "deriche",
+            "cholesky",
+            "gemm",
+            "mvt",
+            "atax",
+            "covariance",
+            "seidel-2d"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "CBA",
+          "cases": [
+            "covariance",
+            "3mm",
+            "mvt",
+            "nussinov",
+            "deriche",
+            "bicg",
+            "atax",
+            "correlation",
+            "gramschmidt",
+            "durbin",
+            "seidel-2d",
+            "2mm",
+            "gemm",
+            "cholesky",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ABC",
+          "cases": [
+            "covariance",
+            "durbin",
+            "bicg",
+            "gemm",
+            "atax",
+            "cholesky",
+            "deriche",
+            "mvt",
+            "correlation",
+            "seidel-2d",
+            "2mm",
+            "nussinov",
+            "3mm",
+            "gramschmidt",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ACB",
+          "cases": [
+            "cholesky",
+            "covariance",
+            "gramschmidt",
+            "2mm",
+            "deriche",
+            "mvt",
+            "correlation",
+            "gemm",
+            "doitgen",
+            "3mm",
+            "bicg",
+            "seidel-2d",
+            "nussinov",
+            "atax",
+            "durbin"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CBA",
+          "cases": [
+            "bicg",
+            "correlation",
+            "seidel-2d",
+            "cholesky",
+            "covariance",
+            "atax",
+            "gemm",
+            "gramschmidt",
+            "3mm",
+            "nussinov",
+            "durbin",
+            "doitgen",
+            "2mm",
+            "mvt",
+            "deriche"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CAB",
+          "cases": [
+            "nussinov",
+            "cholesky",
+            "mvt",
+            "atax",
+            "2mm",
+            "bicg",
+            "seidel-2d",
+            "doitgen",
+            "gemm",
+            "gramschmidt",
+            "covariance",
+            "durbin",
+            "deriche",
+            "3mm",
+            "correlation"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BAC",
+          "cases": [
+            "cholesky",
+            "covariance",
+            "seidel-2d",
+            "durbin",
+            "deriche",
+            "correlation",
+            "gemm",
+            "mvt",
+            "doitgen",
+            "3mm",
+            "atax",
+            "gramschmidt",
+            "bicg",
+            "nussinov",
+            "2mm"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "ABC",
+          "cases": [
+            "doitgen",
+            "durbin",
+            "seidel-2d",
+            "nussinov",
+            "cholesky",
+            "deriche",
+            "covariance",
+            "correlation",
+            "2mm",
+            "3mm",
+            "gemm",
+            "bicg",
+            "mvt",
+            "atax",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BCA",
+          "cases": [
+            "nussinov",
+            "gemm",
+            "correlation",
+            "3mm",
+            "atax",
+            "seidel-2d",
+            "cholesky",
+            "durbin",
+            "deriche",
+            "mvt",
+            "gramschmidt",
+            "doitgen",
+            "bicg",
+            "covariance",
+            "2mm"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "CAB",
+          "cases": [
+            "3mm",
+            "atax",
+            "gramschmidt",
+            "correlation",
+            "doitgen",
+            "durbin",
+            "covariance",
+            "cholesky",
+            "seidel-2d",
+            "mvt",
+            "nussinov",
+            "deriche",
+            "gemm",
+            "bicg",
+            "2mm"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt",
+            "covariance",
+            "3mm",
+            "cholesky",
+            "2mm",
+            "gemm",
+            "atax",
+            "durbin",
+            "nussinov",
+            "bicg",
+            "mvt",
+            "correlation",
+            "doitgen",
+            "seidel-2d",
+            "deriche"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "BCA",
+          "cases": [
+            "mvt",
+            "correlation",
+            "deriche",
+            "3mm",
+            "seidel-2d",
+            "covariance",
+            "nussinov",
+            "cholesky",
+            "durbin",
+            "atax",
+            "bicg",
+            "doitgen",
+            "gramschmidt",
+            "2mm",
+            "gemm"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "CBA",
+          "cases": [
+            "seidel-2d",
+            "gemm",
+            "cholesky",
+            "gramschmidt",
+            "2mm",
+            "3mm",
+            "correlation",
+            "nussinov",
+            "atax",
+            "doitgen",
+            "covariance",
+            "bicg",
+            "deriche",
+            "mvt",
+            "durbin"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BAC",
+          "cases": [
+            "3mm",
+            "gemm",
+            "2mm",
+            "covariance",
+            "doitgen",
+            "deriche",
+            "seidel-2d",
+            "mvt",
+            "bicg",
+            "correlation",
+            "nussinov",
+            "atax",
+            "cholesky",
+            "gramschmidt",
+            "durbin"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "doitgen",
+            "atax",
+            "durbin",
+            "cholesky",
+            "seidel-2d",
+            "gemm",
+            "nussinov",
+            "bicg",
+            "2mm",
+            "mvt",
+            "covariance",
+            "gramschmidt",
+            "3mm",
+            "deriche"
+          ]
+        }
+      ]
+    },
+    "complete-call-3": {
+      "lane": "whole",
+      "group": "optimization",
+      "scope": [
+        "2mm",
+        "3mm",
+        "atax",
+        "bicg",
+        "cholesky",
+        "correlation",
+        "covariance",
+        "deriche",
+        "doitgen",
+        "durbin",
+        "gemm",
+        "gramschmidt",
+        "mvt",
+        "nussinov",
+        "seidel-2d"
+      ],
+      "population": [
+        "2mm",
+        "3mm",
+        "atax",
+        "bicg",
+        "cholesky",
+        "correlation",
+        "covariance",
+        "deriche",
+        "doitgen",
+        "durbin",
+        "gemm",
+        "gramschmidt",
+        "mvt",
+        "nussinov",
+        "seidel-2d"
+      ],
+      "seed": 3144896957129894498,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ABC",
+          "cases": [
+            "seidel-2d",
+            "2mm",
+            "atax",
+            "doitgen",
+            "bicg",
+            "mvt",
+            "durbin",
+            "gramschmidt",
+            "deriche",
+            "nussinov",
+            "covariance",
+            "gemm",
+            "3mm",
+            "correlation",
+            "cholesky"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "BAC",
+          "cases": [
+            "2mm",
+            "nussinov",
+            "seidel-2d",
+            "doitgen",
+            "gemm",
+            "correlation",
+            "cholesky",
+            "durbin",
+            "gramschmidt",
+            "bicg",
+            "atax",
+            "deriche",
+            "mvt",
+            "3mm",
+            "covariance"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "ACB",
+          "cases": [
+            "mvt",
+            "correlation",
+            "covariance",
+            "nussinov",
+            "deriche",
+            "durbin",
+            "bicg",
+            "cholesky",
+            "2mm",
+            "doitgen",
+            "gramschmidt",
+            "3mm",
+            "seidel-2d",
+            "gemm",
+            "atax"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt",
+            "deriche",
+            "gemm",
+            "atax",
+            "2mm",
+            "3mm",
+            "bicg",
+            "doitgen",
+            "nussinov",
+            "durbin",
+            "cholesky",
+            "mvt",
+            "seidel-2d",
+            "correlation",
+            "covariance"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "CAB",
+          "cases": [
+            "seidel-2d",
+            "doitgen",
+            "durbin",
+            "mvt",
+            "deriche",
+            "2mm",
+            "correlation",
+            "atax",
+            "gramschmidt",
+            "covariance",
+            "cholesky",
+            "gemm",
+            "bicg",
+            "3mm",
+            "nussinov"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt",
+            "deriche",
+            "2mm",
+            "correlation",
+            "3mm",
+            "gemm",
+            "seidel-2d",
+            "atax",
+            "cholesky",
+            "durbin",
+            "covariance",
+            "nussinov",
+            "bicg",
+            "mvt",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ABC",
+          "cases": [
+            "correlation",
+            "doitgen",
+            "cholesky",
+            "seidel-2d",
+            "mvt",
+            "atax",
+            "bicg",
+            "nussinov",
+            "gramschmidt",
+            "gemm",
+            "3mm",
+            "deriche",
+            "covariance",
+            "2mm",
+            "durbin"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "CAB",
+          "cases": [
+            "cholesky",
+            "atax",
+            "deriche",
+            "bicg",
+            "gemm",
+            "seidel-2d",
+            "doitgen",
+            "durbin",
+            "mvt",
+            "2mm",
+            "gramschmidt",
+            "correlation",
+            "nussinov",
+            "covariance",
+            "3mm"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ACB",
+          "cases": [
+            "covariance",
+            "seidel-2d",
+            "durbin",
+            "nussinov",
+            "2mm",
+            "3mm",
+            "bicg",
+            "correlation",
+            "deriche",
+            "cholesky",
+            "atax",
+            "gramschmidt",
+            "gemm",
+            "doitgen",
+            "mvt"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CBA",
+          "cases": [
+            "bicg",
+            "3mm",
+            "deriche",
+            "seidel-2d",
+            "covariance",
+            "2mm",
+            "doitgen",
+            "cholesky",
+            "gemm",
+            "correlation",
+            "mvt",
+            "durbin",
+            "atax",
+            "nussinov",
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BAC",
+          "cases": [
+            "cholesky",
+            "nussinov",
+            "3mm",
+            "correlation",
+            "mvt",
+            "2mm",
+            "deriche",
+            "durbin",
+            "doitgen",
+            "gramschmidt",
+            "seidel-2d",
+            "bicg",
+            "covariance",
+            "atax",
+            "gemm"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BCA",
+          "cases": [
+            "cholesky",
+            "2mm",
+            "doitgen",
+            "deriche",
+            "gramschmidt",
+            "seidel-2d",
+            "atax",
+            "gemm",
+            "3mm",
+            "durbin",
+            "mvt",
+            "correlation",
+            "bicg",
+            "nussinov",
+            "covariance"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ACB",
+          "cases": [
+            "doitgen",
+            "2mm",
+            "cholesky",
+            "atax",
+            "deriche",
+            "mvt",
+            "durbin",
+            "correlation",
+            "gramschmidt",
+            "gemm",
+            "bicg",
+            "seidel-2d",
+            "nussinov",
+            "covariance",
+            "3mm"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "ABC",
+          "cases": [
+            "nussinov",
+            "cholesky",
+            "bicg",
+            "gemm",
+            "doitgen",
+            "durbin",
+            "seidel-2d",
+            "mvt",
+            "3mm",
+            "correlation",
+            "deriche",
+            "2mm",
+            "covariance",
+            "gramschmidt",
+            "atax"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BAC",
+          "cases": [
+            "cholesky",
+            "atax",
+            "gemm",
+            "gramschmidt",
+            "covariance",
+            "seidel-2d",
+            "nussinov",
+            "2mm",
+            "mvt",
+            "3mm",
+            "deriche",
+            "bicg",
+            "correlation",
+            "doitgen",
+            "durbin"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "CBA",
+          "cases": [
+            "durbin",
+            "atax",
+            "correlation",
+            "nussinov",
+            "gramschmidt",
+            "deriche",
+            "3mm",
+            "bicg",
+            "seidel-2d",
+            "doitgen",
+            "covariance",
+            "mvt",
+            "2mm",
+            "gemm",
+            "cholesky"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "BCA",
+          "cases": [
+            "3mm",
+            "gramschmidt",
+            "nussinov",
+            "doitgen",
+            "durbin",
+            "covariance",
+            "bicg",
+            "deriche",
+            "atax",
+            "gemm",
+            "correlation",
+            "2mm",
+            "mvt",
+            "seidel-2d",
+            "cholesky"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "CAB",
+          "cases": [
+            "atax",
+            "mvt",
+            "seidel-2d",
+            "nussinov",
+            "deriche",
+            "gemm",
+            "bicg",
+            "gramschmidt",
+            "cholesky",
+            "2mm",
+            "durbin",
+            "covariance",
+            "correlation",
+            "doitgen",
+            "3mm"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "CBA",
+          "cases": [
+            "2mm",
+            "bicg",
+            "gramschmidt",
+            "deriche",
+            "doitgen",
+            "cholesky",
+            "covariance",
+            "atax",
+            "mvt",
+            "correlation",
+            "gemm",
+            "durbin",
+            "nussinov",
+            "seidel-2d",
+            "3mm"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CAB",
+          "cases": [
+            "correlation",
+            "gramschmidt",
+            "seidel-2d",
+            "bicg",
+            "mvt",
+            "gemm",
+            "doitgen",
+            "covariance",
+            "atax",
+            "deriche",
+            "2mm",
+            "durbin",
+            "nussinov",
+            "3mm",
+            "cholesky"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "ACB",
+          "cases": [
+            "2mm",
+            "nussinov",
+            "correlation",
+            "cholesky",
+            "gramschmidt",
+            "mvt",
+            "durbin",
+            "atax",
+            "doitgen",
+            "deriche",
+            "gemm",
+            "seidel-2d",
+            "3mm",
+            "covariance",
+            "bicg"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "BCA",
+          "cases": [
+            "seidel-2d",
+            "doitgen",
+            "3mm",
+            "cholesky",
+            "atax",
+            "gramschmidt",
+            "nussinov",
+            "bicg",
+            "durbin",
+            "correlation",
+            "deriche",
+            "gemm",
+            "mvt",
+            "covariance",
+            "2mm"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "ABC",
+          "cases": [
+            "seidel-2d",
+            "bicg",
+            "correlation",
+            "3mm",
+            "gramschmidt",
+            "doitgen",
+            "2mm",
+            "nussinov",
+            "durbin",
+            "cholesky",
+            "gemm",
+            "atax",
+            "deriche",
+            "covariance",
+            "mvt"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BAC",
+          "cases": [
+            "covariance",
+            "gemm",
+            "durbin",
+            "atax",
+            "nussinov",
+            "deriche",
+            "correlation",
+            "mvt",
+            "gramschmidt",
+            "doitgen",
+            "bicg",
+            "3mm",
+            "cholesky",
+            "seidel-2d",
+            "2mm"
+          ]
+        }
+      ]
+    },
+    "complete-call-4": {
+      "lane": "whole",
+      "group": "optimization",
+      "scope": [
+        "2mm",
+        "3mm",
+        "atax",
+        "bicg",
+        "cholesky",
+        "correlation",
+        "covariance",
+        "deriche",
+        "doitgen",
+        "durbin",
+        "gemm",
+        "gramschmidt",
+        "mvt",
+        "nussinov",
+        "seidel-2d"
+      ],
+      "population": [
+        "2mm",
+        "3mm",
+        "atax",
+        "bicg",
+        "cholesky",
+        "correlation",
+        "covariance",
+        "deriche",
+        "doitgen",
+        "durbin",
+        "gemm",
+        "gramschmidt",
+        "mvt",
+        "nussinov",
+        "seidel-2d"
+      ],
+      "seed": 5947278402551302588,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CBA",
+          "cases": [
+            "doitgen",
+            "seidel-2d",
+            "durbin",
+            "deriche",
+            "gramschmidt",
+            "bicg",
+            "cholesky",
+            "correlation",
+            "atax",
+            "covariance",
+            "gemm",
+            "mvt",
+            "2mm",
+            "3mm",
+            "nussinov"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "ABC",
+          "cases": [
+            "mvt",
+            "durbin",
+            "covariance",
+            "gramschmidt",
+            "seidel-2d",
+            "cholesky",
+            "doitgen",
+            "3mm",
+            "gemm",
+            "deriche",
+            "atax",
+            "bicg",
+            "2mm",
+            "correlation",
+            "nussinov"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BAC",
+          "cases": [
+            "durbin",
+            "doitgen",
+            "cholesky",
+            "atax",
+            "nussinov",
+            "correlation",
+            "gramschmidt",
+            "2mm",
+            "gemm",
+            "bicg",
+            "mvt",
+            "3mm",
+            "covariance",
+            "seidel-2d",
+            "deriche"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BCA",
+          "cases": [
+            "bicg",
+            "correlation",
+            "gramschmidt",
+            "doitgen",
+            "gemm",
+            "2mm",
+            "3mm",
+            "cholesky",
+            "seidel-2d",
+            "durbin",
+            "mvt",
+            "nussinov",
+            "covariance",
+            "deriche",
+            "atax"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "ACB",
+          "cases": [
+            "durbin",
+            "correlation",
+            "atax",
+            "2mm",
+            "covariance",
+            "nussinov",
+            "seidel-2d",
+            "doitgen",
+            "deriche",
+            "bicg",
+            "mvt",
+            "gramschmidt",
+            "3mm",
+            "gemm",
+            "cholesky"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CAB",
+          "cases": [
+            "mvt",
+            "deriche",
+            "seidel-2d",
+            "gemm",
+            "doitgen",
+            "3mm",
+            "correlation",
+            "bicg",
+            "durbin",
+            "gramschmidt",
+            "2mm",
+            "nussinov",
+            "atax",
+            "cholesky",
+            "covariance"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CAB",
+          "cases": [
+            "3mm",
+            "atax",
+            "gramschmidt",
+            "durbin",
+            "seidel-2d",
+            "bicg",
+            "deriche",
+            "cholesky",
+            "correlation",
+            "covariance",
+            "2mm",
+            "mvt",
+            "nussinov",
+            "doitgen",
+            "gemm"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt",
+            "durbin",
+            "2mm",
+            "atax",
+            "seidel-2d",
+            "correlation",
+            "3mm",
+            "mvt",
+            "deriche",
+            "cholesky",
+            "nussinov",
+            "doitgen",
+            "gemm",
+            "bicg",
+            "covariance"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CBA",
+          "cases": [
+            "cholesky",
+            "deriche",
+            "durbin",
+            "gemm",
+            "doitgen",
+            "correlation",
+            "seidel-2d",
+            "bicg",
+            "covariance",
+            "nussinov",
+            "2mm",
+            "mvt",
+            "gramschmidt",
+            "3mm",
+            "atax"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "BCA",
+          "cases": [
+            "gemm",
+            "atax",
+            "nussinov",
+            "cholesky",
+            "durbin",
+            "mvt",
+            "covariance",
+            "2mm",
+            "doitgen",
+            "gramschmidt",
+            "3mm",
+            "correlation",
+            "seidel-2d",
+            "deriche",
+            "bicg"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "ABC",
+          "cases": [
+            "durbin",
+            "3mm",
+            "cholesky",
+            "covariance",
+            "atax",
+            "correlation",
+            "deriche",
+            "nussinov",
+            "doitgen",
+            "gemm",
+            "mvt",
+            "2mm",
+            "gramschmidt",
+            "bicg",
+            "seidel-2d"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ACB",
+          "cases": [
+            "doitgen",
+            "correlation",
+            "durbin",
+            "covariance",
+            "cholesky",
+            "gramschmidt",
+            "gemm",
+            "seidel-2d",
+            "mvt",
+            "3mm",
+            "bicg",
+            "atax",
+            "2mm",
+            "nussinov",
+            "deriche"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ACB",
+          "cases": [
+            "cholesky",
+            "deriche",
+            "bicg",
+            "gramschmidt",
+            "nussinov",
+            "mvt",
+            "durbin",
+            "gemm",
+            "correlation",
+            "seidel-2d",
+            "2mm",
+            "3mm",
+            "covariance",
+            "doitgen",
+            "atax"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "ABC",
+          "cases": [
+            "covariance",
+            "seidel-2d",
+            "correlation",
+            "gemm",
+            "mvt",
+            "gramschmidt",
+            "doitgen",
+            "bicg",
+            "cholesky",
+            "nussinov",
+            "3mm",
+            "atax",
+            "deriche",
+            "2mm",
+            "durbin"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CBA",
+          "cases": [
+            "cholesky",
+            "mvt",
+            "deriche",
+            "seidel-2d",
+            "bicg",
+            "2mm",
+            "durbin",
+            "3mm",
+            "correlation",
+            "gemm",
+            "atax",
+            "gramschmidt",
+            "covariance",
+            "nussinov",
+            "doitgen"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BCA",
+          "cases": [
+            "3mm",
+            "deriche",
+            "durbin",
+            "gramschmidt",
+            "bicg",
+            "2mm",
+            "correlation",
+            "doitgen",
+            "covariance",
+            "nussinov",
+            "seidel-2d",
+            "gemm",
+            "atax",
+            "mvt",
+            "cholesky"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "BAC",
+          "cases": [
+            "gemm",
+            "3mm",
+            "deriche",
+            "nussinov",
+            "bicg",
+            "covariance",
+            "2mm",
+            "doitgen",
+            "seidel-2d",
+            "mvt",
+            "cholesky",
+            "gramschmidt",
+            "atax",
+            "durbin",
+            "correlation"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "CAB",
+          "cases": [
+            "nussinov",
+            "atax",
+            "bicg",
+            "correlation",
+            "mvt",
+            "cholesky",
+            "2mm",
+            "deriche",
+            "covariance",
+            "seidel-2d",
+            "gemm",
+            "3mm",
+            "gramschmidt",
+            "doitgen",
+            "durbin"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ABC",
+          "cases": [
+            "nussinov",
+            "gemm",
+            "seidel-2d",
+            "durbin",
+            "gramschmidt",
+            "mvt",
+            "atax",
+            "correlation",
+            "3mm",
+            "doitgen",
+            "cholesky",
+            "deriche",
+            "covariance",
+            "bicg",
+            "2mm"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CBA",
+          "cases": [
+            "3mm",
+            "seidel-2d",
+            "doitgen",
+            "gemm",
+            "bicg",
+            "correlation",
+            "nussinov",
+            "2mm",
+            "durbin",
+            "gramschmidt",
+            "atax",
+            "covariance",
+            "mvt",
+            "cholesky",
+            "deriche"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CAB",
+          "cases": [
+            "seidel-2d",
+            "nussinov",
+            "correlation",
+            "covariance",
+            "gramschmidt",
+            "2mm",
+            "cholesky",
+            "atax",
+            "mvt",
+            "doitgen",
+            "3mm",
+            "durbin",
+            "deriche",
+            "gemm",
+            "bicg"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ACB",
+          "cases": [
+            "deriche",
+            "2mm",
+            "cholesky",
+            "gemm",
+            "covariance",
+            "atax",
+            "durbin",
+            "mvt",
+            "nussinov",
+            "gramschmidt",
+            "correlation",
+            "seidel-2d",
+            "doitgen",
+            "3mm",
+            "bicg"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BCA",
+          "cases": [
+            "deriche",
+            "cholesky",
+            "bicg",
+            "doitgen",
+            "gramschmidt",
+            "mvt",
+            "correlation",
+            "nussinov",
+            "2mm",
+            "3mm",
+            "gemm",
+            "covariance",
+            "durbin",
+            "atax",
+            "seidel-2d"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BAC",
+          "cases": [
+            "atax",
+            "doitgen",
+            "deriche",
+            "correlation",
+            "gemm",
+            "seidel-2d",
+            "nussinov",
+            "2mm",
+            "gramschmidt",
+            "mvt",
+            "cholesky",
+            "covariance",
+            "bicg",
+            "durbin",
+            "3mm"
+          ]
+        }
+      ]
+    }
+  },
+  "decision": "Complete calls. Four prespecified balanced repeats. Pool both labels of the same Mech worker. No holdout."
+}

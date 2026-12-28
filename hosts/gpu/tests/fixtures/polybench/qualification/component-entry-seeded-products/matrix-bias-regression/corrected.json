@@ -1,0 +1,62 @@
+{
+  "original": {
+    "specialized": true,
+    "object_sha256": "a6d6b7c442322785dacbe1bec33c55995f20f6b5f869d28dec6e6d1f0b1a33f4",
+    "modes": {
+      "system": {
+        "status": [
+          0,
+          0
+        ],
+        "different_output_words": 0,
+        "stdout_sha256": "8e353ff9277a868c91d6266ddef4fd792f64f13a827fe44b76bf1ac0aa9461b2"
+      },
+      "bounded": {
+        "status": [
+          0,
+          0
+        ],
+        "different_output_words": 0,
+        "stdout_sha256": "c256083551f039f99856e8cbe45bfb1aa29d4a9d9ce86159c9c37f903c63d9b6"
+      },
+      "denied": {
+        "status": [
+          103426,
+          2
+        ],
+        "different_output_words": null,
+        "stdout_sha256": "5cbc03918bfde3533858b7759df38475ac1ef740f65c5b81bb0cc486548ebf37"
+      }
+    }
+  },
+  "decoded": {
+    "specialized": true,
+    "object_sha256": "a6d6b7c442322785dacbe1bec33c55995f20f6b5f869d28dec6e6d1f0b1a33f4",
+    "modes": {
+      "system": {
+        "status": [
+          0,
+          0
+        ],
+        "different_output_words": 0,
+        "stdout_sha256": "8e353ff9277a868c91d6266ddef4fd792f64f13a827fe44b76bf1ac0aa9461b2"
+      },
+      "bounded": {
+        "status": [
+          0,
+          0
+        ],
+        "different_output_words": 0,
+        "stdout_sha256": "c256083551f039f99856e8cbe45bfb1aa29d4a9d9ce86159c9c37f903c63d9b6"
+      },
+      "denied": {
+        "status": [
+          103426,
+          2
+        ],
+        "different_output_words": null,
+        "stdout_sha256": "5cbc03918bfde3533858b7759df38475ac1ef740f65c5b81bb0cc486548ebf37"
+      }
+    }
+  }
+}

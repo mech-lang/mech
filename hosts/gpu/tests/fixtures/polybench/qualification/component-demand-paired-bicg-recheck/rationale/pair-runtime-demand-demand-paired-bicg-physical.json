@@ -1,0 +1,51 @@
+{
+  "case": "bicg",
+  "eligible_for_timing": true,
+  "measured_source": "f627a9785b45ae547dd008bbb7f7eaab97a276f0578b4eece5e9a77d8cb1ddb3",
+  "physical_allocations": {
+    "A": {
+      "physical_allocation_bytes": [
+        304,
+        272,
+        336,
+        48
+      ],
+      "physical_release_bytes": [
+        304,
+        336,
+        48,
+        272
+      ],
+      "logical": [
+        2,
+        640,
+        640
+      ],
+      "object_sha256": "6452a2df2db51d95ed25351561059ef6073360352250df00c4b99c942f941370"
+    },
+    "B": {
+      "physical_allocation_bytes": [
+        752,
+        272
+      ],
+      "physical_release_bytes": [
+        752,
+        272
+      ],
+      "logical": [
+        2,
+        640,
+        640
+      ],
+      "object_sha256": "c6c8eb174c07fb66dba909c0e522cdd7d6a7c593a334d7bb38fde69bb0069204"
+    }
+  },
+  "unchanged_full_executables": [
+    "2mm",
+    "doitgen",
+    "gemm"
+  ],
+  "link_scope_sha256": "c7b3a5de3cf31310562a5bedcbc57827f4a19f442d157e42a2aeaf0126a94a08",
+  "denial_checks_sha256": "6759783455979da3b74f15506d01057a5225f90fbb9fe546e56a16e428b3f6b3",
+  "work": "Reduce system allocations and releases from four to two while keeping two independent, aligned result owners."
+}

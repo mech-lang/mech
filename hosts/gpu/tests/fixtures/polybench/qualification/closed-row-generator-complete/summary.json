@@ -1,0 +1,45 @@
+{
+  "program": "deriche",
+  "observations": 288,
+  "holdout_observations": 0,
+  "optimization15_observations": 0,
+  "results": {
+    "whole-screen": {
+      "previous_ratio": 5.238602666409508,
+      "new_ratio": 2.8302514525422504,
+      "speedup_percent": 85.093188865038,
+      "speedup_interval95": [
+        1.7435597048758078,
+        2.0047152923917886
+      ]
+    },
+    "prepared-screen": {
+      "previous_ratio": 5.296469812664019,
+      "new_ratio": 2.772331668841938,
+      "speedup_percent": 91.0474807971467,
+      "speedup_interval95": [
+        1.892892086330935,
+        1.9798704856787046
+      ]
+    },
+    "whole-confirm": {
+      "previous_ratio": 5.525024670428379,
+      "new_ratio": 2.7917815844740765,
+      "speedup_percent": 97.90318487501585,
+      "speedup_interval95": [
+        1.8722528837381558,
+        2.1016821112006445
+      ]
+    },
+    "prepared-confirm": {
+      "previous_ratio": 5.609563503375113,
+      "new_ratio": 2.9555481232624885,
+      "speedup_percent": 89.79773867403597,
+      "speedup_interval95": [
+        1.8577583547557839,
+        2.0409455724165495
+      ]
+    }
+  },
+  "host_binding_sha256": "657ff3adabf14257a5747c4dfec9c490334c772d30bbc560b0987c28a492a1a4"
+}

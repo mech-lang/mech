@@ -1,0 +1,80 @@
+{
+  "whole": {
+    "cases": {
+      "2mm": {
+        "previous_ratio": 1.2918909017102416,
+        "new_ratio": 1.664366914599662,
+        "speedup_percent": -22.37944107288469,
+        "interval95_percent": [
+          -25.27304421865392,
+          -16.68878476408324
+        ]
+      },
+      "3mm": {
+        "previous_ratio": 2.127511515522831,
+        "new_ratio": 1.5371948957688322,
+        "speedup_percent": 38.40219749485638,
+        "interval95_percent": [
+          -9.047908494091939,
+          54.99206748224872
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.6578639178737538,
+        "new_ratio": 1.5995175290721637,
+        "speedup_percent": 3.6477492582050797,
+        "interval95_percent": [
+          -15.375815337645104,
+          11.055336641490987
+        ]
+      }
+    },
+    "campaigns": [
+      "compact-product-column-tiles",
+      "compact-product-column-tiles-recheck"
+    ],
+    "observation_sha256": [
+      "f3081bec0f42445f895534ab22fb23d8f5e199739d4b4c1536b64bdb845eb115",
+      "1e8dbb1d559dcd3d7efc16f84abc422972c4567f92830d98aa15c2a1cc3f1d8a"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "2mm": {
+        "previous_ratio": 2.2824289365763613,
+        "new_ratio": 2.3004588416981453,
+        "speedup_percent": -0.7837525625311703,
+        "interval95_percent": [
+          -6.407664061547291,
+          5.809512428642027
+        ]
+      },
+      "3mm": {
+        "previous_ratio": 1.8584615130870188,
+        "new_ratio": 1.9543180476159052,
+        "speedup_percent": -4.9048584822630525,
+        "interval95_percent": [
+          -18.21048384803108,
+          3.8247426512723948
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 2.059564598400181,
+        "new_ratio": 2.1203368204434563,
+        "speedup_percent": -2.8661588789730685,
+        "interval95_percent": [
+          -10.434990155131473,
+          2.7500350735657486
+        ]
+      }
+    },
+    "campaigns": [
+      "compact-product-column-tiles",
+      "compact-product-column-tiles-recheck"
+    ],
+    "observation_sha256": [
+      "104e22b42ed4b99ac2d3dc568a0773467ef7374bc963457036d33eb421eef0f3",
+      "0be3e4119809b67eb05410ee3d7e6d3ec1b4a3acf0f21c39c4a3b98115089f58"
+    ]
+  }
+}

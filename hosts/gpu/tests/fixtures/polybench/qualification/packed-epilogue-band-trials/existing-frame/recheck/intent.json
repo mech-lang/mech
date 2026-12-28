@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "packed-epilogue-stable-frame-recheck",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-bands/stable-frame/physical-work.json",
+      "sha256": "25201f2e092d49dbe1f55eb283343688254e495d571006e0cbd4e041cbefce55"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-bands/stable-frame/edge-candidate/qualification.json",
+      "sha256": "b4fe4cc73f8d355c2e69c7439bc4e9f78439ce194e88b898ffe8bf604dbb1431"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-bands/stable-frame/packed-bands-intent.md",
+      "sha256": "de427cedc48817871f1498555c906f96e7e7c04f5ea4ccdfe6bf9cc5ce8805b3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-bands/stable-frame/measured.patch",
+      "sha256": "26f729d6d328f2f4cb1950f159cf23b26ddd4a0bc60b75c1668c800bbbd7ef85"
+    }
+  ],
+  "hypothesis": "Use four independent rows per packed band. Finish the producer's scalar epilogue in its packed lanes, consume its private output in the next ordered product, and apply the terminal exact-row epilogue in each final store. The shape gate bounds both reduction lengths and admits complete four-row bands. Keep the existing automatic frame reservation.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

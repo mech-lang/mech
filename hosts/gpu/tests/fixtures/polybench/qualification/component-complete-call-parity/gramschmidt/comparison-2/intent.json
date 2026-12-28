@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "projection-single-backedge-recheck",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/intent.md",
+      "sha256": "6bb6bb3b7246b3b0e67ef39df2951c19d47c1a51560e06914c9260190fc8fdc2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/candidate.patch",
+      "sha256": "81ad4f51575145896fd872ea20bd68e24ea0b82b0e5e249dcd412aca2fbda2b1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/changed-input/qualification.json",
+      "sha256": "902102e8dac21764e07de78424c4420931fb5ef075694de9a79a27e7e43b5e3e"
+    }
+  ],
+  "hypothesis": "Guard the original four-column private projection tile once at entry. Its repeating edge tests the next position and branches directly to the next tile, removing a branch from continuing iterations without changing the matrix accesses or the order of the floating-point operations.\n",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

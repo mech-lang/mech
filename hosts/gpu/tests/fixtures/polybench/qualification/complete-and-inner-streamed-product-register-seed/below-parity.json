@@ -1,0 +1,80 @@
+{
+  "optimization": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "atax": 0.9762789368390968,
+        "covariance": 0.7405685142128553,
+        "deriche": 0.998587205596044,
+        "doitgen": 0.7348178137651821,
+        "gemm": 0.8556590257879657,
+        "nussinov": 0.9785999340973163,
+        "seidel-2d": 0.9907130287953024
+      },
+      "current": {
+        "atax": 0.9171191769076878,
+        "correlation": 0.9618631140038645,
+        "covariance": 0.7562439060976525,
+        "deriche": 0.97991075274375,
+        "doitgen": 0.7771833429728167,
+        "gemm": 0.8009789875835721,
+        "nussinov": 0.9030864423534579,
+        "seidel-2d": 0.9932790407573767
+      }
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "correlation": 0.9856161451403888,
+        "deriche": 0.995610301086625,
+        "doitgen": 0.7535712273889982,
+        "nussinov": 0.8166045357949777,
+        "seidel-2d": 0.9869386962389126
+      },
+      "current": {
+        "correlation": 0.9421330799136068,
+        "deriche": 0.9868255559873024,
+        "doitgen": 0.8027502422286928,
+        "gemm": 0.9850975197609795,
+        "nussinov": 0.8866462447325544,
+        "seidel-2d": 0.9863499751404947
+      }
+    },
+    "direct": {
+      "population": 15,
+      "measured": 5,
+      "previous": {
+        "atax": 0.9661192818874326,
+        "doitgen": 0.6666098550364736,
+        "gemm": 0.6356258377827452
+      },
+      "current": {
+        "atax": 0.9487341020077102,
+        "doitgen": 0.6666098550364736,
+        "gemm": 0.6651843309832076
+      }
+    }
+  },
+  "holdout": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "direct": {
+      "population": 15,
+      "measured": 0,
+      "previous": {},
+      "current": {}
+    }
+  }
+}

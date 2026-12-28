@@ -1,0 +1,21 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-map-ownership",
+  "optimization_cases": [
+    "correlation",
+    "deriche"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-map-ownership/intent.md",
+      "sha256": "aba886c69d79af8e5c518fcfa6c42195dc0adafa099fcf7b75865dde89866c0b"
+    }
+  ],
+  "hypothesis": "A selected parent computes its child map. Retain the source fallback and specialize independent maps.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

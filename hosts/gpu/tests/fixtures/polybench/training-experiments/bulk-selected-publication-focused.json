@@ -1,0 +1,209 @@
+{
+  "schema": "mech.polybench.bulk-selected-focused.v1",
+  "created_at": "2026-11-29T09:49:04.240434+00:00",
+  "compiler_fingerprint": "8593d676c71126b820c018711cb973bf3929449f408789c96623da85d7553b9d",
+  "focused": {
+    "compiler_fingerprint": "8593d676c71126b820c018711cb973bf3929449f408789c96623da85d7553b9d",
+    "checks": [
+      {
+        "command": [
+          "cargo",
+          "test",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--lib",
+          "--",
+          "bulk_map_publication",
+          "numeric_masked_maps",
+          "numeric_selected_initialization",
+          "numeric_compound_maps",
+          "native_runtime_consolidation_preserves_the_charged_layout_envelope",
+          "--test-threads=1",
+          "--nocapture"
+        ],
+        "compiler_fingerprint": "8593d676c71126b820c018711cb973bf3929449f408789c96623da85d7553b9d",
+        "exit_code": 0,
+        "source_unchanged": true,
+        "wall_seconds": 115.832897500135,
+        "passed_tests": [
+          24
+        ]
+      }
+    ],
+    "exit_code": 0,
+    "source_unchanged": true,
+    "tests": 24,
+    "complete": true
+  },
+  "source_audit": {
+    "schema": "mech.polybench.bulk-selected-source-audit.v1",
+    "compiler_fingerprint": "8593d676c71126b820c018711cb973bf3929449f408789c96623da85d7553b9d",
+    "reviewed": true,
+    "passed": true,
+    "source_guard_chain": [
+      "numeric_phase_maps::emit verifies source cardinality,view geometry,current destination/private owner,full spans and scratch disjointness from identity base.",
+      "numeric_map::emit evaluates every selected coordinate against original immutable captured views;on any failure it jumps to the unchanged miss edge before publication.",
+      "Immediately before publication,base span is checked and base==identity source selects the partial branch. Thus the earlier scratch/base disjointness proof applies to every bulk call. Other-base complete publication retains full initialization certificate and old scalar path.",
+      "Selection::contiguous_spans derives exact clipped interval sets from the same AxisSelection fields used by output_index. Flat selections retain1/2 intervals;full-column selected rows coalesce physically;singleton (or one physical) row offsets exact column intervals. Other rectangles decline.",
+      "numeric_map_bulk_copy branches on nonzero count before pointer arithmetic or memory;complete u32-sized source/destination bounds prove first*width,count*width safe and in initialized selected bytes. Copies touch no complement/hole.",
+      "Cranelift FunctionBuilder::call_memcpy imports exact libc3-pointer/return-pointer ABI using actual Module::target_config. Shared default_libcall_names resolves it in both JIT/Object;compact native arrays already use native memmove imports. No Rust evaluation or new runtime helper."
+    ],
+    "semantic_scope": "Only nonfallible completed publication changes;source evaluation/FP tree,errors,replay,current owners,initialization certificate,fees/work/visits/resources/retirement/ABI unchanged. Exclusive private destination has no observable intermediate state;span traversal order can differ.",
+    "new_costs_to_measure": "Native libc call may increase register spills,stack/code,liveness or small-span overhead. Static loop removal is not a speedup forecast. Do not use H diagnosis.",
+    "prior_work_checked": [
+      "Selected scratch initialization already implemented and retained;do not propose it again.",
+      "Rejected55 selected-map-spans used inlineI8x16 copies. New transformation calls the platform bulk operation using target libcall ABI.",
+      "R94 coordinate cleanup,R99 reverse SIMD,R104 row dispatch failed and remain absent.",
+      "Program codegen already uses Cranelift opt_level=speed;CONTROL_FLAGS=none belongs to other families. No false claim of an unoptimized program backend."
+    ],
+    "pending_evidence": [
+      "Focused direct-emitter+real source tests",
+      "Broad/four features/all30 restored",
+      "O17002 finite C/counters",
+      "Actual Object memcpy relocation and active same-PID JIT/libc binding",
+      "ExactR62 Seidel code",
+      "Single O210 timing gate"
+    ],
+    "performance_observations": 0,
+    "holdout_observations": 0,
+    "target_config_callers": [
+      "codegen/control::readonly_numeric::emit_entry",
+      "numeric_outlined::readonly_numeric::emit_entry",
+      "numeric_region_outlined::super::emit_entry"
+    ],
+    "attempt1": "Compile stopped before tests for omitted third caller argument;original source/log/result retained. No timing.",
+    "structural_call_policy": "Keep actual successful_backedge_helpers==0. Separately count source-bounded bulk calls,only when exact emitted instruction ID,LibCall::Memcpy FuncRef,all3SSA arguments and full target signature match opaque compiler-only evidence. No symbol-only whitelist or serialized authority. Original per-source copy/funding bills remain;span bytes bounded by already admitted source capacity. Negative tests change callee,signature,args/instruction and must decline."
+  },
+  "source_sha256": {
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "e82e865d5fc683c96d7b4bd70bac14372128f57de351437f3dce9b3e97f30392",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "d2e5a6fef72bff73268637942473922ac902f3ae888030e1d907519b74792e65",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "c7412f7415b81f9b27e67b492e8109d53ba8e561184a27af93a24b61186b6e7c",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": "3d8d203e34de86957525fc26057c1bf7bad55eaf126e23b3f354811f9f75e953",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs": "565c5beb398ac3dbc19c56b35897873d41aaf31b0d5939cb279d7ab2ace3ae1c",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "3fce06c70c267219a00865c42d66b994384a750dadc0788fb7d3a931391e1b1c",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": "fcfcd2a0ddb6e3e415550dce3e0f04c273163bc07f43380c7d74a45833a2022f",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "07b01473faf40f6447b90d93fc0b066cf293ad6971fb649d5f4e6cb544c65a64",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs": "ccc792209117ccc0ea4843bbf9930085c043a83ef566b50293b2be2e7e4742bf",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a",
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs": "c84cec5572cdd961889b543dd47ded1909a1f2c2c5d6d2b660eb00516d478172",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_outlined.rs": "44cf75332191fdb439df979810c1ab2d6944816be61c11f495e0bf98cefe5e27",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_selection.rs": "7543487bc3480ad50bdab387dccd32a5ca80fe92adbf3d507ca5953120b9aba8",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "55aa336527749ca4a53c1483d107a5e5be959ce1b066d1013f3395bb8a1da1fa",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_bulk_copy.rs": "c6f0b0fc58e9fd8f4f977e7fb94ab38820550c6869cc917e341c1cb394451c8b",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_bulk_copy_tests.rs": "f70340f66411dbb74fefe529718868e4981b0d34df92949eea21529455f07a06",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/bulk_map_publication.rs": "e71c65faf33f4daffd01d30a20b03b177f0f3616d6f9558f22a1d0281705b034",
+    "src/engine/src/resident/numeric/mod.rs": "c2069d4d39246fe9161c77c7395eedb7b9df747be70187a8837ebbb218018e62",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_region_outlined.rs": "da579423a9069ad72001a0f79341ea3a83f4763d7314f18c5d03027e678556e4"
+  },
+  "prior_attempts": [
+    {
+      "compiler_fingerprint": "a069ab0f42a6f13042439b73a9640ea3827cf9784fc48d0629eeb038d1c687da",
+      "checks": [
+        {
+          "command": [
+            "cargo",
+            "test",
+            "--release",
+            "-p",
+            "mech-gpu",
+            "--no-default-features",
+            "--features",
+            "canonical-native-program",
+            "--lib",
+            "--",
+            "bulk_map_publication",
+            "numeric_masked_maps",
+            "numeric_selected_initialization",
+            "numeric_compound_maps",
+            "native_runtime_consolidation_preserves_the_charged_layout_envelope",
+            "--test-threads=1",
+            "--nocapture"
+          ],
+          "compiler_fingerprint": "a069ab0f42a6f13042439b73a9640ea3827cf9784fc48d0629eeb038d1c687da",
+          "exit_code": 101,
+          "source_unchanged": true,
+          "wall_seconds": 683.9602055000141,
+          "passed_tests": []
+        }
+      ],
+      "exit_code": 101,
+      "source_unchanged": true,
+      "tests": 0,
+      "complete": false
+    },
+    {
+      "compiler_fingerprint": "c3cbc5f01f5bc084ea585045ae979ff5d8950aff558bd98f60020d79dbe81a6a",
+      "checks": [
+        {
+          "command": [
+            "cargo",
+            "test",
+            "--release",
+            "-p",
+            "mech-gpu",
+            "--no-default-features",
+            "--features",
+            "canonical-native-program",
+            "--lib",
+            "--",
+            "bulk_map_publication",
+            "numeric_masked_maps",
+            "numeric_selected_initialization",
+            "numeric_compound_maps",
+            "native_runtime_consolidation_preserves_the_charged_layout_envelope",
+            "--test-threads=1",
+            "--nocapture"
+          ],
+          "compiler_fingerprint": "c3cbc5f01f5bc084ea585045ae979ff5d8950aff558bd98f60020d79dbe81a6a",
+          "exit_code": 101,
+          "source_unchanged": true,
+          "wall_seconds": 106.84200474992394,
+          "passed_tests": []
+        }
+      ],
+      "exit_code": 101,
+      "source_unchanged": true,
+      "tests": 0,
+      "complete": false
+    }
+  ],
+  "archives": {
+    "attempt-1/focused-result.json": {
+      "path": "qualification/round-65-bulk-selected-publication/development/focused/attempt-1/focused-result.json.gz",
+      "sha256": "adedeeaccdc54a944ac1a4d29e01093c7c110eaf6d89e57f3ea39049187e4772",
+      "compressed_sha256": "b0830aabe3a0e8423c96fbec4b2a5d74b2606e277bf8acea1335e21a0debff7d"
+    },
+    "attempt-1/focused.log": {
+      "path": "qualification/round-65-bulk-selected-publication/development/focused/attempt-1/focused.log.gz",
+      "sha256": "1cce28059a3ea994964c0b3b4b1522323f370a6041fcd86454958da92e5262d1",
+      "compressed_sha256": "b7c418a1ea74839d581e68ff07f80082c1a19d5b365092f29a8bc049cffe0248"
+    },
+    "attempt-2/focused-result.json": {
+      "path": "qualification/round-65-bulk-selected-publication/development/focused/attempt-2/focused-result.json.gz",
+      "sha256": "3b991593369cd7b3ce607f5162bc9b65b86a4f7235fcebff06bf0656170f4d10",
+      "compressed_sha256": "6e0f04f25a401cbc6b03c0844147500ff33eb7f46c0c75fb8d03f3ec20988c49"
+    },
+    "attempt-2/focused.log": {
+      "path": "qualification/round-65-bulk-selected-publication/development/focused/attempt-2/focused.log.gz",
+      "sha256": "ba7dca0c3c6c12e25c810399310e1e4fc8ab612f8cd08281429c68d90ef99706",
+      "compressed_sha256": "5069e7df50161b4e3a06da958d9ea42f4f1435d18272c267068a813ac0df6274"
+    },
+    "attempt-3/focused-result.json": {
+      "path": "qualification/round-65-bulk-selected-publication/development/focused/attempt-3/focused-result.json.gz",
+      "sha256": "22d578a2625a6e6bcf121b4be236d161769a6ee564b3f5c5db0ce4ca1ee9e471",
+      "compressed_sha256": "ab0dccb4c8332c01b376df131a7b39b9fb3235f5318102525df31e8d86ae6d41"
+    },
+    "attempt-3/focused.log": {
+      "path": "qualification/round-65-bulk-selected-publication/development/focused/attempt-3/focused.log.gz",
+      "sha256": "ada6d58ecd7aaca0c9fb48da102b572d72668be949b99538d96a551865321d85",
+      "compressed_sha256": "4119845daa022c1fa548caf810d74deaf189edd1d0450b72c422aaefa2649868"
+    }
+  },
+  "status": "24 focused pass;prototype/all30/features/counters/actual activation and timing pending. Not selected or promoted.",
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

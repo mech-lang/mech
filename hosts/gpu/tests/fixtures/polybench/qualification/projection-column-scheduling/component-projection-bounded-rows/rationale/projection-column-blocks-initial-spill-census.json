@@ -1,0 +1,36 @@
+{
+  "A": {
+    "paired": {
+      "region": [
+        "0x13cc",
+        "0x18bc"
+      ],
+      "static_instructions": 316,
+      "vector_stack_load_instructions": 14,
+      "successful_selected_tiles": 210,
+      "vector_stack_loads_on_successful_fixture": 2940
+    }
+  },
+  "B": {
+    "paired": {
+      "region": [
+        "0x13fc",
+        "0x18f8"
+      ],
+      "static_instructions": 319,
+      "vector_stack_load_instructions": 21,
+      "successful_selected_tiles": 14,
+      "vector_stack_loads_on_successful_fixture": 294
+    },
+    "quartet": {
+      "region": [
+        "0x18f8",
+        "0x2308"
+      ],
+      "static_instructions": 644,
+      "vector_stack_load_instructions": 48,
+      "successful_selected_tiles": 98,
+      "vector_stack_loads_on_successful_fixture": 4704
+    }
+  }
+}

@@ -1,0 +1,434 @@
+{
+  "fdtd-2d": {
+    "previous": {
+      "object_sha256": "3e8fbd0f635b06cde43eba96c9e8487d00423518a6bee95b35e881b4319fdc4a",
+      "phase_bytes": 3656,
+      "phase_stack_bytes": 128,
+      "symbol": "mech_compact_numeric_5"
+    },
+    "current": {
+      "object_sha256": "2eb084dfa0fa822401d55424fdde949871aa069205abda892dc0df5636bc598c",
+      "phase_bytes": 2912,
+      "phase_stack_bytes": 144,
+      "symbol": "mech_compact_numeric_5"
+    },
+    "loops": [
+      {
+        "reached_rows": 380,
+        "previous_offsets": [
+          476,
+          1324
+        ],
+        "current_offsets": [
+          500,
+          1120
+        ],
+        "previous_opcodes": {
+          "mov": 1,
+          "mul": 1,
+          "add": 59,
+          "ldr": 45,
+          "fsub.2d": 30,
+          "fmul.2d": 15,
+          "str": 15,
+          "and.16b": 15,
+          "cmeq.2d": 15,
+          "orr.16b": 15,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "current_opcodes": {
+          "ldr": 45,
+          "fsub.2d": 30,
+          "fmul.2d": 15,
+          "str": 15,
+          "sub": 1,
+          "add": 4,
+          "and.16b": 15,
+          "cmeq.2d": 15,
+          "orr.16b": 15,
+          "cbnz": 1
+        }
+      },
+      {
+        "reached_rows": 400,
+        "previous_offsets": [
+          1364,
+          2232
+        ],
+        "current_offsets": [
+          1172,
+          1804
+        ],
+        "previous_opcodes": {
+          "mov": 2,
+          "mul": 1,
+          "add": 60,
+          "ldr": 45,
+          "fsub.2d": 28,
+          "fmul.2d": 14,
+          "str": 15,
+          "fsub": 2,
+          "fmov": 1,
+          "fmul": 1,
+          "and.16b": 14,
+          "cmeq.2d": 14,
+          "orr.16b": 14,
+          "mov.d": 1,
+          "and": 1,
+          "cmp": 2,
+          "cset": 1,
+          "orr": 1,
+          "b.lo": 1
+        },
+        "current_opcodes": {
+          "ldur": 28,
+          "ldr": 17,
+          "fsub.2d": 28,
+          "fmul.2d": 14,
+          "str": 15,
+          "fsub": 2,
+          "fmov": 1,
+          "fmul": 1,
+          "sub": 1,
+          "add": 3,
+          "and.16b": 14,
+          "cmeq.2d": 14,
+          "orr.16b": 14,
+          "mov.d": 1,
+          "and": 1,
+          "mov": 1,
+          "cmp": 1,
+          "cset": 1,
+          "orr": 1,
+          "cbnz": 1
+        }
+      },
+      {
+        "reached_rows": 380,
+        "previous_offsets": [
+          2312,
+          3520
+        ],
+        "current_offsets": [
+          1896,
+          2776
+        ],
+        "previous_opcodes": {
+          "mul": 1,
+          "ldr": 76,
+          "add": 86,
+          "fsub.2d": 42,
+          "fadd.2d": 14,
+          "fmul.2d": 14,
+          "str": 15,
+          "fsub": 3,
+          "fadd": 1,
+          "fmul": 1,
+          "and.16b": 14,
+          "cmeq.2d": 14,
+          "orr.16b": 14,
+          "mov.d": 1,
+          "and": 1,
+          "mov": 1,
+          "cmp": 2,
+          "cset": 1,
+          "orr": 1,
+          "b.lo": 1
+        },
+        "current_opcodes": {
+          "ldr": 62,
+          "ldur": 14,
+          "fsub.2d": 42,
+          "fadd.2d": 14,
+          "fmul.2d": 14,
+          "str": 15,
+          "fsub": 3,
+          "fadd": 1,
+          "fmul": 1,
+          "sub": 1,
+          "add": 5,
+          "and.16b": 14,
+          "cmeq.2d": 14,
+          "orr.16b": 14,
+          "mov.d": 1,
+          "and": 1,
+          "mov": 1,
+          "cmp": 1,
+          "cset": 1,
+          "orr": 1,
+          "cbnz": 1
+        }
+      }
+    ],
+    "address_multiplications_removed": 1160,
+    "row_loop_additions_removed": 74480
+  },
+  "jacobi-2d": {
+    "previous": {
+      "object_sha256": "ce965b8d83e8e03e2cbfb42ea1fde65c475b7dbd5239fa304e8a457ffb4b9ddd",
+      "phase_bytes": 2372,
+      "phase_stack_bytes": 112,
+      "symbol": "mech_compact_numeric_5"
+    },
+    "current": {
+      "object_sha256": "37896905d7e8a5c8e3a413d6baf926ca17e05b35c6adcd58302107cb00f65aaf",
+      "phase_bytes": 1836,
+      "phase_stack_bytes": 112,
+      "symbol": "mech_compact_numeric_5"
+    },
+    "loops": [
+      {
+        "reached_rows": 560,
+        "previous_offsets": [
+          140,
+          1176
+        ],
+        "current_offsets": [
+          156,
+          908
+        ],
+        "previous_opcodes": {
+          "mov": 1,
+          "mul": 1,
+          "add": 73,
+          "ldr": 57,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "and.16b": 14,
+          "cmeq.2d": 14,
+          "orr.16b": 14,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "current_opcodes": {
+          "ldur": 42,
+          "ldr": 15,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "sub": 1,
+          "add": 4,
+          "and.16b": 14,
+          "cmeq.2d": 14,
+          "orr.16b": 14,
+          "cbnz": 1
+        }
+      },
+      {
+        "reached_rows": 560,
+        "previous_offsets": [
+          1240,
+          2272
+        ],
+        "current_offsets": [
+          984,
+          1736
+        ],
+        "previous_opcodes": {
+          "mul": 1,
+          "add": 73,
+          "ldr": 57,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "and.16b": 14,
+          "cmeq.2d": 14,
+          "orr.16b": 14,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "current_opcodes": {
+          "ldur": 42,
+          "ldr": 15,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "sub": 1,
+          "add": 4,
+          "and.16b": 14,
+          "cmeq.2d": 14,
+          "orr.16b": 14,
+          "cbnz": 1
+        }
+      }
+    ],
+    "address_multiplications_removed": 1120,
+    "row_loop_additions_removed": 77280
+  },
+  "heat-3d": {
+    "previous": {
+      "object_sha256": "6ad7b5953e398e95cfdda9f61f98912c3be555df01a55dbe6fdaa3b85597e4d5",
+      "phase_bytes": 10308,
+      "phase_stack_bytes": 17504,
+      "symbol": "mech_compact_numeric_5"
+    },
+    "current": {
+      "object_sha256": "518f6370a639ee0e98dcccdd5e2b0b428bfab0d48836f39e6d58f6d281ddf524",
+      "phase_bytes": 9932,
+      "phase_stack_bytes": 17504,
+      "symbol": "mech_compact_numeric_5"
+    },
+    "loops": [
+      {
+        "reached_rows": null,
+        "previous_offsets": [
+          2032,
+          2552
+        ],
+        "current_offsets": [
+          2056,
+          2456
+        ],
+        "previous_opcodes": {
+          "mov": 1,
+          "mul": 1,
+          "add": 34,
+          "ldr": 25,
+          "fmul.2d": 16,
+          "fsub.2d": 12,
+          "fadd.2d": 24,
+          "str": 4,
+          "and.16b": 4,
+          "cmeq.2d": 4,
+          "orr.16b": 4,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "current_opcodes": {
+          "ldur": 20,
+          "ldr": 5,
+          "fmul.2d": 16,
+          "fsub.2d": 12,
+          "fadd.2d": 24,
+          "str": 4,
+          "sub": 1,
+          "add": 6,
+          "and.16b": 4,
+          "cmeq.2d": 4,
+          "orr.16b": 4,
+          "cbnz": 1
+        }
+      },
+      {
+        "reached_rows": null,
+        "previous_offsets": [
+          2560,
+          3080
+        ],
+        "current_offsets": [
+          2488,
+          2888
+        ],
+        "previous_opcodes": {
+          "mov": 1,
+          "mul": 1,
+          "add": 34,
+          "ldr": 25,
+          "fmul.2d": 16,
+          "fsub.2d": 12,
+          "fadd.2d": 24,
+          "str": 4,
+          "and.16b": 4,
+          "cmeq.2d": 4,
+          "orr.16b": 4,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "current_opcodes": {
+          "ldur": 20,
+          "ldr": 5,
+          "fmul.2d": 16,
+          "fsub.2d": 12,
+          "fadd.2d": 24,
+          "str": 4,
+          "sub": 1,
+          "add": 6,
+          "and.16b": 4,
+          "cmeq.2d": 4,
+          "orr.16b": 4,
+          "cbnz": 1
+        }
+      },
+      {
+        "reached_rows": null,
+        "previous_offsets": [
+          4804,
+          5320
+        ],
+        "current_offsets": [
+          4636,
+          5036
+        ],
+        "previous_opcodes": {
+          "mul": 1,
+          "add": 34,
+          "ldr": 25,
+          "fmul.2d": 16,
+          "fsub.2d": 12,
+          "fadd.2d": 24,
+          "str": 4,
+          "and.16b": 4,
+          "cmeq.2d": 4,
+          "orr.16b": 4,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "current_opcodes": {
+          "ldur": 20,
+          "ldr": 5,
+          "fmul.2d": 16,
+          "fsub.2d": 12,
+          "fadd.2d": 24,
+          "str": 4,
+          "sub": 1,
+          "add": 6,
+          "and.16b": 4,
+          "cmeq.2d": 4,
+          "orr.16b": 4,
+          "cbnz": 1
+        }
+      },
+      {
+        "reached_rows": null,
+        "previous_offsets": [
+          5328,
+          5844
+        ],
+        "current_offsets": [
+          5068,
+          5468
+        ],
+        "previous_opcodes": {
+          "mul": 1,
+          "add": 34,
+          "ldr": 25,
+          "fmul.2d": 16,
+          "fsub.2d": 12,
+          "fadd.2d": 24,
+          "str": 4,
+          "and.16b": 4,
+          "cmeq.2d": 4,
+          "orr.16b": 4,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "current_opcodes": {
+          "ldur": 20,
+          "ldr": 5,
+          "fmul.2d": 16,
+          "fsub.2d": 12,
+          "fadd.2d": 24,
+          "str": 4,
+          "sub": 1,
+          "add": 6,
+          "and.16b": 4,
+          "cmeq.2d": 4,
+          "orr.16b": 4,
+          "cbnz": 1
+        }
+      }
+    ]
+  }
+}

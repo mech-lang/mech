@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "deriche": {
+        "previous_ratio": 0.978465758096322,
+        "new_ratio": 0.9716406021927976,
+        "speedup_percent": 0.7024362596747658,
+        "interval95_percent": [
+          -0.20293056137068444,
+          1.5441728984911585
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.978465758096322,
+        "new_ratio": 0.9716406021927976,
+        "speedup_percent": 0.7024362596747658,
+        "interval95_percent": [
+          -0.20293056137068444,
+          1.5441728984911585
+        ]
+      }
+    },
+    "campaigns": [
+      "deriche-first-write-scratch",
+      "deriche-first-write-scratch-recheck",
+      "deriche-first-write-scratch-confirm-three",
+      "deriche-first-write-scratch-confirm-four"
+    ],
+    "observation_sha256": [
+      "e93b7aadbada409b542b15b2a395e162567657c9f36e9554df614b9b88cbdd44",
+      "bc8cd997320921540b26a0ea010cd8e6f258b281c52a2fb1bd07ad1a8206eb77",
+      "5d51a345a992fec855394a64b23a53ed802b97a2687625a59dd61083e4366a1b",
+      "b19174b0aaa3af478430003f4bac997c943790eade457c92dd46eae2dcdcd929"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "deriche": {
+        "previous_ratio": 0.9812503034880913,
+        "new_ratio": 0.975207323200132,
+        "speedup_percent": 0.6196610858221652,
+        "interval95_percent": [
+          -0.7357063971267785,
+          1.5294732899729047
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.9812503034880913,
+        "new_ratio": 0.975207323200132,
+        "speedup_percent": 0.6196610858221652,
+        "interval95_percent": [
+          -0.7357063971267785,
+          1.5294732899729047
+        ]
+      }
+    },
+    "campaigns": [
+      "deriche-first-write-scratch",
+      "deriche-first-write-scratch-recheck",
+      "deriche-first-write-scratch-confirm-three",
+      "deriche-first-write-scratch-confirm-four"
+    ],
+    "observation_sha256": [
+      "e028907ee45989137cb3839d9713c65dd3f3d4efa157840447c07769bbb0306d",
+      "327181c287f6553a9ce2b099760707e8801e956a5952cbe88659b3b9de74d9b2",
+      "d8f0f79f0786c8ed46c4531d0c7daf88af8108486d53e6f6cef9864af654ce76",
+      "fc272e6b4efeaf9669d0f7624fb3719eae3f179c6ce9fe2ae18f1c17a566d377"
+    ]
+  }
+}

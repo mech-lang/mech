@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "forwarded-reflected-prefix",
+  "optimization_cases": [
+    "durbin"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/forwarded-reflected-prefix/physical-work.json",
+      "sha256": "e171822ece8b26478c71a4f9c392a145b1a997293e5d6393f501feaea7acf817"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/forwarded-reflected-prefix/forwarded-prefix-intent.md",
+      "sha256": "9dacf7e6d329d05d505b9fae383e62512fb1429b1c26cbe172052c47e17948e1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/forwarded-reflected-prefix/edge-candidate/receipt.json",
+      "sha256": "74f52aeb7aa03fe11bf5e13c20ccd568293ea3214076e3761f37eff77022ae5a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/forwarded-reflected-prefix/measured-source.patch",
+      "sha256": "34aa3d77aaa0b202c5aa2af557b1b62fa3ff8475c514d72b68063851a3c193e6"
+    }
+  ],
+  "hypothesis": "Reuse the low-side cells from the simultaneous reflected SIMD update as the first ordered terms of the next dot. The eligible recurrence retains both admitted spans and checks the matching next cutoff. Keep the source fold and map continuations.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

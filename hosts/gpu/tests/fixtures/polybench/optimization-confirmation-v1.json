@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.confirmation-protocol.v1",
+  "effective_from_history_index": 71,
+  "samples_per_actor_case": 5,
+  "optimization_observations": 525,
+  "holdout_observations": 450,
+  "total_observations": 975,
+  "control": "Current accepted executable, five kernel observations per optimization program only; never a holdout actor.",
+  "ordering": "Four-actor kernel blocks use a four-row Williams design; case index rotates the starting row. The fifth row is fixed in advance. Existing three-actor fresh and holdout ordering is retained.",
+  "uncertainty": {
+    "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+    "replicates": 10000,
+    "seed": 142071,
+    "confidence": 0.95,
+    "resampling": "Resample five whole actor blocks with replacement independently within each fixed optimization case; retain all fifteen cases with equal weight.",
+    "interpretation": "Conditional sampling uncertainty for this fixed campaign; does not establish effects across machines or eliminate persistent ordering effects."
+  },
+  "research_outcomes": {
+    "supported_improvement": "Entire 95 percent interval for incumbent/candidate is above 1.",
+    "supported_regression": "Entire interval is below 1.",
+    "inconclusive": "Interval contains 1."
+  },
+  "invariants": "No retries, exclusions, optional stopping, source/timer/cache/input/C flag changes, or holdout selection. All existing 900 observations are retained. No historical reclassification."
+}

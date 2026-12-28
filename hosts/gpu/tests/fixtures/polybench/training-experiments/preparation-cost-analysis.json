@@ -1,0 +1,388 @@
+{
+  "schema": "mech.polybench.preparation-cost-analysis.v1",
+  "created_at": "2026-11-29T15:18:30.001548+00:00",
+  "complete": true,
+  "compiler_fingerprint": "2f9669e6239adbb12a4caf438a19fb91bf447311e67d202d62324b5da064a364",
+  "source_commit": "4cb38f157bcc10a207b5960333e9d6756dd6e74b",
+  "scope": "O-only source/profile/history audit;no Mech source edits or performance observations.",
+  "source_profile": "training-experiments/matrix-operation-cost-profile.json",
+  "schema_key_contexts": {
+    "case": "mvt",
+    "source_sample": "/private/tmp/mech-polybench-optimization/round-121/matrix-operation-cost-profile/mech/mvt.sample.txt",
+    "schema_key_inclusive_samples": 376,
+    "by_immediate_caller": {
+      "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper": 274,
+      "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call": 100,
+      "mech_gpu::native_artifact::program::runtime::hooks::helper": 2
+    },
+    "contexts": [
+      {
+        "samples": 95,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "residence::run"
+        ],
+        "instruction_address": 4462786040
+      },
+      {
+        "samples": 13,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "residence::run"
+        ],
+        "instruction_address": 4462786440
+      },
+      {
+        "samples": 11,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "residence::run"
+        ],
+        "instruction_address": 4462786188
+      },
+      {
+        "samples": 9,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "residence::run"
+        ],
+        "instruction_address": null
+      },
+      {
+        "samples": 2,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "residence::run"
+        ],
+        "instruction_address": 4462786256
+      },
+      {
+        "samples": 2,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "residence::run"
+        ],
+        "instruction_address": 4462786336
+      },
+      {
+        "samples": 1,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "residence::run"
+        ],
+        "instruction_address": 4462786476
+      },
+      {
+        "samples": 1,
+        "parent": "mech_gpu::native_artifact::program::runtime::hooks::helper",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "residence::run",
+          "residence::main"
+        ],
+        "instruction_address": 4462786496
+      },
+      {
+        "samples": 107,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "residence::run"
+        ],
+        "instruction_address": 4462786040
+      },
+      {
+        "samples": 14,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "residence::run"
+        ],
+        "instruction_address": 4462786440
+      },
+      {
+        "samples": 10,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "residence::run"
+        ],
+        "instruction_address": 4462786188
+      },
+      {
+        "samples": 4,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "residence::run"
+        ],
+        "instruction_address": 4462786476
+      },
+      {
+        "samples": 3,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "residence::run"
+        ],
+        "instruction_address": null
+      },
+      {
+        "samples": 2,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "residence::run"
+        ],
+        "instruction_address": 4462786336
+      },
+      {
+        "samples": 1,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_product_helper",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "residence::run"
+        ],
+        "instruction_address": 4462786256
+      },
+      {
+        "samples": 1,
+        "parent": "mech_gpu::native_artifact::program::runtime::hooks::helper",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "residence::run",
+          "residence::main"
+        ],
+        "instruction_address": 4462786496
+      },
+      {
+        "samples": 81,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepared_library_call",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>"
+        ],
+        "instruction_address": 4462786040
+      },
+      {
+        "samples": 7,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepared_library_call",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>"
+        ],
+        "instruction_address": 4462786188
+      },
+      {
+        "samples": 7,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepared_library_call",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>"
+        ],
+        "instruction_address": 4462786440
+      },
+      {
+        "samples": 2,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepared_library_call",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>"
+        ],
+        "instruction_address": 4462786256
+      },
+      {
+        "samples": 2,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepared_library_call",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>"
+        ],
+        "instruction_address": null
+      },
+      {
+        "samples": 1,
+        "parent": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+        "stack": [
+          "<mech_core::schema::Schema>::key",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepared_library_call",
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "???",
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>"
+        ],
+        "instruction_address": 4462786476
+      }
+    ],
+    "interpretation": "Inclusive key cost split by actual immediate caller;categories overlap total execution and are not latency predictions."
+  },
+  "prior_work": {
+    "round34": "Added private32B key to NativeProgramType only;source scope recorded. No Core Schema change. Failed historical promotion,not reclassified.",
+    "round46": "Read existing validated native metadata type slots instead of native type key recomputation;failed promotion. Not proposed as a new call-site fix.",
+    "round36": "One region loan shared external inputs but retained a physical bank/kernel per operator and canonical publication for escaping banks;finish still settled each source action. Tuple packing was outside the numeric-only region. Repeating grouped per-operator loans alone is insufficient."
+  },
+  "current_source_facts": [
+    "Core Schema has one validated private construction site and immutable body/dimension fields. Schema::key currently re-encodes the complete canonical schema and hashes it for every caller.",
+    "Core Schema canonical bytes/hash are independent of runtime tensor contents;source/input geometry and ownership checks still require their current witnesses.",
+    "Core SchemaTable clone/retained allocation bounds count size_of::<SchemaEntry>;a cached key inside Schema must increase this counted header automatically. No managed-memory accounting exception is authorized."
+  ],
+  "next_distinct_unit": "Investigate moving canonical identity derivation to Core schema finalization itself,covering every Core/engine/runtime identity caller rather than the earlier NativeProgramType-only cache/slot reuse. Remove the entire encoding/hash/allocation unit from repeated key reads;retain current-key checks and unchanged canonical/wire formats. Quantify extra schema header storage and actual allocation/counter effects before one qualified O probe. This is a hypothesis,not a speedup forecast.",
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "candidate_selected": false,
+  "accepted_history_index": 65,
+  "accepted_scores": {
+    "optimization": 7.507034995378501,
+    "holdout": 21.59965503756393
+  },
+  "archives": {
+    "rejected34-source-scope.json": {
+      "path": "qualification/round-123-closed-expression-preparation/rejected34-source-scope.json.gz",
+      "sha256": "8abe135654f197587bc1e1b9025e017309a3f6e981ed586e74358bc08f0aaaf5",
+      "compressed_sha256": "18cac898712c9bd11c9eca0f1f643157440122f9ce2784d3570afc12df509e68",
+      "bytes": 579
+    },
+    "rejected36-codegen.rs": {
+      "path": "qualification/round-123-closed-expression-preparation/rejected36-codegen.rs.gz",
+      "sha256": "4f7a8cc3fdd698ea9404e64aa194193fbfadacdfeedbe582a7d68a7ac31cd9fe",
+      "compressed_sha256": "9d95dde0b78934c40f1a8551bf6287b7bc22088a5fe583465e8c1b3db7bc9fb4",
+      "bytes": 4180
+    },
+    "rejected36-prepare.rs": {
+      "path": "qualification/round-123-closed-expression-preparation/rejected36-prepare.rs.gz",
+      "sha256": "c83eca81e6c2d422bb1da1d1894d76f659b1a5576984f55d54597be18956059e",
+      "compressed_sha256": "4078ff23b2890c6eaa42bd91d5f03a7a15176b3774a29ac2b8dfc77d01c15a9a",
+      "bytes": 13143
+    },
+    "rejected36-runtime.rs": {
+      "path": "qualification/round-123-closed-expression-preparation/rejected36-runtime.rs.gz",
+      "sha256": "3eb5da1951927e981c41fd0e4ec7107a4c52f647493b21bdcbda7891c303bf2e",
+      "compressed_sha256": "60db0bcc606112c812b6381f6800745c0bcacf35c27986980d54497e3ba478ca",
+      "bytes": 33991
+    },
+    "result.json": {
+      "path": "qualification/round-123-closed-expression-preparation/result.json.gz",
+      "sha256": "bed025e8c951055ae2d67d285bc30f4de2b1b5035807681b3cb1c4cd5fc23aaf",
+      "compressed_sha256": "2c40ff958aff74977cb90b813074c1778da5b023329707b070aed0f8fd3e22f5",
+      "bytes": 21882
+    },
+    "schema-key-contexts.json": {
+      "path": "qualification/round-123-closed-expression-preparation/schema-key-contexts.json.gz",
+      "sha256": "77bb93e99325c262e88d1c9415a6cb941e2269184db1beb4ddaf77749029b7c3",
+      "compressed_sha256": "c83663a1a638840194423353309b60bbd404cbba79783219b9f4b631e51e932c",
+      "bytes": 18753
+    }
+  },
+  "archives_verified": 6
+}

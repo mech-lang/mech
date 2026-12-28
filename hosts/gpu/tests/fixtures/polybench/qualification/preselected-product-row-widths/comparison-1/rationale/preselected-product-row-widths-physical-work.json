@@ -1,0 +1,276 @@
+{
+  "A": {
+    "original": {
+      "object": "94a2a3e9fb5569e8b47c2bbbf2ed3518854379b841ffd7a6b5fccb5639a009ad",
+      "transcript": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+      "body": {
+        "code_bytes": 13564,
+        "stack_bytes": 8352,
+        "symbol": "mech_compact_f64_products"
+      },
+      "tile_addresses": {
+        "mech_compact_f64_products": [
+          7040,
+          20604
+        ]
+      },
+      "counts": {
+        "stack write": 154,
+        "cmp": 65,
+        "add": 1362,
+        "dup.2d": 2,
+        "mul": 16,
+        "numerical read": 3504,
+        "numerical write": 192,
+        "fmul.2d": 6960,
+        "fadd.2d": 6816,
+        "ld1r.2d": 640,
+        "width table load": 16,
+        "madd": 0,
+        "stack read": 10
+      },
+      "called_tiles": {},
+      "evidence_sha256": "664f8524cb3a76ccc3e129db181a219582b6c8c5c94fdbafdf1422c88cc13c63"
+    },
+    "decoded": {
+      "object": "94a2a3e9fb5569e8b47c2bbbf2ed3518854379b841ffd7a6b5fccb5639a009ad",
+      "transcript": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+      "body": {
+        "code_bytes": 13564,
+        "stack_bytes": 8352,
+        "symbol": "mech_compact_f64_products"
+      },
+      "tile_addresses": {
+        "mech_compact_f64_products": [
+          7040,
+          20604
+        ]
+      },
+      "counts": {
+        "stack write": 154,
+        "cmp": 65,
+        "add": 1362,
+        "dup.2d": 2,
+        "mul": 16,
+        "numerical read": 3504,
+        "numerical write": 192,
+        "fmul.2d": 6960,
+        "fadd.2d": 6816,
+        "ld1r.2d": 640,
+        "width table load": 16,
+        "madd": 0,
+        "stack read": 10
+      },
+      "called_tiles": {},
+      "evidence_sha256": "21e0d967d814b2f0aa3d06f5f36a4a4d9e35a11d4c34355064173f6526ad2bb9"
+    }
+  },
+  "B": {
+    "original": {
+      "object": "4d199af22bc6ff48bc160cfe898719511f4fa5707b7b6b14a9ab9b863ede11fc",
+      "transcript": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+      "body": {
+        "code_bytes": 4716,
+        "stack_bytes": 8336,
+        "symbol": "mech_compact_f64_products"
+      },
+      "tile_addresses": {
+        "mech_compact_f64_row_pair_2_12": [
+          7040,
+          7424
+        ],
+        "mech_compact_f64_row_pair_2_14": [
+          7424,
+          7936
+        ],
+        "mech_compact_f64_row_pair_2_16": [
+          7936,
+          8448
+        ],
+        "mech_compact_f64_row_pair_2_18": [
+          8448,
+          9088
+        ],
+        "mech_compact_f64_row_pair_2_20": [
+          9088,
+          9728
+        ],
+        "mech_compact_f64_row_pair_2_22": [
+          9728,
+          10496
+        ],
+        "mech_compact_f64_row_pair_2_24": [
+          10496,
+          11264
+        ],
+        "mech_compact_f64_row_pair_4_12": [
+          11264,
+          11776
+        ],
+        "mech_compact_f64_row_pair_4_14": [
+          11776,
+          12416
+        ],
+        "mech_compact_f64_row_pair_4_16": [
+          12416,
+          13056
+        ],
+        "mech_compact_f64_row_pair_4_18": [
+          13056,
+          13824
+        ],
+        "mech_compact_f64_row_pair_4_20": [
+          13824,
+          14592
+        ],
+        "mech_compact_f64_row_pair_4_22": [
+          14592,
+          15488
+        ],
+        "mech_compact_f64_row_pair_4_24": [
+          15488,
+          16512
+        ],
+        "mech_compact_f64_products": [
+          16512,
+          21228
+        ]
+      },
+      "counts": {
+        "stack write": 51,
+        "ld1r.2d": 640,
+        "add": 996,
+        "numerical read": 3504,
+        "fmul.2d": 6960,
+        "fadd.2d": 6816,
+        "dup.2d": 16,
+        "numerical write": 336,
+        "stack read": 86,
+        "cmp": 23,
+        "mul": 16,
+        "width table load": 2,
+        "madd": 0
+      },
+      "called_tiles": {
+        "mech_compact_f64_row_pair_2_12": 0,
+        "mech_compact_f64_row_pair_2_14": 0,
+        "mech_compact_f64_row_pair_2_16": 0,
+        "mech_compact_f64_row_pair_2_18": 8,
+        "mech_compact_f64_row_pair_2_20": 0,
+        "mech_compact_f64_row_pair_2_22": 0,
+        "mech_compact_f64_row_pair_2_24": 0,
+        "mech_compact_f64_row_pair_4_12": 0,
+        "mech_compact_f64_row_pair_4_14": 0,
+        "mech_compact_f64_row_pair_4_16": 0,
+        "mech_compact_f64_row_pair_4_18": 0,
+        "mech_compact_f64_row_pair_4_20": 0,
+        "mech_compact_f64_row_pair_4_22": 0,
+        "mech_compact_f64_row_pair_4_24": 8
+      },
+      "evidence_sha256": "5607dc33b2ea0d4267417bf22791033007d4a7a45f3401e7a39185eb3d9fad02"
+    },
+    "decoded": {
+      "object": "4d199af22bc6ff48bc160cfe898719511f4fa5707b7b6b14a9ab9b863ede11fc",
+      "transcript": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+      "body": {
+        "code_bytes": 4716,
+        "stack_bytes": 8336,
+        "symbol": "mech_compact_f64_products"
+      },
+      "tile_addresses": {
+        "mech_compact_f64_row_pair_2_12": [
+          7040,
+          7424
+        ],
+        "mech_compact_f64_row_pair_2_14": [
+          7424,
+          7936
+        ],
+        "mech_compact_f64_row_pair_2_16": [
+          7936,
+          8448
+        ],
+        "mech_compact_f64_row_pair_2_18": [
+          8448,
+          9088
+        ],
+        "mech_compact_f64_row_pair_2_20": [
+          9088,
+          9728
+        ],
+        "mech_compact_f64_row_pair_2_22": [
+          9728,
+          10496
+        ],
+        "mech_compact_f64_row_pair_2_24": [
+          10496,
+          11264
+        ],
+        "mech_compact_f64_row_pair_4_12": [
+          11264,
+          11776
+        ],
+        "mech_compact_f64_row_pair_4_14": [
+          11776,
+          12416
+        ],
+        "mech_compact_f64_row_pair_4_16": [
+          12416,
+          13056
+        ],
+        "mech_compact_f64_row_pair_4_18": [
+          13056,
+          13824
+        ],
+        "mech_compact_f64_row_pair_4_20": [
+          13824,
+          14592
+        ],
+        "mech_compact_f64_row_pair_4_22": [
+          14592,
+          15488
+        ],
+        "mech_compact_f64_row_pair_4_24": [
+          15488,
+          16512
+        ],
+        "mech_compact_f64_products": [
+          16512,
+          21228
+        ]
+      },
+      "counts": {
+        "stack write": 51,
+        "ld1r.2d": 640,
+        "add": 996,
+        "numerical read": 3504,
+        "fmul.2d": 6960,
+        "fadd.2d": 6816,
+        "dup.2d": 16,
+        "numerical write": 336,
+        "stack read": 86,
+        "cmp": 23,
+        "mul": 16,
+        "width table load": 2,
+        "madd": 0
+      },
+      "called_tiles": {
+        "mech_compact_f64_row_pair_2_12": 0,
+        "mech_compact_f64_row_pair_2_14": 0,
+        "mech_compact_f64_row_pair_2_16": 0,
+        "mech_compact_f64_row_pair_2_18": 8,
+        "mech_compact_f64_row_pair_2_20": 0,
+        "mech_compact_f64_row_pair_2_22": 0,
+        "mech_compact_f64_row_pair_2_24": 0,
+        "mech_compact_f64_row_pair_4_12": 0,
+        "mech_compact_f64_row_pair_4_14": 0,
+        "mech_compact_f64_row_pair_4_16": 0,
+        "mech_compact_f64_row_pair_4_18": 0,
+        "mech_compact_f64_row_pair_4_20": 0,
+        "mech_compact_f64_row_pair_4_22": 0,
+        "mech_compact_f64_row_pair_4_24": 8
+      },
+      "evidence_sha256": "56c9317969e40e83654b18221f0a3ff66c85da390eeda3b75946afaacd3ea5b3"
+    }
+  }
+}

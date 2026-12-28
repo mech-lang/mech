@@ -1,0 +1,37 @@
+{
+  "schema": "mech.polybench.optimization-target-policy.v10",
+  "status": "active",
+  "adopted_at": "2026-11-30T17:38:52.642789+00:00",
+  "supersedes": "optimization-target-policy-v9.json",
+  "interpretation": "User-requested prospective single-use R145 component recovery; all historical decisions and production confirmation rules unchanged.",
+  "accepted_history_index": 70,
+  "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "accepted_scores": {
+    "optimization": 6.111697492022005,
+    "holdout": 20.78059423155467
+  },
+  "policy": {
+    "choose_work": "Actual source/profile-confirmed costs on any fixed O program/shared family;no exclusive target lock. Prefer complete repeated units;local counts alone are not latency evidence. Check prior failed work.",
+    "training_selection": "Ordinary research retains its single 210-observation O15 screen. The named R145 typed-F64 component campaign alone replaces that screen with the fixed 810-observation A/B/C protocol in component-retention-policy-v1.json. Supported source-domain gains are retained independently of production promotion.",
+    "formal_promotion": "One independent fixed975-observation run:525O/450H, including75incumbent O-kernel controls. Promote only supported contemporaneous O15 whole-call improvement (lower95percent paired-block interval>1), per performance-selection-policy-v5.json. Mech/C remains distance to C;H report-only.",
+    "holdout_use": "Never choose work,profile,diagnose,tune,select,veto,trigger rollback or retry from H. Aggregate H remains final below1.0x C goal.",
+    "invariants": "Original30 ports/inputs/C flags/binaries/tolerances/caps/split/weights/cache/timer unchanged. General compiler facts;Cranelift sole Mech generator,direct scalar paths,strict arithmetic/ownership/errors/resources and exactR62Seidel lowering. No source-specific names/MINI/value cases or new runtime data caches. No Rust edits while owned builds/profiles/timings live.",
+    "reporting": "Both O/H Mech/C aggregates, contemporaneous accepted/candidate x and uncertainty, raw runtimes/reference/C drift, physical/code/stack effects and all regressions. Official promotion and supported improvement/regression/inconclusive are distinct. No causal latency claim from cross-run ratio drift."
+  },
+  "performance_observations": 0,
+  "historical_decisions_changed": false,
+  "measurement_boundary_changes": false,
+  "named_exception": {
+    "campaign_id": "r158-typed-f64-residence-component-v1",
+    "historical_implementation": "6b44acd420f52fc8864d5071b1bc8f268e8fecf1",
+    "historical_evidence": "training-experiments/typed-f64-residence-probe.json",
+    "historical_result_unchanged": true,
+    "question": "Baseline versus Typed lowering inside exactly one common host executable; separately diagnose accepted-host to common-host effects.",
+    "source_foundation": "ba2cd69f96b8e3be3dabd07cda5cf133ee399fd2",
+    "one_campaign_only": true,
+    "ordinary_probe_after_campaign": false,
+    "extension_or_result_based_retry": false,
+    "formal_selection": "Source/correctness/physical qualification plus affected-domain B/C lower95%>1 and all15 A/C point estimate>1. One existing independent 975-observation formal confirmation.",
+    "holdout_used": false
+  }
+}

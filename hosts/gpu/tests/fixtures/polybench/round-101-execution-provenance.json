@@ -1,0 +1,13 @@
+{
+  "schema": "mech.polybench.fresh-paired-formal-provenance.v1",
+  "created_at": "2026-12-02T10:57:10.073712+00:00",
+  "freeze_sha256": "adc81c303808bc2f914ced8d6e04cc602dcbec6b14a39e7dfb66e24196ee6154",
+  "selection": "training-experiments/reduction-epilogues-screen.json",
+  "selection_sha256": "8044d57ba786f06bdce6d2aec5f4eab055c6ccf60594c3b9b385bd2256ff83ef",
+  "qualification": "training-experiments/reduction-epilogues-qualification.json",
+  "qualification_sha256": "8cd8aa487117c114a320c63563298e9659c45c98eefcdf51937f33e9066eb93e",
+  "adapter_sha256": "9d3f966c0f301f26d1382ac54286566c47b9c01afbfce176c8202d0efe41f883",
+  "optimization_observations": 525,
+  "holdout_observations": 525,
+  "holdout_use": "reporting only"
+}

@@ -1,0 +1,86 @@
+{
+  "whole": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.247350085163925,
+        "new_ratio": 1.2432759653656635,
+        "speedup_percent": 0.32769231544367283,
+        "interval95_percent": [
+          -2.0840427128563266,
+          2.244016104146662
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.247350085163925,
+        "new_ratio": 1.2432759653656635,
+        "speedup_percent": 0.32769231544367283,
+        "interval95_percent": [
+          -2.0840427128563266,
+          2.244016104146662
+        ]
+      }
+    },
+    "campaigns": [
+      "retained-projection-tile",
+      "retained-projection-tile-recheck",
+      "retained-projection-tile-confirm-three",
+      "retained-projection-tile-confirm-four",
+      "retained-projection-tile-confirm-five",
+      "retained-projection-tile-confirm-six",
+      "retained-projection-tile-confirm-seven",
+      "retained-projection-tile-confirm-eight"
+    ],
+    "observation_sha256": [
+      "899ffdcc227aa86974637b685e736176f3f1ec61f43ef853ca78de3d4a4b387b",
+      "7e7a2b6eed31adae4894787ec15d06b330c2ae4e96b33530123cb227326520ea",
+      "c98ca004d920eb5f5f68800da18d200d349f1eaa8325fb2c09b700843bb4f6c4",
+      "6cc36af9ccccbaf3141a57f25960cdeaa72fefdea09500e3f5ec7c4caecf021c",
+      "0640ee881b49b10e65eaaa807e83061095689b497007556696ded91790440583",
+      "459b2fad0c684a9e311475d5f1678a189ac8ce3d46433619e1437a519f6daa87",
+      "fa162cf06fca3f67b897a5ab0d727602b83d1b23ccbcd01100a866eeea864851",
+      "430f9cee7b6cf92d1d961338ae40c880f0c1aa164820d55d030198a2fccdc7c9"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.133660679325169,
+        "new_ratio": 1.1275813074643026,
+        "speedup_percent": 0.539151529084636,
+        "interval95_percent": [
+          -1.1285285961307512,
+          2.435122791740474
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.133660679325169,
+        "new_ratio": 1.1275813074643026,
+        "speedup_percent": 0.539151529084636,
+        "interval95_percent": [
+          -1.1285285961307512,
+          2.435122791740474
+        ]
+      }
+    },
+    "campaigns": [
+      "retained-projection-tile",
+      "retained-projection-tile-recheck",
+      "retained-projection-tile-confirm-three",
+      "retained-projection-tile-confirm-four",
+      "retained-projection-tile-confirm-five",
+      "retained-projection-tile-confirm-six",
+      "retained-projection-tile-confirm-seven",
+      "retained-projection-tile-confirm-eight"
+    ],
+    "observation_sha256": [
+      "0c320e00667bf746f9cb5495fec8c123340b37199525503b1def2a40cd788a0f",
+      "d10b7b8410546631d56b9df9167e7f50ffb0d54239fd5076970ecfae15a2c91e",
+      "16fdd4a66caeb28ebf85075ececb54afd319bd7f1c8f3a84b476f971d2995902",
+      "5b29be3a982c2595df43674273d8586467f5a589ad01b25065863b51408f27f1",
+      "e8aa09ac3e3772b8247b7622b8be2b7204c920c9d2a48838b29e914b178862cc",
+      "0c683a6e6026b91aa55eb1b211ba41e4b3ea56670a449b92360a6c9463582e82",
+      "7759c443e49e0b07770a4a1d40fbf582c5cd3875a0c6e522da4e574fa471f30c",
+      "612442e26868b7d0f2930f7d224b77b3569be45952eb572642ecad4c82ecf634"
+    ]
+  }
+}

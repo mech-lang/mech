@@ -1,0 +1,30 @@
+{
+  "jacobi-1d": {
+    "original": {
+      "previous_entry_frame": 480,
+      "current_entry_frame": 464,
+      "previous_entry_code": 960,
+      "current_entry_code": 928,
+      "checked_replay": {
+        "code_bytes": 5188,
+        "stack_bytes": 576,
+        "symbol": "mech_compact_shadow_replay"
+      },
+      "identical_numerical_phase": "98c10feb8caf641f93d88164ecaaca6f5300627da23fe8648a35ad0f53994994",
+      "numerical_phase_bytes": 5352
+    },
+    "decoded": {
+      "previous_entry_frame": 480,
+      "current_entry_frame": 464,
+      "previous_entry_code": 960,
+      "current_entry_code": 928,
+      "checked_replay": {
+        "code_bytes": 5188,
+        "stack_bytes": 576,
+        "symbol": "mech_compact_shadow_replay"
+      },
+      "identical_numerical_phase": "98c10feb8caf641f93d88164ecaaca6f5300627da23fe8648a35ad0f53994994",
+      "numerical_phase_bytes": 5352
+    }
+  }
+}

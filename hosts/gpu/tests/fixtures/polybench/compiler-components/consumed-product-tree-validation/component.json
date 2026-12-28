@@ -1,0 +1,19 @@
+{
+  "schema": "mech.polybench.compiler-component-source.v1",
+  "name": "consumed-product-tree-validation",
+  "source_base_commit": "5884703e2967b00e80fac77ef6d106f63a849c75",
+  "foundation": "round-103-integration-foundation.json",
+  "source_patch": "source.patch",
+  "source_patch_sha256": "e73dfa5e60bcaa3b45909948ec5e33c72b77f7c87ac3d208110b6affd7acc4c3",
+  "implementation": "Final-only NaN validation for two proved private product producers completely consumed by a nonempty final ordered product.",
+  "qualification": "training-experiments/r225-consumed-product-tree-qualification.json",
+  "result": "training-experiments/r225-consumed-product-tree-result.json",
+  "disposition": "retain_qualified_timing_unresolved",
+  "production_enabled": false,
+  "apply_command": [
+    "git",
+    "apply",
+    "source.patch"
+  ],
+  "qualified_archive_patch_sha256": "2b52f35a90ab8e4311c3709f5fbf6a027d72b8bf13aa90e209ab794ee5fe2216"
+}

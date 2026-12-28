@@ -1,0 +1,280 @@
+{
+  "cases": [
+    "deriche"
+  ],
+  "decision": "Deriche is the only changed optimization program. Its fresh confirmation improved complete calls by 5.09 percent and compiled entry by 7.11 percent. Both intervals exclude zero. The selected generators remove 16,384 copied F64 words per call. The linked tests retain initialized values on partial updates and decline bank sharing between two live children. All 30 original and decoded programs match strict C.",
+  "retained_for_suite": true,
+  "measured_source": "b6c9249f2132a906209daa40d804e7046355cea7",
+  "previous_source": "9cfb2610834d08d89071b5b2bb3f980db485a1b2",
+  "physical_compatibility": {
+    "timing_observations": 0,
+    "training_cases": {
+      "deriche/original": {
+        "A": {
+          "object_sha256": "a9d16691365337927c818d48df7ac68ddc31ea6bbb57180f3caf214251f824b7",
+          "entry_code_bytes": 40160,
+          "entry_stack_bytes": 38784
+        },
+        "B": {
+          "object_sha256": "2929fea7e050a8026e436a01d539eaffa0c56555e4e71a86e27acfc0b8c331f6",
+          "entry_code_bytes": 40548,
+          "entry_stack_bytes": 38816
+        },
+        "recurrence_seed_word_copies_removed": 16384,
+        "recurrence_seed_bytes_copied_removed": 131072,
+        "completed_generator_roots": {
+          "35": {
+            "completed_root_calls": 1,
+            "row_iterations_per_root": 64,
+            "seed_banks": {
+              "4": {
+                "original_seed_bank": 1,
+                "copied_words_removed_per_seed": 64
+              },
+              "5": {
+                "original_seed_bank": 3,
+                "copied_words_removed_per_seed": 64
+              }
+            },
+            "copied_words_removed": 8192
+          },
+          "200": {
+            "completed_root_calls": 1,
+            "row_iterations_per_root": 64,
+            "seed_banks": {
+              "4": {
+                "original_seed_bank": 1,
+                "copied_words_removed_per_seed": 64
+              },
+              "5": {
+                "original_seed_bank": 3,
+                "copied_words_removed_per_seed": 64
+              }
+            },
+            "copied_words_removed": 8192
+          }
+        },
+        "payload": [
+          "storage 2 65536 0 0 65536",
+          "storage 2 65536 0 0 65536"
+        ],
+        "full_liveout_matches": true
+      },
+      "deriche/decoded": {
+        "A": {
+          "object_sha256": "a9d16691365337927c818d48df7ac68ddc31ea6bbb57180f3caf214251f824b7",
+          "entry_code_bytes": 40160,
+          "entry_stack_bytes": 38784
+        },
+        "B": {
+          "object_sha256": "2929fea7e050a8026e436a01d539eaffa0c56555e4e71a86e27acfc0b8c331f6",
+          "entry_code_bytes": 40548,
+          "entry_stack_bytes": 38816
+        },
+        "recurrence_seed_word_copies_removed": 16384,
+        "recurrence_seed_bytes_copied_removed": 131072,
+        "completed_generator_roots": {
+          "35": {
+            "completed_root_calls": 1,
+            "row_iterations_per_root": 64,
+            "seed_banks": {
+              "4": {
+                "original_seed_bank": 1,
+                "copied_words_removed_per_seed": 64
+              },
+              "5": {
+                "original_seed_bank": 3,
+                "copied_words_removed_per_seed": 64
+              }
+            },
+            "copied_words_removed": 8192
+          },
+          "200": {
+            "completed_root_calls": 1,
+            "row_iterations_per_root": 64,
+            "seed_banks": {
+              "4": {
+                "original_seed_bank": 1,
+                "copied_words_removed_per_seed": 64
+              },
+              "5": {
+                "original_seed_bank": 3,
+                "copied_words_removed_per_seed": 64
+              }
+            },
+            "copied_words_removed": 8192
+          }
+        },
+        "payload": [
+          "storage 2 65536 0 0 65536",
+          "storage 2 65536 0 0 65536"
+        ],
+        "full_liveout_matches": true
+      }
+    },
+    "linked_cases": {
+      "generator-standard": {
+        "3x5-same/decoded": {
+          "generator_parents": 1,
+          "reused_seed_banks": 2
+        },
+        "3x5-same/original": {
+          "generator_parents": 1,
+          "reused_seed_banks": 2
+        },
+        "5x4-subtract/decoded": {
+          "generator_parents": 1,
+          "reused_seed_banks": 2
+        },
+        "5x4-subtract/original": {
+          "generator_parents": 1,
+          "reused_seed_banks": 2
+        },
+        "5x5-strided/decoded": {
+          "generator_parents": 0,
+          "reused_seed_banks": 0
+        },
+        "5x5-strided/original": {
+          "generator_parents": 0,
+          "reused_seed_banks": 0
+        }
+      },
+      "seed-witness-B": {
+        "3x5-same/decoded": {
+          "generator_parents": 1,
+          "reused_seed_banks": 2
+        },
+        "3x5-same/original": {
+          "generator_parents": 1,
+          "reused_seed_banks": 2
+        },
+        "5x4-subtract/decoded": {
+          "generator_parents": 1,
+          "reused_seed_banks": 0
+        },
+        "5x4-subtract/original": {
+          "generator_parents": 1,
+          "reused_seed_banks": 0
+        },
+        "5x5-strided/decoded": {
+          "generator_parents": 0,
+          "reused_seed_banks": 0
+        },
+        "5x5-strided/original": {
+          "generator_parents": 0,
+          "reused_seed_banks": 0
+        }
+      }
+    },
+    "qualification": {
+      "scope": {
+        "scope": "optimization15 only",
+        "qualifications": {
+          "A": {
+            "qualification_sha256": "e2f0b0b43f23387536d3152e9bd79e3bacb5ae3cf698a211cf26316467904a6e",
+            "source_and_decoded_programs": 30
+          },
+          "B": {
+            "qualification_sha256": "4a79d2f2c5ff7713334fc44ddfe37cdea71f36ea5e74083b899df9acc0c80091",
+            "source_and_decoded_programs": 30
+          }
+        },
+        "changed": {
+          "object": [
+            "deriche"
+          ],
+          "entry": [
+            "deriche"
+          ],
+          "whole": [
+            "deriche"
+          ]
+        },
+        "actual": {
+          "2mm": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "3mm": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "atax": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "bicg": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "cholesky": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "correlation": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "covariance": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "deriche": {
+            "object": true,
+            "entry": true,
+            "whole": true
+          },
+          "doitgen": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "durbin": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "gemm": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "gramschmidt": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "mvt": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "nussinov": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "seidel-2d": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          }
+        },
+        "timing_observations": 0
+      },
+      "driver_sha256": "59d6956aed716acf6f97016d33806706a30cd08f020d5ebea2e74844ad40c9d7",
+      "source_patch_sha256": "6fdae63e1860fbfb1091fd22e62dee2c6ef494be44aacd74d01efd97909d9fa4",
+      "native_tests_passed": 106,
+      "early_region_emission_check": true
+    }
+  },
+  "matched_component_plan": "7546cf63c862d89b21157390001180e03b7fdb139d2330756ab57a4f20f700ee",
+  "physical_evidence_sha256": "51a67a4db26a6595f59f4fd09cc9d3a79116d053ab021326c15cebff5289789b"
+}

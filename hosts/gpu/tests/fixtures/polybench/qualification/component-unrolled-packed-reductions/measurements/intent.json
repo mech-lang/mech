@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "dense-ordered-packed-suffix",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/dense-ordered-packed-suffix/physical-work.json",
+      "sha256": "dd5f068a4ef5f8aa3e59326e4e03f5924333c7bc53533f3f433cd10ad14142a8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/dense-ordered-packed-suffix/edge-baseline/qualification.json",
+      "sha256": "fb1205bbee62beea6a048741bfb96da84a5e10aaa23aaeb7caceeae9b3853dfd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/dense-ordered-packed-suffix/edge-candidate/qualification.json",
+      "sha256": "82026f31746ceaecc20fb31457d58d21462f0e1f338882bb9c5889aea92cacf5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/dense-ordered-packed-suffix/intent.md",
+      "sha256": "d305a8248fca7b0913f9955a68ded2861dc4c124808c5afc799320125af39f29"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/dense-ordered-packed-suffix/measured.patch",
+      "sha256": "68a3dee4b0b9046dd14822e98c89fcf8e5f288ff56d64cd2fee2d5dae5f00a98"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/dense-ordered-packed-suffix/focused-scope.json",
+      "sha256": "fa3d98d2c4eca3932998fd27959f07e08736ea5d02ffa4b7f1a50257eefdfb1b"
+    }
+  ],
+  "hypothesis": "Emit the private packed dot as a bounded straight-line suffix. The checked runtime inner extent selects one entry, then each term uses a fixed packed-left displacement and the original source-ordered accumulation.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

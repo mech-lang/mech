@@ -1,0 +1,40 @@
+{
+  "cwd": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech",
+  "env_pwd": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite",
+  "machine": "arm64",
+  "system": "Darwin",
+  "release": "25.2.0",
+  "sanitized_environment_sha256": "d56319f2ae51317d38d5cce182628978a8f405f7adb6c2387f16c21ed9e731b7",
+  "environment_key_count": 40,
+  "preload_or_mech_overrides": false,
+  "same_environment_all_roles": true,
+  "actors": {
+    "old": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/row-run-projection-suite/arms/final-selected-candidate/arm/whole/arm/3mm/original/worker",
+        "whole"
+      ],
+      "sha256": "1d617ccffd6aa4df7300a93e1a73c1146250466aa189d64ea799f5d3d36a9a86",
+      "inode": 103116595,
+      "device": 16777231
+    },
+    "new": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/arms/corrected-full-candidate/arm/whole/arm/3mm/original/worker",
+        "whole"
+      ],
+      "sha256": "1d617ccffd6aa4df7300a93e1a73c1146250466aa189d64ea799f5d3d36a9a86",
+      "inode": 103141019,
+      "device": 16777231
+    },
+    "strict-C": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/3mm/strict-complete",
+        "whole"
+      ],
+      "sha256": "f4014bdeb2760846b63ace449b6e611db8e32aaf73ba7ea82826323cf39b0364",
+      "inode": 103010279,
+      "device": 16777231
+    }
+  }
+}

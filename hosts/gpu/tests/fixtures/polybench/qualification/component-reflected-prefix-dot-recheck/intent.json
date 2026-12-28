@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "reflected-prefix-dot-recheck",
+  "optimization_cases": [
+    "durbin"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/reflected-prefix-dot-intent.md",
+      "sha256": "acc5c92e9391ad2e66c8fb39378a64e6ae671f84229f8ea5c2f137f139e7b007"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/reflected-prefix-dot-physical.json",
+      "sha256": "e2a317127c4d5624ec548b8efa072bc1ff3d7fc87894e0b872c8f5d012b309d9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/edge-candidate/receipt.json",
+      "sha256": "e23df615fbf76942fc7a4dfc07488321adefeaa2db33b223937f2849d9ce5446"
+    }
+  ],
+  "hypothesis": "An ordered dot over the exclusive source range starting at one can use a single\nunsigned bound on the cutoff when its operands use the exact forward and\nreflected indices. The parent private phase admits the fixed writable vector\nand checks the immutable capture span once. Reuse the existing ordered paired\narithmetic and original recovery for empty, unsupported or nonfinite results.\nPreserve logical accounting and source failure order. Check both timing\nboundaries against current paired strict C measurements.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

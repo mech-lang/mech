@@ -1,0 +1,21 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-matvec-outlined-tail-recheck",
+  "optimization_cases": [
+    "bicg",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-outlined-tail/intent.md",
+      "sha256": "1dd3b9dd576282e469c95a9f24ad35dbc080d02c695ece9c5eece6b743bb121f"
+    }
+  ],
+  "hypothesis": "Group the remaining column pairs in a separate numeric leaf. Match against the current compiler and strict C.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "baseline_compiler": "b1530502d9e22f956e1bf6a3ea8b717601535c337322afa8ee03f877350c76b3",
+  "candidate_compiler": "23ef7416e15a316c007ddf8430b2663d5825d66583eef7ba4a1874618a6d087c",
+  "source_commit": null,
+  "source": {
+    "hosts/gpu/src/native_artifact/program/codegen/projection_range.rs": "52a45b5f4c7726156f437b37d552f13fa91c8c292f77556c0668e14e7c2e8425",
+    "hosts/gpu/src/native_artifact/program/codegen/projection_schedule.rs": "079d42b4c05bf3ef49b4465c198e09418371439f0f19655fe9f52a6077f13894",
+    "hosts/gpu/src/native_artifact/program/codegen/projection_schedule_tests.rs": "c794d1513780f26b2730a41fde897f5af1beb196326b945d52117fab3ceeeba6",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "9b762e7e0dbab83180e6665d3e69d43f04510d3f960bba50e0e6f5351fc23bab",
+    "hosts/gpu/src/native_artifact/program/compact/projection_transition.rs": "1c6acf47ddc05d57aa6ce683deb0502c3c64577dca85adb86e71fc83a599823a",
+    "hosts/gpu/src/native_artifact/compact_runtime/work_events.rs": "d4ac426cd610784e220ab0c937f6776297f599d4099fd0f56e5e0e0fa3a95d49",
+    "hosts/gpu/src/native_artifact/compact_runtime/work_diagnostic.rs": "530e50db7aadb0f25703932187fad7f0482ab9d6385ab199efb79c1eae0d324f"
+  }
+}

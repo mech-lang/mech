@@ -1,0 +1,23 @@
+{
+  "source_commit": "e3371737033bed04fc0d0b59e3a6b5f1d3b71600",
+  "compiler_sha256": "b1530502d9e22f956e1bf6a3ea8b717601535c337322afa8ee03f877350c76b3",
+  "binary_bytes": 279548000,
+  "build_log": "   Compiling mech-gpu v0.3.5 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu)\n    Finished `release` profile [optimized] target(s) in 1m 11s\n",
+  "build_log_sha256": "a16ac7ae14948ab3d3b44aaa9ebb3d552aa54b6b80e5804d57aa1376a10be344",
+  "changed_native_sources_since_guard_sha256": {
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "9714f6f5395669573e665498dd388cfa7aa9dfa5cee30ca3dc89dfedd3777d1a",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs": "dd52239eaf9cb4132a3c3298d94a150484bfdef1a9181d48e8dd63fecae9b89f",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_gram.rs": "b4bc8bd26e65fdb8084da8ede29d063079b20937a2c6a430d8fe777111be95db",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_view_tests.rs": "55ee63ded14b56b30812c605ce7caac48e92c26f9deec77fa4719dd7cdd36e27",
+    "hosts/gpu/src/native_artifact/program/codegen/projection_schedule.rs": "870024706fcb3d76797a65825af97c9ddafe145c04bd61b0dcee1c9a575bf6eb",
+    "hosts/gpu/src/native_artifact/program/codegen/projection_schedule_tests.rs": "7d8c2d141229a18472454208112908e756dcd77254873be67061770db5bb2838",
+    "hosts/gpu/src/native_artifact/program/compact/automatic_products.rs": "c2490e7fc3ba22c6df85d94b46321581358b72fe43252af79d311ecfd14ab9ba",
+    "hosts/gpu/src/native_artifact/program/compact/matrix_storage.rs": "3edc439765918283e805d4a87b29253db9f893a34cbcbfffc041f68d480f908c",
+    "hosts/gpu/src/native_artifact/program/compact/numeric_matrices.rs": "cec57b3406f2bd0136212d25cf570b2ef2eef5d264ed5039ba0627160bf7d02a",
+    "hosts/gpu/src/native_artifact/program/compact/projection_transition.rs": "0b37f0e23d33d7164c1da5a10522c263e9cf6c4d578c4e214dc9b08340fffc6b",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/compact_automatic_products.rs": "281d159d94eff0dbff032f87b8363ed044e8249d45ed3376c9490d14c55a148b",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/compact_phase_product_views.rs": "c602aa35cdea020e46002cd14ac0c865bbbc970e32726179a3f37ab1de1f3683"
+  },
+  "baseline_source_commit": "e0216ca1c04eac843ffeeb2fc7b53f9dd3041dc8",
+  "baseline_compiler_sha256": "c38af337c7df7389ac40cfe3f3d68be3b4516612d581da9071336a086850e599"
+}

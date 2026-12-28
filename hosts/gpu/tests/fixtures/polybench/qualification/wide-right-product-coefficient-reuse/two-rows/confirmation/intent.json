@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "wide-dense-right-product-recheck",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/wide-dense-right-product/physical-work.json",
+      "sha256": "0455cb6d4d42ae99e96591d0a008e222d120c3d93e2ccc21084f182cf3fd9844"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/wide-dense-right-product/edge-candidate/qualification.json",
+      "sha256": "ae2f44fd595fe7a01b76b3831d1902a178b959f1aed852c08ba7a1ff1a1851c7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/wide-dense-right-product/paired-right-intent.md",
+      "sha256": "1464df19382048432fd0274035f1e474d2bc033bad2e731c0781e4c7dbed3964"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/wide-dense-right-product/measured.patch",
+      "sha256": "300f765141de10dc8b71cc4ad1051a5680d720f2a0d3a7ec3090bb14d21b953c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/wide-dense-right-product/focused-scope.json",
+      "sha256": "a23d9968d9ea57b3882c84cfb683fd117a1ba9db1b596c1c12b2ac432a7b8b43"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/wide-dense-right-product/strict-profile.json",
+      "sha256": "d5db107140413ae11474895559b449c5155bf5e792ce3c5b3b363d1582a3ea6c"
+    }
+  ],
+  "hypothesis": "Use a two-row ordered dot tile for up to sixteen columns of a private dense right producer. The same loaded coefficient feeds all adjacent output pairs, with sixteen SIMD accumulators in the largest tile. The left producer and final consumer keep their packed schedules.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

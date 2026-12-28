@@ -1,0 +1,41 @@
+{
+  "program": "2mm",
+  "lane": "historical compact-owned whole call",
+  "diagnostic": "One comparison of the identical worker in both Mech positions. No holdout observations.",
+  "entry": "mech_compact_closed_v2",
+  "source_sha256": "7ba60323744d94a886cbf88a6925c4a7d298a451bf62c405eede86fcecd7b5b6",
+  "cache": "one warm call, then the original 33556480-byte cache traversal in each fresh process",
+  "sha256": {
+    "A": "ed6f86e2c5b939feab7cf49cf60ae82977885a581cc9304bc9b5a4affbed2fda",
+    "B": "ed6f86e2c5b939feab7cf49cf60ae82977885a581cc9304bc9b5a4affbed2fda",
+    "C": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a"
+  },
+  "schedule": [
+    "CAB",
+    "CBA",
+    "BAC",
+    "ACB",
+    "BCA",
+    "ABC",
+    "BAC",
+    "CBA",
+    "ABC",
+    "CAB",
+    "ACB",
+    "BCA",
+    "ABC",
+    "BCA",
+    "BAC",
+    "CBA",
+    "ACB",
+    "CAB",
+    "BCA",
+    "ABC",
+    "ACB",
+    "BAC",
+    "CAB",
+    "CBA"
+  ],
+  "analysis": "ratio of medians, 95% epoch-stratified block bootstrap",
+  "variation": "Report ratios by position and epoch; flag a material separation if the A/B 95% interval excludes 1 and the point differs by more than 5%."
+}

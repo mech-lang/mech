@@ -1,0 +1,87 @@
+{
+  "driver": "cc9af67c47f88270189094c39b9ab9bd9cf9e23d80c111ccc3f9953bd80787db",
+  "source": "19c44d0db499269602bc3dd659be87bd14cf23e050cd9a998e9428767a7d4e94",
+  "release": "",
+  "forms": {
+    "original": {
+      "object": "71397f1d9591aaefbff9c4ea0921642ad6e51853a89847bbddc0ab17a7f259ad",
+      "worker": "40632faac49b30d1dea3f6944af4871b1c3f792e1f4dc2e6d16265a4cdaf6d42",
+      "observed": {
+        "short": [
+          103427,
+          5,
+          1
+        ],
+        "early": [
+          103171,
+          2,
+          1
+        ],
+        "growth": [
+          103171,
+          4,
+          1
+        ],
+        "denied0": [
+          103426,
+          2,
+          0,
+          1
+        ],
+        "denied1": [
+          103426,
+          3,
+          1,
+          1
+        ],
+        "denied2": [
+          103426,
+          4,
+          2,
+          1
+        ]
+      },
+      "mismatches": {}
+    },
+    "decoded": {
+      "object": "71397f1d9591aaefbff9c4ea0921642ad6e51853a89847bbddc0ab17a7f259ad",
+      "worker": "40632faac49b30d1dea3f6944af4871b1c3f792e1f4dc2e6d16265a4cdaf6d42",
+      "observed": {
+        "short": [
+          103427,
+          5,
+          1
+        ],
+        "early": [
+          103171,
+          2,
+          1
+        ],
+        "growth": [
+          103171,
+          4,
+          1
+        ],
+        "denied0": [
+          103426,
+          2,
+          0,
+          1
+        ],
+        "denied1": [
+          103426,
+          3,
+          1,
+          1
+        ],
+        "denied2": [
+          103426,
+          4,
+          2,
+          1
+        ]
+      },
+      "mismatches": {}
+    }
+  }
+}

@@ -1,0 +1,1 @@
+Keep the full-width ordered SIMD right producer. Emit each width in its own local kernel. Schedule the independent right producer before the two packed stages so a shared vector zero cannot stay live through the call boundary. Verify the reached stack loads and retime the same two ordinary boundaries.

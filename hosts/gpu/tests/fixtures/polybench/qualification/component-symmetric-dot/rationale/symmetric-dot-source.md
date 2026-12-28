@@ -1,0 +1,5 @@
+# Carry matched matrix strides in symmetric products
+
+The original and revised wide dot schedules were each tested on every changed optimization program. The revised one-term loop recovered most of 3mm’s prepared loss. It still slowed Doitgen’s prepared entry from 0.730× to 1.618× C and dropped GEMM’s complete-call win, from 0.821× to 1.099× C. Correlation improved in both confirmations and Covariance had positive point estimates at both boundaries. Both compute a symmetric product whose ordered dot terms read one source matrix through the same physical row pitch.
+
+The narrower compiler rule applies carried addresses to the existing source-proved symmetric product emitter. Rectangular products keep their original schedule and flags. The candidate must have byte-identical individual rectangular-product executables before either optimization timing is taken. Deriche is the already qualified independent change. All other changes must come from symmetric product source proofs. The new measurements independently time both affected optimization programs, qualify all 30 original and decoded outputs, and use frozen holdout controls only after selection.

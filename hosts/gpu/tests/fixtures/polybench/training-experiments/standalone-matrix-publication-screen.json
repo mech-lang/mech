@@ -1,0 +1,568 @@
+{
+  "plan_sha256": "28f5ed60d934c1674acedacbbadbb7e810fe925629492f3935c14365d5153ee7",
+  "raw_observations": 1470,
+  "complete": {
+    "processes": 1470,
+    "started_at": "2026-12-02T05:41:08.652435+00:00",
+    "completed_at": "2026-12-02T05:43:23.017767+00:00",
+    "events_sha256": "9ccf8056f86e20f03b436f8d7d131d6a5824eec435cef1734617ead56b683ce8"
+  },
+  "aggregate_ratios": {
+    "handoff": 5.459210566628474,
+    "standalone": 5.401107711892367,
+    "C": 0.9987759165692192,
+    "accepted": 5.607163467331485,
+    "C-check": 1.0051059349248275,
+    "handoff-check": 5.450697055747424,
+    "standalone-check": 5.438701932635013
+  },
+  "cases": {
+    "2mm": {
+      "handoff": 7.473855079079229,
+      "standalone": 7.3200677106006635,
+      "C": 0.9672030463088073,
+      "accepted": 7.36412000997617,
+      "C-check": 1.0330426237562953,
+      "handoff-check": 7.528722613630758,
+      "standalone-check": 7.254121154649305
+    },
+    "3mm": {
+      "C-check": 0.970583401807724,
+      "C": 1.036647493837305,
+      "standalone-check": 5.3157719717337715,
+      "handoff": 5.219955733371898,
+      "handoff-check": 5.278892425108299,
+      "standalone": 5.102611721381758,
+      "accepted": 5.440880098802958
+    },
+    "atax": {
+      "C": 0.9857466796242307,
+      "C-check": 1.072562358276644,
+      "handoff": 9.956546715905409,
+      "standalone-check": 9.652198126336248,
+      "standalone": 9.39132790670554,
+      "handoff-check": 9.869937802988014,
+      "accepted": 8.709934893030127
+    },
+    "bicg": {
+      "handoff": 7.7976285574199045,
+      "standalone": 7.262186253488025,
+      "C": 1.0,
+      "accepted": 8.464502803618947,
+      "C-check": 1.011974454497073,
+      "handoff-check": 7.952203950390634,
+      "standalone-check": 7.476477463706227
+    },
+    "cholesky": {
+      "standalone-check": 5.222317558648522,
+      "handoff-check": 5.2639849859781656,
+      "C-check": 0.9629792518238733,
+      "accepted": 5.321874931681482,
+      "C": 1.0162208309618668,
+      "standalone": 5.27787412842138,
+      "handoff": 5.310263608598954
+    },
+    "correlation": {
+      "accepted": 7.628077106641617,
+      "handoff-check": 7.381699676990389,
+      "standalone": 7.488018784279884,
+      "standalone-check": 7.38645331210366,
+      "handoff": 7.3913228895367675,
+      "C-check": 1.0,
+      "C": 1.0
+    },
+    "covariance": {
+      "handoff": 3.2795953751135523,
+      "C": 0.9956435268491335,
+      "standalone": 3.342948074834359,
+      "C-check": 1.004167061274742,
+      "accepted": 4.139585393635004,
+      "standalone-check": 3.520905096522019,
+      "handoff-check": 3.3260675802057014
+    },
+    "deriche": {
+      "standalone-check": 2.835182466803664,
+      "C-check": 1.001667662285942,
+      "handoff-check": 2.6135708776806053,
+      "C": 0.9977598566308243,
+      "accepted": 2.6430896910171247,
+      "handoff": 2.6174595036113106,
+      "standalone": 2.798434283609717
+    },
+    "doitgen": {
+      "accepted": 3.564393024016636,
+      "handoff-check": 3.651754914037952,
+      "standalone": 3.3667821034572394,
+      "standalone-check": 3.3666425477223814,
+      "handoff": 3.6051432985952694,
+      "C-check": 0.9943462438263582,
+      "C": 1.0058487132830778
+    },
+    "durbin": {
+      "accepted": 16.209870531400966,
+      "handoff-check": 15.223986205681157,
+      "standalone": 16.8177406763285,
+      "standalone-check": 16.763599708753624,
+      "handoff": 16.304536175304346,
+      "C-check": 1.0,
+      "C": 1.0126811594202898
+    },
+    "gemm": {
+      "C-check": 0.9954509493670886,
+      "standalone-check": 2.557251221063291,
+      "C": 1.026503164556962,
+      "handoff-check": 2.8050868042531647,
+      "handoff": 2.725554305620253,
+      "accepted": 2.783000342683544,
+      "standalone": 2.6457032522531647
+    },
+    "gramschmidt": {
+      "handoff-check": 9.75378747443375,
+      "standalone-check": 10.167122981597263,
+      "accepted": 11.013995523969896,
+      "C-check": 0.9998859749144812,
+      "standalone": 10.192466716781757,
+      "C": 1.0050171037628277,
+      "handoff": 9.988492500272747
+    },
+    "mvt": {
+      "standalone": 8.632997216105194,
+      "handoff": 8.971850651687047,
+      "accepted": 9.589199254637737,
+      "C": 0.970249835634451,
+      "handoff-check": 8.942200976073636,
+      "C-check": 1.0003287310979618,
+      "standalone-check": 8.677118757196581
+    },
+    "nussinov": {
+      "standalone": 5.298506099737063,
+      "accepted": 5.198750691209776,
+      "handoff": 5.261885683210567,
+      "handoff-check": 5.254931288843308,
+      "C": 0.9652666558485081,
+      "standalone-check": 5.343323307881612,
+      "C-check": 1.0340842546406372
+    },
+    "seidel-2d": {
+      "standalone-check": 1.4780772864676184,
+      "handoff-check": 1.4788264522265582,
+      "C-check": 1.00018688794199,
+      "accepted": 1.4699033529191896,
+      "C": 0.99981311205801,
+      "standalone": 1.4762222093502448,
+      "handoff": 1.4788264522265582
+    }
+  },
+  "comparisons": {
+    "standalone": {
+      "accepted": {
+        "previous_mech_over_c": 5.607163467331485,
+        "new_mech_over_c": 5.401107711892367,
+        "speedup_percent": 3.815064731729323,
+        "programs": [
+          {
+            "program": "durbin",
+            "previous_mech_over_c": 16.209870531400966,
+            "new_mech_over_c": 16.8177406763285,
+            "speedup_percent": -3.6144578313252906
+          },
+          {
+            "program": "gramschmidt",
+            "previous_mech_over_c": 11.013995523969896,
+            "new_mech_over_c": 10.192466716781757,
+            "speedup_percent": 8.060156878761294
+          },
+          {
+            "program": "atax",
+            "previous_mech_over_c": 8.709934893030127,
+            "new_mech_over_c": 9.39132790670554,
+            "speedup_percent": -7.255555555555548
+          },
+          {
+            "program": "mvt",
+            "previous_mech_over_c": 9.589199254637737,
+            "new_mech_over_c": 8.632997216105194,
+            "speedup_percent": 11.07613050944476
+          },
+          {
+            "program": "correlation",
+            "previous_mech_over_c": 7.628077106641617,
+            "new_mech_over_c": 7.488018784279884,
+            "speedup_percent": 1.8704323052149308
+          },
+          {
+            "program": "2mm",
+            "previous_mech_over_c": 7.36412000997617,
+            "new_mech_over_c": 7.3200677106006635,
+            "speedup_percent": 0.6018018018018045
+          },
+          {
+            "program": "bicg",
+            "previous_mech_over_c": 8.464502803618947,
+            "new_mech_over_c": 7.262186253488025,
+            "speedup_percent": 16.555848447889222
+          },
+          {
+            "program": "nussinov",
+            "previous_mech_over_c": 5.198750691209776,
+            "new_mech_over_c": 5.298506099737063,
+            "speedup_percent": -1.8827081945274493
+          },
+          {
+            "program": "cholesky",
+            "previous_mech_over_c": 5.321874931681482,
+            "new_mech_over_c": 5.27787412842138,
+            "speedup_percent": 0.8336842105263198
+          },
+          {
+            "program": "3mm",
+            "previous_mech_over_c": 5.440880098802958,
+            "new_mech_over_c": 5.102611721381758,
+            "speedup_percent": 6.629318394024275
+          },
+          {
+            "program": "doitgen",
+            "previous_mech_over_c": 3.564393024016636,
+            "new_mech_over_c": 3.3667821034572394,
+            "speedup_percent": 5.869430051813462
+          },
+          {
+            "program": "covariance",
+            "previous_mech_over_c": 4.139585393635004,
+            "new_mech_over_c": 3.342948074834359,
+            "speedup_percent": 23.83038267323725
+          },
+          {
+            "program": "deriche",
+            "previous_mech_over_c": 2.6430896910171247,
+            "new_mech_over_c": 2.798434283609717,
+            "speedup_percent": -5.55112526681214
+          },
+          {
+            "program": "gemm",
+            "previous_mech_over_c": 2.783000342683544,
+            "new_mech_over_c": 2.6457032522531647,
+            "speedup_percent": 5.18943650666237
+          },
+          {
+            "program": "seidel-2d",
+            "previous_mech_over_c": 1.4699033529191896,
+            "new_mech_over_c": 1.4762222093502448,
+            "speedup_percent": -0.4280423632046837
+          }
+        ]
+      },
+      "handoff": {
+        "previous_mech_over_c": 5.459210566628474,
+        "new_mech_over_c": 5.401107711892367,
+        "speedup_percent": 1.0757581191756849,
+        "programs": [
+          {
+            "program": "durbin",
+            "previous_mech_over_c": 16.304536175304346,
+            "new_mech_over_c": 16.8177406763285,
+            "speedup_percent": -3.051566265060246
+          },
+          {
+            "program": "gramschmidt",
+            "previous_mech_over_c": 9.988492500272747,
+            "new_mech_over_c": 10.192466716781757,
+            "speedup_percent": -2.00122523994285
+          },
+          {
+            "program": "atax",
+            "previous_mech_over_c": 9.956546715905409,
+            "new_mech_over_c": 9.39132790670554,
+            "speedup_percent": 6.018518518518512
+          },
+          {
+            "program": "mvt",
+            "previous_mech_over_c": 8.971850651687047,
+            "new_mech_over_c": 8.632997216105194,
+            "speedup_percent": 3.925096083081203
+          },
+          {
+            "program": "correlation",
+            "previous_mech_over_c": 7.3913228895367675,
+            "new_mech_over_c": 7.488018784279884,
+            "speedup_percent": -1.2913415087328128
+          },
+          {
+            "program": "2mm",
+            "previous_mech_over_c": 7.473855079079229,
+            "new_mech_over_c": 7.3200677106006635,
+            "speedup_percent": 2.1009009009008928
+          },
+          {
+            "program": "bicg",
+            "previous_mech_over_c": 7.7976285574199045,
+            "new_mech_over_c": 7.262186253488025,
+            "speedup_percent": 7.373018058779568
+          },
+          {
+            "program": "nussinov",
+            "previous_mech_over_c": 5.261885683210567,
+            "new_mech_over_c": 5.298506099737063,
+            "speedup_percent": -0.6911460671586878
+          },
+          {
+            "program": "cholesky",
+            "previous_mech_over_c": 5.310263608598954,
+            "new_mech_over_c": 5.27787412842138,
+            "speedup_percent": 0.6136842105262996
+          },
+          {
+            "program": "3mm",
+            "previous_mech_over_c": 5.219955733371898,
+            "new_mech_over_c": 5.102611721381758,
+            "speedup_percent": 2.299685306221244
+          },
+          {
+            "program": "doitgen",
+            "previous_mech_over_c": 3.6051432985952694,
+            "new_mech_over_c": 3.3667821034572394,
+            "speedup_percent": 7.079792746114011
+          },
+          {
+            "program": "covariance",
+            "previous_mech_over_c": 3.2795953751135523,
+            "new_mech_over_c": 3.342948074834359,
+            "speedup_percent": -1.8951146802944518
+          },
+          {
+            "program": "deriche",
+            "previous_mech_over_c": 2.6174595036113106,
+            "new_mech_over_c": 2.798434283609717,
+            "speedup_percent": -6.467001246317128
+          },
+          {
+            "program": "gemm",
+            "previous_mech_over_c": 2.725554305620253,
+            "new_mech_over_c": 2.6457032522531647,
+            "speedup_percent": 3.018140953604087
+          },
+          {
+            "program": "seidel-2d",
+            "previous_mech_over_c": 1.4788264522265582,
+            "new_mech_over_c": 1.4762222093502448,
+            "speedup_percent": 0.17641266062915495
+          }
+        ]
+      }
+    },
+    "handoff": {
+      "accepted": {
+        "previous_mech_over_c": 5.607163467331485,
+        "new_mech_over_c": 5.459210566628474,
+        "speedup_percent": 2.7101519330914092,
+        "programs": [
+          {
+            "program": "durbin",
+            "previous_mech_over_c": 16.209870531400966,
+            "new_mech_over_c": 16.304536175304346,
+            "speedup_percent": -0.580609242026553
+          },
+          {
+            "program": "gramschmidt",
+            "previous_mech_over_c": 11.013995523969896,
+            "new_mech_over_c": 9.988492500272747,
+            "speedup_percent": 10.26684480835469
+          },
+          {
+            "program": "atax",
+            "previous_mech_over_c": 8.709934893030127,
+            "new_mech_over_c": 9.956546715905409,
+            "speedup_percent": -12.520524017467238
+          },
+          {
+            "program": "mvt",
+            "previous_mech_over_c": 9.589199254637737,
+            "new_mech_over_c": 8.971850651687047,
+            "speedup_percent": 6.880950507514361
+          },
+          {
+            "program": "bicg",
+            "previous_mech_over_c": 8.464502803618947,
+            "new_mech_over_c": 7.7976285574199045,
+            "speedup_percent": 8.552269979114001
+          },
+          {
+            "program": "2mm",
+            "previous_mech_over_c": 7.36412000997617,
+            "new_mech_over_c": 7.473855079079229,
+            "speedup_percent": -1.468252567677275
+          },
+          {
+            "program": "correlation",
+            "previous_mech_over_c": 7.628077106641617,
+            "new_mech_over_c": 7.3913228895367675,
+            "speedup_percent": 3.2031372549019776
+          },
+          {
+            "program": "cholesky",
+            "previous_mech_over_c": 5.321874931681482,
+            "new_mech_over_c": 5.310263608598954,
+            "speedup_percent": 0.21865812958372643
+          },
+          {
+            "program": "nussinov",
+            "previous_mech_over_c": 5.198750691209776,
+            "new_mech_over_c": 5.261885683210567,
+            "speedup_percent": -1.1998548771638973
+          },
+          {
+            "program": "3mm",
+            "previous_mech_over_c": 5.440880098802958,
+            "new_mech_over_c": 5.219955733371898,
+            "speedup_percent": 4.232303427760109
+          },
+          {
+            "program": "doitgen",
+            "previous_mech_over_c": 3.564393024016636,
+            "new_mech_over_c": 3.6051432985952694,
+            "speedup_percent": -1.13033716564086
+          },
+          {
+            "program": "covariance",
+            "previous_mech_over_c": 4.139585393635004,
+            "new_mech_over_c": 3.2795953751135523,
+            "speedup_percent": 26.222442714954596
+          },
+          {
+            "program": "gemm",
+            "previous_mech_over_c": 2.783000342683544,
+            "new_mech_over_c": 2.725554305620253,
+            "speedup_percent": 2.107682717780901
+          },
+          {
+            "program": "deriche",
+            "previous_mech_over_c": 2.6430896910171247,
+            "new_mech_over_c": 2.6174595036113106,
+            "speedup_percent": 0.9792009148738234
+          },
+          {
+            "program": "seidel-2d",
+            "previous_mech_over_c": 1.4699033529191896,
+            "new_mech_over_c": 1.4788264522265582,
+            "speedup_percent": -0.603390566481532
+          }
+        ]
+      },
+      "handoff": {
+        "previous_mech_over_c": 5.459210566628474,
+        "new_mech_over_c": 5.459210566628474,
+        "speedup_percent": 0.0,
+        "programs": [
+          {
+            "program": "durbin",
+            "previous_mech_over_c": 16.304536175304346,
+            "new_mech_over_c": 16.304536175304346,
+            "speedup_percent": 0.0
+          },
+          {
+            "program": "gramschmidt",
+            "previous_mech_over_c": 9.988492500272747,
+            "new_mech_over_c": 9.988492500272747,
+            "speedup_percent": 0.0
+          },
+          {
+            "program": "atax",
+            "previous_mech_over_c": 9.956546715905409,
+            "new_mech_over_c": 9.956546715905409,
+            "speedup_percent": 0.0
+          },
+          {
+            "program": "mvt",
+            "previous_mech_over_c": 8.971850651687047,
+            "new_mech_over_c": 8.971850651687047,
+            "speedup_percent": 0.0
+          },
+          {
+            "program": "bicg",
+            "previous_mech_over_c": 7.7976285574199045,
+            "new_mech_over_c": 7.7976285574199045,
+            "speedup_percent": 0.0
+          },
+          {
+            "program": "2mm",
+            "previous_mech_over_c": 7.473855079079229,
+            "new_mech_over_c": 7.473855079079229,
+            "speedup_percent": 0.0
+          },
+          {
+            "program": "correlation",
+            "previous_mech_over_c": 7.3913228895367675,
+            "new_mech_over_c": 7.3913228895367675,
+            "speedup_percent": 0.0
+          },
+          {
+            "program": "cholesky",
+            "previous_mech_over_c": 5.310263608598954,
+            "new_mech_over_c": 5.310263608598954,
+            "speedup_percent": 0.0
+          },
+          {
+            "program": "nussinov",
+            "previous_mech_over_c": 5.261885683210567,
+            "new_mech_over_c": 5.261885683210567,
+            "speedup_percent": 0.0
+          },
+          {
+            "program": "3mm",
+            "previous_mech_over_c": 5.219955733371898,
+            "new_mech_over_c": 5.219955733371898,
+            "speedup_percent": 0.0
+          },
+          {
+            "program": "doitgen",
+            "previous_mech_over_c": 3.6051432985952694,
+            "new_mech_over_c": 3.6051432985952694,
+            "speedup_percent": 0.0
+          },
+          {
+            "program": "covariance",
+            "previous_mech_over_c": 3.2795953751135523,
+            "new_mech_over_c": 3.2795953751135523,
+            "speedup_percent": 0.0
+          },
+          {
+            "program": "gemm",
+            "previous_mech_over_c": 2.725554305620253,
+            "new_mech_over_c": 2.725554305620253,
+            "speedup_percent": 0.0
+          },
+          {
+            "program": "deriche",
+            "previous_mech_over_c": 2.6174595036113106,
+            "new_mech_over_c": 2.6174595036113106,
+            "speedup_percent": 0.0
+          },
+          {
+            "program": "seidel-2d",
+            "previous_mech_over_c": 1.4788264522265582,
+            "new_mech_over_c": 1.4788264522265582,
+            "speedup_percent": 0.0
+          }
+        ]
+      }
+    }
+  },
+  "selected_optimization_arm": "standalone",
+  "holdout_observations": 0,
+  "schema": "mech.polybench.standalone-matrix-publication-screen.v1",
+  "source_commit": "85e4d17ec6cc4c584cbbb42479ccd4f87cf71af1",
+  "holdout_used_for_selection": false,
+  "selected_executable": {
+    "path": "/private/tmp/mech-polybench-optimization/round-204/standalone-output-cost/standalone-driver",
+    "sha256": "54256b933ab1c53e8e93c2b17a1cd031822aaacf6bed8aec8663eafbdb69bfe7",
+    "compiler_fingerprint": "cad5ea6aa143d5778603c8312db93c58292ab49f341a242772aaa9ce93b90c8f",
+    "source_head": "0d151c09d4f4dc443761996b36a523be2676bb55",
+    "build_log_sha256": "fcccf9fccceb32508ca449dda17b65c569ecdffb94859279dd7683a0eaeced02",
+    "source_delta_sha256": "9eed1ef8d9e793aaaee62c9d830ed7b27048c38a3bb86ccf2e7bcac44c785885"
+  },
+  "qualification": "training-experiments/standalone-matrix-publication-qualification.json",
+  "archive": {
+    "path": "qualification/round-204-standalone-matrix-publication/observations.tar.gz",
+    "sha256": "103a6338a9d25357b35fa1a417512fdd427ed2a04e4fee7f010f163e491f991d"
+  }
+}

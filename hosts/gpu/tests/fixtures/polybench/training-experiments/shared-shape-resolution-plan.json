@@ -1,0 +1,57 @@
+{
+  "schema": "mech.polybench.training-plan.v1",
+  "created_at": "2026-12-01T00:38:35.831731+00:00",
+  "experiment": "Resolve equal output schemas once in ordinary and fused native matrix calls",
+  "foundation": {
+    "label": "retained in-place session state",
+    "source": "b82cfb9f27a4f283de22f8afe92e1379eabc04c4",
+    "compiler_fingerprint": "02a04cdfff64e9770c7db55712bf21776fb2f64fc58c5ba50d8f218b19c6a3d1",
+    "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06"
+  },
+  "selection": "Only the fixed optimization programs. BiCG, Doitgen and 3mm regressed on the last matched comparison. MVT improved and supplies a transfer check.",
+  "profile_evidence": [
+    "training-experiments/phase-state-borrow-screen.json",
+    "training-experiments/phase-state-borrow-family-allocations.json",
+    "training-experiments/phase-state-borrow-loss-counters.json"
+  ],
+  "source_proof": {
+    "layout": "hosts/gpu/src/native_artifact/program/prepare/numeric_binary.rs",
+    "sha256": "a29ea8ec4fde5afb5dfaec4334ee09702e39bef29f29584a7ccee84c56879937",
+    "fact": "An ordinary matrix site is created only when its factory output and result slot have structurally equal schemas. Fused recipes consist of those admitted sites. The prepared call and the layout use the same selected library template."
+  },
+  "implementation": "Resolve the exact output dimensions once at each admitted factory instead of twice. Preserve all source fees, alias checks, extent errors and fallback, final shapes and publication. Keep distinct shapes for genuine aliases and intermediates. No new cache, registration, feature, work-policy change or emitter change.",
+  "physical": "Compare fresh post-flush allocator traces for the retained and candidate executables on BiCG, Doitgen, 3mm and MVT. Require unchanged complete Objects and execution reports, and a real reduction in shape-resolution requests in every case. The reference in MVT is two groups of five 16-byte witnesses in its epilogue helper.",
+  "qualification": "Run the existing ordinary and fused numeric shape, IEEE, empty-domain, cap, alias, retry and restored-artifact tests, all 16 maintained test or feature-build groups and all 30 original/decoded/restored fixtures. Compare the eight failures inherited by the working compiler separately.",
+  "screen": {
+    "partition": "optimization",
+    "programs": [
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "cholesky",
+      "correlation",
+      "covariance",
+      "deriche",
+      "doitgen",
+      "durbin",
+      "gemm",
+      "gramschmidt",
+      "mvt",
+      "nussinov",
+      "seidel-2d"
+    ],
+    "blocks_per_case": 7,
+    "actors": [
+      "working",
+      "candidate",
+      "c"
+    ],
+    "measurements": 315,
+    "ordering": "Cycle the six permutations, offset by case and with seven interleaved blocks per case. Whole checked Mech and pinned C run in independent fresh processes. No parallel measurement or build.",
+    "baseline": "Freshly run the retained in-place-state executable and the candidate against the same C controls.",
+    "formal_selection": "A positive optimization equal-weight point estimate selects independent confirmation. Preserve local gains and investigate regressions regardless of the aggregate."
+  },
+  "holdout_selection": false,
+  "timing_observations": 0
+}

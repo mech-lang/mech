@@ -1,0 +1,118 @@
+{
+  "schema": "mech.polybench.automatic-c-control.v1",
+  "complete": true,
+  "case": "3mm",
+  "calls_timed": 0,
+  "compiler": "Apple clang version 15.0.0 (clang-1500.3.9.4)\nTarget: arm64-apple-darwin25.2.0\nThread model: posix\nInstalledDir: /Library/Developer/CommandLineTools/usr/bin",
+  "compile": [
+    "clang",
+    "-DDATA_TYPE_IS_DOUBLE",
+    "-O3",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-DMINI_DATASET",
+    "-DPOLYBENCH_TIME",
+    "-I",
+    "upstream/utilities",
+    "-I",
+    "upstream/linear-algebra/kernels/3mm",
+    "control.c",
+    "-lm",
+    "-o",
+    "strict-complete"
+  ],
+  "compiler_flags": [
+    "-DDATA_TYPE_IS_DOUBLE",
+    "-O3",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-DMINI_DATASET",
+    "-DPOLYBENCH_TIME"
+  ],
+  "published_sources": {
+    "utilities/polybench.c": "5de1de319495831bdb589a1ae8c2bfaf336f55c5549ab428c83d9d5905177f58",
+    "utilities/polybench.h": "a709a71b20ae86e46215c2645c604ea0296771bc3e8efbce63bcd9676f58b521",
+    "linear-algebra/kernels/3mm/3mm.c": "ca1eb00d358891b2e2f5d075942758b111e3d5e62e11507cb8378c8f1c420012",
+    "linear-algebra/kernels/3mm/3mm.h": "93158ef7ccd8f9558029303299d000548f888eb77bf52b8b42d618c12d669804"
+  },
+  "strict_kernel_sha256": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+  "control_sha256": "f4014bdeb2760846b63ace449b6e611db8e32aaf73ba7ea82826323cf39b0364",
+  "source_sha256": "e1d20de089e65f172e80e83b3f0ed8fe72fadd212904a01e05cb0f589e75f333",
+  "common_header_sha256": "62e31fd77a7832781229c6a4d23ddc4fd7af3fabb79cc4512ad48bf4aa08d5fc",
+  "expected_header_sha256": "2f5ce723c1628eb81652ab377309ab7b113c05ae701e35294dae25718a7c635f",
+  "checks_sha256": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938",
+  "raw_check_sha256": "7212a83877d250b39b14c0e5c9512a1bb7f0aca5474e2bb0308b073ede6ae2c1",
+  "calls": {
+    "warm": {
+      "status": 0,
+      "origin": 0,
+      "shapes": [
+        [
+          16,
+          22
+        ]
+      ],
+      "cells": 352,
+      "max_absolute_error": 0.0,
+      "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5"
+    },
+    "actual": {
+      "status": 0,
+      "origin": 0,
+      "shapes": [
+        [
+          16,
+          22
+        ]
+      ],
+      "cells": 352,
+      "max_absolute_error": 0.0,
+      "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5"
+    }
+  },
+  "visible_output": "G",
+  "upstream_scratch": [
+    "E",
+    "F"
+  ],
+  "upstream_mutated_inputs": [],
+  "whole_timer": [
+    "allocate E, F, G using the published declarations; execute all three matrix products",
+    "free G, F and E"
+  ],
+  "excluded": [
+    "A, B, C and D bound and initialized",
+    "warm-up and cache preparation",
+    "inspect the measured live output after computation and before timing final cleanup"
+  ],
+  "strict_kernel_timer": {
+    "binary_sha256": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+    "retained_binary_sha256": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+    "retained_build_sha256": "108fab0b33b27fd202c05e342517abad4262ffe47f7a3d9a3e2c63310445cd33",
+    "compile": [
+      "clang",
+      "-DDATA_TYPE_IS_DOUBLE",
+      "-O3",
+      "-ffp-contract=off",
+      "-fno-fast-math",
+      "-DMINI_DATASET",
+      "-DPOLYBENCH_TIME",
+      "-I",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+      "-I",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/linear-algebra/kernels/3mm",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/build/v4.2.1-mini/3mm.c",
+      "-lm",
+      "-o",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/build/v4.2.1-mini/3mm"
+    ],
+    "generated_source_sha256": "9c4150f3668befdf0e0cbbe9b444fa77212599d56343993a02670f42a6a903ed",
+    "generator_sha256": "030fc36d8878c6f2c46f7d49e0142a524ba78eb1ac4964db35d32e7aa4c41b24",
+    "inside": "unmodified published kernel writes and arithmetic",
+    "outside": "all published buffers, initialization, snapshot restoration, matched warm-up/cache and output inspection",
+    "command": [
+      "/private/tmp/mech-polybench-optimization/rebuilt-c/3mm",
+      "1"
+    ]
+  }
+}

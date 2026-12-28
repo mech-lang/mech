@@ -1,0 +1,42 @@
+{
+  "binaries": {
+    "normal": "d6c0acca1c870dbbb6631f23cf3bce24a0f50eff694764ed10d52ed6242308ff",
+    "c": "5ad0edd5ff30242c8b6a35fc80b1fa8fc6eb8628cbe4de439eef9573d535a4dd",
+    "uncounted": "746734eee872dad74c0b198fb89366c47468f2a93fec9702a0ae9909c7ccebcf",
+    "marked": "0a65f948dbfbfde8e6587aeee114e34d89536cc31617086576db8e8473b72c7c"
+  },
+  "sites": {
+    "entry": [
+      4,
+      2847898621
+    ],
+    "allocation_start": [
+      328,
+      3531605250
+    ],
+    "allocation_end": [
+      352,
+      1385332834
+    ],
+    "pair_kernel_start": [
+      2312,
+      1035993827
+    ],
+    "bias_start": [
+      2676,
+      3531603972
+    ],
+    "publication_start": [
+      2764,
+      4177526851
+    ],
+    "epilogue_start": [
+      2824,
+      3531603969
+    ]
+  },
+  "published_plan_sha256": "9d73813082f9ba896577fafbc98c7eb448810c4c41b0f6f24523aa35eee692ef",
+  "object_sha256": "bab015eca46081116287c25a698f84c109b016f482639a84b1cb3ed752cf2e0d",
+  "probe_object_sha256": "bab015eca46081116287c25a698f84c109b016f482639a84b1cb3ed752cf2e0d",
+  "trial_purpose": "within-call diagnostic attribution with individual staging intervals"
+}

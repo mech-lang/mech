@@ -1,0 +1,268 @@
+{
+  "admitted-selected-row-addresses": {
+    "object_sha256": "c255894c66b0b44ba4c0153e5b04b5495eb48d4b02d432850b3a7e85267e919e",
+    "code_bytes": 94628,
+    "stack_bytes": 14720,
+    "entries": 17590,
+    "instruction_samples": {
+      "ldr": 7742,
+      "str": 6439,
+      "mov.d": 552,
+      "tbz": 442,
+      "cmp": 283,
+      "cbz": 274,
+      "cbnz": 219,
+      "cmeq.2d": 200,
+      "fsub.2d": 180,
+      "and": 158,
+      "add": 141,
+      "cset": 138,
+      "orr.16b": 127,
+      "and.16b": 104,
+      "sub": 89,
+      "tbnz": 85,
+      "mov": 84,
+      "ldur": 80,
+      "dup.2d": 72,
+      "ucvtf": 48,
+      "fmov": 47,
+      "b.ne": 32,
+      "uxtb": 15,
+      "movk": 10,
+      "tst": 9,
+      "csel": 6,
+      "stur": 3,
+      "fmul.2d": 3,
+      "fadd.2d": 3,
+      "b.lo": 2,
+      "fmov.2d": 2,
+      "stp": 1
+    },
+    "hotspots": [
+      {
+        "offset": "0x63e4",
+        "samples": 286,
+        "instruction": "str q0, [x4, #0xa0]"
+      },
+      {
+        "offset": "0x75b8",
+        "samples": 269,
+        "instruction": "str x24, [sp, #0x35f8]"
+      },
+      {
+        "offset": "0x7080",
+        "samples": 251,
+        "instruction": "tbz w19, #0x0, 0x8b8c"
+      },
+      {
+        "offset": "0x1478",
+        "samples": 251,
+        "instruction": "ldr x19, [sp, #0x2ed0]"
+      },
+      {
+        "offset": "0xda08",
+        "samples": 245,
+        "instruction": "str q16, [x0, x11]"
+      },
+      {
+        "offset": "0xc184",
+        "samples": 244,
+        "instruction": "str q0, [x3, #0xa0]"
+      },
+      {
+        "offset": "0x28b4",
+        "samples": 226,
+        "instruction": "str q29, [x4, x2]"
+      },
+      {
+        "offset": "0xf68",
+        "samples": 191,
+        "instruction": "tbz w19, #0x0, 0x2a74"
+      },
+      {
+        "offset": "0x11cac",
+        "samples": 179,
+        "instruction": "str q31, [x4, x2]"
+      },
+      {
+        "offset": "0x8950",
+        "samples": 174,
+        "instruction": "str q0, [x4, x2]"
+      },
+      {
+        "offset": "0x624c",
+        "samples": 169,
+        "instruction": "str q16, [x3, #0xa0]"
+      },
+      {
+        "offset": "0x134ac",
+        "samples": 158,
+        "instruction": "ldr x5, [sp, #0x2cf8]"
+      },
+      {
+        "offset": "0x970",
+        "samples": 152,
+        "instruction": "str q0, [x14, #0x70]"
+      },
+      {
+        "offset": "0x425c",
+        "samples": 139,
+        "instruction": "ldr x0, [sp, #0x2d60]"
+      },
+      {
+        "offset": "0x134d0",
+        "samples": 135,
+        "instruction": "str x5, [sp, #0x2d10]"
+      },
+      {
+        "offset": "0x6b68",
+        "samples": 131,
+        "instruction": "str q2, [x5, #0x70]"
+      },
+      {
+        "offset": "0x10884",
+        "samples": 130,
+        "instruction": "ldr x0, [sp, #0x2b80]"
+      },
+      {
+        "offset": "0x75e0",
+        "samples": 126,
+        "instruction": "str x24, [sp, #0x35f0]"
+      }
+    ]
+  },
+  "last-use-square-transpose": {
+    "object_sha256": "0502d81343519c79607c628a0587cf0c1aa344f872a691723a26694507a2534d",
+    "code_bytes": 95804,
+    "stack_bytes": 14752,
+    "entries": 17592,
+    "instruction_samples": {
+      "ldr": 8401,
+      "str": 5998,
+      "mov.d": 662,
+      "tbz": 336,
+      "cmp": 281,
+      "cmeq.2d": 226,
+      "cbnz": 219,
+      "fsub.2d": 191,
+      "orr.16b": 155,
+      "cbz": 146,
+      "add": 139,
+      "mov": 112,
+      "dup.2d": 89,
+      "uxtb": 85,
+      "tbnz": 75,
+      "and": 72,
+      "ldur": 70,
+      "sub": 67,
+      "b.eq": 66,
+      "ucvtf": 64,
+      "and.16b": 62,
+      "b.ne": 23,
+      "cset": 12,
+      "fmov": 11,
+      "uzp2.2d": 10,
+      "tst": 5,
+      "movk": 5,
+      "fmov.2d": 3,
+      "csel": 2,
+      "adrp": 1,
+      "b": 1,
+      "b.lo": 1,
+      "blr": 1,
+      "ldp": 1
+    },
+    "hotspots": [
+      {
+        "offset": "0x149c",
+        "samples": 316,
+        "instruction": "str x19, [sp, #0x3860]"
+      },
+      {
+        "offset": "0x7574",
+        "samples": 307,
+        "instruction": "ldr x25, [sp, #0x3728]"
+      },
+      {
+        "offset": "0xf644",
+        "samples": 229,
+        "instruction": "str x5, [sp, #0x3128]"
+      },
+      {
+        "offset": "0xf6b0",
+        "samples": 221,
+        "instruction": "str x5, [sp, #0x3030]"
+      },
+      {
+        "offset": "0x282c",
+        "samples": 206,
+        "instruction": "str q27, [x4, x2]"
+      },
+      {
+        "offset": "0xf668",
+        "samples": 204,
+        "instruction": "str x1, [sp, #0x30a0]"
+      },
+      {
+        "offset": "0x8ca4",
+        "samples": 198,
+        "instruction": "str q3, [x4, x2]"
+      },
+      {
+        "offset": "0xf68",
+        "samples": 193,
+        "instruction": "tbz w19, #0x0, 0x2a74"
+      },
+      {
+        "offset": "0xde6c",
+        "samples": 189,
+        "instruction": "str q0, [x1, x15]"
+      },
+      {
+        "offset": "0x120e8",
+        "samples": 185,
+        "instruction": "str q18, [x3, x8]"
+      },
+      {
+        "offset": "0xf68c",
+        "samples": 177,
+        "instruction": "ldr x5, [sp, #0x3018]"
+      },
+      {
+        "offset": "0x6064",
+        "samples": 151,
+        "instruction": "str q16, [x4, #0xa0]"
+      },
+      {
+        "offset": "0x41c8",
+        "samples": 149,
+        "instruction": "ldr x0, [sp, #0x2d48]"
+      },
+      {
+        "offset": "0x7068",
+        "samples": 143,
+        "instruction": "tbz w21, #0x0, 0x8b74"
+      },
+      {
+        "offset": "0x109d4",
+        "samples": 140,
+        "instruction": "str q18, [x2, #0xa0]"
+      },
+      {
+        "offset": "0xc724",
+        "samples": 135,
+        "instruction": "str q0, [x2, #0xa0]"
+      },
+      {
+        "offset": "0x1115c",
+        "samples": 128,
+        "instruction": "mov.d x1, v24[0]"
+      },
+      {
+        "offset": "0x6ad8",
+        "samples": 128,
+        "instruction": "str q22, [x14, #0x70]"
+      }
+    ]
+  }
+}

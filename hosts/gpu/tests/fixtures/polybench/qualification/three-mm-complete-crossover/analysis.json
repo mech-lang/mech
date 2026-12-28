@@ -1,0 +1,184 @@
+{
+  "scope": "optimization-only diagnostic; official row stays as measured",
+  "plan_sha256": "252a9f4dcce155be009023c20e096ea48af9ae5f802978952af7fd7ec7c1e4fa",
+  "official_row": {
+    "previous_ratio": 1.4013396595032095,
+    "new_ratio": 2.197878872453251,
+    "speedup_percent": -36.24126984126984,
+    "speedup_interval95": [
+      0.5566621303971298,
+      0.9491233112963495
+    ]
+  },
+  "official_distribution": {
+    "A": {
+      "first_half_ratio": 1.3564137931034483,
+      "second_half_ratio": 1.494,
+      "at_least_2x_matched_block_C": 8,
+      "ordinal_counts": {
+        "1": 8,
+        "2": 8,
+        "3": 8
+      }
+    },
+    "B": {
+      "first_half_ratio": 1.8161379310344827,
+      "second_half_ratio": 2.3032857142857144,
+      "at_least_2x_matched_block_C": 15,
+      "ordinal_counts": {
+        "2": 8,
+        "3": 8,
+        "1": 8
+      }
+    }
+  },
+  "official_new_slower_blocks": 17,
+  "diagnostic_batches": {
+    "0": {
+      "forward": {
+        "previous_ratio": 2.3117927743694615,
+        "new_ratio": 2.192638036809816,
+        "speedup_percent": 5.434309519368274,
+        "speedup_interval95": [
+          0.949,
+          1.529328119445432
+        ]
+      },
+      "new-duplicate": {
+        "previous_ratio": 2.1242703333765727,
+        "new_ratio": 2.1186924374108185,
+        "speedup_percent": 0.2632706789934547,
+        "speedup_interval95": [
+          0.6707445563099976,
+          1.430160495788972
+        ]
+      },
+      "old-duplicate": {
+        "previous_ratio": 1.791964406094108,
+        "new_ratio": 1.4606983955777268,
+        "speedup_percent": 22.678604393575785,
+        "speedup_interval95": [
+          0.9159032612678637,
+          1.667133426685337
+        ]
+      },
+      "reverse": {
+        "previous_ratio": 1.505800773436458,
+        "new_ratio": 1.722496332844379,
+        "speedup_percent": -12.580320507857856,
+        "speedup_interval95": [
+          0.6648369183634392,
+          1.567398119122257
+        ]
+      }
+    },
+    "1": {
+      "forward": {
+        "previous_ratio": 1.5911682800689564,
+        "new_ratio": 1.613446492507625,
+        "speedup_percent": -1.3807840881071787,
+        "speedup_interval95": [
+          0.7322798505016065,
+          1.6006511627906976
+        ]
+      },
+      "new-duplicate": {
+        "previous_ratio": 1.5785357961439934,
+        "new_ratio": 1.9155992989079142,
+        "speedup_percent": -17.59572072072072,
+        "speedup_interval95": [
+          0.6752226620484909,
+          1.4158576051779934
+        ]
+      },
+      "old-duplicate": {
+        "previous_ratio": 2.3179624664879355,
+        "new_ratio": 1.8431635388739944,
+        "speedup_percent": 25.760000000000005,
+        "speedup_interval95": [
+          0.7381254762509525,
+          1.8352378973613133
+        ]
+      },
+      "reverse": {
+        "previous_ratio": 1.5738442656484384,
+        "new_ratio": 2.0285012955134323,
+        "speedup_percent": -22.413445378151266,
+        "speedup_interval95": [
+          0.5959457778883224,
+          1.424041139918577
+        ]
+      }
+    },
+    "2": {
+      "forward": {
+        "previous_ratio": 1.4918445829465585,
+        "new_ratio": 1.3369579631348627,
+        "speedup_percent": 11.585002975600078,
+        "speedup_interval95": [
+          0.6675603217158178,
+          1.4720848784507623
+        ]
+      },
+      "new-duplicate": {
+        "previous_ratio": 1.5706344902386116,
+        "new_ratio": 1.5366052060737527,
+        "speedup_percent": 2.214575613199221,
+        "speedup_interval95": [
+          0.6479304433014941,
+          1.500179115171055
+        ]
+      },
+      "old-duplicate": {
+        "previous_ratio": 2.212689655172414,
+        "new_ratio": 1.5977931034482757,
+        "speedup_percent": 38.48411602209944,
+        "speedup_interval95": [
+          0.8223684210526315,
+          1.844821917808219
+        ]
+      },
+      "reverse": {
+        "previous_ratio": 1.9644987219539902,
+        "new_ratio": 2.3312979267253624,
+        "speedup_percent": -15.733690686483538,
+        "speedup_interval95": [
+          0.7121212121212122,
+          1.3631794871794871
+        ]
+      }
+    }
+  },
+  "pooled_c_normalized_effects": {
+    "path": {
+      "factor": 1.0762452914902267,
+      "speedup_percent": 7.624529149022674,
+      "interval95": [
+        0.842606271073376,
+        1.2870688430120596
+      ],
+      "blocks": 72
+    },
+    "label": {
+      "factor": 1.169239799862109,
+      "speedup_percent": 16.92397998621089,
+      "interval95": [
+        0.9346585357194437,
+        1.3894448186279227
+      ],
+      "blocks": 72
+    },
+    "order": {
+      "factor": 1.086937243976206,
+      "speedup_percent": 8.693724397620596,
+      "interval95": [
+        0.889006737139667,
+        1.326665624739294
+      ],
+      "blocks": 72
+    }
+  },
+  "samples_verified": 864,
+  "historical_samples_verified": 72,
+  "uncertainty": "Per-condition estimates use standard 10,000-draw paired epoch bootstrap. Pooled descriptive estimates (4,000 draws) normalize each Mech sample to the C sample in the same triple, resample complete blocks within each 6-block epoch and independent batch. Path is old/new on distinct-path conditions, label is A/B on duplicates, order is first/second Mech call on duplicates."
+}

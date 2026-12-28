@@ -1,0 +1,84 @@
+{
+  "A-original": {
+    "arm": "baseline",
+    "form": "original",
+    "object_sha256": "b11fd919554fbb15d57fa8c5a3425c742bea57367e0206e940ab514a7d9b1b8c",
+    "arithmetic": {
+      "code_bytes": 3536,
+      "stack_bytes": 8240,
+      "symbol": "mech_compact_f64_products"
+    },
+    "counter_sha256": "520dca406c3b2bfbe536f34e00cd0ad857e1d57c5205250944d7cc6f7822c7c0",
+    "reached": {
+      "ld1r.2d": 1520,
+      "fmul.2d": 10800,
+      "reduction instructions": 51424,
+      "fadd.2d": 10800,
+      "dup.2d": 4640
+    }
+  },
+  "A-decoded": {
+    "arm": "baseline",
+    "form": "decoded",
+    "object_sha256": "b11fd919554fbb15d57fa8c5a3425c742bea57367e0206e940ab514a7d9b1b8c",
+    "arithmetic": {
+      "code_bytes": 3536,
+      "stack_bytes": 8240,
+      "symbol": "mech_compact_f64_products"
+    },
+    "counter_sha256": "30c7c895cdb3b3cc536e2ee11f556f662739cb7b5d81567b75aab38e91e6981b",
+    "reached": {
+      "ld1r.2d": 1520,
+      "fmul.2d": 10800,
+      "reduction instructions": 51424,
+      "fadd.2d": 10800,
+      "dup.2d": 4640
+    }
+  },
+  "B-original": {
+    "arm": "packed",
+    "form": "original",
+    "object_sha256": "4057ae183145bbe1f10433c9754f6755f8c0f28b98d861c14119da50a7c1de5e",
+    "arithmetic": {
+      "code_bytes": 5088,
+      "stack_bytes": 8272,
+      "symbol": "mech_compact_f64_products"
+    },
+    "counter_sha256": "2247621f6062280e2e20d319bbec4d4015236b4b7b36365d774a195c006249fe",
+    "reached": {
+      "ld1r.2d": 912,
+      "fmul.2d": 4752,
+      "reduction instructions": 41136,
+      "fadd.2d": 10800,
+      "dup.2d": 1920,
+      "packing loop visits": 40,
+      "packing vector loads": 160,
+      "packing vector stores": 160,
+      "packing instructions": 880,
+      "fmul by element": 6048
+    }
+  },
+  "B-decoded": {
+    "arm": "packed",
+    "form": "decoded",
+    "object_sha256": "4057ae183145bbe1f10433c9754f6755f8c0f28b98d861c14119da50a7c1de5e",
+    "arithmetic": {
+      "code_bytes": 5088,
+      "stack_bytes": 8272,
+      "symbol": "mech_compact_f64_products"
+    },
+    "counter_sha256": "b40370c898b349962555811c38f2248e29a5583cf0332e96011340eebd3d590c",
+    "reached": {
+      "ld1r.2d": 912,
+      "fmul.2d": 4752,
+      "reduction instructions": 41136,
+      "fadd.2d": 10800,
+      "dup.2d": 1920,
+      "packing loop visits": 40,
+      "packing vector loads": 160,
+      "packing vector stores": 160,
+      "packing instructions": 880,
+      "fmul by element": 6048
+    }
+  }
+}

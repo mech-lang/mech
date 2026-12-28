@@ -1,0 +1,80 @@
+{
+  "whole": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.0733823764410129,
+        "new_ratio": 1.1243524048029312,
+        "speedup_percent": -4.533278725085488,
+        "interval95_percent": [
+          -12.47322909103924,
+          -0.2980741070090387
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 2.117631880597021,
+        "new_ratio": 2.047319134703928,
+        "speedup_percent": 3.434381318536417,
+        "interval95_percent": [
+          -3.7372706763638464,
+          10.539300164271626
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.5076567050965155,
+        "new_ratio": 1.5172040708169148,
+        "speedup_percent": -0.6292736688518485,
+        "interval95_percent": [
+          -6.222499383388557,
+          3.188747982658735
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-matvec-remainder",
+      "shared-matvec-remainder-recheck"
+    ],
+    "observation_sha256": [
+      "e774f7ac83d607f452ce47410945bff09ab6ba519974b1522848e7bd6d8a2764",
+      "cdd1203a99760db68392e8546e4f450c02b345e1ccddef150e30ceefe16edf7f"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.0203457759626704,
+        "new_ratio": 1.103311196699385,
+        "speedup_percent": -7.51967540843509,
+        "interval95_percent": [
+          -14.601701366765408,
+          -3.8439036647825553
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.2430302079115225,
+        "new_ratio": 1.401249925251381,
+        "speedup_percent": -11.291327441924704,
+        "interval95_percent": [
+          -17.579724812095463,
+          -3.499840453681835
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.1261974169906988,
+        "new_ratio": 1.2433884074994526,
+        "speedup_percent": -9.425131342862825,
+        "interval95_percent": [
+          -14.421295352517294,
+          -5.449721808904162
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-matvec-remainder",
+      "shared-matvec-remainder-recheck"
+    ],
+    "observation_sha256": [
+      "f807e0383a1806cbdf1e05948a3979c2d13e148855a1958360d990ad62e5ad2b",
+      "7f70d723d1f73ce038b34995ada86b1ae9a24afd662cf8c4faf0a79fcfa60d8a"
+    ]
+  }
+}

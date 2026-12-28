@@ -1,0 +1,152 @@
+{
+  "whole": {
+    "cases": {
+      "2mm": {
+        "previous_ratio": 1.3012279991353606,
+        "new_ratio": 1.2836781364508856,
+        "speedup_percent": 1.3671544436362204,
+        "interval95_percent": [
+          -6.379799421385135,
+          5.553701114608556
+        ]
+      },
+      "atax": {
+        "previous_ratio": 0.9874788192333926,
+        "new_ratio": 1.0126786365477052,
+        "speedup_percent": -2.4884318089518076,
+        "interval95_percent": [
+          -9.271617012110712,
+          3.350291448812115
+        ]
+      },
+      "bicg": {
+        "previous_ratio": 1.1029737219915716,
+        "new_ratio": 1.0921280197180192,
+        "speedup_percent": 0.9930797560118165,
+        "interval95_percent": [
+          -5.8256379617683045,
+          5.956959409525453
+        ]
+      },
+      "correlation": {
+        "previous_ratio": 0.9870309818695245,
+        "new_ratio": 0.997511618054726,
+        "speedup_percent": -1.0506781069517745,
+        "interval95_percent": [
+          -5.590189983202498,
+          1.7787941005695362
+        ]
+      },
+      "gemm": {
+        "previous_ratio": 0.8215504090576268,
+        "new_ratio": 0.8162112659083268,
+        "speedup_percent": 0.6541373995075039,
+        "interval95_percent": [
+          -3.9344463020241416,
+          5.467061476205304
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 2.163226631549868,
+        "new_ratio": 2.1188099542506746,
+        "speedup_percent": 2.0963030313354114,
+        "interval95_percent": [
+          -4.304452619092347,
+          7.605517369794068
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.1639086506742211,
+        "new_ratio": 1.1610091676055623,
+        "speedup_percent": 0.24973817171820567,
+        "interval95_percent": [
+          -2.7400483749925097,
+          1.7714374896818708
+        ]
+      }
+    },
+    "campaigns": [
+      "scalar-lane-fmul",
+      "scalar-lane-fmul-recheck"
+    ],
+    "observation_sha256": [
+      "9e5ce03e65985dcd55e67415272b650d9b09e43195050e4121cfd079245a5e7c",
+      "fa374cb2f4ea64775a3590178e7f939bf743ea43216dcdde2f8703c1b49eae0f"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "2mm": {
+        "previous_ratio": 2.275772595398635,
+        "new_ratio": 1.622514730528691,
+        "speedup_percent": 40.2620606505731,
+        "interval95_percent": [
+          36.22525298037136,
+          48.2851463461967
+        ]
+      },
+      "atax": {
+        "previous_ratio": 1.1589176675750474,
+        "new_ratio": 1.067004319297281,
+        "speedup_percent": 8.61414959766047,
+        "interval95_percent": [
+          0.8427079370670887,
+          13.691867205568009
+        ]
+      },
+      "bicg": {
+        "previous_ratio": 1.0633429415888813,
+        "new_ratio": 1.0631750497521057,
+        "speedup_percent": 0.01579155161839374,
+        "interval95_percent": [
+          -4.689016895325637,
+          11.406738207576916
+        ]
+      },
+      "correlation": {
+        "previous_ratio": 1.0192852157060266,
+        "new_ratio": 1.0098413917460882,
+        "speedup_percent": 0.9351789337540772,
+        "interval95_percent": [
+          -4.147922260711823,
+          7.280609211657696
+        ]
+      },
+      "gemm": {
+        "previous_ratio": 0.9629440169414483,
+        "new_ratio": 1.2264232995537518,
+        "speedup_percent": -21.483551617795705,
+        "interval95_percent": [
+          -38.099619119007656,
+          -7.66560538112352
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.379213593773521,
+        "new_ratio": 1.3498320699610762,
+        "speedup_percent": 2.176679934215242,
+        "interval95_percent": [
+          -5.538759271328642,
+          9.910307488219615
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.2490040562765155,
+        "new_ratio": 1.2060227050734458,
+        "speedup_percent": 3.5638923730256122,
+        "interval95_percent": [
+          -0.4874484410660296,
+          8.056547883597887
+        ]
+      }
+    },
+    "campaigns": [
+      "scalar-lane-fmul",
+      "scalar-lane-fmul-recheck"
+    ],
+    "observation_sha256": [
+      "74e6f45b362a5e3641e6466cb0fdc0291e90b9b99ef760d1c08541436850f48a",
+      "5810c85098cc3c9cafbe66ad6ebe1339e03449ea55a1371ffb03356dbb17072f"
+    ]
+  }
+}

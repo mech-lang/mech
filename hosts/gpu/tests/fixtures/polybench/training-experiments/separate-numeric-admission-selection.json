@@ -1,0 +1,23 @@
+{
+  "schema": "mech.polybench.training-selection.v4",
+  "created_at": "2026-11-29T15:09:58.592155+00:00",
+  "compiler_fingerprint": "279738d3cda09e225b590866138161ea3656f3bc1aef9e6506e20ecf8c073ac9",
+  "driver_sha256": "27efa6722806c113fc34dc1271b5f0064c72d107291b65e219bfd3ffa0c11fbe",
+  "selected": false,
+  "summary": {
+    "count": 15,
+    "geomean_raw_speedup_vs_accepted65": 0.9936118800526829,
+    "regressions_over_five_percent": 1,
+    "all_counters_match": true,
+    "chosen_case_raw_speedups": {
+      "doitgen": 0.9727272727272727
+    },
+    "selected": false
+  },
+  "observations": 210,
+  "gate_passed": true,
+  "formal_gate": "If selected,freeze/push before sole900-observation formal66. Strict O15 Mech/C<7.507034995378501;H report-only. No retiming observed fingerprint.",
+  "decision": "Not selected:raw O15 aggregate fails>1;preserve all210observations and restore exactaccepted65. No formal/H observation or retry.",
+  "accepted_round": 65,
+  "history_entries": 66
+}

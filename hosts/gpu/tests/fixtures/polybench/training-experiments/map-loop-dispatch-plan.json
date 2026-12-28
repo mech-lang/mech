@@ -1,0 +1,73 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "created_at": "2026-11-29T04:06:40.220346+00:00",
+  "name": "map-loop-dispatch",
+  "source_parent": "c38c4b1dc561290409509b3f3c3ba9fc604f239f",
+  "foundation_commit": "2d16ee2e257a02e4c1075353a8b0def8812e23ee",
+  "foundation_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "accepted_round": 59,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "accepted_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-69/closed-map-result-validation/closed-map-result-validation-complete-driver",
+  "accepted_driver_sha256": "fd5cc466e803c5edcd8fa91065f39a3ad44386d8c568ffbec355568f32359c40",
+  "formal_history_index": 65,
+  "versions": {
+    "ir": 451,
+    "work": 157,
+    "abi": 48
+  },
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/cells.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/cell_loop_tests.rs"
+  ],
+  "active_target": {
+    "case": "durbin",
+    "mech_over_c": 20.321357519826964,
+    "mech_median_seconds": 2.625e-05,
+    "c_median_seconds": 1.2917444109916687e-06
+  },
+  "user_direction": "User returned to slowest optimization benchmark first, picking lowest hanging general compiler work. Active Durbin20.321357519826964x C. Retain exactR62 Seidel1.62 lowering, O-only selection/strict aggregate promotion, H report-only.",
+  "profiling_basis": "Active accepted Durbin20.321357519826964x C. Exact retainedR62 R92 profile and byte-bound R103 failed-candidate profile identify independent-map header and SIMD dispatch/publication as hot. R1031718 samples:mapheader5.355percent,dispatch4.482percent,publication5.180percent at individual sites;not full-region shares. Direct actual C kernel424B byte-exact PID profileR101:vector/scalar choice/alias guards precede update loop;C paired body contains no stride checks. Current Mech cells::window computes packed outside row loop but combines it with remaining>=2 in each cellbody,soCranelift repeats stride CCMP inside scalar loop. No H diagnosis.",
+  "transformation": "Version the shared source-proved affine cell row loop at its existing packed predicate. After the same current-row invariant reads,branch once per row to a pair-only loop or scalar loop. Pair header checks only2remaining outputs;pair completion enters original scalar tail. Scalar body loops directly to scalar header and never revisits SIMD geometry. Reuse exact same evaluate/store/resultmask bodies,stride recipes,source predicates/windows/fees/publication. No newly admitted SIMD geometry,no reverse-cell SIMD or ordered-term SIMD.",
+  "invariants": [
+    "Unchanged30 idiomatic programs,inputs,C binaries/flags,tolerances,caps,split,timer/cache and weights. O-only target/selection/promotion;H independently report-only and never diagnosis/tuning/selection/veto/retry/rollback.",
+    "Cranelift sole Mech generator. Reuse existing affine cell source closure,current stream preparation,scalar vocabulary/F64 emission,nonfinite masks,scratch certificate/publication. No benchmark-name,MINI-extent/input-value rule,new runtime descriptor/frame/helper/ABI/cache/allocation. Maintain Bool/U64/I64/F64 scalar execution.",
+    "Existing packed condition remains EXACTLY the same:every inner-dependent stream actual step==8,inner-invariant streams reused/splatted. Same whole-window checked subexpression/corner/geometry/span/current immutable loans and disjoint private output proof. No relaxed bounds,alignment,alias/global-readonly or source fee claim.",
+    "Select loop mode once after the same per-row invariant reads. The actual immutable view/step geometry cannot change until private map completion. Pair loop reaches16byte load only with2remaining cells;scalar fallback/tail keeps every original coordinate and evaluation sequence. Empty maps never enter row reads or geometry/load paths.",
+    "Keep original per-cell operation tree/operand order/rounding;no reassociation/FMA/reductions. Same scalar/packed nonfinite masks carried across every row/path;only full checked success grants scratch certificate. Nonfinite/overflow/bounds/resource/alias failures replay exact old source and preserve first errors,external atomicity,cleanup/retry.",
+    "Retain exactR62 Seidel16392B/stack288B and host preflight,original ordered-dot core and original forward-only independent-cell eligibility. R99reverse SIMD,R102term SIMD,R94coordinates,R55copies,R96/R98imports,deferredR91homes absent. All available O execution counters must exactly match accepted59;these reports do not expose memorybytes/nodes/RSS.",
+    "No Rust edits while owned builds/tests/profiles/timings alive. Preserve every attempt/source/log/sample. One qualified210 O probe per materially new FP:raw equal-weight GM accepted59/candidate>1 AND Durbin>1. Ifselected freeze/push then900 formal65/29482 finite C outputs;promote solely O<7.852513248471486. No retries/exclusions."
+  ],
+  "qualification": "Test-only executed dispatch counters on direct shared window kernels for forward/reverse/nonunit/invariant streams,multiple rows,empty/null/singleton/odd/even outputs,guarded immutable banks and exact scalar arithmetic. Production has no counters. Existing complete original/decoded/restored affine maps,selected/compound maps,ordered dots,all scalar/matrix/F64/compression/resource denial/error/alias/nonfinite/replay/cleanup tests,all30/bothfeatures.17002 finite O values and all counters exact. Actual O15 code/stack/source-recipe census,exact Seidel and samePID Durbin byte-bound dispatch trace before probe.",
+  "untimed_gate": "O15 exact accepted59 counters and17002 finite C values; zero performance observations.",
+  "training_probe": {
+    "actors": [
+      "accepted59",
+      "candidate"
+    ],
+    "samples_per_actor_case": 7,
+    "observations": 210,
+    "selection": "Exactly one fresh-process O15 probe per qualified materially changed FP. Select iff raw equal-weight GM accepted59/candidate median speedup>1 AND active Durbin raw speedup>1,all source counters exact andR62 native lowering preserved. H unused."
+  },
+  "formal_acceptance": "If selected commit/push clean qualified source/driver,one frozen900-observation formal65/29482 finite C values,append immutable66th history entry. Promote solely O15 Mech/C<7.852513248471486,attained parity wins maintained(currentlynone). H independently report-only. Preserve all raw/reference/C controls and every observation;no retries.",
+  "performance_observations": 0,
+  "static_gate": "Prove source-general branch onceperrow is executed and scalar body backedge bypasses packed predicate. Count actual Durbin active reverse-update dispatch39 vs old780 repetitions,780scalarupdates unchanged;record physical loop/control work without changing logical source fees. No reverse SIMD admission or ordered-dot changes. Bind emitted/executed path to samePID exact Object,record all code/stack/metadata changes and exact Seidel.",
+  "target_policy": "optimization-target-policy-v2.json",
+  "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+  "prior_related_work": "Reviewed R38 training qualification IR403:general map bounds predicates selected proved versus checked bodies inside one SHARED loop to skip per-read axis comparisons. It did not version this later affine-cell SIMD geometry dispatch outside each row traversal. R99 added decreasing independent-cell SIMD and failed aggregate;R102 packed dot products and failed aggregate+target. This candidate changes no arithmetic coverage or source bounds,only dynamic loop-mode selection/control. Prior selected-copy/coordinate/import attempts remain absent.",
+  "reporting": "Report target and O raw speedups and all regressions,formal O/H separately ifselected;otherwise accepted7.8525/23.9892 remain andno newH. TablesMech/Cdescending. Record code/stack/driverstats with limits;no hardware retiredinstruction,traffic orpeakmemory claims from static/source counters.",
+  "previous_goal_turn_classification": "progress:direct byte-exact C comparison;qualified and measured materialR102 once;rejected,preserved1030archives,restoredaccepted/R62;pushed byte-bound remaining-cost profile1718samples. No blocker."
+}

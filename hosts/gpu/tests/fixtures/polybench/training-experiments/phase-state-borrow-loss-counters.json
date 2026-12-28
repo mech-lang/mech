@@ -1,0 +1,222 @@
+{
+  "schema": "mech.polybench.phase-state-loss-counters.v1",
+  "created_at": "2026-12-01T00:36:30.245159+00:00",
+  "cases": {
+    "bicg": {
+      "metrics": {
+        "ri_instructions": {
+          "corrected_medians": {
+            "working": 90514,
+            "candidate": 87465,
+            "C": 26174
+          },
+          "corrected_blocks": {
+            "working": [
+              90158,
+              90426,
+              91196,
+              79567,
+              91221,
+              91443,
+              90514
+            ],
+            "candidate": [
+              85673,
+              88886,
+              86434,
+              89733,
+              87049,
+              87465,
+              87861
+            ],
+            "C": [
+              27053,
+              24473,
+              25725,
+              26174,
+              27743,
+              27080,
+              25658
+            ]
+          },
+          "working_over_C": 3.4581645908153127,
+          "candidate_over_C": 3.341674944601513,
+          "candidate_lower_blocks": 6,
+          "nonpositive_calibrations": {
+            "working": 0,
+            "candidate": 0,
+            "C": 0
+          }
+        },
+        "ri_cycles": {
+          "corrected_medians": {
+            "working": 101954,
+            "candidate": 99428,
+            "C": 2993
+          },
+          "corrected_blocks": {
+            "working": [
+              111815,
+              101807,
+              79184,
+              55621,
+              108152,
+              101954,
+              231186
+            ],
+            "candidate": [
+              119451,
+              90812,
+              69603,
+              99428,
+              109415,
+              74007,
+              113239
+            ],
+            "C": [
+              2993,
+              -10656,
+              4985,
+              8847,
+              4817,
+              -5792,
+              502
+            ]
+          },
+          "working_over_C": 34.06414968259271,
+          "candidate_over_C": 33.220180420982295,
+          "candidate_lower_blocks": 4,
+          "nonpositive_calibrations": {
+            "working": 0,
+            "candidate": 0,
+            "C": 2
+          }
+        }
+      },
+      "same_generated_object": true,
+      "training_loss": {
+        "program": "bicg",
+        "previous_mech_over_c": 9.928763404773388,
+        "new_mech_over_c": 11.41771516487318,
+        "speedup_percent": -13.040715577496453,
+        "candidate_faster_blocks": 3,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
+      }
+    },
+    "3mm": {
+      "metrics": {
+        "ri_instructions": {
+          "corrected_medians": {
+            "working": 139883,
+            "candidate": 138038,
+            "C": 40570
+          },
+          "corrected_blocks": {
+            "working": [
+              139594,
+              139108,
+              140594,
+              138283,
+              140720,
+              140693,
+              139883
+            ],
+            "candidate": [
+              142566,
+              136742,
+              137363,
+              138274,
+              141603,
+              135755,
+              138038
+            ],
+            "C": [
+              41405,
+              38026,
+              41379,
+              41842,
+              39556,
+              40570,
+              40443
+            ]
+          },
+          "working_over_C": 3.4479418289376387,
+          "candidate_over_C": 3.402464875523786,
+          "candidate_lower_blocks": 5,
+          "nonpositive_calibrations": {
+            "working": 0,
+            "candidate": 0,
+            "C": 0
+          }
+        },
+        "ri_cycles": {
+          "corrected_medians": {
+            "working": 91940,
+            "candidate": 85263,
+            "C": 16876
+          },
+          "corrected_blocks": {
+            "working": [
+              81755,
+              94585,
+              105651,
+              99980,
+              72300,
+              90857,
+              91940
+            ],
+            "candidate": [
+              114488,
+              89114,
+              85263,
+              84262,
+              76270,
+              84975,
+              94101
+            ],
+            "C": [
+              24937,
+              9143,
+              23481,
+              16876,
+              3896,
+              19109,
+              13049
+            ]
+          },
+          "working_over_C": 5.447973453424982,
+          "candidate_over_C": 5.0523228253140555,
+          "candidate_lower_blocks": 4,
+          "nonpositive_calibrations": {
+            "working": 0,
+            "candidate": 0,
+            "C": 0
+          }
+        }
+      },
+      "same_generated_object": true,
+      "training_loss": {
+        "program": "3mm",
+        "previous_mech_over_c": 5.498569787525894,
+        "new_mech_over_c": 6.20121165151744,
+        "speedup_percent": -11.330718954248386,
+        "candidate_faster_blocks": 1,
+        "tied_blocks": 0,
+        "jit_bytes_identical_to_working": true
+      }
+    }
+  },
+  "physical_observations": 84,
+  "timing_observations": 0,
+  "holdout_observations": 0,
+  "selection": "BiCG had the largest percentage loss. The 3mm candidate lost the most paired blocks among the slower programs. Both were selected from the seven-block optimization screen.",
+  "scope": "After the normal cache flush, read process hardware counters around the reached checked Mech call and pinned C computation. Subtract an independent one-instruction reading in the same block. The BiCG C body is inline. The 3mm C body returns to the observed timed call site. Counters are diagnostic and separate from the uninstrumented timing campaign.",
+  "recovery": "Preserved the first 19 BiCG brackets. A reused process ID exposed an old entry in the global perf map before the next counter reading. The continued observer captured each process's existing prefix at main, before JIT compilation, and bound only the new suffix. All 84 reported brackets are unique completed observations.",
+  "archive": {
+    "path": "qualification/round-169-phase-state-borrow/optimization-loss-counters.tar.gz",
+    "sha256": "f9deab571295bf98e5f0b72cce8107c6b6d9fd22a318cc295f02b58258f173a7",
+    "bytes": 64415,
+    "files": 494
+  }
+}

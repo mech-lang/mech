@@ -1,0 +1,126 @@
+{
+  "baseline": {
+    "original": {
+      "object_sha256": "9687d215a6641561b8151ed892ec3d2369b95408e2c167d6bafa5a664bccda1c",
+      "arithmetic": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 4232
+      },
+      "counts": {
+        "stack_integer_stores": 13,
+        "stack_scalar_stores": 2,
+        "mul": 5,
+        "cmp": 70,
+        "stack_integer_loads": 13,
+        "madd": 3,
+        "data_scalar_loads": 0,
+        "data_scalar_stores": 0,
+        "data_packed_loads": 1040,
+        "fmul.2d": 1600,
+        "dup.2d": 0,
+        "fadd.2d": 1640,
+        "data_packed_stores": 140,
+        "stack_scalar_loads": 2
+      },
+      "admission": {
+        "instructions_before_allocator": 195,
+        "conditional_branches": 16,
+        "invalid_status_materializations": 32
+      },
+      "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+      "trace_sha256": "9e1fcbdce76ea7c54a8739550e2cd93f49e5489af9c1e7adb8d2a427cd6ee7dc"
+    },
+    "decoded": {
+      "object_sha256": "9687d215a6641561b8151ed892ec3d2369b95408e2c167d6bafa5a664bccda1c",
+      "arithmetic": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 4232
+      },
+      "counts": {
+        "stack_integer_stores": 13,
+        "stack_scalar_stores": 2,
+        "mul": 5,
+        "cmp": 70,
+        "stack_integer_loads": 13,
+        "madd": 3,
+        "data_scalar_loads": 0,
+        "data_scalar_stores": 0,
+        "data_packed_loads": 1040,
+        "fmul.2d": 1600,
+        "dup.2d": 0,
+        "fadd.2d": 1640,
+        "data_packed_stores": 140,
+        "stack_scalar_loads": 2
+      },
+      "admission": {
+        "instructions_before_allocator": 195,
+        "conditional_branches": 16,
+        "invalid_status_materializations": 32
+      },
+      "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+      "trace_sha256": "1653cdaf3dc4d98fbaa8ee33d415f4e1daa7d725c9d9338c9af9424bdbfa01b3"
+    }
+  },
+  "candidate": {
+    "original": {
+      "object_sha256": "5e091367ffb6f507c8308be9501323e93ff0e1117a760eaece0b734ae4097cd5",
+      "arithmetic": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 4072
+      },
+      "counts": {
+        "stack_integer_stores": 13,
+        "stack_scalar_stores": 2,
+        "mul": 5,
+        "cmp": 66,
+        "stack_integer_loads": 13,
+        "madd": 3,
+        "data_scalar_loads": 0,
+        "data_scalar_stores": 0,
+        "data_packed_loads": 1040,
+        "fmul.2d": 1600,
+        "dup.2d": 0,
+        "fadd.2d": 1640,
+        "data_packed_stores": 140,
+        "stack_scalar_loads": 2
+      },
+      "admission": {
+        "instructions_before_allocator": 161,
+        "conditional_branches": 12,
+        "invalid_status_materializations": 24
+      },
+      "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+      "trace_sha256": "7dee48ac910bb59e1667e9a37cd9e40aaa4e668b809ce20c834732834cea0b91"
+    },
+    "decoded": {
+      "object_sha256": "5e091367ffb6f507c8308be9501323e93ff0e1117a760eaece0b734ae4097cd5",
+      "arithmetic": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 4072
+      },
+      "counts": {
+        "stack_integer_stores": 13,
+        "stack_scalar_stores": 2,
+        "mul": 5,
+        "cmp": 66,
+        "stack_integer_loads": 13,
+        "madd": 3,
+        "data_scalar_loads": 0,
+        "data_scalar_stores": 0,
+        "data_packed_loads": 1040,
+        "fmul.2d": 1600,
+        "dup.2d": 0,
+        "fadd.2d": 1640,
+        "data_packed_stores": 140,
+        "stack_scalar_loads": 2
+      },
+      "admission": {
+        "instructions_before_allocator": 161,
+        "conditional_branches": 12,
+        "invalid_status_materializations": 24
+      },
+      "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+      "trace_sha256": "3a191ae4b8db6df0c704c47a07e035f61ec737a766ee0835d4fddf12eeca8ef8"
+    }
+  }
+}

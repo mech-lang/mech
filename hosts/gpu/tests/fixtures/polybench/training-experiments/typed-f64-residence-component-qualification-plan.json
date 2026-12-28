@@ -1,0 +1,59 @@
+{
+  "schema": "mech.polybench.typed-f64-component-qualification-plan.v1",
+  "campaign_id": "r158-typed-f64-residence-component-v1",
+  "created_at": "2026-11-30T17:38:52.643301+00:00",
+  "worktree": "/private/tmp/mech-polybench-typed-f64-component",
+  "separate_transaction_worktree": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech",
+  "transaction_working_gain_preserved": true,
+  "source_base": "ba2cd69f96b8e3be3dabd07cda5cf133ee399fd2",
+  "restoration_commit": "6b44acd420f52fc8864d5071b1bc8f268e8fecf1",
+  "current_source_attempt": "02",
+  "compiler_fingerprint": "10db3b01e81e1b78a507a34afa313071614c9d72740fd750287dacd1d2304cad",
+  "configuration_contract": {
+    "MECH_NATIVE_GENERATOR_F64_HOMES": {
+      "absent": "Typed research default",
+      "0": "Baseline",
+      "1": "Explicit Typed for untimed equivalence",
+      "other": "Compilation error"
+    },
+    "capture": "Resolve once from immutable CompilationInputs for both ordinary JIT and Object; tests use explicit snapshots; evaluation has no mode dispatch.",
+    "baseline_constructor": "Original Words::new_with for explicit Baseline or empty typed coordinates.",
+    "diagnostics": "Canonical choice and captured-input digest outside semantic descriptor and image-binding authority."
+  },
+  "before_timing": [
+    "Passing exact-source all-target check and relevant mode-isolation/SSA/layout/semantic/retry tests.",
+    "A/B native function, code/stack, accounting/report parity; explain allowed identity/relocations.",
+    "B/C selected generic source-type domain from complete O15 Object census; explain all changes.",
+    "Default Typed and explicit1 exact code/bindings and behavior; digest may differ.",
+    "Full four-loop Deriche carrier through latch/backedge FPR evidence bound to executing code; not just code size.",
+    "Maintained broad compiler/scalar/compression/all30 original-decoded-restored and feature gates; exact R62 Seidel code16392 stack288.",
+    "Freeze actual executable/library/source identities, measured D/N domain, complete810schedule and stats hashes."
+  ],
+  "campaign_budget": {
+    "cases": "Fixed optimization15 only",
+    "epochs": 3,
+    "blocks_per_epoch": 6,
+    "actors_per_block": 3,
+    "total_observations": 810,
+    "fresh_process_per_observation": true,
+    "actor_order": "All six permutations once per case in each epoch; full schedule frozen before timing.",
+    "extension_or_result_based_retry": false,
+    "replaces_ordinary_210_probe": true
+  },
+  "uncertainty": {
+    "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+    "replicates": 10000,
+    "seed": 142158,
+    "confidence": 0.95,
+    "resampling": "Within each of three epochs resample six whole A/B/C blocks with replacement; same sampled block indices across all fixed cases. Preserve every triple."
+  },
+  "decisions": {
+    "retention": "B/C affected-domain 95% interval entirely above1 retains component. Includes1 is inconclusive; entirely below1 is supported component regression. Failed qualification is not certified. Archive all results, no extra samples.",
+    "integration": "A retained component with all15 A/C point estimate>1 selects one existing formal confirmation. Otherwise retained; integration blocked. No individual or unaffected-domain production veto.",
+    "production": "Existing performance-selection-policy-v5.json and optimization-confirmation-v1.json unchanged. Independent975observations; supported contemporaneous optimization15 improvement required."
+  },
+  "source_attempts_preserved": true,
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "current_status": "All-target check passed; common-host build running. This is a qualification plan, not the frozen timing plan."
+}

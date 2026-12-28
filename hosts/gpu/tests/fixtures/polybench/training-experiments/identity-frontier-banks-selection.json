@@ -1,0 +1,26 @@
+{
+  "schema": "mech.polybench.training-selection.v4",
+  "created_at": "2026-11-29T18:49:10.661976+00:00",
+  "compiler_fingerprint": "8557a75d106d6290f12904fe3f0ebb3a75a52c7859301ea86dd9aa1e8c0a64cf",
+  "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+  "selected": false,
+  "summary": {
+    "count": 15,
+    "geomean_raw_speedup_vs_accepted67": 0.9812271497702948,
+    "regressions_over_five_percent": 3,
+    "all_counters_match": true,
+    "all_work_not_reduced": true,
+    "all_other_counters_match": true,
+    "chosen_case_raw_speedups": {
+      "gramschmidt": 1.1270179028132992,
+      "durbin": 0.982346153846154
+    },
+    "selected": false
+  },
+  "observations": 210,
+  "gate_passed": true,
+  "formal_gate": "After selected O probe,freeze and push exact source/driver;sole900-observation formal68. Promote solely strict O Mech/C<6.653658612162879;H reported independently only. Never retime observed fingerprints.",
+  "decision": "Not selected:raw O15 aggregate fails>1;preserve all210observations and restore exactaccepted67. No formal/H observation or retry.",
+  "accepted_round": 67,
+  "history_entries": 68
+}

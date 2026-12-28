@@ -1,0 +1,611 @@
+{
+  "schema": "mech.polybench.shared-invocation-census-interpretation.v1",
+  "created_at": "2026-11-29T19:04:12.281764+00:00",
+  "complete": true,
+  "preregistration_commit": "5a5a68b3678b0eb8c88715ffab34fe0567e4a35d",
+  "workspace_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
+  "compiler_changes": false,
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "cases": {
+    "3mm": {
+      "actors": {
+        "accepted67": {
+          "entry_hit": 1,
+          "operation_counts": {
+            "alloc": 28,
+            "dealloc": 28,
+            "realloc": 0,
+            "zeroed": 6
+          },
+          "requested_bytes": 12272,
+          "all_shim_bytes_restored": true,
+          "exit_code": 0
+        },
+        "rejected127": {
+          "entry_hit": 1,
+          "operation_counts": {
+            "alloc": 28,
+            "dealloc": 28,
+            "realloc": 0,
+            "zeroed": 6
+          },
+          "requested_bytes": 12272,
+          "all_shim_bytes_restored": true,
+          "exit_code": 0
+        },
+        "accepted67_warm": {
+          "entry_hit": 2,
+          "operation_counts": {
+            "alloc": 28,
+            "dealloc": 28,
+            "realloc": 0,
+            "zeroed": 6
+          },
+          "requested_bytes": 12272,
+          "all_shim_bytes_restored": true,
+          "exit_code": 0
+        }
+      },
+      "same_request_operation_size_alignment_sequence": true,
+      "same_demangled_stack_name_sequence": true,
+      "finite_output_and_exact_counter_validation": {
+        "accepted67": {
+          "warm_values": {
+            "count": 352,
+            "finite": true,
+            "max_absolute_error": 2.220446049250313e-16
+          },
+          "exact_execution_report": true
+        },
+        "rejected127": {
+          "warm_values": {
+            "count": 352,
+            "finite": true,
+            "max_absolute_error": 2.220446049250313e-16
+          },
+          "exact_execution_report": true
+        },
+        "accepted67_warm": {
+          "warm_values": {
+            "count": 352,
+            "finite": true,
+            "max_absolute_error": 2.220446049250313e-16
+          },
+          "exact_execution_report": true,
+          "final_values": {
+            "count": 352,
+            "finite": true,
+            "max_absolute_error": 2.220446049250313e-16
+          },
+          "exact_final_report": true
+        }
+      }
+    },
+    "covariance": {
+      "actors": {
+        "accepted67": {
+          "entry_hit": 1,
+          "operation_counts": {
+            "alloc": 46,
+            "dealloc": 51,
+            "realloc": 0,
+            "zeroed": 12
+          },
+          "requested_bytes": 27008,
+          "all_shim_bytes_restored": true,
+          "exit_code": 0
+        },
+        "rejected127": {
+          "entry_hit": 1,
+          "operation_counts": {
+            "alloc": 46,
+            "dealloc": 51,
+            "realloc": 0,
+            "zeroed": 12
+          },
+          "requested_bytes": 27008,
+          "all_shim_bytes_restored": true,
+          "exit_code": 0
+        },
+        "accepted67_warm": {
+          "entry_hit": 2,
+          "operation_counts": {
+            "alloc": 45,
+            "dealloc": 51,
+            "realloc": 0,
+            "zeroed": 12
+          },
+          "requested_bytes": 26944,
+          "all_shim_bytes_restored": true,
+          "exit_code": 0
+        }
+      },
+      "same_request_operation_size_alignment_sequence": true,
+      "same_demangled_stack_name_sequence": true,
+      "finite_output_and_exact_counter_validation": {
+        "accepted67": {
+          "warm_values": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "exact_execution_report": true
+        },
+        "rejected127": {
+          "warm_values": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "exact_execution_report": true
+        },
+        "accepted67_warm": {
+          "warm_values": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "exact_execution_report": true,
+          "final_values": {
+            "count": 784,
+            "finite": true,
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "exact_final_report": true
+        }
+      }
+    }
+  },
+  "existing_rejected127_probe_spreads": {
+    "3mm": {
+      "existing_probe_samples_only": true,
+      "speedup_accepted67_over_candidate": 0.9053416438515758,
+      "actors": {
+        "accepted67": {
+          "samples_seconds": [
+            1.7166e-05,
+            1.4958e-05,
+            1.5333e-05,
+            1.5542e-05,
+            1.45e-05,
+            1.5833e-05,
+            1.5833e-05
+          ],
+          "median_seconds": 1.5542e-05,
+          "minimum_seconds": 1.45e-05,
+          "maximum_seconds": 1.7166e-05
+        },
+        "candidate": {
+          "samples_seconds": [
+            1.7333e-05,
+            1.7167e-05,
+            1.6625e-05,
+            2.0084e-05,
+            1.5708e-05,
+            1.5833e-05,
+            1.7917e-05
+          ],
+          "median_seconds": 1.7167e-05,
+          "minimum_seconds": 1.5708e-05,
+          "maximum_seconds": 2.0084e-05
+        }
+      }
+    },
+    "covariance": {
+      "existing_probe_samples_only": true,
+      "speedup_accepted67_over_candidate": 0.8781725888324874,
+      "actors": {
+        "accepted67": {
+          "samples_seconds": [
+            2.9417e-05,
+            2.0167e-05,
+            2.2333e-05,
+            2.1291e-05,
+            2.3375e-05,
+            2.1e-05,
+            2.1625e-05
+          ],
+          "median_seconds": 2.1625e-05,
+          "minimum_seconds": 2.0167e-05,
+          "maximum_seconds": 2.9417e-05
+        },
+        "candidate": {
+          "samples_seconds": [
+            2.5834e-05,
+            2.4167e-05,
+            2.4625e-05,
+            2.5916e-05,
+            2.2e-05,
+            2.4792e-05,
+            2.4084e-05
+          ],
+          "median_seconds": 2.4625e-05,
+          "minimum_seconds": 2.2e-05,
+          "maximum_seconds": 2.5916e-05
+        }
+      }
+    },
+    "gemm": {
+      "existing_probe_samples_only": true,
+      "speedup_accepted67_over_candidate": 0.9416666666666667,
+      "actors": {
+        "accepted67": {
+          "samples_seconds": [
+            1.4125e-05,
+            1.3875e-05,
+            1.3916e-05,
+            1.4333e-05,
+            1.3875e-05,
+            1.4208e-05,
+            1.6167e-05
+          ],
+          "median_seconds": 1.4125e-05,
+          "minimum_seconds": 1.3875e-05,
+          "maximum_seconds": 1.6167e-05
+        },
+        "candidate": {
+          "samples_seconds": [
+            1.5e-05,
+            1.4625e-05,
+            1.5417e-05,
+            1.3875e-05,
+            1.7792e-05,
+            1.45e-05,
+            1.75e-05
+          ],
+          "median_seconds": 1.5e-05,
+          "minimum_seconds": 1.3875e-05,
+          "maximum_seconds": 1.7792e-05
+        }
+      }
+    },
+    "mvt": {
+      "existing_probe_samples_only": true,
+      "speedup_accepted67_over_candidate": 1.0736283907811546,
+      "actors": {
+        "accepted67": {
+          "samples_seconds": [
+            1.425e-05,
+            1.675e-05,
+            1.65e-05,
+            1.5375e-05,
+            1.6375e-05,
+            1.5792e-05,
+            1.4958e-05
+          ],
+          "median_seconds": 1.5792e-05,
+          "minimum_seconds": 1.425e-05,
+          "maximum_seconds": 1.675e-05
+        },
+        "candidate": {
+          "samples_seconds": [
+            1.5917e-05,
+            1.325e-05,
+            1.4833e-05,
+            1.4209e-05,
+            1.4584e-05,
+            1.5459e-05,
+            1.4709e-05
+          ],
+          "median_seconds": 1.4709e-05,
+          "minimum_seconds": 1.325e-05,
+          "maximum_seconds": 1.5917e-05
+        }
+      }
+    },
+    "gramschmidt": {
+      "existing_probe_samples_only": true,
+      "speedup_accepted67_over_candidate": 1.1270179028132992,
+      "actors": {
+        "accepted67": {
+          "samples_seconds": [
+            5.5083e-05,
+            5.3792e-05,
+            5.2917e-05,
+            8.5291e-05,
+            5.6792e-05,
+            5.5125e-05,
+            5.4875e-05
+          ],
+          "median_seconds": 5.5083e-05,
+          "minimum_seconds": 5.2917e-05,
+          "maximum_seconds": 8.5291e-05
+        },
+        "candidate": {
+          "samples_seconds": [
+            5.0708e-05,
+            4.8416e-05,
+            4.8875e-05,
+            5.1291e-05,
+            4.8167e-05,
+            5.0708e-05,
+            4.7958e-05
+          ],
+          "median_seconds": 4.8875e-05,
+          "minimum_seconds": 4.7958e-05,
+          "maximum_seconds": 5.1291e-05
+        }
+      }
+    },
+    "durbin": {
+      "existing_probe_samples_only": true,
+      "speedup_accepted67_over_candidate": 0.982346153846154,
+      "actors": {
+        "accepted67": {
+          "samples_seconds": [
+            2.5541e-05,
+            2.7208e-05,
+            2.525e-05,
+            2.5333e-05,
+            2.6791e-05,
+            2.6e-05,
+            2.4125e-05
+          ],
+          "median_seconds": 2.5541e-05,
+          "minimum_seconds": 2.4125e-05,
+          "maximum_seconds": 2.7208e-05
+        },
+        "candidate": {
+          "samples_seconds": [
+            2.75e-05,
+            2.475e-05,
+            2.6e-05,
+            2.5708e-05,
+            2.7e-05,
+            2.4084e-05,
+            2.6292e-05
+          ],
+          "median_seconds": 2.6e-05,
+          "minimum_seconds": 2.4084e-05,
+          "maximum_seconds": 2.75e-05
+        }
+      }
+    }
+  },
+  "existing_probe_source_sha256": "94c93609cae2be2ad68f75986123522da35963d9487886945c222361f9c4cb3b",
+  "shared_Rust_file_code": {
+    "3mm": {
+      "same_raw_code_count": 2,
+      "same_length_count": 35,
+      "total": 37
+    },
+    "covariance": {
+      "same_raw_code_count": 3,
+      "same_length_count": 38,
+      "total": 40
+    }
+  },
+  "interpretation": [
+    "Identical generated Mech code did not imply byte-identical rebuilt Rust executables. The binaries have distinct hashes and file-backed call-site addresses. Raw host code comparison includes unresolved relocation and alignment differences, so it is not an algorithm/cost attribution.",
+    "Both production drivers made exactly the same allocator request sequence and demangled stack-name sequence inside their first complete checked runtime call for both O programs. Extra Rust allocation requests do not explain this particular observed shift.",
+    "Warm accepted control reproduces3mm counts;covariance warm omits one64B allocation. Production first-call census must not be reported as an exact warm-call census for both actors.",
+    "Existing seven microsecond-scale samples have broad,overlapping ranges in unchanged-kernel cases. This establishes variation but does not isolate scheduler,clock,cache,heap or code-layout causes. No per-case causal compiler speedup/regression follows from raw medians alone.",
+    "LatestR127 probe did not remeasure C. It is still rejected by the unchanged O gate;no retries,timing exclusions,formal promotion or H decisions.",
+    "Allocation request counts/bytes are neither allocation latency nor peak/RSS. No throughput is inferred from the debugger process."
+  ],
+  "accepted_history_entries": 68,
+  "accepted_round": 67,
+  "accepted_O_over_C": 6.653658612162879,
+  "accepted_H_over_C_report_only": 20.622339405846855,
+  "goal_achieved": false,
+  "archive_manifest": [
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/3mm-accepted67-functions.json.gz",
+      "source_sha256": "91d50e7032b7d98e4fdd4217baba2083ca783805f03ec6c7f2511db997ff8d06",
+      "archive_sha256": "87f5ee3fee63f83474d184359deb3b562c867c101d5bb09c0a3d26d3434774a2",
+      "bytes": 3919
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/3mm-inputs.json.gz",
+      "source_sha256": "fa14b5a3947688228fe2fe5a967d8f5be6434f1e055edd6a564d4a840453f32c",
+      "archive_sha256": "fd745e698c7fc8ca9176d99b9b8e2af115ea65b4132c20314a14ba3ebec82f41",
+      "bytes": 40180
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/3mm-rejected127-functions.json.gz",
+      "source_sha256": "ef80aabfc093ec90e6fba3f78f53ba7c29b62b4739609f0268531f5f9a5847ef",
+      "archive_sha256": "a0d5b3d0ac07b5a715fd9c9b99e58e8f291c731290930a8182f30e574c9660e1",
+      "bytes": 3919
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/allocation-census-exit.json.gz",
+      "source_sha256": "06b9daf214d22acf2b6bb8a0b920aa5d7977ba22e31c8d1b025d2df7583c677c",
+      "archive_sha256": "5209fd69f66aab98d489a06a31966176a56b5e3713405b33e0610f550dc4a5ba",
+      "bytes": 287
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/allocation-census.json.gz",
+      "source_sha256": "96d381b3fc52e855d1c239455942eb37666fbedbb0126ea5641097531d8d2212",
+      "archive_sha256": "5a943d79b0fb843f765c5e0f0535d619052c56138f640d069757bd61b79a40a8",
+      "bytes": 2174406
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/allocation-census.log.gz",
+      "source_sha256": "7b6c780116c0aec5a7afd73b647acbd06427ea51cb2dbdc83ab2b50c24166b53",
+      "archive_sha256": "86944da525b0b929e8eec8d89675dcdb53ded420c16c71082d46801da3a6bfca",
+      "bytes": 2064
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/compare_shared_functions.py.gz",
+      "source_sha256": "8b8300076bbb7f08d2bf4f8b6101ddf2afc4f510908046e4a88a2a283e4938ce",
+      "archive_sha256": "5c6065e2a7c95c4c22807b644fc0f0709188d3965e8b75a89aee9148e7c2d934",
+      "bytes": 2458
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/covariance-accepted67-functions.json.gz",
+      "source_sha256": "ed3b1119e7fff81a8a136bbe5887d9e2aefaef9de9d0c3bb017921832593e275",
+      "archive_sha256": "9bb49b1e9dae8c5b6b8f674a90a30bbd69c206c6479d867eb2773c2bb924ab99",
+      "bytes": 4244
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/covariance-inputs.json.gz",
+      "source_sha256": "3b0a2f978458496f4ec87ea86df85a41f27e39fa724c38e7248624129adaeff6",
+      "archive_sha256": "7085a3135550544f36d91d1d458f186f9f9fbcc18d875767dbe1bb96947b6ec8",
+      "bytes": 26850
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/covariance-rejected127-functions.json.gz",
+      "source_sha256": "9be1dd8943d2306b5e7a2129b8cd4447bfe27e7afcacce822c68678a2be9d5d7",
+      "archive_sha256": "8075e69398e793f267ce3379c19723975c0e3f6739976da40b5f226be7401394",
+      "bytes": 4244
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/interpretation.json.gz",
+      "source_sha256": "56cdaa3c13df2b95c28ab3cd184e053015167e1b24aeb31430a6f42154fe3769",
+      "archive_sha256": "a047d68aaed7c25f2905e95e8f5b1ebd2f54abbdeeb10be0d991e43f44498e2c",
+      "bytes": 11685
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/plan.json.gz",
+      "source_sha256": "9cd3963e76ed07c27b92ff0f43ad00286063f41710669a68aa04dd9bb7339ad8",
+      "archive_sha256": "2501efb3f31e0b3c343f13d7f1f743367a8386b93855aa67878089fd7480bccb",
+      "bytes": 5374
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/preserve.py.gz",
+      "source_sha256": "8630a51456ad9c3b6a59e534580f237840b7f63bc1609205c9e4ce6c96322776",
+      "archive_sha256": "81cff7cf95bbef4d405b57e28ff8204499ba756ef4da6737ab8be15f21c5ad7b",
+      "bytes": 5293
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/run-census.py.gz",
+      "source_sha256": "9b21f91f706e13170b113aa9d45e767c9994fac88aa56330468e1f8b03ba3148",
+      "archive_sha256": "d06c5866c142bec0332da9cea98512fb2f3ca6c4c202c47eaeab17d5be4eca11",
+      "bytes": 747
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/shared-functions.json.gz",
+      "source_sha256": "4a4c873558a262cfd3d93934eb0db2290a4a7dff3466c6955a42a935b3693a34",
+      "archive_sha256": "8a0efbb839be16cc74b25797beffe70692aa213b2805a8bb4c8d6350982e8fe8",
+      "bytes": 45445
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/shared-functions.log.gz",
+      "source_sha256": "5038768191c248fea0953fe6f6238723f06b4d705220c4b4e3c38468435edece",
+      "archive_sha256": "adb09619756b12f2c3eea7c0594d1ca46e7b9cc1299ed6c71e04baecc3e21bd4",
+      "bytes": 332
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/3mm/accepted67/driver.stderr.gz",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archive_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/3mm/accepted67/driver.stdout.gz",
+      "source_sha256": "b80bb212121627827860184a7e68c5e30422860ea7b8c2a5e9da8e3d06bdd1ca",
+      "archive_sha256": "1db1a3c77227cccd04bb920ecd8d51f65bc2da9b371d6f35035e748a31b24b71",
+      "bytes": 7557
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/3mm/accepted67/events.json.gz",
+      "source_sha256": "1d1dba5947345a699a0e8097bf3036db51efbe5a6d9b6addcaeaf4b2185b87c4",
+      "archive_sha256": "9867aaaf36a599c9dfc27ee9f3085ce73baca438170ca70e4c9368ead2acc2ec",
+      "bytes": 213323
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/3mm/accepted67_warm/driver.stderr.gz",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archive_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/3mm/accepted67_warm/driver.stdout.gz",
+      "source_sha256": "5e306fc3e0c054c4b2f4a73c35b2ed3052b579ac1f9a7c2986e54f81d0ce56e8",
+      "archive_sha256": "9a3f448e9af8c95d4c2d2db0a0fc8830bbac374663f3e9a08b64d3d2f62a6346",
+      "bytes": 15041
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/3mm/accepted67_warm/events.json.gz",
+      "source_sha256": "bc5e258baa8bea705b3ef04465125ddb323e5422fcc931ab8d7f83038db9d192",
+      "archive_sha256": "c87879cb17395808d7572f47e3548d9e943729f44e0ceb371798b04fa03ec932",
+      "bytes": 244031
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/3mm/rejected127/driver.stderr.gz",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archive_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/3mm/rejected127/driver.stdout.gz",
+      "source_sha256": "bd50ddfc464d289315e24a5139aab1196012078fd16199af8f27aec2862fd5fd",
+      "archive_sha256": "f534466df33825baceea9354fdd6a80a3a363780260a2e0d598742b5d9791ead",
+      "bytes": 7556
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/3mm/rejected127/events.json.gz",
+      "source_sha256": "0725074dc89bf7e5b38db5613c3e25f19585abfa9277f248c7c1d2124a8b841c",
+      "archive_sha256": "e90e5f25f8e404c70a674048423481bd75201d37eaa519450b23347cac719ee1",
+      "bytes": 211735
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/covariance/accepted67/driver.stderr.gz",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archive_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/covariance/accepted67/driver.stdout.gz",
+      "source_sha256": "7371458af6eeee059cd8f85d92bbc5626e8af7b9cbfc2dda067bfd701125e057",
+      "archive_sha256": "e3a77f11072a5bf7102b6ad930244bf0aaf0a6f73566a116889793f525142859",
+      "bytes": 14357
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/covariance/accepted67/events.json.gz",
+      "source_sha256": "6f20c3229ba81ba1ede8bb25747093c28e963f5d67da2ba59a28dfeac0d75714",
+      "archive_sha256": "bed2ef7de35e248fdf42c61a34712e2d5c8d6939b4ca97b0f703463c6a4e0a44",
+      "bytes": 381694
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/covariance/accepted67_warm/driver.stderr.gz",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archive_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/covariance/accepted67_warm/driver.stdout.gz",
+      "source_sha256": "0026310bf6cbe0ed1754db38d0377adcb139c38e9e1217723689d8f943495a22",
+      "archive_sha256": "d660e9da7504928c2dd5867f1ee7f1c4d324a03e77461878226f33e927e72d36",
+      "bytes": 28669
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/covariance/accepted67_warm/events.json.gz",
+      "source_sha256": "79b6b898b9a2857a34d23a746c4104e94cff6c4c16d505bac8fe7a272ccd2f3a",
+      "archive_sha256": "e2ad9d124696558710e9d588848aee2e06f626921d6f57fece2bee75bd931342",
+      "bytes": 424366
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/covariance/rejected127/driver.stderr.gz",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archive_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/covariance/rejected127/driver.stdout.gz",
+      "source_sha256": "4918493aec829fe0259f1426bb63b527fa5eeaa62fdf604e74dcc3b344ff011d",
+      "archive_sha256": "46a39f6e39996bbb64ffa5a93c917e4edf2fa01265ea749a381244b46c110733",
+      "bytes": 14356
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace/covariance/rejected127/events.json.gz",
+      "source_sha256": "c47cbaf0cd0918326fcf268417551bb395b160774c2bf660ec8ea2ba20937c4e",
+      "archive_sha256": "16ddda7aa46d4cfeb97ceba19236869ddd59c2feeefcaeacbb8edd155d601f45",
+      "bytes": 378886
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/trace_allocations_owned.py.gz",
+      "source_sha256": "cafa3c35d223700a7518289a10018b01d31e72a8ccfc7625a935fb5ff24feb7e",
+      "archive_sha256": "9ca1b9bb4786f069c60a1767bf711105331fa896e919eb60a414f34558612e24",
+      "bytes": 6054
+    },
+    {
+      "path": "hosts/gpu/tests/fixtures/polybench/qualification/round-128-shared-invocation-census/validation.json.gz",
+      "source_sha256": "e9b7ae9264bad974dfc390861096bd30db137da4c9d42b680778a2142b102dd1",
+      "archive_sha256": "7832bd226b61e6af514f425e5a0a3db0dced592d1bafa14086554ad9b14a1345",
+      "bytes": 1820
+    }
+  ],
+  "archived_files": 36
+}

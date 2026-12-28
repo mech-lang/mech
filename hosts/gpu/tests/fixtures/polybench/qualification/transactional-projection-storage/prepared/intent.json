@@ -1,0 +1,59 @@
+{
+  "study": "exclusive-projection-transition",
+  "selection_input": "optimization15 only",
+  "expected_changed_optimization": [
+    "gramschmidt"
+  ],
+  "physical_work_hypothesis": "Register-held ordered projection reused by both private consumers in one closed transition; skip a projection-vector backing per admitted pivot and release no new heap owners during the transaction. Compile-time fixed stack offsets, fully checked immutable reads before selected publication. Borrowed, overlapping, shared, over-capacity or late failed checks replay the ordinary source.",
+  "production_base": "cedade075f3ea8f839733e3e4d594aa2c98352f3",
+  "calls_timed": 0,
+  "references": [
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+      "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/training-experiments/r233-compact-polybench-qualification.json",
+      "sha256": "4c51226a1d1ee53fdab9708206f330e3598f74844281ef85d80e5b54e8deca84"
+    }
+  ],
+  "validation_script": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+    "sha256": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938"
+  },
+  "worker_source": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/polybench_compact/worker.rs",
+    "sha256": "d8a3a7a108b6b490793e8313366c9a3cbad064a72feba35d5b84ba4db13758a9"
+  },
+  "runner": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+    "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+  },
+  "lane": "compact-system-entry",
+  "cache_bytes": 33556480,
+  "fresh_processes": true,
+  "stage_scopes": {
+    "screen": "changed optimization objects",
+    "confirm": "same changed objects, independent new blocks",
+    "milestone": "complete optimization15 once for the selected assembly",
+    "holdout": "complete holdout15 after hashed freeze, aggregate only"
+  },
+  "estimator": "24 blocks, 4 epochs; each epoch includes all 6 orders. Ratio of per-actor medians, equal-weight geometric mean. Paired 10,000-draw bootstrap resamples triples within each epoch using shared indices across cases.",
+  "seeds": {
+    "screen": 12466541933166810036,
+    "confirm": 1515396555323289449,
+    "milestone": 1487759620815857100,
+    "holdout": 7032364839958436236
+  },
+  "timer": "exactly one complete unobserved mech_compact_closed_v2 call; prepared system heap, input restoration, cache preparation, live-out inspection and final cleanup outside",
+  "created_unix": 1796242221.466157,
+  "observations": 0
+}

@@ -1,0 +1,141 @@
+{
+  "cases": [
+    "seidel-2d"
+  ],
+  "decision": "Retain the source-proved pair schedule. The 24-block confirmation crossed strict C at both boundaries, with the complete-call speedup interval from +3.71% to +4.40%. The original and decoded Objects executed the same ordered additions, divisions, matrix loads and stores as before. Only Seidel changed among the 15 optimization actors.",
+  "retained_for_suite": true,
+  "measured_source": "3d0087f4610926849dd71f3404311060a98dd9ad",
+  "previous_source": "56291f33740676f07e84852c599eaed75c9fae95",
+  "physical_compatibility": {
+    "previous": {
+      "original": {
+        "object_sha256": "3e753bc48748558a28ffcad1355139e090bb9091a19fcb422ce91b6077671f81",
+        "prepared_code_bytes": 1424,
+        "steady_machine_instructions": 24,
+        "cells_per_continuing_iteration": 1,
+        "steady_opcode_counts": {
+          "ldr": 3,
+          "fadd": 8,
+          "fdiv": 1,
+          "str": 1,
+          "sub": 1,
+          "add": 3,
+          "cbz": 1,
+          "mov.16b": 5,
+          "b": 1
+        },
+        "counts_per_call": {
+          "cold fdiv": 0,
+          "loop ldr": 86634,
+          "loop fadd": 231024,
+          "loop fdiv": 28878,
+          "loop str": 28878,
+          "loop sub": 28878,
+          "loop add": 86634,
+          "loop mov.16b": 140590,
+          "ordinary fdiv": 2
+        },
+        "timed_calls": 0
+      },
+      "decoded": {
+        "object_sha256": "3e753bc48748558a28ffcad1355139e090bb9091a19fcb422ce91b6077671f81",
+        "prepared_code_bytes": 1424,
+        "steady_machine_instructions": 24,
+        "cells_per_continuing_iteration": 1,
+        "steady_opcode_counts": {
+          "ldr": 3,
+          "fadd": 8,
+          "fdiv": 1,
+          "str": 1,
+          "sub": 1,
+          "add": 3,
+          "cbz": 1,
+          "mov.16b": 5,
+          "b": 1
+        },
+        "counts_per_call": {
+          "cold fdiv": 0,
+          "loop ldr": 86634,
+          "loop fadd": 231024,
+          "loop fdiv": 28878,
+          "loop str": 28878,
+          "loop sub": 28878,
+          "loop add": 86634,
+          "loop mov.16b": 140590,
+          "ordinary fdiv": 2
+        },
+        "timed_calls": 0
+      }
+    },
+    "current": {
+      "original": {
+        "object_sha256": "492bad5afa258f02f30a842709a255291feb7ef69647022002bd45f6e3d1f3f7",
+        "prepared_code_bytes": 1556,
+        "steady_machine_instructions": 36,
+        "cells_per_continuing_iteration": 2,
+        "steady_opcode_counts": {
+          "ldr": 6,
+          "fadd": 16,
+          "fdiv": 2,
+          "str": 2,
+          "sub": 1,
+          "add": 3,
+          "cbz": 1,
+          "mov.16b": 4,
+          "b": 1
+        },
+        "counts_per_call": {
+          "cold fdiv": 0,
+          "loop ldr": 86634,
+          "loop fadd": 231024,
+          "loop fdiv": 28878,
+          "loop str": 28878,
+          "loop sub": 14439,
+          "loop add": 43317,
+          "loop mov.16b": 54716,
+          "tail ldr": 0,
+          "tail fadd": 0,
+          "tail fdiv": 0,
+          "tail str": 0,
+          "ordinary fdiv": 2
+        },
+        "timed_calls": 0
+      },
+      "decoded": {
+        "object_sha256": "492bad5afa258f02f30a842709a255291feb7ef69647022002bd45f6e3d1f3f7",
+        "prepared_code_bytes": 1556,
+        "steady_machine_instructions": 36,
+        "cells_per_continuing_iteration": 2,
+        "steady_opcode_counts": {
+          "ldr": 6,
+          "fadd": 16,
+          "fdiv": 2,
+          "str": 2,
+          "sub": 1,
+          "add": 3,
+          "cbz": 1,
+          "mov.16b": 4,
+          "b": 1
+        },
+        "counts_per_call": {
+          "cold fdiv": 0,
+          "loop ldr": 86634,
+          "loop fadd": 231024,
+          "loop fdiv": 28878,
+          "loop str": 28878,
+          "loop sub": 14439,
+          "loop add": 43317,
+          "loop mov.16b": 54716,
+          "tail ldr": 0,
+          "tail fadd": 0,
+          "tail fdiv": 0,
+          "tail str": 0,
+          "ordinary fdiv": 2
+        },
+        "timed_calls": 0
+      }
+    }
+  },
+  "matched_component_plan": "830629a7cb65caa22f89681c2edc7ce0d5cd94ab87339ef7a3e9331b80ed3e3d",
+  "physical_evidence_sha256": "08461d82c51c8b48849c9f0e0c54406a4fdb8da1f036f1a3195f289e56901a8d"
+}

@@ -1,0 +1,53 @@
+{
+  "cases": [
+    "gramschmidt"
+  ],
+  "decision": "Two matched confirmations support packing the private projection factors. Complete-call speedup is 6.19% and compiled-entry speedup is 6.98%. Only Gram-Schmidt changes at either timing boundary.",
+  "retained_for_suite": true,
+  "measured_source": "f4ac2303f7fc2ee00628741ccb4b9f06e5ea2bda",
+  "previous_source": "b446c824730682e09e053f3f4f854dfa1ac89be3",
+  "physical_compatibility": {
+    "A": {
+      "phase": {
+        "code_bytes": 6184,
+        "stack_bytes": 2832,
+        "symbol": "mech_compact_numeric_5"
+      },
+      "Object_sha256": "c04f65eb370dbb5244f6049b7f797345356b11a27f6caeed902320f2597c3450",
+      "counts": {
+        "publication_scan_load": 300,
+        "pair_address_or_induction": 13860,
+        "pair_ldr": 8400,
+        "pair_stack": 2940,
+        "pair_dup.2d": 4410,
+        "pair_fmul.2d": 8400,
+        "pair_fadd.2d": 4200,
+        "pair_mov.16b": 2520,
+        "pair_cmeq.2d": 210,
+        "pair_str": 4410,
+        "pair_fsub.2d": 4200
+      }
+    },
+    "B": {
+      "phase": {
+        "code_bytes": 5744,
+        "stack_bytes": 2592,
+        "symbol": "mech_compact_numeric_5"
+      },
+      "Object_sha256": "2f22553347a99d17f0f13c58b0234b382a9d7a9b33153499a54baf8394fd58ea",
+      "counts": {
+        "publication_scan_load": 300,
+        "pair_address_or_induction": 13860,
+        "pair_ldr": 8400,
+        "pair_lane_multiply": 8400,
+        "pair_fadd.2d": 4200,
+        "pair_dup.2d": 210,
+        "pair_cmeq.2d": 210,
+        "pair_str": 4410,
+        "pair_fsub.2d": 4200
+      }
+    }
+  },
+  "matched_component_plan": "19119a9f2a8a3f0481134b81da70c56b3fdce797aa36b868019434f9f84db871",
+  "physical_evidence_sha256": "cc7b3132648625324ba34d334d50ed7a454c1972aa8a060a3e2a635cf1ce8eb9"
+}

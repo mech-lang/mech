@@ -1,0 +1,186 @@
+{
+  "case": "fdtd-2d",
+  "previous": {
+    "object_sha256": "283aa31957bbe141cc12f9cde692c0f1089eb85c1ec217fa968e905d0cd40fe4",
+    "phase_code_bytes": 4784,
+    "phase_stack_bytes": 176,
+    "phase_samples": 2902
+  },
+  "current": {
+    "object_sha256": "199f4e9ef4379b5833c3a9c6bf6d827c3425977a461c0141a82e14368a896bda",
+    "phase_code_bytes": 4656,
+    "phase_stack_bytes": 176,
+    "phase_samples": 2917
+  },
+  "removed_memory_instructions_per_call": 13860,
+  "reached_rows": {
+    "(45, 0, 15)": {
+      "reached_rows": 380,
+      "removed_memory_instructions": 0,
+      "previous": {
+        "offsets": [
+          1496,
+          1828
+        ],
+        "samples": 732,
+        "rows_per_call": 380,
+        "single_loads": 3,
+        "paired_loads": 21,
+        "single_stores": 1,
+        "paired_stores": 7,
+        "stack_accesses": 0,
+        "instructions": {
+          "ldp": 21,
+          "fsub.2d": 30,
+          "fmul.2d": 15,
+          "stp": 7,
+          "ldr": 3,
+          "str": 1,
+          "sub": 1,
+          "add": 4,
+          "cbnz": 1
+        }
+      },
+      "current": {
+        "offsets": [
+          1496,
+          1828
+        ],
+        "samples": 744,
+        "rows_per_call": 380,
+        "single_loads": 3,
+        "paired_loads": 21,
+        "single_stores": 1,
+        "paired_stores": 7,
+        "stack_accesses": 0,
+        "instructions": {
+          "ldp": 21,
+          "fsub.2d": 30,
+          "fmul.2d": 15,
+          "stp": 7,
+          "ldr": 3,
+          "str": 1,
+          "sub": 1,
+          "add": 4,
+          "cbnz": 1
+        }
+      }
+    },
+    "(42, 0, 14)": {
+      "reached_rows": 400,
+      "removed_memory_instructions": 11200,
+      "previous": {
+        "offsets": [
+          2572,
+          3012
+        ],
+        "samples": 763,
+        "rows_per_call": 400,
+        "single_loads": 45,
+        "paired_loads": 0,
+        "single_stores": 15,
+        "paired_stores": 0,
+        "stack_accesses": 0,
+        "instructions": {
+          "ldur": 28,
+          "ldr": 17,
+          "fsub.2d": 28,
+          "fmul.2d": 14,
+          "str": 15,
+          "fsub": 2,
+          "fmul": 1,
+          "sub": 1,
+          "add": 3,
+          "cbnz": 1
+        }
+      },
+      "current": {
+        "offsets": [
+          2572,
+          2908
+        ],
+        "samples": 691,
+        "rows_per_call": 400,
+        "single_loads": 3,
+        "paired_loads": 21,
+        "single_stores": 1,
+        "paired_stores": 7,
+        "stack_accesses": 0,
+        "instructions": {
+          "add": 5,
+          "ldp": 21,
+          "fsub.2d": 28,
+          "fmul.2d": 14,
+          "stp": 7,
+          "ldr": 3,
+          "fsub": 2,
+          "fmul": 1,
+          "str": 1,
+          "sub": 1,
+          "cbnz": 1
+        }
+      }
+    },
+    "(56, 14, 14)": {
+      "reached_rows": 380,
+      "removed_memory_instructions": 2660,
+      "previous": {
+        "offsets": [
+          4000,
+          4548
+        ],
+        "samples": 1132,
+        "rows_per_call": 380,
+        "single_loads": 19,
+        "paired_loads": 28,
+        "single_stores": 1,
+        "paired_stores": 7,
+        "stack_accesses": 0,
+        "instructions": {
+          "ldp": 28,
+          "ldur": 14,
+          "fsub.2d": 42,
+          "fadd.2d": 14,
+          "fmul.2d": 14,
+          "stp": 7,
+          "ldr": 5,
+          "fsub": 3,
+          "fadd": 1,
+          "fmul": 1,
+          "str": 1,
+          "sub": 1,
+          "add": 5,
+          "cbnz": 1
+        }
+      },
+      "current": {
+        "offsets": [
+          3896,
+          4420
+        ],
+        "samples": 1193,
+        "rows_per_call": 380,
+        "single_loads": 5,
+        "paired_loads": 35,
+        "single_stores": 1,
+        "paired_stores": 7,
+        "stack_accesses": 0,
+        "instructions": {
+          "ldp": 35,
+          "add": 6,
+          "fsub.2d": 42,
+          "fadd.2d": 14,
+          "fmul.2d": 14,
+          "stp": 7,
+          "ldr": 5,
+          "fsub": 3,
+          "fadd": 1,
+          "fmul": 1,
+          "str": 1,
+          "sub": 1,
+          "cbnz": 1
+        }
+      }
+    }
+  }
+}

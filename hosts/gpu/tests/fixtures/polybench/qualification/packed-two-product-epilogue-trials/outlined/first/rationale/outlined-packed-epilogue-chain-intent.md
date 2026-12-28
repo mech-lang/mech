@@ -1,0 +1,1 @@
+Dispatch the admitted packed row chain from the ordinary checked adapters. The packed arithmetic is a separate function with two small private banks. It retains the existing scalar producer and row-major consumer epilogues.

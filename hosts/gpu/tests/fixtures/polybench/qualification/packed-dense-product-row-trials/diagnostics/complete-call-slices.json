@@ -1,0 +1,47 @@
+{
+  "diagnostic_complete_call_slices": {
+    "binding": {
+      "A_over_B": 0.5029940119760479,
+      "paired_interval95_percent": [
+        -60.09615384615385,
+        -49.397590361445786
+      ]
+    },
+    "native": {
+      "A_over_B": 1.0369428160601704,
+      "paired_interval95_percent": [
+        -6.157246605620459,
+        13.181924607820172
+      ]
+    },
+    "cleanup": {
+      "A_over_B": 1.2942583732057416,
+      "paired_interval95_percent": [
+        -14.236706689536883,
+        74.25149700598803
+      ]
+    },
+    "complete": {
+      "A_over_B": 1.0296929021761236,
+      "paired_interval95_percent": [
+        -7.457358191193975,
+        10.874556460029217
+      ]
+    }
+  },
+  "actors": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/dense-packed-column-fringes/complete-call-slices/packed-left-fringe-fusion/A/worker",
+      "diagnostic_sha256": "e7f73b69b9309e423e546981f68c8b51e7be505599c097f2ac7637c05c6224e2",
+      "published_sha256": "0f9e1826a971a876e913d1739c036794e0b79bab8d9407bba3d7f7c55462e92c",
+      "Object_sha256": "b11fd919554fbb15d57fa8c5a3425c742bea57367e0206e940ab514a7d9b1b8c"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/dense-packed-column-fringes/complete-call-slices/packed-left-fringe-fusion/B/worker",
+      "diagnostic_sha256": "829bfa0bc5830efa0010de4460f36a38c8fbbe6ab40cc1d67945e1daa769fe1b",
+      "published_sha256": "03fc016dd394d93566130249d567791f50013739b1bc2a29aec93e24f8ae0a17",
+      "Object_sha256": "90101c3b05c05302932870c35a22b0d26118af365f7bbc943606a365f40a3a1c"
+    }
+  },
+  "raw_sha256": "252d51efd8c64e785f2017815484652998ddf6095352eab5410e9239feb1ea01"
+}

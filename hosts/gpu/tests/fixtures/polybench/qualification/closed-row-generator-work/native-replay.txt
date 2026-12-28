@@ -1,0 +1,1 @@
+Verified 797 archived files, 216 generic calls on 18 independently linked actors, 8 complete source-attribution calls, and the pre-fix one-slot failure. Native replay True.

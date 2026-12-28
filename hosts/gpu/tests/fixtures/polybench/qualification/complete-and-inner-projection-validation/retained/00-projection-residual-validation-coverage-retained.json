@@ -1,0 +1,98 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Keep the ordered residual validation proof for the reproduced compiled-entry gain. The paired complete-call estimate is favorable and inconclusive. The exact proof preserves the checked path for partial traversals, nonfinite results and re-entry. All other actors are byte-identical. No holdout measurement informed the decision.",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/selected/compiler",
+      "sha256": "ca892ff70e6a490619db7946dc7158b0c797ff49e6caf27eecd58c84230a4fb7"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/compiler",
+      "sha256": "eb5e52aef0caaf705f6c6f05c613e9d84aeb2ff10665a949cc9e4921e440fc16"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/studies/projection-residual-validation-coverage/intent.json",
+    "sha256": "1db99ba23643cfce96fe5ca575a7acec5b1199f2d9bd9c01e14d2020e7c299ef"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/studies/projection-residual-validation-coverage/plan.json",
+    "sha256": "c5981dde6fb1aebf80b29ea38617a9974a22c5bbfbff549c07b48a4114a59907"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/studies/projection-residual-validation-coverage/screen-whole/result.json",
+        "sha256": "e5b8dbd58bef97ff3e79b2edbb3cbd9bafa01bff391331bfd8d74cdce3893363"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/studies/projection-residual-validation-coverage/screen-whole/observations.jsonl",
+        "sha256": "ccc2c2b1d71b2a358302ee311f5b185ac7627c8a16266b6312e41ceffa862a15"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/studies/projection-residual-validation-coverage/screen-entry/result.json",
+        "sha256": "347e5ab7733a539d7e47861da62d09e9584b216c4225cd2f636663c704431885"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/studies/projection-residual-validation-coverage/screen-entry/observations.jsonl",
+        "sha256": "61cdec96be17f99491a8e6555ac5a08ce075e6d3721f0461c6a4aa0c699deff4"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/studies/projection-residual-validation-coverage/confirm-whole/result.json",
+        "sha256": "9d1ac26d23e732fe7c3448c4117ae4f1289007feda2be9910328d866d0f4d888"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/studies/projection-residual-validation-coverage/confirm-whole/observations.jsonl",
+        "sha256": "1d40386755a69544f5aee24105cb36652017ca93804af98a70b3348e8d9fe778"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/studies/projection-residual-validation-coverage/confirm-entry/result.json",
+        "sha256": "b4312a96fa0e6138806af8f42a2f44b36df0419801b8451e5c64f53ae51f0ceb"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/studies/projection-residual-validation-coverage/confirm-entry/observations.jsonl",
+        "sha256": "abff4db44c9bbea814a66725dd2350c72b314558fce18e819da6594acbbc2a6c"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/projection-residual-validation-coverage-four-confirmations.json",
+      "sha256": "c812de8c4d552ab9be9bd14910fc8225fa4942d935c080ad6803fd150a17b6cc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/physical-work.json",
+      "sha256": "ba0fb98afdbd395d3e9b9ff9c3bf04961f588ada9a082085f0522c8cb9040766"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/replay/receipt.json",
+      "sha256": "ab329c5d8bc1edd7efb7057dd628d842a625cba891f277d4f076af2573e0f7ce"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/bypassed-norm-8/receipt.json",
+      "sha256": "c6b8f738be678fbd921dc258aae8f78aba6860bd74acad5deec5c8d6b779477f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/odd-rows-8/receipt.json",
+      "sha256": "a79a13a8e54ea7add521926411e3ec20f3ce4daee3615f04bca0ca5b3757f90f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/measured.patch",
+      "sha256": "32b8b33e22d6bd8f7a93f34d9529b047deb2576077c9042cdca5087a64e3c15d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/full-scope.json",
+      "sha256": "c7a153210f2d8f7e75d74f02451898edd8bb73bd02396feb4571e8f782688b6c"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

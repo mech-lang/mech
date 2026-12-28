@@ -1,0 +1,48 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "projection-left-looking-lane-products-confirm-three",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-left-looking-lane-products/intent.md",
+      "sha256": "c9633be77ea06248c2a31cd6cb28b35dbd36da887a496117ad527c4b92ce49d8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-left-looking-lane-products/measured.patch",
+      "sha256": "dd3ff33a92b56ffb436b84ae6afac6db0149436010ca0f5b8e44e1ee297be09d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-left-looking-lane-products/focused-scope.json",
+      "sha256": "8772baaac16262f7116da4fa4009db89cc36a75beadb5782564af67eb4695810"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-left-looking-lane-products/physical-work.json",
+      "sha256": "74c9a86d0dbc3ad7f47c45645cb74b1bd17f28f829a113d2d034a550fb424ce1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-left-looking-lane-products/dependency-evidence.json",
+      "sha256": "e9b1ac0ce7cf5b39a5b6d61f5b06105a68b0beca01f2e331630045dc71c0193e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-left-looking-lane-products/gram-replay/receipt.json",
+      "sha256": "87a8cebbe8f436a33ee4e23445dde0d27f8add0b737e9f5e0c0f10c09b530d3b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-left-looking-lane-products/projection-6x8/receipt.json",
+      "sha256": "d7f0553d384b026df01d06cc88d42932daa6ccf358e52966e3d82579c2464020"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-left-looking-lane-products/projection-7x8/receipt.json",
+      "sha256": "e137a9fe016652427497822b5c806e4ec2b6000b2557b530aa020ae3ca7fe8b6"
+    }
+  ],
+  "hypothesis": "Use destination-ordered pairs for an admitted complete private projection. Visit prior pivots in their original order for each destination, keeping all residual rows in registers across those projections. Keep the original ordered products, additions, division, subtraction and final publication. Stage a private column-major copy of generated normalizations to feed the reached projections. The expected savings come from writing each complete residual pair once and removing the corresponding work-buffer reloads and stores between pivots. The exact numerical and allocation replay remains available for incomplete traversals and exceptional results.\n\nUse AArch64 by-element products on both passes of each prior pivot. Reload the generated factors for the update so the live registers can hold the destination rows. Preserve each ordered dot addition at its original place. The left-looking dependency proof and exceptional replay are the same.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

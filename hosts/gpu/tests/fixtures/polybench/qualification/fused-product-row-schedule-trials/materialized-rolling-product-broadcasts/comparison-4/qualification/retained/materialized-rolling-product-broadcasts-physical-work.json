@@ -1,0 +1,156 @@
+{
+  "A": {
+    "original": {
+      "object_sha256": "deebed705044afa1619e8bc24b0b6d0480abd8806b0ca86f794abc864d63d3ac",
+      "arithmetic": {
+        "code_bytes": 3916,
+        "stack_bytes": 8288,
+        "symbol": "mech_compact_f64_products"
+      },
+      "counts_sha256": "845ddb47f3bb8f01cf39fc3b0743177da7b5d949f7d0d5fb2286ceb7cf4779f0",
+      "liveout_sha256": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+      "counts": {
+        "cmp": 92,
+        "add": 2271,
+        "dup.2d": 2,
+        "mul": 8,
+        "bank scalar reads": 0,
+        "bank scalar writes": 0,
+        "bank vector reads": 3592,
+        "fmul.2d": 336,
+        "fadd.2d": 6816,
+        "bank vector writes": 512,
+        "ld1r.2d": 0,
+        "fmul by element": 6624,
+        "madd": 48
+      },
+      "distinct_written_matrix_stack_bytes": 1280
+    },
+    "decoded": {
+      "object_sha256": "deebed705044afa1619e8bc24b0b6d0480abd8806b0ca86f794abc864d63d3ac",
+      "arithmetic": {
+        "code_bytes": 3916,
+        "stack_bytes": 8288,
+        "symbol": "mech_compact_f64_products"
+      },
+      "counts_sha256": "42ee0a59bc1dcb244b4a564c52a89fd4e03d55e243e82d01f490f8b3cf92f0cc",
+      "liveout_sha256": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+      "counts": {
+        "cmp": 92,
+        "add": 2271,
+        "dup.2d": 2,
+        "mul": 8,
+        "bank scalar reads": 0,
+        "bank scalar writes": 0,
+        "bank vector reads": 3592,
+        "fmul.2d": 336,
+        "fadd.2d": 6816,
+        "bank vector writes": 512,
+        "ld1r.2d": 0,
+        "fmul by element": 6624,
+        "madd": 48
+      },
+      "distinct_written_matrix_stack_bytes": 1280
+    }
+  },
+  "B": {
+    "original": {
+      "object_sha256": "94a2a3e9fb5569e8b47c2bbbf2ed3518854379b841ffd7a6b5fccb5639a009ad",
+      "arithmetic": {
+        "code_bytes": 13564,
+        "stack_bytes": 8352,
+        "symbol": "mech_compact_f64_products"
+      },
+      "counts_sha256": "f9e523c71a287fa13c8b6e9be9e9209cdc6c9daa6b7271b5c7b68c4aa9c6d33c",
+      "liveout_sha256": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+      "counts": {
+        "stack scalar writes": 7,
+        "cmp": 65,
+        "add": 1362,
+        "dup.2d": 2,
+        "mul": 16,
+        "bank scalar reads": 0,
+        "bank scalar writes": 0,
+        "bank vector reads": 3504,
+        "fmul.2d": 6960,
+        "fadd.2d": 6816,
+        "bank vector writes": 336,
+        "ld1r.2d": 640,
+        "fmul by element": 0,
+        "madd": 0,
+        "stack scalar reads": 7,
+        "direct matrix stack vector writes": 144
+      },
+      "distinct_written_matrix_stack_bytes": 288,
+      "direct_matrix_stack_offsets": [
+        0,
+        16,
+        32,
+        48,
+        64,
+        80,
+        96,
+        112,
+        128,
+        144,
+        160,
+        176,
+        192,
+        208,
+        224,
+        240,
+        256,
+        272
+      ]
+    },
+    "decoded": {
+      "object_sha256": "94a2a3e9fb5569e8b47c2bbbf2ed3518854379b841ffd7a6b5fccb5639a009ad",
+      "arithmetic": {
+        "code_bytes": 13564,
+        "stack_bytes": 8352,
+        "symbol": "mech_compact_f64_products"
+      },
+      "counts_sha256": "c07db316fd1ba96dfbe95e2ebfb2c4ab1c746747e4a4c00b7a98035dbc4fdcd0",
+      "liveout_sha256": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+      "counts": {
+        "stack scalar writes": 7,
+        "cmp": 65,
+        "add": 1362,
+        "dup.2d": 2,
+        "mul": 16,
+        "bank scalar reads": 0,
+        "bank scalar writes": 0,
+        "bank vector reads": 3504,
+        "fmul.2d": 6960,
+        "fadd.2d": 6816,
+        "bank vector writes": 336,
+        "ld1r.2d": 640,
+        "fmul by element": 0,
+        "madd": 0,
+        "stack scalar reads": 7,
+        "direct matrix stack vector writes": 144
+      },
+      "distinct_written_matrix_stack_bytes": 288,
+      "direct_matrix_stack_offsets": [
+        0,
+        16,
+        32,
+        48,
+        64,
+        80,
+        96,
+        112,
+        128,
+        144,
+        160,
+        176,
+        192,
+        208,
+        224,
+        240,
+        256,
+        272
+      ]
+    }
+  }
+}

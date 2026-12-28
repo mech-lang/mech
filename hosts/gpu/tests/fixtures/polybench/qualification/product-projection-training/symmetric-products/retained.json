@@ -1,0 +1,83 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain symmetric self-products at ef0ffc3e2d. The two-program group improved on both independent boundaries. Correlation prepared entry had a near-zero positive lower confidence bound. Each program executed 12992 ordered product terms in place of 25088.",
+  "scope": [
+    "correlation",
+    "covariance"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/gram-next/reserve-compiler",
+      "sha256": "dd61796ce1b2dcde0dbcdb26a73203208d01927a47865e3f905a011d210c244e"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/segmented-products/combined-compiler",
+      "sha256": "b1530502d9e22f956e1bf6a3ea8b717601535c337322afa8ee03f877350c76b3"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/symmetric-scored/intent.json",
+    "sha256": "768343495c5a8f8008b488885c4088f4697b75f33a4b40a1662588cee10d8313"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/symmetric-scored/plan.json",
+    "sha256": "2dfdb86c023d81f53e4a1c4c8f87872bdc86dd07c8aaf1718c2062fe97c4025b"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/symmetric-scored/screen-whole/result.json",
+        "sha256": "0175af386b66f8350e3a3ed9026ad5291aca1390bc8fddfecaa85f9107a337b7"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/symmetric-scored/screen-whole/observations.jsonl",
+        "sha256": "e776d93b32a72db18a807045714619a8d25978dd96935666e811551c90013118"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/symmetric-scored/screen-entry/result.json",
+        "sha256": "94e4ae726691fd66da525c0b4567d21a484625d8b4962a1f459ddd06dcdfaccd"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/symmetric-scored/screen-entry/observations.jsonl",
+        "sha256": "17d3b4434c19c38458af472fc18c9e92acfa7fd0c67b1804d4dbcb8b61b1cbf9"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/symmetric-scored/confirm-whole/result.json",
+        "sha256": "f13a1fd54acbd72a69b52600c91c3d23118e4ff5922335a2ccdb8201a194522b"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/symmetric-scored/confirm-whole/observations.jsonl",
+        "sha256": "ab544936665bad40551e87e670281d1460e0482d51da1e5e363823f4f730ab98"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/symmetric-scored/confirm-entry/result.json",
+        "sha256": "57ae6506f336c0ce5334cec674e5c0b6bb0fbfd60188c75feba3471b6b14de9f"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/symmetric-scored/confirm-entry/observations.jsonl",
+        "sha256": "5916f3891aa7e65be78307404a68855b605f5abeaf88290621a4b71b5a9684a9"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/symmetric-source.json",
+      "sha256": "b7dba58d900587a721290b50afbda2c72333cb4460791811c5747605dd28f593"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-gram-product/qualifications/after/terms.json",
+      "sha256": "590b429debdde144823f7788d5468c3340cec5ddf179ba6d2ee41ef5caff953e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-gram-product/qualifications/after/receipt.json",
+      "sha256": "333685d936611c4b352ae89015453fc1c1dd0d02e3c98cbb7c93deeb9aeafef7"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

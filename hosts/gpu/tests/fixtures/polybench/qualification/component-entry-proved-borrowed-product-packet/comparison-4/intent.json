@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "entry-proved-borrowed-product-packet-confirm-four",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/intent.md",
+      "sha256": "f9304bcc3d6125591032f819d9249706c899bac8c2eb5b93e6b55e0f4aed9eb4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/candidate.patch",
+      "sha256": "606bef49f86b60118153d4e58f35e30834a7a40df2ff869686566617c471a342"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/edge-2mm/qualification.json",
+      "sha256": "e2fd0f9d3627e208c484807a0d7896e91cd0fb250422f0aa8f85828d803f69bc"
+    }
+  ],
+  "hypothesis": "Use the initialized, disjoint F64 loans already provided by the compact caller. A separate compiler-emitted entry keeps the canonical packet format and validates logical matrix shape, dimensions, product conformance and scratch capacity inside the compiled call. It can omit checks proved by the caller's shared slices and exclusive heap. Existing raw entries keep their defensive checks. The complete-call worker binds the same packet under the timer, and both arms continue preparing their ordinary packet before the compiled-entry timer.\n\nThe candidate also includes the separately qualified paired adjacent coefficient loads. Use the paired-load-only compiler as a matched comparator when isolating the admission effect.\n",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

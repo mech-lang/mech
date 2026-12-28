@@ -1,0 +1,9 @@
+{
+  "program": "cholesky",
+  "retained_for_suite": true,
+  "reason": "Screen and confirmation improved both boundaries. Across 10,660 ordered terms, the selected loop executes 5,130 paired multiplies and 400 scalar tail multiplies.",
+  "measured_compiler": "23ef7416e15a316c007ddf8430b2663d5825d66583eef7ba4a1874618a6d087c",
+  "measured_source": "eb3ddd73389302ad2f783a5a0e92a70c21512900",
+  "accepted_prior_source": "e3371737033bed04fc0d0b59e3a6b5f1d3b71600",
+  "intended_final_source": "e7659044134f6ffd8bebf4f2b6cbf9bea010cddb"
+}

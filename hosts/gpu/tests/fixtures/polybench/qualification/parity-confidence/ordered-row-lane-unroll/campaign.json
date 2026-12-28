@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.confidence-campaign.v1",
+  "sweeps": [
+    {
+      "path": "/private/tmp/mech-polybench-unroll/all-programs/sweep-01/plan.json",
+      "sha256": "b14e22fbe7671f5f5cbc7d7b23deba063822451411b0113b720920f2d3b264b6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-unroll/all-programs/sweep-02/plan.json",
+      "sha256": "ef7b0f0187b0534048fe8d28118226138bc48e85b5d1035b436ebbc124ecbb6e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-unroll/all-programs/sweep-03/plan.json",
+      "sha256": "77e3cbb2e9c63291d5695a653f5bd66096689f04dc7598cabd460bbce661c5cf"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-unroll/all-programs/sweep-04/plan.json",
+      "sha256": "47401a80b8ea9cd4f81be9e531245696be550a83fd3296e2155473b39ff50222"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-unroll/all-programs/sweep-05/plan.json",
+      "sha256": "d3d7c39b85986165013c665784c3d52bf8796a40dcf0c285c6dcccbe578946c0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-unroll/all-programs/sweep-06/plan.json",
+      "sha256": "3311833a8dbc8b1b2319743636688c9c97de4a1f67ad4f0ac539a080e999555f"
+    }
+  ],
+  "blocks_per_sweep": 24,
+  "confidence": "Two-sided 95% paired bootstrap over sweeps and matched blocks",
+  "gate": "Upper endpoint of each benchmark against C is below 1.0"
+}

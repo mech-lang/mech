@@ -1,0 +1,1998 @@
+{
+  "schema": "mech.polybench.full-direct-compact-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "1fb203b8335fca10557c54a4f4521c8a1713e0619bee11e731ebab7c19945bb4",
+  "compiler_driver_sha256": "ff229cb394245562d74a917f2c203d08e170331c29eae76eb31de0b68c9a33e6",
+  "qualification_scope": "All original and decoded artifacts emit linked compact instances with bit-identical outputs to each other and finite agreement with strict C.",
+  "timing_observations": 0,
+  "checks": {
+    "full-focused": {
+      "tests": 210,
+      "sha256": "ee410187349e8913af4ea8c6006625b2f9502719ac397a7162a078b1d8a6af6b"
+    },
+    "full-polybench": {
+      "tests": 30,
+      "sha256": "b5b56d104a11861eaa137ba633f27e078ea6758a839ced594d32483dbc0971a0"
+    },
+    "full-runtime-only": {
+      "passed": true,
+      "sha256": "768fb82c446151422ba42c6577f7371f9c82dd0549bef65206e3332072cee9f9"
+    }
+  },
+  "edge_witnesses": [
+    "unequal-widths",
+    "width-one",
+    "zero-rows",
+    "unequal-rows"
+  ],
+  "cases": {
+    "2mm": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/2mm/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "ed6f86e2c5b939feab7cf49cf60ae82977885a581cc9304bc9b5a4affbed2fda",
+      "object_sha256": "f573bd1003fe3dbf719e7de885b39141096ab48160f3907b6f70276cb2d513f6",
+      "source_sha256": "7ba60323744d94a886cbf88a6925c4a7d298a451bf62c405eede86fcecd7b5b6",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 384,
+      "output_shapes": [
+        [
+          16,
+          24
+        ]
+      ],
+      "max_abs_error": 1.4210854715202004e-14,
+      "live_payload_bytes_until_inspection": 3072,
+      "peak_payload_bytes": 9216,
+      "payload_requests": 5,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "f573bd1003fe3dbf719e7de885b39141096ab48160f3907b6f70276cb2d513f6",
+      "output_sha256": "c3f209314982ee3a4adc06e69cf6fd09d694138dd21dbc03aad696d9728db33c"
+    },
+    "3mm": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/3mm/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "224d7cbfa1f602f65976544a8e1780a95993873d1b7409fa2487eb278b68ac0d",
+      "object_sha256": "634a14c09d80c8523984625439d31c77bc15f0592360749457d45f0440714d02",
+      "source_sha256": "8b044fe251822fd8b585b1accfe084d4c322af5abd48601aa04b578994418646",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 352,
+      "output_shapes": [
+        [
+          16,
+          22
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 2816,
+      "peak_payload_bytes": 8288,
+      "payload_requests": 3,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "634a14c09d80c8523984625439d31c77bc15f0592360749457d45f0440714d02",
+      "output_sha256": "ae2500ffeaa65336d3f7f1a1bc23a2c958573eec7d718d687dfc03e0442c6a34"
+    },
+    "atax": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/atax/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "5329b68b93d8bb43256f693d891aa134766b220829692539b6a8c3d9a0dbbfc6",
+      "object_sha256": "f82850d2e6497ff6f363eaa0fbda4a7686579e3d0bc22daf064b92f3ea59fc9a",
+      "source_sha256": "509a9938a750b830994e8d5f4846c247e6eead3471a395038fa435b012c7cfb9",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 42,
+      "output_shapes": [
+        [
+          42,
+          1
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 336,
+      "peak_payload_bytes": 13408,
+      "payload_requests": 3,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "f82850d2e6497ff6f363eaa0fbda4a7686579e3d0bc22daf064b92f3ea59fc9a",
+      "output_sha256": "bfc51e360989337bd0c5609b1ecf3cfb0c673bb4d7d9264d1581c68ced832782"
+    },
+    "bicg": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/bicg/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "11270e94db1c3585145b090f5bf2211dba303773244739ab707e1e07cc9815e3",
+      "object_sha256": "019e7a242df73a3ecceb41f3e141a6b19bef6f1a8cba0ce651e1625d7cdb8ec4",
+      "source_sha256": "ad80eb32865012a68fd64dc0a32cf16139b20c882b4d9a165aacda59666f2084",
+      "output_types": [
+        {
+          "kind": {
+            "product": [
+              {
+                "name": null,
+                "offset": 0,
+                "packed_offset": 0,
+                "type": {
+                  "kind": {
+                    "array_element": {
+                      "kind": {
+                        "float": true,
+                        "scalar_bytes": 8,
+                        "signed": false
+                      },
+                      "owners": [],
+                      "packed_align": 8,
+                      "packed_bytes": 8,
+                      "words": 1
+                    }
+                  },
+                  "owners": [
+                    5
+                  ],
+                  "packed_align": 8,
+                  "packed_bytes": null,
+                  "words": 6
+                }
+              },
+              {
+                "name": null,
+                "offset": 6,
+                "packed_offset": null,
+                "type": {
+                  "kind": {
+                    "array_element": {
+                      "kind": {
+                        "float": true,
+                        "scalar_bytes": 8,
+                        "signed": false
+                      },
+                      "owners": [],
+                      "packed_align": 8,
+                      "packed_bytes": 8,
+                      "words": 1
+                    }
+                  },
+                  "owners": [
+                    5
+                  ],
+                  "packed_align": 8,
+                  "packed_bytes": null,
+                  "words": 6
+                }
+              }
+            ]
+          },
+          "owners": [
+            5,
+            11
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 12
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 80,
+      "output_shapes": [
+        [
+          38,
+          1
+        ],
+        [
+          42,
+          1
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 640,
+      "peak_payload_bytes": 13072,
+      "payload_requests": 3,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "019e7a242df73a3ecceb41f3e141a6b19bef6f1a8cba0ce651e1625d7cdb8ec4",
+      "output_sha256": "29e16dce1f1d63e9da54c95c4e5d601f7279b7d228e8dbefe6c8091428769400"
+    },
+    "cholesky": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/cholesky/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "fb718865fa5373249400f04e16f85982e3eeaf488d4c115c590a43cf7ef39129",
+      "object_sha256": "19de66ec954c25ff89940448ed17f2acb33039315c0d43de56192e20236ee030",
+      "source_sha256": "5c11d488f791bfd3da69a37b9dfc3ff4eec4d7fd64b54d5f823adf9b9ac452fa",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 1600,
+      "output_shapes": [
+        [
+          40,
+          40
+        ]
+      ],
+      "max_abs_error": 1.887379141862766e-15,
+      "live_payload_bytes_until_inspection": 12800,
+      "peak_payload_bytes": 13568,
+      "payload_requests": 2991,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "19de66ec954c25ff89940448ed17f2acb33039315c0d43de56192e20236ee030",
+      "output_sha256": "fee350aa3654db8f2b1def72a688335a0b1e733b7a04f9e3efacdddad51f5aa4"
+    },
+    "correlation": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/correlation/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "bdee3d150d62157ece19030de5fe8376bb51f3ac88bd8ed8714656fcfebe25c6",
+      "object_sha256": "5de410d925aa1d7f24f69fb656788a4bafdd1cd5f1b16f26aa243c1a49bb5666",
+      "source_sha256": "17eab510250df6dc8ba959f8c83bb2bdd96d11dd1042aeb1100a960b85026515",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 784,
+      "output_shapes": [
+        [
+          28,
+          28
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 6272,
+      "peak_payload_bytes": 20608,
+      "payload_requests": 162,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "5de410d925aa1d7f24f69fb656788a4bafdd1cd5f1b16f26aa243c1a49bb5666",
+      "output_sha256": "91f386111b4536f1c87c3d766c04d3a192db282903a0791bbc60059660340d22"
+    },
+    "covariance": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/covariance/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "c7a89f80382627f2d10288506db25d0d0518d8e7d92b6be5cd15774255bade03",
+      "object_sha256": "b6f1d4ea96027c31592c679be558168eb459a67bb3b1581a27ae47c3e083a55c",
+      "source_sha256": "354aeb3e176cd327c8660206ca163bbc6e87fcbfaae4ddbd195c5aa4455c3f87",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 784,
+      "output_shapes": [
+        [
+          28,
+          28
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 6272,
+      "peak_payload_bytes": 20608,
+      "payload_requests": 6,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "b6f1d4ea96027c31592c679be558168eb459a67bb3b1581a27ae47c3e083a55c",
+      "output_sha256": "cee2369e27bffd5347f46f7fd19e9df8e77b6e84d2d03e35f4f4d4a01f337593"
+    },
+    "deriche": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/deriche/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "7397aa8e39bd6bfad1dc65ea85c4de5dd983675cf6ab5179ab63bc75305b362c",
+      "object_sha256": "1398570cd00f73786896b345f96ddcb1804c14e217618b6acbb9fe8eebae973f",
+      "source_sha256": "73dd0bbdc2048cb3dea73a499f9e6557b4ab2b0eff988da2ad6cea344e7daf6c",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 4096,
+      "output_shapes": [
+        [
+          64,
+          64
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 32768,
+      "peak_payload_bytes": 111040,
+      "payload_requests": 3226,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "1398570cd00f73786896b345f96ddcb1804c14e217618b6acbb9fe8eebae973f",
+      "output_sha256": "7470e16e6ec413251659043b2c867d4f8b9a3887dbb80a9758d1f6cc62fa8a0b"
+    },
+    "doitgen": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/doitgen/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "7ae74ed4353356dc891bc066d8daf0ce73d1790e2923007f303cd0f3bf662f43",
+      "object_sha256": "5beac245577781ddfd6da355eef2121fb09175e49ceff6e4952761c88f4be39a",
+      "source_sha256": "fdcdb96925e013d913ed4ed88043636116c13e225d4124d0a0495dec97e81f37",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 960,
+      "output_shapes": [
+        [
+          80,
+          12
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 7680,
+      "peak_payload_bytes": 7680,
+      "payload_requests": 1,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "5beac245577781ddfd6da355eef2121fb09175e49ceff6e4952761c88f4be39a",
+      "output_sha256": "7e11cf241d4417323fbf73ba351960c64c74902915bc46676dd667fd74275286"
+    },
+    "durbin": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/durbin/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "8b50a1503b053c17ef036a22f75f81cbf62c92f16b237d0280f4a8b15105626e",
+      "object_sha256": "147d4595c6e94d46757a93cb9cebeb6acd4aba889168e0f83bad3b39284655d5",
+      "source_sha256": "62da21e96d894e89a7f94f39d14795e70413a86053487aa7cb2e2c35fa4edf77",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 40,
+      "output_shapes": [
+        [
+          40,
+          1
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 320,
+      "peak_payload_bytes": 1088,
+      "payload_requests": 409,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "147d4595c6e94d46757a93cb9cebeb6acd4aba889168e0f83bad3b39284655d5",
+      "output_sha256": "f725cc40516ed7f5d62cb585ca1e560df76ac6f164e8a49ff10525421eece485"
+    },
+    "gemm": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/gemm/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "75ca2b625344991489b17415201fc7b6751056c4ebf0c86e1401e77fc961f7db",
+      "object_sha256": "ee34fab2b7eb7656f62f99e8b24cddd3566bfd362ebe2c7475a19139a642f5ac",
+      "source_sha256": "3f738611433fdade00258c76485f6c63634268fc95bf4f9e74b9a685ad178111",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 500,
+      "output_shapes": [
+        [
+          20,
+          25
+        ]
+      ],
+      "max_abs_error": 7.105427357601002e-15,
+      "live_payload_bytes_until_inspection": 4000,
+      "peak_payload_bytes": 12000,
+      "payload_requests": 4,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "ee34fab2b7eb7656f62f99e8b24cddd3566bfd362ebe2c7475a19139a642f5ac",
+      "output_sha256": "34b19bf17c2859cc46b99514a0233a329a902f94c07a2fd92e735ccf7945532a"
+    },
+    "gramschmidt": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/gramschmidt/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "ad4e12c7a7c71b92b950ebd63d41533c039c495ba7057525b6b61295d24d7fbc",
+      "object_sha256": "964aeebd95b10fa3ba749d2ac64a7f841d69d4b55ea2c7f5fcbf3b8a818fc6af",
+      "source_sha256": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd",
+      "output_types": [
+        {
+          "kind": {
+            "product": [
+              {
+                "name": null,
+                "offset": 0,
+                "packed_offset": 0,
+                "type": {
+                  "kind": {
+                    "array_element": {
+                      "kind": {
+                        "float": true,
+                        "scalar_bytes": 8,
+                        "signed": false
+                      },
+                      "owners": [],
+                      "packed_align": 8,
+                      "packed_bytes": 8,
+                      "words": 1
+                    }
+                  },
+                  "owners": [
+                    5
+                  ],
+                  "packed_align": 8,
+                  "packed_bytes": null,
+                  "words": 6
+                }
+              },
+              {
+                "name": null,
+                "offset": 6,
+                "packed_offset": null,
+                "type": {
+                  "kind": {
+                    "array_element": {
+                      "kind": {
+                        "float": true,
+                        "scalar_bytes": 8,
+                        "signed": false
+                      },
+                      "owners": [],
+                      "packed_align": 8,
+                      "packed_bytes": 8,
+                      "words": 1
+                    }
+                  },
+                  "owners": [
+                    5
+                  ],
+                  "packed_align": 8,
+                  "packed_bytes": null,
+                  "words": 6
+                }
+              },
+              {
+                "name": null,
+                "offset": 12,
+                "packed_offset": null,
+                "type": {
+                  "kind": {
+                    "array_element": {
+                      "kind": {
+                        "float": true,
+                        "scalar_bytes": 8,
+                        "signed": false
+                      },
+                      "owners": [],
+                      "packed_align": 8,
+                      "packed_bytes": 8,
+                      "words": 1
+                    }
+                  },
+                  "owners": [
+                    5
+                  ],
+                  "packed_align": 8,
+                  "packed_bytes": null,
+                  "words": 6
+                }
+              }
+            ]
+          },
+          "owners": [
+            5,
+            11,
+            17
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 18
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 2100,
+      "output_shapes": [
+        [
+          20,
+          30
+        ],
+        [
+          30,
+          30
+        ],
+        [
+          20,
+          30
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 16800,
+      "peak_payload_bytes": 28976,
+      "payload_requests": 16725,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "964aeebd95b10fa3ba749d2ac64a7f841d69d4b55ea2c7f5fcbf3b8a818fc6af",
+      "output_sha256": "78578ea6d60ebe1fc974decd77eb1979bfea200d5d16bf07aea0c54b8b61b11a"
+    },
+    "mvt": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/mvt/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "4cb9696ab900daba8b490eb421f2e60601d5a7d025df6e17af669435b1353916",
+      "object_sha256": "a8812c46751f32ba1e20aba6397e8630e85c34fed1116a85fdc84d16a15e806e",
+      "source_sha256": "dcdbc81b044cf721648a6527ed9f6c6c5d99304f9d65fca4b7590e615a2f1f83",
+      "output_types": [
+        {
+          "kind": {
+            "product": [
+              {
+                "name": null,
+                "offset": 0,
+                "packed_offset": 0,
+                "type": {
+                  "kind": {
+                    "array_element": {
+                      "kind": {
+                        "float": true,
+                        "scalar_bytes": 8,
+                        "signed": false
+                      },
+                      "owners": [],
+                      "packed_align": 8,
+                      "packed_bytes": 8,
+                      "words": 1
+                    }
+                  },
+                  "owners": [
+                    5
+                  ],
+                  "packed_align": 8,
+                  "packed_bytes": null,
+                  "words": 6
+                }
+              },
+              {
+                "name": null,
+                "offset": 6,
+                "packed_offset": null,
+                "type": {
+                  "kind": {
+                    "array_element": {
+                      "kind": {
+                        "float": true,
+                        "scalar_bytes": 8,
+                        "signed": false
+                      },
+                      "owners": [],
+                      "packed_align": 8,
+                      "packed_bytes": 8,
+                      "words": 1
+                    }
+                  },
+                  "owners": [
+                    5
+                  ],
+                  "packed_align": 8,
+                  "packed_bytes": null,
+                  "words": 6
+                }
+              }
+            ]
+          },
+          "owners": [
+            5,
+            11
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 12
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 80,
+      "output_shapes": [
+        [
+          40,
+          1
+        ],
+        [
+          40,
+          1
+        ]
+      ],
+      "max_abs_error": 3.552713678800501e-15,
+      "live_payload_bytes_until_inspection": 640,
+      "peak_payload_bytes": 13440,
+      "payload_requests": 5,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "a8812c46751f32ba1e20aba6397e8630e85c34fed1116a85fdc84d16a15e806e",
+      "output_sha256": "b3f061f1ac4abe1b145fe76f89b45c750681a53f92007663f32bfbf322176955"
+    },
+    "nussinov": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/nussinov/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "a8d01bae401fc8af44fdec63e8f9fb7257209948f4e627c962d7712f4c26d6ce",
+      "object_sha256": "74a1877c9b7a53fe02e9f52daf3b2f86cc486d977e7258c1416efc4d8287e147",
+      "source_sha256": "13e227bd65e4a450fe3a1ac48995911d214c9e070c6eccf3ffde41ac6cb0f6fd",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 3600,
+      "output_shapes": [
+        [
+          60,
+          60
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 28800,
+      "peak_payload_bytes": 28800,
+      "payload_requests": 1,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "74a1877c9b7a53fe02e9f52daf3b2f86cc486d977e7258c1416efc4d8287e147",
+      "output_sha256": "3f2d93a6a73e4d7c842a215af94af4fd57db99602cb82edc4ddf4d41e52badd2"
+    },
+    "seidel-2d": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/seidel-2d/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "e3da09d1905de87a46d85b7fe16f6d9dd18a1b037117e393633a44df2bfb33a9",
+      "object_sha256": "83c0ab4f1676964f63897ecee6a71eeff0d189ca837dcd1c5004652ea7999099",
+      "source_sha256": "16e7ea753a2825eec81f7068cc49d689ba2aa8db38189927286507fec8d2f93e",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 1600,
+      "output_shapes": [
+        [
+          40,
+          40
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 12800,
+      "peak_payload_bytes": 12800,
+      "payload_requests": 1,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "83c0ab4f1676964f63897ecee6a71eeff0d189ca837dcd1c5004652ea7999099",
+      "output_sha256": "74b6bef934e7fd3132feaf5a9b9181f9cf6ee8418d87ad722dedd884ecbc1d6f"
+    },
+    "adi": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/adi/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "a3ebd40fe44878e2d4f9fd6e2c52b4b329e2989ca4ab613a27a73eb2c8cf690c",
+      "object_sha256": "89166cb7fbc5e0abf8af709696c342bc11fdb06c8b741030ed400f70608f2448",
+      "source_sha256": "4eef6deb3462a70ad1a4f04bec4ed4420670091b3f4846e978b1af19c950e621",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 400,
+      "output_shapes": [
+        [
+          20,
+          20
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 3200,
+      "peak_payload_bytes": 24000,
+      "payload_requests": 162900,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "89166cb7fbc5e0abf8af709696c342bc11fdb06c8b741030ed400f70608f2448",
+      "output_sha256": "bbae2044e62ffea0efdd1839d1fedf16d2fa57581fa8f0c60d030a05287a0738"
+    },
+    "fdtd-2d": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/fdtd-2d/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "3ae9282e65e15616bcae2f9979d6d55a532de264052780c73418c1b3d68aa005",
+      "object_sha256": "b19e8fd52dce5d8f051403ff6fd099a003d07cba750e04ebf11ac7b451ec8630",
+      "source_sha256": "8e46cb2addaf56d522e75b690735ef39f066e7768b06322100697a4e0da26491",
+      "output_types": [
+        {
+          "kind": {
+            "product": [
+              {
+                "name": null,
+                "offset": 0,
+                "packed_offset": 0,
+                "type": {
+                  "kind": {
+                    "array_element": {
+                      "kind": {
+                        "float": true,
+                        "scalar_bytes": 8,
+                        "signed": false
+                      },
+                      "owners": [],
+                      "packed_align": 8,
+                      "packed_bytes": 8,
+                      "words": 1
+                    }
+                  },
+                  "owners": [
+                    5
+                  ],
+                  "packed_align": 8,
+                  "packed_bytes": null,
+                  "words": 6
+                }
+              },
+              {
+                "name": null,
+                "offset": 6,
+                "packed_offset": null,
+                "type": {
+                  "kind": {
+                    "array_element": {
+                      "kind": {
+                        "float": true,
+                        "scalar_bytes": 8,
+                        "signed": false
+                      },
+                      "owners": [],
+                      "packed_align": 8,
+                      "packed_bytes": 8,
+                      "words": 1
+                    }
+                  },
+                  "owners": [
+                    5
+                  ],
+                  "packed_align": 8,
+                  "packed_bytes": null,
+                  "words": 6
+                }
+              },
+              {
+                "name": null,
+                "offset": 12,
+                "packed_offset": null,
+                "type": {
+                  "kind": {
+                    "array_element": {
+                      "kind": {
+                        "float": true,
+                        "scalar_bytes": 8,
+                        "signed": false
+                      },
+                      "owners": [],
+                      "packed_align": 8,
+                      "packed_bytes": 8,
+                      "words": 1
+                    }
+                  },
+                  "owners": [
+                    5
+                  ],
+                  "packed_align": 8,
+                  "packed_bytes": null,
+                  "words": 6
+                }
+              }
+            ]
+          },
+          "owners": [
+            5,
+            11,
+            17
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 18
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 1800,
+      "output_shapes": [
+        [
+          20,
+          30
+        ],
+        [
+          20,
+          30
+        ],
+        [
+          20,
+          30
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 14400,
+      "peak_payload_bytes": 22240,
+      "payload_requests": 9420,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "b19e8fd52dce5d8f051403ff6fd099a003d07cba750e04ebf11ac7b451ec8630",
+      "output_sha256": "494fe07027aef88f36cb21da25b289af1c3bc7500855bc6d2e5f26974725a2b6"
+    },
+    "floyd-warshall": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/floyd-warshall/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "5b9a55aef0c47fd37514f468f374540a89dad4ae98bd774d4b1c69be8abe092d",
+      "object_sha256": "696f4d71accf4a53a215e1dfed652d4d02b9971996cbdd9ac4c142e73097de7d",
+      "source_sha256": "d46ae4cfd3e5bb6d6afdb6967dc7be317e3d71443b1cfe7b0be5a2950b376ec6",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 3600,
+      "output_shapes": [
+        [
+          60,
+          60
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 28800,
+      "peak_payload_bytes": 94080,
+      "payload_requests": 22200,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "696f4d71accf4a53a215e1dfed652d4d02b9971996cbdd9ac4c142e73097de7d",
+      "output_sha256": "c5ce0e995c51b174d3ac80ab85b55da2bf27d631c098ab09cff86ea7b840fefb"
+    },
+    "gemver": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/gemver/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "e8717f543a491e7bf462586759da4fb9d09c85464bc8cc1d6cc2d5d00be0d3e2",
+      "object_sha256": "78e5bb5ba2532cfb76deea0777debb00159b45979c9c824dc96baa7757aa86e4",
+      "source_sha256": "cadbb064acc0b2ba4399e64c12d518b5968e8ab010ce11bd1b48cfed346cebec",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 40,
+      "output_shapes": [
+        [
+          40,
+          1
+        ]
+      ],
+      "max_abs_error": 1.3642420526593924e-12,
+      "live_payload_bytes_until_inspection": 320,
+      "peak_payload_bytes": 38400,
+      "payload_requests": 14,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "78e5bb5ba2532cfb76deea0777debb00159b45979c9c824dc96baa7757aa86e4",
+      "output_sha256": "97c6b68eed9ee139d49f382253e19a8f3e418ddea8d6b476a3e3bf02d240b98f"
+    },
+    "gesummv": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/gesummv/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "443f020f358696eed07975951750dbe011fa1c6bc18e91a5a6a00c451f5e7c15",
+      "object_sha256": "2326fc99d93d938399bb1fa6b7df8ce3b0e4b0339ee55ea43f99fc9c583c8997",
+      "source_sha256": "00221010bd148c6308132c0c20d85edc794ea445140a8509f062fce6403f8f41",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 30,
+      "output_shapes": [
+        [
+          30,
+          1
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 240,
+      "peak_payload_bytes": 720,
+      "payload_requests": 5,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "2326fc99d93d938399bb1fa6b7df8ce3b0e4b0339ee55ea43f99fc9c583c8997",
+      "output_sha256": "9cda1c613988fa63ce0b804a089627f31e6b99845a364cd8ceb368a344c33a9d"
+    },
+    "heat-3d": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/heat-3d/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "f91feda1c8223cf0310b118fa71696303c2c3475afa26c9d8aed42fe82b8d3d4",
+      "object_sha256": "3069887f57365507d393d3c6b30eaffbd35bc35742b40a51c4443dd5df5fa50d",
+      "source_sha256": "5c1df9f38726634ed9b0407320c7c84cbd212e54805996c36ec0a969ea2553e8",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 1000,
+      "output_shapes": [
+        [
+          100,
+          10
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 8000,
+      "peak_payload_bytes": 32800,
+      "payload_requests": 3040,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "3069887f57365507d393d3c6b30eaffbd35bc35742b40a51c4443dd5df5fa50d",
+      "output_sha256": "06f361337873c2caea01cf34204c1c486ee6b00a7b3c6c5f5fe3928b60065b54"
+    },
+    "jacobi-1d": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/jacobi-1d/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "cd8f1a149cdc5465e84c6d26bb4679cc2c7f8f909fd165db9589278ffa7efb77",
+      "object_sha256": "df137346b88abf2131cafcaf328d331f16b7873e3f0a49f396405a5ba4756c6a",
+      "source_sha256": "8323ac8a0b980045166aab68fda04fa74d3f800a366871bfc3f8d9e2423d71a9",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 30,
+      "output_shapes": [
+        [
+          30,
+          1
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 240,
+      "peak_payload_bytes": 864,
+      "payload_requests": 200,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "df137346b88abf2131cafcaf328d331f16b7873e3f0a49f396405a5ba4756c6a",
+      "output_sha256": "647f39d61e0013a1fdb8a433559012864eb1e4bd0b003b428c8ad14588f6d155"
+    },
+    "jacobi-2d": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/jacobi-2d/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "5442395fc19fe6efe6d96106a69d08b4838846e3ed13cc92e36e44d6dda7bc52",
+      "object_sha256": "b133b66a1f9a231b093227ab6caded7e03af1433a5633997cff9939931fc5653",
+      "source_sha256": "07d9a1d89939fd28f7fb945b798de1b382108acdaeac368d121acb1a338050f2",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 900,
+      "output_shapes": [
+        [
+          30,
+          30
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 7200,
+      "peak_payload_bytes": 26160,
+      "payload_requests": 6280,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "b133b66a1f9a231b093227ab6caded7e03af1433a5633997cff9939931fc5653",
+      "output_sha256": "ddda481878308d20016ad59fc56c39ede2c9105478a93672282fa04913e41cbb"
+    },
+    "lu": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/lu/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "d2cb00c2cd6c3bb513cdd41c5c5b7e463951bbb5a1d8d0ec97e95bde29de5b9c",
+      "object_sha256": "9d44824d9cc745ff7b6f38ac7dc2d34fd543c8b6e84200821e4b8798d62498f0",
+      "source_sha256": "7fb265c2d68670d34a1e6ff86f6e2440ae114b20768a19c78016e37e90a310d8",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 1600,
+      "output_shapes": [
+        [
+          40,
+          40
+        ]
+      ],
+      "max_abs_error": 3.9968028886505635e-15,
+      "live_payload_bytes_until_inspection": 12800,
+      "peak_payload_bytes": 41920,
+      "payload_requests": 15766,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "9d44824d9cc745ff7b6f38ac7dc2d34fd543c8b6e84200821e4b8798d62498f0",
+      "output_sha256": "a6a6f8826db1940e95ee6566e0ef3b0ee8ee1e411321b9824b120c053a1ad48b"
+    },
+    "ludcmp": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/ludcmp/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "175f891dd78ccd78fb12bd94bcfac7b4ae6086a3fa3d90c1c756adff40a85393",
+      "object_sha256": "99586d9aedd6942d050a576d0ce40b06422e9cfec67dc471e55a5a2312c24cc9",
+      "source_sha256": "a652f9599cb42263da892b83aa1fbe9662e1b20df6cadfb058274a0abc0cfcf5",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 40,
+      "output_shapes": [
+        [
+          40,
+          1
+        ]
+      ],
+      "max_abs_error": 7.495089618392292e-16,
+      "live_payload_bytes_until_inspection": 320,
+      "peak_payload_bytes": 41920,
+      "payload_requests": 16116,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "99586d9aedd6942d050a576d0ce40b06422e9cfec67dc471e55a5a2312c24cc9",
+      "output_sha256": "921fb834863991af0c4b2c33de54aa44a41e087c5c40fa7d39b127924e515d45"
+    },
+    "symm": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/symm/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "37cc0462c727da3d83b96a2eba734dd3c543c4c5648f65c55b049302a625ff0f",
+      "object_sha256": "ea62e61879de9a2ec837131b6668f4e9fda9a49fffc4cafe3d55cead37e14ff3",
+      "source_sha256": "6d71a90011f9b57928b2184710f19e0491147d2d1eaddac79ee974e93a49fef7",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 600,
+      "output_shapes": [
+        [
+          20,
+          30
+        ]
+      ],
+      "max_abs_error": 2.842170943040401e-14,
+      "live_payload_bytes_until_inspection": 4800,
+      "peak_payload_bytes": 14400,
+      "payload_requests": 111,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "ea62e61879de9a2ec837131b6668f4e9fda9a49fffc4cafe3d55cead37e14ff3",
+      "output_sha256": "64318c51c2e8aab4b53ebc19b016b341a09f77f5de586c874ede9c8d2a60cb4a"
+    },
+    "syr2k": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/syr2k/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "f07862c930f279ec0f5e62315745a28616fc3510c6dbd987dcb27613768378fc",
+      "object_sha256": "3510a5aef35b3e4cc740fcd6118e3985f226cc5364ac473f8a10f07cc044044d",
+      "source_sha256": "0aca0944ba571592754e6f8358b42d7a8fdb62147d37acf4f066a8debe3a6d14",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 900,
+      "output_shapes": [
+        [
+          30,
+          30
+        ]
+      ],
+      "max_abs_error": 7.105427357601002e-15,
+      "live_payload_bytes_until_inspection": 7200,
+      "peak_payload_bytes": 21600,
+      "payload_requests": 166,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "3510a5aef35b3e4cc740fcd6118e3985f226cc5364ac473f8a10f07cc044044d",
+      "output_sha256": "4c5c047cfa3f70ac7863eccdd2ae7216883819d19bc69e317912c48d9d87d135"
+    },
+    "syrk": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/syrk/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "f9a4846fe387aee53e61d93bced97cc9cbb8aab5c94137650f09bf36f08cc7f0",
+      "object_sha256": "a20d63f33ddbb59dfb3d7ce951339ee95e8652d06b0328bf4fd47adc5067af74",
+      "source_sha256": "8da7871082a91840b9fcc3cbee206cc86f2e85ae740fa9a38ca0f563569ab4b5",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 900,
+      "output_shapes": [
+        [
+          30,
+          30
+        ]
+      ],
+      "max_abs_error": 5.329070518200751e-15,
+      "live_payload_bytes_until_inspection": 7200,
+      "peak_payload_bytes": 21600,
+      "payload_requests": 162,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "a20d63f33ddbb59dfb3d7ce951339ee95e8652d06b0328bf4fd47adc5067af74",
+      "output_sha256": "9a27658d0fdb5a1cad6f192f5a5907a95b4803f9b227b508b6ed99b3bcd5b742"
+    },
+    "trisolv": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/trisolv/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "603417ba343f1bfb5269a88c16aa978a9ab353e71a21f843ad8f228acb384a0e",
+      "object_sha256": "2b73be217f5e3cbe8c71d75fc3b5cf3b68bf1bc4b61d0703170ca708ea1ea3b6",
+      "source_sha256": "be9fde0ca616e82d3a37a511a6a9cfba29026c42eae5d66d45956d8ca3aacb11",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 40,
+      "output_shapes": [
+        [
+          40,
+          1
+        ]
+      ],
+      "max_abs_error": 6.63358257213531e-15,
+      "live_payload_bytes_until_inspection": 320,
+      "peak_payload_bytes": 1088,
+      "payload_requests": 175,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "2b73be217f5e3cbe8c71d75fc3b5cf3b68bf1bc4b61d0703170ca708ea1ea3b6",
+      "output_sha256": "5a21f79cefdbb5e93f675ec8adba7d5b85ccc0e040659e62db8a7f36cacc9bb0"
+    },
+    "trmm": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/full-original/trmm/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "2afaa74dbf824221dbc7e2a35fffd4c5e1e58749175f7c8498e5b3dba83ea370",
+      "object_sha256": "e0205e79788daf82b0b8b0572e1ede94ca714ab4d74279f5ae686bd5113322a8",
+      "source_sha256": "14c42b4a82f8ac4302fa90b3cf32cac2e96f2bc41cf4a55b8882883f1a5179b5",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 600,
+      "output_shapes": [
+        [
+          20,
+          30
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 4800,
+      "peak_payload_bytes": 9600,
+      "payload_requests": 109,
+      "cleanup_live_payload_bytes": 0,
+      "original_decoded_outputs_and_heap_counters_exact": true,
+      "decoded_object_sha256": "e0205e79788daf82b0b8b0572e1ede94ca714ab4d74279f5ae686bd5113322a8",
+      "output_sha256": "d95b18662a2414a7e49d077e2ec76d68134b4cf58e250fd837f9dc60e65dd47d"
+    }
+  },
+  "evidence": {
+    "path": "qualification/round-233-compact-polybench/linked-qualification.tar.gz",
+    "sha256": "fcb7122c634f3be93e9954abcb5910cfd980505386aa74086eccd7ab5b6f100b"
+  }
+}

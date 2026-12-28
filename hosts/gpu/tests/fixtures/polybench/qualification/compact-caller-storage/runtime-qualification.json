@@ -1,0 +1,43 @@
+{
+  "scope": "Serial bounded caller storage for the existing compact v2 entry",
+  "requirements": "Checked cumulative requests in execution order, alignment and owner registry slots; no recycling during a call.",
+  "complete_entry_campaign": "Measured separately after a source-derived plan has qualified.",
+  "checked_files": {
+    "scripts/unsafe-boundaries.allowlist": "6f541a2e119ae6c717471cb4f44777a6b52f6a473863e9fdf9b0b1fd6a20ba10",
+    "hosts/gpu/tests/compact_workspace.rs": "e6ada008d3a4c7ebf2c73f93d96efba48b41c77ac79722e06e49762bdbd17791",
+    "hosts/gpu/tests/canonical_artifact_program.rs": "a8b6cf6e4623c21cd5c2b0568ea57d9e0edf60547d6c7f35a782562129cd9502",
+    "hosts/gpu/src/native_artifact/compact_runtime/owner_storage.rs": "7a6e5838437ff5699323db2593f3d9e99d79d02bc0a9f180e838ed22874b066f",
+    "hosts/gpu/src/native_artifact/compact_runtime/small_scratch.rs": "022860f7e5c17fe60ae80bd49ca3e3dedf85800567a193e875f8ef5e30148041",
+    "hosts/gpu/src/native_artifact/compact_runtime/owner_registry.rs": "f878792b14a8fb999cca05a51b3e038b76e1027fc7f05df2249cf177dc12d624",
+    "hosts/gpu/src/native_artifact/compact_runtime/zero_pages.rs": "84bda32633b7c048eb7d17dd6b1668c95b9fa9730da3d0b7458e4e64418c7848",
+    "hosts/gpu/src/native_artifact/compact_runtime/fixed_transform.rs": "19fa1ce5c37a4d69e703a06f7e964d79322941c3084dffd7740016b210ee2bc1",
+    "hosts/gpu/src/native_artifact/compact_runtime/gap_kernel.rs": "aaa55e6b8bbb730c11a0ea79aa86416885ca0f15dc4fd14b04eeaad03a586633",
+    "hosts/gpu/src/native_artifact/compact_runtime/mod.rs": "1ac7f390509033c69a4225ef80cbea215c1df1217144a84cd114dc642b85098a",
+    "hosts/gpu/src/native_artifact/compact_runtime/workspace.rs": "677af8f44ce0de2b371b5859a489c1ec163179f89dfa332a270197f5c8e91ec0",
+    "hosts/gpu/src/native_artifact/compact_runtime/terminal_appends.rs": "7afaea87940d7daddf885e755f5fefeb7a0d7b1010a484aa94630b58c77898ca"
+  },
+  "tests": {
+    "unit-results.log": {
+      "sha256": "9b583e3c5d2eb0b03a1c1386ad973882c44355f3edd8cb6b06d6658e3ced49ab",
+      "result": "test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"
+    },
+    "unit-results-12.log": {
+      "sha256": "9b583e3c5d2eb0b03a1c1386ad973882c44355f3edd8cb6b06d6658e3ced49ab",
+      "result": "test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"
+    },
+    "integration-results.log": {
+      "sha256": "9ee3c4371d1a5e1546c5e25e539a3f442498a76f7eecde0b5acaa04442d26778",
+      "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+    }
+  },
+  "protected_layout": {
+    "before": "Heap=152 counters=48 owner=48 alignment=8 storage=48 copies=72",
+    "after": "Heap=152 counters=48 owner=48 alignment=8 storage=48 copies=72"
+  },
+  "standalone_allocator_check": {
+    "requests": 0,
+    "bytes": 0,
+    "concurrent_owners": 32,
+    "reuse_cycles": 2
+  }
+}

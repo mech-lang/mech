@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "atax": {
+        "previous_ratio": 0.9871805675808327,
+        "new_ratio": 1.000262915353185,
+        "speedup_percent": -1.3078909126340021,
+        "interval95_percent": [
+          -6.487059258187278,
+          3.3804476243393777
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.9871805675808327,
+        "new_ratio": 1.000262915353185,
+        "speedup_percent": -1.3078909126340021,
+        "interval95_percent": [
+          -6.487059258187278,
+          3.3804476243393777
+        ]
+      }
+    },
+    "campaigns": [
+      "../scalar-lane-fmul/studies/scalar-lane-fmul",
+      "../scalar-lane-fmul/studies/scalar-lane-fmul-recheck",
+      "fp-register-lane-multiply",
+      "fp-register-lane-multiply-recheck"
+    ],
+    "observation_sha256": [
+      "9e5ce03e65985dcd55e67415272b650d9b09e43195050e4121cfd079245a5e7c",
+      "fa374cb2f4ea64775a3590178e7f939bf743ea43216dcdde2f8703c1b49eae0f",
+      "298d825bf9adf0009fdd835a7524568ab1aa20d302c13823d975e29bd8ed3f65",
+      "85f1e5457e54a9359926598ad17a9cc85c99cdc6d737d31cc555bd6467d78d4e"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "atax": {
+        "previous_ratio": 1.137030255053526,
+        "new_ratio": 1.0910327441161234,
+        "speedup_percent": 4.2159606286305,
+        "interval95_percent": [
+          -0.34592980616334756,
+          8.194965437784795
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.137030255053526,
+        "new_ratio": 1.0910327441161234,
+        "speedup_percent": 4.2159606286305,
+        "interval95_percent": [
+          -0.34592980616334756,
+          8.194965437784795
+        ]
+      }
+    },
+    "campaigns": [
+      "../scalar-lane-fmul/studies/scalar-lane-fmul",
+      "../scalar-lane-fmul/studies/scalar-lane-fmul-recheck",
+      "fp-register-lane-multiply",
+      "fp-register-lane-multiply-recheck"
+    ],
+    "observation_sha256": [
+      "74e6f45b362a5e3641e6466cb0fdc0291e90b9b99ef760d1c08541436850f48a",
+      "5810c85098cc3c9cafbe66ad6ebe1339e03449ea55a1371ffb03356dbb17072f",
+      "7ec1abdf261615908fbc59f2a8ff61db65cd189bd1f8f1ad04deac3e27f58c28",
+      "918edf4d1e8220922f23420efafbf330a69f543bdb69d10738d27e3bcc2f5f24"
+    ]
+  }
+}

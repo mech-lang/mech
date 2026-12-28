@@ -1,0 +1,60 @@
+{
+  "schema": "mech.polybench.borrowed-generator-rows-plan.v1",
+  "created_at": "2026-12-01T20:00:00.817581+00:00",
+  "foundation_commit": "2b7152d222a14259a049ee20e6f49f44dfcb54c7",
+  "foundation_fingerprint": "946a6803a6a3b74ee0c114afde2a54d514c23c4b40e38fb375b1f837e95f6bbd",
+  "accepted_history_index": 79,
+  "working_history_index": 86,
+  "scope": "A pure range map which reads successive columns of one fixed, currently pinned F64 matrix row can supply a private row view to read-only consumers in the same admitted generator. Preserve the existing frame layout, source visitation totals, resource charges, error replay and input lifetime.",
+  "selection": "Deriche was the sole optimization benchmark with slower medians against the same accepted executable in both registered measurements. The complete checked turn executes 7.58 times C's instructions and the current warm CPU profile locates 86.52 percent of checked self samples in the generated wrapper.",
+  "profiling_evidence": {
+    "training-experiments/selected-leaf-matrix-factories-filter-profile.json": "3e3e347221f1cb2e0b50a1eb6a37068bb937a0b0946484b22002bbad8d2f82f6",
+    "training-experiments/selected-leaf-matrix-factories-filter-cost.json": "e2c5302f80ed10121350f99980ac26fefb281729b4bcb40a26489ea974d0c631"
+  },
+  "source_sha256": "73dd0bbdc2048cb3dea73a499f9e6557b4ab2b0eff988da2ad6cea344e7daf6c",
+  "object_metadata_sha256": "a27938ce7182225a66594c8e9907d1a70e15cbf1b8e45375932a79276a937e88",
+  "reached_source_shapes": [
+    {
+      "parent": 35,
+      "entry": 39,
+      "consumer_value": 46,
+      "input": 1,
+      "rows": 64,
+      "columns": 64
+    },
+    {
+      "parent": 35,
+      "entry": 114,
+      "consumer_value": 90,
+      "input": 1,
+      "rows": 64,
+      "columns": 64
+    },
+    {
+      "parent": 200,
+      "entry": 204,
+      "consumer_value": 141,
+      "input": 133,
+      "rows": 64,
+      "columns": 64
+    },
+    {
+      "parent": 200,
+      "entry": 279,
+      "consumer_value": 185,
+      "input": 133,
+      "rows": 64,
+      "columns": 64
+    }
+  ],
+  "structural_bound": {
+    "views": 256,
+    "source_cells": 16384,
+    "copy_traffic_bytes": 262144
+  },
+  "implementation": "Derive the donor, root/inner cursor, fixed row stride, bounded interval, sole matrix read, synchronous entry/exit, admitted raw or representation-only transposed output, and read-only users from typed source facts. Replace a proved map with a checked pointer into the pinned owner. Credit the exact count plus terminal header. Keep the original logical scratch reservation for ABI compatibility with previously generated Objects; claimed work removed is the map evaluation and cell traffic.",
+  "physical_check": "Execute the unchanged program and check the disappearance of the four projected copies and its same source counters, including original + decoded/restored paths. Compare against the immediately prior executable, the accepted executable and original timed C. Check code, stack and all 30 finite outputs, including unchanged scalar execution, signed zeros, managed input ownership, checked bounds, caps and replay.",
+  "selection_procedure": "Choose from optimization15 only. Freeze before a separate holdout report. Remeasure current controls and C; group retained per-program wins and diagnose repeated losses without vetoing a working change from the holdout.",
+  "holdout_measurements_for_selection": 0,
+  "elapsed_observations": 0
+}

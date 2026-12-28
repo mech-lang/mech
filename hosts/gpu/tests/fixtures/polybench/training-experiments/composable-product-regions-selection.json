@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.training-selection.v5",
+  "created_at": "2026-11-30T06:24:41.608310+00:00",
+  "compiler_fingerprint": "a977a03fd3bd7e42f4c65b7e5eb409492949e963315761ac00af46c00c2d1cfb",
+  "driver_sha256": "773b6df7521f777cf961da0fa45d377860a1c8a8da2e5ccb3269eb3edc5a8347",
+  "selected": false,
+  "summary": {
+    "count": 15,
+    "geomean_raw_speedup_vs_accepted70": 0.9639147283746498,
+    "regressions_over_five_percent": 5,
+    "all_counters_match": false,
+    "all_work_not_reduced": true,
+    "all_other_counters_match": true,
+    "chosen_case_raw_speedups": {
+      "atax": 1.046877508428319,
+      "2mm": 0.8895345165161372,
+      "3mm": 0.8077768014059754
+    },
+    "all_source_visits_proved": true,
+    "selected": false
+  },
+  "observations": 210,
+  "gate_passed": true,
+  "formal_gate": "Independent matched O15 confirmation per committed performance-selection-policy-v5; both C ratios reported,holdout never selection/veto/rollback/retry.",
+  "decision": "Not selected:raw O15 aggregate fails>1;preserve all210observations and restore exactaccepted70. No formal/H observation or retry.",
+  "accepted_round": 70,
+  "history_entries": 71
+}

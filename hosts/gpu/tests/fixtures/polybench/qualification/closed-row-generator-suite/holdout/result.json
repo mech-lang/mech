@@ -1,0 +1,29 @@
+{
+  "aggregate": {
+    "previous_ratio": 6.633273732841412,
+    "new_ratio": 6.672747149930704,
+    "speedup_percent": -0.591561709178523,
+    "speedup_interval95": [
+      0.9821900173291398,
+      1.0071872239476198
+    ]
+  },
+  "stage": "holdout",
+  "lane": "compact-system-entry",
+  "count": 15,
+  "observations": 1080,
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/holdout/plan.json",
+    "sha256": "9e4632a54573c12fe5deb641ab223cf85884953ac66fe24e06b0d19803c85140"
+  },
+  "raw": {
+    "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/holdout/observations.jsonl",
+    "sha256": "23943688fa6abe12682ef70a97bc794f042aa61a97d4a1f575be3b04a0e23de2"
+  },
+  "finish_unix": 1796243444.544086,
+  "finish_load": [
+    3.6865234375,
+    7.708984375,
+    8.02490234375
+  ]
+}

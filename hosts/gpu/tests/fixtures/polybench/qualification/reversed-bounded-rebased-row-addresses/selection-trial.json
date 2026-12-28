@@ -1,0 +1,86 @@
+{
+  "focused": {
+    "optimization-whole": {
+      "jacobi-2d": {
+        "previous_ratio": 1.256729584225206,
+        "new_ratio": 1.2918207173898943,
+        "speedup_percent": -2.7164089174533057,
+        "speedup_interval95": [
+          0.9353728304082225,
+          0.9958481012658228
+        ]
+      },
+      "fdtd-2d": {
+        "previous_ratio": 1.1597310924369748,
+        "new_ratio": 1.120470588235294,
+        "speedup_percent": 3.5039299214015607,
+        "speedup_interval95": [
+          1.0000588235294119,
+          1.0510539783111978
+        ]
+      }
+    },
+    "optimization-entry": {
+      "fdtd-2d": {
+        "previous_ratio": 1.1006255946933068,
+        "new_ratio": 1.1145702937062938,
+        "speedup_percent": -1.2511278195488695,
+        "speedup_interval95": [
+          0.9537524879990633,
+          1.0618582209575653
+        ]
+      },
+      "jacobi-2d": {
+        "previous_ratio": 1.1212492396488076,
+        "new_ratio": 1.0875981535642354,
+        "speedup_percent": 3.0940734842452633,
+        "speedup_interval95": [
+          1.0001137527016266,
+          1.054658173131612
+        ]
+      }
+    }
+  },
+  "confirmation": {
+    "optimization-whole": {
+      "jacobi-2d": {
+        "previous_ratio": 1.2173601147776183,
+        "new_ratio": 1.2255119342637273,
+        "speedup_percent": -0.6651766709237728,
+        "speedup_interval95": [
+          0.9523166424267608,
+          1.0248108108108107
+        ]
+      },
+      "fdtd-2d": {
+        "previous_ratio": 1.1429845014401316,
+        "new_ratio": 1.100192017555891,
+        "speedup_percent": 3.8895468428598035,
+        "speedup_interval95": [
+          1.0204493969264679,
+          1.0614094165187045
+        ]
+      }
+    },
+    "optimization-entry": {
+      "fdtd-2d": {
+        "previous_ratio": 1.0983673390539441,
+        "new_ratio": 1.0867829418313844,
+        "speedup_percent": 1.0659347673454,
+        "speedup_interval95": [
+          0.989570243779844,
+          1.0322166602490053
+        ]
+      },
+      "jacobi-2d": {
+        "previous_ratio": 1.088654904888889,
+        "new_ratio": 1.0860858447357609,
+        "speedup_percent": 0.2365430104425137,
+        "speedup_interval95": [
+          0.9716203150770633,
+          1.02884670859055
+        ]
+      }
+    }
+  }
+}

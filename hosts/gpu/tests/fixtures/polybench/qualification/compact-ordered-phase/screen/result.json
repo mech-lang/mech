@@ -1,0 +1,40 @@
+{
+  "aggregate": {
+    "previous_ratio": 4.354466271680091,
+    "new_ratio": 2.9998678137674957,
+    "speedup_percent": 45.15527156549519,
+    "speedup_interval95": [
+      1.3908242811501597,
+      1.4874491803278687
+    ]
+  },
+  "programs": {
+    "cholesky": {
+      "previous_ratio": 4.354466271680091,
+      "new_ratio": 2.9998678137674952,
+      "speedup_percent": 45.15527156549519,
+      "speedup_interval95": [
+        1.3908242811501597,
+        1.4874491803278687
+      ]
+    }
+  },
+  "stage": "screen",
+  "lane": "compact-system-entry",
+  "count": 1,
+  "observations": 72,
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-b1/screen/plan.json",
+    "sha256": "ec7aaaa0042f8d6b559c37f4d3e4bf3851e3c398d02e7292ad2444b3b5a516bb"
+  },
+  "raw": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-b1/screen/observations.jsonl",
+    "sha256": "dc1012697e80eca0d054b0c1568d2eba4451e3bc1f259019c12963af72727600"
+  },
+  "finish_unix": 1796238879.7710469,
+  "finish_load": [
+    5.36474609375,
+    6.9921875,
+    8.27197265625
+  ]
+}

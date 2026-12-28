@@ -1,0 +1,98 @@
+{
+  "case": "mvt",
+  "forms": {
+    "A": {
+      "original": {
+        "site_counts": {
+          "bias_add": 80,
+          "bias_input_load": 80,
+          "bias_result_load": 80,
+          "bias_result_write": 80,
+          "partial_load": 160,
+          "product_write": 240
+        },
+        "bias_add_instructions": 40,
+        "result_bank_loads": 240,
+        "result_bank_stores": 320,
+        "storage": {
+          "requests": 2,
+          "requested_bytes": 640,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 640
+        },
+        "object_sha256": "fdcada0553c2f529050c88796893969571b9b760ec3ee6f7de62f817a0ef0c35"
+      },
+      "decoded": {
+        "site_counts": {
+          "bias_add": 80,
+          "bias_input_load": 80,
+          "bias_result_load": 80,
+          "bias_result_write": 80,
+          "partial_load": 160,
+          "product_write": 240
+        },
+        "bias_add_instructions": 40,
+        "result_bank_loads": 240,
+        "result_bank_stores": 320,
+        "storage": {
+          "requests": 2,
+          "requested_bytes": 640,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 640
+        },
+        "object_sha256": "fdcada0553c2f529050c88796893969571b9b760ec3ee6f7de62f817a0ef0c35"
+      }
+    },
+    "B": {
+      "original": {
+        "site_counts": {
+          "bias_add": 80,
+          "bias_input_load": 80,
+          "bias_result_load": 0,
+          "bias_result_write": 0,
+          "partial_load": 160,
+          "product_write": 240
+        },
+        "bias_add_instructions": 60,
+        "result_bank_loads": 160,
+        "result_bank_stores": 240,
+        "storage": {
+          "requests": 2,
+          "requested_bytes": 640,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 640
+        },
+        "object_sha256": "58bd736e23a1c9be51358bdfc517f1455cf50d9e1b418abe4eeab3b76faa32b3"
+      },
+      "decoded": {
+        "site_counts": {
+          "bias_add": 80,
+          "bias_input_load": 80,
+          "bias_result_load": 0,
+          "bias_result_write": 0,
+          "partial_load": 160,
+          "product_write": 240
+        },
+        "bias_add_instructions": 60,
+        "result_bank_loads": 160,
+        "result_bank_stores": 240,
+        "storage": {
+          "requests": 2,
+          "requested_bytes": 640,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 640
+        },
+        "object_sha256": "58bd736e23a1c9be51358bdfc517f1455cf50d9e1b418abe4eeab3b76faa32b3"
+      }
+    }
+  },
+  "removed_result_word_loads": 80,
+  "removed_result_word_stores": 80,
+  "final_forward_inner_loop_stack_accesses": 0,
+  "previous_fusion_bias_cursor_reload_spill": 80,
+  "change_in_bias_add_instructions": 20
+}

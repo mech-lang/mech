@@ -1,0 +1,246 @@
+{
+  "schema": "mech.polybench.numeric-output-regions-constructor-checkpoint.v1",
+  "created_at": "2026-11-30T02:46:49.616452+00:00",
+  "complete_core_component": true,
+  "complete_compiler_candidate": false,
+  "compiler_fingerprint": "cac33400e2d8ac460601f1f066633e1d0810847116c1dbe1c20c4e724424dd70",
+  "source_sha256": {
+    "src/core/src/snapshot/numeric_matrix.rs": "3f6e59fa972e349c801b2b98df8a6f1b3cf9abae00ecba6dcec363700b08a163",
+    "src/core/src/snapshot/validation.rs": "921aa9abfaea63f1177da37a56cf5d39077877da2217ed5d92731140a71b2e51",
+    "src/core/src/snapshot/numeric_composite.rs": "1cd5067e32633e323d77cbd7aa3aee7629fdf6fbd5ebd50dbcca26bdb9e0b563",
+    "src/core/src/snapshot/numeric_composite_tests.rs": "6c79b2adad72592c69b2ced3501bc746316a2a4285bd2aaed870bbe9590bcb0d"
+  },
+  "checks": {
+    "command": [
+      "cargo",
+      "test",
+      "--release",
+      "-p",
+      "mech-core",
+      "--no-default-features",
+      "--features",
+      "baselib,compiler,serde",
+      "--lib",
+      "--",
+      "numeric_composite",
+      "numeric_matrix",
+      "prepared_composite",
+      "composite_constructor",
+      "--test-threads=1"
+    ],
+    "exit_code": 0,
+    "compiler_fingerprint": "cac33400e2d8ac460601f1f066633e1d0810847116c1dbe1c20c4e724424dd70",
+    "source_unchanged": true,
+    "passed_tests": [
+      29
+    ],
+    "attempt": "/private/tmp/mech-polybench-optimization/round-139/numeric-output-regions/core-attempts/attempt-01",
+    "wall_seconds_checks_only": 57.577898332849145,
+    "performance_observations": 0
+  },
+  "semantics": "Shared typed numeric matrix validation is used both by all14 existing standalone numeric constructors and the new raw numeric tuple/record constructor. Direct fields retain their original buffers,including unsigned capacity;independent draft canonicalization has byte/hash equality for all7bufferkinds,signed-zero/subnormal/NaN/Inf bits,shared fresh dimensions and huge-empty shapes. Wrong arity/kind/cardinality/dynamic/nested/nominal inputs reject;budget import retains pointers and aliases/cleanup/retry.",
+  "archives": {
+    "accepted-source/hosts/gpu/src/native_artifact/codegen/control/mod.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/accepted-source/hosts/gpu/src/native_artifact/codegen/control/mod.rs.gz",
+      "sha256": "3a6d8e3ad5b4259c2d0889c8c10b6bb67fe34baa321e43cdfeb822d4e426744c",
+      "compressed_sha256": "9365af40a097096457bc91ec0406df3b26a22a9e9519e9fd10baece4b90e1bf5",
+      "bytes": 108289
+    },
+    "accepted-source/hosts/gpu/src/native_artifact/program/codegen/mod.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/accepted-source/hosts/gpu/src/native_artifact/program/codegen/mod.rs.gz",
+      "sha256": "1efe4e7f3846319aa3799427208eab6a6d33978287fc8ff2be5ea5c49cd9177e",
+      "compressed_sha256": "cbd643d894184014f89ab82d7050c77e32657e41a4f00986d13aa72b469d4a4d",
+      "bytes": 6050
+    },
+    "accepted-source/hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/accepted-source/hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs.gz",
+      "sha256": "52c55c884bc7daa3b6d47910b110031ea3eb18d531a06622a4cb4e21ccba8952",
+      "compressed_sha256": "25503b2a35345517883fe5cdf3112d0dd9cff1ebb85b1d5b0d53da09784eaa69",
+      "bytes": 11504
+    },
+    "accepted-source/hosts/gpu/src/native_artifact/program/image/identity.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/accepted-source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "sha256": "d1a270668b6b0f4aadc26bfe73302e4b75719ccfc3be4142cfd7542865c6a35b",
+      "compressed_sha256": "5a66f3bc716f7ebfb5c346defc3de0e9a67fa5dd28bebf5a397fd08402ab3f7f",
+      "bytes": 95836
+    },
+    "accepted-source/hosts/gpu/src/native_artifact/program/image/wire/mod.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/accepted-source/hosts/gpu/src/native_artifact/program/image/wire/mod.rs.gz",
+      "sha256": "255380522b23d280bb3f221c49db96277f407e038449dc6e230ff403df95a0f3",
+      "compressed_sha256": "929c4b9764fc8a08508250934f068cac226eec17ad1294d3e5154a408357088d",
+      "bytes": 39129
+    },
+    "accepted-source/hosts/gpu/src/native_artifact/program/prepare/mod.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/accepted-source/hosts/gpu/src/native_artifact/program/prepare/mod.rs.gz",
+      "sha256": "f8debc7fa743eec9faca8c89c2a3a1f9b16cca3789d65aeb7db85a141fc2e546",
+      "compressed_sha256": "27ad57e97ce9f3fbd0ac59828fc481457191570178496e02a42d52b0bdd7fb97",
+      "bytes": 35339
+    },
+    "accepted-source/hosts/gpu/src/native_artifact/program/prepare/numeric_binary.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/accepted-source/hosts/gpu/src/native_artifact/program/prepare/numeric_binary.rs.gz",
+      "sha256": "a29ea8ec4fde5afb5dfaec4334ee09702e39bef29f29584a7ccee84c56879937",
+      "compressed_sha256": "528ef719be302465a88ba4b3bedddb6d05f40f89530942bd596bdf4afcf61dcc",
+      "bytes": 5099
+    },
+    "accepted-source/hosts/gpu/src/native_artifact/program/protocol/abi.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/accepted-source/hosts/gpu/src/native_artifact/program/protocol/abi.rs.gz",
+      "sha256": "5c77f83b8ea390613b5f1c11113dc6e8fc5f24a815e80c69349d2af67825908c",
+      "compressed_sha256": "4e0bc38514685e3fb9b492e31db310246d35dff685e3b04f652a1687313af271",
+      "bytes": 7350
+    },
+    "accepted-source/hosts/gpu/src/native_artifact/program/protocol/mod.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/accepted-source/hosts/gpu/src/native_artifact/program/protocol/mod.rs.gz",
+      "sha256": "ce271982db5890ab7a225c82cbd691fd83e97685fb4792b7b5fd5b63949f71c4",
+      "compressed_sha256": "3120a599a10ddb961099df2c7ef19dfc8f6be654d6f500902fe6a99b02a569e9",
+      "bytes": 12156
+    },
+    "accepted-source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/accepted-source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs.gz",
+      "sha256": "04b60193826b97db43bfc5c68cdc0c4bcd4dddc7603535d22612801e7d69d1aa",
+      "compressed_sha256": "fd511a6dd5335d016372ad6be4a810ecfcbca9edbf5508f697abe861403b844c",
+      "bytes": 34656
+    },
+    "accepted-source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/accepted-source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs.gz",
+      "sha256": "e5b422d5fc5f8c3327591d97bc46f330ccf4bb40f82072e8770c8e16f3a18c4f",
+      "compressed_sha256": "b4b0318be0dd2b124ac33add7b1812deaed92e949a1dae8352fb5e78e923bb14",
+      "bytes": 36741
+    },
+    "accepted-source/hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/accepted-source/hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs.gz",
+      "sha256": "72d55c4bc67e28d0e50d6d0b3324c84920c40d6b8fe4c76d07f155e6163b0ae3",
+      "compressed_sha256": "41b61e46abb5f52cb3dc24eda5511a871b6acda9accadc27fc67b6d517fccca4",
+      "bytes": 62946
+    },
+    "accepted-source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/accepted-source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs.gz",
+      "sha256": "0df21ca9551dbac5d99677856791d5bff9dab5a5c696307356fc5c778cc525ee",
+      "compressed_sha256": "3fa752aff6d1ccc852a3ad472a2a53559f17c51d72869c9bfc2ad48c694c9f84",
+      "bytes": 28109
+    },
+    "accepted-source/src/core/src/snapshot/numeric_matrix.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/accepted-source/src/core/src/snapshot/numeric_matrix.rs.gz",
+      "sha256": "f3ab86624f679ecb1f27cdbba2b853edcfa8c8f34e52184aaa7032425e8a9aa7",
+      "compressed_sha256": "129b7f5932eb050154a4fa14b620f29acca8016da5e2d0816a1efacf35423d96",
+      "bytes": 13357
+    },
+    "accepted-source/src/core/src/snapshot/validation.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/accepted-source/src/core/src/snapshot/validation.rs.gz",
+      "sha256": "65c3c21ce2510d4d6d7f795ee0f3ed1ebbd1e30a0f3b60da2e073065eb72d842",
+      "compressed_sha256": "55311f29fd28c1c5320ea5eae5c69b5d66304326fad53538c6e15e5b7fcadceb",
+      "bytes": 251471
+    },
+    "add-core-tests.py": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/add-core-tests.py.gz",
+      "sha256": "3c9649e071adedc895a62f2a79df5f1e1559a3ca9e071c0560bb1aa2973d342a",
+      "compressed_sha256": "718cecb0e1af8f15c619234ef623353f0788eb825eb871db0167317f152bc11e",
+      "bytes": 659
+    },
+    "checkpoint-core.py": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/checkpoint-core.py.gz",
+      "sha256": "6d67e28993bba0bc028735e8c2b4e5c197e0fc22f611b3aa736eae9a7208d045",
+      "compressed_sha256": "718217605e3112c8884b146447006c95c288f3adb444210476685baeeef7546e",
+      "bytes": 4467
+    },
+    "core-attempts/attempt-01/cargo.log": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/core-attempts/attempt-01/cargo.log.gz",
+      "sha256": "91a05dc9e4833b3d79bc405fad349ff88e658bb3d938e9a3c4489c83fcc3cc5c",
+      "compressed_sha256": "7daabcec014491ad4b5f5d6b0d3ba6596e0c4d30e24f68d65cea439e0a972878",
+      "bytes": 4193
+    },
+    "core-attempts/attempt-01/result.json": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/core-attempts/attempt-01/result.json.gz",
+      "sha256": "c94eb7bb2978b614522ed80bde2cad3e8dc0461d081bf252661ef2c2e04bc60d",
+      "compressed_sha256": "de8af02b756983598340b5a76d4972f4ba2fb5f0c327e9d8aea5da6dfc0e4e29",
+      "bytes": 687
+    },
+    "core-attempts/attempt-01/source/src/core/src/snapshot/numeric_composite.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/core-attempts/attempt-01/source/src/core/src/snapshot/numeric_composite.rs.gz",
+      "sha256": "1cd5067e32633e323d77cbd7aa3aee7629fdf6fbd5ebd50dbcca26bdb9e0b563",
+      "compressed_sha256": "545fa0af8e6d5037fa5348bf0c1ffa8a907dc2156c90abb47185d406de893404",
+      "bytes": 2871
+    },
+    "core-attempts/attempt-01/source/src/core/src/snapshot/numeric_composite_tests.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/core-attempts/attempt-01/source/src/core/src/snapshot/numeric_composite_tests.rs.gz",
+      "sha256": "6c79b2adad72592c69b2ced3501bc746316a2a4285bd2aaed870bbe9590bcb0d",
+      "compressed_sha256": "f6bdd420f7172f85698c8c86a44d601794e80b3bbe48524ac8d61bb9bd830871",
+      "bytes": 16232
+    },
+    "core-attempts/attempt-01/source/src/core/src/snapshot/numeric_matrix.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/core-attempts/attempt-01/source/src/core/src/snapshot/numeric_matrix.rs.gz",
+      "sha256": "3f6e59fa972e349c801b2b98df8a6f1b3cf9abae00ecba6dcec363700b08a163",
+      "compressed_sha256": "6f0adf7bbebb1f831e9c37b65ab0901fe8360ccf728bfa2b9451ee8f41e155e4",
+      "bytes": 13798
+    },
+    "core-attempts/attempt-01/source/src/core/src/snapshot/validation.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/core-attempts/attempt-01/source/src/core/src/snapshot/validation.rs.gz",
+      "sha256": "921aa9abfaea63f1177da37a56cf5d39077877da2217ed5d92731140a71b2e51",
+      "compressed_sha256": "1e3b46cb563b73ef58c661b5582941c3fa41910518d5425b9e1d8237c2f358f5",
+      "bytes": 251528
+    },
+    "core-result.json": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/core-result.json.gz",
+      "sha256": "c94eb7bb2978b614522ed80bde2cad3e8dc0461d081bf252661ef2c2e04bc60d",
+      "compressed_sha256": "de8af02b756983598340b5a76d4972f4ba2fb5f0c327e9d8aea5da6dfc0e4e29",
+      "bytes": 687
+    },
+    "current-work.json": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/current-work.json.gz",
+      "sha256": "eb27519ba5a59bae4576d2fe18b7fdedc56c350f245b040b00b23c51eb91b1b0",
+      "compressed_sha256": "3866abc9743ce46cfb7f65a9b8ed6f8789d86a4262b96938c94f0a90c9c1f6c4",
+      "bytes": 405
+    },
+    "implement-core.py": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/implement-core.py.gz",
+      "sha256": "537d6ea8834aec2653d42a26a46d60aa127a048f415ef47d366550d26d8318af",
+      "compressed_sha256": "dcce3fd41a3b567f55da96a28ca931c509f97de3cf73cf4a03d06b2525d42392",
+      "bytes": 4717
+    },
+    "numeric_composite_tests.rs": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/numeric_composite_tests.rs.gz",
+      "sha256": "1d1e0aec486b3404984aec1db2a729c119d318ef6973ea4308d737eec0b591dc",
+      "compressed_sha256": "e58233aa82758ff58be9dd7365d36a7c7b52514617894b7bee0e6eab2dd575d9",
+      "bytes": 11993
+    },
+    "plan.json": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/plan.json.gz",
+      "sha256": "924d3b05c1af2870ecd56ca7b2363dd77da699b5a0d7611c822bb65c1cd743a6",
+      "compressed_sha256": "19190c267910c64bd116ecf1fa484e6719183bf6792b2b101f48f2a8be87a2e4",
+      "bytes": 11156
+    },
+    "preparation-attempts/attempt-01/failure.json": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/preparation-attempts/attempt-01/failure.json.gz",
+      "sha256": "b5ea3a431a05490b8964478660da0e6edf226b7d6f07d0ea369c771462181986",
+      "compressed_sha256": "593762be0697a9a717776920f9555da93b5540eac7fbd7ca62c19002b71c60e1",
+      "bytes": 479
+    },
+    "preparation-attempts/attempt-01/preregister.py": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/preparation-attempts/attempt-01/preregister.py.gz",
+      "sha256": "4e3b0abe3ba5600b684aa5b531c556cf8db857bfdd307ec03689ce8cebf4de52",
+      "compressed_sha256": "f3749404f6a93a555a07702f63ed56414380389457b5fec43eb93cc159321857",
+      "bytes": 10228
+    },
+    "preregister-attempt-02.log": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/preregister-attempt-02.log.gz",
+      "sha256": "db9fc8f06b5517cb96d96d9f4c94d949a18bdfb6d581e1776c617306f1ac492b",
+      "compressed_sha256": "f2d318ad9088d1dd9c7440d40a4f333084308f6ea6eb9a0922f3f5a26347aaf4",
+      "bytes": 301
+    },
+    "preregister.py": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/preregister.py.gz",
+      "sha256": "2c85878d8ccaa3c5bba122dab3bcd0057a0edc802fef501d7c72a76a14aa1a8d",
+      "compressed_sha256": "8fd9926ba3b35e11f4d8711c31c3939880411a6561f029814c59125046e9ab5d",
+      "bytes": 10439
+    },
+    "run-core.py": {
+      "path": "qualification/round-139-numeric-output-regions/core-constructor/run-core.py.gz",
+      "sha256": "2039d0b0f57a2bbbe7e85d08e731b0e556703b6ba92e09e6dcc6c7f8dbdfd4d2",
+      "compressed_sha256": "482653e1c69cbf2203861117490d29113976ea92315fb349f2bb2ab696462c3c",
+      "bytes": 2138
+    }
+  },
+  "archives_verified": 33,
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "accepted_history_index_unchanged": 70
+}

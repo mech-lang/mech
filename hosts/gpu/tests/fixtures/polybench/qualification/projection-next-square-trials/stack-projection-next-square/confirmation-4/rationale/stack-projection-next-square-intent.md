@@ -1,0 +1,1 @@
+Shorten the live range of the forwarded norm without changing projection geometry or arithmetic. Use two words of phase-local storage for the next column and its checked ordered sum. Compare matrix reads, stack traffic, and both ordinary timing boundaries against the last selected compiler.

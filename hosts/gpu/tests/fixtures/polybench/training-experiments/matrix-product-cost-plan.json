@@ -1,0 +1,27 @@
+{
+  "schema": "mech.polybench.row-streamed-product-epilogue-plan.v1",
+  "registered_at": "2026-12-02T01:33:11.006399+00:00",
+  "source": "3947fd71bdc330c843f95bd4b1a996f779526ae6",
+  "working196_driver_sha256": "bb6afaeafa77af485779be8323715eedcba8fb53f2cdddaff31426f1942d42e4",
+  "accepted_index": 89,
+  "selection_source_sha256": "3dc1a2012cb2ed515fdd6207cc2019d00c0e9e7d9cb4b48e35d85309540be837",
+  "training_profile_sha256": "3ccff7e9f4eb1226da54a58f1bca1e9c3a9617e1cc8f988e0417a9d31b0970ce",
+  "original_C_assembly_sha256": "c5c762baaa3e949d5527f126744df2d7085d414f163ea8f8830a33e009bf3f67",
+  "inclusive_gemm_diagnostic": {
+    "C": {
+      "ri_cycles": 15699,
+      "ri_instructions": 101040
+    },
+    "working196": {
+      "ri_cycles": 47506,
+      "ri_instructions": 81766
+    }
+  },
+  "mechanism": "For a source-closed nontransposed ordered matrix product feeding a pointwise epilogue, stream each right-hand row across independent output columns. Keep the existing invocation's initialized, unpublished output as the accumulation bank. Share each left term across the whole row and each right pair across adjacent output rows. Apply the existing checked epilogue once to each final cell. Use the existing dot schedule for narrow outputs. Matrices, extents, operations and ownership are selected by compiler facts and current admitted geometry.",
+  "motivation": "GEMM regressed in two independent optimization comparisons. The sampled unchanged generated function and helpers use fewer instructions but substantially more cycles than the original C kernel. The C machine code visits adjacent output columns at each inner term. This changes the memory and dependency schedule of a complete checked product, while preserving Mech's own arithmetic tree. The initial counter brackets are inclusive and noisy. A performance win requires a separate elapsed experiment.",
+  "proof": "Every output starts at positive zero in the already checked private bank. Every k term uses a separate F64 multiply then add in source order. Adjacent outputs occupy distinct lanes. Broadcast, intermediate nonfinite cancellation, final checks, ordinary replay, source fees, alias handling and publication continue through the original epilogue and checked invocation. Private accumulator writes cannot escape on a failure.",
+  "physical_gate": "Compare complete original, decoded and restored outputs, finite reports, narrow, wide, odd, empty, overflow and cancellation cases. Trace the executed optimized GEMM against the earlier compiler and C. Count prior and new left-operand loads, the contiguous right/accumulator traversal and incremental private loads/stores; inspect stack, Object text and actual elapsed independently.",
+  "timing": "Fresh C, candidate, accepted89, working196 and historical per-case controls across the fixed optimization15. If selected, freeze formal92 before evaluating both partitions. Holdout is report only. Preserve local gains independently.",
+  "elapsed_observations": 0,
+  "holdout_observations": 0
+}

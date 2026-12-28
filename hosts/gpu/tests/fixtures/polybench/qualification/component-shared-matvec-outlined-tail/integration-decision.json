@@ -1,0 +1,190 @@
+{
+  "cases": [
+    "bicg",
+    "mvt"
+  ],
+  "decision": "Restore the original matrix-vector schedule. The separate kernel still executed the intended 21 row pairs in BiCG. The main full-tile bodies kept their operation counts. The new leaf moved some of the main loop layout and increased the MVT frame by sixteen bytes. MVT never called the leaf. BiCG and MVT complete calls regressed in the paired confirmations.",
+  "retained_for_suite": false,
+  "measured_source": "8cba6aa8c58426f8f9f77ab7816caca5606728d0158069551e64f7f40d3e5944",
+  "previous_source": "b6fe005bfc42b1ffb9e35f4d76c40e3f9af24da6",
+  "physical_compatibility": {
+    "bicg": {
+      "main": {
+        "A": {
+          "object": "6bead328c52ee73e824f29623175551dafc4899c247ed2c6b3499e7beff4e9e1",
+          "frame_bytes": 368,
+          "main_entry_bytes": 6192,
+          "full_tile_row_loops": [
+            {
+              "offset_in_entry": 1076,
+              "instructions": 59,
+              "categories": {
+                "ldr": 9,
+                "add": 7,
+                "fmul.2d": 16,
+                "uzp1.2d": 4,
+                "fadd.2d": 16,
+                "uzp2.2d": 4,
+                "str": 1,
+                "sub": 1,
+                "cbnz": 1
+              },
+              "stack_accesses": 0
+            },
+            {
+              "offset_in_entry": 1964,
+              "instructions": 60,
+              "categories": {
+                "ldr": 10,
+                "add": 7,
+                "fmul.2d": 16,
+                "uzp1.2d": 4,
+                "fadd.2d": 16,
+                "uzp2.2d": 4,
+                "str": 1,
+                "sub": 1,
+                "cbnz": 1
+              },
+              "stack_accesses": 0
+            }
+          ]
+        },
+        "B": {
+          "object": "b3aa9a4738008e28a3bb4aabfec8c9fbf73da547b685992a95238e730c2c4b20",
+          "frame_bytes": 368,
+          "main_entry_bytes": 6308,
+          "full_tile_row_loops": [
+            {
+              "offset_in_entry": 1088,
+              "instructions": 59,
+              "categories": {
+                "ldr": 9,
+                "add": 7,
+                "fmul.2d": 16,
+                "uzp1.2d": 4,
+                "fadd.2d": 16,
+                "uzp2.2d": 4,
+                "str": 1,
+                "sub": 1,
+                "cbnz": 1
+              },
+              "stack_accesses": 0
+            },
+            {
+              "offset_in_entry": 2000,
+              "instructions": 60,
+              "categories": {
+                "ldr": 10,
+                "add": 7,
+                "fmul.2d": 16,
+                "uzp1.2d": 4,
+                "fadd.2d": 16,
+                "uzp2.2d": 4,
+                "str": 1,
+                "sub": 1,
+                "cbnz": 1
+              },
+              "stack_accesses": 0
+            }
+          ]
+        }
+      },
+      "reached_tail": {
+        "tail_row_pair": 21,
+        "forward_load": 21,
+        "forward_store": 21
+      },
+      "outlined_tail_loop_instructions": 987
+    },
+    "mvt": {
+      "main": {
+        "A": {
+          "object": "d628c6796fe34ce0e0811e4768971391c997880ef6eef4ae959ee910887dc3cd",
+          "frame_bytes": 544,
+          "main_entry_bytes": 10760,
+          "full_tile_row_loops": [
+            {
+              "offset_in_entry": 1528,
+              "instructions": 59,
+              "categories": {
+                "ldr": 9,
+                "add": 7,
+                "fmul.2d": 16,
+                "uzp1.2d": 4,
+                "fadd.2d": 16,
+                "uzp2.2d": 4,
+                "str": 1,
+                "sub": 1,
+                "cbnz": 1
+              },
+              "stack_accesses": 0
+            },
+            {
+              "offset_in_entry": 2592,
+              "instructions": 60,
+              "categories": {
+                "ldr": 10,
+                "add": 7,
+                "fmul.2d": 16,
+                "uzp1.2d": 4,
+                "fadd.2d": 16,
+                "uzp2.2d": 4,
+                "str": 1,
+                "sub": 1,
+                "cbnz": 1
+              },
+              "stack_accesses": 0
+            }
+          ]
+        },
+        "B": {
+          "object": "faedd39a0fa77742f5d263991a8863b00c40cbe0909c842fd4c925cd69e7c78c",
+          "frame_bytes": 560,
+          "main_entry_bytes": 11036,
+          "full_tile_row_loops": [
+            {
+              "offset_in_entry": 1544,
+              "instructions": 59,
+              "categories": {
+                "ldr": 9,
+                "add": 7,
+                "fmul.2d": 16,
+                "uzp1.2d": 4,
+                "fadd.2d": 16,
+                "uzp2.2d": 4,
+                "str": 1,
+                "sub": 1,
+                "cbnz": 1
+              },
+              "stack_accesses": 0
+            },
+            {
+              "offset_in_entry": 2648,
+              "instructions": 60,
+              "categories": {
+                "ldr": 10,
+                "add": 7,
+                "fmul.2d": 16,
+                "uzp1.2d": 4,
+                "fadd.2d": 16,
+                "uzp2.2d": 4,
+                "str": 1,
+                "sub": 1,
+                "cbnz": 1
+              },
+              "stack_accesses": 0
+            }
+          ]
+        }
+      },
+      "reached_tail": {
+        "tail_row_pair": 0,
+        "forward_load": 0,
+        "forward_store": 0
+      },
+      "outlined_tail_loop_instructions": 0
+    }
+  },
+  "matched_component_plan": "6ded197644352cf182a23c9470df0c5f252cce283f8875291bd307db6b4a6071",
+  "physical_evidence_sha256": "b122c01598c62b2a83b2b495dd15165bf577681a067beae5fcf6e8a2df7c4b5d"
+}

@@ -1,0 +1,675 @@
+{
+  "schema": "mech.polybench.reused-product-geometry-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "d048693fc0b3875d99c426a930824f2c6abe5551e4276b590a9b14ac2225f037",
+  "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+  "tests": {
+    "compiler_fingerprint": "d048693fc0b3875d99c426a930824f2c6abe5551e4276b590a9b14ac2225f037",
+    "stages": {
+      "focused": {
+        "command": [
+          "cargo",
+          "test",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--lib",
+          "--",
+          "numeric_reduction_producers",
+          "numeric_reduction_broadcasts",
+          "numeric_unary",
+          "numeric_product_epilogues",
+          "numeric_matrix_sums",
+          "numeric_product_tiles",
+          "numeric_product_views",
+          "numeric_product_checked",
+          "numeric_product_packs",
+          "numeric_product_input_coverage",
+          "--test-threads=1"
+        ],
+        "tests": 78,
+        "log_sha256": "5a5276c90fddb318cfe55797b07bcba950de7ae85b48cef817222b072becb4ce"
+      },
+      "build": {
+        "command": [
+          "cargo",
+          "build",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--example",
+          "polybench_qualification"
+        ],
+        "tests": 0,
+        "log_sha256": "ef50cda0e52ab1fa81b995a5a164b8b0b7b19e4a57c7127efe23d03368999560"
+      },
+      "polybench": {
+        "command": [
+          "cargo",
+          "test",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--test",
+          "canonical_artifact_polybench",
+          "--",
+          "--test-threads=1"
+        ],
+        "tests": 30,
+        "log_sha256": "cb8508f9fc08d147614dba87262d76171b66d6e25bdd65ee970a951df1f79f8c"
+      },
+      "runtime-only": {
+        "command": [
+          "cargo",
+          "check",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program-runtime"
+        ],
+        "tests": 0,
+        "log_sha256": "ac23771ed112ab61f7f4914974fa90fcc345cabb8324866bb809bccbbcf8db79"
+      }
+    }
+  },
+  "programs_with_exact_output_bits": 30,
+  "outputs_verified": 29482,
+  "programs_with_exact_working_reports": 30,
+  "warm_reuse_scope": "The same descriptor and exact checked extents reuse a derived numeric record. All result shapes, current owners, live resource claims, and source charges belong to the fresh call.",
+  "checked_geometry": {
+    "complete": true,
+    "cases": {
+      "2mm": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 2,
+              "product": 4,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 2,
+              "product": 4,
+              "pack": 0
+            }
+          },
+          "pid": 60025,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "cff3e3d6978c7c015de4cafede13912ff24d3355897fbb62935a9455c10373f7"
+        },
+        "geometry": {
+          "counts": {
+            "first": {
+              "derive": 2,
+              "product": 4,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 4,
+              "pack": 0
+            }
+          },
+          "pid": 60079,
+          "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+          "object_sha256": "cff3e3d6978c7c015de4cafede13912ff24d3355897fbb62935a9455c10373f7"
+        }
+      },
+      "3mm": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            }
+          },
+          "pid": 60028,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "4ef536cb8a9a7d599fad09f144fa4572946094f37ae828d4b9fc860ab0ebf752"
+        },
+        "geometry": {
+          "counts": {
+            "first": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 2,
+              "pack": 0
+            }
+          },
+          "pid": 60082,
+          "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+          "object_sha256": "4ef536cb8a9a7d599fad09f144fa4572946094f37ae828d4b9fc860ab0ebf752"
+        }
+      },
+      "atax": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            }
+          },
+          "pid": 60031,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "2a7e134dd213cc2ac44cd4acb73baf8c25ba95ab651b23cad7704dac1aea88a9"
+        },
+        "geometry": {
+          "counts": {
+            "first": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 2,
+              "pack": 0
+            }
+          },
+          "pid": 60085,
+          "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+          "object_sha256": "2a7e134dd213cc2ac44cd4acb73baf8c25ba95ab651b23cad7704dac1aea88a9"
+        }
+      },
+      "bicg": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 2,
+              "product": 0,
+              "pack": 2
+            },
+            "repeated": {
+              "derive": 2,
+              "product": 0,
+              "pack": 2
+            }
+          },
+          "pid": 60034,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "67fc0b4f24ebc8125875deecab8ed2697b513f4b79c2195b49224d57eaab169e"
+        },
+        "geometry": {
+          "counts": {
+            "first": {
+              "derive": 2,
+              "product": 0,
+              "pack": 2
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 2
+            }
+          },
+          "pid": 60088,
+          "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+          "object_sha256": "67fc0b4f24ebc8125875deecab8ed2697b513f4b79c2195b49224d57eaab169e"
+        }
+      },
+      "cholesky": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 60037,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "f7c6cb6dddc8f0e37af1418038fc461b7d48d44ba349828f7bb63540f25535f5"
+        },
+        "geometry": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 60091,
+          "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+          "object_sha256": "f7c6cb6dddc8f0e37af1418038fc461b7d48d44ba349828f7bb63540f25535f5"
+        }
+      },
+      "correlation": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 3,
+              "product": 6,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 3,
+              "product": 6,
+              "pack": 0
+            }
+          },
+          "pid": 60040,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "c31b8aab10308fe90228b2d340fe4d5c48d6e6e7dc46fbee872bab3d3ec3f29e"
+        },
+        "geometry": {
+          "counts": {
+            "first": {
+              "derive": 3,
+              "product": 6,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 6,
+              "pack": 0
+            }
+          },
+          "pid": 60094,
+          "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+          "object_sha256": "c31b8aab10308fe90228b2d340fe4d5c48d6e6e7dc46fbee872bab3d3ec3f29e"
+        }
+      },
+      "covariance": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 2,
+              "product": 4,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 2,
+              "product": 4,
+              "pack": 0
+            }
+          },
+          "pid": 60043,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "6a41b2d57c62112f2a8c33bc003cef8c7e318f56b42c80f5229af7fd08526f79"
+        },
+        "geometry": {
+          "counts": {
+            "first": {
+              "derive": 2,
+              "product": 4,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 4,
+              "pack": 0
+            }
+          },
+          "pid": 60097,
+          "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+          "object_sha256": "6a41b2d57c62112f2a8c33bc003cef8c7e318f56b42c80f5229af7fd08526f79"
+        }
+      },
+      "deriche": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 60046,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "a770219bc44f7672035ab55d6805075fbc5e4d085bfef6f615ee4439cab5a217"
+        },
+        "geometry": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 60100,
+          "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+          "object_sha256": "a770219bc44f7672035ab55d6805075fbc5e4d085bfef6f615ee4439cab5a217"
+        }
+      },
+      "doitgen": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 60049,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "3824089a05d8a35609b59e243b5e900fcdf0be1792de45606cf08ce7a3796a4b"
+        },
+        "geometry": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 60103,
+          "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+          "object_sha256": "3824089a05d8a35609b59e243b5e900fcdf0be1792de45606cf08ce7a3796a4b"
+        }
+      },
+      "durbin": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 60060,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "f4b7050864baa9a6957a30c6baec70574b4302073bb533f932f1fb25306144fb"
+        },
+        "geometry": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 60106,
+          "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+          "object_sha256": "f4b7050864baa9a6957a30c6baec70574b4302073bb533f932f1fb25306144fb"
+        }
+      },
+      "gemm": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            }
+          },
+          "pid": 60063,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "b2b9c90d0666369e0d1aad2ca50b00276f76aefb03d6e0d9245be2f79eba8a3f"
+        },
+        "geometry": {
+          "counts": {
+            "first": {
+              "derive": 1,
+              "product": 2,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 2,
+              "pack": 0
+            }
+          },
+          "pid": 60109,
+          "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+          "object_sha256": "b2b9c90d0666369e0d1aad2ca50b00276f76aefb03d6e0d9245be2f79eba8a3f"
+        }
+      },
+      "gramschmidt": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 60066,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "b0878732b1eed2962c18476972830eaf9ec35cc7478f3564b5702bbac7cadcb8"
+        },
+        "geometry": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 60112,
+          "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+          "object_sha256": "b0878732b1eed2962c18476972830eaf9ec35cc7478f3564b5702bbac7cadcb8"
+        }
+      },
+      "mvt": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 2,
+              "product": 0,
+              "pack": 2
+            },
+            "repeated": {
+              "derive": 2,
+              "product": 0,
+              "pack": 2
+            }
+          },
+          "pid": 60070,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "99650fd8d8d8edfc35aa71a9c47c21045a1c7b53ea1fb2fb51439eb09df3a1b4"
+        },
+        "geometry": {
+          "counts": {
+            "first": {
+              "derive": 2,
+              "product": 0,
+              "pack": 2
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 2
+            }
+          },
+          "pid": 60115,
+          "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+          "object_sha256": "99650fd8d8d8edfc35aa71a9c47c21045a1c7b53ea1fb2fb51439eb09df3a1b4"
+        }
+      },
+      "nussinov": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 60073,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "2341a338204f22fa9ec4a7af053ed1bdd64b7bdbb9305c2afc8d7d41fd9fcb49"
+        },
+        "geometry": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 60118,
+          "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+          "object_sha256": "2341a338204f22fa9ec4a7af053ed1bdd64b7bdbb9305c2afc8d7d41fd9fcb49"
+        }
+      },
+      "seidel-2d": {
+        "working": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 60076,
+          "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+          "object_sha256": "e9e6347ed33e9dc485653af2721278a5e45975f88384251423d80ce36fbc9d5c"
+        },
+        "geometry": {
+          "counts": {
+            "first": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            },
+            "repeated": {
+              "derive": 0,
+              "product": 0,
+              "pack": 0
+            }
+          },
+          "pid": 60121,
+          "driver_sha256": "93cd20d4a10ca19e6e1d64a4c6f8dfcbdd8413694399bdb997d4c809f9ae7cd0",
+          "object_sha256": "e9e6347ed33e9dc485653af2721278a5e45975f88384251423d80ce36fbc9d5c"
+        }
+      }
+    },
+    "optimization_cases_with_reuse": [
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "correlation",
+      "covariance",
+      "gemm",
+      "mvt"
+    ],
+    "scope": "Two consecutive genuine checked invocations of the exact same program and arguments on each descriptor.",
+    "elapsed_observations": 0,
+    "holdout_observations": 0,
+    "plan_sha256": "cdcf125fc3a04027f1aab20a41d54437e8f4b5d07f9387974a5277ec04d4b00d"
+  },
+  "derivations_across_optimization": {
+    "first": {
+      "working": 14,
+      "geometry": 14
+    },
+    "repeated": {
+      "working": 14,
+      "geometry": 0
+    }
+  },
+  "changed_optimization_objects": [],
+  "typed_ir_version": 505,
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-218-reused-product-geometry/qualification.tar.gz",
+    "sha256": "33fe36997a25638b822f9d4fe5e4929c49f3aea03bbbe34c9b2f512e2ad4986c"
+  }
+}

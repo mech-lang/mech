@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "interleaved-register-prefix-chain-recheck",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/interleaved-register-prefix-chain/physical-work.json",
+      "sha256": "921d478e2027886721be11909406454a97e3b35227ab8add1df2b2f215236a72"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/interleaved-register-prefix-chain/edge-candidate/qualification.json",
+      "sha256": "dbf65f31226ac9b312c22c0be94d843612d61a159cef78e0e1b216802967a047"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/interleaved-register-prefix-chain/focused-scope.json",
+      "sha256": "0f3121df5a83c65270494cfbb6cec0b72205fb988c41752637b1273c177d9ac7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/interleaved-register-prefix-chain/intent.md",
+      "sha256": "b74679ade3fa85117b3bb67b1a4215ee0f237c4e053094ba2b3d9851dbf83a27"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/interleaved-register-prefix-chain/measured.patch",
+      "sha256": "b5a8189c62dd22eda3f1e3541aecd005ebbc3a0667b71282dccc226214504db3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/interleaved-register-prefix-chain/strict-comparison.json",
+      "sha256": "c5e276383b0f4765f9716266f4a8911c7b3afd6d1efdfb6f643b313e99bf1580"
+    }
+  ],
+  "hypothesis": "Interleave two independent ordered output pairs while sharing the left row's register prefix. Each term keeps the original operand order and the final two-column fringe keeps its original extent.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

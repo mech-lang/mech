@@ -1,0 +1,340 @@
+{
+  "cases": [
+    "atax"
+  ],
+  "decision": "Retained after both independent timing stages confirmed ATAX gains at complete call and compiled entry. The original view proof feeds shared product code and the planner replaces the intermediate heap request with scratch.",
+  "retained_for_suite": true,
+  "measured_source": "50dba1f95eaea6bb77f15fe8dd11312a91352c85",
+  "previous_source": "b8ca336449d3ceadcc7b0b46b3a586683d0642f5",
+  "physical_compatibility": {
+    "forms": {
+      "original": {
+        "A": {
+          "object_sha256": "98e0c5960297fb61319def1ff99e037020d51bd7567c2b3ce682e10d72b67f3f",
+          "object_bytes": 4008,
+          "storage": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "transpose": [
+            {
+              "consumer": 4,
+              "producer": 2,
+              "selected": true
+            }
+          ],
+          "automatic_storage": null
+        },
+        "B": {
+          "object_sha256": "b922a133bff5b965b9b379e493d50fbfc9b625a154e0778468391913b7b76c11",
+          "object_bytes": 8096,
+          "storage": {
+            "requests": 1,
+            "requested_bytes": 336,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 336
+          },
+          "transpose": [
+            {
+              "consumer": 4,
+              "producer": 2,
+              "selected": true
+            }
+          ],
+          "automatic_storage": {
+            "arithmetic": {
+              "code_bytes": 1780,
+              "stack_bytes": 8224,
+              "symbol": "mech_compact_f64_products"
+            },
+            "direct_contract": "NativeStatus(const u64 *input_packet, f64 *destination, u64 capacity_cells); caller supplies a readable aligned input_words packet and live input spans, an aligned writable nonempty destination, and synchronous lifetimes; the destination write span must be disjoint from the packet and every initialized input span; no writes on refusal",
+            "direct_entry": {
+              "code_bytes": 1000,
+              "stack_bytes": 96,
+              "symbol": "mech_compact_f64_into_v1"
+            },
+            "direct_refusals": {
+              "invalid_geometry_or_destination": 103427,
+              "temporary_capacity_exceeded": 103171
+            },
+            "dynamic_fallback": {
+              "code_bytes": 3424,
+              "stack_bytes": 272,
+              "symbol": "mech_compact_closed_dynamic"
+            },
+            "ordinary_entry": {
+              "code_bytes": 912,
+              "stack_bytes": 272,
+              "symbol": "mech_compact_closed_v2"
+            },
+            "ordinary_refusal": "original compact dynamic computation",
+            "plan": {
+              "alignment": 8,
+              "capacity_rule": "max checked bytes per slot, sum across slots",
+              "fixed_scratch_bytes": null,
+              "inputs": [
+                {
+                  "fixed_shape": null,
+                  "matrix": true,
+                  "packet_offset": 0,
+                  "placement": "borrowed input",
+                  "value": 0
+                },
+                {
+                  "fixed_shape": null,
+                  "matrix": true,
+                  "packet_offset": 6,
+                  "placement": "borrowed input",
+                  "value": 1
+                }
+              ],
+              "output_value": 4,
+              "result": 4,
+              "scratch_slots": 1,
+              "steps": [
+                {
+                  "birth": 0,
+                  "fixed_shape": null,
+                  "fully_overwritten": true,
+                  "last_use": 1,
+                  "op": "product",
+                  "operands": [
+                    0,
+                    1
+                  ],
+                  "output": 3,
+                  "output_schema": [
+                    {
+                      "maximum": null,
+                      "minimum": 0,
+                      "parameter": 0
+                    },
+                    {
+                      "maximum": null,
+                      "minimum": 0,
+                      "parameter": 1
+                    }
+                  ],
+                  "primitive": null,
+                  "site": 3,
+                  "storage": {
+                    "scratch_slot": 0
+                  },
+                  "transpose_checks": [
+                    {
+                      "input": 0,
+                      "site": 2
+                    }
+                  ]
+                },
+                {
+                  "birth": 1,
+                  "fixed_shape": null,
+                  "fully_overwritten": true,
+                  "last_use": 2,
+                  "op": "product",
+                  "operands": [
+                    0,
+                    3
+                  ],
+                  "output": 4,
+                  "output_schema": [
+                    {
+                      "maximum": null,
+                      "minimum": 0,
+                      "parameter": 0
+                    },
+                    {
+                      "maximum": null,
+                      "minimum": 0,
+                      "parameter": 1
+                    }
+                  ],
+                  "primitive": null,
+                  "site": 4,
+                  "storage": "result",
+                  "transposed_left": true
+                }
+              ]
+            },
+            "selected": true,
+            "stack_tier_bytes": 8192
+          }
+        }
+      },
+      "decoded": {
+        "A": {
+          "object_sha256": "98e0c5960297fb61319def1ff99e037020d51bd7567c2b3ce682e10d72b67f3f",
+          "object_bytes": 4008,
+          "storage": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "transpose": [
+            {
+              "consumer": 4,
+              "producer": 2,
+              "selected": true
+            }
+          ],
+          "automatic_storage": null
+        },
+        "B": {
+          "object_sha256": "b922a133bff5b965b9b379e493d50fbfc9b625a154e0778468391913b7b76c11",
+          "object_bytes": 8096,
+          "storage": {
+            "requests": 1,
+            "requested_bytes": 336,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 336
+          },
+          "transpose": [
+            {
+              "consumer": 4,
+              "producer": 2,
+              "selected": true
+            }
+          ],
+          "automatic_storage": {
+            "arithmetic": {
+              "code_bytes": 1780,
+              "stack_bytes": 8224,
+              "symbol": "mech_compact_f64_products"
+            },
+            "direct_contract": "NativeStatus(const u64 *input_packet, f64 *destination, u64 capacity_cells); caller supplies a readable aligned input_words packet and live input spans, an aligned writable nonempty destination, and synchronous lifetimes; the destination write span must be disjoint from the packet and every initialized input span; no writes on refusal",
+            "direct_entry": {
+              "code_bytes": 1000,
+              "stack_bytes": 96,
+              "symbol": "mech_compact_f64_into_v1"
+            },
+            "direct_refusals": {
+              "invalid_geometry_or_destination": 103427,
+              "temporary_capacity_exceeded": 103171
+            },
+            "dynamic_fallback": {
+              "code_bytes": 3424,
+              "stack_bytes": 272,
+              "symbol": "mech_compact_closed_dynamic"
+            },
+            "ordinary_entry": {
+              "code_bytes": 912,
+              "stack_bytes": 272,
+              "symbol": "mech_compact_closed_v2"
+            },
+            "ordinary_refusal": "original compact dynamic computation",
+            "plan": {
+              "alignment": 8,
+              "capacity_rule": "max checked bytes per slot, sum across slots",
+              "fixed_scratch_bytes": null,
+              "inputs": [
+                {
+                  "fixed_shape": null,
+                  "matrix": true,
+                  "packet_offset": 0,
+                  "placement": "borrowed input",
+                  "value": 0
+                },
+                {
+                  "fixed_shape": null,
+                  "matrix": true,
+                  "packet_offset": 6,
+                  "placement": "borrowed input",
+                  "value": 1
+                }
+              ],
+              "output_value": 4,
+              "result": 4,
+              "scratch_slots": 1,
+              "steps": [
+                {
+                  "birth": 0,
+                  "fixed_shape": null,
+                  "fully_overwritten": true,
+                  "last_use": 1,
+                  "op": "product",
+                  "operands": [
+                    0,
+                    1
+                  ],
+                  "output": 3,
+                  "output_schema": [
+                    {
+                      "maximum": null,
+                      "minimum": 0,
+                      "parameter": 0
+                    },
+                    {
+                      "maximum": null,
+                      "minimum": 0,
+                      "parameter": 1
+                    }
+                  ],
+                  "primitive": null,
+                  "site": 3,
+                  "storage": {
+                    "scratch_slot": 0
+                  },
+                  "transpose_checks": [
+                    {
+                      "input": 0,
+                      "site": 2
+                    }
+                  ]
+                },
+                {
+                  "birth": 1,
+                  "fixed_shape": null,
+                  "fully_overwritten": true,
+                  "last_use": 2,
+                  "op": "product",
+                  "operands": [
+                    0,
+                    3
+                  ],
+                  "output": 4,
+                  "output_schema": [
+                    {
+                      "maximum": null,
+                      "minimum": 0,
+                      "parameter": 0
+                    },
+                    {
+                      "maximum": null,
+                      "minimum": 0,
+                      "parameter": 1
+                    }
+                  ],
+                  "primitive": null,
+                  "site": 4,
+                  "storage": "result",
+                  "transposed_left": true
+                }
+              ]
+            },
+            "selected": true,
+            "stack_tier_bytes": 8192
+          }
+        }
+      }
+    },
+    "checked_calls_per_compiler": 868,
+    "edge_receipt_sha256": "6daaf9e4448c6a6d31be482ec0324cc77dd845cdd85e91d818e81855d77b038f",
+    "direct_receipt_sha256": "f632617e866ac66dfef155b211156a3fe7b3b3abdfb949fc82d15767df17c7c4",
+    "intermediate_scratch_cells": 38,
+    "intermediate_scratch_bytes": 304,
+    "removed_payload_requests": 1,
+    "removed_requested_payload_bytes": 304,
+    "matrix_terms_before": 3192,
+    "matrix_terms_after": 3192
+  },
+  "matched_component_plan": "8adc591b8baccb634df85118ec9c6b5f6bf3a4cf243d42745cc8728003635d2e",
+  "physical_evidence_sha256": "8a6b7993f3430eb204dcefc029b5c25d26c819ebe4b2951b65fee85b25d0193c"
+}

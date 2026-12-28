@@ -1,0 +1,366 @@
+{
+  "driver_sha256": "c200efb402beed5c7c7bce017e7879283181a794cdde38a65022948af535f493",
+  "cases": {
+    "2mm": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=8 values=11\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixMatmul\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=8 values=11\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixMatmul\")"
+      }
+    },
+    "3mm": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=6 values=7\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixMatmul\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=6 values=7\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixMatmul\")"
+      }
+    },
+    "adi": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=548 values=309\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 43: MatrixTranspose\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=548 values=309\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 43: MatrixTranspose\")"
+      }
+    },
+    "atax": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=6 values=5\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixTranspose\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=6 values=5\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixTranspose\")"
+      }
+    },
+    "bicg": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=7 values=7\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixTranspose\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=7 values=7\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixTranspose\")"
+      }
+    },
+    "cholesky": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=111 values=66\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 44: MatrixCellAccess\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=111 values=66\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 44: MatrixCellAccess\")"
+      }
+    },
+    "correlation": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=67 values=34\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: SumRows\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=67 values=34\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: SumRows\")"
+      }
+    },
+    "covariance": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=10 values=10\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: SumRows\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=10 values=10\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: SumRows\")"
+      }
+    },
+    "deriche": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=361 values=229\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 5: F64Power\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=361 values=229\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 5: F64Power\")"
+      }
+    },
+    "doitgen": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=4 values=3\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixMatmul\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=4 values=3\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixMatmul\")"
+      }
+    },
+    "durbin": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=113 values=74\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 47: SumColumns\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=113 values=74\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 47: SumColumns\")"
+      }
+    },
+    "fdtd-2d": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=183 values=107\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 20: RangeInclusive\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=183 values=107\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 20: RangeInclusive\")"
+      }
+    },
+    "floyd-warshall": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=77 values=44\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 18: RangeInclusive\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=77 values=44\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 18: RangeInclusive\")"
+      }
+    },
+    "gemm": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=7 values=9\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixMatmul\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=7 values=9\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixMatmul\")"
+      }
+    },
+    "gemver": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=17 values=25\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixTranspose\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=17 values=25\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixTranspose\")"
+      }
+    },
+    "gesummv": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=8 values=10\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixMatmul\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=8 values=10\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixMatmul\")"
+      }
+    },
+    "gramschmidt": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=237 values=109\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 26: MatrixCellAccess\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=237 values=109\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 26: MatrixCellAccess\")"
+      }
+    },
+    "heat-3d": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=205 values=152\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 19: RangeInclusive\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=205 values=152\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 19: RangeInclusive\")"
+      }
+    },
+    "jacobi-1d": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=113 values=74\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 47: MatrixTranspose\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=113 values=74\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 47: MatrixTranspose\")"
+      }
+    },
+    "jacobi-2d": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=155 values=99\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 19: RangeInclusive\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=155 values=99\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 19: RangeInclusive\")"
+      }
+    },
+    "lu": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=153 values=83\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 44: MatrixCellAccess\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=153 values=83\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 44: MatrixCellAccess\")"
+      }
+    },
+    "ludcmp": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=271 values=151\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 44: MatrixCellAccess\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=271 values=151\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 44: MatrixCellAccess\")"
+      }
+    },
+    "mvt": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=9 values=11\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixMatmul\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=9 values=11\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixMatmul\")"
+      }
+    },
+    "nussinov": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=146 values=92\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 56: MatrixCellAccess\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=146 values=92\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 56: MatrixCellAccess\")"
+      }
+    },
+    "seidel-2d": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=100 values=81\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 59: MatrixCellAccess\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=100 values=81\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 59: MatrixCellAccess\")"
+      }
+    },
+    "symm": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=41 values=24\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 5: RangeInclusive\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=41 values=24\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 5: RangeInclusive\")"
+      }
+    },
+    "syr2k": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=46 values=29\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixTranspose\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=46 values=29\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixTranspose\")"
+      }
+    },
+    "syrk": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=42 values=24\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixTranspose\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=42 values=24\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 2: MatrixTranspose\")"
+      }
+    },
+    "trisolv": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=67 values=44\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 32: MatrixCellAccess\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=67 values=44\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 32: MatrixCellAccess\")"
+      }
+    },
+    "trmm": {
+      "original": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=47 values=23\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 5: RangeInclusive\")"
+      },
+      "decoded": {
+        "exit": 1,
+        "emitted": false,
+        "reason": "compact-stage: canonical lowering\ncompact-stage: preparation blocks=47 values=23\ncompact-stage: native module\ncompact-stage: typed layout\ncompact-stage: flow proof\ncompact-stage: operation recipes\nBackend(\"compact source operation has no executable implementation at site 5: RangeInclusive\")"
+      }
+    }
+  },
+  "both_forms_emitted": []
+}

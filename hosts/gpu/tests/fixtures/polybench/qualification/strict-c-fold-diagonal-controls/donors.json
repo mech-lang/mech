@@ -1,0 +1,14 @@
+{
+  "nussinov": {
+    "strict_c_sha256": "e19004cdcabef6646bf08f7ef74e67132b36824b393c673224cbe77c445a0dd6",
+    "complete_c_sha256": "447b671d1be81c47f1082c43d98faa50c34d098dc94d253cfe56da67f3f48271",
+    "source_sha256": "13e227bd65e4a450fe3a1ac48995911d214c9e070c6eccf3ffde41ac6cb0f6fd",
+    "previous_object_sha256": "d0acac70e6a9a7368e94e57b0dc2101b0771a8cef1fac19c44820a87ff6a217d"
+  },
+  "correlation": {
+    "strict_c_sha256": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b",
+    "complete_c_sha256": "60d4da0db0a53fcba820b3bb3eb0c33bf328ae58fce0967de490243e19926a79",
+    "source_sha256": "17eab510250df6dc8ba959f8c83bb2bdd96d11dd1042aeb1100a960b85026515",
+    "previous_object_sha256": "b56e422618d8aae68441a0c2399f4ba540ae445095eaebbbbb443b693f55f847"
+  }
+}

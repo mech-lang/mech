@@ -1,0 +1,87 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain across MVT and BiCG. Both cases independently improved on both boundaries in confirmation and all four confidence intervals favored the candidate. Native counting saw both matrix reads fall by one half; the ordered results, shared owners, allocation failure boundaries and fallback forms were qualified.",
+  "scope": [
+    "bicg",
+    "mvt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/diagonal-overwrite/corrected/compiler",
+      "sha256": "99bf868bc787a6ea3900bbb0a71f0c68b3a4f9bb0cee61e10e121648c10489a3"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/joined/compiler",
+      "sha256": "c15dc6697ce68860662521a54701c553295568d55c7540e715514d57b8d23049"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/studies/shared-matvec/intent.json",
+    "sha256": "2e44f8dc117d30693c45ddce36c63644d176b514c998b0c0713bf96e50f2a3bd"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/studies/shared-matvec/plan.json",
+    "sha256": "3569b3d49ba47f4850692b4861d76bd93eef078f6142184c05a733503c084727"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/studies/shared-matvec/screen-whole/result.json",
+        "sha256": "2e5edf001f10035c6952e3bf96a467dd4c87460486c654adbdf3202722c0dcac"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/studies/shared-matvec/screen-whole/observations.jsonl",
+        "sha256": "47a36452a990dc2996db8a0f1f82077ff350f299e3adaad302415e3c0094dab1"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/studies/shared-matvec/screen-entry/result.json",
+        "sha256": "27c65c99842fcc96429f06176fe246a3325016b365f4a7666fd4c77ccde9fac9"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/studies/shared-matvec/screen-entry/observations.jsonl",
+        "sha256": "77efecdd3a7d14e30f29be6c82786986783bf1b5ccf6e3b6ecf4775875a4ac37"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/studies/shared-matvec/confirm-whole/result.json",
+        "sha256": "fdf7450955b8216ec723c40c578dbc076e6fffda055e70c07ff4a481c4e7d10a"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/studies/shared-matvec/confirm-whole/observations.jsonl",
+        "sha256": "3abbf5c0f99a8ed0206982ed07825d5224a2d03bfccc462f697ce4d0b25acc32"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/studies/shared-matvec/confirm-entry/result.json",
+        "sha256": "edc76d313258e868fe3e910094199babdc03fbcb7a41ed3d0ff661b247d7bdee"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/studies/shared-matvec/confirm-entry/observations.jsonl",
+        "sha256": "1558560c2cd07f1d854a5019f0e72b822007e6fe6de8bd0d9818e4fc26fed4b5"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/studies/shared-matvec/physical-chain.json",
+      "sha256": "c39a7c3b60a55c971339f60dab6ac1f0ee9e2210677a22c96adbb45efea7687a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shared-matvec/physical/work.json",
+      "sha256": "0fc0021db03f8aa751fc87e4f928da6712f8298419c634b12992387ab0be0ada"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shared-matvec/publication/manifest.json",
+      "sha256": "451901b41d7e3071698e13a6695a9b5db34fd595217e807a1c28162c963a376a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shared-matvec/linked-after/qualification.json",
+      "sha256": "aa2e3406fff5f8338ee3c4bd4fe341cf5cc821776272772e77518344b81b01c0"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

@@ -1,0 +1,40 @@
+{
+  "aggregate": {
+    "previous_ratio": 5.762410555833081,
+    "new_ratio": 2.892001692041776,
+    "speedup_percent": 99.25336045584312,
+    "speedup_interval95": [
+      1.9667216360721032,
+      2.0123636363636366
+    ]
+  },
+  "programs": {
+    "deriche": {
+      "previous_ratio": 5.762410555833082,
+      "new_ratio": 2.892001692041776,
+      "speedup_percent": 99.25336045584312,
+      "speedup_interval95": [
+        1.9667216360721032,
+        2.0123636363636366
+      ]
+    }
+  },
+  "stage": "screen",
+  "lane": "compact-system-entry",
+  "count": 1,
+  "observations": 72,
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/screen/plan.json",
+    "sha256": "c8dbd10fb545e14c4f43cc481261ab5fa56e4a92f714e7ea64ed50ab4b3e6e98"
+  },
+  "raw": {
+    "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/screen/observations.jsonl",
+    "sha256": "5ea2ded73d28d608878c2aeaf3fe124b4ecf1df016c72f5adcad7d4b4b1c0c87"
+  },
+  "finish_unix": 1796243327.7766662,
+  "finish_load": [
+    9.96630859375,
+    10.1416015625,
+    8.82568359375
+  ]
+}

@@ -1,0 +1,203 @@
+{
+  "schema": "mech.polybench.register-product-tiles-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "3710bbe9f27c54accf9f4cd8b328f7193f74f9599c5b51d4ff4579dda653f6da",
+  "driver_sha256": "fdc79611ad61380ffde7e9e30b097598a780745ac0898ae47eaf7eaffc7c59a9",
+  "tests": {
+    "compiler_fingerprint": "3710bbe9f27c54accf9f4cd8b328f7193f74f9599c5b51d4ff4579dda653f6da",
+    "command": [
+      "cargo",
+      "test",
+      "--locked",
+      "--offline",
+      "--release",
+      "-p",
+      "mech-gpu",
+      "--no-default-features",
+      "--features",
+      "canonical-native-program",
+      "--lib",
+      "--",
+      "numeric_product_epilogues",
+      "numeric_product_input_coverage",
+      "numeric_product_rows",
+      "numeric_product_quartets",
+      "numeric_map_dots",
+      "--test-threads=1"
+    ],
+    "passed": 45,
+    "failed": 0,
+    "log_sha256": "ea1ee07e5fca8adbebfd785c5c69bdb3985ddd3553dde32594c20ce86a2074f9"
+  },
+  "output_bits_verified": 29482,
+  "source_resource_reports_verified": 30,
+  "gemm_traffic": {
+    "complete": true,
+    "geometry": {
+      "rows": 20,
+      "columns": 25,
+      "inner": 30
+    },
+    "processes": 60,
+    "hardware_watch_hits": {
+      "C": {
+        "A_read_0": 25,
+        "A_read_30": 25,
+        "A_read_61": 25,
+        "A_read_92": 25,
+        "A_read_599": 25,
+        "B_read_0": 20,
+        "B_read_1": 20,
+        "B_read_24": 20,
+        "B_read_382": 20,
+        "B_read_749": 20,
+        "out_read_0": 31,
+        "out_read_1": 0,
+        "out_read_24": 31,
+        "out_read_58": 31,
+        "out_read_499": 31,
+        "out_write_0": 31,
+        "out_write_1": 30,
+        "out_write_24": 31,
+        "out_write_58": 31,
+        "out_write_499": 31
+      },
+      "latched": {
+        "A_read_0": 1,
+        "A_read_30": 1,
+        "A_read_61": 1,
+        "A_read_92": 1,
+        "A_read_599": 1,
+        "B_read_0": 5,
+        "B_read_1": 0,
+        "B_read_24": 5,
+        "B_read_382": 0,
+        "B_read_749": 5,
+        "out_read_0": 31,
+        "out_read_1": 0,
+        "out_read_24": 31,
+        "out_read_58": 31,
+        "out_read_499": 31,
+        "out_write_0": 31,
+        "out_write_1": 0,
+        "out_write_24": 31,
+        "out_write_58": 31,
+        "out_write_499": 31
+      },
+      "tiles": {
+        "A_read_0": 7,
+        "A_read_30": 7,
+        "A_read_61": 7,
+        "A_read_92": 7,
+        "A_read_599": 7,
+        "B_read_0": 5,
+        "B_read_1": 0,
+        "B_read_24": 5,
+        "B_read_382": 0,
+        "B_read_749": 5,
+        "out_read_0": 0,
+        "out_read_1": 0,
+        "out_read_24": 0,
+        "out_read_58": 0,
+        "out_read_499": 0,
+        "out_write_0": 1,
+        "out_write_1": 0,
+        "out_write_24": 1,
+        "out_write_58": 1,
+        "out_write_499": 1
+      }
+    },
+    "whole_product_accesses_derived_from_live_schedule_and_geometry": {
+      "left_scalar_loads": [
+        600,
+        4200
+      ],
+      "right_f64_cells_loaded": [
+        3750,
+        3750
+      ],
+      "private_accumulator_cells_read": [
+        15500,
+        0
+      ],
+      "private_accumulator_cells_written": [
+        15500,
+        500
+      ]
+    },
+    "object_metadata": {
+      "latched": {
+        "object_sha256": "387b84b6b593e10279b6e97661cfa76b842aa2361aa5e33181b72e2328590f5a",
+        "code_bytes": 11692,
+        "stack_bytes": 144
+      },
+      "tiles": {
+        "object_sha256": "e1768351f3ab966d4b48407fa6619c04317de7cdcb0a249dc63b8e4e5bad71b2",
+        "code_bytes": 13688,
+        "stack_bytes": 160
+      }
+    },
+    "watchpoint_calibration_sha256": "e1be4156d0f297fb4b0eee54afeb507fc14040a6155531d509acb60917d2c7da",
+    "plan_sha256": "8eb5448ea6aeb2352da177f24001664f823aa414b690b655dbddbe59e45e121e",
+    "elapsed_observations": 0,
+    "holdout_observations": 0,
+    "register_resident_reduction_body": {
+      "offset_span": [
+        "0x1878",
+        "0x18f4"
+      ],
+      "independent_vector_sum_registers": [
+        "v16",
+        "v17",
+        "v18",
+        "v19",
+        "v20",
+        "v21",
+        "v22",
+        "v6"
+      ],
+      "fmul2": 8,
+      "fadd2": 8,
+      "stack_accesses": [],
+      "instructions": [
+        "1878: ldr d5, [x25]",
+        "187c: add x19, x25, x6, lsl #3",
+        "1880: ldr d4, [x25, x6, lsl #3]",
+        "1884: add x4, x19, x6, lsl #3",
+        "1888: ldr d3, [x19, x6, lsl #3]",
+        "188c: ldr d1, [x4, x6, lsl #3]",
+        "1890: ldr q2, [x26]",
+        "1894: ldr q0, [x26, #16]",
+        "1898: sub x27, x27, #1",
+        "189c: add x25, x25, #8",
+        "18a0: add x26, x26, x5, lsl #3",
+        "18a4: dup.2d v5, v5[0]",
+        "18a8: fmul.2d v7, v5, v2",
+        "18ac: fadd.2d v6, v6, v7",
+        "18b0: dup.2d v4, v4[0]",
+        "18b4: fmul.2d v7, v4, v2",
+        "18b8: fadd.2d v22, v22, v7",
+        "18bc: dup.2d v3, v3[0]",
+        "18c0: fmul.2d v7, v3, v2",
+        "18c4: fadd.2d v21, v21, v7",
+        "18c8: dup.2d v1, v1[0]",
+        "18cc: fmul.2d v2, v1, v2",
+        "18d0: fadd.2d v20, v20, v2",
+        "18d4: fmul.2d v2, v5, v0",
+        "18d8: fadd.2d v19, v19, v2",
+        "18dc: fmul.2d v2, v4, v0",
+        "18e0: fadd.2d v18, v18, v2",
+        "18e4: fmul.2d v2, v3, v0",
+        "18e8: fadd.2d v16, v16, v2",
+        "18ec: fmul.2d v0, v1, v0",
+        "18f0: fadd.2d v17, v17, v0",
+        "18f4: cbnz x27, 0x1878 <_mech_canonical_program_entry_v1+0x1878>"
+      ]
+    }
+  },
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-201-register-product-tiles/qualification.tar.gz",
+    "sha256": "f68ac602d3b0a8828972188987470831d48c5d09ea36f171bc8f9a78098b7884"
+  }
+}

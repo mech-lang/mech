@@ -1,0 +1,9 @@
+{
+  "preholdout_pushed_commit": "f68360d8271a64f706df7eaaa08437fb91e23ee8",
+  "freeze_sha256": "8c10b8026c934d2aa13cd29a8b74b3a801b8e721c55f566f5da7444cd7d31ad7",
+  "holdout_stages": [
+    "holdout-whole",
+    "holdout-entry",
+    "holdout-direct"
+  ]
+}

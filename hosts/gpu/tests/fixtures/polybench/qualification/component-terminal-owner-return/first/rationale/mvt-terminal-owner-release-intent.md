@@ -1,0 +1,1 @@
+Return the first of two contiguous retained owner records from a terminal F64 pair reservation. Use that reservation to check eligibility for the shared product route. This removes the separate workspace probe and the allocator's temporary output packet. Each result receives its known single reference at reservation.

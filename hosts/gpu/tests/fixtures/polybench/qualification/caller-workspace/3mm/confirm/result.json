@@ -1,0 +1,65 @@
+{
+  "complete": true,
+  "schema": "mech.polybench.compact-workspace-timing.v1",
+  "case": "3mm",
+  "phase": "confirm",
+  "lane": "compact-system-entry versus caller-workspace-entry, normalized to pinned strict C",
+  "plan_sha256": "fddd24ea72bdb13cdf334fd311a426fafa24a156fc44fde8855970a0d7ce4dc2",
+  "observations_sha256": "955eb7b90ba88608730e4d9daab3b55a9f732cd43543fa98e9cece694ba58c06",
+  "samples": 72,
+  "observations": {
+    "system": 24,
+    "workspace": 24,
+    "strict-c": 24
+  },
+  "hashes": {
+    "qualification_sha256": "77b65f9130c11092e5abd11a39ca7ed43963fb7cefae82bccd7aec8fef1cfd1c",
+    "compiler_sha256": "327638a038f880d91f6c23bb63c4c282f3b0f87b26d84e536a07d71b1939cc80",
+    "source_sha256": "8b044fe251822fd8b585b1accfe084d4c322af5abd48601aa04b578994418646",
+    "object_sha256": "634a14c09d80c8523984625439d31c77bc15f0592360749457d45f0440714d02",
+    "worker_sha256": "197c8f4a20f8944077d1f7fbec8b34bf8bfbb2feebce51e4cf96f3ce56c33b11",
+    "c_sha256": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+    "harness_sha256": "aa721969a1eec960ae4e9fc383cb0ac71ee2c2f927f44ae591179b6536ed7f4a",
+    "validation_sha256": "b3e23a2e61b3f442b3d4f5c4d754d20807e3b46a0ff67e247ae51b8b85bd6eca"
+  },
+  "previous_ratio": 2.4265025807598564,
+  "new_ratio": 1.227987136012073,
+  "speedup": 1.976,
+  "speedup_percent": 97.6,
+  "speedup_interval95": [
+    1.8215757575757578,
+    2.1580799422539023
+  ],
+  "assessment": "speedup",
+  "validation": {
+    "status": 0,
+    "origin": 0,
+    "shapes": [
+      [
+        16,
+        22
+      ]
+    ],
+    "cells": 352,
+    "max_absolute_error": 0.0,
+    "storage": {
+      "requests": 3,
+      "requested_bytes": 8288,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 8288
+    },
+    "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5"
+  },
+  "system_and_workspace_share_object_and_executable": true,
+  "global_allocation_counts_diagnostic_only": {
+    "system": 6,
+    "workspace": 0
+  },
+  "holdout_observations": 0,
+  "evidence": {
+    "path": "evidence.tar.gz",
+    "sha256": "7b72f9be61ce3ccbbe83ac4b739ed3a1bb9bfeb85ece58e28350acc3f11399cb",
+    "bytes": 194768
+  }
+}

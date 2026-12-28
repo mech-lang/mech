@@ -1,0 +1,126 @@
+{
+  "original": {
+    "previous": {
+      "object": "94a2a3e9fb5569e8b47c2bbbf2ed3518854379b841ffd7a6b5fccb5639a009ad",
+      "arithmetic": {
+        "code_bytes": 13564,
+        "stack_bytes": 8352,
+        "symbol": "mech_compact_f64_products"
+      },
+      "arithmetic_sha256": "428bb6c4e2a29a86a08c6ed8776b1cb457075c346ac41f4eafc22c71e9a78795",
+      "ordinary_entry": {
+        "code_bytes": 1920,
+        "stack_bytes": 352,
+        "symbol": "mech_compact_closed_v2"
+      },
+      "direct_entry": {
+        "code_bytes": 2260,
+        "stack_bytes": 208,
+        "symbol": "mech_compact_f64_into_v1"
+      }
+    },
+    "candidate": {
+      "object": "4e576cb0f207296f2d43f67d4f5200ebf2d448d879c27f7a8864f3e9ebdaddc1",
+      "arithmetic": {
+        "code_bytes": 13564,
+        "stack_bytes": 8352,
+        "symbol": "mech_compact_f64_products"
+      },
+      "arithmetic_sha256": "428bb6c4e2a29a86a08c6ed8776b1cb457075c346ac41f4eafc22c71e9a78795",
+      "ordinary_entry": {
+        "code_bytes": 1864,
+        "stack_bytes": 272,
+        "symbol": "mech_compact_closed_v2"
+      },
+      "direct_entry": {
+        "code_bytes": 2260,
+        "stack_bytes": 208,
+        "symbol": "mech_compact_f64_into_v1"
+      }
+    },
+    "physical": [
+      [
+        [
+          1,
+          3072
+        ],
+        [
+          1,
+          3072
+        ]
+      ],
+      [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    ]
+  },
+  "decoded": {
+    "previous": {
+      "object": "94a2a3e9fb5569e8b47c2bbbf2ed3518854379b841ffd7a6b5fccb5639a009ad",
+      "arithmetic": {
+        "code_bytes": 13564,
+        "stack_bytes": 8352,
+        "symbol": "mech_compact_f64_products"
+      },
+      "arithmetic_sha256": "428bb6c4e2a29a86a08c6ed8776b1cb457075c346ac41f4eafc22c71e9a78795",
+      "ordinary_entry": {
+        "code_bytes": 1920,
+        "stack_bytes": 352,
+        "symbol": "mech_compact_closed_v2"
+      },
+      "direct_entry": {
+        "code_bytes": 2260,
+        "stack_bytes": 208,
+        "symbol": "mech_compact_f64_into_v1"
+      }
+    },
+    "candidate": {
+      "object": "4e576cb0f207296f2d43f67d4f5200ebf2d448d879c27f7a8864f3e9ebdaddc1",
+      "arithmetic": {
+        "code_bytes": 13564,
+        "stack_bytes": 8352,
+        "symbol": "mech_compact_f64_products"
+      },
+      "arithmetic_sha256": "428bb6c4e2a29a86a08c6ed8776b1cb457075c346ac41f4eafc22c71e9a78795",
+      "ordinary_entry": {
+        "code_bytes": 1864,
+        "stack_bytes": 272,
+        "symbol": "mech_compact_closed_v2"
+      },
+      "direct_entry": {
+        "code_bytes": 2260,
+        "stack_bytes": 208,
+        "symbol": "mech_compact_f64_into_v1"
+      }
+    },
+    "physical": [
+      [
+        [
+          1,
+          3072
+        ],
+        [
+          1,
+          3072
+        ]
+      ],
+      [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    ]
+  }
+}

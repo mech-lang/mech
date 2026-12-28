@@ -1,0 +1,543 @@
+{
+  "calls_timed": 0,
+  "purpose": "Finite first pivot; final trailing coefficient overflows late on pivot two. Replay and retry on the same heap. Native host verifies all borrowed words unchanged, no partial publication on error and zero live payload after cleanup.",
+  "scenarios_sha256": "7b6c99d067ec05171874f81ca150db7e559fe0afdbe615e52fa8a8c4f99cc733",
+  "results": {
+    "previous/original": {
+      "object_sha256": "e3b98b0455c67c1b5fff8c74f69a64d25717a654534d6452a1fa44d4289bb0cd",
+      "worker_sha256": "1299e1ad2fca8272a1d0b769f05423c17bc310cfd546aaced1fdd96eb52c88e9",
+      "cases": {
+        "finite": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 1,
+          "stack_maps": 2,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            4,
+            17056,
+            0,
+            0,
+            17056
+          ],
+          "cells": 2100,
+          "liveout_sha256": "6ae996f7f2bdd1ae9cc80eee2d71b4e3ec57bb2e4f09b523a694993dbc8049a7",
+          "nonfinite": 0
+        },
+        "late-overflow": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 0,
+          "stack_maps": 2,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            5,
+            17312,
+            0,
+            0,
+            17056
+          ],
+          "cells": 2100,
+          "liveout_sha256": "a91177c1b1a8225b2620c34be07379f08fb33e19e9679c2ece03207572cf2904",
+          "nonfinite": 21
+        },
+        "zero-norm": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 0,
+          "stack_maps": 2,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            5,
+            17312,
+            0,
+            0,
+            17056
+          ],
+          "cells": 2100,
+          "liveout_sha256": "26fa5f86a044780f45590dd3396da03d25e571a79eccea5fd7aa4beaea29385e",
+          "nonfinite": 608
+        },
+        "retry": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 1,
+          "stack_maps": 2,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            4,
+            17056,
+            0,
+            0,
+            17056
+          ],
+          "cells": 2100,
+          "liveout_sha256": "6ae996f7f2bdd1ae9cc80eee2d71b4e3ec57bb2e4f09b523a694993dbc8049a7",
+          "nonfinite": 0
+        }
+      }
+    },
+    "previous/decoded": {
+      "object_sha256": "e3b98b0455c67c1b5fff8c74f69a64d25717a654534d6452a1fa44d4289bb0cd",
+      "worker_sha256": "1299e1ad2fca8272a1d0b769f05423c17bc310cfd546aaced1fdd96eb52c88e9",
+      "cases": {
+        "finite": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 1,
+          "stack_maps": 2,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            4,
+            17056,
+            0,
+            0,
+            17056
+          ],
+          "cells": 2100,
+          "liveout_sha256": "6ae996f7f2bdd1ae9cc80eee2d71b4e3ec57bb2e4f09b523a694993dbc8049a7",
+          "nonfinite": 0
+        },
+        "late-overflow": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 0,
+          "stack_maps": 2,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            5,
+            17312,
+            0,
+            0,
+            17056
+          ],
+          "cells": 2100,
+          "liveout_sha256": "a91177c1b1a8225b2620c34be07379f08fb33e19e9679c2ece03207572cf2904",
+          "nonfinite": 21
+        },
+        "zero-norm": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 0,
+          "stack_maps": 2,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            5,
+            17312,
+            0,
+            0,
+            17056
+          ],
+          "cells": 2100,
+          "liveout_sha256": "26fa5f86a044780f45590dd3396da03d25e571a79eccea5fd7aa4beaea29385e",
+          "nonfinite": 608
+        },
+        "retry": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 1,
+          "stack_maps": 2,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            4,
+            17056,
+            0,
+            0,
+            17056
+          ],
+          "cells": 2100,
+          "liveout_sha256": "6ae996f7f2bdd1ae9cc80eee2d71b4e3ec57bb2e4f09b523a694993dbc8049a7",
+          "nonfinite": 0
+        }
+      }
+    },
+    "candidate/original": {
+      "object_sha256": "8935c89bbb1a5b44e1a3a767a8cae92096229ebe0ffa0339dbbad840ea0b574a",
+      "worker_sha256": "6fade3b7b0af8871eb423d80add2cb0d96842571ad5182431dc090b9629b79ad",
+      "cases": {
+        "finite": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 1,
+          "stack_maps": 2,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            4,
+            17056,
+            0,
+            0,
+            17056
+          ],
+          "cells": 2100,
+          "liveout_sha256": "6ae996f7f2bdd1ae9cc80eee2d71b4e3ec57bb2e4f09b523a694993dbc8049a7",
+          "nonfinite": 0
+        },
+        "late-overflow": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 0,
+          "stack_maps": 2,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            5,
+            17312,
+            0,
+            0,
+            17056
+          ],
+          "cells": 2100,
+          "liveout_sha256": "a91177c1b1a8225b2620c34be07379f08fb33e19e9679c2ece03207572cf2904",
+          "nonfinite": 21
+        },
+        "zero-norm": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 0,
+          "stack_maps": 2,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            5,
+            17312,
+            0,
+            0,
+            17056
+          ],
+          "cells": 2100,
+          "liveout_sha256": "26fa5f86a044780f45590dd3396da03d25e571a79eccea5fd7aa4beaea29385e",
+          "nonfinite": 608
+        },
+        "retry": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 1,
+          "stack_maps": 2,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            4,
+            17056,
+            0,
+            0,
+            17056
+          ],
+          "cells": 2100,
+          "liveout_sha256": "6ae996f7f2bdd1ae9cc80eee2d71b4e3ec57bb2e4f09b523a694993dbc8049a7",
+          "nonfinite": 0
+        }
+      }
+    },
+    "candidate/decoded": {
+      "object_sha256": "8935c89bbb1a5b44e1a3a767a8cae92096229ebe0ffa0339dbbad840ea0b574a",
+      "worker_sha256": "6fade3b7b0af8871eb423d80add2cb0d96842571ad5182431dc090b9629b79ad",
+      "cases": {
+        "finite": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 1,
+          "stack_maps": 2,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            4,
+            17056,
+            0,
+            0,
+            17056
+          ],
+          "cells": 2100,
+          "liveout_sha256": "6ae996f7f2bdd1ae9cc80eee2d71b4e3ec57bb2e4f09b523a694993dbc8049a7",
+          "nonfinite": 0
+        },
+        "late-overflow": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 0,
+          "stack_maps": 2,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            5,
+            17312,
+            0,
+            0,
+            17056
+          ],
+          "cells": 2100,
+          "liveout_sha256": "a91177c1b1a8225b2620c34be07379f08fb33e19e9679c2ece03207572cf2904",
+          "nonfinite": 21
+        },
+        "zero-norm": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 0,
+          "stack_maps": 2,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            5,
+            17312,
+            0,
+            0,
+            17056
+          ],
+          "cells": 2100,
+          "liveout_sha256": "26fa5f86a044780f45590dd3396da03d25e571a79eccea5fd7aa4beaea29385e",
+          "nonfinite": 608
+        },
+        "retry": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 1,
+          "stack_maps": 2,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            4,
+            17056,
+            0,
+            0,
+            17056
+          ],
+          "cells": 2100,
+          "liveout_sha256": "6ae996f7f2bdd1ae9cc80eee2d71b4e3ec57bb2e4f09b523a694993dbc8049a7",
+          "nonfinite": 0
+        }
+      }
+    }
+  }
+}

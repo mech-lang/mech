@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "projection-row-blocks",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-column-blocks/bounded-row-intent.md",
+      "sha256": "8b4216d22d7a00b477f5c4535f763f847a727761e57e3e164dd6b024cd79725e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-column-blocks/initial-spill-census.json",
+      "sha256": "57010817ab554ba6bef805a021a3ddf190bcd1307792a6e0a80707b08fe1f95e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-column-blocks/studies/four-column-projection/confirm-entry/result.json",
+      "sha256": "d97150355f20b3ab77536d2b8c80dc8852b06025bab1a82fc82faca76f5719e3"
+    }
+  ],
+  "hypothesis": "Limit projection dot and residual live ranges to four-row groups while preserving four independent columns.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

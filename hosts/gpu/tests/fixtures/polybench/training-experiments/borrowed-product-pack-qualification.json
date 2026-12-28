@@ -1,0 +1,244 @@
+{
+  "schema": "mech.polybench.borrowed-product-pack-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "c384ad473bd95d3a2f780097e42b50688ebaa57b727a5f519f09ada4abb6cb67",
+  "driver_sha256": "3e6df528188eddea30aaa62a130de53390612a0e8872417965905acf09eddedd",
+  "tests": {
+    "compiler_fingerprint": "c384ad473bd95d3a2f780097e42b50688ebaa57b727a5f519f09ada4abb6cb67",
+    "passed": 64,
+    "failed": 0,
+    "commands": [
+      [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program",
+        "--lib",
+        "--",
+        "numeric_output_regions",
+        "numeric_product_epilogues",
+        "native_artifact::values::",
+        "--test-threads=1"
+      ],
+      [
+        "cargo",
+        "check",
+        "--locked",
+        "--offline",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program-runtime"
+      ]
+    ],
+    "logs": {
+      "focused-tests.log": "f93dbf1f678a90bf195f307469ffe817eb64892963661f78dd621ca9bd13dd9e",
+      "runtime-only.log": "2ca28d580439d255774993f7d800dd762d10fbddcb9f01fddd640c69a27301bd"
+    }
+  },
+  "programs_bit_and_resource_verified": 30,
+  "optimization_objects_unchanged": 15,
+  "allocator_census": {
+    "complete": true,
+    "same_generated_object_bytes": true,
+    "cases": {
+      "bicg": {
+        "working": {
+          "prepare": {
+            "alloc": 9,
+            "dealloc": 1,
+            "realloc": 0,
+            "alloc_zeroed": 1
+          },
+          "finish": {
+            "alloc": 5,
+            "dealloc": 6,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        },
+        "borrowed": {
+          "prepare": {
+            "alloc": 6,
+            "dealloc": 0,
+            "realloc": 0,
+            "alloc_zeroed": 1
+          },
+          "finish": {
+            "alloc": 5,
+            "dealloc": 4,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        }
+      },
+      "mvt": {
+        "working": {
+          "prepare": {
+            "alloc": 9,
+            "dealloc": 1,
+            "realloc": 0,
+            "alloc_zeroed": 1
+          },
+          "finish": {
+            "alloc": 5,
+            "dealloc": 6,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        },
+        "borrowed": {
+          "prepare": {
+            "alloc": 6,
+            "dealloc": 0,
+            "realloc": 0,
+            "alloc_zeroed": 1
+          },
+          "finish": {
+            "alloc": 5,
+            "dealloc": 4,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        }
+      }
+    },
+    "processes": 4,
+    "explicit_allocations_removed_per_reached_pack": 3,
+    "plan_sha256": "28ea0fda14d3a6f3f207f2e4f0ba47c2982aa2a1561346f2d951493f9c44039c",
+    "elapsed_observations": 0,
+    "holdout_observations": 0,
+    "scope": "The reached complete numeric product pack prepare and finish helpers."
+  },
+  "checked_startup": {
+    "complete": true,
+    "cases": {
+      "durbin": {
+        "checked_before_jit": 17212,
+        "constructor_children": {
+          "<mech_gpu::native_artifact::values::NativeValueArena>::settle_scalar_constant": 4150,
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_constant_representation": 1658,
+          "<mech_gpu::native_artifact::work::NativeWorkMeter>::charge": 1477,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::new_storage": 1017,
+          "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::new": 998,
+          "<mech_core::snapshot::validation::Value>::claim_scalar_snapshot_import": 917,
+          "<mech_gpu::native_artifact::program::runtime::collections::State>::new": 775,
+          "<mech_core::snapshot::validation::Value>::claim_index_snapshot_import": 660,
+          "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::new": 584,
+          "<mech_gpu::native_artifact::program::runtime::session::constant_claims::ConstantClaims>::push_scalar": 463,
+          "<mech_gpu::native_artifact::program::runtime::session::constant_claims::ConstantClaims>::push_index": 422,
+          "<mech_gpu::native_artifact::program::runtime::call_inputs::CallInputs>::new": 383,
+          "<mech_gpu::native_artifact::memory::NativeTypedStorage<u64>>::for_slot": 329,
+          "<mech_gpu::native_artifact::work::NativeWorkMeter>::shared_library_budget": 305,
+          "core::ptr::drop_in_place::<mech_core::memory_runtime::budget::ManagedMemoryReservation>": 280,
+          "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve_capacity": 250,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::has_active_scope": 40,
+          "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve_nodes": 33,
+          "<mech_gpu::native_artifact::program::runtime::lines::State>::new": 23,
+          "<mech_gpu::native_artifact::program::runtime::session::constant_claims::ConstantClaims>::supported": 22,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::new_with_worker_slots": 10
+        },
+        "checked_children": {
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_constant_representation": 14796,
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::import_turn": 1595,
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>": 310,
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit": 204,
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>": 202,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit": 105
+        },
+        "system_requests_in_executable_text": {
+          "malloc": 20,
+          "bzero": 3,
+          "memcpy": 3,
+          "realloc": 2
+        },
+        "jit_binding_complete": true
+      },
+      "atax": {
+        "checked_before_jit": 4898,
+        "constructor_children": {
+          "<mech_gpu::native_artifact::values::NativeValueArena>::new_storage": 895,
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_constant_representation": 529,
+          "<mech_gpu::native_artifact::program::runtime::call_inputs::CallInputs>::new": 375,
+          "<mech_gpu::native_artifact::memory::NativeTypedStorage<u64>>::for_slot": 329,
+          "<mech_gpu::native_artifact::work::NativeWorkMeter>::shared_library_budget": 305,
+          "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::new": 295,
+          "<mech_gpu::native_artifact::work::NativeWorkMeter>::charge": 177,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::has_active_scope": 40,
+          "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve_nodes": 33,
+          "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::new": 23,
+          "<mech_gpu::native_artifact::program::runtime::lines::State>::new": 23,
+          "<mech_gpu::native_artifact::program::runtime::collections::State>::new": 22,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::new_with_worker_slots": 10
+        },
+        "checked_children": {
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_constant_representation": 3056,
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::import_turn": 1079,
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>": 310,
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit": 204,
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>": 144,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit": 105
+        },
+        "system_requests_in_executable_text": {
+          "malloc": 9,
+          "bzero": 2,
+          "memcpy": 2
+        },
+        "jit_binding_complete": true
+      },
+      "bicg": {
+        "checked_before_jit": 5397,
+        "constructor_children": {
+          "<mech_gpu::native_artifact::values::NativeValueArena>::new_storage": 895,
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_constant_representation": 529,
+          "<mech_gpu::native_artifact::program::runtime::call_inputs::CallInputs>::new": 375,
+          "<mech_gpu::native_artifact::memory::NativeTypedStorage<u64>>::for_slot": 329,
+          "<mech_gpu::native_artifact::work::NativeWorkMeter>::shared_library_budget": 305,
+          "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::new": 295,
+          "<mech_gpu::native_artifact::work::NativeWorkMeter>::charge": 177,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::has_active_scope": 40,
+          "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve_nodes": 33,
+          "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::new": 23,
+          "<mech_gpu::native_artifact::program::runtime::lines::State>::new": 23,
+          "<mech_gpu::native_artifact::program::runtime::collections::State>::new": 22,
+          "<mech_gpu::native_artifact::values::NativeValueArena>::new_with_worker_slots": 10
+        },
+        "checked_children": {
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_constant_representation": 3056,
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::import_turn": 1578,
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>": 310,
+          "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit": 204,
+          "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>": 144,
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit": 105
+        },
+        "system_requests_in_executable_text": {
+          "malloc": 9,
+          "bzero": 2,
+          "memcpy": 2
+        },
+        "jit_binding_complete": true
+      }
+    },
+    "method": "One live second checked call per optimization program, stopping at first JIT entry.",
+    "system_implementation_included": false,
+    "elapsed_observations": 0,
+    "holdout_observations": 0,
+    "driver_sha256": "54256b933ab1c53e8e93c2b17a1cd031822aaacf6bed8aec8663eafbdb69bfe7",
+    "trace_sha256": "6a91da58fe462864866fcc3dd4aca35484fb8b0401b38ff5d8208e61c0936dec"
+  },
+  "warmed_stack_attribution_sha256": "b5364e91e16831b9191f4a3fa2316900ea22d1cc7fcf629bc97ca83237339f7e",
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-206-borrowed-product-pack/qualification.tar.gz",
+    "sha256": "d7fe87e46586bcad3afdd28671d850db407ccd28880b2576074aa12efd91d135"
+  }
+}

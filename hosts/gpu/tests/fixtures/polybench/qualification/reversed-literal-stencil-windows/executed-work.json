@@ -1,0 +1,177 @@
+{
+  "inspection": "Ordinary compact arm64 Object. Paired inner bodies through the result mask update, excluding their control-flow backedge.",
+  "benchmark": "fdtd-2d",
+  "steps": 20,
+  "previous": {
+    "object_sha256": "e2e4fda9a7f615f11b24ba348d0e03f7730ddd772112940bbdc87e9498ff9a2f",
+    "phase_code_bytes": 2784,
+    "phase_stack_bytes": 832,
+    "maps": [
+      {
+        "bank": 1,
+        "cells": 600,
+        "placement": "same-cell",
+        "site": 17
+      },
+      {
+        "bank": 0,
+        "cells": 600,
+        "placement": "same-cell",
+        "site": 57
+      },
+      {
+        "bank": 2,
+        "cells": 600,
+        "placement": "same-cell",
+        "site": 121
+      }
+    ]
+  },
+  "current": {
+    "object_sha256": "dc9a1f8e99d3bb6debf3fe955c730dd54383d075e4d7103a37a71bf50cbbbe4a",
+    "phase_code_bytes": 2352,
+    "phase_stack_bytes": 832,
+    "maps": [
+      {
+        "bank": 1,
+        "cells": 600,
+        "placement": "same-cell",
+        "site": 17
+      },
+      {
+        "bank": 0,
+        "cells": 600,
+        "placement": "fixed-windows",
+        "site": 57
+      },
+      {
+        "bank": 2,
+        "cells": 600,
+        "placement": "fixed-windows",
+        "site": 121
+      }
+    ]
+  },
+  "first_field_active_rows": 20,
+  "first_field_active_columns": 29,
+  "first_field_vector_pairs_per_call": 5600,
+  "magnetic_field_active_rows": 19,
+  "magnetic_field_active_columns": 29,
+  "magnetic_field_vector_pairs_per_call": 5320,
+  "first_field_pair_body": {
+    "previous": {
+      "first_offset": "0x8b8",
+      "last_offset": "0x90c",
+      "instructions": 22,
+      "listing": [
+        "add x14, x27, #0x8",
+        "lsl x1, x13, #3",
+        "mov x15, #0xf0",
+        "madd x1, x11, x15, x1",
+        "ldr q1, [x14, x1]",
+        "add x15, x4, #0x8",
+        "ldr q2, [x15, x1]",
+        "ldr q3, [x4, x1]",
+        "fmov.2d v4, #0.50000000",
+        "fsub.2d v2, v2, v3",
+        "fmul.2d v2, v4, v2",
+        "fsub.2d v1, v1, v2",
+        "mov x1, #0x1e",
+        "madd x1, x11, x1, x13",
+        "lsl x1, x1, #3",
+        "str q1, [x14, x1]",
+        "add x13, x13, #0x2",
+        "mov x1, #0x7ff0000000000000",
+        "dup.2d v2, x1",
+        "and.16b v1, v1, v2",
+        "cmeq.2d v1, v1, v2",
+        "orr.16b v0, v0, v1"
+      ]
+    },
+    "current": {
+      "first_offset": "0x718",
+      "last_offset": "0x750",
+      "instructions": 15,
+      "listing": [
+        "lsl x1, x12, #3",
+        "madd x1, x11, x15, x1",
+        "ldr q4, [x14, x1]",
+        "ldr q5, [x19, x1]",
+        "ldr q6, [x5, x1]",
+        "fsub.2d v5, v5, v6",
+        "fmul.2d v5, v2, v5",
+        "fsub.2d v4, v4, v5",
+        "madd x1, x11, x20, x12",
+        "lsl x1, x1, #3",
+        "str q4, [x14, x1]",
+        "add x12, x12, #0x2",
+        "and.16b v4, v4, v3",
+        "cmeq.2d v4, v4, v3",
+        "orr.16b v0, v0, v4"
+      ]
+    }
+  },
+  "magnetic_field_pair_body": {
+    "previous": {
+      "first_offset": "0x7f0",
+      "last_offset": "0x840",
+      "instructions": 21,
+      "listing": [
+        "lsl x1, x19, #3",
+        "madd x1, x13, x14, x1",
+        "ldr q0, [x4, x1]",
+        "add x20, x27, #0x8",
+        "ldr q1, [x20, x1]",
+        "ldr q2, [x27, x1]",
+        "add x20, x3, #0xf0",
+        "ldr q3, [x20, x1]",
+        "ldr q4, [x3, x1]",
+        "fsub.2d v1, v1, v2",
+        "fadd.2d v1, v1, v3",
+        "fsub.2d v1, v1, v4",
+        "fmul.2d v1, v17, v1",
+        "fsub.2d v0, v0, v1",
+        "madd x1, x13, x15, x19",
+        "lsl x1, x1, #3",
+        "str q0, [x4, x1]",
+        "add x19, x19, #0x2",
+        "and.16b v0, v0, v18",
+        "cmeq.2d v0, v0, v18",
+        "orr.16b v16, v16, v0"
+      ]
+    },
+    "current": {
+      "first_offset": "0x660",
+      "last_offset": "0x6b0",
+      "instructions": 21,
+      "listing": [
+        "lsl x1, x12, #3",
+        "madd x1, x11, x14, x1",
+        "ldr q1, [x5, x1]",
+        "add x19, x3, #0x8",
+        "ldr q2, [x19, x1]",
+        "ldr q3, [x3, x1]",
+        "add x19, x4, #0xf0",
+        "ldr q4, [x19, x1]",
+        "ldr q5, [x4, x1]",
+        "fsub.2d v2, v2, v3",
+        "fadd.2d v2, v2, v4",
+        "fsub.2d v2, v2, v5",
+        "fmul.2d v2, v29, v2",
+        "fsub.2d v1, v1, v2",
+        "madd x1, x11, x15, x12",
+        "lsl x1, x1, #3",
+        "str q1, [x5, x1]",
+        "add x12, x12, #0x2",
+        "and.16b v1, v1, v26",
+        "cmeq.2d v1, v1, v26",
+        "orr.16b v0, v0, v1"
+      ]
+    }
+  },
+  "allocation": {
+    "requests": 3,
+    "requested_bytes": 14400,
+    "peak_payload_bytes": 14400
+  }
+}

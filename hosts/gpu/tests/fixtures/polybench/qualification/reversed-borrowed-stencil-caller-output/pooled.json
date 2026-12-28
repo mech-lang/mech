@@ -1,0 +1,26 @@
+{
+  "optimization-whole": {
+    "jacobi-1d": {
+      "matched_sweeps": 4,
+      "previous_ratio": 1.1731492641108876,
+      "new_ratio": 0.9472172850393696,
+      "speedup_percent": 23.852180765697018,
+      "speedup_percent_interval95": [
+        11.78795614187007,
+        35.073714800445565
+      ]
+    }
+  },
+  "optimization-entry": {
+    "jacobi-1d": {
+      "matched_sweeps": 4,
+      "previous_ratio": 0.8525713898934615,
+      "new_ratio": 0.8502039027166706,
+      "speedup_percent": 0.27846110435696403,
+      "speedup_percent_interval95": [
+        -6.407097295013198,
+        8.341905442958343
+      ]
+    }
+  }
+}

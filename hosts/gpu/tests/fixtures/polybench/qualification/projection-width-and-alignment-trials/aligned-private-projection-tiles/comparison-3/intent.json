@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "aligned-private-projection-tiles-confirm-three",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/physical-work.json",
+      "sha256": "8246369892a5c8a4ba985cf303a584ada9eb9e33f5d872423ab6cd67219ef411"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/replay/receipt.json",
+      "sha256": "4ccd471282d322eea9ac56c628b01f4b38b90533a79ddafc778917ccdc9b22f0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/intent.md",
+      "sha256": "60745bfc07895715b917830bcfbd2ac9ef926f711bd5d0e537aa02de00d93621"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/measured.patch",
+      "sha256": "bcfb7d192e6884f0e81c5102d0671aa03a3450e87d052de87998dbd04169beed"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/full-scope.json",
+      "sha256": "0ccb3b2df9f70f6448aa4ab80a7cf7616fa5ffd4808eab920bbb97e87a006808"
+    }
+  ],
+  "hypothesis": "Use even logical columns for SIMD projection pairs when row strides are even on AArch64. An odd first trailing column runs as a singleton before the existing four- and two-column loops. With an even stride these pairs stay within aligned vector positions when the bank bases are aligned. Avoid changing the number or order of numerical operations, failure replay, and the checked and odd-stride schedules. Count reached bank accesses whose actual addresses cross aligned vector offsets or cache lines.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

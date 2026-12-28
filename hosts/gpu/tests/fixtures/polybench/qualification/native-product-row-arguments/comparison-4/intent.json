@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "native-product-row-arguments-confirm-four",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/native-product-row-arguments/intent.md",
+      "sha256": "c2ab2c7aa38450d70a71f1de9a8c6eedfbb5fa7c5b1e831d939bbf66a724975c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/native-product-row-arguments/measured.patch",
+      "sha256": "b900316c131b13338b9d4c431ccc68ff48dc8aae9f052a0ce0ee21c5a2949588"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/native-product-row-arguments/focused-scope.json",
+      "sha256": "c34677cb122d8d132aee3afa4650c8842b28d2854dfbad1f71ff7ccca6431652"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/native-product-row-arguments/physical-work.json",
+      "sha256": "72ce004037d7e81131104e2b8f71fef950f5a0c162e30f731ba0d05227d86202"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/native-product-row-arguments/edge-baseline/qualification.json",
+      "sha256": "bd4e3fbf29215d35bc855aa4bfaef62897ddb4cb2fe4831c49e3a1fcf22e1953"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/native-product-row-arguments/edge-candidate/qualification.json",
+      "sha256": "6d1dabb459db68f9630e21d3847d5da6c800227749f95ff07d179d0872efb972"
+    }
+  ],
+  "hypothesis": "Pass the row-tiled product body its previously validated numerical inputs and extents as typed native arguments. Preserve the existing producer and consumer tile schedules, checked arithmetic, storage admission, and ordinary versus direct ABI contracts. The consumer uses the exact producer width already proved by source geometry. This removes the per-call private shape packet materialization and reloads. Compiler-qualified scalars use floating-point argument registers, and wider argument lists use the native call ABI.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

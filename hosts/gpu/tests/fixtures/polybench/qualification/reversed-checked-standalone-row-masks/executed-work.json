@@ -1,0 +1,24 @@
+{
+  "previous": {
+    "storage": {
+      "requests": 1620,
+      "requested_bytes": 5062400,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 6400,
+      "peak_payload_bytes": 19360
+    },
+    "entry_code_bytes": 69260,
+    "entry_stack_bytes": 9040
+  },
+  "current": {
+    "storage": {
+      "requests": 180,
+      "requested_bytes": 454400,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 6400,
+      "peak_payload_bytes": 16160
+    },
+    "entry_code_bytes": 93040,
+    "entry_stack_bytes": 15424
+  }
+}

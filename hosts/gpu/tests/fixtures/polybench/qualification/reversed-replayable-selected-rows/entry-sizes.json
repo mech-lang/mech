@@ -1,0 +1,26 @@
+{
+  "previous": {
+    "original": {
+      "object_sha256": "88fe9f900f2041525e1a0192ed719b82895bfbe38f85a9418eec17052401566f",
+      "code_bytes": 101020,
+      "stack_bytes": 14448
+    },
+    "decoded": {
+      "object_sha256": "88fe9f900f2041525e1a0192ed719b82895bfbe38f85a9418eec17052401566f",
+      "code_bytes": 101020,
+      "stack_bytes": 14448
+    }
+  },
+  "current": {
+    "original": {
+      "object_sha256": "cb757fb5de0a49f0ee3abdcc9bf5ae768210b9b331cd1f67d12a89bd69eeb410",
+      "code_bytes": 99860,
+      "stack_bytes": 14432
+    },
+    "decoded": {
+      "object_sha256": "cb757fb5de0a49f0ee3abdcc9bf5ae768210b9b331cd1f67d12a89bd69eeb410",
+      "code_bytes": 99860,
+      "stack_bytes": 14432
+    }
+  }
+}

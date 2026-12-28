@@ -1,0 +1,368 @@
+{
+  "schema": "mech.polybench.shared-output-mvt-instructions.v1",
+  "created_at": "2026-12-01T04:27:18.052926+00:00",
+  "case": "mvt",
+  "calibrated_process_brackets": 190,
+  "scope_discovery_processes": 3,
+  "compiler_fingerprint": "b957dbbc39c6b94863b7c79f5837435107769ab13f2aae84c4a4db99dd02c05c",
+  "wall_time_observations": 0,
+  "holdout_observations": 0,
+  "metrics": {
+    "pack139": {
+      "prepare_2": {
+        "median": 41036,
+        "blocks": [
+          44627,
+          41036,
+          39361,
+          41541,
+          37916
+        ],
+        "nonpositive": 0
+      },
+      "checked": {
+        "median": 95684,
+        "blocks": [
+          94008,
+          95684,
+          94996,
+          131126,
+          99733
+        ],
+        "nonpositive": 0
+      },
+      "finish_2": {
+        "median": 14605,
+        "blocks": [
+          20070,
+          15529,
+          13328,
+          14605,
+          12088
+        ],
+        "nonpositive": 0
+      },
+      "setup": {
+        "median": 11895,
+        "blocks": [
+          16954,
+          12598,
+          11622,
+          10671,
+          11895
+        ],
+        "nonpositive": 0
+      },
+      "math_site_2": {
+        "median": 24249,
+        "blocks": [
+          24358,
+          27156,
+          23568,
+          19585,
+          24249
+        ],
+        "nonpositive": 0
+      },
+      "prepare": {
+        "median": 41036,
+        "blocks": [
+          44627,
+          41036,
+          39361,
+          41541,
+          37916
+        ],
+        "nonpositive": 0
+      },
+      "finish": {
+        "median": 14605,
+        "blocks": [
+          20070,
+          15529,
+          13328,
+          14605,
+          12088
+        ],
+        "nonpositive": 0
+      },
+      "math": {
+        "median": 24249,
+        "blocks": [
+          24358,
+          27156,
+          23568,
+          19585,
+          24249
+        ],
+        "nonpositive": 0
+      },
+      "outside_math_estimate": {
+        "median": 71428,
+        "blocks": [
+          69650,
+          68528,
+          71428,
+          111541,
+          75484
+        ],
+        "nonpositive": 0
+      }
+    },
+    "working173": {
+      "checked": {
+        "median": 95565,
+        "blocks": [
+          95565,
+          95608,
+          92237,
+          106149,
+          94865
+        ],
+        "nonpositive": 0
+      },
+      "finish_2": {
+        "median": 10373,
+        "blocks": [
+          8132,
+          12459,
+          10731,
+          10373,
+          9480
+        ],
+        "nonpositive": 0
+      },
+      "finish_4": {
+        "median": 10492,
+        "blocks": [
+          10492,
+          10246,
+          12070,
+          10584,
+          6403
+        ],
+        "nonpositive": 0
+      },
+      "setup": {
+        "median": 13193,
+        "blocks": [
+          11989,
+          13193,
+          14027,
+          12113,
+          26737
+        ],
+        "nonpositive": 0
+      },
+      "prepare_4": {
+        "median": 19759,
+        "blocks": [
+          18922,
+          19733,
+          20331,
+          19763,
+          19759
+        ],
+        "nonpositive": 0
+      },
+      "math_site_2": {
+        "median": 11676,
+        "blocks": [
+          10999,
+          12657,
+          10593,
+          12755,
+          11676
+        ],
+        "nonpositive": 0
+      },
+      "prepare_2": {
+        "median": 17772,
+        "blocks": [
+          17772,
+          16962,
+          35078,
+          20334,
+          15188
+        ],
+        "nonpositive": 0
+      },
+      "math_site_4": {
+        "median": 11949,
+        "blocks": [
+          9324,
+          11960,
+          11949,
+          7525,
+          13357
+        ],
+        "nonpositive": 0
+      },
+      "prepare": {
+        "median": 36695,
+        "blocks": [
+          36694,
+          36695,
+          55409,
+          40097,
+          34947
+        ],
+        "nonpositive": 0
+      },
+      "finish": {
+        "median": 20957,
+        "blocks": [
+          18624,
+          22705,
+          22801,
+          20957,
+          15883
+        ],
+        "nonpositive": 0
+      },
+      "math": {
+        "median": 22542,
+        "blocks": [
+          20323,
+          24617,
+          22542,
+          20280,
+          25033
+        ],
+        "nonpositive": 0
+      },
+      "outside_math_estimate": {
+        "median": 70991,
+        "blocks": [
+          75242,
+          70991,
+          69695,
+          85869,
+          69832
+        ],
+        "nonpositive": 0
+      }
+    },
+    "C": {
+      "original_C": {
+        "median": 14523,
+        "blocks": [
+          15107,
+          14523,
+          25802,
+          11626,
+          12541
+        ],
+        "nonpositive": 0
+      }
+    },
+    "candidate": {
+      "prepare_2": {
+        "median": 31872,
+        "blocks": [
+          33491,
+          29978,
+          31837,
+          40033,
+          31872
+        ],
+        "nonpositive": 0
+      },
+      "checked": {
+        "median": 82381,
+        "blocks": [
+          121879,
+          79169,
+          87295,
+          82381,
+          79482
+        ],
+        "nonpositive": 0
+      },
+      "finish_2": {
+        "median": 15373,
+        "blocks": [
+          15743,
+          15373,
+          23735,
+          14145,
+          12962
+        ],
+        "nonpositive": 0
+      },
+      "setup": {
+        "median": 13534,
+        "blocks": [
+          35437,
+          14050,
+          13534,
+          11321,
+          11856
+        ],
+        "nonpositive": 0
+      },
+      "math_site_2": {
+        "median": 16966,
+        "blocks": [
+          23838,
+          16548,
+          16966,
+          16421,
+          18067
+        ],
+        "nonpositive": 0
+      },
+      "prepare": {
+        "median": 31872,
+        "blocks": [
+          33491,
+          29978,
+          31837,
+          40033,
+          31872
+        ],
+        "nonpositive": 0
+      },
+      "finish": {
+        "median": 15373,
+        "blocks": [
+          15743,
+          15373,
+          23735,
+          14145,
+          12962
+        ],
+        "nonpositive": 0
+      },
+      "math": {
+        "median": 16966,
+        "blocks": [
+          23838,
+          16548,
+          16966,
+          16421,
+          18067
+        ],
+        "nonpositive": 0
+      },
+      "outside_math_estimate": {
+        "median": 65960,
+        "blocks": [
+          98041,
+          62621,
+          70329,
+          65960,
+          61415
+        ],
+        "nonpositive": 0
+      }
+    }
+  },
+  "method": "Five fresh process-bracket pairs per scope with independent one-instruction calibrations. Reached successful source operations are matched to their JIT and Object code. Working173 reaches two product operations, the older aggregate implementation and the current one reach one. Instructions only; unlike whole-call elapsed timings, aggregated phase estimates combine separate processes.",
+  "archive": {
+    "path": "qualification/round-174-shared-matrix-outputs/mvt-instructions.tar.gz",
+    "sha256": "b342bce65083862f52536d0290b38c3c3f67b34fa358cb21538a13dfcb355c79",
+    "bytes": 1041597,
+    "files": 1150
+  }
+}

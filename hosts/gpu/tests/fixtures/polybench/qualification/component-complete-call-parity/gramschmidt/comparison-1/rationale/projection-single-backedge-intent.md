@@ -1,0 +1,1 @@
+Guard the original four-column private projection tile once at entry. Its repeating edge tests the next position and branches directly to the next tile, removing a branch from continuing iterations without changing the matrix accesses or the order of the floating-point operations.

@@ -1,0 +1,288 @@
+{
+  "object": "165693938ac4ed94aa7fdf4b9cc5e3251a7a46ecb7fc5062d6710cc5c4e28f61",
+  "strict_executables": {
+    "entry": {
+      "original_executable_sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+      "offset": 4294974424,
+      "bytes": 1988
+    },
+    "whole": {
+      "original_executable_sha256": "388c140b730eff7caff453bad756f0ef5b5e1b008d396c54cf31cacc667cd837",
+      "offset": 4294972928,
+      "bytes": 1988
+    }
+  },
+  "timing_worker": "d84b0dbab9334e82522172ad7336bd06c688870d49b19d2a018cd2f6a9c74e1e",
+  "roles": {
+    "mech": {
+      "numeric_samples": 2664,
+      "all_entry_samples": 2671,
+      "loops": [
+        {
+          "head": 464,
+          "latch": 652,
+          "instructions": 48,
+          "matches_timed_body": true,
+          "operations": {
+            "ldr": 2,
+            "add": 3,
+            "ld1.d": 1,
+            "ldp": 4,
+            "fmul.2d": 18,
+            "fadd.2d": 18,
+            "sub": 1,
+            "cbnz": 1
+          },
+          "samples": 1130
+        },
+        {
+          "head": 768,
+          "latch": 2376,
+          "instructions": 403,
+          "matches_timed_body": true,
+          "operations": {
+            "ldur": 16,
+            "lsl": 8,
+            "add": 15,
+            "ldp": 36,
+            "fmul.2d": 152,
+            "fadd.2d": 152,
+            "ldr": 10,
+            "uzp1.2d": 4,
+            "stp": 4,
+            "uzp2.2d": 4,
+            "cmp": 1,
+            "b.lo": 1
+          },
+          "samples": 1434
+        },
+        {
+          "head": 276,
+          "latch": 2396,
+          "instructions": 531,
+          "matches_timed_body": true,
+          "operations": {
+            "ldr": 14,
+            "add": 24,
+            "ld1.d": 2,
+            "ldp": 44,
+            "fmul.2d": 206,
+            "fadd.2d": 188,
+            "mov": 2,
+            "sub": 2,
+            "cbnz": 2,
+            "stp": 13,
+            "ldur": 16,
+            "lsl": 8,
+            "uzp1.2d": 4,
+            "uzp2.2d": 4,
+            "cmp": 1,
+            "b.lo": 1
+          },
+          "samples": 2641
+        },
+        {
+          "head": 2492,
+          "latch": 2548,
+          "instructions": 15,
+          "matches_timed_body": true,
+          "operations": {
+            "bl": 1,
+            "add": 1,
+            "ldp": 7,
+            "ldr": 1,
+            "retab": 1,
+            "mov": 3,
+            "b": 1
+          },
+          "samples": 0
+        },
+        {
+          "head": 2492,
+          "latch": 2560,
+          "instructions": 18,
+          "matches_timed_body": true,
+          "operations": {
+            "bl": 1,
+            "add": 1,
+            "ldp": 7,
+            "ldr": 1,
+            "retab": 1,
+            "mov": 5,
+            "b": 2
+          },
+          "samples": 0
+        }
+      ],
+      "external_samples": {
+        "mech_compact_allocate_exact_borrowed_product_output": 6,
+        "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_": 1
+      }
+    },
+    "c": {
+      "numeric_samples": 3224,
+      "all_entry_samples": 3224,
+      "loops": [
+        {
+          "head": 104,
+          "latch": 648,
+          "instructions": 137,
+          "matches_timed_body": true,
+          "operations": {
+            "str": 23,
+            "ldr": 44,
+            "fmul": 44,
+            "add": 2,
+            "fadd": 22,
+            "cmp": 1,
+            "b.ne": 1
+          },
+          "samples": 0
+        },
+        {
+          "head": 40,
+          "latch": 652,
+          "instructions": 154,
+          "matches_timed_body": true,
+          "operations": {
+            "add": 6,
+            "cmp": 4,
+            "b.eq": 2,
+            "madd": 2,
+            "ccmp": 3,
+            "cset": 1,
+            "mov": 1,
+            "str": 23,
+            "ldr": 44,
+            "fmul": 44,
+            "fadd": 22,
+            "b.ne": 1,
+            "b": 1
+          },
+          "samples": 28
+        },
+        {
+          "head": 788,
+          "latch": 1092,
+          "instructions": 77,
+          "matches_timed_body": true,
+          "operations": {
+            "add": 2,
+            "ldr": 22,
+            "fmul.2d": 22,
+            "fadd.2d": 22,
+            "str": 7,
+            "cmp": 1,
+            "b.ne": 1
+          },
+          "samples": 1525
+        },
+        {
+          "head": 40,
+          "latch": 1096,
+          "instructions": 265,
+          "matches_timed_body": true,
+          "operations": {
+            "add": 8,
+            "cmp": 5,
+            "b.eq": 2,
+            "madd": 2,
+            "ccmp": 3,
+            "cset": 1,
+            "mov": 1,
+            "str": 30,
+            "ldr": 66,
+            "fmul": 66,
+            "fadd": 22,
+            "b.ne": 2,
+            "b": 2,
+            "ldp": 11,
+            "fmul.2d": 22,
+            "fadd.2d": 22
+          },
+          "samples": 1584
+        },
+        {
+          "head": 1188,
+          "latch": 1572,
+          "instructions": 97,
+          "matches_timed_body": true,
+          "operations": {
+            "ldr": 37,
+            "fmul": 19,
+            "str": 19,
+            "add": 2,
+            "fadd": 18,
+            "cmp": 1,
+            "b.ne": 1
+          },
+          "samples": 0
+        },
+        {
+          "head": 1124,
+          "latch": 1576,
+          "instructions": 114,
+          "matches_timed_body": true,
+          "operations": {
+            "add": 6,
+            "cmp": 4,
+            "b.eq": 2,
+            "madd": 2,
+            "ccmp": 3,
+            "cset": 1,
+            "mov": 1,
+            "ldr": 37,
+            "fmul": 19,
+            "str": 19,
+            "fadd": 18,
+            "b.ne": 1,
+            "b": 1
+          },
+          "samples": 30
+        },
+        {
+          "head": 1720,
+          "latch": 1968,
+          "instructions": 63,
+          "matches_timed_body": true,
+          "operations": {
+            "ldr": 19,
+            "fmul.2d": 19,
+            "add": 2,
+            "fadd.2d": 18,
+            "str": 3,
+            "cmp": 1,
+            "b.ne": 1
+          },
+          "samples": 1555
+        },
+        {
+          "head": 1124,
+          "latch": 1972,
+          "instructions": 213,
+          "matches_timed_body": true,
+          "operations": {
+            "add": 25,
+            "cmp": 5,
+            "b.eq": 2,
+            "madd": 2,
+            "ccmp": 3,
+            "cset": 1,
+            "mov": 1,
+            "ldr": 56,
+            "fmul": 19,
+            "str": 22,
+            "fadd": 18,
+            "b.ne": 2,
+            "b": 2,
+            "ld1r.2d": 18,
+            "fmul.2d": 19,
+            "fadd.2d": 18
+          },
+          "samples": 1622
+        }
+      ],
+      "external_samples": {}
+    }
+  }
+}

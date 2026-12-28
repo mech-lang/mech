@@ -1,0 +1,2538 @@
+{
+  "schema": "mech.polybench.cache-controlled-execution-profile.v1",
+  "complete": true,
+  "compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
+  "accepted_history_index": 68,
+  "cases": {
+    "durbin": {
+      "execution_samples": 179,
+      "all_thread_samples": 46130,
+      "excluded_samples": 45951,
+      "disjoint_checked_call_phases": [
+        {
+          "phase": "Checked helper descendants",
+          "samples": 59,
+          "percent": 32.960893854748605
+        },
+        {
+          "phase": "Generated self",
+          "samples": 54,
+          "percent": 30.16759776536313
+        },
+        {
+          "phase": "Setup",
+          "samples": 48,
+          "percent": 26.81564245810056
+        },
+        {
+          "phase": "Teardown",
+          "samples": 10,
+          "percent": 5.58659217877095
+        },
+        {
+          "phase": "Other checked runtime",
+          "samples": 8,
+          "percent": 4.4692737430167595
+        }
+      ],
+      "phase_mechanisms": [
+        {
+          "phase": "Generated self",
+          "mechanism": "Generated code, resolved function",
+          "samples": 54,
+          "percent": 30.16759776536313
+        },
+        {
+          "phase": "Checked helper descendants",
+          "mechanism": "Other runtime self time",
+          "samples": 34,
+          "percent": 18.99441340782123
+        },
+        {
+          "phase": "Setup",
+          "mechanism": "Other runtime self time",
+          "samples": 15,
+          "percent": 8.379888268156424
+        },
+        {
+          "phase": "Checked helper descendants",
+          "mechanism": "Memory planning, schema and snapshot validation",
+          "samples": 12,
+          "percent": 6.70391061452514
+        },
+        {
+          "phase": "Setup",
+          "mechanism": "Resource bookkeeping and locks",
+          "samples": 12,
+          "percent": 6.70391061452514
+        },
+        {
+          "phase": "Setup",
+          "mechanism": "Allocation and deallocation",
+          "samples": 11,
+          "percent": 6.145251396648045
+        },
+        {
+          "phase": "Checked helper descendants",
+          "mechanism": "Resource bookkeeping and locks",
+          "samples": 10,
+          "percent": 5.58659217877095
+        },
+        {
+          "phase": "Setup",
+          "mechanism": "Memory planning, schema and snapshot validation",
+          "samples": 9,
+          "percent": 5.027932960893855
+        },
+        {
+          "phase": "Other checked runtime",
+          "mechanism": "Other runtime self time",
+          "samples": 6,
+          "percent": 3.35195530726257
+        },
+        {
+          "phase": "Teardown",
+          "mechanism": "Allocation and deallocation",
+          "samples": 5,
+          "percent": 2.793296089385475
+        },
+        {
+          "phase": "Checked helper descendants",
+          "mechanism": "Byte copy and zeroing",
+          "samples": 3,
+          "percent": 1.675977653631285
+        },
+        {
+          "phase": "Teardown",
+          "mechanism": "Memory planning, schema and snapshot validation",
+          "samples": 3,
+          "percent": 1.675977653631285
+        },
+        {
+          "phase": "Other checked runtime",
+          "mechanism": "Byte copy and zeroing",
+          "samples": 1,
+          "percent": 0.5586592178770949
+        },
+        {
+          "phase": "Setup",
+          "mechanism": "Byte copy and zeroing",
+          "samples": 1,
+          "percent": 0.5586592178770949
+        },
+        {
+          "phase": "Other checked runtime",
+          "mechanism": "Resource bookkeeping and locks",
+          "samples": 1,
+          "percent": 0.5586592178770949
+        },
+        {
+          "phase": "Teardown",
+          "mechanism": "Byte copy and zeroing",
+          "samples": 1,
+          "percent": 0.5586592178770949
+        },
+        {
+          "phase": "Teardown",
+          "mechanism": "Other runtime self time",
+          "samples": 1,
+          "percent": 0.5586592178770949
+        }
+      ],
+      "setup_independent_import_inclusive_samples": 15,
+      "setup_independent_import_inclusive_percent": 8.379888268156424,
+      "self_mechanisms": [
+        {
+          "name": "Other runtime self time",
+          "samples": 56,
+          "percent": 31.28491620111732
+        },
+        {
+          "name": "Generated code, resolved function",
+          "samples": 54,
+          "percent": 30.16759776536313
+        },
+        {
+          "name": "Memory planning, schema and snapshot validation",
+          "samples": 24,
+          "percent": 13.40782122905028
+        },
+        {
+          "name": "Resource bookkeeping and locks",
+          "samples": 23,
+          "percent": 12.849162011173185
+        },
+        {
+          "name": "Allocation and deallocation",
+          "samples": 16,
+          "percent": 8.938547486033519
+        },
+        {
+          "name": "Byte copy and zeroing",
+          "samples": 6,
+          "percent": 3.35195530726257
+        }
+      ],
+      "top_self": [
+        {
+          "name": "JIT::mech_canonical_program_entry_v1_numeric_4",
+          "samples": 53,
+          "percent": 29.608938547486034
+        },
+        {
+          "name": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "samples": 7,
+          "percent": 3.910614525139665
+        },
+        {
+          "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::matrix_replace_with<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, false, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}>::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+          "samples": 5,
+          "percent": 2.793296089385475
+        },
+        {
+          "name": "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix",
+          "samples": 4,
+          "percent": 2.2346368715083798
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "samples": 4,
+          "percent": 2.2346368715083798
+        },
+        {
+          "name": "_xzm_free",
+          "samples": 4,
+          "percent": 2.2346368715083798
+        },
+        {
+          "name": "_xzm_xzone_malloc_tiny",
+          "samples": 4,
+          "percent": 2.2346368715083798
+        },
+        {
+          "name": "<core::option::Option<&[mech_engine::native_artifact::buffer_frames::NativeBufferFrameField]>>::map_or::<usize, <mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::field_count::{closure#0}::{closure#0}>",
+          "samples": 3,
+          "percent": 1.675977653631285
+        },
+        {
+          "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          "samples": 3,
+          "percent": 1.675977653631285
+        },
+        {
+          "name": "_platform_memmove",
+          "samples": 3,
+          "percent": 1.675977653631285
+        },
+        {
+          "name": "<mech_core::snapshot::validation::Value>::retained_footprint",
+          "samples": 2,
+          "percent": 1.1173184357541899
+        },
+        {
+          "name": "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_kind",
+          "samples": 2,
+          "percent": 1.1173184357541899
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::apply_retirement",
+          "samples": 2,
+          "percent": 1.1173184357541899
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::call_inputs::CallInputs>::new",
+          "samples": 2,
+          "percent": 1.1173184357541899
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+          "samples": 2,
+          "percent": 1.1173184357541899
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retire_tail_locals",
+          "samples": 2,
+          "percent": 1.1173184357541899
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          "samples": 2,
+          "percent": 1.1173184357541899
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::setup_geometry",
+          "samples": 2,
+          "percent": 1.1173184357541899
+        },
+        {
+          "name": "<mech_gpu::native_artifact::values::NativeValueArena>::native_retirement_available",
+          "samples": 2,
+          "percent": 1.1173184357541899
+        },
+        {
+          "name": "<mech_gpu::native_artifact::work::NativeWorkMeter>::charge",
+          "samples": 2,
+          "percent": 1.1173184357541899
+        },
+        {
+          "name": "<mech_gpu::native_artifact::work::NativeWorkMeter>::shared_library_budget",
+          "samples": 2,
+          "percent": 1.1173184357541899
+        },
+        {
+          "name": "_platform_memset",
+          "samples": 2,
+          "percent": 1.1173184357541899
+        },
+        {
+          "name": "_xzm_xzone_malloc_freelist_outlined",
+          "samples": 2,
+          "percent": 1.1173184357541899
+        },
+        {
+          "name": "core::ptr::drop_in_place::<mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>",
+          "samples": 2,
+          "percent": 1.1173184357541899
+        },
+        {
+          "name": "mech_core::snapshot::validation::finalized_value::<alloc::sync::Arc<mech_core::schema::shape::ShapeInstance>>",
+          "samples": 2,
+          "percent": 1.1173184357541899
+        }
+      ],
+      "top_inclusive": [
+        {
+          "name": "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "samples": 179,
+          "percent": 100.0
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "samples": 118,
+          "percent": 65.92178770949721
+        },
+        {
+          "name": "JIT::mech_canonical_program_entry_v1",
+          "samples": 116,
+          "percent": 64.80446927374301
+        },
+        {
+          "name": "JIT::mech_canonical_program_entry_v1_numeric_4",
+          "samples": 73,
+          "percent": 40.78212290502793
+        },
+        {
+          "name": "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "samples": 59,
+          "percent": 32.960893854748605
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "samples": 48,
+          "percent": 26.81564245810056
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+          "samples": 20,
+          "percent": 11.1731843575419
+        },
+        {
+          "name": "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private",
+          "samples": 16,
+          "percent": 8.938547486033519
+        },
+        {
+          "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::matrix_replace_with<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, false, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}>::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+          "samples": 16,
+          "percent": 8.938547486033519
+        },
+        {
+          "name": "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "samples": 15,
+          "percent": 8.379888268156424
+        },
+        {
+          "name": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "samples": 15,
+          "percent": 8.379888268156424
+        },
+        {
+          "name": "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+          "samples": 13,
+          "percent": 7.262569832402234
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          "samples": 12,
+          "percent": 6.70391061452514
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::buffer_frame_action",
+          "samples": 11,
+          "percent": 6.145251396648045
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+          "samples": 10,
+          "percent": 5.58659217877095
+        },
+        {
+          "name": "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::session::Prepared>",
+          "samples": 10,
+          "percent": 5.58659217877095
+        },
+        {
+          "name": "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::state::ExecutionState>",
+          "samples": 10,
+          "percent": 5.58659217877095
+        },
+        {
+          "name": "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix",
+          "samples": 9,
+          "percent": 5.027932960893855
+        },
+        {
+          "name": "<mech_gpu::native_artifact::memory::NativeTypedStorage<u64>>::for_slot",
+          "samples": 9,
+          "percent": 5.027932960893855
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+          "samples": 9,
+          "percent": 5.027932960893855
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retire_tail_locals",
+          "samples": 8,
+          "percent": 4.4692737430167595
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::end_closed_tail",
+          "samples": 7,
+          "percent": 3.910614525139665
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::synchronize_numeric_carrier",
+          "samples": 6,
+          "percent": 3.35195530726257
+        },
+        {
+          "name": "<mech_gpu::native_artifact::work::NativeWorkMeter>::charge",
+          "samples": 6,
+          "percent": 3.35195530726257
+        },
+        {
+          "name": "core::ptr::drop_in_place::<mech_core::snapshot::validation::Value>",
+          "samples": 6,
+          "percent": 3.35195530726257
+        },
+        {
+          "name": "core::ptr::drop_in_place::<mech_gpu::native_artifact::values::NativeValueArena>",
+          "samples": 6,
+          "percent": 3.35195530726257
+        },
+        {
+          "name": "<deduplicated_symbol>",
+          "samples": 5,
+          "percent": 2.793296089385475
+        },
+        {
+          "name": "<mech_core::snapshot::validation::numeric_matrix::NumericMatrixSnapshotConstructor>::finish",
+          "samples": 5,
+          "percent": 2.793296089385475
+        },
+        {
+          "name": "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::admit_buffer_frame_composition::<<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::buffer_frame_action::{closure#1}>",
+          "samples": 5,
+          "percent": 2.793296089385475
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::new",
+          "samples": 5,
+          "percent": 2.793296089385475
+        }
+      ],
+      "top_runtime_contexts": [
+        {
+          "samples": 7,
+          "phase": "Setup",
+          "name": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "stack": [
+            "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+            "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main",
+            "start",
+            "Thread_48370624   DispatchQueue_1: com.apple.main-thread  (serial)"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 5,
+          "phase": "Checked helper descendants",
+          "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::matrix_replace_with<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, false, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}>::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+          "stack": [
+            "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::matrix_replace_with<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, false, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}>::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1_numeric_4",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 4,
+          "phase": "Setup",
+          "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "stack": [
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main",
+            "start",
+            "Thread_48370624   DispatchQueue_1: com.apple.main-thread  (serial)"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 3,
+          "phase": "Setup",
+          "name": "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix",
+          "stack": [
+            "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix",
+            "<mech_gpu::native_artifact::memory::NativeTypedStorage<u64>>::for_slot",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main",
+            "start",
+            "Thread_48370624   DispatchQueue_1: com.apple.main-thread  (serial)"
+          ],
+          "reported_address": 4391526232
+        },
+        {
+          "samples": 2,
+          "phase": "Checked helper descendants",
+          "name": "mech_core::snapshot::validation::finalized_value::<alloc::sync::Arc<mech_core::schema::shape::ShapeInstance>>",
+          "stack": [
+            "mech_core::snapshot::validation::finalized_value::<alloc::sync::Arc<mech_core::schema::shape::ShapeInstance>>",
+            "mech_core::snapshot::validation::numeric_matrix::from_numeric_matrix::<alloc::sync::Arc<mech_core::schema::shape::ShapeInstance>>",
+            "<mech_core::snapshot::validation::numeric_matrix::NumericMatrixSnapshotConstructor>::finish",
+            "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::matrix_replace_with<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, false, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}>::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1_numeric_4",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run"
+          ],
+          "reported_address": 4421003716
+        },
+        {
+          "samples": 2,
+          "phase": "Checked helper descendants",
+          "name": "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::apply_retirement",
+          "stack": [
+            "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::apply_retirement",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retire_tail_locals",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+            "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}"
+          ],
+          "reported_address": 4391465480
+        },
+        {
+          "samples": 2,
+          "phase": "Checked helper descendants",
+          "name": "<mech_gpu::native_artifact::values::NativeValueArena>::native_retirement_available",
+          "stack": [
+            "<mech_gpu::native_artifact::values::NativeValueArena>::native_retirement_available",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retire_tail_locals",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+            "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 2,
+          "phase": "Checked helper descendants",
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retire_tail_locals",
+          "stack": [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retire_tail_locals",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+            "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal"
+          ],
+          "reported_address": 4391488020
+        },
+        {
+          "samples": 2,
+          "phase": "Checked helper descendants",
+          "name": "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_kind",
+          "stack": [
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_kind",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_native_view",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 2,
+          "phase": "Checked helper descendants",
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+          "stack": [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 2,
+          "phase": "Setup",
+          "name": "_xzm_xzone_malloc_freelist_outlined",
+          "stack": [
+            "_xzm_xzone_malloc_freelist_outlined",
+            "<mech_core::memory_runtime::allocation::HostBlock>::allocate",
+            "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix",
+            "<mech_gpu::native_artifact::memory::NativeTypedStorage<u64>>::for_slot",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 2,
+          "phase": "Setup",
+          "name": "<mech_gpu::native_artifact::work::NativeWorkMeter>::shared_library_budget",
+          "stack": [
+            "<mech_gpu::native_artifact::work::NativeWorkMeter>::shared_library_budget",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main",
+            "start",
+            "Thread_48370624   DispatchQueue_1: com.apple.main-thread  (serial)"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 2,
+          "phase": "Setup",
+          "name": "<mech_gpu::native_artifact::program::runtime::call_inputs::CallInputs>::new",
+          "stack": [
+            "<mech_gpu::native_artifact::program::runtime::call_inputs::CallInputs>::new",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main",
+            "start",
+            "Thread_48370624   DispatchQueue_1: com.apple.main-thread  (serial)"
+          ],
+          "reported_address": 4394361688
+        },
+        {
+          "samples": 2,
+          "phase": "Setup",
+          "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::setup_geometry",
+          "stack": [
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::setup_geometry",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main",
+            "start",
+            "Thread_48370624   DispatchQueue_1: com.apple.main-thread  (serial)"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 1,
+          "phase": "Checked helper descendants",
+          "name": "mech_core::snapshot::validation::numeric_matrix::from_numeric_matrix::<alloc::sync::Arc<mech_core::schema::shape::ShapeInstance>>",
+          "stack": [
+            "mech_core::snapshot::validation::numeric_matrix::from_numeric_matrix::<alloc::sync::Arc<mech_core::schema::shape::ShapeInstance>>",
+            "<mech_core::snapshot::validation::numeric_matrix::NumericMatrixSnapshotConstructor>::finish",
+            "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::matrix_replace_with<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, false, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}>::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1_numeric_4",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main"
+          ],
+          "reported_address": 4420109852
+        },
+        {
+          "samples": 1,
+          "phase": "Checked helper descendants",
+          "name": "<mech_core::schema::Schema>::validate_shape_parameters",
+          "stack": [
+            "<mech_core::schema::Schema>::validate_shape_parameters",
+            "<mech_core::snapshot::validation::numeric_matrix::NumericMatrixSnapshotConstructor>::finish",
+            "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::matrix_replace_with<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, false, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}>::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1_numeric_4",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main"
+          ],
+          "reported_address": 4420339736
+        },
+        {
+          "samples": 1,
+          "phase": "Checked helper descendants",
+          "name": "<mech_core::snapshot::validation::numeric_matrix::NumericMatrixSnapshotConstructor>::finish",
+          "stack": [
+            "<mech_core::snapshot::validation::numeric_matrix::NumericMatrixSnapshotConstructor>::finish",
+            "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::matrix_replace_with<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, false, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}>::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1_numeric_4",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>"
+          ],
+          "reported_address": 4420190912
+        },
+        {
+          "samples": 1,
+          "phase": "Checked helper descendants",
+          "name": "mech_core::snapshot::encoding::retained_sequence_footprint",
+          "stack": [
+            "mech_core::snapshot::encoding::retained_sequence_footprint",
+            "mech_core::snapshot::encoding::retained_data_footprint",
+            "<mech_core::snapshot::validation::Value>::retained_footprint",
+            "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::matrix_replace_with<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, false, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}>::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1_numeric_4",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run"
+          ],
+          "reported_address": 4420376592
+        },
+        {
+          "samples": 1,
+          "phase": "Checked helper descendants",
+          "name": "<mech_core::snapshot::validation::Value>::retained_footprint",
+          "stack": [
+            "<mech_core::snapshot::validation::Value>::retained_footprint",
+            "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::matrix_replace_with<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, false, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}>::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1_numeric_4",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>"
+          ],
+          "reported_address": 4421055540
+        },
+        {
+          "samples": 1,
+          "phase": "Checked helper descendants",
+          "name": "core::ptr::drop_in_place::<mech_core::snapshot::encoding::ValueFootprintError>",
+          "stack": [
+            "core::ptr::drop_in_place::<mech_core::snapshot::encoding::ValueFootprintError>",
+            "mech_core::snapshot::encoding::retained_data_footprint",
+            "<mech_core::snapshot::validation::Value>::retained_footprint",
+            "<mech_core::snapshot::validation::Value>::memory_budget_ownership_witness",
+            "<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix>::admit",
+            "<mech_core::snapshot::validation::Value>::into_private_matrix_checked",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}",
+            "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::matrix_replace_with<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, false, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}>::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1_numeric_4"
+          ],
+          "reported_address": 4420256800
+        },
+        {
+          "samples": 1,
+          "phase": "Checked helper descendants",
+          "name": "<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix>::admit",
+          "stack": [
+            "<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix>::admit",
+            "<mech_core::snapshot::validation::Value>::into_private_matrix_checked",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}",
+            "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::matrix_replace_with<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, false, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}>::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1_numeric_4",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run"
+          ],
+          "reported_address": 4421026636
+        },
+        {
+          "samples": 1,
+          "phase": "Checked helper descendants",
+          "name": "<mech_core::snapshot::validation::Value>::memory_budget_retained_bytes",
+          "stack": [
+            "<mech_core::snapshot::validation::Value>::memory_budget_retained_bytes",
+            "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::matrix_replace_with<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, false, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}>::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1_numeric_4",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>"
+          ],
+          "reported_address": 4421052052
+        },
+        {
+          "samples": 1,
+          "phase": "Checked helper descendants",
+          "name": "mech_engine::resident::numeric::available_scalar_index",
+          "stack": [
+            "mech_engine::resident::numeric::available_scalar_index",
+            "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::matrix_replace_with<mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, false, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private::{closure#0}>::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<(mech_core::snapshot::validation::private_unsigned_matrix::PrivateNumericMatrix, bool), mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_replace_private",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1_numeric_4",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>"
+          ],
+          "reported_address": 4416114184
+        },
+        {
+          "samples": 1,
+          "phase": "Checked helper descendants",
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::end_closed_tail",
+          "stack": [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::end_closed_tail",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1_numeric_4",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal"
+          ],
+          "reported_address": 4391537444
+        },
+        {
+          "samples": 1,
+          "phase": "Checked helper descendants",
+          "name": "_platform_memmove",
+          "stack": [
+            "_platform_memmove",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepare_numeric_write",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1_numeric_4",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal"
+          ],
+          "reported_address": 6825931652
+        }
+      ],
+      "top_JIT_PC_groups": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "offset": 2608,
+          "samples": 7,
+          "percent": 3.910614525139665
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "offset": 4796,
+          "samples": 7,
+          "percent": 3.910614525139665
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "offset": 5532,
+          "samples": 7,
+          "percent": 3.910614525139665
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "offset": 6484,
+          "samples": 6,
+          "percent": 3.35195530726257
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "offset": 3868,
+          "samples": 2,
+          "percent": 1.1173184357541899
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "offset": 5540,
+          "samples": 2,
+          "percent": 1.1173184357541899
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "offset": 592,
+          "samples": 1,
+          "percent": 0.5586592178770949
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "offset": 948,
+          "samples": 1,
+          "percent": 0.5586592178770949
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "offset": 1216,
+          "samples": 1,
+          "percent": 0.5586592178770949
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "offset": 1300,
+          "samples": 1,
+          "percent": 0.5586592178770949
+        }
+      ],
+      "warm_phases": [
+        {
+          "phase": "Generated self",
+          "samples": 616,
+          "percent": 36.27797408716137
+        },
+        {
+          "phase": "Checked helper descendants",
+          "samples": 469,
+          "percent": 27.62073027090695
+        },
+        {
+          "phase": "Setup",
+          "samples": 353,
+          "percent": 20.78916372202591
+        },
+        {
+          "phase": "Teardown",
+          "samples": 148,
+          "percent": 8.716136631330977
+        },
+        {
+          "phase": "Other checked runtime",
+          "samples": 112,
+          "percent": 6.595995288574794
+        }
+      ],
+      "warm_execution_samples": 1698,
+      "complete_same_PID_executable_code_binding": true,
+      "warm_final_C_liveouts": {
+        "count": 40,
+        "finite": true,
+        "max_absolute_error": 0.0
+      },
+      "execution_counters_exact_accepted68": true
+    },
+    "gramschmidt": {
+      "execution_samples": 554,
+      "all_thread_samples": 46485,
+      "excluded_samples": 45931,
+      "disjoint_checked_call_phases": [
+        {
+          "phase": "Generated self",
+          "samples": 363,
+          "percent": 65.52346570397111
+        },
+        {
+          "phase": "Checked helper descendants",
+          "samples": 120,
+          "percent": 21.660649819494584
+        },
+        {
+          "phase": "Setup",
+          "samples": 44,
+          "percent": 7.9422382671480145
+        },
+        {
+          "phase": "Other checked runtime",
+          "samples": 20,
+          "percent": 3.6101083032490973
+        },
+        {
+          "phase": "Teardown",
+          "samples": 7,
+          "percent": 1.263537906137184
+        }
+      ],
+      "phase_mechanisms": [
+        {
+          "phase": "Generated self",
+          "mechanism": "Generated code, resolved function",
+          "samples": 363,
+          "percent": 65.52346570397111
+        },
+        {
+          "phase": "Checked helper descendants",
+          "mechanism": "Other runtime self time",
+          "samples": 72,
+          "percent": 12.99638989169675
+        },
+        {
+          "phase": "Checked helper descendants",
+          "mechanism": "Memory planning, schema and snapshot validation",
+          "samples": 22,
+          "percent": 3.9711191335740073
+        },
+        {
+          "phase": "Other checked runtime",
+          "mechanism": "Other runtime self time",
+          "samples": 14,
+          "percent": 2.527075812274368
+        },
+        {
+          "phase": "Setup",
+          "mechanism": "Resource bookkeeping and locks",
+          "samples": 13,
+          "percent": 2.3465703971119134
+        },
+        {
+          "phase": "Setup",
+          "mechanism": "Allocation and deallocation",
+          "samples": 10,
+          "percent": 1.8050541516245486
+        },
+        {
+          "phase": "Setup",
+          "mechanism": "Other runtime self time",
+          "samples": 10,
+          "percent": 1.8050541516245486
+        },
+        {
+          "phase": "Checked helper descendants",
+          "mechanism": "Byte copy and zeroing",
+          "samples": 9,
+          "percent": 1.6245487364620939
+        },
+        {
+          "phase": "Checked helper descendants",
+          "mechanism": "Resource bookkeeping and locks",
+          "samples": 9,
+          "percent": 1.6245487364620939
+        },
+        {
+          "phase": "Checked helper descendants",
+          "mechanism": "Allocation and deallocation",
+          "samples": 8,
+          "percent": 1.444043321299639
+        },
+        {
+          "phase": "Setup",
+          "mechanism": "Memory planning, schema and snapshot validation",
+          "samples": 8,
+          "percent": 1.444043321299639
+        },
+        {
+          "phase": "Other checked runtime",
+          "mechanism": "Byte copy and zeroing",
+          "samples": 4,
+          "percent": 0.7220216606498195
+        },
+        {
+          "phase": "Setup",
+          "mechanism": "Byte copy and zeroing",
+          "samples": 3,
+          "percent": 0.5415162454873647
+        },
+        {
+          "phase": "Teardown",
+          "mechanism": "Memory planning, schema and snapshot validation",
+          "samples": 3,
+          "percent": 0.5415162454873647
+        },
+        {
+          "phase": "Teardown",
+          "mechanism": "Other runtime self time",
+          "samples": 2,
+          "percent": 0.36101083032490977
+        },
+        {
+          "phase": "Teardown",
+          "mechanism": "Allocation and deallocation",
+          "samples": 2,
+          "percent": 0.36101083032490977
+        },
+        {
+          "phase": "Other checked runtime",
+          "mechanism": "Resource bookkeeping and locks",
+          "samples": 1,
+          "percent": 0.18050541516245489
+        },
+        {
+          "phase": "Other checked runtime",
+          "mechanism": "Memory planning, schema and snapshot validation",
+          "samples": 1,
+          "percent": 0.18050541516245489
+        }
+      ],
+      "setup_independent_import_inclusive_samples": 12,
+      "setup_independent_import_inclusive_percent": 2.1660649819494586,
+      "self_mechanisms": [
+        {
+          "name": "Generated code, resolved function",
+          "samples": 363,
+          "percent": 65.52346570397111
+        },
+        {
+          "name": "Other runtime self time",
+          "samples": 98,
+          "percent": 17.689530685920577
+        },
+        {
+          "name": "Memory planning, schema and snapshot validation",
+          "samples": 34,
+          "percent": 6.137184115523466
+        },
+        {
+          "name": "Resource bookkeeping and locks",
+          "samples": 23,
+          "percent": 4.1516245487364625
+        },
+        {
+          "name": "Allocation and deallocation",
+          "samples": 20,
+          "percent": 3.6101083032490973
+        },
+        {
+          "name": "Byte copy and zeroing",
+          "samples": 16,
+          "percent": 2.888086642599278
+        }
+      ],
+      "top_self": [
+        {
+          "name": "JIT::mech_canonical_program_entry_v1_numeric_5",
+          "samples": 362,
+          "percent": 65.34296028880867
+        },
+        {
+          "name": "<deduplicated_symbol>",
+          "samples": 14,
+          "percent": 2.527075812274368
+        },
+        {
+          "name": "_platform_memmove",
+          "samples": 11,
+          "percent": 1.9855595667870036
+        },
+        {
+          "name": "_xzm_xzone_malloc_tiny",
+          "samples": 8,
+          "percent": 1.444043321299639
+        },
+        {
+          "name": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "samples": 6,
+          "percent": 1.0830324909747293
+        },
+        {
+          "name": "mech_core::schema::shape::evaluate_body_extents",
+          "samples": 6,
+          "percent": 1.0830324909747293
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::buffer_frame_action",
+          "samples": 5,
+          "percent": 0.9025270758122743
+        },
+        {
+          "name": "_platform_memset",
+          "samples": 5,
+          "percent": 0.9025270758122743
+        },
+        {
+          "name": "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<core::option::Option<mech_core::snapshot::validation::Value>>>::materialize_prefix",
+          "samples": 4,
+          "percent": 0.7220216606498195
+        },
+        {
+          "name": "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix",
+          "samples": 4,
+          "percent": 0.7220216606498195
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::initialize_numeric_map_banks",
+          "samples": 4,
+          "percent": 0.7220216606498195
+        },
+        {
+          "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          "samples": 4,
+          "percent": 0.7220216606498195
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::synchronize_numeric_carrier",
+          "samples": 3,
+          "percent": 0.5415162454873647
+        },
+        {
+          "name": "_malloc_zone_malloc",
+          "samples": 3,
+          "percent": 0.5415162454873647
+        },
+        {
+          "name": "core::ptr::drop_in_place::<mech_core::snapshot::encoding::ValueFootprintError>",
+          "samples": 3,
+          "percent": 0.5415162454873647
+        },
+        {
+          "name": "mach_absolute_time",
+          "samples": 3,
+          "percent": 0.5415162454873647
+        },
+        {
+          "name": "mech_gpu::native_artifact::program::runtime::invocation::numeric_map_banks::make_bank",
+          "samples": 3,
+          "percent": 0.5415162454873647
+        },
+        {
+          "name": "<<mech_core::snapshot::validation::FrozenSnapshotStorage>::unlink_budget_registration::{closure#0} as core::ops::function::FnOnce<(&mut core::option::Option<alloc::sync::Arc<mech_core::snapshot::validation::SnapshotBudgetRegistration>>,)>>::call_once",
+          "samples": 2,
+          "percent": 0.36101083032490977
+        },
+        {
+          "name": "<mech_core::memory_runtime::allocation::PlannedArenaProjection<core::option::Option<mech_core::snapshot::validation::Value>>>::initialize",
+          "samples": 2,
+          "percent": 0.36101083032490977
+        },
+        {
+          "name": "<mech_core::memory_runtime::budget::ManagedMemoryBudget>::reserve_nodes",
+          "samples": 2,
+          "percent": 0.36101083032490977
+        },
+        {
+          "name": "<mech_core::snapshot::validation::Value>::memory_budget_retained_nodes",
+          "samples": 2,
+          "percent": 0.36101083032490977
+        },
+        {
+          "name": "<mech_core::snapshot::validation::prepared_composite::CompositeSnapshotRecipe>::bind::<<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call::{closure#9}>",
+          "samples": 2,
+          "percent": 0.36101083032490977
+        },
+        {
+          "name": "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          "samples": 2,
+          "percent": 0.36101083032490977
+        },
+        {
+          "name": "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_element_kind",
+          "samples": 2,
+          "percent": 0.36101083032490977
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::copy_fields::<true>",
+          "samples": 2,
+          "percent": 0.36101083032490977
+        }
+      ],
+      "top_inclusive": [
+        {
+          "name": "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "samples": 554,
+          "percent": 100.0
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          "samples": 497,
+          "percent": 89.71119133574007
+        },
+        {
+          "name": "JIT::mech_canonical_program_entry_v1",
+          "samples": 491,
+          "percent": 88.62815884476534
+        },
+        {
+          "name": "JIT::mech_canonical_program_entry_v1_numeric_5",
+          "samples": 374,
+          "percent": 67.50902527075812
+        },
+        {
+          "name": "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          "samples": 120,
+          "percent": 21.660649819494584
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+          "samples": 55,
+          "percent": 9.927797833935019
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+          "samples": 54,
+          "percent": 9.747292418772563
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          "samples": 44,
+          "percent": 7.9422382671480145
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::initialize_numeric_map_banks",
+          "samples": 40,
+          "percent": 7.2202166064981945
+        },
+        {
+          "name": "mech_gpu::native_artifact::program::runtime::invocation::numeric_map_banks::make_bank",
+          "samples": 33,
+          "percent": 5.956678700361011
+        },
+        {
+          "name": "<deduplicated_symbol>",
+          "samples": 26,
+          "percent": 4.693140794223827
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+          "samples": 20,
+          "percent": 3.6101083032490973
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepared_library_call",
+          "samples": 20,
+          "percent": 3.6101083032490973
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::buffer_frame_action",
+          "samples": 18,
+          "percent": 3.2490974729241877
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          "samples": 17,
+          "percent": 3.068592057761733
+        },
+        {
+          "name": "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+          "samples": 17,
+          "percent": 3.068592057761733
+        },
+        {
+          "name": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "samples": 14,
+          "percent": 2.527075812274368
+        },
+        {
+          "name": "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+          "samples": 12,
+          "percent": 2.1660649819494586
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::end_closed_tail",
+          "samples": 12,
+          "percent": 2.1660649819494586
+        },
+        {
+          "name": "core::ptr::drop_in_place::<mech_core::snapshot::validation::Value>",
+          "samples": 12,
+          "percent": 2.1660649819494586
+        },
+        {
+          "name": "<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>::for_slot",
+          "samples": 11,
+          "percent": 1.9855595667870036
+        },
+        {
+          "name": "_platform_memmove",
+          "samples": 11,
+          "percent": 1.9855595667870036
+        },
+        {
+          "name": "<alloc::sync::Arc<mech_core::snapshot::validation::FrozenSnapshotStorage>>::drop_slow",
+          "samples": 10,
+          "percent": 1.8050541516245486
+        },
+        {
+          "name": "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<core::option::Option<mech_core::snapshot::validation::Value>>>::materialize_prefix",
+          "samples": 10,
+          "percent": 1.8050541516245486
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::synchronize_numeric_carrier",
+          "samples": 10,
+          "percent": 1.8050541516245486
+        },
+        {
+          "name": "<mech_core::snapshot::validation::CompositeSnapshotConstructor>::construct",
+          "samples": 9,
+          "percent": 1.6245487364620939
+        },
+        {
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retire_tail_locals",
+          "samples": 9,
+          "percent": 1.6245487364620939
+        },
+        {
+          "name": "<alloc::vec::Vec<mech_core::snapshot::data::ValueData> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<mech_core::snapshot::data::ValueData, core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<alloc::vec::into_iter::IntoIter<mech_core::snapshot::validation::Value>, core::slice::iter::Iter<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>>, <mech_core::snapshot::validation::CompositeSnapshotConstructor>::construct::{closure#1}>>>::from_iter",
+          "samples": 8,
+          "percent": 1.444043321299639
+        },
+        {
+          "name": "<core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<alloc::vec::into_iter::IntoIter<mech_core::snapshot::validation::Value>, core::slice::iter::Iter<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>>, <mech_core::snapshot::validation::CompositeSnapshotConstructor>::construct::{closure#1}> as core::iter::traits::iterator::Iterator>::fold::<(), core::iter::traits::iterator::Iterator::for_each::call<mech_core::snapshot::data::ValueData, <alloc::vec::Vec<mech_core::snapshot::data::ValueData>>::extend_trusted<core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<alloc::vec::into_iter::IntoIter<mech_core::snapshot::validation::Value>, core::slice::iter::Iter<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>>, <mech_core::snapshot::validation::CompositeSnapshotConstructor>::construct::{closure#1}>>::{closure#0}>::{closure#0}>",
+          "samples": 8,
+          "percent": 1.444043321299639
+        },
+        {
+          "name": "<mech_core::snapshot::data::ValueData as core::clone::Clone>::clone",
+          "samples": 8,
+          "percent": 1.444043321299639
+        }
+      ],
+      "top_runtime_contexts": [
+        {
+          "samples": 11,
+          "phase": "Checked helper descendants",
+          "name": "<deduplicated_symbol>",
+          "stack": [
+            "<deduplicated_symbol>",
+            "mech_gpu::native_artifact::program::runtime::invocation::numeric_map_banks::make_bank",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::initialize_numeric_map_banks",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 7,
+          "phase": "Checked helper descendants",
+          "name": "_platform_memmove",
+          "stack": [
+            "_platform_memmove",
+            "<deduplicated_symbol>",
+            "<mech_core::snapshot::data::ValueData as core::clone::Clone>::clone",
+            "<core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<alloc::vec::into_iter::IntoIter<mech_core::snapshot::validation::Value>, core::slice::iter::Iter<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>>, <mech_core::snapshot::validation::CompositeSnapshotConstructor>::construct::{closure#1}> as core::iter::traits::iterator::Iterator>::fold::<(), core::iter::traits::iterator::Iterator::for_each::call<mech_core::snapshot::data::ValueData, <alloc::vec::Vec<mech_core::snapshot::data::ValueData>>::extend_trusted<core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<alloc::vec::into_iter::IntoIter<mech_core::snapshot::validation::Value>, core::slice::iter::Iter<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>>, <mech_core::snapshot::validation::CompositeSnapshotConstructor>::construct::{closure#1}>>::{closure#0}>::{closure#0}>",
+            "<alloc::vec::Vec<mech_core::snapshot::data::ValueData> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<mech_core::snapshot::data::ValueData, core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<alloc::vec::into_iter::IntoIter<mech_core::snapshot::validation::Value>, core::slice::iter::Iter<(mech_core::semantic_identity::SchemaKey, mech_core::schema::shape::ShapeInstance, bool)>>, <mech_core::snapshot::validation::CompositeSnapshotConstructor>::construct::{closure#1}>>>::from_iter",
+            "<mech_core::snapshot::validation::CompositeSnapshotConstructor>::construct",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepared_library_call",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>"
+          ],
+          "reported_address": 6825931796
+        },
+        {
+          "samples": 5,
+          "phase": "Setup",
+          "name": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+          "stack": [
+            "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+            "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main",
+            "start",
+            "Thread_48371731   DispatchQueue_1: com.apple.main-thread  (serial)"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 4,
+          "phase": "Checked helper descendants",
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::initialize_numeric_map_banks",
+          "stack": [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::initialize_numeric_map_banks",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 3,
+          "phase": "Checked helper descendants",
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::synchronize_numeric_carrier",
+          "stack": [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::synchronize_numeric_carrier",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::end_closed_tail",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1_numeric_5",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 3,
+          "phase": "Checked helper descendants",
+          "name": "mech_core::schema::shape::evaluate_body_extents",
+          "stack": [
+            "mech_core::schema::shape::evaluate_body_extents",
+            "<mech_core::schema::Schema>::validate_shape_parameters",
+            "mech_core::type_system::resolved_value::shape_for_resolved_extents",
+            "mech_gpu::native_artifact::program::runtime::invocation::numeric_map_banks::make_bank",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::initialize_numeric_map_banks",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 3,
+          "phase": "Checked helper descendants",
+          "name": "mech_gpu::native_artifact::program::runtime::invocation::numeric_map_banks::make_bank",
+          "stack": [
+            "mech_gpu::native_artifact::program::runtime::invocation::numeric_map_banks::make_bank",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::initialize_numeric_map_banks",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}"
+          ],
+          "reported_address": 4406526900
+        },
+        {
+          "samples": 3,
+          "phase": "Checked helper descendants",
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::buffer_frame_action",
+          "stack": [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::buffer_frame_action",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main",
+            "start"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 3,
+          "phase": "Setup",
+          "name": "_xzm_xzone_malloc_tiny",
+          "stack": [
+            "_xzm_xzone_malloc_tiny",
+            "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+            "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main",
+            "start"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 3,
+          "phase": "Setup",
+          "name": "_platform_memset",
+          "stack": [
+            "_platform_memset",
+            "<mech_core::memory_runtime::allocation::PlannedArenaProjection<u64>>::initialize",
+            "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix",
+            "<mech_gpu::native_artifact::memory::NativeTypedStorage<u64>>::for_slot",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main"
+          ],
+          "reported_address": 6825931036
+        },
+        {
+          "samples": 2,
+          "phase": "Checked helper descendants",
+          "name": "_platform_memset",
+          "stack": [
+            "_platform_memset",
+            "_xzm_free",
+            "core::ptr::drop_in_place::<mech_core::snapshot::validation::SnapshotBudgetOwnership>",
+            "<alloc::sync::Arc<mech_core::snapshot::validation::FrozenSnapshotStorage>>::drop_slow",
+            "core::ptr::drop_in_place::<mech_core::snapshot::validation::Value>",
+            "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::buffer_frames::map_banks::Locals>",
+            "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::buffer_frames::PrivateNumeric>",
+            "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::clear_map_locals",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::synchronize_numeric_carrier",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::end_closed_tail",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1_numeric_5"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 2,
+          "phase": "Checked helper descendants",
+          "name": "mech_core::schema::shape::evaluate_body_extents",
+          "stack": [
+            "mech_core::schema::shape::evaluate_body_extents",
+            "<mech_core::schema::Schema>::validate_shape_parameters",
+            "mech_core::snapshot::validation::numeric_matrix::from_numeric_matrix::<mech_core::schema::shape::ShapeInstance>",
+            "<mech_core::snapshot::validation::Value>::from_f64_matrix",
+            "mech_gpu::native_artifact::program::runtime::invocation::numeric_map_banks::make_bank",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::initialize_numeric_map_banks",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 2,
+          "phase": "Checked helper descendants",
+          "name": "_xzm_xzone_malloc_tiny",
+          "stack": [
+            "_xzm_xzone_malloc_tiny",
+            "mech_core::snapshot::validation::finalized_value::<mech_core::schema::shape::ShapeInstance>",
+            "mech_core::snapshot::validation::numeric_matrix::from_numeric_matrix::<mech_core::schema::shape::ShapeInstance>",
+            "<mech_core::snapshot::validation::Value>::from_f64_matrix",
+            "mech_gpu::native_artifact::program::runtime::invocation::numeric_map_banks::make_bank",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::initialize_numeric_map_banks",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 2,
+          "phase": "Checked helper descendants",
+          "name": "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_element_kind",
+          "stack": [
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_element_kind",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_native_view",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 2,
+          "phase": "Checked helper descendants",
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+          "stack": [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 2,
+          "phase": "Checked helper descendants",
+          "name": "<mech_core::snapshot::validation::prepared_composite::CompositeSnapshotRecipe>::bind::<<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call::{closure#9}>",
+          "stack": [
+            "<mech_core::snapshot::validation::prepared_composite::CompositeSnapshotRecipe>::bind::<<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call::{closure#9}>",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::bind_canonical_numeric_pack::<<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call::{closure#9}>",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepared_library_call",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}"
+          ],
+          "reported_address": 4407087284
+        },
+        {
+          "samples": 2,
+          "phase": "Checked helper descendants",
+          "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+          "stack": [
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_composite_call",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::prepared_library_call",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 2,
+          "phase": "Checked helper descendants",
+          "name": "core::ptr::drop_in_place::<mech_core::snapshot::validation::SnapshotBudgetOwnership>",
+          "stack": [
+            "core::ptr::drop_in_place::<mech_core::snapshot::validation::SnapshotBudgetOwnership>",
+            "<alloc::sync::Arc<mech_core::snapshot::validation::FrozenSnapshotStorage>>::drop_slow",
+            "core::ptr::drop_in_place::<mech_core::snapshot::validation::Value>",
+            "<mech_gpu::native_artifact::values::NativeValueArena>::retire_current_value",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retire_tail_locals",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+            "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 2,
+          "phase": "Checked helper descendants",
+          "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge::{closure#0}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          "stack": [
+            "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge::{closure#0}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+            "<mech_engine::resident::budget::native_turn_plan_cache::string_projection::NativeProjectionIndexContext>::charge",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::admit_composed_enum_selector",
+            "<deduplicated_symbol>",
+            "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::admit_buffer_frame_composition::<<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::buffer_frame_action::{closure#1}>",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::buffer_frame_action",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main"
+          ],
+          "reported_address": 4425095788
+        },
+        {
+          "samples": 2,
+          "phase": "Checked helper descendants",
+          "name": "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::copy_fields::<true>",
+          "stack": [
+            "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::copy_fields::<true>",
+            "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::copy_fields::<true>",
+            "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::copy_fields::<true>",
+            "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::copy::<true>",
+            "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::buffer_frame_action",
+            "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "JIT::mech_canonical_program_entry_v1",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 2,
+          "phase": "Setup",
+          "name": "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<core::option::Option<mech_core::snapshot::validation::Value>>>::materialize_prefix",
+          "stack": [
+            "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<core::option::Option<mech_core::snapshot::validation::Value>>>::materialize_prefix",
+            "<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>::for_slot",
+            "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::new",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main",
+            "start"
+          ],
+          "reported_address": 4404747496
+        },
+        {
+          "samples": 2,
+          "phase": "Setup",
+          "name": "<mech_core::memory_runtime::allocation::PlannedArenaProjection<core::option::Option<mech_core::snapshot::validation::Value>>>::initialize",
+          "stack": [
+            "<mech_core::memory_runtime::allocation::PlannedArenaProjection<core::option::Option<mech_core::snapshot::validation::Value>>>::initialize",
+            "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<core::option::Option<mech_core::snapshot::validation::Value>>>::materialize_prefix",
+            "<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>::for_slot",
+            "<mech_gpu::native_artifact::values::NativeValueArena>::new_storage",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main"
+          ],
+          "reported_address": 4404816628
+        },
+        {
+          "samples": 2,
+          "phase": "Setup",
+          "name": "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix",
+          "stack": [
+            "<mech_core::memory_runtime::allocation::FixedHostArenaPlan<u64>>::materialize_prefix",
+            "<mech_gpu::native_artifact::memory::NativeTypedStorage<u64>>::for_slot",
+            "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main",
+            "start",
+            "Thread_48371731   DispatchQueue_1: com.apple.main-thread  (serial)"
+          ],
+          "reported_address": null
+        },
+        {
+          "samples": 2,
+          "phase": "Teardown",
+          "name": "mach_absolute_time",
+          "stack": [
+            "mach_absolute_time",
+            "_xzm_xzone_free_freelist",
+            "core::ptr::drop_in_place::<core::option::Option<mech_gpu::native_artifact::program::runtime::collections::State>>",
+            "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::state::ExecutionState>",
+            "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::session::Prepared>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main"
+          ],
+          "reported_address": 6825619708
+        },
+        {
+          "samples": 2,
+          "phase": "Teardown",
+          "name": "core::ptr::drop_in_place::<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>",
+          "stack": [
+            "core::ptr::drop_in_place::<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>",
+            "core::ptr::drop_in_place::<mech_gpu::native_artifact::values::NativeValueArena>",
+            "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::state::ExecutionState>",
+            "core::ptr::drop_in_place::<mech_gpu::native_artifact::program::runtime::session::Prepared>",
+            "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "residence::run",
+            "residence::main",
+            "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+            "std::rt::lang_start::<()>::{closure#0}",
+            "std::rt::lang_start_internal",
+            "main",
+            "start"
+          ],
+          "reported_address": 4406115520
+        }
+      ],
+      "top_JIT_PC_groups": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_5",
+          "offset": 16576,
+          "samples": 66,
+          "percent": 11.913357400722022
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_5",
+          "offset": 16360,
+          "samples": 53,
+          "percent": 9.566787003610107
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_5",
+          "offset": 16784,
+          "samples": 32,
+          "percent": 5.776173285198556
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_5",
+          "offset": 17296,
+          "samples": 27,
+          "percent": 4.873646209386282
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_5",
+          "offset": 7092,
+          "samples": 25,
+          "percent": 4.512635379061372
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_5",
+          "offset": 14304,
+          "samples": 10,
+          "percent": 1.8050541516245486
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_5",
+          "offset": 6556,
+          "samples": 8,
+          "percent": 1.444043321299639
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_5",
+          "offset": 11044,
+          "samples": 7,
+          "percent": 1.263537906137184
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_5",
+          "offset": 3304,
+          "samples": 6,
+          "percent": 1.0830324909747293
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_5",
+          "offset": 7104,
+          "samples": 6,
+          "percent": 1.0830324909747293
+        }
+      ],
+      "warm_phases": [
+        {
+          "phase": "Generated self",
+          "samples": 1661,
+          "percent": 72.53275109170306
+        },
+        {
+          "phase": "Checked helper descendants",
+          "samples": 418,
+          "percent": 18.253275109170307
+        },
+        {
+          "phase": "Setup",
+          "samples": 95,
+          "percent": 4.148471615720524
+        },
+        {
+          "phase": "Other checked runtime",
+          "samples": 66,
+          "percent": 2.8820960698689957
+        },
+        {
+          "phase": "Teardown",
+          "samples": 50,
+          "percent": 2.183406113537118
+        }
+      ],
+      "warm_execution_samples": 2290,
+      "complete_same_PID_executable_code_binding": true,
+      "warm_final_C_liveouts": {
+        "count": 2100,
+        "finite": true,
+        "max_absolute_error": 0.0
+      },
+      "execution_counters_exact_accepted68": true
+    }
+  },
+  "same_eviction_sequence_as_formal": true,
+  "production_source_unchanged": true,
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "candidate_selected": false,
+  "limits": [
+    "Only CPU attribution;no latency ratio,throughput inference,official sample,exclusion/retry,H diagnosis or candidate selection.",
+    "Longer window is declared before collection because eviction dominates residence;retain all root samples even if sparse. Small samples limit conclusions.",
+    "Compare disjoint root contexts to the declared warm profiles;never multiply warm/sample shares by formal medians or infer a source-only speedup.",
+    "Original C diagnostics remain the byte-boundR131 comparison;no additional C benchmark timing.",
+    "The executor-root sample set is sparse because cache eviction dominates process time. Report counts and retain every observation;do not interpret a small percentage change as causal latency.",
+    "Coalesced PC groups do not identify exclusive instruction latency. No compiler optimization or performance promotion is established by this diagnostic."
+  ],
+  "source_audit": {
+    "sha256": {
+      "hosts/gpu/examples/polybench_qualification.rs": "e0b1f710c90b6a8724d5812b397555e10ba5bc8448898ec29b1f4cdbf4fa8a5d",
+      "hosts/gpu/src/native_artifact/program/runtime/session/mod.rs": "dafd989091e24eb5607e2b396d6dcddbc16e03a8dc8868272947c54f4e70827b",
+      "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_writes.rs": "5c96e8ac633e181c1d488c9419131e381df2f3554c9a9683816ea7ddb7e2403b",
+      "hosts/gpu/src/native_artifact/program/prepare/worker_values.rs": "75178ccf5c3805e7857d946426a79c00ddeb653cc9be7a7a2269fcc1550944f2",
+      "hosts/gpu/src/native_artifact/values/mod.rs": "85df1e02abaaf006fe31e69a4fc3963e8c02d60d7aee40cef75b3d8650c2871b",
+      "src/engine/src/resident/general/native_collection_word_updates.rs": "a1186dcf120b08f363d6b68fb0322680c8367bf21e0289977444fae1b6fdf682",
+      "src/core/src/snapshot/private_unsigned_matrix.rs": "71c5baff818901adadf9edf97fd5eca40bba475a6aa120cb28346bcf15b9b008",
+      "src/core/src/snapshot/validation.rs": "65c3c21ce2510d4d6d7f795ee0f3ed1ebbd1e30a0f3b60da2e073065eb72d842"
+    },
+    "facts": [
+      "Production cache-control sequence allocates32770*1024/8 zero F64 cells,traverses via black_box,black_boxes sum,drops buffer;this wrapper copies it exactly before every call and records no call clock. This does not prove a hardware cache-miss count.",
+      "The first-change helper settles the current numeric loan,performs the original selected matrix replacement,installs the private owner and resumes. Core PrivateNumericMatrix already retains the preallocated final publication Value and registration. Do not claim its constructor output is an unnecessary discarded intermediate merely because finish then into_private_numeric_matrix appear consecutively.",
+      "Core Value::validate_against already checks the current schema entry/key and returns its schema in constant time. Do not propose removing a full payload revalidation at this site:that full traversal does not occur.",
+      "Parent session still allocates full canonical owner/generation banks;compact NativeValueSlotMap is currently selected only for outlined workers. Parent also independently imports live constants,constructs buffer/call/cache/collection state and tears it down. Worker compaction is existing machinery,not proof all root scalar/canonical slots are unobservable.",
+      "R109/R111 already removed seven scalar literal wrappers with full claims;R111 aggregate1.01696failed the then-active single-target gate. Their observed fingerprints cannot be retried/reclassified. Extending support or eliminating a larger caller representation requires genuinely new source proofs and its own qualified probe."
+    ]
+  },
+  "findings": [
+    "The formal-eviction root set contains179Durbin and554GS samples;45951/45931 eviction/caller samples excluded. Preserve all sparse samples and do not assign narrow confidence or causal cycle costs.",
+    "Durbin:generated30.17percent,checked-helper descendants32.96,setup26.82,teardown5.59,other4.47. Runtime remains the larger family under both warm and formal-eviction procedures.",
+    "GS:generated65.52percent,helpers21.66,setup7.94,teardown1.26,other3.61. Generated work remains larger;it includes selection,checks,scratch/publication,not only arithmetic.",
+    "Warm-to-cache-controlled share changes alone do not prove the cause of any historical timing outcome. They do not explain the entire Mech/C gap or constitute a compiler speedup.",
+    "Original source and accepted68 compiler/Objects remain unchanged;all sampled executable bytes bound and all finite warm/final values/counters match. No new C-normalized timing or H observation."
+  ],
+  "next_source_investigation": {
+    "unit": "The complete parent activation/caller representation around a source-closed numeric region:constant canonical owners,global owner/generation banks,buffer/call/cache carriers,seed/result construction and their teardown.",
+    "why": "This removes a substantial surrounding execution unit instead of optimizing another small arithmetic/count component. Current source/profile evidence requires separating necessary final publication ownership from genuinely unobserved intermediate caller state.",
+    "first_step": "Inventory all ordinary/cold/restore/error/alias/retirement observers and existing worker/source-resource machinery before selecting a source transformation. A fast entry must retain complete original source claims,first errors,current owners/geometry,bounded stack,atomic output and original replay. No new data cache,unchecked values,benchmark names or measurement-boundary change.",
+    "status": "Not implemented or selected. No speedup forecast;not permission to skip qualification or retime rejected source."
+  },
+  "plan": {
+    "schema": "mech.polybench.cache-controlled-execution-profile-plan.v1",
+    "created_at": "2026-11-29T20:48:29.685604+00:00",
+    "source_parent": "fbeb64fe7a1460ec79a57cf4b94db5609a3cc026",
+    "compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
+    "accepted_history_index": 68,
+    "formal_history_entries": 69,
+    "cases": [
+      "durbin",
+      "gramschmidt"
+    ],
+    "partition": "optimization",
+    "target_policy": "optimization-target-policy-v7.json",
+    "basis": "Fresh exact accepted68 warm profiles separate Durbin generated36.28/helpers27.62/setup20.79/teardown8.72percent and GS generated72.53/helpers18.25/setup4.15/teardown2.18percent. Production source performs32770*1024/8F64 zero allocation,traversal,black_box anddrop before EVERY timed checked call;the warm diagnostic did not. Hypothesis:the profiled cost distribution may differ under the actual formal eviction sequence. No claim this explains any prior regression or a speedup.",
+    "warm_evidence": "training-experiments/accepted68-cost-decomposition.json",
+    "method": "One separate90s residence per O case,one60s/1ms CPU sample,complete same-PID executable-byte binding to genuine accepted68 Objects,all warm/final finite C values and exact source counters. External wrapper executes the EXACT production cache allocation/traversal/drop before EACH evaluation but never records an evaluation clock. Analyzer filters executor-root samples and excludes eviction/caller work. Reuse actual frozen accepted68 Cargo dependencies verified by byte-exact production driver fromR131. No production Rust changes or simultaneous owned builds/profiles.",
+    "seconds_per_process": 90,
+    "sample_seconds": 60,
+    "eviction_bytes": 33556480,
+    "host_source_sha256": "91246286f3a29f4d24a32e391e685563b0951baea3391a1d4f179d68ee4a27aa",
+    "limits": [
+      "Only CPU attribution;no latency ratio,throughput inference,official sample,exclusion/retry,H diagnosis or candidate selection.",
+      "Longer window is declared before collection because eviction dominates residence;retain all root samples even if sparse. Small samples limit conclusions.",
+      "Compare disjoint root contexts to the declared warm profiles;never multiply warm/sample shares by formal medians or infer a source-only speedup.",
+      "Original C diagnostics remain the byte-boundR131 comparison;no additional C benchmark timing."
+    ],
+    "performance_observations": 0,
+    "holdout_observations": 0,
+    "candidate_selected": false
+  },
+  "archives": {
+    "analysis-result.json": {
+      "path": "qualification/round-132-cache-controlled-execution/analysis-result.json.gz",
+      "sha256": "8f3360490dcf6b8ef1e3ed7241fa6d6d46e23157787650682e3824a2edd723f9",
+      "compressed_sha256": "e5f50f2840b3430a679b67bc50c380d35fd73448b5e72049e91315b33a84a51e",
+      "bytes": 122624
+    },
+    "analyze.py": {
+      "path": "qualification/round-132-cache-controlled-execution/analyze.py.gz",
+      "sha256": "f176fceedcb6eee3da5743ab95c72bd441b8dafe43ab0d8b82610d097234f840",
+      "compressed_sha256": "82912e7301f93b520847f20a6c4d817e0c9629573e8842395984d3788b85c885",
+      "bytes": 4737
+    },
+    "build.py": {
+      "path": "qualification/round-132-cache-controlled-execution/build.py.gz",
+      "sha256": "bee780a163f6b2b5aab7c27958d0e33873a692f73b86d89a890cf14588e9d6b8",
+      "compressed_sha256": "dc7ba419ce2dc9e529fdc379c82ff43d224164d04004a22a65a38084edcd538e",
+      "bytes": 3444
+    },
+    "mech/bind-call-relocations.py": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/bind-call-relocations.py.gz",
+      "sha256": "62d900237570bf74cc2299ccd8fc2745d908c7180d85a7376d1040c8d1d9c09b",
+      "compressed_sha256": "fc1ddab31aecd9b3754e6d20186b1f4a4105c75e8265d920cb7ac66067907c61",
+      "bytes": 3302
+    },
+    "mech/build.log": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/build.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "mech/collect.py": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/collect.py.gz",
+      "sha256": "f73ee6bb800081d747195f90ddb5995f4aedd91638d2b984beb95bc8314766e1",
+      "compressed_sha256": "5cccd34622481df069de58a6e876dbd83d02b56ca665d3a4dae33055102f0cb9",
+      "bytes": 4065
+    },
+    "mech/collection-exit.json": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/collection-exit.json.gz",
+      "sha256": "e3f907255685f574935c6ab19163585fbc83b01e1cfb6d6f007132201b864451",
+      "compressed_sha256": "204301e477ff91ce930a277cd3e8f915ccf0e350d5cb539846984ae64cd87ed8",
+      "bytes": 378
+    },
+    "mech/cpu-analysis.json": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/cpu-analysis.json.gz",
+      "sha256": "5e74f5de19a27321b3206caf5114a6081634ba89ae410a0f803b5a0531b6f39b",
+      "compressed_sha256": "6af21be793cfc4df2b8114ab320711001a6f154e349ba9cdd62ba153a7217ff4",
+      "bytes": 73363
+    },
+    "mech/cpu-analyzer.log": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/cpu-analyzer.log.gz",
+      "sha256": "e32aea7871217ca55acc972e041288c9c518b29829934e97a0c26b51455e466e",
+      "compressed_sha256": "1164e3d912fb182c078be650c1131b92b68255f39ac6e06557731eac6d78538f",
+      "bytes": 425
+    },
+    "mech/cpu-processes.json": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/cpu-processes.json.gz",
+      "sha256": "716c4d1fd7ae9ee0ba23c0f10f99f66b61363addb8f872b0947533027648c629",
+      "compressed_sha256": "6883e575cb20b5ce6fadd52631e04ad434e4f4ff4628394cbe329b59c0920c44",
+      "bytes": 2486
+    },
+    "mech/durbin-cpu.stderr": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/durbin-cpu.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "mech/durbin-cpu.stdout": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/durbin-cpu.stdout.gz",
+      "sha256": "128e7fbba2d903fb9630eeb2390ce7355c2301ffbe8a4f86fd28669ac91617d2",
+      "compressed_sha256": "cb3b6fd7a0482a38ce1bae27fdafd19b8dbdb0fad53b1de188db7c8737bb621b",
+      "bytes": 3247
+    },
+    "mech/durbin-inputs.json": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/durbin-inputs.json.gz",
+      "sha256": "9417fe0f792480da60eb0e9741a032bdf4aea4667f370a3b6f6b8229d33da4c7",
+      "compressed_sha256": "1c4405da5f001d79de3e815ddaed455c7f88e79b19286305a46afec148406310",
+      "bytes": 933
+    },
+    "mech/durbin-object-relocations.txt": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/durbin-object-relocations.txt.gz",
+      "sha256": "9e09dda706485cc95421a3236e4fbb9adc0c34862dc4b42126e0d55ae20d5046",
+      "compressed_sha256": "b0d2a8aba166833c8a70d1105c604d35f776f6008180fcd5e6717089d32bdf3e",
+      "bytes": 988
+    },
+    "mech/durbin-object.stderr": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/durbin-object.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "mech/durbin-object.stdout": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/durbin-object.stdout.gz",
+      "sha256": "0467c046942e82178f555fa87cd8915e92f27b6cf2559ba20fc6ebdbf936a74c",
+      "compressed_sha256": "f9e99e10466129813a1b739ba436150f60169fadf20f54ada807b9e9b9e8c6ae",
+      "bytes": 275
+    },
+    "mech/durbin-residence.disasm.txt": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/durbin-residence.disasm.txt.gz",
+      "sha256": "b0e7525876f821ceabc0498a206b11d9bd85bd7d9f4e5d1d78ce5f8f2a74efa4",
+      "compressed_sha256": "42c9a002d6e9018460b268674f44e6bbeeeccf48d8f1404528a044f57070cd38",
+      "bytes": 232564
+    },
+    "mech/durbin-residence.metadata.json": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/durbin-residence.metadata.json.gz",
+      "sha256": "c15657d0eb9da0d812bd07ba122f34e095605861958e7ad2f0d164907e69d383",
+      "compressed_sha256": "28fd16908dddfd71b387c44261c37d6aaa3de5d5a0c53546bf581cb48dcbdca5",
+      "bytes": 48064
+    },
+    "mech/durbin-residence.o": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/durbin-residence.o.gz",
+      "sha256": "57e3d66876b572ed9bbe62c5274e027f5ed39e4ec1a7e4d82d47cd23908d1cc2",
+      "compressed_sha256": "21e6457f783fc4325e7c9e6c7b1322a04d94cf9d913a35ffd4159cad2cf1b8b3",
+      "bytes": 148032
+    },
+    "mech/durbin-sample.log": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/durbin-sample.log.gz",
+      "sha256": "f262935fde0f937dbc2370fbb57ba256ca77a545cc33343e3cea66c8a415b2df",
+      "compressed_sha256": "acb45cbcc7ab89aab5485d25fffc088e30a1271e47aa08a8622600e9583a8da5",
+      "bytes": 277
+    },
+    "mech/durbin.perf.map": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/durbin.perf.map.gz",
+      "sha256": "ff3951c7441058e3f60fdad1215e4aa1af7265df6ead83f8b1735142a55d1194",
+      "compressed_sha256": "e5db23eb8d320b55f341d06c24681e5472804ff2f83136b335c96b811eb5b70e",
+      "bytes": 104
+    },
+    "mech/durbin.sample.txt": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/durbin.sample.txt.gz",
+      "sha256": "74eda862e1b128ed1760462edd9c069d07859debfdb2899f3258657e5122b158",
+      "compressed_sha256": "ff74e11ee0d1e9672ad85b3dfb1981ecd096e041166e32f3b02a37a7c621b9e2",
+      "bytes": 71412
+    },
+    "mech/frozen-runtime-libraries.json": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/frozen-runtime-libraries.json.gz",
+      "sha256": "83c0e8661bf3861e3ff0de9199bfe636f15561142fb0bbfceb3311a7d5ebb4ea",
+      "compressed_sha256": "157b82aab36a5728f17a12a7cd7b14b28cc2167a9b17eb084a954e8bdc12bdfa",
+      "bytes": 3101
+    },
+    "mech/gramschmidt-cpu.stderr": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/gramschmidt-cpu.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "mech/gramschmidt-cpu.stdout": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/gramschmidt-cpu.stdout.gz",
+      "sha256": "15f9c6d210322dabd94b4382bfd982da3f1f43fbc2d4821a847eba2346486a2b",
+      "compressed_sha256": "b768bd93c66f6ce13a976a29e3cd92a7c7a1469b4c8ed8597fb31808cebfc986",
+      "bytes": 72576
+    },
+    "mech/gramschmidt-inputs.json": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/gramschmidt-inputs.json.gz",
+      "sha256": "83895c3341e6ac8f3763e6c2572fabb644c15950aa43618730181d888aa5bf51",
+      "compressed_sha256": "9e7ccb7deeb7cdd887ce9fae90183b7314e8d6ca3d3052b2fa7fb8b5bf362c4c",
+      "bytes": 19823
+    },
+    "mech/gramschmidt-object-relocations.txt": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/gramschmidt-object-relocations.txt.gz",
+      "sha256": "ee82f2ca3b21b23cb95af5a00cfa347c7d7d6f5c7b619a03d7626049ba8dc75f",
+      "compressed_sha256": "ed4062a12f817da4dada0583d70c5e68e4f161cbdeec36021795817170b43165",
+      "bytes": 993
+    },
+    "mech/gramschmidt-object.stderr": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/gramschmidt-object.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "mech/gramschmidt-object.stdout": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/gramschmidt-object.stdout.gz",
+      "sha256": "9a81b8d761245821eb1df9984e29bc80ea1648289ebfe90bc2b3909d4354cbe2",
+      "compressed_sha256": "6568e308f9094b977b739df6893bd7df1f02fb3ee98304ca474df712227270fd",
+      "bytes": 285
+    },
+    "mech/gramschmidt-residence.disasm.txt": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/gramschmidt-residence.disasm.txt.gz",
+      "sha256": "06beb8c8e6ede036098abaf54d760acf9d091603b9832ba95e1c8af735a2b0c7",
+      "compressed_sha256": "fb457bd6bc81c4cca911f6276042d4554568d3c2ae19fcbe85c57931477e224a",
+      "bytes": 631777
+    },
+    "mech/gramschmidt-residence.metadata.json": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/gramschmidt-residence.metadata.json.gz",
+      "sha256": "f5e7fd2b510c42d1474ea660e6a68b87d1b1d5154e1e768e20b19cf754734ac6",
+      "compressed_sha256": "c194cc034338a0c89b4e4cac2d92ebd59f20afd4dcbfe297f55d18a35226dffe",
+      "bytes": 92739
+    },
+    "mech/gramschmidt-residence.o": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/gramschmidt-residence.o.gz",
+      "sha256": "19ab4171e974354bca872cd3505e109d373856dde26a095b967a2075b43cbcfd",
+      "compressed_sha256": "324aa98c5835702180e54e6b4902256e85e392c1bd83d2ee373162037e1a874d",
+      "bytes": 281368
+    },
+    "mech/gramschmidt-sample.log": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/gramschmidt-sample.log.gz",
+      "sha256": "6968ad087b2af22114c86ca4e42e4fec6b68836e4ebf72ca6215099c93d2bc12",
+      "compressed_sha256": "34c9057d26243549f32d254f9ebd4fbc7c80ea87942e8a03353867fda41b524c",
+      "bytes": 282
+    },
+    "mech/gramschmidt.perf.map": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/gramschmidt.perf.map.gz",
+      "sha256": "db4100ce51c70ddf157b5fd32dae7b1c9090688b07d198a312de2a10fcef4d77",
+      "compressed_sha256": "a65d6afb1aabedd80af6779fb8611b123bcfcbb9410b84dc53d4f6472a26962b",
+      "bytes": 104
+    },
+    "mech/gramschmidt.sample.txt": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/gramschmidt.sample.txt.gz",
+      "sha256": "0774b9fad053f45410b626448e5ee74de4f9b630d04c8aac4fce082873479c8a",
+      "compressed_sha256": "76981753f0689cea7b6ca752cb45ce31d1a5dc87820634db1676fb056dec7348",
+      "bytes": 106604
+    },
+    "mech/instruction-binding.json": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/instruction-binding.json.gz",
+      "sha256": "eecbe213e6cc41b5d6720bd58471d03232ebba46824774174d65dffa065a6e5a",
+      "compressed_sha256": "7a9dab2e3d3154b6c1bde0d1891890d1528fecd74ce41505c19ca27761e0715a",
+      "bytes": 2148
+    },
+    "mech/jit-object-verification.json": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/jit-object-verification.json.gz",
+      "sha256": "7fd13e7d43247b55228857b5dd0953d86169f580d33f1c3462a1094c050998d8",
+      "compressed_sha256": "3460d182cabdb5ed78c3829365d54f65bda0e39708d1112a15a0bf319ba90fe4",
+      "bytes": 157576
+    },
+    "mech/live-code/durbin/jit-code.json": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/live-code/durbin/jit-code.json.gz",
+      "sha256": "41c91b3f52a0b2692765695cac5d8aff7909a85af27a37123a47947930e125e9",
+      "compressed_sha256": "8df6832ca9b953122d72cc89744761bee496094824fb528300574e05c8c434bc",
+      "bytes": 931
+    },
+    "mech/live-code/durbin/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/live-code/durbin/mech_canonical_program_entry_v1.bin.gz",
+      "sha256": "af8c7355a496a5694e0751ff44283757596aaa8b862f9d1e4ba5d9169b2805d5",
+      "compressed_sha256": "ecfee01add7b3a2eae191dc4764f3f16238727fff72fef6d68939f088b635440",
+      "bytes": 15564
+    },
+    "mech/live-code/durbin/mech_canonical_program_entry_v1_numeric_4.bin": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/live-code/durbin/mech_canonical_program_entry_v1_numeric_4.bin.gz",
+      "sha256": "173548f14857b7f3276d7f7aec2a7065c85c05a1b209d23006c73e358a7f667d",
+      "compressed_sha256": "39b38139e6c1e0650a0076adcbd8bcf0626ad6ee138281c1f3aabddd77a8f3bd",
+      "bytes": 8688
+    },
+    "mech/live-code/gramschmidt/jit-code.json": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/live-code/gramschmidt/jit-code.json.gz",
+      "sha256": "ca475245e13eab49686a952b330ae519bb31a3bbf3bf5e2a362107ca3194415a",
+      "compressed_sha256": "b5a4d52d17d40939b507c28c0da25483d59eede53230b34e748c5b2f0a3f0e50",
+      "bytes": 942
+    },
+    "mech/live-code/gramschmidt/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/live-code/gramschmidt/mech_canonical_program_entry_v1.bin.gz",
+      "sha256": "f0ea0334a939f3e67ed6cd44900f92c75a4d2427b21c075564a89315ff8d8013",
+      "compressed_sha256": "a12b82a76e6cb956840d3ecded139de832b277b0b825f4600002051d9a1e3493",
+      "bytes": 40252
+    },
+    "mech/live-code/gramschmidt/mech_canonical_program_entry_v1_numeric_5.bin": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/live-code/gramschmidt/mech_canonical_program_entry_v1_numeric_5.bin.gz",
+      "sha256": "d1d457c01e4d9334c6af733ad2dc062831f0f8b5e583a31eb06e2d002c429271",
+      "compressed_sha256": "ec6078f4e042b04a0a5c1ff71a866db4108d7aa9bd61d3240b3e427f2e412d48",
+      "bytes": 24196
+    },
+    "mech/lldb-collection.log": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/lldb-collection.log.gz",
+      "sha256": "fb0f2d07886bfc8fe54708549bd0b872c292a9dd879ee59600763a642baa5074",
+      "compressed_sha256": "88458e779b0280517833168fcf507566ee2a63534c8c438235ca3400f9aaef5e",
+      "bytes": 1343
+    },
+    "mech/plan.json": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/plan.json.gz",
+      "sha256": "81dc4fd00bd32eb8759b3c159e9eef545a8a4cb73e7b964383fee73a4389cef6",
+      "compressed_sha256": "be69ffe142daaeeb5e8ec0609a873b09e5866285e0807f1f5e639d1610a2827d",
+      "bytes": 2355
+    },
+    "mech/profile-census.json": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/profile-census.json.gz",
+      "sha256": "7aec9a0c196e447538a833c018883f9ab2d838e8e69d85b291dd3d00147af7d4",
+      "compressed_sha256": "233a43b7dc6e8da9b03fdfe7aedef1b6829c5093fe6d3cbb7b56dfa6592530c5",
+      "bytes": 3961
+    },
+    "mech/profile-config.json": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/profile-config.json.gz",
+      "sha256": "f459b4cf65cb7a0cbf1af20ebf2936ba307c68cb0f70c5539f20001c7bb465df",
+      "compressed_sha256": "d2d6fe37fa5b7d63f969a1f323c5677267d6ff94d2a9f6fc8826582579ee02f4",
+      "bytes": 824
+    },
+    "mech/profile-result.json": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/profile-result.json.gz",
+      "sha256": "c2f5336a8b94a01e499e70912598025f9ae11666734dc5daf9abc65ff5e692b2",
+      "compressed_sha256": "1cb13803f18cd8e1b946065ea109fde28c965c94a65059927112d7eea46201dd",
+      "bytes": 81909
+    },
+    "mech/profile_owned.py": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/profile_owned.py.gz",
+      "sha256": "8a866aacf021bc4f79e007f62091c7d6b9d978422ebc40f08eb8e208ea642804",
+      "compressed_sha256": "15531a38fa345644830c75bdcb6848add9f9e3f7cf0d118e94094604f6802b88",
+      "bytes": 5639
+    },
+    "mech/residence-build.json": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/residence-build.json.gz",
+      "sha256": "f8af3fd188ef0ceb069734aefb8f839802f2a60da6cb52cf1676ade56a8df751",
+      "compressed_sha256": "a4b9f9ede7f21e9ce706c3faa27c84d1ddb6aa49d199ca76f2e6a479840bbff6",
+      "bytes": 569
+    },
+    "mech/residence.rs": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/residence.rs.gz",
+      "sha256": "91246286f3a29f4d24a32e391e685563b0951baea3391a1d4f179d68ee4a27aa",
+      "compressed_sha256": "615c4ccc4e9d057798bba95d1e46e33c7715630f6f34cafef02140fbae58cc7a",
+      "bytes": 11168
+    },
+    "mech/verify-and-annotate.py": {
+      "path": "qualification/round-132-cache-controlled-execution/mech/verify-and-annotate.py.gz",
+      "sha256": "4c17b5c4f3980564c18b1678fa2addb735fc30a1be82b6160f6744ae44cf034e",
+      "compressed_sha256": "1583c3b501b34e75d2d38c1ab4e704c79af4664942b387cde238da307ccf0294",
+      "bytes": 4282
+    },
+    "pipeline-result.json": {
+      "path": "qualification/round-132-cache-controlled-execution/pipeline-result.json.gz",
+      "sha256": "1c202193956e256bfc2ebbe5b0486842de81d95af6fc74dfcfb50c9dfbe560a4",
+      "compressed_sha256": "9a073ef9b1ace57e80b99832421bf6c8d94ddaca3fa814f1a508c528fd3a0785",
+      "bytes": 109
+    },
+    "pipeline.log": {
+      "path": "qualification/round-132-cache-controlled-execution/pipeline.log.gz",
+      "sha256": "057e4fbaac697c917afb14892156e9554afb60bef899f41c850f88cfe51b6f68",
+      "compressed_sha256": "2179275e97e91e1a7901d3ed08dc45bcc8fa2d58aa128f77c27626f1c0b16b32",
+      "bytes": 19067
+    },
+    "plan.json": {
+      "path": "qualification/round-132-cache-controlled-execution/plan.json.gz",
+      "sha256": "c0a5a400cec96d820abdbf75ee050a46e3944b7512384d4a1608351057a6b8e5",
+      "compressed_sha256": "e0af0b1eea6c133ac4ed4c8cb181b30a7f33e40b7e430d54966f62dbe65bae48",
+      "bytes": 2478
+    },
+    "preregister.py": {
+      "path": "qualification/round-132-cache-controlled-execution/preregister.py.gz",
+      "sha256": "495dffb79f7db2b3e00d3ce0e117b703d237125b5cf877f2ae643e8d3685e2a9",
+      "compressed_sha256": "73ac303fd1c3b0abbda191fde376cb16dc21e38ef3a0040c43b03a4e6b366f74",
+      "bytes": 3805
+    },
+    "preserve.py": {
+      "path": "qualification/round-132-cache-controlled-execution/preserve.py.gz",
+      "sha256": "346ed439ed9f256e1b1c5011681503e7c62667a0c0e85e28a1c21a19157fd0cb",
+      "compressed_sha256": "d9bfbebb0034f8039a66349c682740d915fc2800ec05db319ff4ff5482957062",
+      "bytes": 7451
+    },
+    "run.py": {
+      "path": "qualification/round-132-cache-controlled-execution/run.py.gz",
+      "sha256": "c91c770fa90dfb0bdbf390b3742e1aa3f373c9351e5a503d368b2c39343bbc45",
+      "compressed_sha256": "535b76251c793492c0301c91dd01ffd24ebbb53201e26fa234cce6da3e0044f6",
+      "bytes": 697
+    }
+  },
+  "archives_verified": 58,
+  "omitted_private_binaries": {
+    "mech/residence-driver": {
+      "path": "/private/tmp/mech-polybench-optimization/round-132/cache-controlled-execution/mech/residence-driver",
+      "sha256": "90f321e193685d5837e17e00dd54aee31aa7fb1cac8a732eb5f72d3c8ad2be57",
+      "bytes": 275081168
+    }
+  }
+}

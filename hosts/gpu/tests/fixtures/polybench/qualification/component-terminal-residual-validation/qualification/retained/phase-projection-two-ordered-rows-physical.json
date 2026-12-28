@@ -1,0 +1,27 @@
+{
+  "reached": {
+    "A": {
+      "scalar_residual_exponent": 15,
+      "paired_coefficient": 210,
+      "paired_residual_exponent": 210
+    },
+    "B": {
+      "publication_scan": 300,
+      "scalar_residual_store": 15,
+      "paired_coefficient": 210,
+      "paired_residual_load": 210
+    }
+  },
+  "terminal_overflow": {
+    "scan": 1,
+    "handoff": 0
+  },
+  "objects": {
+    "ac99c6befad66c91dec7326c480d2d16faff0528e1c93e3b789acb1d9157f0a5": "0x1a38",
+    "c04f65eb370dbb5244f6049b7f797345356b11a27f6caeed902320f2597c3450": "0x1824"
+  },
+  "previous_residual_exponent_checks": 4500,
+  "current_residual_exponent_checks": 300,
+  "previous_residual_cells_checked": 8700,
+  "current_residual_cells_checked": 600
+}

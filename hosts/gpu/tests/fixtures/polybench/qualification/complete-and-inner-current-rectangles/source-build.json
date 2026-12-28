@@ -1,0 +1,107 @@
+{
+  "source_commit": "8e7ec03f39c1c8b0d1cea4f99e920dc59f22f0cf",
+  "compiler_sha256": "7b02dc5549ea7ca85a74e097095b67e1c2b689e6aad2134191d7a779e8a7ac37",
+  "build_log_sha256": "1a206c97a1fb7e07cceaa53e9c4cd12a5491b3eefc46e823d82c8d9320db7fd0",
+  "build_transcript": "   Compiling mech-gpu v0.3.5 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu)\n    Finished `release` profile [optimized] target(s) in 1m 04s\n",
+  "prior_source": "3c5df14752f6459ec3b6758e1334b48aead16bae",
+  "accepted_training_component_identities": {
+    "correlation": {
+      "A": {
+        "original": {
+          "object": "fda484fc6db8ed470391ec8fc755b3d32ecc94e172a237509b9d89f8fa093407",
+          "entry": "1e2250be90fb8f2eec7e5c190802e56b4513bf5531404edc1c8b49e107761ca2",
+          "whole": "6aac786626029471c255dc37ec2b381be848559050cbcaf9be2a388c7f26d914",
+          "arguments": [
+            "whole"
+          ],
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+          },
+          "inputs": "9a653e9d08f9e31765e0ad0bd6aaaf59f74eba3d09f7bbb67dedc682d0886f1f",
+          "mech_source": "17eab510250df6dc8ba959f8c83bb2bdd96d11dd1042aeb1100a960b85026515"
+        },
+        "decoded": {
+          "object": "fda484fc6db8ed470391ec8fc755b3d32ecc94e172a237509b9d89f8fa093407",
+          "entry": "1e2250be90fb8f2eec7e5c190802e56b4513bf5531404edc1c8b49e107761ca2",
+          "whole": "6aac786626029471c255dc37ec2b381be848559050cbcaf9be2a388c7f26d914",
+          "arguments": [
+            "whole"
+          ],
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+          },
+          "inputs": "9a653e9d08f9e31765e0ad0bd6aaaf59f74eba3d09f7bbb67dedc682d0886f1f",
+          "mech_source": "17eab510250df6dc8ba959f8c83bb2bdd96d11dd1042aeb1100a960b85026515"
+        }
+      },
+      "B": {
+        "original": {
+          "object": "052b50f5341b8c46ac00fa9f1d25263457aec07c6ae632eabd6701e75a8f2151",
+          "entry": "a64b386e70479d0245824bd80b29301e618e5e08248f74c7c2348e39cc0825b5",
+          "whole": "0d3f2863f5fcfd3c21d0f17caa0cd4288fade9bc55bf9c4d23fde020268c2ca5",
+          "arguments": [
+            "whole"
+          ],
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+          },
+          "inputs": "9a653e9d08f9e31765e0ad0bd6aaaf59f74eba3d09f7bbb67dedc682d0886f1f",
+          "mech_source": "17eab510250df6dc8ba959f8c83bb2bdd96d11dd1042aeb1100a960b85026515"
+        },
+        "decoded": {
+          "object": "052b50f5341b8c46ac00fa9f1d25263457aec07c6ae632eabd6701e75a8f2151",
+          "entry": "a64b386e70479d0245824bd80b29301e618e5e08248f74c7c2348e39cc0825b5",
+          "whole": "0d3f2863f5fcfd3c21d0f17caa0cd4288fade9bc55bf9c4d23fde020268c2ca5",
+          "arguments": [
+            "whole"
+          ],
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+          },
+          "inputs": "9a653e9d08f9e31765e0ad0bd6aaaf59f74eba3d09f7bbb67dedc682d0886f1f",
+          "mech_source": "17eab510250df6dc8ba959f8c83bb2bdd96d11dd1042aeb1100a960b85026515"
+        }
+      }
+    }
+  }
+}

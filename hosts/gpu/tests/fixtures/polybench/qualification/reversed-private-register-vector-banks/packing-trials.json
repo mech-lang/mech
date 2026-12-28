@@ -1,0 +1,86 @@
+{
+  "packed-vector-neighbors": {
+    "focused": {
+      "optimization-whole": {
+        "previous_ratio": 2.707,
+        "new_ratio": 2.5,
+        "speedup_percent": 8.279999999999998,
+        "speedup_interval95": [
+          0.8603798733755416,
+          1.3278145695364238
+        ]
+      },
+      "optimization-entry": {
+        "previous_ratio": 2.2084689843724394,
+        "new_ratio": 2.2494591284916203,
+        "speedup_percent": -1.822222222222225,
+        "speedup_interval95": [
+          0.8524444444444444,
+          1.1210374639769451
+        ]
+      }
+    },
+    "confirmation": {
+      "optimization-whole": {
+        "previous_ratio": 3.046943231441048,
+        "new_ratio": 2.820960698689956,
+        "speedup_percent": 8.010835913312686,
+        "speedup_interval95": [
+          0.921980495123781,
+          1.1832
+        ]
+      },
+      "optimization-entry": {
+        "previous_ratio": 1.8637713774308944,
+        "new_ratio": 1.8648625784715447,
+        "speedup_percent": -0.05851375073142595,
+        "speedup_interval95": [
+          0.8158667972575906,
+          1.1241007194244603
+        ]
+      }
+    }
+  },
+  "store-aligned-vector-neighbors": {
+    "focused": {
+      "optimization-whole": {
+        "previous_ratio": 2.5415896487985212,
+        "new_ratio": 2.3493530499075788,
+        "speedup_percent": 8.182533438237606,
+        "speedup_interval95": [
+          0.9841269841269842,
+          1.2546881814217181
+        ]
+      },
+      "optimization-entry": {
+        "previous_ratio": 1.9585290812067042,
+        "new_ratio": 1.9155394178621974,
+        "speedup_percent": 2.2442588726513613,
+        "speedup_interval95": [
+          0.9352818371607515,
+          1.381142857142857
+        ]
+      }
+    },
+    "confirmation": {
+      "optimization-whole": {
+        "previous_ratio": 2.9041394335511983,
+        "new_ratio": 2.812636165577342,
+        "speedup_percent": 3.253292021688603,
+        "speedup_interval95": [
+          0.8966125617501765,
+          1.1486810551558753
+        ]
+      },
+      "optimization-entry": {
+        "previous_ratio": 1.9988024797409267,
+        "new_ratio": 2.0000015214204354,
+        "speedup_percent": -0.059952038369304184,
+        "speedup_interval95": [
+          0.9088925259138024,
+          1.2055384615384612
+        ]
+      }
+    }
+  }
+}

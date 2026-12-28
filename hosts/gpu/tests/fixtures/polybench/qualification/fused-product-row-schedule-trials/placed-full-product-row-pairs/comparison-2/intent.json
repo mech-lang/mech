@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "placed-full-product-row-pairs-recheck",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/placed-full-product-row-pairs/physical-work.json",
+      "sha256": "62c6bd5ff927574fe3ac2495510684e79744b3d6c5d7538f410e7f5b54d58667"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/placed-full-product-row-pairs/focused-scope.json",
+      "sha256": "c8bbc76f9177d09d80687bd2ff3a8c97f54f52625a6b24da2b35c94c28e59b7f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/placed-full-product-row-pairs/intent.md",
+      "sha256": "2ba7c0b4b7bfb9ecf8e895fdc65e61bd7c18d193d1fbff5f8d80dd77276d350c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/placed-full-product-row-pairs/edge-B/qualification.json",
+      "sha256": "799f18ad8e21faebb5410c1bf03b29fec68f232848ce15deff8420e00a95f32a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/placed-full-product-row-pairs/measured.patch",
+      "sha256": "6243581cf38c408574bc4dbe8a169a646fdccfb51848fe56cddafdf5c106c3c0"
+    }
+  ],
+  "hypothesis": "Keep each ordered pair of column SIMD updates at its reached RHS load in the full two-row tile. The original trial made all RHS vectors live together and spilled eight carried consumer accumulators on each term. Preserve the arithmetic and storage schedule and measure whether shorter RHS live ranges remove those spills and the complete-call loss.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

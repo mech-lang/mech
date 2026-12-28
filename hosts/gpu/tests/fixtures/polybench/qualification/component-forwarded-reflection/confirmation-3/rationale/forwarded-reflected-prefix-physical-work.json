@@ -1,0 +1,86 @@
+{
+  "baseline": {
+    "original": {
+      "sha256": "ff30ae639be884603cfcc2b7fbe2735908d5ba9764cfd67bab663c77ec0752b5",
+      "counter_sha256": "3a8e4375d375a58e3971411ad772d6ad989ad4f5e4e65d98d5d8fdf303a7f73a",
+      "assembly_sha256": "17ca3e3a146fb048bfdc2930d62898b2fa4f5dee2b3f18fd797b4e09af7bc4ad",
+      "counts": {
+        "cmp": 453,
+        "numeric vector loads": 1120,
+        "fmul.2d": 740,
+        "fadd": 879,
+        "numeric scalar loads": 100,
+        "fmul": 158,
+        "fdiv": 39,
+        "fadd.2d": 360,
+        "numeric vector stores": 360,
+        "numeric scalar stores": 99
+      },
+      "code_bytes": 2160,
+      "stack_bytes": 832,
+      "output_sha256": "e83f9603d8d3068c62b72ebbb145ea4d8624a206aed32807fd2208f910efe9a0"
+    },
+    "decoded": {
+      "sha256": "ff30ae639be884603cfcc2b7fbe2735908d5ba9764cfd67bab663c77ec0752b5",
+      "counter_sha256": "786c4e4c68e7e132e6534323b02fe6abf4363932f26c67bee3770d99b74d83f2",
+      "assembly_sha256": "ce543a2100666f4cd3bcfa0862724f3fe910896607f7dbb9ec66f5ae81cd3537",
+      "counts": {
+        "cmp": 453,
+        "numeric vector loads": 1120,
+        "fmul.2d": 740,
+        "fadd": 879,
+        "numeric scalar loads": 100,
+        "fmul": 158,
+        "fdiv": 39,
+        "fadd.2d": 360,
+        "numeric vector stores": 360,
+        "numeric scalar stores": 99
+      },
+      "code_bytes": 2160,
+      "stack_bytes": 832,
+      "output_sha256": "e83f9603d8d3068c62b72ebbb145ea4d8624a206aed32807fd2208f910efe9a0"
+    }
+  },
+  "candidate": {
+    "original": {
+      "sha256": "50803871600316cfaf8b97a1700eb40115aaeb5420947609979844abb3aad3af",
+      "counter_sha256": "75a9a41378cff55c99ed2fddba7f80350f735259db23f8d707bac63ae01790ea",
+      "assembly_sha256": "b79ea8031026396e340c7094dc8f213a24203ec71d3ea74fa4630cda0d7a93ca",
+      "counts": {
+        "cmp": 531,
+        "numeric vector loads": 958,
+        "fmul.2d": 749,
+        "fadd": 897,
+        "numeric scalar loads": 100,
+        "fmul": 158,
+        "fdiv": 39,
+        "fadd.2d": 360,
+        "numeric vector stores": 360,
+        "numeric scalar stores": 99
+      },
+      "code_bytes": 2232,
+      "stack_bytes": 832,
+      "output_sha256": "e83f9603d8d3068c62b72ebbb145ea4d8624a206aed32807fd2208f910efe9a0"
+    },
+    "decoded": {
+      "sha256": "50803871600316cfaf8b97a1700eb40115aaeb5420947609979844abb3aad3af",
+      "counter_sha256": "7dcb01c0e945ce7264dc1af45bc5a039e48effd13c49de1d039112f8a1c7f388",
+      "assembly_sha256": "590053ea16a9365a2cd58a9ec3a07287b0a6e9e5ae82d40f3175c564e6909abb",
+      "counts": {
+        "cmp": 531,
+        "numeric vector loads": 958,
+        "fmul.2d": 749,
+        "fadd": 897,
+        "numeric scalar loads": 100,
+        "fmul": 158,
+        "fdiv": 39,
+        "fadd.2d": 360,
+        "numeric vector stores": 360,
+        "numeric scalar stores": 99
+      },
+      "code_bytes": 2232,
+      "stack_bytes": 832,
+      "output_sha256": "e83f9603d8d3068c62b72ebbb145ea4d8624a206aed32807fd2208f910efe9a0"
+    }
+  }
+}

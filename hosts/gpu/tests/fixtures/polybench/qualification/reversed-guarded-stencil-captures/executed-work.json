@@ -1,0 +1,58 @@
+{
+  "benchmark": "fdtd-2d",
+  "phase_symbol": "mech_compact_numeric_5",
+  "previous_object_sha256": "0840315ae48de673d7de2ac0b87ae7c193d4e6548bf6a460ce00cab7150c13b4",
+  "current_object_sha256": "3e8fbd0f635b06cde43eba96c9e8487d00423518a6bee95b35e881b4319fdc4a",
+  "strict_complete_control_sha256": "e7a03836a350a9b0c33597ee5fa1f7b13922c051eae8ea67fba12ac1764538b6",
+  "first_stencil_interior": {
+    "time_steps": 20,
+    "interior_rows_per_step": 19,
+    "f64_pairs_per_row": 15,
+    "previous_pair_dispatch_at": [
+      3556,
+      3560,
+      3572,
+      3576,
+      3580,
+      3584,
+      3588,
+      3592,
+      3772
+    ],
+    "current_pair_dispatches_per_row": 0,
+    "pair_dispatches_removed_per_call": 5700,
+    "current_row_body": {
+      "first": 476,
+      "last": 1324,
+      "opcode_counts": {
+        "mov": 1,
+        "mul": 1,
+        "add": 59,
+        "ldr": 45,
+        "fsub.2d": 30,
+        "fmul.2d": 15,
+        "str": 15,
+        "and.16b": 15,
+        "cmeq.2d": 15,
+        "orr.16b": 15,
+        "cmp": 1,
+        "b.lo": 1
+      }
+    },
+    "strict_c_four_cell_tile": {
+      "first": 4294980268,
+      "opcodes": [
+        "ldp",
+        "ldp",
+        "fsub.2d",
+        "fmul.2d",
+        "ldp",
+        "fsub.2d",
+        "fsub.2d",
+        "fmul.2d",
+        "fsub.2d",
+        "stp"
+      ]
+    }
+  }
+}

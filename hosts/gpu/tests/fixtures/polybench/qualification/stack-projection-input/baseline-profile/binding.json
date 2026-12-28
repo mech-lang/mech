@@ -1,0 +1,15 @@
+{
+  "frozen_driver": "c38af337c7df7389ac40cfe3f3d68be3b4516612d581da9071336a086850e599",
+  "expected_object": "1af677731479985918e0d488aeaa0f31ea561af489e59116008596b2ed7358ba",
+  "profile_object": "1af677731479985918e0d488aeaa0f31ea561af489e59116008596b2ed7358ba",
+  "annotated_object": "1af677731479985918e0d488aeaa0f31ea561af489e59116008596b2ed7358ba",
+  "C_binary": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+  "C_kernel_bytes": 2664,
+  "C_kernel_sha256": "0976a0ef7a5d78df1c36c984dbc35b1887fd8a0095adf14439268dfb399e3445",
+  "all_2100_words_bit_exact": true,
+  "routine_bytes": 39412,
+  "sizes": {
+    "compact": 39412,
+    "strict": 2664
+  }
+}

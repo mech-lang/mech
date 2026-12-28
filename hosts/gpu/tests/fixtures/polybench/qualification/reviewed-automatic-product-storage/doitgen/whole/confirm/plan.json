@@ -1,0 +1,200 @@
+{
+  "schema": "mech.polybench.automatic-storage-timing-plan.v1",
+  "case": "doitgen",
+  "phase": "confirm",
+  "lane": "whole",
+  "hashes": {
+    "previous": {
+      "receipt_sha256": "62ea33715a16685ea4b1fa3a281c3d44581f3af70ec42d4d6c3848155a5b96c2",
+      "compiler_sha256": "5b9cb21e14cba6e579c5078dae42c0a0d140fda220b3d9062dc9fa93e3965ef2",
+      "forms": {
+        "original": {
+          "object_sha256": "5beac245577781ddfd6da355eef2121fb09175e49ceff6e4952761c88f4be39a",
+          "score_sha256": "a7f6767c6fdc1cd76ea4ec51ab63c5dfa1d6bd62007b20d3766143d4a8b2e029",
+          "probe_sha256": "c0d9a88ec5ba0d28d4704c9468a14c33db892534c1b516a710f7f092ae706d13",
+          "packet_source_sha256": "326624fe233ddb1f0b17681f9820a9e495c7f411f3df5192ea6c322b531b7985"
+        },
+        "decoded": {
+          "object_sha256": "5beac245577781ddfd6da355eef2121fb09175e49ceff6e4952761c88f4be39a",
+          "score_sha256": "a7f6767c6fdc1cd76ea4ec51ab63c5dfa1d6bd62007b20d3766143d4a8b2e029",
+          "probe_sha256": "c0d9a88ec5ba0d28d4704c9468a14c33db892534c1b516a710f7f092ae706d13",
+          "packet_source_sha256": "326624fe233ddb1f0b17681f9820a9e495c7f411f3df5192ea6c322b531b7985"
+        }
+      }
+    },
+    "candidate": {
+      "receipt_sha256": "0c1359926c08e5ea86949e2a9395ccd5edef9272904c6f339441b99bcc68eb61",
+      "compiler_sha256": "cc9af67c47f88270189094c39b9ab9bd9cf9e23d80c111ccc3f9953bd80787db",
+      "forms": {
+        "original": {
+          "object_sha256": "135d1e4b6b71a6e14e5d3c7f80076a50f841e9c618a46c553b6b15826bb944d4",
+          "score_sha256": "3136899e0623c431ddaf2af13c6e5b5d834c2cd76b44ca816b5a8d9a74f1238b",
+          "probe_sha256": "a1560939f327210f39dd89e2eac18c9851a93bd62dd7469771376635381f624c",
+          "packet_source_sha256": "326624fe233ddb1f0b17681f9820a9e495c7f411f3df5192ea6c322b531b7985",
+          "score-raw_sha256": "96fa3adbb912b738b932472e4384f9f13a57e4a11f4ec4ef59725e8bd915b957",
+          "probe-raw_sha256": "b2b266356e32ffa198a36c1789005ea2984458b536388f56c3602d121af3d460"
+        },
+        "decoded": {
+          "object_sha256": "135d1e4b6b71a6e14e5d3c7f80076a50f841e9c618a46c553b6b15826bb944d4",
+          "score_sha256": "3136899e0623c431ddaf2af13c6e5b5d834c2cd76b44ca816b5a8d9a74f1238b",
+          "probe_sha256": "a1560939f327210f39dd89e2eac18c9851a93bd62dd7469771376635381f624c",
+          "packet_source_sha256": "326624fe233ddb1f0b17681f9820a9e495c7f411f3df5192ea6c322b531b7985",
+          "score-raw_sha256": "96fa3adbb912b738b932472e4384f9f13a57e4a11f4ec4ef59725e8bd915b957",
+          "probe-raw_sha256": "b2b266356e32ffa198a36c1789005ea2984458b536388f56c3602d121af3d460"
+        }
+      }
+    },
+    "source_sha256": "fdcdb96925e013d913ed4ed88043636116c13e225d4124d0a0495dec97e81f37",
+    "strict_kernel_sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+    "complete_c": "e91ab80f9687f45687bc186c22ec15879a05597acb47e195a489b22450a3919f",
+    "c_qualification": "6d99693a34d4685b7df29dec05c0266195c50a4b32551ffa85ae9b9f4aea8212",
+    "validation_sha256": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938",
+    "harness_sha256": "2266dd2eed2d5acf093f510243a419c610b15121809065aa9d402b648bcbaed3"
+  },
+  "actors": {
+    "previous": [
+      "/private/tmp/mech-polybench-optimization/automatic-v2/doitgen-previous/original/score",
+      "whole"
+    ],
+    "candidate": [
+      "/private/tmp/mech-polybench-optimization/automatic-v2/doitgen-candidate/original/score",
+      "whole"
+    ],
+    "complete-c": [
+      "/private/tmp/mech-polybench-optimization/automatic-call-control/scored-doitgen/strict-complete",
+      "whole"
+    ]
+  },
+  "seed": 2390752677320458883,
+  "schedule": [
+    [
+      "previous",
+      "candidate",
+      "complete-c"
+    ],
+    [
+      "complete-c",
+      "candidate",
+      "previous"
+    ],
+    [
+      "candidate",
+      "previous",
+      "complete-c"
+    ],
+    [
+      "previous",
+      "complete-c",
+      "candidate"
+    ],
+    [
+      "candidate",
+      "complete-c",
+      "previous"
+    ],
+    [
+      "complete-c",
+      "previous",
+      "candidate"
+    ],
+    [
+      "previous",
+      "candidate",
+      "complete-c"
+    ],
+    [
+      "complete-c",
+      "previous",
+      "candidate"
+    ],
+    [
+      "candidate",
+      "previous",
+      "complete-c"
+    ],
+    [
+      "previous",
+      "complete-c",
+      "candidate"
+    ],
+    [
+      "candidate",
+      "complete-c",
+      "previous"
+    ],
+    [
+      "complete-c",
+      "candidate",
+      "previous"
+    ],
+    [
+      "previous",
+      "complete-c",
+      "candidate"
+    ],
+    [
+      "previous",
+      "candidate",
+      "complete-c"
+    ],
+    [
+      "candidate",
+      "complete-c",
+      "previous"
+    ],
+    [
+      "complete-c",
+      "candidate",
+      "previous"
+    ],
+    [
+      "candidate",
+      "previous",
+      "complete-c"
+    ],
+    [
+      "complete-c",
+      "previous",
+      "candidate"
+    ],
+    [
+      "complete-c",
+      "candidate",
+      "previous"
+    ],
+    [
+      "candidate",
+      "previous",
+      "complete-c"
+    ],
+    [
+      "previous",
+      "complete-c",
+      "candidate"
+    ],
+    [
+      "candidate",
+      "complete-c",
+      "previous"
+    ],
+    [
+      "complete-c",
+      "previous",
+      "candidate"
+    ],
+    [
+      "previous",
+      "candidate",
+      "complete-c"
+    ]
+  ],
+  "holdout_observations": 0,
+  "blocks": 24,
+  "fresh_process_per_observation": true,
+  "warmups_per_process": 1,
+  "cache_flush_bytes": 33556480,
+  "boundary": "Complete ordinary calls: charge output/temporary storage preparation, compute and final cleanup. Inputs are already available; restore any mutable input before matched cache preparation. Validate live-outs between computation and cleanup outside both timers.",
+  "estimand": "previous whole/C whole and new whole/C whole; previous whole/new whole speedup",
+  "uncertainty": "10,000 joint block bootstrap draws stratified by four balanced six-block epochs; percentile 95% limits",
+  "calls_timed": 0
+}

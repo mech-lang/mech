@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "rolling-left-product",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-left-product/physical-work.json",
+      "sha256": "5989a3c95b6e53686530a0380eb5ac4e1a3a018c5fd8d8e9e75a3e35ee7c7c5a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-left-product/focused-scope.json",
+      "sha256": "91441d2ae420ee526aee06d12649b13fa71c802aad1d88ca6e05aa3cea4e9fa6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-left-product/intent.md",
+      "sha256": "ef68c68710aaabd007d3abc300c12759c3fd4a4f1b89442745712c3d647919f9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-left-product/edge-B/qualification.json",
+      "sha256": "e77d8e5ba5e5e202d9a038e0643077b9043cf73c55fdd9e388f2e953f46b488b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-left-product/measured.patch",
+      "sha256": "d22ee51be37368bbde6448d0c1b0b2618eba4246c168f33198558e86f51e440d"
+    }
+  ],
+  "hypothesis": "For an ordered product of two independent private products, compute the right producer once. Produce each four-row left band next to its final consumer. Hold only one packed left band live. Keep each ordered dot and the checked source-order admission unchanged.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

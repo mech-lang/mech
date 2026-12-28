@@ -1,0 +1,214 @@
+[
+  {
+    "case": "2mm",
+    "form": "original",
+    "variant": "plain",
+    "arithmetic": {
+      "code_bytes": 1956,
+      "stack_bytes": 8256,
+      "symbol": "mech_compact_f64_products"
+    },
+    "trace_sites": {
+      "uses=Once same_block=true adjacent_effect=true root=false accepted=true": 14
+    },
+    "load_and_replicate": 14,
+    "replicate_register": 2,
+    "packed_multiplies": 28,
+    "object_sha256": "1d2489679553cadfc0becc071f64d34de9edc4fabbe6a2bc3197cad62a73c5a3"
+  },
+  {
+    "case": "2mm",
+    "form": "original",
+    "variant": "retained",
+    "arithmetic": {
+      "code_bytes": 1948,
+      "stack_bytes": 8240,
+      "symbol": "mech_compact_f64_products"
+    },
+    "trace_sites": {
+      "uses=Once same_block=true adjacent_effect=true root=true accepted=true": 14
+    },
+    "load_and_replicate": 14,
+    "replicate_register": 2,
+    "packed_multiplies": 28,
+    "object_sha256": "e80824006248081d046b3d30a4b5b00daf8a6fa5ecbfd51bc026a9c7ff2af531"
+  },
+  {
+    "case": "2mm",
+    "form": "original",
+    "variant": "plain-ordered",
+    "arithmetic": {
+      "code_bytes": 2780,
+      "stack_bytes": 8320,
+      "symbol": "mech_compact_f64_products"
+    },
+    "trace_sites": {
+      "uses=Multiple same_block=true adjacent_effect=false root=false accepted=false": 30,
+      "uses=Multiple same_block=true adjacent_effect=true root=false accepted=false": 2,
+      "uses=Once same_block=true adjacent_effect=true root=false accepted=true": 14
+    },
+    "load_and_replicate": 14,
+    "replicate_register": 34,
+    "packed_multiplies": 60,
+    "object_sha256": "4290327856f85fe3be29277f8e94bc43514b65bbc1aa5ce847ceebaa076e3b0c"
+  },
+  {
+    "case": "2mm",
+    "form": "original",
+    "variant": "retained-ordered",
+    "arithmetic": {
+      "code_bytes": 2684,
+      "stack_bytes": 8320,
+      "symbol": "mech_compact_f64_products"
+    },
+    "trace_sites": {
+      "uses=Once same_block=true adjacent_effect=true root=true accepted=true": 46
+    },
+    "load_and_replicate": 46,
+    "replicate_register": 2,
+    "packed_multiplies": 60,
+    "object_sha256": "e1df135ac702cba205e513c9eaa801862f5bd19db8ad9e1d399434af596831b0"
+  },
+  {
+    "case": "2mm",
+    "form": "decoded",
+    "variant": "plain",
+    "arithmetic": {
+      "code_bytes": 1956,
+      "stack_bytes": 8256,
+      "symbol": "mech_compact_f64_products"
+    },
+    "trace_sites": {
+      "uses=Once same_block=true adjacent_effect=true root=false accepted=true": 14
+    },
+    "load_and_replicate": 14,
+    "replicate_register": 2,
+    "packed_multiplies": 28,
+    "object_sha256": "1d2489679553cadfc0becc071f64d34de9edc4fabbe6a2bc3197cad62a73c5a3"
+  },
+  {
+    "case": "2mm",
+    "form": "decoded",
+    "variant": "retained",
+    "arithmetic": {
+      "code_bytes": 1948,
+      "stack_bytes": 8240,
+      "symbol": "mech_compact_f64_products"
+    },
+    "trace_sites": {
+      "uses=Once same_block=true adjacent_effect=true root=true accepted=true": 14
+    },
+    "load_and_replicate": 14,
+    "replicate_register": 2,
+    "packed_multiplies": 28,
+    "object_sha256": "e80824006248081d046b3d30a4b5b00daf8a6fa5ecbfd51bc026a9c7ff2af531"
+  },
+  {
+    "case": "2mm",
+    "form": "decoded",
+    "variant": "plain-ordered",
+    "arithmetic": {
+      "code_bytes": 2780,
+      "stack_bytes": 8320,
+      "symbol": "mech_compact_f64_products"
+    },
+    "trace_sites": {
+      "uses=Multiple same_block=true adjacent_effect=false root=false accepted=false": 30,
+      "uses=Multiple same_block=true adjacent_effect=true root=false accepted=false": 2,
+      "uses=Once same_block=true adjacent_effect=true root=false accepted=true": 14
+    },
+    "load_and_replicate": 14,
+    "replicate_register": 34,
+    "packed_multiplies": 60,
+    "object_sha256": "4290327856f85fe3be29277f8e94bc43514b65bbc1aa5ce847ceebaa076e3b0c"
+  },
+  {
+    "case": "2mm",
+    "form": "decoded",
+    "variant": "retained-ordered",
+    "arithmetic": {
+      "code_bytes": 2684,
+      "stack_bytes": 8320,
+      "symbol": "mech_compact_f64_products"
+    },
+    "trace_sites": {
+      "uses=Once same_block=true adjacent_effect=true root=true accepted=true": 46
+    },
+    "load_and_replicate": 46,
+    "replicate_register": 2,
+    "packed_multiplies": 60,
+    "object_sha256": "e1df135ac702cba205e513c9eaa801862f5bd19db8ad9e1d399434af596831b0"
+  },
+  {
+    "case": "3mm",
+    "form": "original",
+    "variant": "plain",
+    "arithmetic": {
+      "code_bytes": 3536,
+      "stack_bytes": 8240,
+      "symbol": "mech_compact_f64_products"
+    },
+    "trace_sites": {
+      "uses=Multiple same_block=true adjacent_effect=false root=false accepted=false": 9,
+      "uses=Multiple same_block=true adjacent_effect=true root=false accepted=false": 3,
+      "uses=Once same_block=true adjacent_effect=true root=false accepted=true": 21
+    },
+    "load_and_replicate": 21,
+    "replicate_register": 12,
+    "packed_multiplies": 45,
+    "object_sha256": "b11fd919554fbb15d57fa8c5a3425c742bea57367e0206e940ab514a7d9b1b8c"
+  },
+  {
+    "case": "3mm",
+    "form": "original",
+    "variant": "retained",
+    "arithmetic": {
+      "code_bytes": 3492,
+      "stack_bytes": 8224,
+      "symbol": "mech_compact_f64_products"
+    },
+    "trace_sites": {
+      "uses=Once same_block=true adjacent_effect=true root=true accepted=true": 33
+    },
+    "load_and_replicate": 33,
+    "replicate_register": 0,
+    "packed_multiplies": 45,
+    "object_sha256": "f4ccff4132d98e902ecd3d59070f84b0d5029b9d6035eae42370483df6e89ef9"
+  },
+  {
+    "case": "3mm",
+    "form": "decoded",
+    "variant": "plain",
+    "arithmetic": {
+      "code_bytes": 3536,
+      "stack_bytes": 8240,
+      "symbol": "mech_compact_f64_products"
+    },
+    "trace_sites": {
+      "uses=Multiple same_block=true adjacent_effect=false root=false accepted=false": 9,
+      "uses=Multiple same_block=true adjacent_effect=true root=false accepted=false": 3,
+      "uses=Once same_block=true adjacent_effect=true root=false accepted=true": 21
+    },
+    "load_and_replicate": 21,
+    "replicate_register": 12,
+    "packed_multiplies": 45,
+    "object_sha256": "b11fd919554fbb15d57fa8c5a3425c742bea57367e0206e940ab514a7d9b1b8c"
+  },
+  {
+    "case": "3mm",
+    "form": "decoded",
+    "variant": "retained",
+    "arithmetic": {
+      "code_bytes": 3492,
+      "stack_bytes": 8224,
+      "symbol": "mech_compact_f64_products"
+    },
+    "trace_sites": {
+      "uses=Once same_block=true adjacent_effect=true root=true accepted=true": 33
+    },
+    "load_and_replicate": 33,
+    "replicate_register": 0,
+    "packed_multiplies": 45,
+    "object_sha256": "f4ccff4132d98e902ecd3d59070f84b0d5029b9d6035eae42370483df6e89ef9"
+  }
+]

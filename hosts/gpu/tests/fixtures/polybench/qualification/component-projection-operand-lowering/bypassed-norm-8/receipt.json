@@ -1,0 +1,122 @@
+{
+  "A/original": {
+    "Object_sha256": "89ca74b7f76250cd5cf41650ad0f6cc66d40d3dbaa164a739ce318d7a1c6ec13",
+    "phase": "mech_compact_numeric_5",
+    "statuses": {
+      "ordinary": [
+        "status empty 0 0",
+        "status one 0 0",
+        "status all 0 0",
+        "status zero-norm 0 0",
+        "status too-many 103425 34",
+        "status retry 0 0"
+      ],
+      "bounded": [
+        "status empty 0 0",
+        "status one 0 0",
+        "status all 0 0",
+        "status zero-norm 0 0",
+        "status too-many 103425 34",
+        "status retry 0 0"
+      ],
+      "denied": [
+        "status empty 0 0",
+        "status one 103426 54",
+        "status all 103426 54",
+        "status zero-norm 103426 54",
+        "status too-many 103426 54",
+        "status retry 103426 54"
+      ]
+    }
+  },
+  "A/decoded": {
+    "Object_sha256": "89ca74b7f76250cd5cf41650ad0f6cc66d40d3dbaa164a739ce318d7a1c6ec13",
+    "phase": "mech_compact_numeric_5",
+    "statuses": {
+      "ordinary": [
+        "status empty 0 0",
+        "status one 0 0",
+        "status all 0 0",
+        "status zero-norm 0 0",
+        "status too-many 103425 34",
+        "status retry 0 0"
+      ],
+      "bounded": [
+        "status empty 0 0",
+        "status one 0 0",
+        "status all 0 0",
+        "status zero-norm 0 0",
+        "status too-many 103425 34",
+        "status retry 0 0"
+      ],
+      "denied": [
+        "status empty 0 0",
+        "status one 103426 54",
+        "status all 103426 54",
+        "status zero-norm 103426 54",
+        "status too-many 103426 54",
+        "status retry 103426 54"
+      ]
+    }
+  },
+  "B/original": {
+    "Object_sha256": "5942e95db6a66616b0beb09a99b29570947ba4ebba734d6eb05833a830c943d2",
+    "phase": "mech_compact_numeric_5",
+    "statuses": {
+      "ordinary": [
+        "status empty 0 0",
+        "status one 0 0",
+        "status all 0 0",
+        "status zero-norm 0 0",
+        "status too-many 103425 34",
+        "status retry 0 0"
+      ],
+      "bounded": [
+        "status empty 0 0",
+        "status one 0 0",
+        "status all 0 0",
+        "status zero-norm 0 0",
+        "status too-many 103425 34",
+        "status retry 0 0"
+      ],
+      "denied": [
+        "status empty 0 0",
+        "status one 103426 54",
+        "status all 103426 54",
+        "status zero-norm 103426 54",
+        "status too-many 103426 54",
+        "status retry 103426 54"
+      ]
+    }
+  },
+  "B/decoded": {
+    "Object_sha256": "5942e95db6a66616b0beb09a99b29570947ba4ebba734d6eb05833a830c943d2",
+    "phase": "mech_compact_numeric_5",
+    "statuses": {
+      "ordinary": [
+        "status empty 0 0",
+        "status one 0 0",
+        "status all 0 0",
+        "status zero-norm 0 0",
+        "status too-many 103425 34",
+        "status retry 0 0"
+      ],
+      "bounded": [
+        "status empty 0 0",
+        "status one 0 0",
+        "status all 0 0",
+        "status zero-norm 0 0",
+        "status too-many 103425 34",
+        "status retry 0 0"
+      ],
+      "denied": [
+        "status empty 0 0",
+        "status one 103426 54",
+        "status all 103426 54",
+        "status zero-norm 103426 54",
+        "status too-many 103426 54",
+        "status retry 103426 54"
+      ]
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "source_commit": "cedade075f3ea8f839733e3e4d594aa2c98352f3",
+  "compiler_sha256": "0a142746f03b45d755c8804091d4ee771965e4b645de26a3bc8c96b42bcba574",
+  "previous_compiler_sha256": "f735e2bd02a2a756048d738ed4b632b9df858279c7f3948b09bb66846d564e79",
+  "source_hashes": {
+    "hosts/gpu/src/native_artifact/program/codegen/minimal_liveness.rs": "1e4d66b3c019752a853544efdfaa487f112ae2d241a6772c7634602818ff8091",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_compact.rs": "fe890654ae0124eb1e69a2924480a5b17215403f9ff7cd4d1e492e5c7bf1bc5d",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_minimal.rs": "849a392dd74a4390c5f7ab9cc8cf075316a3827b03aa1657703f9beb5e5db18a",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps.rs": "6e700488949494f99b9dc3bda910daf97b9bc854147c8a223695c1ec65b7f17a",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "b417c7685199ded1add5a320aff3ef0865b44b7135866d1a01224e7aaebcd2c0",
+    "hosts/gpu/src/native_artifact/program/compact/arrays.rs": "258f00a60ce59784b6ae8ad629e3b9e54ee2bdf96cb0c48858dcb8073c45b64e",
+    "hosts/gpu/src/native_artifact/program/compact/emit.rs": "9732c6e55bc08f638e147503aecbe5a3d3627eb0b6620d14d1ce2ecf347c1c46",
+    "hosts/gpu/src/native_artifact/program/compact/phase_function.rs": "a78855a8120247501446f93eb86a452f589450848b888aa5b96a2d7f45c2ded3",
+    "hosts/gpu/src/native_artifact/program/compact/phases.rs": "0d391d9845c125e0cc120b95aaf5680bbbec6cdee1dada7521a1082e3a3b1b41",
+    "hosts/gpu/src/native_artifact/program/compact/private_phase.rs": "a16a8a110bdf843fe8dd288ca74799db09162499e2f565c170389cf20af67755",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/compact_ordered_phases.rs": "af9e44db35d20bd8fca225e4c63d047aa6847db8ecb33a8c9a93e6166b2282d0",
+    "hosts/gpu/tests/support/compact_reflected_map.rs": "a5b1580d5addf34e55185f2d27309f98ab1736fd7f33f054b29cc46d3ab0dd48",
+    "scripts/benchmark-polybench-automatic-storage.py": "c3362e4f2580e6bf93e155037dc5d64120db715d7236d13b652d5c4ed79125a2",
+    "scripts/polybench_compact/automatic.rs": "79f07f52693c3fd84db84dc7f88f284932967adf87d3cf50b63427aa14b9053d",
+    "scripts/polybench_compact/durbin-complete.c": "4a866b60f7f1f8b3be0da58fe4243c5a6312a771f446b7b57795989589d7d4c4",
+    "scripts/polybench_compact/durbin.rs": "f51ae05c548ef5a85ab9ae56e32b9dbe63338eb8d8514f4ff52b943c1a245672",
+    "scripts/polybench_compact/worker.rs": "d8a3a7a108b6b490793e8313366c9a3cbad064a72feba35d5b84ba4db13758a9",
+    "scripts/prepare-polybench-complete-control.py": "c8b4aca2c7c8a8ba208b66bab831dd29b43a3cc870fcffb403d093b8986b84a4",
+    "scripts/qualify-polybench-automatic-storage.py": "c6a1b9112a2c688dc180b6253ed4240e5988066dcbc4c3e1233a711f4f295c1e",
+    "scripts/unsafe-boundaries.allowlist": "b3e6e9dab043ee94e0f88f3aba2bde0b8bb50708972fcfaca83a80d770a8b287"
+  },
+  "build_transcript": "    Blocking waiting for file lock on artifact directory\n   Compiling mech-gpu v0.3.5 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu)\n    Finished `release` profile [optimized] target(s) in 2m 44s\n",
+  "arguments": [
+    "cargo",
+    "build",
+    "--offline",
+    "--release",
+    "-p",
+    "mech-gpu",
+    "--no-default-features",
+    "--features",
+    "canonical-native-program",
+    "--example",
+    "polybench_qualification",
+    "--target-dir",
+    "/private/tmp/mech-polybench-pr1000-target"
+  ]
+}

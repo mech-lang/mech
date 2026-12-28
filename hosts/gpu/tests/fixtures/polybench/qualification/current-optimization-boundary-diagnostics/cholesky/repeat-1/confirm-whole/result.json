@@ -1,0 +1,18 @@
+{
+  "programs": {
+    "cholesky": {
+      "previous_ratio": 0.9150588235294117,
+      "new_ratio": 0.9574901960784312,
+      "speedup_percent": -4.431520314547832,
+      "speedup_interval95": [
+        0.8551585770506984,
+        1.0034645935440256
+      ]
+    }
+  },
+  "coverage": 1,
+  "population": 15,
+  "observations": 72,
+  "observations_sha256": "2228649786eeac199ead8370ce1e1d49b1dec3af76c7ea9d35f851f5e911326b",
+  "plan_sha256": "d939a51b8f9391f4e0091e66db5b573855e1154b64b7d2338f1971256e5f79a4"
+}

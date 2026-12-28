@@ -1,0 +1,118 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the compiler-selected inline backing for the terminal output of an admitted row-tiled product graph. Complete call moved from 1.188\u00d7 to 0.964\u00d7 C (+23.16%, 95% interval +19.14% to +28.44%). Compiled entry moved from 1.923\u00d7 to 1.246\u00d7 C (+54.36%, 95% interval +49.95% to +59.84%).",
+  "scope": [
+    "2mm"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/compiler",
+      "sha256": "e94a025ffd1285ac4796c03da106a47eefd6b5d86d0cb40b665dd1da3d78ca9c"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/compiler",
+      "sha256": "b9d7851988998b3996c9dffe772216ec98c7a7b5201ed7bd88b867c33797a9c5"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/studies/inline-terminal-row-product-result-recheck/intent.json",
+    "sha256": "719af6c57e2b07ecca2c4f7490adf6f6c394a13c5a7ebbef60565f741db8bb3f"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/studies/inline-terminal-row-product-result-recheck/plan.json",
+    "sha256": "7302e2e9b5320a4cbb366ccd62af73a260aba9d6ab8b561a8ee7e29c3146cf83"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/studies/inline-terminal-row-product-result-recheck/screen-whole/result.json",
+        "sha256": "153557e9a684b42c0425f35ba3bbc7d835a3c7e05a2fe01a548245a3f02c3412"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/studies/inline-terminal-row-product-result-recheck/screen-whole/observations.jsonl",
+        "sha256": "38095cffbb70d0d84aaf3a4f3f422fb661595dd16c4d8bf7bb7fb4c06d622ec2"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/studies/inline-terminal-row-product-result-recheck/screen-entry/result.json",
+        "sha256": "8fe90b7c47ede166d56f5b560c7258833399195d3f5f1f34ce78aae7686b628d"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/studies/inline-terminal-row-product-result-recheck/screen-entry/observations.jsonl",
+        "sha256": "75a6942e1100f17fddf860a259dc9e4ed9a8bb289832f594d297a3979316bf18"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/studies/inline-terminal-row-product-result-recheck/confirm-whole/result.json",
+        "sha256": "f367a04ed917ceba7c310852bcfe23bbc3c972f91f98b86cce4cb81b0ad2611f"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/studies/inline-terminal-row-product-result-recheck/confirm-whole/observations.jsonl",
+        "sha256": "8f413e22438ce6f665ee1f1fc4909c5fabe7f0952dcc4ef704a387f166d50e43"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/studies/inline-terminal-row-product-result-recheck/confirm-entry/result.json",
+        "sha256": "23cd0da791ea1932bd7d82f9e1a0ac5a63764389e550debc294b9b8cadcf18fb"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/studies/inline-terminal-row-product-result-recheck/confirm-entry/observations.jsonl",
+        "sha256": "69c801627b1118427451054eb31116ca97ca47c187a7bf368fe56d253a44e2f4"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/measured.patch",
+      "sha256": "5efe21e3ae628fe0412efeb4c3cd6475b6ad9516592a2a8fdc86a1c7ce1c6f50"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/physical-work.json",
+      "sha256": "61b597ae4a2675b88d10a27128ade55fbfbb9789766e92a1fe0168163362eadd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/allocation-baseline.json",
+      "sha256": "287872e1915f9c917e7a1b8cff7a3286538ac913f04955a2298811c6157baa9f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/allocation-candidate.json",
+      "sha256": "8e5b442fb95e02035b9d48e29f259449b8f11d44c80d64f50e78cbb4bef411de"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/focused-scope.json",
+      "sha256": "fd419f5b788dc4a7ccec524e3bcd1fddd641a144ef11be19a6e188bc796bd9d6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/full-audit.json",
+      "sha256": "6eda0ee5797077f71ce604c5c73ceefdd38c858c79fc27f9b80fe9eb0939ad94"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/edge-baseline/qualification.json",
+      "sha256": "60e2409de09cbf9ef4081ff5d9e60fc7c7337fb54bd8dabd905a88cea5788419"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/edge-candidate/qualification.json",
+      "sha256": "13e1860276f75c08d1bfd7a8ffa057e2757a966304790e3c5436dd41ec7697c1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/runtime-tests.log",
+      "sha256": "2c2b9238348042f6ed56a3c5459445a7a68c72b48de867f317ebd7a45c07b2a4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/runtime-tests-default.log",
+      "sha256": "1deaa7330b4767361ca6248a51a4d8bf0b570388a0b16a421c2916f3c7d5c654"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/inline-terminal-row-product-result-four-confirmations.json",
+      "sha256": "f3779e0b7c2bdfe0dbca3935e6fb2af07c8b48d3ed79d1887332aa92e0d83c66"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/parity-four-confirmations.json",
+      "sha256": "60794da8b766761335222caee448acc2f0db0c37222aaf443f15055ecb6b6623"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

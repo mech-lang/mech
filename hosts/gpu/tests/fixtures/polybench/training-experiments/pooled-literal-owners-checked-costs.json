@@ -1,0 +1,1956 @@
+{
+  "complete": true,
+  "created_at": "2026-12-01T12:34:46.869665+00:00",
+  "compiler_fingerprint": "dc4da9a6e297ead2869b69f109aaf448fdd4b6c93c2bac013ca90fe3fd4a2fdc",
+  "choices": [
+    [
+      "largest remaining training ratio with verified literal-import removal",
+      "durbin"
+    ],
+    [
+      "incremental loss rank 1 against preceding compiler",
+      "3mm"
+    ],
+    [
+      "incremental loss rank 2 against preceding compiler",
+      "2mm"
+    ],
+    [
+      "first repeated loss in the independent optimization comparison",
+      "2mm"
+    ]
+  ],
+  "processes": 574,
+  "cases": {
+    "durbin": {
+      "C": {
+        "original_C": {
+          "ri_instructions": {
+            "seven_blocks": [
+              10488,
+              11355,
+              9288,
+              10168,
+              10386,
+              12166,
+              10417
+            ],
+            "median": 10417,
+            "nonpositive": 0,
+            "over_original_C": 1.0
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              8680,
+              7068,
+              9866,
+              11476,
+              -3049,
+              5800,
+              9500
+            ],
+            "median": 8680,
+            "nonpositive": 1,
+            "over_original_C": 1.0
+          }
+        }
+      },
+      "candidate": {
+        "before_first_jit": {
+          "ri_instructions": {
+            "seven_blocks": [
+              29777,
+              42983,
+              30218,
+              31305,
+              28625,
+              28770,
+              28691
+            ],
+            "median": 29777,
+            "nonpositive": 0,
+            "over_original_C": 2.8585005279831046
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              42173,
+              50480,
+              21963,
+              43485,
+              41090,
+              39455,
+              33533
+            ],
+            "median": 41090,
+            "nonpositive": 0,
+            "over_original_C": 4.733870967741935
+          }
+        },
+        "checked": {
+          "ri_instructions": {
+            "seven_blocks": [
+              111572,
+              107397,
+              108859,
+              109927,
+              108732,
+              108978,
+              127249
+            ],
+            "median": 108978,
+            "nonpositive": 0,
+            "over_original_C": 10.46155323029663
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              168329,
+              121772,
+              170868,
+              115218,
+              114296,
+              123694,
+              187948
+            ],
+            "median": 123694,
+            "nonpositive": 0,
+            "over_original_C": 14.250460829493088
+          }
+        },
+        "from_first_jit_to_return": {
+          "ri_instructions": {
+            "seven_blocks": [
+              84571,
+              91495,
+              85663,
+              86095,
+              85751,
+              84923,
+              85567
+            ],
+            "median": 85663,
+            "nonpositive": 0,
+            "over_original_C": 8.223384851684745
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              113142,
+              125789,
+              79401,
+              132740,
+              127919,
+              136816,
+              103638
+            ],
+            "median": 125789,
+            "nonpositive": 0,
+            "over_original_C": 14.491820276497696
+          }
+        },
+        "jit_root": {
+          "ri_instructions": {
+            "seven_blocks": [
+              86498,
+              82039,
+              81107,
+              79763,
+              80476,
+              80840,
+              82766
+            ],
+            "median": 81107,
+            "nonpositive": 0,
+            "over_original_C": 7.786022847268887
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              127264,
+              115451,
+              111607,
+              117805,
+              114661,
+              125419,
+              86688
+            ],
+            "median": 115451,
+            "nonpositive": 0,
+            "over_original_C": 13.300806451612903
+          }
+        }
+      },
+      "working186": {
+        "before_first_jit": {
+          "ri_instructions": {
+            "seven_blocks": [
+              38442,
+              38054,
+              40240,
+              36254,
+              38420,
+              57526,
+              52855
+            ],
+            "median": 38442,
+            "nonpositive": 0,
+            "over_original_C": 3.6903139099548814
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              56823,
+              33872,
+              29288,
+              24920,
+              34934,
+              53551,
+              24768
+            ],
+            "median": 33872,
+            "nonpositive": 0,
+            "over_original_C": 3.9023041474654376
+          }
+        },
+        "checked": {
+          "ri_instructions": {
+            "seven_blocks": [
+              126512,
+              136642,
+              130885,
+              127275,
+              125220,
+              127384,
+              141005
+            ],
+            "median": 127384,
+            "nonpositive": 0,
+            "over_original_C": 12.228472688873955
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              96016,
+              174972,
+              134187,
+              104822,
+              157038,
+              124483,
+              139807
+            ],
+            "median": 134187,
+            "nonpositive": 0,
+            "over_original_C": 15.459331797235023
+          }
+        },
+        "from_first_jit_to_return": {
+          "ri_instructions": {
+            "seven_blocks": [
+              91923,
+              90421,
+              91074,
+              91237,
+              103264,
+              90714,
+              92727
+            ],
+            "median": 91237,
+            "nonpositive": 0,
+            "over_original_C": 8.758471728904675
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              131485,
+              95238,
+              74930,
+              92513,
+              107133,
+              122660,
+              85651
+            ],
+            "median": 95238,
+            "nonpositive": 0,
+            "over_original_C": 10.972119815668202
+          }
+        },
+        "jit_root": {
+          "ri_instructions": {
+            "seven_blocks": [
+              82711,
+              80805,
+              80218,
+              82607,
+              84210,
+              81580,
+              83297
+            ],
+            "median": 82607,
+            "nonpositive": 0,
+            "over_original_C": 7.930018239416339
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              90820,
+              101702,
+              84514,
+              101401,
+              109026,
+              116719,
+              71594
+            ],
+            "median": 101401,
+            "nonpositive": 0,
+            "over_original_C": 11.682142857142857
+          }
+        }
+      }
+    },
+    "3mm": {
+      "C": {
+        "original_C": {
+          "ri_instructions": {
+            "seven_blocks": [
+              40121,
+              41686,
+              40256,
+              40513,
+              40589,
+              40370,
+              37540
+            ],
+            "median": 40370,
+            "nonpositive": 0,
+            "over_original_C": 1.0
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              3463,
+              23422,
+              11741,
+              16640,
+              5764,
+              26198,
+              -14512
+            ],
+            "median": 11741,
+            "nonpositive": 1,
+            "over_original_C": 1.0
+          }
+        }
+      },
+      "candidate": {
+        "before_first_jit": {
+          "ri_instructions": {
+            "seven_blocks": [
+              13763,
+              11651,
+              12605,
+              15850,
+              11036,
+              14220,
+              12338
+            ],
+            "median": 12605,
+            "nonpositive": 0,
+            "over_original_C": 0.3122368095120139
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              19576,
+              13157,
+              19789,
+              42481,
+              9381,
+              28666,
+              14381
+            ],
+            "median": 19576,
+            "nonpositive": 0,
+            "over_original_C": 1.6673196490929223
+          }
+        },
+        "checked": {
+          "ri_instructions": {
+            "seven_blocks": [
+              126723,
+              116247,
+              130736,
+              135198,
+              133352,
+              121440,
+              130161
+            ],
+            "median": 130161,
+            "nonpositive": 0,
+            "over_original_C": 3.224201139459995
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              74423,
+              95186,
+              95108,
+              114871,
+              70353,
+              85274,
+              72892
+            ],
+            "median": 85274,
+            "nonpositive": 0,
+            "over_original_C": 7.2629247934588195
+          }
+        },
+        "dynamic_matrix_geometry": {
+          "ri_instructions": {
+            "seven_blocks": [
+              13696,
+              12070,
+              12595,
+              14089,
+              16431,
+              15065,
+              12822
+            ],
+            "median": 13696,
+            "nonpositive": 0,
+            "over_original_C": 0.339261828090166
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              8678,
+              14544,
+              14435,
+              18227,
+              20478,
+              22019,
+              10545
+            ],
+            "median": 14544,
+            "nonpositive": 0,
+            "over_original_C": 1.2387360531470915
+          }
+        },
+        "from_first_jit_to_return": {
+          "ri_instructions": {
+            "seven_blocks": [
+              136175,
+              119689,
+              114992,
+              119929,
+              118362,
+              112006,
+              123798
+            ],
+            "median": 119689,
+            "nonpositive": 0,
+            "over_original_C": 2.964800594500867
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              91542,
+              69417,
+              79144,
+              86702,
+              115909,
+              81968,
+              72154
+            ],
+            "median": 81968,
+            "nonpositive": 0,
+            "over_original_C": 6.981347415041308
+          }
+        },
+        "jit_root": {
+          "ri_instructions": {
+            "seven_blocks": [
+              110651,
+              127211,
+              114717,
+              118964,
+              111178,
+              121666,
+              118672
+            ],
+            "median": 118672,
+            "nonpositive": 0,
+            "over_original_C": 2.9396086202625713
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              46713,
+              91872,
+              72565,
+              76999,
+              49097,
+              88858,
+              72317
+            ],
+            "median": 72565,
+            "nonpositive": 0,
+            "over_original_C": 6.1804786645089855
+          }
+        },
+        "matrix_publication": {
+          "ri_instructions": {
+            "seven_blocks": [
+              7014,
+              6333,
+              6361,
+              7543,
+              8620,
+              6597,
+              7806
+            ],
+            "median": 7014,
+            "nonpositive": 0,
+            "over_original_C": 0.17374287837503097
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              37595,
+              -3133,
+              10317,
+              7182,
+              12249,
+              18800,
+              4419
+            ],
+            "median": 10317,
+            "nonpositive": 1,
+            "over_original_C": 0.8787156119580956
+          }
+        }
+      },
+      "working186": {
+        "before_first_jit": {
+          "ri_instructions": {
+            "seven_blocks": [
+              10900,
+              18672,
+              13057,
+              11210,
+              11401,
+              13247,
+              11285
+            ],
+            "median": 11401,
+            "nonpositive": 0,
+            "over_original_C": 0.28241268268516223
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              19502,
+              38022,
+              14949,
+              6708,
+              18783,
+              11811,
+              15160
+            ],
+            "median": 15160,
+            "nonpositive": 0,
+            "over_original_C": 1.291201771569713
+          }
+        },
+        "checked": {
+          "ri_instructions": {
+            "seven_blocks": [
+              117969,
+              120848,
+              119076,
+              120021,
+              125128,
+              117613,
+              118908
+            ],
+            "median": 119076,
+            "nonpositive": 0,
+            "over_original_C": 2.9496160515234084
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              93994,
+              105562,
+              51613,
+              74628,
+              66361,
+              101906,
+              89214
+            ],
+            "median": 89214,
+            "nonpositive": 0,
+            "over_original_C": 7.59850097947364
+          }
+        },
+        "dynamic_matrix_geometry": {
+          "ri_instructions": {
+            "seven_blocks": [
+              15126,
+              11693,
+              14311,
+              15224,
+              13855,
+              13411,
+              20666
+            ],
+            "median": 14311,
+            "nonpositive": 0,
+            "over_original_C": 0.3544959128065395
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              31335,
+              6418,
+              33855,
+              2825,
+              21291,
+              17613,
+              26768
+            ],
+            "median": 21291,
+            "nonpositive": 0,
+            "over_original_C": 1.8133889787922663
+          }
+        },
+        "from_first_jit_to_return": {
+          "ri_instructions": {
+            "seven_blocks": [
+              112490,
+              109902,
+              111777,
+              112773,
+              114385,
+              110710,
+              111221
+            ],
+            "median": 111777,
+            "nonpositive": 0,
+            "over_original_C": 2.7688134753529847
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              72057,
+              67035,
+              97180,
+              87327,
+              75873,
+              53138,
+              69797
+            ],
+            "median": 72057,
+            "nonpositive": 0,
+            "over_original_C": 6.137211481134486
+          }
+        },
+        "jit_root": {
+          "ri_instructions": {
+            "seven_blocks": [
+              111199,
+              111298,
+              120973,
+              111952,
+              113261,
+              114968,
+              109325
+            ],
+            "median": 111952,
+            "nonpositive": 0,
+            "over_original_C": 2.7731483775080505
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              69395,
+              63850,
+              77966,
+              79003,
+              65228,
+              58268,
+              50656
+            ],
+            "median": 65228,
+            "nonpositive": 0,
+            "over_original_C": 5.555574482582403
+          }
+        },
+        "matrix_publication": {
+          "ri_instructions": {
+            "seven_blocks": [
+              8227,
+              5494,
+              19433,
+              8243,
+              7177,
+              7313,
+              7110
+            ],
+            "median": 7313,
+            "nonpositive": 0,
+            "over_original_C": 0.18114936834282883
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              11733,
+              4567,
+              80903,
+              8816,
+              18380,
+              13614,
+              14404
+            ],
+            "median": 13614,
+            "nonpositive": 0,
+            "over_original_C": 1.1595264457882632
+          }
+        }
+      }
+    },
+    "2mm": {
+      "C": {
+        "original_C": {
+          "ri_instructions": {
+            "seven_blocks": [
+              23426,
+              22005,
+              23316,
+              18811,
+              25946,
+              24923,
+              23641
+            ],
+            "median": 23426,
+            "nonpositive": 0,
+            "over_original_C": 1.0
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              8411,
+              -2800,
+              -10296,
+              42794,
+              22125,
+              34826,
+              -3495
+            ],
+            "median": 8411,
+            "nonpositive": 3,
+            "over_original_C": 1.0
+          }
+        }
+      },
+      "candidate": {
+        "before_first_jit": {
+          "ri_instructions": {
+            "seven_blocks": [
+              15436,
+              11907,
+              14750,
+              13964,
+              12044,
+              11538,
+              13751
+            ],
+            "median": 13751,
+            "nonpositive": 0,
+            "over_original_C": 0.5869973533680526
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              4616,
+              16999,
+              22879,
+              29378,
+              15007,
+              10707,
+              28026
+            ],
+            "median": 16999,
+            "nonpositive": 0,
+            "over_original_C": 2.021043871121151
+          }
+        },
+        "checked": {
+          "ri_instructions": {
+            "seven_blocks": [
+              114327,
+              108954,
+              115450,
+              125780,
+              121384,
+              109644,
+              111096
+            ],
+            "median": 114327,
+            "nonpositive": 0,
+            "over_original_C": 4.880346623409887
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              98730,
+              98064,
+              102567,
+              76539,
+              89259,
+              71761,
+              82410
+            ],
+            "median": 89259,
+            "nonpositive": 0,
+            "over_original_C": 10.612174533349185
+          }
+        },
+        "dynamic_matrix_geometry": {
+          "ri_instructions": {
+            "seven_blocks": [
+              33505,
+              24549,
+              24022,
+              25836,
+              24223,
+              26879,
+              25826
+            ],
+            "median": 25826,
+            "nonpositive": 0,
+            "over_original_C": 1.102450268931956
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              24920,
+              9085,
+              8124,
+              14392,
+              55273,
+              15531,
+              26002
+            ],
+            "median": 15531,
+            "nonpositive": 0,
+            "over_original_C": 1.8465105219355606
+          }
+        },
+        "from_first_jit_to_return": {
+          "ri_instructions": {
+            "seven_blocks": [
+              110313,
+              101523,
+              102689,
+              115299,
+              111003,
+              101437,
+              112135
+            ],
+            "median": 110313,
+            "nonpositive": 0,
+            "over_original_C": 4.7089985486211905
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              71359,
+              85278,
+              63459,
+              80357,
+              74841,
+              57036,
+              73529
+            ],
+            "median": 73529,
+            "nonpositive": 0,
+            "over_original_C": 8.742004517893236
+          }
+        },
+        "jit_root": {
+          "ri_instructions": {
+            "seven_blocks": [
+              108551,
+              98320,
+              99878,
+              105033,
+              101250,
+              103072,
+              101277
+            ],
+            "median": 101277,
+            "nonpositive": 0,
+            "over_original_C": 4.323273286092376
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              69436,
+              53518,
+              55697,
+              66323,
+              160291,
+              46477,
+              68617
+            ],
+            "median": 66323,
+            "nonpositive": 0,
+            "over_original_C": 7.885269290215194
+          }
+        },
+        "matrix_publication": {
+          "ri_instructions": {
+            "seven_blocks": [
+              11803,
+              14469,
+              12259,
+              16793,
+              13414,
+              13540,
+              14687
+            ],
+            "median": 13540,
+            "nonpositive": 0,
+            "over_original_C": 0.5779902672244515
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              22177,
+              15568,
+              -6613,
+              15927,
+              10780,
+              8829,
+              13995
+            ],
+            "median": 13995,
+            "nonpositive": 1,
+            "over_original_C": 1.6638925216977767
+          }
+        }
+      },
+      "working181": {
+        "before_first_jit": {
+          "ri_instructions": {
+            "seven_blocks": [
+              13681,
+              12475,
+              22353,
+              15479,
+              14269,
+              11542,
+              11385
+            ],
+            "median": 13681,
+            "nonpositive": 0,
+            "over_original_C": 0.5840092205242039
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              22629,
+              19892,
+              111675,
+              25238,
+              14045,
+              9352,
+              10638
+            ],
+            "median": 19892,
+            "nonpositive": 0,
+            "over_original_C": 2.364998216621091
+          }
+        },
+        "checked": {
+          "ri_instructions": {
+            "seven_blocks": [
+              109416,
+              112407,
+              109281,
+              107764,
+              110464,
+              126825,
+              110417
+            ],
+            "median": 110417,
+            "nonpositive": 0,
+            "over_original_C": 4.713438060274909
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              71367,
+              84316,
+              111470,
+              70797,
+              63739,
+              73845,
+              89589
+            ],
+            "median": 73845,
+            "nonpositive": 0,
+            "over_original_C": 8.779574366900487
+          }
+        },
+        "dynamic_matrix_geometry": {
+          "ri_instructions": {
+            "seven_blocks": [
+              26293,
+              25978,
+              24128,
+              26891,
+              26040,
+              26524,
+              26847
+            ],
+            "median": 26293,
+            "nonpositive": 0,
+            "over_original_C": 1.1223853837616324
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              17590,
+              30454,
+              26790,
+              31804,
+              20601,
+              4695,
+              29271
+            ],
+            "median": 26790,
+            "nonpositive": 0,
+            "over_original_C": 3.1851147307097847
+          }
+        },
+        "from_first_jit_to_return": {
+          "ri_instructions": {
+            "seven_blocks": [
+              104088,
+              114086,
+              98623,
+              110838,
+              101771,
+              111726,
+              103369
+            ],
+            "median": 104088,
+            "nonpositive": 0,
+            "over_original_C": 4.44326816357893
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              81981,
+              88607,
+              85227,
+              93127,
+              74630,
+              69709,
+              93677
+            ],
+            "median": 85227,
+            "nonpositive": 0,
+            "over_original_C": 10.132802282725002
+          }
+        },
+        "jit_root": {
+          "ri_instructions": {
+            "seven_blocks": [
+              98026,
+              96404,
+              99416,
+              98032,
+              97851,
+              96717,
+              101744
+            ],
+            "median": 98026,
+            "nonpositive": 0,
+            "over_original_C": 4.184495859301631
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              58419,
+              85263,
+              64884,
+              60417,
+              92875,
+              85900,
+              54504
+            ],
+            "median": 64884,
+            "nonpositive": 0,
+            "over_original_C": 7.71418380691951
+          }
+        },
+        "matrix_publication": {
+          "ri_instructions": {
+            "seven_blocks": [
+              15486,
+              13667,
+              16905,
+              14789,
+              13076,
+              14241,
+              12701
+            ],
+            "median": 14241,
+            "nonpositive": 0,
+            "over_original_C": 0.6079142832749936
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              18772,
+              7480,
+              27490,
+              13775,
+              12930,
+              31927,
+              38737
+            ],
+            "median": 18772,
+            "nonpositive": 0,
+            "over_original_C": 2.2318392581143742
+          }
+        }
+      },
+      "working186": {
+        "before_first_jit": {
+          "ri_instructions": {
+            "seven_blocks": [
+              11968,
+              11954,
+              13474,
+              12303,
+              10838,
+              10034,
+              12163
+            ],
+            "median": 11968,
+            "nonpositive": 0,
+            "over_original_C": 0.5108853410740203
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              18139,
+              39357,
+              8717,
+              21287,
+              4145,
+              18475,
+              17420
+            ],
+            "median": 18139,
+            "nonpositive": 0,
+            "over_original_C": 2.156580668172631
+          }
+        },
+        "checked": {
+          "ri_instructions": {
+            "seven_blocks": [
+              120218,
+              108927,
+              107539,
+              108721,
+              110041,
+              107228,
+              110915
+            ],
+            "median": 108927,
+            "nonpositive": 0,
+            "over_original_C": 4.6498335183129855
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              116188,
+              67202,
+              77021,
+              78614,
+              103699,
+              78703,
+              93517
+            ],
+            "median": 78703,
+            "nonpositive": 0,
+            "over_original_C": 9.357151349423374
+          }
+        },
+        "dynamic_matrix_geometry": {
+          "ri_instructions": {
+            "seven_blocks": [
+              32198,
+              26491,
+              23950,
+              24452,
+              29925,
+              16127,
+              25832
+            ],
+            "median": 25832,
+            "nonpositive": 0,
+            "over_original_C": 1.1027063946042859
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              32587,
+              10132,
+              16931,
+              15586,
+              24284,
+              12645,
+              26251
+            ],
+            "median": 16931,
+            "nonpositive": 0,
+            "over_original_C": 2.0129592200689572
+          }
+        },
+        "from_first_jit_to_return": {
+          "ri_instructions": {
+            "seven_blocks": [
+              100545,
+              104431,
+              104696,
+              116295,
+              102091,
+              100972,
+              102078
+            ],
+            "median": 102091,
+            "nonpositive": 0,
+            "over_original_C": 4.358021002305131
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              70529,
+              64707,
+              82203,
+              80126,
+              73724,
+              82505,
+              82235
+            ],
+            "median": 80126,
+            "nonpositive": 0,
+            "over_original_C": 9.526334561883248
+          }
+        },
+        "jit_root": {
+          "ri_instructions": {
+            "seven_blocks": [
+              97966,
+              97519,
+              100912,
+              96460,
+              97813,
+              101776,
+              100521
+            ],
+            "median": 97966,
+            "nonpositive": 0,
+            "over_original_C": 4.181934602578332
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              73431,
+              54961,
+              55338,
+              65900,
+              48722,
+              62968,
+              54228
+            ],
+            "median": 55338,
+            "nonpositive": 0,
+            "over_original_C": 6.579241469504221
+          }
+        },
+        "matrix_publication": {
+          "ri_instructions": {
+            "seven_blocks": [
+              9206,
+              15007,
+              15112,
+              11369,
+              11921,
+              11655,
+              13218
+            ],
+            "median": 11921,
+            "nonpositive": 0,
+            "over_original_C": 0.5088790233074362
+          },
+          "ri_cycles": {
+            "seven_blocks": [
+              34923,
+              58139,
+              9823,
+              5136,
+              25480,
+              15960,
+              5367
+            ],
+            "median": 15960,
+            "nonpositive": 0,
+            "over_original_C": 1.8975151587207228
+          }
+        }
+      }
+    }
+  },
+  "changes_against_preceding": {
+    "durbin": {
+      "before_first_jit": {
+        "ri_instructions": {
+          "previous_over_C": 3.6903139099548814,
+          "current_over_C": 2.8585005279831046,
+          "median_paired_change": -9795,
+          "seven_paired_changes": [
+            -8665,
+            4929,
+            -10022,
+            -4949,
+            -9795,
+            -28756,
+            -24164
+          ],
+          "blocks_decreased": 6
+        },
+        "ri_cycles": {
+          "previous_over_C": 3.9023041474654376,
+          "current_over_C": 4.733870967741935,
+          "median_paired_change": 6156,
+          "seven_paired_changes": [
+            -14650,
+            16608,
+            -7325,
+            18565,
+            6156,
+            -14096,
+            8765
+          ],
+          "blocks_decreased": 3
+        }
+      },
+      "checked": {
+        "ri_instructions": {
+          "previous_over_C": 12.228472688873955,
+          "current_over_C": 10.46155323029663,
+          "median_paired_change": -17348,
+          "seven_paired_changes": [
+            -14940,
+            -29245,
+            -22026,
+            -17348,
+            -16488,
+            -18406,
+            -13756
+          ],
+          "blocks_decreased": 7
+        },
+        "ri_cycles": {
+          "previous_over_C": 15.459331797235023,
+          "current_over_C": 14.250460829493088,
+          "median_paired_change": 10396,
+          "seven_paired_changes": [
+            72313,
+            -53200,
+            36681,
+            10396,
+            -42742,
+            -789,
+            48141
+          ],
+          "blocks_decreased": 3
+        }
+      },
+      "from_first_jit_to_return": {
+        "ri_instructions": {
+          "previous_over_C": 8.758471728904675,
+          "current_over_C": 8.223384851684745,
+          "median_paired_change": -5791,
+          "seven_paired_changes": [
+            -7352,
+            1074,
+            -5411,
+            -5142,
+            -17513,
+            -5791,
+            -7160
+          ],
+          "blocks_decreased": 6
+        },
+        "ri_cycles": {
+          "previous_over_C": 10.972119815668202,
+          "current_over_C": 14.491820276497696,
+          "median_paired_change": 17987,
+          "seven_paired_changes": [
+            -18343,
+            30551,
+            4471,
+            40227,
+            20786,
+            14156,
+            17987
+          ],
+          "blocks_decreased": 1
+        }
+      },
+      "jit_root": {
+        "ri_instructions": {
+          "previous_over_C": 7.930018239416339,
+          "current_over_C": 7.786022847268887,
+          "median_paired_change": -531,
+          "seven_paired_changes": [
+            3787,
+            1234,
+            889,
+            -2844,
+            -3734,
+            -740,
+            -531
+          ],
+          "blocks_decreased": 4
+        },
+        "ri_cycles": {
+          "previous_over_C": 11.682142857142857,
+          "current_over_C": 13.300806451612903,
+          "median_paired_change": 15094,
+          "seven_paired_changes": [
+            36444,
+            13749,
+            27093,
+            16404,
+            5635,
+            8700,
+            15094
+          ],
+          "blocks_decreased": 0
+        }
+      }
+    },
+    "3mm": {
+      "before_first_jit": {
+        "ri_instructions": {
+          "previous_over_C": 0.28241268268516223,
+          "current_over_C": 0.3122368095120139,
+          "median_paired_change": 973,
+          "seven_paired_changes": [
+            2863,
+            -7021,
+            -452,
+            4640,
+            -365,
+            973,
+            1053
+          ],
+          "blocks_decreased": 3
+        },
+        "ri_cycles": {
+          "previous_over_C": 1.291201771569713,
+          "current_over_C": 1.6673196490929223,
+          "median_paired_change": 74,
+          "seven_paired_changes": [
+            74,
+            -24865,
+            4840,
+            35773,
+            -9402,
+            16855,
+            -779
+          ],
+          "blocks_decreased": 3
+        }
+      },
+      "checked": {
+        "ri_instructions": {
+          "previous_over_C": 2.9496160515234084,
+          "current_over_C": 3.224201139459995,
+          "median_paired_change": 8754,
+          "seven_paired_changes": [
+            8754,
+            -4601,
+            11660,
+            15177,
+            8224,
+            3827,
+            11253
+          ],
+          "blocks_decreased": 1
+        },
+        "ri_cycles": {
+          "previous_over_C": 7.59850097947364,
+          "current_over_C": 7.2629247934588195,
+          "median_paired_change": -10376,
+          "seven_paired_changes": [
+            -19571,
+            -10376,
+            43495,
+            40243,
+            3992,
+            -16632,
+            -16322
+          ],
+          "blocks_decreased": 4
+        }
+      },
+      "dynamic_matrix_geometry": {
+        "ri_instructions": {
+          "previous_over_C": 0.3544959128065395,
+          "current_over_C": 0.339261828090166,
+          "median_paired_change": -1135,
+          "seven_paired_changes": [
+            -1430,
+            377,
+            -1716,
+            -1135,
+            2576,
+            1654,
+            -7844
+          ],
+          "blocks_decreased": 4
+        },
+        "ri_cycles": {
+          "previous_over_C": 1.8133889787922663,
+          "current_over_C": 1.2387360531470915,
+          "median_paired_change": -813,
+          "seven_paired_changes": [
+            -22657,
+            8126,
+            -19420,
+            15402,
+            -813,
+            4406,
+            -16223
+          ],
+          "blocks_decreased": 4
+        }
+      },
+      "from_first_jit_to_return": {
+        "ri_instructions": {
+          "previous_over_C": 2.7688134753529847,
+          "current_over_C": 2.964800594500867,
+          "median_paired_change": 7156,
+          "seven_paired_changes": [
+            23685,
+            9787,
+            3215,
+            7156,
+            3977,
+            1296,
+            12577
+          ],
+          "blocks_decreased": 0
+        },
+        "ri_cycles": {
+          "previous_over_C": 6.137211481134486,
+          "current_over_C": 6.981347415041308,
+          "median_paired_change": 2382,
+          "seven_paired_changes": [
+            19485,
+            2382,
+            -18036,
+            -625,
+            40036,
+            28830,
+            2357
+          ],
+          "blocks_decreased": 2
+        }
+      },
+      "jit_root": {
+        "ri_instructions": {
+          "previous_over_C": 2.7731483775080505,
+          "current_over_C": 2.9396086202625713,
+          "median_paired_change": 6698,
+          "seven_paired_changes": [
+            -548,
+            15913,
+            -6256,
+            7012,
+            -2083,
+            6698,
+            9347
+          ],
+          "blocks_decreased": 3
+        },
+        "ri_cycles": {
+          "previous_over_C": 5.555574482582403,
+          "current_over_C": 6.1804786645089855,
+          "median_paired_change": -2004,
+          "seven_paired_changes": [
+            -22682,
+            28022,
+            -5401,
+            -2004,
+            -16131,
+            30590,
+            21661
+          ],
+          "blocks_decreased": 4
+        }
+      },
+      "matrix_publication": {
+        "ri_instructions": {
+          "previous_over_C": 0.18114936834282883,
+          "current_over_C": 0.17374287837503097,
+          "median_paired_change": -700,
+          "seven_paired_changes": [
+            -1213,
+            839,
+            -13072,
+            -700,
+            1443,
+            -716,
+            696
+          ],
+          "blocks_decreased": 4
+        },
+        "ri_cycles": {
+          "previous_over_C": 1.1595264457882632,
+          "current_over_C": 0.8787156119580956,
+          "median_paired_change": -6131,
+          "seven_paired_changes": [
+            25862,
+            -7700,
+            -70586,
+            -1634,
+            -6131,
+            5186,
+            -9985
+          ],
+          "blocks_decreased": 5
+        }
+      }
+    },
+    "2mm": {
+      "before_first_jit": {
+        "ri_instructions": {
+          "previous_over_C": 0.5108853410740203,
+          "current_over_C": 0.5869973533680526,
+          "median_paired_change": 1504,
+          "seven_paired_changes": [
+            3468,
+            -47,
+            1276,
+            1661,
+            1206,
+            1504,
+            1588
+          ],
+          "blocks_decreased": 1
+        },
+        "ri_cycles": {
+          "previous_over_C": 2.156580668172631,
+          "current_over_C": 2.021043871121151,
+          "median_paired_change": 8091,
+          "seven_paired_changes": [
+            -13523,
+            -22358,
+            14162,
+            8091,
+            10862,
+            -7768,
+            10606
+          ],
+          "blocks_decreased": 3
+        }
+      },
+      "checked": {
+        "ri_instructions": {
+          "previous_over_C": 4.6498335183129855,
+          "current_over_C": 4.880346623409887,
+          "median_paired_change": 2416,
+          "seven_paired_changes": [
+            -5891,
+            27,
+            7911,
+            17059,
+            11343,
+            2416,
+            181
+          ],
+          "blocks_decreased": 1
+        },
+        "ri_cycles": {
+          "previous_over_C": 9.357151349423374,
+          "current_over_C": 10.612174533349185,
+          "median_paired_change": -6942,
+          "seven_paired_changes": [
+            -17458,
+            30862,
+            25546,
+            -2075,
+            -14440,
+            -6942,
+            -11107
+          ],
+          "blocks_decreased": 5
+        }
+      },
+      "dynamic_matrix_geometry": {
+        "ri_instructions": {
+          "previous_over_C": 1.1027063946042859,
+          "current_over_C": 1.102450268931956,
+          "median_paired_change": 72,
+          "seven_paired_changes": [
+            1307,
+            -1942,
+            72,
+            1384,
+            -5702,
+            10752,
+            -6
+          ],
+          "blocks_decreased": 3
+        },
+        "ri_cycles": {
+          "previous_over_C": 2.0129592200689572,
+          "current_over_C": 1.8465105219355606,
+          "median_paired_change": -1047,
+          "seven_paired_changes": [
+            -7667,
+            -1047,
+            -8807,
+            -1194,
+            30989,
+            2886,
+            -249
+          ],
+          "blocks_decreased": 5
+        }
+      },
+      "from_first_jit_to_return": {
+        "ri_instructions": {
+          "previous_over_C": 4.358021002305131,
+          "current_over_C": 4.7089985486211905,
+          "median_paired_change": 465,
+          "seven_paired_changes": [
+            9768,
+            -2908,
+            -2007,
+            -996,
+            8912,
+            465,
+            10057
+          ],
+          "blocks_decreased": 3
+        },
+        "ri_cycles": {
+          "previous_over_C": 9.526334561883248,
+          "current_over_C": 8.742004517893236,
+          "median_paired_change": 231,
+          "seven_paired_changes": [
+            830,
+            20571,
+            -18744,
+            231,
+            1117,
+            -25469,
+            -8706
+          ],
+          "blocks_decreased": 3
+        }
+      },
+      "jit_root": {
+        "ri_instructions": {
+          "previous_over_C": 4.181934602578332,
+          "current_over_C": 4.323273286092376,
+          "median_paired_change": 1296,
+          "seven_paired_changes": [
+            10585,
+            801,
+            -1034,
+            8573,
+            3437,
+            1296,
+            756
+          ],
+          "blocks_decreased": 1
+        },
+        "ri_cycles": {
+          "previous_over_C": 6.579241469504221,
+          "current_over_C": 7.885269290215194,
+          "median_paired_change": 359,
+          "seven_paired_changes": [
+            -3995,
+            -1443,
+            359,
+            423,
+            111569,
+            -16491,
+            14389
+          ],
+          "blocks_decreased": 3
+        }
+      },
+      "matrix_publication": {
+        "ri_instructions": {
+          "previous_over_C": 0.5088790233074362,
+          "current_over_C": 0.5779902672244515,
+          "median_paired_change": 1493,
+          "seven_paired_changes": [
+            2597,
+            -538,
+            -2853,
+            5424,
+            1493,
+            1885,
+            1469
+          ],
+          "blocks_decreased": 2
+        },
+        "ri_cycles": {
+          "previous_over_C": 1.8975151587207228,
+          "current_over_C": 1.6638925216977767,
+          "median_paired_change": -12746,
+          "seven_paired_changes": [
+            -12746,
+            -42571,
+            -16436,
+            10791,
+            -14700,
+            -7131,
+            8628
+          ],
+          "blocks_decreased": 5
+        }
+      }
+    }
+  },
+  "physical_receipt": "training-experiments/pooled-literal-owners-physical.json",
+  "method": "Seven fresh call and one-instruction calibration pairs per process-counter interval and executable. Whole checked calls, their prefixes, and their suffixes from the first generated instruction to the checked return are each measured directly in different processes. JIT-root and nested library intervals may overlap. Each C denominator is the complete original C kernel, including callees. Process counters, especially cycles, include debugger perturbation; retain all seven calibrated observations and nonpositive results.",
+  "training_ranking_receipt": "training-experiments/pooled-literal-owners-screen.json",
+  "training_ranking_sha256": "4591ab0477914348ccce1d237ab4fd4dc551ac303fc7fd2b3ec54810eb9616a6",
+  "independent_optimization_sha256": "ea4b8f602a91f4c1c2618b49a433ca9d185c1562aaf50941969e76e406bf5561",
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "schema": "mech.polybench.checked-entry-intervals.v1",
+  "bindings": {
+    "durbin": {
+      "actual_jit_text_verified_for_all_mech_processes": true,
+      "object_text": {
+        "candidate": {
+          "generated_text_sha256": "4c9c8f87db916fd01f2cfdda13585d52f3af95f3cf655513722d387ab1ec897d",
+          "code_bytes": 25656,
+          "stack_bytes": 2208,
+          "object_sha256": "97ffb044733fe4546eb3ed5f78f7f536d3e2af2dd856e7504df99ee672dd4fcc"
+        },
+        "working186": {
+          "generated_text_sha256": "4c9c8f87db916fd01f2cfdda13585d52f3af95f3cf655513722d387ab1ec897d",
+          "code_bytes": 25656,
+          "stack_bytes": 2208,
+          "object_sha256": "34e8a6b27c50e3f89eb56e1aab2cd269e5ed4476de9cb880cbec4876ab947bfb"
+        }
+      },
+      "startup_change_against_preceding": {
+        "host_image_instructions": {
+          "previous": 21229,
+          "current": 15273,
+          "difference": -5956
+        },
+        "ordinary_imports": {
+          "previous": 10,
+          "current": 0,
+          "difference": -10
+        },
+        "canonical_arena_puts": {
+          "previous": 10,
+          "current": 0,
+          "difference": -10
+        },
+        "heap_requests": {
+          "previous": 38,
+          "current": 22,
+          "difference": -16
+        },
+        "heap_bytes_requested": {
+          "previous": 14656,
+          "current": 13056,
+          "difference": -1600
+        }
+      }
+    },
+    "3mm": {
+      "actual_jit_text_verified_for_all_mech_processes": true,
+      "object_text": {
+        "candidate": {
+          "generated_text_sha256": "c9445a1302c5c55c307c03d3122c92264697675dfb5fa47296c6ba6046ecd6d6",
+          "code_bytes": 8756,
+          "stack_bytes": 160,
+          "object_sha256": "f2daafe1647aad0ae19edbf9aedb0401e441c915b8fe5cc441775895e36f0d9a"
+        },
+        "working186": {
+          "generated_text_sha256": "c9445a1302c5c55c307c03d3122c92264697675dfb5fa47296c6ba6046ecd6d6",
+          "code_bytes": 8756,
+          "stack_bytes": 160,
+          "object_sha256": "4b9a240bc635ea907bc1c7eb5d707cd07289d4cb61c80a9724f2c180e1fac713"
+        }
+      },
+      "startup_change_against_preceding": {
+        "host_image_instructions": {
+          "previous": 3499,
+          "current": 3522,
+          "difference": 23
+        },
+        "ordinary_imports": {
+          "previous": 0,
+          "current": 0,
+          "difference": 0
+        },
+        "canonical_arena_puts": {
+          "previous": 0,
+          "current": 0,
+          "difference": 0
+        },
+        "heap_requests": {
+          "previous": 10,
+          "current": 10,
+          "difference": 0
+        },
+        "heap_bytes_requested": {
+          "previous": 1440,
+          "current": 1440,
+          "difference": 0
+        }
+      }
+    },
+    "2mm": {
+      "actual_jit_text_verified_for_all_mech_processes": true,
+      "object_text": {
+        "candidate": {
+          "generated_text_sha256": "31b409c9e335b93e167f29e0e00f3bb24c6820f63d56309f191728ec15f822df",
+          "code_bytes": 11704,
+          "stack_bytes": 112,
+          "object_sha256": "722e57bb7f5271ddc34c8f05f74fcbc7e2e053718187f7d2c844fcd167141443"
+        },
+        "working181": {
+          "generated_text_sha256": "31b409c9e335b93e167f29e0e00f3bb24c6820f63d56309f191728ec15f822df",
+          "code_bytes": 11704,
+          "stack_bytes": 112,
+          "object_sha256": "7b3f2bdc2255d9d672ad6f160e218076ca5803d077587a94c60bc086234b7640"
+        },
+        "working186": {
+          "generated_text_sha256": "31b409c9e335b93e167f29e0e00f3bb24c6820f63d56309f191728ec15f822df",
+          "code_bytes": 11704,
+          "stack_bytes": 112,
+          "object_sha256": "757322433c8df242f3cc40b784ad5dd72f2655c2217d18ed1e989393bf2f0c5c"
+        }
+      },
+      "startup_change_against_preceding": {
+        "host_image_instructions": {
+          "previous": 3532,
+          "current": 3555,
+          "difference": 23
+        },
+        "ordinary_imports": {
+          "previous": 0,
+          "current": 0,
+          "difference": 0
+        },
+        "canonical_arena_puts": {
+          "previous": 0,
+          "current": 0,
+          "difference": 0
+        },
+        "heap_requests": {
+          "previous": 10,
+          "current": 10,
+          "difference": 0
+        },
+        "heap_bytes_requested": {
+          "previous": 1824,
+          "current": 1824,
+          "difference": 0
+        }
+      }
+    }
+  },
+  "archive": {
+    "path": "qualification/round-187-pooled-literal-owners/paired-checked-costs.tar.gz",
+    "sha256": "cd1fe1e3bc580f3176e5ce82ece14a8263d1815ff9a02eaa31b992abe94383fe",
+    "bytes": 493433,
+    "files": 3443
+  }
+}

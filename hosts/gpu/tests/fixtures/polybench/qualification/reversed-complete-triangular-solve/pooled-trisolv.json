@@ -1,0 +1,120 @@
+{
+  "optimization-whole": {
+    "previous_ratio": 0.8231266172726661,
+    "new_ratio": 0.7335441374157772,
+    "speedup_percent": 12.212282163753851,
+    "interval95": {
+      "speedup_percent": [
+        6.4915963984713,
+        16.336551498646013
+      ],
+      "new_ratio": [
+        0.7012475113287978,
+        0.7765495065086601
+      ]
+    },
+    "rounds_below_parity": 8,
+    "rounds_improved": 8,
+    "matched_runs": {
+      "focused": {
+        "previous_ratio": 0.833111170354572,
+        "new_ratio": 0.7440682484670754,
+        "speedup_percent": 11.967036904335359
+      },
+      "confirmation": {
+        "previous_ratio": 0.833111170354572,
+        "new_ratio": 0.7776592908557718,
+        "speedup_percent": 7.130613644154926
+      },
+      "precision-1": {
+        "previous_ratio": 0.7748478701825557,
+        "new_ratio": 0.7322515212981744,
+        "speedup_percent": 5.817174515235468
+      },
+      "precision-2": {
+        "previous_ratio": 0.8686089688660383,
+        "new_ratio": 0.7380748357612111,
+        "speedup_percent": 17.68575851393188
+      },
+      "precision-3": {
+        "previous_ratio": 0.8813946841954844,
+        "new_ratio": 0.7259216919119749,
+        "speedup_percent": 21.41732283464566
+      },
+      "precision-4": {
+        "previous_ratio": 0.8400000000000001,
+        "new_ratio": 0.7465599999999999,
+        "speedup_percent": 12.516073724817844
+      },
+      "integration": {
+        "previous_ratio": 0.8023365961477738,
+        "new_ratio": 0.7233975371013576,
+        "speedup_percent": 10.912265386294195
+      },
+      "integration-repeat": {
+        "previous_ratio": 0.7594167679222358,
+        "new_ratio": 0.6837788578371811,
+        "speedup_percent": 11.06175033318526
+      }
+    }
+  },
+  "optimization-entry": {
+    "previous_ratio": 1.114219038519861,
+    "new_ratio": 0.9149973131608599,
+    "speedup_percent": 21.77293009427419,
+    "interval95": {
+      "speedup_percent": [
+        16.214965484549392,
+        28.213627041331858
+      ],
+      "new_ratio": [
+        0.880289694345218,
+        0.9569334033592611
+      ]
+    },
+    "rounds_below_parity": 8,
+    "rounds_improved": 8,
+    "matched_runs": {
+      "focused": {
+        "previous_ratio": 1.1184810666666667,
+        "new_ratio": 0.8642808242424243,
+        "speedup_percent": 29.41176470588236
+      },
+      "confirmation": {
+        "previous_ratio": 1.1734530165984525,
+        "new_ratio": 0.884936834311264,
+        "speedup_percent": 32.60302556077206
+      },
+      "precision-1": {
+        "previous_ratio": 1.1636567897495935,
+        "new_ratio": 0.9454165816195123,
+        "speedup_percent": 23.08402585410896
+      },
+      "precision-2": {
+        "previous_ratio": 1.066742203243807,
+        "new_ratio": 0.9335494197116782,
+        "speedup_percent": 14.267352185089965
+      },
+      "precision-3": {
+        "previous_ratio": 1.0855411847032967,
+        "new_ratio": 0.8304308688078818,
+        "speedup_percent": 30.72023517883391
+      },
+      "precision-4": {
+        "previous_ratio": 1.08354129305867,
+        "new_ratio": 0.9331494413827528,
+        "speedup_percent": 16.116588084011994
+      },
+      "integration": {
+        "previous_ratio": 1.1252534252445272,
+        "new_ratio": 0.9797206489129018,
+        "speedup_percent": 14.85451761102603
+      },
+      "integration-repeat": {
+        "previous_ratio": 1.1016502982216143,
+        "new_ratio": 0.9586805706301869,
+        "speedup_percent": 14.913176710929532
+      }
+    }
+  }
+}

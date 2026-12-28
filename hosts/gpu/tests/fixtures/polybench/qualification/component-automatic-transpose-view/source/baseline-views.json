@@ -1,0 +1,43 @@
+{
+  "library_sites": [
+    {
+      "site": 2,
+      "input_values": [
+        0
+      ],
+      "output": 2
+    },
+    {
+      "site": 3,
+      "input_values": [
+        0,
+        1
+      ],
+      "output": 3
+    },
+    {
+      "site": 4,
+      "input_values": [
+        2,
+        3
+      ],
+      "output": 4
+    }
+  ],
+  "transpose_product_views": [
+    {
+      "consumer": 4,
+      "producer": 2,
+      "selected": true
+    }
+  ],
+  "storage_plan": null,
+  "storage": {
+    "requests": 2,
+    "requested_bytes": 640,
+    "copied_bytes_runtime_counter": 0,
+    "zeroed_bytes": 0,
+    "peak_payload_bytes": 640
+  },
+  "object": "98e0c5960297fb61319def1ff99e037020d51bd7567c2b3ce682e10d72b67f3f"
+}

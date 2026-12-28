@@ -1,0 +1,87 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the general first-tile seed. MVT improved 6.62 percent complete and 10.46 percent prepared in the paired confirmation. BiCG nominally improved in both boundaries, with intervals spanning zero. Both remove one forward load per row and the complete forward zero fill.",
+  "scope": [
+    "bicg",
+    "mvt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/whole-tagged-numeric-phase/compiler-frozen",
+      "sha256": "ded90f6cd23f85c37a46549b199611a09cc0e7ceedf9d1f83a627f09d82ba66e"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/compiler",
+      "sha256": "f5e3c3f63c4a541d44551ca562e04b678f94b95ccbd93a0aff0e93046eb9330c"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/studies/matvec-register-seed/intent.json",
+    "sha256": "4137a655ccfa140f459976eefa2ac5b17931af9021e605fa75cdcc0a0ee71025"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/studies/matvec-register-seed/plan.json",
+    "sha256": "f2d15aec45030c9baecb0b90e9ecd55d32c18f50a51ba8eb7f0cd72ca1fd0913"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/studies/matvec-register-seed/screen-whole/result.json",
+        "sha256": "1a41751a88f6f5c65c3bb277c7324d3c6ab879f0820b4c8f9732453bb5fea792"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/studies/matvec-register-seed/screen-whole/observations.jsonl",
+        "sha256": "5cc8f553bbcf93826c1b7f6188bd530999e9559357fdb54e2bd77186ee7cbec7"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/studies/matvec-register-seed/screen-entry/result.json",
+        "sha256": "4d9f3c27957f3754c54a1521f30fdaf3b33ad1f620e057a97ab6837c6de73905"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/studies/matvec-register-seed/screen-entry/observations.jsonl",
+        "sha256": "0093b1bf7c2aac90dcda0a5ea1d7d69215f1ed3f15667e6cc6458d0d377ffaf4"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/studies/matvec-register-seed/confirm-whole/result.json",
+        "sha256": "6540b1923c5091bd498a8399d8edbe01bf0e1107ce52b1b7929c4855bec20e15"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/studies/matvec-register-seed/confirm-whole/observations.jsonl",
+        "sha256": "6a3327256fa86c3d81af6f12874ade0162d27f94777add11980008aefde8b74f"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/studies/matvec-register-seed/confirm-entry/result.json",
+        "sha256": "7b693e977550c7602167297f3e1685bef7233646fc35519c8219c23197e66c28"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/studies/matvec-register-seed/confirm-entry/observations.jsonl",
+        "sha256": "d80f775f359aa07b054c8a7dc6ba627747ae513199145f9b268f5c94272f6925"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/physical.json",
+      "sha256": "959dab2106c706f0bc708af144494af066ff19853dfa46725732b7c7e1598c22"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/preserved-winners.json",
+      "sha256": "cc820f1516201944abf82ea5bee755552365bffb8efa947bc0596a76c41e3ca4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/edge-B-verified/qualification.json",
+      "sha256": "252d1735ed5b50e68944866e61562f212bcf485c824c65461c65fa59f873478e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/shared-jit-check.json",
+      "sha256": "b0035e1cc1ffb95e5d4d21f8f287cb6089b8a6e0dda988b885d9b2fcc96071b7"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

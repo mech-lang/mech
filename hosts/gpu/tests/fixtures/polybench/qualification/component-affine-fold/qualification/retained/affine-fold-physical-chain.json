@@ -1,0 +1,118 @@
+{
+  "case": "nussinov",
+  "source_intent": {
+    "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/studies/affine-fold/intent.json",
+    "sha256": "e38fd59d4369ae89ff8946d7b267d10f79ced4093eacffe7b674f8246e37ea0b"
+  },
+  "full_qualifications": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/arms/final-selected-candidate/entry/qualification.json",
+      "sha256": "5bd164ec0714a77b962f37bc0c99b2fbcb25e5d7e331faf99966c642fa81e305"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/arms/corrected-full-candidate/entry/qualification.json",
+      "sha256": "578bbe611817149398b533368b71a127a3dba4329e35b938adf35a56b0865ab2"
+    }
+  },
+  "control_verification": {
+    "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/publication/strict-c-fold-diagonal-controls/files.json",
+    "sha256": "646755a681f0fb79cfc2e5acf67b03dc9ce9e007a859864c287fcbfe7de54e73"
+  },
+  "strict_c_kernel": "e19004cdcabef6646bf08f7ef74e67132b36824b393c673224cbe77c445a0dd6",
+  "strict_c_complete": "447b671d1be81c47f1082c43d98faa50c34d098dc94d253cfe56da67f3f48271",
+  "forms": {
+    "A": {
+      "original": {
+        "object_sha256": "d0acac70e6a9a7368e94e57b0dc2101b0771a8cef1fac19c44820a87ff6a217d",
+        "entry_sha256": "fe92323f9ba459a8e57661390e07fb35463bad4ede454df4b4949332ea6528fd",
+        "whole_sha256": "66932e104cdebde716807dee3f7bc7d0c54eb2aca7a2a4dfca9a658d33185b0d",
+        "native_observations": {
+          "header": 37791,
+          "cell_write": 1761,
+          "old_read_row": 34213,
+          "old_read_column": 34213,
+          "old_split_sum": 34213,
+          "old_repack": 34213,
+          "private_seed_bond": 1760,
+          "private_seed_three_way": 1760,
+          "ordinary_split_sum": 7
+        }
+      },
+      "decoded": {
+        "object_sha256": "d0acac70e6a9a7368e94e57b0dc2101b0771a8cef1fac19c44820a87ff6a217d",
+        "entry_sha256": "fe92323f9ba459a8e57661390e07fb35463bad4ede454df4b4949332ea6528fd",
+        "whole_sha256": "66932e104cdebde716807dee3f7bc7d0c54eb2aca7a2a4dfca9a658d33185b0d",
+        "native_observations": {
+          "header": 37791,
+          "cell_write": 1761,
+          "old_read_row": 34213,
+          "old_read_column": 34213,
+          "old_split_sum": 34213,
+          "old_repack": 34213,
+          "private_seed_bond": 1760,
+          "private_seed_three_way": 1760,
+          "ordinary_split_sum": 7
+        }
+      }
+    },
+    "B": {
+      "original": {
+        "object_sha256": "f67ea64f327c144a8b63e3141a89f2e763cc8498cc141ca2ead02a04cdd60578",
+        "entry_sha256": "a1084a044311410f0a222b0016eb0da77bf23440bdfadee1bc0af652b10614a8",
+        "whole_sha256": "6fc071af294f94de102b4c594fde3b3a7bbea83370484489e7d6fddb056bf7f0",
+        "native_observations": {
+          "header": 5284,
+          "private_split_fallback": 0,
+          "fold_admit": 1706,
+          "fold_read_row": 34213,
+          "fold_read_column": 34213,
+          "fold_split_sum": 34213,
+          "fold_restore": 1706,
+          "other_private_sum": 3520,
+          "ordinary_sum": 20,
+          "ordinary_split_sum": 7
+        }
+      },
+      "decoded": {
+        "object_sha256": "f67ea64f327c144a8b63e3141a89f2e763cc8498cc141ca2ead02a04cdd60578",
+        "entry_sha256": "a1084a044311410f0a222b0016eb0da77bf23440bdfadee1bc0af652b10614a8",
+        "whole_sha256": "6fc071af294f94de102b4c594fde3b3a7bbea83370484489e7d6fddb056bf7f0",
+        "native_observations": {
+          "header": 5284,
+          "private_split_fallback": 0,
+          "fold_admit": 1706,
+          "fold_read_row": 34213,
+          "fold_read_column": 34213,
+          "fold_split_sum": 34213,
+          "fold_restore": 1706,
+          "other_private_sum": 3520,
+          "ordinary_sum": 20,
+          "ordinary_split_sum": 7
+        }
+      }
+    }
+  },
+  "timing_observations": 0,
+  "linked_source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-affine-next/physical-A/result.json",
+      "sha256": "edd7aeae0efdce9694e7ed9164b5bb1104df2620e8836860f8b301920193be4a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-affine-next/linked-A/summary.json",
+      "sha256": "bb9162d2365b2745c06d74b80145a071875c88bbfb35e49cfe622a40e8dc162a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-affine-next/physical-B-verified/result.json",
+      "sha256": "6edaf931fabca1c39ed29191e99757c95273c900371fc7cbb550486d55d1dcc3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-affine-next/linked-B/summary.json",
+      "sha256": "c43b152ec96556ae37ad23e890e2e1e014aa1dec34418b1d0f75e81567b14bfb"
+    }
+  ],
+  "compiled_source_scope": {
+    "path": "/private/tmp/mech-polybench-optimization/affine-diagonal-suite/corrected-scope.json",
+    "sha256": "7ac83df871709c9831e2e39f0f20609bd14dcead127dfe58f3e3778711b089f0"
+  }
+}

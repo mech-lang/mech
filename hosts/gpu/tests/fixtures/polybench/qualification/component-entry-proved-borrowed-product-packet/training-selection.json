@@ -1,0 +1,22 @@
+{
+  "directory": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet",
+  "arm": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/full-candidate/arm/arm.json",
+  "programs": [
+    "2mm"
+  ],
+  "qualification_scope": [
+    "2mm"
+  ],
+  "components": {
+    "2mm": [
+      "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/studies/entry-proved-borrowed-product-packet",
+      "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/studies/entry-proved-borrowed-product-packet-recheck",
+      "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/studies/entry-proved-borrowed-product-packet-confirm-three",
+      "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/studies/entry-proved-borrowed-product-packet-confirm-four"
+    ]
+  },
+  "description": "existing F64 input loans and paired SIMD coefficient loads",
+  "work": "The guarded row-product entry reuses the shared F64 input loans supplied by the compact caller. It keeps checked shape, conformance, storage capacity and ordinary source replay. The AArch64 row tile uses one paired load for two adjacent coefficient vectors, preserving order. The complete-call clock includes argument binding and reclamation. Retain the checked F64 loan entry and paired SIMD loads on their complete-call evidence. 2mm complete call moved from 0.876\u00d7 to 0.825\u00d7 C (+6.11%, 95% interval +2.09% to +10.12%). Compiled entry moved from 1.171\u00d7 to 1.135\u00d7 C (+3.21%, 95% interval -1.27% to +9.17%).",
+  "decision": "Retain the checked F64 loan entry and paired SIMD loads on their complete-call evidence. 2mm complete call moved from 0.876\u00d7 to 0.825\u00d7 C (+6.11%, 95% interval +2.09% to +10.12%). Compiled entry moved from 1.171\u00d7 to 1.135\u00d7 C (+3.21%, 95% interval -1.27% to +9.17%).",
+  "source": "4a5b512334f46a4578db4dd5dd556bf0ae7d6980"
+}

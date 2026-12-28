@@ -1,0 +1,36 @@
+{
+  "plan_sha256": "3d5917ebf01f3437168abc09a190921e64f7c8452a67e1e6aeac6aabd96e7955",
+  "object": "9687d215a6641561b8151ed892ec3d2369b95408e2c167d6bafa5a664bccda1c",
+  "entry_relocation_masks": {
+    "4192": 4227858432,
+    "784": 4290774015,
+    "780": 2667577375
+  },
+  "worker": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/full-candidate/arm/whole/arm/mvt/original/worker",
+      "sha256": "8febaac70d19369a12cd41d02e36c5577f68a29773e1106b194256d7b4a34687",
+      "entry_bytes_with_object_relocations_masked_sha256": "41beef8814c49ffc25ab8096f063a649a866a54c9773a8c0060e326d2222b033"
+    },
+    "U": {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-ordinary-boundary-attribution/unmodified-relink/diagnostic",
+      "sha256": "6e76e8bdbb79f51d239462066573dbaf9b4d331875e33bd9c68acd1717dac563",
+      "entry_bytes_with_object_relocations_masked_sha256": "41beef8814c49ffc25ab8096f063a649a866a54c9773a8c0060e326d2222b033"
+    },
+    "P": {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-ordinary-boundary-attribution/bound/diagnostic",
+      "sha256": "1d8a531cede3e7ceabfc7f29412b0343e85f62da39ee4bca9adeb4cd99e3fb40",
+      "entry_bytes_with_object_relocations_masked_sha256": "41beef8814c49ffc25ab8096f063a649a866a54c9773a8c0060e326d2222b033"
+    },
+    "R": {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-ordinary-boundary-attribution/no-release-clock/diagnostic",
+      "sha256": "d15d5f2fa53dd7d71d2c94719c20458e7e647343f4e7aab5f3bd3c822e885f9e",
+      "entry_bytes_with_object_relocations_masked_sha256": "41beef8814c49ffc25ab8096f063a649a866a54c9773a8c0060e326d2222b033"
+    },
+    "C": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/mvt/strict-complete",
+      "sha256": "5ad0edd5ff30242c8b6a35fc80b1fa8fc6eb8628cbe4de439eef9573d535a4dd",
+      "entry_bytes_with_object_relocations_masked_sha256": null
+    }
+  }
+}

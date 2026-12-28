@@ -1,0 +1,86 @@
+{
+  "schema": "mech.polybench.performance-progress.v1",
+  "created_at": "2026-11-29T00:54:15.716002+00:00",
+  "candidate": {
+    "schema": "mech.polybench.frozen-candidate.v1",
+    "created_at": "2026-11-29T00:49:03.673613+00:00",
+    "label": "round-64-closed-constant-imports",
+    "source_commit": "7f772bfc8574da9ec36d1660c66598238c3ef2cc",
+    "compiler_fingerprint": "1226257af57c3bfed3cae524916507ee8211e804613621164a23b34bec3cfafb",
+    "driver_sha256": "f99e60f10e5600cace876946343ebea3d588626ebdf1778eb62ba0839a5968b4",
+    "reference_driver_sha256": "52298504b6a7b7abf44b399ed42f56bb2ee9f335f2601c683a7928041a0b883a",
+    "protocol_sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30",
+    "objective_sha256": "96ab4e4282a424d36c7eaf298862d21811e591e00565f85a388991d7c1ec48db",
+    "fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+    "baseline_sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976",
+    "runner_sha256": "71c7f2e0dc32b5bf0a2b61fff11ec253828634b1933dd4bb308a14ab537963dc",
+    "rustc": "rustc 1.96.0-nightly (ec818fda3 2026-03-02)",
+    "machine": {
+      "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+      "processor": "arm64"
+    }
+  },
+  "freeze_sha256": "5c6d867fe864c5b1a8098e4ef70b60d45b755c47dcb8d085f1cb1dd04c4bd2b2",
+  "optimization_receipt_sha256": "2b7b2498ad05009c571051081bbe0b93f470ce1dff239e558a57e4ee7b429834",
+  "holdout_receipt_sha256": "c98f690a02636a869b8029b648a9c32c30c4a245693ae773e843e153060eede8",
+  "aggregates": {
+    "optimization": {
+      "count": 15,
+      "geomean_speedup_from_recorded_baseline": 95.45369877027568,
+      "median_speedup": 9.319674530234737,
+      "minimum_speedup": 5.155119199659429,
+      "maximum_speedup": 31915.713976945248,
+      "regressions_over_five_percent": 0,
+      "geomean_mech_over_c_kernel": 8.158091582989123,
+      "geomean_mech_over_c_fresh": 5.111553597496609,
+      "faster_than_c_kernel": 0,
+      "worst_mech_over_c_kernel": 20.554043815927876,
+      "sum_mech_median_seconds": 0.000937748,
+      "geomean_speedup_from_contemporaneous_baseline": 96.05539337243705,
+      "contemporaneous_regressions_over_five_percent": 0,
+      "minimum_contemporaneous_speedup": 4.882740740740741
+    },
+    "holdout": {
+      "count": 15,
+      "geomean_speedup_from_recorded_baseline": 85.64641423543192,
+      "median_speedup": 113.02044516521158,
+      "minimum_speedup": 7.664,
+      "maximum_speedup": 712.5585819833786,
+      "regressions_over_five_percent": 0,
+      "geomean_mech_over_c_kernel": 23.06900441670349,
+      "geomean_mech_over_c_fresh": 14.122181710238221,
+      "faster_than_c_kernel": 0,
+      "worst_mech_over_c_kernel": 399.8335205109593,
+      "sum_mech_median_seconds": 0.012059583,
+      "geomean_speedup_from_contemporaneous_baseline": 85.86702612447938,
+      "contemporaneous_regressions_over_five_percent": 0,
+      "minimum_contemporaneous_speedup": 8.002582677165353
+    },
+    "all": {
+      "count": 30,
+      "geomean_speedup_from_recorded_baseline": 90.41718324070469,
+      "median_speedup": 40.38631293459432,
+      "minimum_speedup": 5.155119199659429,
+      "maximum_speedup": 31915.713976945248,
+      "regressions_over_five_percent": 0,
+      "geomean_mech_over_c_kernel": 13.718565914841376,
+      "geomean_mech_over_c_fresh": 8.496251451403083,
+      "faster_than_c_kernel": 0,
+      "worst_mech_over_c_kernel": 399.8335205109593,
+      "sum_mech_median_seconds": 0.012997331,
+      "geomean_speedup_from_contemporaneous_baseline": 90.8184506149945,
+      "contemporaneous_regressions_over_five_percent": 0,
+      "minimum_contemporaneous_speedup": 4.882740740740741
+    }
+  },
+  "goal": {
+    "partition": "holdout",
+    "metric": "geomean_mech_over_c_kernel",
+    "value": 23.06900441670349,
+    "target_strictly_below": 1.0,
+    "achieved": false,
+    "objective_sha256": "96ab4e4282a424d36c7eaf298862d21811e591e00565f85a388991d7c1ec48db",
+    "objective_frozen_with_candidate": true,
+    "sum_mech_median_seconds": 0.012059583
+  }
+}

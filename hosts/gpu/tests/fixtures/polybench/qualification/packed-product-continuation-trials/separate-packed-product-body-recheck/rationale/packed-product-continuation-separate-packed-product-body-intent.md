@@ -1,0 +1,1 @@
+Keep the private sole-use producer in four-row packed bands and consume its ordered terms directly. Dispatch once using the existing admitted argument geometry. The packed arithmetic has its own native function.

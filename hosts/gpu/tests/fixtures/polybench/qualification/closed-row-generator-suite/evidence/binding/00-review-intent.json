@@ -1,0 +1,43 @@
+{
+  "study": "source-closed generator with repeated contiguous row loans",
+  "selection_basis": "optimization15 only",
+  "expected_changed_optimization": [
+    "deriche"
+  ],
+  "reported_metric": "complete ordinary compact v2 Mech/C versus a fresh matched baseline; physical source-attribution workers are untimed",
+  "predictions": {
+    "selected_generators": 2,
+    "completed_cells_per_generator": 4096,
+    "source_row_maps_per_generator": 2,
+    "output_requests": 6,
+    "requested_payload_bytes": 196608,
+    "heap_copy_bytes": 0,
+    "heap_zeroed_bytes": 0,
+    "explicit_staging_copy_bytes": 65536
+  },
+  "source_evidence": {
+    "historical_diagnostic_score_object_sha256": "f09699d17bc76c9836b7484b515c2330f115c5bef7eb295cc66d6b2601d27185",
+    "previous_complete_ordinary_object_sha256": "392bd3f78debe81e593869bfbaeff997a7f5175778583a5de92ebba1cae03272",
+    "historical_requests": 666,
+    "historical_requested_bytes": 795008,
+    "historical_heap_copy_bytes": 176128,
+    "historical_zeroed_bytes": 131072,
+    "historical_emitted_copy_bytes": 65536,
+    "surviving_source_transposes": [
+      193,
+      194,
+      358,
+      359
+    ]
+  },
+  "qualification": [
+    "changed O15 Object inventory both artifact forms",
+    "complete normal/diagnostic entries agree bitwise with fresh previous, C tolerance separately",
+    "two completed root dispatches and source-attributed 6 successful requests",
+    "generic independent captures and arithmetic, nonsquare data, even/odd lanes, distinct rows and directions",
+    "source with a strided column in the second projection declines",
+    "late NaN failure or nonfinite behavior equals ordinary previous and reuses same heap successfully",
+    "workspace allocation denial reproduces prior status, origin and no publication"
+  ],
+  "candidate_patch_sha256": "5019d7c66c02978d051a3005d857d014ec4683a20c3b6c0c59a74c663ddb1382"
+}

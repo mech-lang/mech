@@ -1,0 +1,270 @@
+{
+  "original": {
+    "previous": {
+      "object_sha256": "bfbebe3513917997e0ce38ea2686fc2acc6b1b2b9412119223479cfc955c42f9",
+      "finite_updates": [],
+      "calls": {
+        "system": {
+          "bits_and_heap_sha256": "fa3d6f8e632277c24312ca22faa7809f77aced95f85484731bded67b2e2a54c8",
+          "statuses": [
+            "status zero 0 0",
+            "status first 0 0",
+            "status last-proved 0 0",
+            "status past-window 0 0",
+            "status more 0 0"
+          ],
+          "nonfinite_outputs": {
+            "zero": 0,
+            "first": 0,
+            "last-proved": 0,
+            "past-window": 36,
+            "more": 36
+          }
+        },
+        "bounded": {
+          "bits_and_heap_sha256": "b9458f9a024ea4a5c1daea1f6066c565e3d2e9654dc015449228d624f604ad0a",
+          "statuses": [
+            "status zero 0 0",
+            "status first 0 0",
+            "status last-proved 0 0",
+            "status past-window 0 0",
+            "status more 103426 138"
+          ],
+          "nonfinite_outputs": {
+            "zero": 0,
+            "first": 0,
+            "last-proved": 0,
+            "past-window": 36
+          }
+        },
+        "tight": {
+          "bits_and_heap_sha256": "a2e6ee64fd6d7a770b2e8d623505c6592b643b0e7ff7b9618a283ffe8cdc47b0",
+          "statuses": [
+            "status zero 0 0",
+            "status first 103426 67",
+            "status last-proved 103426 67",
+            "status past-window 103426 67",
+            "status more 103426 67"
+          ],
+          "nonfinite_outputs": {
+            "zero": 0
+          }
+        },
+        "denied": {
+          "bits_and_heap_sha256": "db0fa061ef6b222321523ac40f7b8df1c6b28bfa4678a3e8d44861b8d5027d4f",
+          "statuses": [
+            "status zero 0 0",
+            "status first 103426 67",
+            "status last-proved 103426 67",
+            "status past-window 103426 67",
+            "status more 103426 67"
+          ],
+          "nonfinite_outputs": {
+            "zero": 0
+          }
+        }
+      }
+    },
+    "current": {
+      "object_sha256": "27674382eeec973fb9ffcd73c080594befafec39e8a85bec6062261bc80e8cb8",
+      "finite_updates": [
+        4
+      ],
+      "calls": {
+        "system": {
+          "bits_and_heap_sha256": "fa3d6f8e632277c24312ca22faa7809f77aced95f85484731bded67b2e2a54c8",
+          "statuses": [
+            "status zero 0 0",
+            "status first 0 0",
+            "status last-proved 0 0",
+            "status past-window 0 0",
+            "status more 0 0"
+          ],
+          "nonfinite_outputs": {
+            "zero": 0,
+            "first": 0,
+            "last-proved": 0,
+            "past-window": 36,
+            "more": 36
+          }
+        },
+        "bounded": {
+          "bits_and_heap_sha256": "b9458f9a024ea4a5c1daea1f6066c565e3d2e9654dc015449228d624f604ad0a",
+          "statuses": [
+            "status zero 0 0",
+            "status first 0 0",
+            "status last-proved 0 0",
+            "status past-window 0 0",
+            "status more 103426 138"
+          ],
+          "nonfinite_outputs": {
+            "zero": 0,
+            "first": 0,
+            "last-proved": 0,
+            "past-window": 36
+          }
+        },
+        "tight": {
+          "bits_and_heap_sha256": "a2e6ee64fd6d7a770b2e8d623505c6592b643b0e7ff7b9618a283ffe8cdc47b0",
+          "statuses": [
+            "status zero 0 0",
+            "status first 103426 67",
+            "status last-proved 103426 67",
+            "status past-window 103426 67",
+            "status more 103426 67"
+          ],
+          "nonfinite_outputs": {
+            "zero": 0
+          }
+        },
+        "denied": {
+          "bits_and_heap_sha256": "db0fa061ef6b222321523ac40f7b8df1c6b28bfa4678a3e8d44861b8d5027d4f",
+          "statuses": [
+            "status zero 0 0",
+            "status first 103426 67",
+            "status last-proved 103426 67",
+            "status past-window 103426 67",
+            "status more 103426 67"
+          ],
+          "nonfinite_outputs": {
+            "zero": 0
+          }
+        }
+      }
+    }
+  },
+  "decoded": {
+    "previous": {
+      "object_sha256": "bfbebe3513917997e0ce38ea2686fc2acc6b1b2b9412119223479cfc955c42f9",
+      "finite_updates": [],
+      "calls": {
+        "system": {
+          "bits_and_heap_sha256": "fa3d6f8e632277c24312ca22faa7809f77aced95f85484731bded67b2e2a54c8",
+          "statuses": [
+            "status zero 0 0",
+            "status first 0 0",
+            "status last-proved 0 0",
+            "status past-window 0 0",
+            "status more 0 0"
+          ],
+          "nonfinite_outputs": {
+            "zero": 0,
+            "first": 0,
+            "last-proved": 0,
+            "past-window": 36,
+            "more": 36
+          }
+        },
+        "bounded": {
+          "bits_and_heap_sha256": "b9458f9a024ea4a5c1daea1f6066c565e3d2e9654dc015449228d624f604ad0a",
+          "statuses": [
+            "status zero 0 0",
+            "status first 0 0",
+            "status last-proved 0 0",
+            "status past-window 0 0",
+            "status more 103426 138"
+          ],
+          "nonfinite_outputs": {
+            "zero": 0,
+            "first": 0,
+            "last-proved": 0,
+            "past-window": 36
+          }
+        },
+        "tight": {
+          "bits_and_heap_sha256": "a2e6ee64fd6d7a770b2e8d623505c6592b643b0e7ff7b9618a283ffe8cdc47b0",
+          "statuses": [
+            "status zero 0 0",
+            "status first 103426 67",
+            "status last-proved 103426 67",
+            "status past-window 103426 67",
+            "status more 103426 67"
+          ],
+          "nonfinite_outputs": {
+            "zero": 0
+          }
+        },
+        "denied": {
+          "bits_and_heap_sha256": "db0fa061ef6b222321523ac40f7b8df1c6b28bfa4678a3e8d44861b8d5027d4f",
+          "statuses": [
+            "status zero 0 0",
+            "status first 103426 67",
+            "status last-proved 103426 67",
+            "status past-window 103426 67",
+            "status more 103426 67"
+          ],
+          "nonfinite_outputs": {
+            "zero": 0
+          }
+        }
+      }
+    },
+    "current": {
+      "object_sha256": "27674382eeec973fb9ffcd73c080594befafec39e8a85bec6062261bc80e8cb8",
+      "finite_updates": [
+        4
+      ],
+      "calls": {
+        "system": {
+          "bits_and_heap_sha256": "fa3d6f8e632277c24312ca22faa7809f77aced95f85484731bded67b2e2a54c8",
+          "statuses": [
+            "status zero 0 0",
+            "status first 0 0",
+            "status last-proved 0 0",
+            "status past-window 0 0",
+            "status more 0 0"
+          ],
+          "nonfinite_outputs": {
+            "zero": 0,
+            "first": 0,
+            "last-proved": 0,
+            "past-window": 36,
+            "more": 36
+          }
+        },
+        "bounded": {
+          "bits_and_heap_sha256": "b9458f9a024ea4a5c1daea1f6066c565e3d2e9654dc015449228d624f604ad0a",
+          "statuses": [
+            "status zero 0 0",
+            "status first 0 0",
+            "status last-proved 0 0",
+            "status past-window 0 0",
+            "status more 103426 138"
+          ],
+          "nonfinite_outputs": {
+            "zero": 0,
+            "first": 0,
+            "last-proved": 0,
+            "past-window": 36
+          }
+        },
+        "tight": {
+          "bits_and_heap_sha256": "a2e6ee64fd6d7a770b2e8d623505c6592b643b0e7ff7b9618a283ffe8cdc47b0",
+          "statuses": [
+            "status zero 0 0",
+            "status first 103426 67",
+            "status last-proved 103426 67",
+            "status past-window 103426 67",
+            "status more 103426 67"
+          ],
+          "nonfinite_outputs": {
+            "zero": 0
+          }
+        },
+        "denied": {
+          "bits_and_heap_sha256": "db0fa061ef6b222321523ac40f7b8df1c6b28bfa4678a3e8d44861b8d5027d4f",
+          "statuses": [
+            "status zero 0 0",
+            "status first 103426 67",
+            "status last-proved 103426 67",
+            "status past-window 103426 67",
+            "status more 103426 67"
+          ],
+          "nonfinite_outputs": {
+            "zero": 0
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "schema": "mech.polybench.confirmation-protocol.v2",
+  "supersedes": "optimization-confirmation-v1.json",
+  "effective_from_history_index": 104,
+  "decision_blocks_per_case": 24,
+  "reporting_blocks_per_case": 5,
+  "optimization_reporting_slots": [
+    2,
+    7,
+    12,
+    17,
+    22
+  ],
+  "observations": {
+    "optimization": {
+      "decision": 720,
+      "reporting": 375,
+      "total": 1095
+    },
+    "holdout": {
+      "decision": 0,
+      "reporting": 525,
+      "total": 525
+    },
+    "total": {
+      "decision": 720,
+      "reporting": 900,
+      "total": 1620
+    }
+  },
+  "ordering": "Zero-based optimization slots 2, 7, 12, 17, 22 include C and reference kernel actors, then the three existing fresh reporting actors. The other slots contain only the paired Mech kernels. Every case runs 12 candidate-first and 12 incumbent-first kernel pairs. Reporting actor order uses the previous balanced rotations. Holdout is the unchanged five-block reporting schedule.",
+  "reporting": "Optimization Mech kernel medians use all 24 observations and a shared C median from five slots distributed across the campaign. Control reference and fresh medians use five observations. Report counts independently from the promotion samples.",
+  "uncertainty": {
+    "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+    "replicates": 10000,
+    "seed": 142104,
+    "confidence": 0.95,
+    "resampling": "Resample 24 paired optimization kernel blocks with replacement independently per case. Retain all fifteen cases with equal weight.",
+    "interpretation": "Conditional sampling uncertainty for this fixed campaign; does not establish effects across machines or eliminate persistent ordering effects."
+  },
+  "research_outcomes": {
+    "supported_improvement": "Entire 95 percent interval for incumbent/candidate is above 1.",
+    "supported_regression": "Entire interval is below 1.",
+    "inconclusive": "Interval contains 1."
+  },
+  "invariants": "No retries, exclusions, optional stopping, source/timer/cache/input/C flag changes, or holdout selection. All existing 900 observations are retained. No historical reclassification."
+}

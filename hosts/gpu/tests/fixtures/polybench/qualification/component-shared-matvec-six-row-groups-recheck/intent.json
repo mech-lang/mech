@@ -1,0 +1,21 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-matvec-six-row-groups-recheck",
+  "optimization_cases": [
+    "bicg",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-six-row-groups/intent.md",
+      "sha256": "ecb148b89e7c5cb0f35eaedc2af9f7007a97cb647f420c477f1bd78478c40ed8"
+    }
+  ],
+  "hypothesis": "Keep six independent forward sums across complete two-column packs when the row schedule reduces auxiliary traffic.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

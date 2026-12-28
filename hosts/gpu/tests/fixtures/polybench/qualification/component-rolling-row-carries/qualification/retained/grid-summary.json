@@ -1,0 +1,36 @@
+{
+  "original": {
+    "ordinary": {
+      "sha256": "05a91e8083e90d5b657ee2e81215b8ea947b0ce9fec28002af076d0951bcf916",
+      "success": 374,
+      "errors": 319
+    },
+    "denied": {
+      "sha256": "baacd7d6ec13e6898239c66f922ebc88ccdd0e799d1ce2b1d5ca8dd21465bd3b",
+      "success": 329,
+      "errors": 364
+    },
+    "bounded": {
+      "sha256": "05a91e8083e90d5b657ee2e81215b8ea947b0ce9fec28002af076d0951bcf916",
+      "success": 374,
+      "errors": 319
+    }
+  },
+  "decoded": {
+    "ordinary": {
+      "sha256": "05a91e8083e90d5b657ee2e81215b8ea947b0ce9fec28002af076d0951bcf916",
+      "success": 374,
+      "errors": 319
+    },
+    "denied": {
+      "sha256": "baacd7d6ec13e6898239c66f922ebc88ccdd0e799d1ce2b1d5ca8dd21465bd3b",
+      "success": 329,
+      "errors": 364
+    },
+    "bounded": {
+      "sha256": "05a91e8083e90d5b657ee2e81215b8ea947b0ce9fec28002af076d0951bcf916",
+      "success": 374,
+      "errors": 319
+    }
+  }
+}

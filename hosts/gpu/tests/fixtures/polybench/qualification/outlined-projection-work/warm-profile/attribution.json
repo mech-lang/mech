@@ -1,0 +1,177 @@
+{
+  "A/whole/127": {
+    "n": 1272,
+    "counts": {
+      "projection caller other": 267,
+      "other generated": 446,
+      "host": 82,
+      "paired dot": 163,
+      "paired residual": 314
+    },
+    "pct": {
+      "paired dot": 12.814,
+      "paired residual": 24.686,
+      "other pivot arithmetic": 0.0,
+      "projection caller other": 20.991,
+      "caller argument/call/check": 0.0,
+      "pivot prologue/success epilogue": 0.0,
+      "pivot rollback": 0.0,
+      "other generated": 35.063,
+      "host": 6.447
+    }
+  },
+  "A/whole/223": {
+    "n": 714,
+    "counts": {
+      "other generated": 228,
+      "host": 66,
+      "projection caller other": 149,
+      "paired dot": 81,
+      "paired residual": 190
+    },
+    "pct": {
+      "paired dot": 11.345,
+      "paired residual": 26.611,
+      "other pivot arithmetic": 0.0,
+      "projection caller other": 20.868,
+      "caller argument/call/check": 0.0,
+      "pivot prologue/success epilogue": 0.0,
+      "pivot rollback": 0.0,
+      "other generated": 31.933,
+      "host": 9.244
+    }
+  },
+  "A/entry/127": {
+    "n": 1222,
+    "counts": {
+      "other generated": 399,
+      "host": 81,
+      "projection caller other": 228,
+      "paired residual": 347,
+      "paired dot": 167
+    },
+    "pct": {
+      "paired dot": 13.666,
+      "paired residual": 28.396,
+      "other pivot arithmetic": 0.0,
+      "projection caller other": 18.658,
+      "caller argument/call/check": 0.0,
+      "pivot prologue/success epilogue": 0.0,
+      "pivot rollback": 0.0,
+      "other generated": 32.651,
+      "host": 6.628
+    }
+  },
+  "A/entry/223": {
+    "n": 723,
+    "counts": {
+      "other generated": 248,
+      "host": 52,
+      "projection caller other": 156,
+      "paired residual": 169,
+      "paired dot": 98
+    },
+    "pct": {
+      "paired dot": 13.555,
+      "paired residual": 23.375,
+      "other pivot arithmetic": 0.0,
+      "projection caller other": 21.577,
+      "caller argument/call/check": 0.0,
+      "pivot prologue/success epilogue": 0.0,
+      "pivot rollback": 0.0,
+      "other generated": 34.302,
+      "host": 7.192
+    }
+  },
+  "B/whole/127": {
+    "n": 1219,
+    "counts": {
+      "other generated": 424,
+      "host": 120,
+      "projection caller other": 204,
+      "pivot prologue/success epilogue": 5,
+      "other pivot arithmetic": 49,
+      "paired residual": 258,
+      "paired dot": 159
+    },
+    "pct": {
+      "paired dot": 13.043,
+      "paired residual": 21.165,
+      "other pivot arithmetic": 4.02,
+      "projection caller other": 16.735,
+      "caller argument/call/check": 0.0,
+      "pivot prologue/success epilogue": 0.41,
+      "pivot rollback": 0.0,
+      "other generated": 34.783,
+      "host": 9.844
+    }
+  },
+  "B/whole/223": {
+    "n": 681,
+    "counts": {
+      "other generated": 251,
+      "host": 53,
+      "projection caller other": 114,
+      "other pivot arithmetic": 28,
+      "paired residual": 151,
+      "paired dot": 84
+    },
+    "pct": {
+      "paired dot": 12.335,
+      "paired residual": 22.173,
+      "other pivot arithmetic": 4.112,
+      "projection caller other": 16.74,
+      "caller argument/call/check": 0.0,
+      "pivot prologue/success epilogue": 0.0,
+      "pivot rollback": 0.0,
+      "other generated": 36.858,
+      "host": 7.783
+    }
+  },
+  "B/entry/127": {
+    "n": 1201,
+    "counts": {
+      "other generated": 455,
+      "host": 93,
+      "projection caller other": 173,
+      "paired residual": 269,
+      "paired dot": 139,
+      "other pivot arithmetic": 68,
+      "pivot prologue/success epilogue": 4
+    },
+    "pct": {
+      "paired dot": 11.574,
+      "paired residual": 22.398,
+      "other pivot arithmetic": 5.662,
+      "projection caller other": 14.405,
+      "caller argument/call/check": 0.0,
+      "pivot prologue/success epilogue": 0.333,
+      "pivot rollback": 0.0,
+      "other generated": 37.885,
+      "host": 7.744
+    }
+  },
+  "B/entry/223": {
+    "n": 674,
+    "counts": {
+      "other generated": 264,
+      "projection caller other": 121,
+      "host": 40,
+      "paired residual": 125,
+      "other pivot arithmetic": 34,
+      "paired dot": 89,
+      "pivot prologue/success epilogue": 1
+    },
+    "pct": {
+      "paired dot": 13.205,
+      "paired residual": 18.546,
+      "other pivot arithmetic": 5.045,
+      "projection caller other": 17.953,
+      "caller argument/call/check": 0.0,
+      "pivot prologue/success epilogue": 0.148,
+      "pivot rollback": 0.0,
+      "other generated": 39.169,
+      "host": 5.935
+    }
+  }
+}

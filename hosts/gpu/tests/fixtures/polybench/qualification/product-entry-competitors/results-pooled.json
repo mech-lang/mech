@@ -1,0 +1,134 @@
+{
+  "ordinary": {
+    "whole": {
+      "cases": {
+        "2mm": {
+          "previous_ratio": 1.127954762439378,
+          "new_ratio": 1.2090193430288905,
+          "speedup_percent": -6.704986240040278,
+          "interval95_percent": [
+            -13.832872493517678,
+            -0.46507858667023116
+          ]
+        },
+        "3mm": {
+          "previous_ratio": 0.8672784668763694,
+          "new_ratio": 0.9998064805952362,
+          "speedup_percent": -13.255366542529911,
+          "interval95_percent": [
+            -19.637333940476452,
+            -5.519214719251664
+          ]
+        }
+      },
+      "observations": [
+        {
+          "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/ordinary/whole-1/observations.jsonl",
+          "sha256": "c0747fdcc9ce77d30a0936f1942c88a2168e43374a8cb283d6d0bbd8d83051f4"
+        },
+        {
+          "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/ordinary/whole-2/observations.jsonl",
+          "sha256": "1c71493f914346d94a727e0f10fbd0aed4aee71ea3eb83a1fc5c3fc704747ce5"
+        }
+      ]
+    },
+    "entry": {
+      "cases": {
+        "2mm": {
+          "previous_ratio": 1.966486052538669,
+          "new_ratio": 1.7110385432725002,
+          "speedup_percent": 14.929383693344779,
+          "interval95_percent": [
+            7.311797881280269,
+            21.598242214015627
+          ]
+        },
+        "3mm": {
+          "previous_ratio": 2.3984627293952627,
+          "new_ratio": 1.3110749537385018,
+          "speedup_percent": 82.9386430238865,
+          "interval95_percent": [
+            41.50305118897455,
+            104.24228122513695
+          ]
+        }
+      },
+      "observations": [
+        {
+          "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/ordinary/entry-1/observations.jsonl",
+          "sha256": "3dc52c4dd9fc7dfc68925bd4bcc032fbd1a4002c9435ecdce920f673b80413f0"
+        },
+        {
+          "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/ordinary/entry-2/observations.jsonl",
+          "sha256": "aa6ca1364ecf9b48fa5de03e0b789e56130b34ee61529ee6fde09e9d998e1725"
+        }
+      ]
+    }
+  },
+  "same-layout": {
+    "whole": {
+      "cases": {
+        "2mm": {
+          "previous_ratio": 1.2755372651847088,
+          "new_ratio": 1.2374529114748325,
+          "speedup_percent": 3.0776406404415146,
+          "interval95_percent": [
+            -13.375063832243871,
+            11.746007327091768
+          ]
+        },
+        "3mm": {
+          "previous_ratio": 0.9368360305511171,
+          "new_ratio": 1.3085170407582938,
+          "speedup_percent": -28.404751228290102,
+          "interval95_percent": [
+            -32.023927767357705,
+            -24.689807320016566
+          ]
+        }
+      },
+      "observations": [
+        {
+          "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/same-layout/whole-1/observations.jsonl",
+          "sha256": "d702e95732042cf86c3d6d822bbfe0b3f6358cb8ef6d47aff80600f352674033"
+        },
+        {
+          "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/same-layout/whole-2/observations.jsonl",
+          "sha256": "3662aeb31a0a3d1e250f78b05ee7bd9a4d311c5b12f137182e2e2bd32b80ee27"
+        }
+      ]
+    },
+    "entry": {
+      "cases": {
+        "2mm": {
+          "previous_ratio": 3.02029885270953,
+          "new_ratio": 1.6873414669657198,
+          "speedup_percent": 78.99748876205925,
+          "interval95_percent": [
+            35.19706168367023,
+            107.93317055210676
+          ]
+        },
+        "3mm": {
+          "previous_ratio": 1.9894876318189112,
+          "new_ratio": 1.4806745455866395,
+          "speedup_percent": 34.363600546039066,
+          "interval95_percent": [
+            24.694630376966376,
+            69.29470213839679
+          ]
+        }
+      },
+      "observations": [
+        {
+          "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/same-layout/entry-1/observations.jsonl",
+          "sha256": "ab7a32b6057b953014b7c314b03744a6b4f8a63ec71df4c4f448bfa6eaf7d993"
+        },
+        {
+          "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/same-layout/entry-2/observations.jsonl",
+          "sha256": "3d0c4ff847700234e78a02d56c59406492fc53a046326dee33ae7dc3c13bc659"
+        }
+      ]
+    }
+  }
+}

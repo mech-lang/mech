@@ -1,0 +1,945 @@
+{
+  "schema": "mech.polybench.retained-numeric-components-plan.v1",
+  "created_at": "2026-11-30T19:42:30.586094+00:00",
+  "source_parent": "1786513a228086f0b77ba55ed81150d594b315eb",
+  "working_foundation_fingerprint": "dce7db64ffb85e9cced944cf033a534707a32157f460b4fe80b914ee505ba66c",
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/common/ssa_words.rs",
+    "hosts/gpu/src/native_artifact/codegen/common/ssa_words_tests.rs",
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs",
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_generator.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/compact/layout.rs",
+    "hosts/gpu/src/native_artifact/program/compiler.rs",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_transaction.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_f64_homes.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_kernel.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/transactional_numeric_phases.rs"
+  ],
+  "actual_new_source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/common/ssa_words.rs",
+    "hosts/gpu/src/native_artifact/codegen/common/ssa_words_tests.rs",
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs",
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_generator.rs",
+    "hosts/gpu/src/native_artifact/program/compact/layout.rs",
+    "hosts/gpu/src/native_artifact/program/compiler.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_f64_homes.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_generator_kernel.rs"
+  ],
+  "retained_typed": {
+    "source_worktree": "/private/tmp/mech-polybench-typed-f64-component",
+    "compiler_fingerprint": "f3433ee867a6eaf22f76c74423dcf83fef247f24b5db8069bfbeab7dda144603",
+    "qualified_receipt": "training-experiments/typed-f64-residence-component-development.json",
+    "results": "training-experiments/typed-f64-residence-component-results.json",
+    "source_component": "compiler-components/typed-f64-residence",
+    "retained": true,
+    "integration_blocked_before_this_work": true,
+    "single810campaign_exhausted": true,
+    "normal_default": "Typed; compile-only absent setting; no evaluation dispatch"
+  },
+  "qualified_transaction": {
+    "compiler_fingerprint": "dce7db64ffb85e9cced944cf033a534707a32157f460b4fe80b914ee505ba66c",
+    "qualification": "training-experiments/transaction-first-use-facts-development.json",
+    "qualification_sha256": "32fa6105b0e11a84c3715649488e3631a8eca7f4f9c4f7fdfd507bdda3995ffb",
+    "native_guard_path": "Reused fixed target-validation route3to6instructions instead of70to71, exact current execution bound. Changing streams/body retained; late reuse resets5banks and replays once.",
+    "tests": 1017,
+    "source_component": "compiler-components/transaction-first-use-facts",
+    "performance_measured": false
+  },
+  "material_new_work": "Integrate the retained typed-F64 generator lowering on a transaction with newly proved lazy immutable-map facts and physically demonstrated repeated-check removal. This combines two independently qualified source capabilities. It is not a fresh fingerprint used to retry the exhausted R145 component-only campaign.",
+  "implementation": "Three-way merge each retained typed file against exact accepted70 source into the qualified first-use foundation; preserve all current transaction changes. No compiler case-name/dimension rules, source rewrites, timer/cache/input/C flags or backend changes. Keep Typed default and transaction/facts default enabled.",
+  "qualification": "Exact source all-target check/build, focused original/decoded/restored IEEE/alias/cap/error/skip/late-failure/retry/choice-isolation and full maintained16groups including4features. Full O15 Object/counter/finite-C census. Actual complete GS native functions must retain source03 first-use code; Deriche Typed functions must retain componentC code. Other13 retain source-derived ordinary functions, Seidel16392/288, no FMA. Fresh same-PID executing-code binding for transaction and FPR mechanism (or transparently documented exact-function evidence reuse) plus current complete-call allocation census.",
+  "research_screen": {
+    "policy": "performance-selection-policy-v5.json",
+    "policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf",
+    "target_policy": "optimization-target-policy-v10.json",
+    "target_policy_sha256": "37b77b4270a19b8fd49fb02ace378aa78b8511c7bb8aabfb6d4aef55dd838ca2",
+    "actors": [
+      "accepted70",
+      "candidate"
+    ],
+    "optimization_cases": [
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "cholesky",
+      "correlation",
+      "covariance",
+      "deriche",
+      "doitgen",
+      "durbin",
+      "gemm",
+      "gramschmidt",
+      "mvt",
+      "nussinov",
+      "seidel-2d"
+    ],
+    "observations": 210,
+    "observations_per_actor_case": 7,
+    "schedule": [
+      {
+        "case": "2mm",
+        "pair": 0,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "2mm",
+        "pair": 1,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "2mm",
+        "pair": 2,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "2mm",
+        "pair": 3,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "2mm",
+        "pair": 4,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "2mm",
+        "pair": 5,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "2mm",
+        "pair": 6,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "3mm",
+        "pair": 0,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "3mm",
+        "pair": 1,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "3mm",
+        "pair": 2,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "3mm",
+        "pair": 3,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "3mm",
+        "pair": 4,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "3mm",
+        "pair": 5,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "3mm",
+        "pair": 6,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "atax",
+        "pair": 0,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "atax",
+        "pair": 1,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "atax",
+        "pair": 2,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "atax",
+        "pair": 3,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "atax",
+        "pair": 4,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "atax",
+        "pair": 5,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "atax",
+        "pair": 6,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "bicg",
+        "pair": 0,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "bicg",
+        "pair": 1,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "bicg",
+        "pair": 2,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "bicg",
+        "pair": 3,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "bicg",
+        "pair": 4,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "bicg",
+        "pair": 5,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "bicg",
+        "pair": 6,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "cholesky",
+        "pair": 0,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "cholesky",
+        "pair": 1,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "cholesky",
+        "pair": 2,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "cholesky",
+        "pair": 3,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "cholesky",
+        "pair": 4,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "cholesky",
+        "pair": 5,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "cholesky",
+        "pair": 6,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "correlation",
+        "pair": 0,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "correlation",
+        "pair": 1,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "correlation",
+        "pair": 2,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "correlation",
+        "pair": 3,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "correlation",
+        "pair": 4,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "correlation",
+        "pair": 5,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "correlation",
+        "pair": 6,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "covariance",
+        "pair": 0,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "covariance",
+        "pair": 1,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "covariance",
+        "pair": 2,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "covariance",
+        "pair": 3,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "covariance",
+        "pair": 4,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "covariance",
+        "pair": 5,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "covariance",
+        "pair": 6,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "deriche",
+        "pair": 0,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "deriche",
+        "pair": 1,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "deriche",
+        "pair": 2,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "deriche",
+        "pair": 3,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "deriche",
+        "pair": 4,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "deriche",
+        "pair": 5,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "deriche",
+        "pair": 6,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "doitgen",
+        "pair": 0,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "doitgen",
+        "pair": 1,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "doitgen",
+        "pair": 2,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "doitgen",
+        "pair": 3,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "doitgen",
+        "pair": 4,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "doitgen",
+        "pair": 5,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "doitgen",
+        "pair": 6,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "durbin",
+        "pair": 0,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "durbin",
+        "pair": 1,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "durbin",
+        "pair": 2,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "durbin",
+        "pair": 3,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "durbin",
+        "pair": 4,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "durbin",
+        "pair": 5,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "durbin",
+        "pair": 6,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "gemm",
+        "pair": 0,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "gemm",
+        "pair": 1,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "gemm",
+        "pair": 2,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "gemm",
+        "pair": 3,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "gemm",
+        "pair": 4,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "gemm",
+        "pair": 5,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "gemm",
+        "pair": 6,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "gramschmidt",
+        "pair": 0,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "gramschmidt",
+        "pair": 1,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "gramschmidt",
+        "pair": 2,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "gramschmidt",
+        "pair": 3,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "gramschmidt",
+        "pair": 4,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "gramschmidt",
+        "pair": 5,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "gramschmidt",
+        "pair": 6,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "mvt",
+        "pair": 0,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "mvt",
+        "pair": 1,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "mvt",
+        "pair": 2,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "mvt",
+        "pair": 3,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "mvt",
+        "pair": 4,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "mvt",
+        "pair": 5,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "mvt",
+        "pair": 6,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "nussinov",
+        "pair": 0,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "nussinov",
+        "pair": 1,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "nussinov",
+        "pair": 2,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "nussinov",
+        "pair": 3,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "nussinov",
+        "pair": 4,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "nussinov",
+        "pair": 5,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "nussinov",
+        "pair": 6,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "seidel-2d",
+        "pair": 0,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "seidel-2d",
+        "pair": 1,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "seidel-2d",
+        "pair": 2,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "seidel-2d",
+        "pair": 3,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "seidel-2d",
+        "pair": 4,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "seidel-2d",
+        "pair": 5,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "seidel-2d",
+        "pair": 6,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      }
+    ],
+    "process_boundary": "Fresh process per single checked evaluation observation; unchanged production warmup/cache/caps/timer",
+    "statistic": "Equal-weight geometric mean of accepted70/candidate medians for all15O; >1 selects existing independent975formal. Retain all210, no exclusions/retries/per-case veto.",
+    "qualification_and_pushed_source_required": true,
+    "new_C_ratios": false,
+    "holdout_observations": 0
+  },
+  "formal_if_selected": {
+    "protocol": "optimization-confirmation-v1.json",
+    "protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "observations": 975,
+    "promotion": "Existing O15 paired-block bootstrap lower95percent>1,10000replicates seed142071; contemporaneous accepted70 control.",
+    "holdout": "Report both aggregate sets and C distance only; never select/diagnose/tune/veto/restore/retry onH.",
+    "original_reference_and_C_controls_unchanged": true
+  },
+  "retention": "Preserve both retained source capabilities if integration remains unsupported or loses. Separate production disposition from capability retention; no automatic restoration to accepted70. Diagnose integration collateral onO only; a new materially changed next candidate requires prospective work.",
+  "maximum_architectural_directions": 2,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

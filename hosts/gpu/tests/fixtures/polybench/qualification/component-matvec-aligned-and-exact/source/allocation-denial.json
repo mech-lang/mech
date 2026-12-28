@@ -1,0 +1,98 @@
+{
+  "bicg/original": {
+    "object_sha256": "f45ecad8ccec5a3ea2923a8aaacbba196e52a062bf9f6ec8d8777d8527573598",
+    "output_sha256": "44500c8a73e3ad7801f623938aa8e5c36f455f75f01d471b9b1bf5d387032f84",
+    "logical_counts": {
+      "first": [
+        2,
+        640,
+        0,
+        640
+      ],
+      "second": [
+        3,
+        944,
+        0,
+        640
+      ],
+      "retry": [
+        2,
+        640,
+        0,
+        640
+      ]
+    }
+  },
+  "bicg/decoded": {
+    "object_sha256": "f45ecad8ccec5a3ea2923a8aaacbba196e52a062bf9f6ec8d8777d8527573598",
+    "output_sha256": "44500c8a73e3ad7801f623938aa8e5c36f455f75f01d471b9b1bf5d387032f84",
+    "logical_counts": {
+      "first": [
+        2,
+        640,
+        0,
+        640
+      ],
+      "second": [
+        3,
+        944,
+        0,
+        640
+      ],
+      "retry": [
+        2,
+        640,
+        0,
+        640
+      ]
+    }
+  },
+  "mvt/original": {
+    "object_sha256": "b1c6cc67d28b6d21d92b26cd68677d9d698b95ebf8a75f0641fe97ccf5c15d61",
+    "output_sha256": "4190e8799b73153119cec25f15f7b4cc4e0833b58752db44b12daccd2d40d63c",
+    "logical_counts": {
+      "first": [
+        4,
+        1280,
+        0,
+        944
+      ],
+      "second": [
+        5,
+        1616,
+        0,
+        944
+      ],
+      "retry": [
+        2,
+        640,
+        0,
+        640
+      ]
+    }
+  },
+  "mvt/decoded": {
+    "object_sha256": "b1c6cc67d28b6d21d92b26cd68677d9d698b95ebf8a75f0641fe97ccf5c15d61",
+    "output_sha256": "4190e8799b73153119cec25f15f7b4cc4e0833b58752db44b12daccd2d40d63c",
+    "logical_counts": {
+      "first": [
+        4,
+        1280,
+        0,
+        944
+      ],
+      "second": [
+        5,
+        1616,
+        0,
+        944
+      ],
+      "retry": [
+        2,
+        640,
+        0,
+        640
+      ]
+    }
+  }
+}

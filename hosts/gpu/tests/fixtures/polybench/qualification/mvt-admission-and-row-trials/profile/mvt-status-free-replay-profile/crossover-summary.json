@@ -1,0 +1,65 @@
+{
+  "complete": {
+    "before_over_C": 1.182181818181818,
+    "after_over_C": 1.1818181818181817,
+    "saved_share_of_C": 0.00036363636363636356,
+    "paired95_share_of_C": [
+      -0.07527272727272726,
+      0.07415254237288135
+    ]
+  },
+  "binding": {
+    "before_over_C": 0.15127272727272725,
+    "after_over_C": 0.15199999999999997,
+    "saved_share_of_C": -0.0007272727272727271,
+    "paired95_share_of_C": [
+      -0.0589090909090909,
+      0.0007385524372230429
+    ]
+  },
+  "admission": {
+    "before_over_C": 0.1515151515151515,
+    "after_over_C": 0.1515151515151515,
+    "saved_share_of_C": 0.0,
+    "paired95_share_of_C": [
+      -0.03030303030303031,
+      0.0
+    ]
+  },
+  "allocation": {
+    "before_over_C": 0.0909090909090909,
+    "after_over_C": 0.0909090909090909,
+    "saved_share_of_C": 0.0,
+    "paired95_share_of_C": [
+      -0.031257814453613406,
+      0.0909090909090909
+    ]
+  },
+  "numerical": {
+    "before_over_C": 0.7878787878787877,
+    "after_over_C": 0.7878787878787877,
+    "saved_share_of_C": 0.0,
+    "paired95_share_of_C": [
+      -0.03125781445361346,
+      0.05885122410546134
+    ]
+  },
+  "publication": {
+    "before_over_C": 0.0,
+    "after_over_C": 0.0,
+    "saved_share_of_C": 0.0,
+    "paired95_share_of_C": [
+      0.0,
+      0.0
+    ]
+  },
+  "cleanup": {
+    "before_over_C": 0.060363636363636355,
+    "after_over_C": 0.06109090909090908,
+    "saved_share_of_C": -0.0007272727272727271,
+    "paired95_share_of_C": [
+      -0.03150787696924231,
+      0.0007272727272727271
+    ]
+  }
+}

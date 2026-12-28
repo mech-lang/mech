@@ -1,0 +1,996 @@
+{
+  "schema": "mech.polybench.empty-source-activation-cost.v1",
+  "created_at": "2026-12-01T19:49:06.227760+00:00",
+  "complete": true,
+  "cases": {
+    "2mm": {
+      "original_C": {
+        "ri_instructions": {
+          "median": 24948,
+          "blocks": [
+            24948,
+            28086,
+            26346,
+            24263,
+            24158,
+            24741,
+            25212
+          ],
+          "over_C": 1.0,
+          "fraction_of_checked": 0.24929801245091082
+        },
+        "ri_cycles": {
+          "median": 8484,
+          "blocks": [
+            -27995,
+            9558,
+            11355,
+            5143,
+            -623,
+            9338,
+            8484
+          ],
+          "over_C": 1.0,
+          "fraction_of_checked": 0.1107253791339302
+        }
+      },
+      "checked": {
+        "ri_instructions": {
+          "median": 100073,
+          "blocks": [
+            99958,
+            100073,
+            98785,
+            103359,
+            100628,
+            100276,
+            99165
+          ],
+          "over_C": 4.0112634279300945,
+          "fraction_of_checked": 1.0
+        },
+        "ri_cycles": {
+          "median": 76622,
+          "blocks": [
+            100425,
+            77842,
+            69185,
+            76730,
+            63056,
+            76622,
+            57458
+          ],
+          "over_C": 9.031353135313532,
+          "fraction_of_checked": 1.0
+        }
+      },
+      "activation": {
+        "ri_instructions": {
+          "median": 7868,
+          "blocks": [
+            7898,
+            6024,
+            8788,
+            7870,
+            7868,
+            6810,
+            3659
+          ],
+          "over_C": 0.3153759820426487,
+          "fraction_of_checked": 0.07862260549798647
+        },
+        "ri_cycles": {
+          "median": 14752,
+          "blocks": [
+            10751,
+            4308,
+            27219,
+            16224,
+            23302,
+            14752,
+            11438
+          ],
+          "over_C": 1.7388024516737388,
+          "fraction_of_checked": 0.19252956070058208
+        }
+      },
+      "turn": {
+        "ri_instructions": {
+          "median": 84475,
+          "blocks": [
+            84475,
+            84391,
+            84314,
+            105971,
+            84858,
+            84474,
+            84803
+          ],
+          "over_C": 3.3860429693763026,
+          "fraction_of_checked": 0.8441337823388926
+        },
+        "ri_cycles": {
+          "median": 57784,
+          "blocks": [
+            50260,
+            57784,
+            59436,
+            57989,
+            61001,
+            56174,
+            54627
+          ],
+          "over_C": 6.810938236680811,
+          "fraction_of_checked": 0.7541437185142649
+        }
+      }
+    },
+    "3mm": {
+      "original_C": {
+        "ri_instructions": {
+          "median": 40950,
+          "blocks": [
+            41216,
+            40876,
+            41832,
+            40950,
+            39890,
+            41048,
+            40285
+          ],
+          "over_C": 1.0,
+          "fraction_of_checked": 0.353770528625608
+        },
+        "ri_cycles": {
+          "median": 9979,
+          "blocks": [
+            8161,
+            9847,
+            19513,
+            9228,
+            33566,
+            9979,
+            15341
+          ],
+          "over_C": 1.0,
+          "fraction_of_checked": 0.12758748545638193
+        }
+      },
+      "checked": {
+        "ri_instructions": {
+          "median": 115753,
+          "blocks": [
+            115179,
+            115753,
+            115107,
+            118818,
+            132544,
+            114947,
+            123487
+          ],
+          "over_C": 2.8266910866910866,
+          "fraction_of_checked": 1.0
+        },
+        "ri_cycles": {
+          "median": 78213,
+          "blocks": [
+            55551,
+            78213,
+            67365,
+            90549,
+            92744,
+            68533,
+            86811
+          ],
+          "over_C": 7.837759294518489,
+          "fraction_of_checked": 1.0
+        }
+      },
+      "activation": {
+        "ri_instructions": {
+          "median": 5757,
+          "blocks": [
+            7023,
+            5757,
+            5673,
+            14011,
+            7050,
+            -5641,
+            5367
+          ],
+          "over_C": 0.14058608058608058,
+          "fraction_of_checked": 0.04973521204634005
+        },
+        "ri_cycles": {
+          "median": 12106,
+          "blocks": [
+            12106,
+            3353,
+            9465,
+            18654,
+            17200,
+            -5549,
+            20145
+          ],
+          "over_C": 1.21314760998096,
+          "fraction_of_checked": 0.15478245304489024
+        }
+      },
+      "turn": {
+        "ri_instructions": {
+          "median": 104951,
+          "blocks": [
+            100656,
+            101918,
+            106090,
+            102450,
+            104951,
+            117712,
+            108080
+          ],
+          "over_C": 2.562905982905983,
+          "fraction_of_checked": 0.906680604390383
+        },
+        "ri_cycles": {
+          "median": 56471,
+          "blocks": [
+            56471,
+            47973,
+            59678,
+            48536,
+            57598,
+            79045,
+            43040
+          ],
+          "over_C": 5.65898386611885,
+          "fraction_of_checked": 0.7220155217163388
+        }
+      }
+    },
+    "atax": {
+      "original_C": {
+        "ri_instructions": {
+          "median": 12087,
+          "blocks": [
+            10775,
+            20278,
+            12087,
+            10530,
+            12240,
+            9870,
+            14547
+          ],
+          "over_C": 1.0,
+          "fraction_of_checked": 0.19164420485175201
+        },
+        "ri_cycles": {
+          "median": 4268,
+          "blocks": [
+            2861,
+            31810,
+            2881,
+            -9776,
+            4268,
+            7855,
+            5219
+          ],
+          "over_C": 1.0,
+          "fraction_of_checked": 0.0594752024079932
+        }
+      },
+      "checked": {
+        "ri_instructions": {
+          "median": 63070,
+          "blocks": [
+            60920,
+            57704,
+            65222,
+            65365,
+            63070,
+            62168,
+            64203
+          ],
+          "over_C": 5.218002812939522,
+          "fraction_of_checked": 1.0
+        },
+        "ri_cycles": {
+          "median": 71761,
+          "blocks": [
+            60269,
+            57970,
+            82603,
+            73692,
+            71761,
+            56319,
+            76566
+          ],
+          "over_C": 16.81373008434864,
+          "fraction_of_checked": 1.0
+        }
+      },
+      "activation": {
+        "ri_instructions": {
+          "median": 6034,
+          "blocks": [
+            6015,
+            6792,
+            4679,
+            8786,
+            7243,
+            6034,
+            5875
+          ],
+          "over_C": 0.49921403160420286,
+          "fraction_of_checked": 0.09567147613762486
+        },
+        "ri_cycles": {
+          "median": 12588,
+          "blocks": [
+            3416,
+            12601,
+            10721,
+            19120,
+            2386,
+            13508,
+            12588
+          ],
+          "over_C": 2.949390815370197,
+          "fraction_of_checked": 0.17541561572441855
+        }
+      },
+      "turn": {
+        "ri_instructions": {
+          "median": 51481,
+          "blocks": [
+            51154,
+            51481,
+            52016,
+            51131,
+            50153,
+            51984,
+            51585
+          ],
+          "over_C": 4.259204103582361,
+          "fraction_of_checked": 0.8162517837323608
+        },
+        "ri_cycles": {
+          "median": 46670,
+          "blocks": [
+            45738,
+            46670,
+            46914,
+            32216,
+            50138,
+            47878,
+            29490
+          ],
+          "over_C": 10.934864104967199,
+          "fraction_of_checked": 0.6503532559468235
+        }
+      }
+    },
+    "bicg": {
+      "original_C": {
+        "ri_instructions": {
+          "median": 24790,
+          "blocks": [
+            20938,
+            26821,
+            24819,
+            22396,
+            24869,
+            20717,
+            24790
+          ],
+          "over_C": 1.0,
+          "fraction_of_checked": 0.41138400265516095
+        },
+        "ri_cycles": {
+          "median": 3773,
+          "blocks": [
+            4970,
+            3178,
+            10330,
+            588,
+            4252,
+            1240,
+            3773
+          ],
+          "over_C": 1.0,
+          "fraction_of_checked": 0.05298785197668703
+        }
+      },
+      "checked": {
+        "ri_instructions": {
+          "median": 60260,
+          "blocks": [
+            68531,
+            57271,
+            57480,
+            60260,
+            62086,
+            59337,
+            69092
+          ],
+          "over_C": 2.4308188785800726,
+          "fraction_of_checked": 1.0
+        },
+        "ri_cycles": {
+          "median": 71205,
+          "blocks": [
+            94567,
+            54189,
+            92778,
+            65997,
+            71205,
+            57526,
+            87083
+          ],
+          "over_C": 18.87225019878081,
+          "fraction_of_checked": 1.0
+        }
+      },
+      "activation": {
+        "ri_instructions": {
+          "median": 6579,
+          "blocks": [
+            6175,
+            8151,
+            7196,
+            5885,
+            7034,
+            3679,
+            6579
+          ],
+          "over_C": 0.2653892698668818,
+          "fraction_of_checked": 0.10917690009956854
+        },
+        "ri_cycles": {
+          "median": 9047,
+          "blocks": [
+            5169,
+            9662,
+            9047,
+            8685,
+            9364,
+            2893,
+            14119
+          ],
+          "over_C": 2.3978266631327854,
+          "fraction_of_checked": 0.12705568429183345
+        }
+      },
+      "turn": {
+        "ri_instructions": {
+          "median": 46941,
+          "blocks": [
+            46152,
+            44993,
+            78809,
+            47777,
+            48012,
+            46941,
+            45793
+          ],
+          "over_C": 1.8935457845905608,
+          "fraction_of_checked": 0.7789744440756721
+        },
+        "ri_cycles": {
+          "median": 47271,
+          "blocks": [
+            58478,
+            52086,
+            54205,
+            47271,
+            45304,
+            47033,
+            30038
+          ],
+          "over_C": 12.528756957328385,
+          "fraction_of_checked": 0.6638719191068043
+        }
+      }
+    },
+    "correlation": {
+      "original_C": {
+        "ri_instructions": {
+          "median": 71273,
+          "blocks": [
+            70658,
+            75095,
+            71273,
+            69688,
+            79042,
+            70938,
+            72608
+          ],
+          "over_C": 1.0,
+          "fraction_of_checked": 0.2198860971937705
+        },
+        "ri_cycles": {
+          "median": 22797,
+          "blocks": [
+            19615,
+            34900,
+            23458,
+            15749,
+            2244,
+            22797,
+            30105
+          ],
+          "over_C": 1.0,
+          "fraction_of_checked": 0.12405045382321572
+        }
+      },
+      "checked": {
+        "ri_instructions": {
+          "median": 324136,
+          "blocks": [
+            321733,
+            323650,
+            324136,
+            332914,
+            323017,
+            325093,
+            341649
+          ],
+          "over_C": 4.547809128281397,
+          "fraction_of_checked": 1.0
+        },
+        "ri_cycles": {
+          "median": 183772,
+          "blocks": [
+            164998,
+            192127,
+            134361,
+            184466,
+            183772,
+            132764,
+            192181
+          ],
+          "over_C": 8.061236127560644,
+          "fraction_of_checked": 1.0
+        }
+      },
+      "activation": {
+        "ri_instructions": {
+          "median": 7826,
+          "blocks": [
+            7962,
+            6136,
+            8870,
+            7058,
+            9016,
+            7826,
+            6393
+          ],
+          "over_C": 0.1098031512634518,
+          "fraction_of_checked": 0.02414418639089765
+        },
+        "ri_cycles": {
+          "median": 8009,
+          "blocks": [
+            1976,
+            11575,
+            -9922,
+            16623,
+            2031,
+            8009,
+            14301
+          ],
+          "over_C": 0.3513181558977058,
+          "fraction_of_checked": 0.043581176675445664
+        }
+      },
+      "turn": {
+        "ri_instructions": {
+          "median": 295568,
+          "blocks": [
+            293716,
+            293646,
+            322067,
+            297642,
+            295568,
+            300818,
+            291983
+          ],
+          "over_C": 4.1469841314382725,
+          "fraction_of_checked": 0.91186415578646
+        },
+        "ri_cycles": {
+          "median": 136183,
+          "blocks": [
+            110973,
+            120808,
+            170923,
+            136183,
+            185795,
+            143128,
+            111012
+          ],
+          "over_C": 5.97372461288766,
+          "fraction_of_checked": 0.741043249243628
+        }
+      }
+    },
+    "covariance": {
+      "original_C": {
+        "ri_instructions": {
+          "median": 73652,
+          "blocks": [
+            72633,
+            74814,
+            73652,
+            75002,
+            71865,
+            74565,
+            64109
+          ],
+          "over_C": 1.0,
+          "fraction_of_checked": 0.43826128350837523
+        },
+        "ri_cycles": {
+          "median": 12402,
+          "blocks": [
+            8834,
+            18587,
+            12121,
+            14425,
+            19193,
+            12402,
+            -2258
+          ],
+          "over_C": 1.0,
+          "fraction_of_checked": 0.1390654960137249
+        }
+      },
+      "checked": {
+        "ri_instructions": {
+          "median": 168055,
+          "blocks": [
+            161503,
+            174951,
+            168055,
+            170136,
+            176048,
+            163754,
+            166319
+          ],
+          "over_C": 2.2817438766089175,
+          "fraction_of_checked": 1.0
+        },
+        "ri_cycles": {
+          "median": 89181,
+          "blocks": [
+            64348,
+            87837,
+            97670,
+            112626,
+            89181,
+            64063,
+            109856
+          ],
+          "over_C": 7.1908563134978225,
+          "fraction_of_checked": 1.0
+        }
+      },
+      "activation": {
+        "ri_instructions": {
+          "median": 6118,
+          "blocks": [
+            6427,
+            4963,
+            6967,
+            6118,
+            6967,
+            5962,
+            5917
+          ],
+          "over_C": 0.0830663118448922,
+          "fraction_of_checked": 0.03640474844544941
+        },
+        "ri_cycles": {
+          "median": 13829,
+          "blocks": [
+            35052,
+            13829,
+            -12608,
+            20182,
+            13204,
+            6900,
+            17117
+          ],
+          "over_C": 1.1150620867602,
+          "fraction_of_checked": 0.15506666218140636
+        }
+      },
+      "turn": {
+        "ri_instructions": {
+          "median": 151928,
+          "blocks": [
+            149411,
+            174757,
+            147946,
+            150657,
+            153512,
+            154400,
+            151928
+          ],
+          "over_C": 2.0627817302992453,
+          "fraction_of_checked": 0.9040373687185743
+        },
+        "ri_cycles": {
+          "median": 70870,
+          "blocks": [
+            70870,
+            90720,
+            65570,
+            65217,
+            68103,
+            74486,
+            95341
+          ],
+          "over_C": 5.714400903080148,
+          "fraction_of_checked": 0.7946759960081183
+        }
+      }
+    },
+    "gemm": {
+      "original_C": {
+        "ri_instructions": {
+          "median": 101786,
+          "blocks": [
+            97576,
+            103187,
+            99074,
+            99915,
+            101786,
+            110820,
+            102811
+          ],
+          "over_C": 1.0,
+          "fraction_of_checked": 1.0566167005771707
+        },
+        "ri_cycles": {
+          "median": 17796,
+          "blocks": [
+            6055,
+            17796,
+            11489,
+            -5752,
+            23422,
+            31087,
+            28537
+          ],
+          "over_C": 1.0,
+          "fraction_of_checked": 0.26364444444444446
+        }
+      },
+      "checked": {
+        "ri_instructions": {
+          "median": 96332,
+          "blocks": [
+            96025,
+            133700,
+            96332,
+            93249,
+            95183,
+            100682,
+            96539
+          ],
+          "over_C": 0.9464169925137053,
+          "fraction_of_checked": 1.0
+        },
+        "ri_cycles": {
+          "median": 67500,
+          "blocks": [
+            63850,
+            84637,
+            57973,
+            59695,
+            67500,
+            69467,
+            78148
+          ],
+          "over_C": 3.7929871881321646,
+          "fraction_of_checked": 1.0
+        }
+      },
+      "activation": {
+        "ri_instructions": {
+          "median": 6628,
+          "blocks": [
+            6720,
+            6205,
+            7005,
+            8063,
+            6628,
+            2599,
+            5928
+          ],
+          "over_C": 0.06511701019786612,
+          "fraction_of_checked": 0.06880372046671926
+        },
+        "ri_cycles": {
+          "median": 6601,
+          "blocks": [
+            22229,
+            3914,
+            -313,
+            14367,
+            20875,
+            -338,
+            6601
+          ],
+          "over_C": 0.3709260507979321,
+          "fraction_of_checked": 0.0977925925925926
+        }
+      },
+      "turn": {
+        "ri_instructions": {
+          "median": 81988,
+          "blocks": [
+            78869,
+            81988,
+            85097,
+            81293,
+            82158,
+            75850,
+            82290
+          ],
+          "over_C": 0.8054938793154265,
+          "fraction_of_checked": 0.8510982850973716
+        },
+        "ri_cycles": {
+          "median": 48452,
+          "blocks": [
+            26011,
+            36687,
+            63044,
+            48560,
+            48452,
+            72311,
+            48242
+          ],
+          "over_C": 2.722634299842661,
+          "fraction_of_checked": 0.7178074074074074
+        }
+      }
+    },
+    "mvt": {
+      "original_C": {
+        "ri_instructions": {
+          "median": 12239,
+          "blocks": [
+            24203,
+            10817,
+            13281,
+            10434,
+            11624,
+            12583,
+            12239
+          ],
+          "over_C": 1.0,
+          "fraction_of_checked": 0.18851562620334858
+        },
+        "ri_cycles": {
+          "median": 5173,
+          "blocks": [
+            8137,
+            -13338,
+            6565,
+            5173,
+            13095,
+            1309,
+            4538
+          ],
+          "over_C": 1.0,
+          "fraction_of_checked": 0.06794866742851138
+        }
+      },
+      "checked": {
+        "ri_instructions": {
+          "median": 64923,
+          "blocks": [
+            65544,
+            63173,
+            62246,
+            57873,
+            73395,
+            64923,
+            66765
+          ],
+          "over_C": 5.304600049023613,
+          "fraction_of_checked": 1.0
+        },
+        "ri_cycles": {
+          "median": 76131,
+          "blocks": [
+            76131,
+            83178,
+            57520,
+            71809,
+            88182,
+            64798,
+            93338
+          ],
+          "over_C": 14.716992074231587,
+          "fraction_of_checked": 1.0
+        }
+      },
+      "activation": {
+        "ri_instructions": {
+          "median": 7413,
+          "blocks": [
+            3714,
+            7413,
+            7719,
+            7679,
+            13285,
+            2476,
+            7324
+          ],
+          "over_C": 0.6056867391126726,
+          "fraction_of_checked": 0.1141814149068897
+        },
+        "ri_cycles": {
+          "median": 12668,
+          "blocks": [
+            5588,
+            12668,
+            13808,
+            27365,
+            11556,
+            15252,
+            9306
+          ],
+          "over_C": 2.4488691281654744,
+          "fraction_of_checked": 0.16639739396566444
+        }
+      },
+      "turn": {
+        "ri_instructions": {
+          "median": 53112,
+          "blocks": [
+            49879,
+            50837,
+            51744,
+            56746,
+            111008,
+            57107,
+            53112
+          ],
+          "over_C": 4.33957022632568,
+          "fraction_of_checked": 0.8180767986691927
+        },
+        "ri_cycles": {
+          "median": 67458,
+          "blocks": [
+            52430,
+            44846,
+            56734,
+            82644,
+            119724,
+            67458,
+            69849
+          ],
+          "over_C": 13.040402087763386,
+          "fraction_of_checked": 0.8860779445954998
+        }
+      }
+    }
+  },
+  "scope": "Original C kernel, full current checked Mech call and both distinct Prepared::run phases on the eight matrix sources. All eight have an empty validated source activation.",
+  "method": "Seven independently paired call/one-instruction processes per interval. At both reached Prepared::run calls, verify x3 against the source activation/turn tags and the return address against the corresponding machine-code call site. Check executing JIT and original C code against the bound images. Small calibrated intervals can include the remaining debugger/system variation.",
+  "source_coverage": "training-experiments/selected-leaf-matrix-factories-activation-coverage.json",
+  "compiler_fingerprint": "946a6803a6a3b74ee0c114afde2a54d514c23c4b40e38fb375b1f837e95f6bbd",
+  "driver_sha256": "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1",
+  "processes": 336,
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-190-selected-leaf-matrix-factories/activation-cost.tar.gz",
+    "sha256": "1b819730d5b8742e96a88d38ca0ebb09f3f63cf6be700e743e0806776deac6ce",
+    "bytes": 553585
+  }
+}

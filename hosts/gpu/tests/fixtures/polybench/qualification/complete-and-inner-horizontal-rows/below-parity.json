@@ -1,0 +1,62 @@
+{
+  "optimization": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "covariance": 0.7787610619469025,
+        "doitgen": 0.7929940697834781,
+        "gemm": 0.8323573314961533
+      },
+      "current": {
+        "covariance": 0.7668672566371681,
+        "doitgen": 0.816025375810233,
+        "gemm": 0.8085888161671833
+      }
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "doitgen": 0.7867066828502459,
+        "gemm": 0.9571674056412985
+      },
+      "current": {
+        "doitgen": 0.7267076984962002,
+        "gemm": 0.9905396901126131
+      }
+    },
+    "direct": {
+      "population": 15,
+      "measured": 4,
+      "previous": {
+        "doitgen": 0.6491848833588273,
+        "gemm": 0.6573147745242393
+      },
+      "current": {
+        "doitgen": 0.6429517111710326,
+        "gemm": 0.6431183978375656
+      }
+    }
+  },
+  "holdout": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "direct": {
+      "population": 15,
+      "measured": 0,
+      "previous": {},
+      "current": {}
+    }
+  }
+}

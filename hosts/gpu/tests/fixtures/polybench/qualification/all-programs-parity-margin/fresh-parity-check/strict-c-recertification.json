@@ -1,0 +1,1400 @@
+{
+  "2mm": {
+    "case": "2mm",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/2mm/suite-qualification.json",
+      "sha256": "d099a4c15ee31a8bb48d0cfa81e2e29b6cde12d7dddcc9c7900627fc26ec748d"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/2mm/strict-complete",
+      "sha256": "388c140b730eff7caff453bad756f0ef5b5e1b008d396c54cf31cacc667cd837"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm",
+      "sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a"
+    },
+    "fresh_check_stdout_sha256": "9f07a87ad9ddd3380dce29ec2797945c3c5e89362dba5d7c715593dd9ed2566b",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            24
+          ]
+        ],
+        "cells": 384,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            24
+          ]
+        ],
+        "cells": 384,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c"
+      }
+    }
+  },
+  "3mm": {
+    "case": "3mm",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/3mm/suite-qualification.json",
+      "sha256": "f5328cf9f50786e061053878572aa6e22a13e6de669833b641d0f37d77baef8b"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/3mm/strict-complete",
+      "sha256": "f4014bdeb2760846b63ace449b6e611db8e32aaf73ba7ea82826323cf39b0364"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/3mm",
+      "sha256": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d"
+    },
+    "fresh_check_stdout_sha256": "7212a83877d250b39b14c0e5c9512a1bb7f0aca5474e2bb0308b073ede6ae2c1",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            22
+          ]
+        ],
+        "cells": 352,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            22
+          ]
+        ],
+        "cells": 352,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5"
+      }
+    }
+  },
+  "adi": {
+    "case": "adi",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/adi/suite-qualification.json",
+      "sha256": "f63eb8f666d214fa87cbf56acc2b4a028c887815c9206f8f57dce69b40938adf"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/adi/strict-complete",
+      "sha256": "72052cfdaddc724a063a6125201e10b1203bcf0bfa60137eb767f562e8b3b839"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/adi",
+      "sha256": "2cb99d1df6fc1a5875490651e63fc5eec8ff33b7a3acc3d6ebd90bdcd31dd004"
+    },
+    "fresh_check_stdout_sha256": "0c87c3473cffde8f22710c645b7904c1f804339b54a0f29be0089ef01c348480",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            20,
+            20
+          ]
+        ],
+        "cells": 400,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            20,
+            20
+          ]
+        ],
+        "cells": 400,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd"
+      }
+    }
+  },
+  "atax": {
+    "case": "atax",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/atax/suite-qualification.json",
+      "sha256": "40a5740cdc5b963590cf1f89f6a023d98e8983db69d109315a5770fe734a0709"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/atax/strict-complete",
+      "sha256": "d23493804ae57b77bc3bbbb3bd5ac79f956ee31c8dba2d85c701c6977592a0f2"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/atax",
+      "sha256": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092"
+    },
+    "fresh_check_stdout_sha256": "6ae41441a113f08269c6350acbb2c6042cc8af859b33946c4ad6e18fa05370da",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            42,
+            1
+          ]
+        ],
+        "cells": 42,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            42,
+            1
+          ]
+        ],
+        "cells": 42,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c"
+      }
+    }
+  },
+  "bicg": {
+    "case": "bicg",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/bicg/suite-qualification.json",
+      "sha256": "91ad68b07ecc52ce35be6d2dbec8ff188ce3094594e5599c6508db21a41be1a0"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/bicg/strict-complete",
+      "sha256": "122736fc29cea956f3f3b06e5a95b34b0e2cabf0b22684787b8d7a3e85892e83"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/bicg",
+      "sha256": "bd4b0260113dae3f89ec5f3f9cd184afbb52116df96478f9f67f5feb25dbb8a0"
+    },
+    "fresh_check_stdout_sha256": "c553d96b6375a58de3cf83e99695666782be7b9018372ad08cd2ecca90cb9b70",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            38,
+            1
+          ],
+          [
+            42,
+            1
+          ]
+        ],
+        "cells": 80,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            38,
+            1
+          ],
+          [
+            42,
+            1
+          ]
+        ],
+        "cells": 80,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa"
+      }
+    }
+  },
+  "cholesky": {
+    "case": "cholesky",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/cholesky/suite-qualification.json",
+      "sha256": "5b7377c94b0937650ad6b64ca9550c946eb84638e2a9bcf390d90e5878502dbd"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/cholesky/strict-complete",
+      "sha256": "9f6b50b40132c7bbd1529f566b822daa55a44d9f599c0c5ddd73beb1299d6f1b"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/cholesky",
+      "sha256": "6710d27fc9e410fa389d06eabf53552a816cbd4c8db3e1ec36958c165039d75f"
+    },
+    "fresh_check_stdout_sha256": "b27367351316ab3a48aaf623355fee774984f79da7ff5a1d11207e02190550d2",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            40,
+            40
+          ]
+        ],
+        "cells": 1600,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "2a755b01a5e73bda138cdd3f24c044de82d7a99100828f87dd9749ff7d6f1def"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            40,
+            40
+          ]
+        ],
+        "cells": 1600,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "2a755b01a5e73bda138cdd3f24c044de82d7a99100828f87dd9749ff7d6f1def"
+      }
+    }
+  },
+  "correlation": {
+    "case": "correlation",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/correlation/suite-qualification.json",
+      "sha256": "fb75616a646ced764dda91839f91027575bde88b0d462a0b35a9a2232a9a32dd"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/correlation/strict-complete",
+      "sha256": "60d4da0db0a53fcba820b3bb3eb0c33bf328ae58fce0967de490243e19926a79"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/correlation",
+      "sha256": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b"
+    },
+    "fresh_check_stdout_sha256": "a908df706d85db089a04cc7af95eb808aa326862d05169eca956a9e447f45f09",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            28,
+            28
+          ]
+        ],
+        "cells": 784,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            28,
+            28
+          ]
+        ],
+        "cells": 784,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+      }
+    }
+  },
+  "covariance": {
+    "case": "covariance",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/covariance/suite-qualification.json",
+      "sha256": "e33f23ec6136f10478472679a9c8148a2b06e1f5652af72343340084c0bdb938"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/covariance/strict-complete",
+      "sha256": "16c6a5aa7edc916fe376b9f4b949cdc80c7f9ffb94e860f7249bea1858ee92e2"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/covariance",
+      "sha256": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a"
+    },
+    "fresh_check_stdout_sha256": "04da5bbe661b7ed0f182db78586f2c7c25713d2b996540347d384ad4d7d51ad0",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            28,
+            28
+          ]
+        ],
+        "cells": 784,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            28,
+            28
+          ]
+        ],
+        "cells": 784,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8"
+      }
+    }
+  },
+  "deriche": {
+    "case": "deriche",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/deriche/suite-qualification.json",
+      "sha256": "834b70416e4ad1802d2dd5b2b1a3136e4e0834c3bf8b74dd782d424eda45b09c"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/deriche/strict-complete",
+      "sha256": "4d8860f97b2e13948ac49570c280ed939f0a633e224c9d19877365c355d96561"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/deriche",
+      "sha256": "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a"
+    },
+    "fresh_check_stdout_sha256": "4a3f02ec190ae6d66946a8fa3a21ec8760df2f11ab54a84d595b32474bcd6c55",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            64,
+            64
+          ]
+        ],
+        "cells": 4096,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            64,
+            64
+          ]
+        ],
+        "cells": 4096,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+      }
+    }
+  },
+  "doitgen": {
+    "case": "doitgen",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/doitgen/suite-qualification.json",
+      "sha256": "e9d0780aa3f049a352f2a39f75176a3b9565d1140521abddc4a4e40f9320846f"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/doitgen/strict-complete",
+      "sha256": "e91ab80f9687f45687bc186c22ec15879a05597acb47e195a489b22450a3919f"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen",
+      "sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e"
+    },
+    "fresh_check_stdout_sha256": "dd0a3a4ae37447d691a8235a798fd6eb8782f5be37de4045bdbf0212cba22308",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            80,
+            12
+          ]
+        ],
+        "cells": 960,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            80,
+            12
+          ]
+        ],
+        "cells": 960,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87"
+      }
+    }
+  },
+  "durbin": {
+    "case": "durbin",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/durbin/suite-qualification.json",
+      "sha256": "b5a06da53ce225f3c604cb9a5929fa01c1722b546115dbad1304b9120a633895"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/durbin/strict-complete",
+      "sha256": "7336bf81e1ade3eb0862abd9cc4a948f08da75d43f9c6b771ba9398a8f3a13c5"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/durbin",
+      "sha256": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748"
+    },
+    "fresh_check_stdout_sha256": "2ed35208226281400423e11115963b6804b648cde72c6bf77f38164630ec759a",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            40,
+            1
+          ]
+        ],
+        "cells": 40,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            40,
+            1
+          ]
+        ],
+        "cells": 40,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75"
+      }
+    }
+  },
+  "fdtd-2d": {
+    "case": "fdtd-2d",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/fdtd-2d/suite-qualification.json",
+      "sha256": "a81c8db3fae5f57087a3ddb857820463faeffc8dedff8f69caae3e1b644b7e2b"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/fdtd-2d/strict-complete",
+      "sha256": "e7a03836a350a9b0c33597ee5fa1f7b13922c051eae8ea67fba12ac1764538b6"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/fdtd-2d",
+      "sha256": "3c55e67a42a3939c265dfa17ae9a1e9a0a2ddc9758d840b8ef335046cb528151"
+    },
+    "fresh_check_stdout_sha256": "13f41a74c7eb35f60a8efdba07b495b4982c5ebdc0b548445754648de45075d8",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            20,
+            30
+          ],
+          [
+            20,
+            30
+          ],
+          [
+            20,
+            30
+          ]
+        ],
+        "cells": 1800,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            20,
+            30
+          ],
+          [
+            20,
+            30
+          ],
+          [
+            20,
+            30
+          ]
+        ],
+        "cells": 1800,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618"
+      }
+    }
+  },
+  "floyd-warshall": {
+    "case": "floyd-warshall",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/floyd-warshall/suite-qualification.json",
+      "sha256": "796a93a28c18c42f16f7e3f3ea2864cb5f50a96095588c788f334e66ddb7fd42"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/floyd-warshall/strict-complete",
+      "sha256": "7de71a777054dca036c5eccddc2e7859deadf547705959d2d54c799e65fe7f9c"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/floyd-warshall",
+      "sha256": "485f53dc282a4022595c61993d3de18a276a6f4b8ec319072cb94652191f8a20"
+    },
+    "fresh_check_stdout_sha256": "d4d513a42be80ecb5c31338d2fc3110af6d7faaf1d3c8571f31a26cd4e2a2eb8",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            60,
+            60
+          ]
+        ],
+        "cells": 3600,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            60,
+            60
+          ]
+        ],
+        "cells": 3600,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5"
+      }
+    }
+  },
+  "gemm": {
+    "case": "gemm",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gemm/suite-qualification.json",
+      "sha256": "a123ee264ec674bb5af495f59e30a4ecb07e39fda39fd429416547425aca93db"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gemm/strict-complete",
+      "sha256": "c9beabcb7a8cb71918919de790c6ef2722f433fe72636b7486141f2a885f757b"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/gemm",
+      "sha256": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019"
+    },
+    "fresh_check_stdout_sha256": "94d8d9cee7af52afda60f22b1cad66872f41deca0064524a1fc941a9122f1b65",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            20,
+            25
+          ]
+        ],
+        "cells": 500,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            20,
+            25
+          ]
+        ],
+        "cells": 500,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c"
+      }
+    }
+  },
+  "gemver": {
+    "case": "gemver",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gemver/suite-qualification.json",
+      "sha256": "47233f625892a8a33e14bf8ac526101e77e74babfe7e3c4289a33cdadccd30b0"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gemver/strict-complete",
+      "sha256": "5f2c820e28f07a5612c5d3a66ee8ece0ec9beeadd4cfe339064f1f2d89198b56"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/gemver",
+      "sha256": "37ff7d7b8f8e5b20a469e7f80483b6c7296f80a2e4e59e53a01868a598c582e7"
+    },
+    "fresh_check_stdout_sha256": "eb8be361e3631fcf4e2eb98347d30f68310ed28663e468a6802d3e5f9d349989",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            40,
+            1
+          ]
+        ],
+        "cells": 40,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "664e1174e3e38588946e4df3d2f18ed4b89883958d4b8aa7d137978dc5eb2fbe"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            40,
+            1
+          ]
+        ],
+        "cells": 40,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "664e1174e3e38588946e4df3d2f18ed4b89883958d4b8aa7d137978dc5eb2fbe"
+      }
+    }
+  },
+  "gesummv": {
+    "case": "gesummv",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gesummv/suite-qualification.json",
+      "sha256": "075beba2e2b07e23ca801af2101988c74bb93c253b7a7e72aced2a1b261326d6"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gesummv/strict-complete",
+      "sha256": "7978df364699e48680a419b87f7deb7ab64029f8ccb0816b8e1101b351ba1043"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/gesummv",
+      "sha256": "e151f433035736b57a34cda2ce28b7333d71aeb2cafaf282da31b27792dd4db3"
+    },
+    "fresh_check_stdout_sha256": "cb0d19226d8568eb19039ea853c062ea213c1c1ab278a229c73fb5ec7234e2ca",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            30,
+            1
+          ]
+        ],
+        "cells": 30,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            30,
+            1
+          ]
+        ],
+        "cells": 30,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded"
+      }
+    }
+  },
+  "gramschmidt": {
+    "case": "gramschmidt",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gramschmidt/suite-qualification.json",
+      "sha256": "40b5fd9e1321445ad263a1cafde13a96cead981ff64feb6add43028f08f09cd2"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gramschmidt/strict-complete",
+      "sha256": "85a02071e837cabf2f4509ff12f28ae64af49f97fb26ca9a944d7ac3473bdde6"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/gramschmidt",
+      "sha256": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53"
+    },
+    "fresh_check_stdout_sha256": "599493ef00962f455999b854f83f11a2ed7cb9c7147ff69faec6ac92c0cf4db4",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            20,
+            30
+          ],
+          [
+            30,
+            30
+          ],
+          [
+            20,
+            30
+          ]
+        ],
+        "cells": 2100,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            20,
+            30
+          ],
+          [
+            30,
+            30
+          ],
+          [
+            20,
+            30
+          ]
+        ],
+        "cells": 2100,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+      }
+    }
+  },
+  "heat-3d": {
+    "case": "heat-3d",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/heat-3d/suite-qualification.json",
+      "sha256": "0938085bb99951d183de57a299d13a72ccd10c975ff69521eae166eb54708dcb"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/heat-3d/strict-complete",
+      "sha256": "09a3676b50ac7ab3754fc385ecf187e68fdad32a776a72259372084f812fcad0"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/heat-3d",
+      "sha256": "b5a4fe7de657ccfd79a986db121e27094261a4a243beb35f9ac6f7c58ce60821"
+    },
+    "fresh_check_stdout_sha256": "293c7bb6bae583a8f9fe67803723c1630899db4f9d9b7e984de821f3a22b20a5",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            100,
+            10
+          ]
+        ],
+        "cells": 1000,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            100,
+            10
+          ]
+        ],
+        "cells": 1000,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b"
+      }
+    }
+  },
+  "jacobi-1d": {
+    "case": "jacobi-1d",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-1d/suite-qualification.json",
+      "sha256": "44355e020cc3962845537de42c95c6437dc7d683d3efdf649bc7bb118596fe10"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-1d/strict-complete",
+      "sha256": "28a1a23b5f72a545961272c604bae8074cf783fd410186a15e67492b17f8bad3"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/jacobi-1d",
+      "sha256": "37faea5e754f4d6cd39c60ab914df36c9ba00f46425084aa8ee4fa2c50192d63"
+    },
+    "fresh_check_stdout_sha256": "bb699b31c0d17fea8859a7cc6317b86a73f2fcb7cc65b68605e42179a1299127",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            30,
+            1
+          ]
+        ],
+        "cells": 30,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            30,
+            1
+          ]
+        ],
+        "cells": 30,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831"
+      }
+    }
+  },
+  "jacobi-2d": {
+    "case": "jacobi-2d",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-2d/suite-qualification.json",
+      "sha256": "d0a6642dfb72f5a926e9da4409dad2a7979f41c4aaf2cc61f48e8a8ad8ac93a2"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-2d/strict-complete",
+      "sha256": "328744085c880b84e6e32305f74632500f60fd59687aa484bc557291ad12b28e"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/jacobi-2d",
+      "sha256": "9a7e086656a25f37b77a9b157f1a6a6f246395b7500d1cb208b0dec597c93ec7"
+    },
+    "fresh_check_stdout_sha256": "79b3e82630989abd1424e1bb9fe4f165e161448557ba176cd02920dcbc175d8c",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            30,
+            30
+          ]
+        ],
+        "cells": 900,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            30,
+            30
+          ]
+        ],
+        "cells": 900,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc"
+      }
+    }
+  },
+  "lu": {
+    "case": "lu",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/lu/suite-qualification.json",
+      "sha256": "5f41b69f42c6ece6e6dfbe236f816b4a62a3fd16fd150d86f7a270f2c256f446"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/lu/strict-complete",
+      "sha256": "a33d6522895d198cd9b38dfc8b844c05a26001209874eec5f14de574037edc5c"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/lu",
+      "sha256": "6ff3dfb2337b60de20055820e3d8fd332d8fda64a56e3fc18d3aa32880fa33d7"
+    },
+    "fresh_check_stdout_sha256": "d03868875e449756c43633ebccb0b840a7cf7cf4f485da5379f1dd1f611b6311",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            40,
+            40
+          ]
+        ],
+        "cells": 1600,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "ba200c71712b1b190f90d61e183595d1b7ddd285a2a102bf159011f83a18253e"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            40,
+            40
+          ]
+        ],
+        "cells": 1600,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "ba200c71712b1b190f90d61e183595d1b7ddd285a2a102bf159011f83a18253e"
+      }
+    }
+  },
+  "ludcmp": {
+    "case": "ludcmp",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/ludcmp/suite-qualification.json",
+      "sha256": "d0d263e6a6af06aad124085b560fb9397ab2d707903c7e1ee5ff474683f610cd"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/ludcmp/strict-complete",
+      "sha256": "aaad6ca91c24bf47550096c87cb397ebca895f1bfa8c523d15b85ac6004523e5"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/ludcmp",
+      "sha256": "777200bf9eda48aba5c175cc890f81e62314bd0939216e49085c4fe84ca58034"
+    },
+    "fresh_check_stdout_sha256": "54146329cb76d56c6f7eb76976e826334d68106bbf346d8b414cf664cfef7d9b",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            40,
+            1
+          ]
+        ],
+        "cells": 40,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "c6450565bd8b3991440e1f08cd7c4548fa324c11f64925ca3e937c039b148bf1"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            40,
+            1
+          ]
+        ],
+        "cells": 40,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "c6450565bd8b3991440e1f08cd7c4548fa324c11f64925ca3e937c039b148bf1"
+      }
+    }
+  },
+  "mvt": {
+    "case": "mvt",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/mvt/suite-qualification.json",
+      "sha256": "fb82df5f93ffb651a3fc0c7f87038007a1649ab6ba73f360891f65f43172604d"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/mvt/strict-complete",
+      "sha256": "5ad0edd5ff30242c8b6a35fc80b1fa8fc6eb8628cbe4de439eef9573d535a4dd"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/mvt",
+      "sha256": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8"
+    },
+    "fresh_check_stdout_sha256": "7014521bd773eb11a6b63bf37956cda6d02212c6f9416a51d83ed25a43ee380c",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            40,
+            1
+          ],
+          [
+            40,
+            1
+          ]
+        ],
+        "cells": 80,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "4a86c2eada28e3df4f814134b2ae9a1abce863ee512dc90af35e5dbe9b76b80f"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            40,
+            1
+          ],
+          [
+            40,
+            1
+          ]
+        ],
+        "cells": 80,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "4a86c2eada28e3df4f814134b2ae9a1abce863ee512dc90af35e5dbe9b76b80f"
+      }
+    }
+  },
+  "nussinov": {
+    "case": "nussinov",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/nussinov/suite-qualification.json",
+      "sha256": "c5e284b897485b1d3ad276323a802857deded63e10c2ef1c12bf28d7d2dfbaa9"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/nussinov/strict-complete",
+      "sha256": "447b671d1be81c47f1082c43d98faa50c34d098dc94d253cfe56da67f3f48271"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/nussinov",
+      "sha256": "e19004cdcabef6646bf08f7ef74e67132b36824b393c673224cbe77c445a0dd6"
+    },
+    "fresh_check_stdout_sha256": "f44855c6b580a274393829e0b8c0b114d1903c68a0112376bf6380ac4d37e292",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            60,
+            60
+          ]
+        ],
+        "cells": 3600,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            60,
+            60
+          ]
+        ],
+        "cells": 3600,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b"
+      }
+    }
+  },
+  "seidel-2d": {
+    "case": "seidel-2d",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/seidel-2d/suite-qualification.json",
+      "sha256": "7ffec843bd2d62863b7acb79e1c5c151de2ce0faae7f81de86783f52d1b3ddea"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/seidel-2d/strict-complete",
+      "sha256": "0f6317247d5c533047abb01a2f05ffa16caafbc082de946113b484883c166aa9"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/seidel-2d",
+      "sha256": "b3a0bc6646ebb2a6d75b45334f4349bee5cb385fccaaed979336eebc381419b4"
+    },
+    "fresh_check_stdout_sha256": "8d0881b61d9f073d925f8e2c1d8f7106278b7e92ac81375dd16c61904b774760",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            40,
+            40
+          ]
+        ],
+        "cells": 1600,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            40,
+            40
+          ]
+        ],
+        "cells": 1600,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1"
+      }
+    }
+  },
+  "symm": {
+    "case": "symm",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/symm/suite-qualification.json",
+      "sha256": "63fc33a2cec7499abc2c6ef120cd5178ef0737efb6e47d54cbddac84c8e62813"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/symm/strict-complete",
+      "sha256": "07fc6fb2ba23b436f445dcbe130e11f867ae7b4b73d0e5b2ce83c9b484de5adf"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/symm",
+      "sha256": "a69ae6185b42e898ed754a774ca5fe9208984ee1157b6ea02e1424e0a0f3c537"
+    },
+    "fresh_check_stdout_sha256": "0bdf44e4058304a8953ae3b9b9f6ede6a2603ee64ea0173cb5bee080b3e8b8b7",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            20,
+            30
+          ]
+        ],
+        "cells": 600,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "6afcc1c46e332a9efe219756ad1cd75cd11fea48c18dc66733ebeef4e18137d0"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            20,
+            30
+          ]
+        ],
+        "cells": 600,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "6afcc1c46e332a9efe219756ad1cd75cd11fea48c18dc66733ebeef4e18137d0"
+      }
+    }
+  },
+  "syr2k": {
+    "case": "syr2k",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syr2k/suite-qualification.json",
+      "sha256": "4d7fdbd2c29f11eab9450538839e765f33ba72e7bf840e3dc1061ac9196c33a6"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syr2k/strict-complete",
+      "sha256": "a9e6cfbc784304d5adbdf6be6219d6c9db0f965303d2f4a094b843347e0ebdf4"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/syr2k",
+      "sha256": "acd1ecf30e61385124159b208405d27c3e4bcab42a094f9b7963d65ec0c71a87"
+    },
+    "fresh_check_stdout_sha256": "c8006ba2b10077b55a3d7ba1bf40f17ef35399a5a7134e5578d913dcb87085b9",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            30,
+            30
+          ]
+        ],
+        "cells": 900,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "168d803373b17d720ed0d0a54ec18d1cee2ca835e47e8e2de8363c2bb6f3adc3"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            30,
+            30
+          ]
+        ],
+        "cells": 900,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "168d803373b17d720ed0d0a54ec18d1cee2ca835e47e8e2de8363c2bb6f3adc3"
+      }
+    }
+  },
+  "syrk": {
+    "case": "syrk",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syrk/suite-qualification.json",
+      "sha256": "7c438b01ba9eace5331f4e120898bf60d007592f898e8e75ac2c48af5ae92266"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syrk/strict-complete",
+      "sha256": "335645f58d6941ee3ba4afffc184ea1127d0bb2bc0d72206ac97ef24845c611a"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/syrk",
+      "sha256": "2559a74cac6957dcf7ffa9070a095130610b5e4453857874c527eaaeda2e242d"
+    },
+    "fresh_check_stdout_sha256": "5465b8574b8c5d078eb400c7320548a0dfde19b337780275e6673ee3c55a95de",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            30,
+            30
+          ]
+        ],
+        "cells": 900,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "225cb42c12dc0746b32f0575b0d7977b23c4e9949de89b40ca0f6d6477958df0"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            30,
+            30
+          ]
+        ],
+        "cells": 900,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "225cb42c12dc0746b32f0575b0d7977b23c4e9949de89b40ca0f6d6477958df0"
+      }
+    }
+  },
+  "trisolv": {
+    "case": "trisolv",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/trisolv/suite-qualification.json",
+      "sha256": "8b5a4291333ab3b9bd3ae6f9ced909bca9c02aa3566d91b8e044f35da53de34b"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/trisolv/strict-complete",
+      "sha256": "2a601beaf54686b5242effc052b03ef9703d681e48c0059af9e7c3e114dc9c11"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/trisolv",
+      "sha256": "8441d7845a4a986f17497f7f28f92b878634b9730e3ddde40fd3c0575e26d638"
+    },
+    "fresh_check_stdout_sha256": "28cbdf83f7f835ab5cd72f3cdb76fdcb61a017294d14721d9ed677ed20e239d9",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            40,
+            1
+          ]
+        ],
+        "cells": 40,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "030c3e16e0e5d18e76ac3a44031707059e869b08a06093f0e9664ffa1aeefa37"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            40,
+            1
+          ]
+        ],
+        "cells": 40,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "030c3e16e0e5d18e76ac3a44031707059e869b08a06093f0e9664ffa1aeefa37"
+      }
+    }
+  },
+  "trmm": {
+    "case": "trmm",
+    "archived_control_index": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+    "archived_qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/trmm/suite-qualification.json",
+      "sha256": "03c2a9fa864a96da3de66c944e631f653768fd68025f3ae5afaf7466affa6fd9"
+    },
+    "retained_complete_control": {
+      "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/trmm/strict-complete",
+      "sha256": "ff8896036afcaea4706b35f0e387d362a9bc08e01359b1a7287082645ecb93e2"
+    },
+    "retained_strict_kernel": {
+      "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/trmm",
+      "sha256": "50dae4618452c8d83110ad406844f4b56f5f1e8fc65e5075ffb994aa6d30fae3"
+    },
+    "fresh_check_stdout_sha256": "2984ee3824cdaad843f2fdb28ed23cb44dce66171fe1eb97d1e00af2e1d31aeb",
+    "fresh_untimed_calls": {
+      "warm": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            20,
+            30
+          ]
+        ],
+        "cells": 600,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e"
+      },
+      "actual": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            20,
+            30
+          ]
+        ],
+        "cells": 600,
+        "max_absolute_error": 0.0,
+        "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e"
+      }
+    }
+  }
+}

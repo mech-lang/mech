@@ -1,0 +1,612 @@
+{
+  "qualification": {
+    "lu": {
+      "previous": {
+        "object_sha256": "248f9a93af6bb670cdb6257bf0fc0d2fb83c33bfb38313f47cc43272454f8c3d",
+        "code_bytes": 3368,
+        "stack_bytes": 14960,
+        "loops": [
+          {
+            "first": 1832,
+            "last": 1860,
+            "counts": {
+              "ldr": 2,
+              "sub": 1,
+              "add": 2,
+              "fmul": 1,
+              "fadd": 1,
+              "cbnz": 1
+            },
+            "instructions": [
+              [
+                "ldr",
+                "d0, [x2]"
+              ],
+              [
+                "ldr",
+                "d1, [x1]"
+              ],
+              [
+                "sub",
+                "x8, x8, #0x1"
+              ],
+              [
+                "add",
+                "x2, x2, #0x8"
+              ],
+              [
+                "add",
+                "x1, x1, #0x140"
+              ],
+              [
+                "fmul",
+                "d0, d0, d1"
+              ],
+              [
+                "fadd",
+                "d30, d30, d0"
+              ],
+              [
+                "cbnz",
+                "x8, 0x728"
+              ]
+            ]
+          },
+          {
+            "first": 2756,
+            "last": 2784,
+            "counts": {
+              "ldr": 2,
+              "sub": 1,
+              "add": 2,
+              "fmul": 1,
+              "fadd": 1,
+              "cbnz": 1
+            },
+            "instructions": [
+              [
+                "ldr",
+                "d21, [x2]"
+              ],
+              [
+                "ldr",
+                "d22, [x6]"
+              ],
+              [
+                "sub",
+                "x7, x7, #0x1"
+              ],
+              [
+                "add",
+                "x2, x2, #0x8"
+              ],
+              [
+                "add",
+                "x6, x6, #0x140"
+              ],
+              [
+                "fmul",
+                "d21, d21, d22"
+              ],
+              [
+                "fadd",
+                "d0, d0, d21"
+              ],
+              [
+                "cbnz",
+                "x7, 0xac4"
+              ]
+            ]
+          }
+        ]
+      },
+      "current": {
+        "object_sha256": "340dd741cc4cdbfcf2c381012869dac112deb2cd89d62890f202a8a828cfdf36",
+        "code_bytes": 3608,
+        "stack_bytes": 14960,
+        "loops": [
+          {
+            "first": 1848,
+            "last": 1924,
+            "counts": {
+              "ldr": 8,
+              "sub": 1,
+              "add": 2,
+              "fmul": 4,
+              "fadd": 4,
+              "cbnz": 1
+            },
+            "instructions": [
+              [
+                "ldr",
+                "d1, [x2]"
+              ],
+              [
+                "ldr",
+                "d5, [x10]"
+              ],
+              [
+                "ldr",
+                "d2, [x2, #0x8]"
+              ],
+              [
+                "ldr",
+                "d6, [x10, #0x140]"
+              ],
+              [
+                "ldr",
+                "d3, [x2, #0x10]"
+              ],
+              [
+                "ldr",
+                "d7, [x10, #0x280]"
+              ],
+              [
+                "ldr",
+                "d4, [x2, #0x18]"
+              ],
+              [
+                "ldr",
+                "d16, [x10, #0x3c0]"
+              ],
+              [
+                "sub",
+                "x4, x4, #0x1"
+              ],
+              [
+                "add",
+                "x2, x2, #0x20"
+              ],
+              [
+                "add",
+                "x10, x10, #0x500"
+              ],
+              [
+                "fmul",
+                "d1, d1, d5"
+              ],
+              [
+                "fadd",
+                "d0, d0, d1"
+              ],
+              [
+                "fmul",
+                "d1, d2, d6"
+              ],
+              [
+                "fadd",
+                "d0, d0, d1"
+              ],
+              [
+                "fmul",
+                "d1, d3, d7"
+              ],
+              [
+                "fadd",
+                "d0, d0, d1"
+              ],
+              [
+                "fmul",
+                "d1, d4, d16"
+              ],
+              [
+                "fadd",
+                "d0, d0, d1"
+              ],
+              [
+                "cbnz",
+                "x4, 0x738"
+              ]
+            ]
+          },
+          {
+            "first": 2888,
+            "last": 2964,
+            "counts": {
+              "ldr": 8,
+              "sub": 1,
+              "add": 2,
+              "fmul": 4,
+              "fadd": 4,
+              "cbnz": 1
+            },
+            "instructions": [
+              [
+                "ldr",
+                "d0, [x0]"
+              ],
+              [
+                "ldr",
+                "d4, [x2]"
+              ],
+              [
+                "ldr",
+                "d1, [x0, #0x8]"
+              ],
+              [
+                "ldr",
+                "d5, [x2, #0x140]"
+              ],
+              [
+                "ldr",
+                "d2, [x0, #0x10]"
+              ],
+              [
+                "ldr",
+                "d6, [x2, #0x280]"
+              ],
+              [
+                "ldr",
+                "d3, [x0, #0x18]"
+              ],
+              [
+                "ldr",
+                "d7, [x2, #0x3c0]"
+              ],
+              [
+                "sub",
+                "x14, x14, #0x1"
+              ],
+              [
+                "add",
+                "x0, x0, #0x20"
+              ],
+              [
+                "add",
+                "x2, x2, #0x500"
+              ],
+              [
+                "fmul",
+                "d0, d0, d4"
+              ],
+              [
+                "fadd",
+                "d0, d28, d0"
+              ],
+              [
+                "fmul",
+                "d1, d1, d5"
+              ],
+              [
+                "fadd",
+                "d0, d0, d1"
+              ],
+              [
+                "fmul",
+                "d1, d2, d6"
+              ],
+              [
+                "fadd",
+                "d0, d0, d1"
+              ],
+              [
+                "fmul",
+                "d1, d3, d7"
+              ],
+              [
+                "fadd",
+                "d28, d0, d1"
+              ],
+              [
+                "cbnz",
+                "x14, 0xb48"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "ludcmp": {
+      "previous": {
+        "object_sha256": "2943f22bd1f95cfca90036184c298c6cb950903f7a79bec96b48cb9b4ddeb34b",
+        "code_bytes": 3368,
+        "stack_bytes": 14960,
+        "loops": [
+          {
+            "first": 1832,
+            "last": 1860,
+            "counts": {
+              "ldr": 2,
+              "sub": 1,
+              "add": 2,
+              "fmul": 1,
+              "fadd": 1,
+              "cbnz": 1
+            },
+            "instructions": [
+              [
+                "ldr",
+                "d0, [x2]"
+              ],
+              [
+                "ldr",
+                "d1, [x1]"
+              ],
+              [
+                "sub",
+                "x8, x8, #0x1"
+              ],
+              [
+                "add",
+                "x2, x2, #0x8"
+              ],
+              [
+                "add",
+                "x1, x1, #0x140"
+              ],
+              [
+                "fmul",
+                "d0, d0, d1"
+              ],
+              [
+                "fadd",
+                "d30, d30, d0"
+              ],
+              [
+                "cbnz",
+                "x8, 0x728"
+              ]
+            ]
+          },
+          {
+            "first": 2756,
+            "last": 2784,
+            "counts": {
+              "ldr": 2,
+              "sub": 1,
+              "add": 2,
+              "fmul": 1,
+              "fadd": 1,
+              "cbnz": 1
+            },
+            "instructions": [
+              [
+                "ldr",
+                "d21, [x2]"
+              ],
+              [
+                "ldr",
+                "d22, [x6]"
+              ],
+              [
+                "sub",
+                "x7, x7, #0x1"
+              ],
+              [
+                "add",
+                "x2, x2, #0x8"
+              ],
+              [
+                "add",
+                "x6, x6, #0x140"
+              ],
+              [
+                "fmul",
+                "d21, d21, d22"
+              ],
+              [
+                "fadd",
+                "d0, d0, d21"
+              ],
+              [
+                "cbnz",
+                "x7, 0xac4"
+              ]
+            ]
+          }
+        ]
+      },
+      "current": {
+        "object_sha256": "4a20c462bd2347d5044f1ac497faddc922df9489c8507357a8e6e43c89792847",
+        "code_bytes": 3608,
+        "stack_bytes": 14960,
+        "loops": [
+          {
+            "first": 1848,
+            "last": 1924,
+            "counts": {
+              "ldr": 8,
+              "sub": 1,
+              "add": 2,
+              "fmul": 4,
+              "fadd": 4,
+              "cbnz": 1
+            },
+            "instructions": [
+              [
+                "ldr",
+                "d1, [x2]"
+              ],
+              [
+                "ldr",
+                "d5, [x10]"
+              ],
+              [
+                "ldr",
+                "d2, [x2, #0x8]"
+              ],
+              [
+                "ldr",
+                "d6, [x10, #0x140]"
+              ],
+              [
+                "ldr",
+                "d3, [x2, #0x10]"
+              ],
+              [
+                "ldr",
+                "d7, [x10, #0x280]"
+              ],
+              [
+                "ldr",
+                "d4, [x2, #0x18]"
+              ],
+              [
+                "ldr",
+                "d16, [x10, #0x3c0]"
+              ],
+              [
+                "sub",
+                "x4, x4, #0x1"
+              ],
+              [
+                "add",
+                "x2, x2, #0x20"
+              ],
+              [
+                "add",
+                "x10, x10, #0x500"
+              ],
+              [
+                "fmul",
+                "d1, d1, d5"
+              ],
+              [
+                "fadd",
+                "d0, d0, d1"
+              ],
+              [
+                "fmul",
+                "d1, d2, d6"
+              ],
+              [
+                "fadd",
+                "d0, d0, d1"
+              ],
+              [
+                "fmul",
+                "d1, d3, d7"
+              ],
+              [
+                "fadd",
+                "d0, d0, d1"
+              ],
+              [
+                "fmul",
+                "d1, d4, d16"
+              ],
+              [
+                "fadd",
+                "d0, d0, d1"
+              ],
+              [
+                "cbnz",
+                "x4, 0x738"
+              ]
+            ]
+          },
+          {
+            "first": 2888,
+            "last": 2964,
+            "counts": {
+              "ldr": 8,
+              "sub": 1,
+              "add": 2,
+              "fmul": 4,
+              "fadd": 4,
+              "cbnz": 1
+            },
+            "instructions": [
+              [
+                "ldr",
+                "d0, [x0]"
+              ],
+              [
+                "ldr",
+                "d4, [x2]"
+              ],
+              [
+                "ldr",
+                "d1, [x0, #0x8]"
+              ],
+              [
+                "ldr",
+                "d5, [x2, #0x140]"
+              ],
+              [
+                "ldr",
+                "d2, [x0, #0x10]"
+              ],
+              [
+                "ldr",
+                "d6, [x2, #0x280]"
+              ],
+              [
+                "ldr",
+                "d3, [x0, #0x18]"
+              ],
+              [
+                "ldr",
+                "d7, [x2, #0x3c0]"
+              ],
+              [
+                "sub",
+                "x14, x14, #0x1"
+              ],
+              [
+                "add",
+                "x0, x0, #0x20"
+              ],
+              [
+                "add",
+                "x2, x2, #0x500"
+              ],
+              [
+                "fmul",
+                "d0, d0, d4"
+              ],
+              [
+                "fadd",
+                "d0, d28, d0"
+              ],
+              [
+                "fmul",
+                "d1, d1, d5"
+              ],
+              [
+                "fadd",
+                "d0, d0, d1"
+              ],
+              [
+                "fmul",
+                "d1, d2, d6"
+              ],
+              [
+                "fadd",
+                "d0, d0, d1"
+              ],
+              [
+                "fmul",
+                "d1, d3, d7"
+              ],
+              [
+                "fadd",
+                "d28, d0, d1"
+              ],
+              [
+                "cbnz",
+                "x14, 0xb48"
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "grouped_terms_from_reached_shapes": {
+    "lower": {
+      "source_terms": 9880,
+      "reached_groups": 2190,
+      "scalar_tail_terms": 1120,
+      "backedges_amortized_over_complete_groups": 6570,
+      "steady_loop_instructions_removed_over_groups": 26280
+    },
+    "upper": {
+      "source_terms": 10660,
+      "reached_groups": 2370,
+      "scalar_tail_terms": 1180,
+      "backedges_amortized_over_complete_groups": 7110,
+      "steady_loop_instructions_removed_over_groups": 28440
+    }
+  }
+}

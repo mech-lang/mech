@@ -1,0 +1,19 @@
+{
+  "schema": "mech.polybench.compiler-component-source.v1",
+  "name": "packed-product-admission",
+  "source_base_commit": "aea16126b1e0cae3f8696b69f3b37a2cf2daa26d",
+  "foundation": "round-103-integration-foundation.json",
+  "source_patch": "source.patch",
+  "source_patch_sha256": "a5b3727595e92a96a28a58712c3d80766d7e8471ba56132c77e7cd7d8642789d",
+  "qualified_archive_patch_sha256": "a5b3727595e92a96a28a58712c3d80766d7e8471ba56132c77e7cd7d8642789d",
+  "implementation": "Reuse the composed pack demand and field modes only for the same validated input extents and same-account retained bytes. Rebind the constructor and admit every current invocation independently.",
+  "qualification": "training-experiments/r230-packed-product-admission-qualification.json",
+  "result": "training-experiments/r230-packed-product-admission-result.json",
+  "disposition": "retain_supported_component",
+  "production_enabled": false,
+  "apply_command": [
+    "git",
+    "apply",
+    "source.patch"
+  ]
+}

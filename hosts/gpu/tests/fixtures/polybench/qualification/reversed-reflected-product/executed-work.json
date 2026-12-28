@@ -1,0 +1,40 @@
+{
+  "matrix_rows": 20,
+  "output_columns": 30,
+  "previous": {
+    "sha256": "87f9d9e827f85ecc9b35820448286ff4d092999fd71f8a2d392bbbdc2154f851",
+    "object_bytes": 12568,
+    "entry_code_bytes": 10088,
+    "entry_stack_bytes": 1232,
+    "allocations": 3,
+    "payload_bytes": 12800,
+    "zeroed_bytes": 0,
+    "peak_payload_bytes": 9600,
+    "ordered_dot_terms": 12000,
+    "intermediates": {
+      "reflected_cells": 400,
+      "scaled_bias_cells": 600
+    }
+  },
+  "current": {
+    "sha256": "6ae6ddfbb65c5085e22d2e514b08a54689db3e3c33509d43908c636f5d075efd",
+    "object_bytes": 15200,
+    "entry_code_bytes": 11708,
+    "entry_stack_bytes": 1280,
+    "has_reflected_kernel": true,
+    "allocations": 1,
+    "payload_bytes": 4800,
+    "zeroed_bytes": 0,
+    "peak_payload_bytes": 4800,
+    "ordered_dot_terms": 12000,
+    "intermediates": {
+      "reflected_cells": 0,
+      "scaled_bias_cells": 0
+    }
+  },
+  "epilogue": {
+    "single_vector_row_groups": 1,
+    "paired_vector_row_groups": 7,
+    "scalar_tail": 0
+  }
+}

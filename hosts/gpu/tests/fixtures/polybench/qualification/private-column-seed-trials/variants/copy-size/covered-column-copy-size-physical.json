@@ -1,0 +1,67 @@
+{
+  "eligible_for_timing": true,
+  "removed_copy_bytes": 4800,
+  "arithmetic_instruction_sequences_match": true,
+  "objects": {
+    "original": {
+      "A": {
+        "scored_object_sha256": "920c2c746afbffc4d47c8251d614e89a931270d93ef477b35f5b257d7ef126a0",
+        "copy_bytes": 16800,
+        "phase_bytes": 3168,
+        "phase_stack": 720,
+        "entry_copy_sites": {
+          "Some(84)": 4800,
+          "Some(118)": 7200,
+          "Some(171)": 4800
+        },
+        "complete_column_proof": null
+      },
+      "B": {
+        "scored_object_sha256": "0a82f4bc0e192f21dfbf717f1552889683f8f85ceef7fc96ec2174047a2ff9d0",
+        "copy_bytes": 12000,
+        "phase_bytes": 3168,
+        "phase_stack": 720,
+        "entry_copy_sites": {
+          "Some(118)": 7200,
+          "Some(171)": 4800
+        },
+        "complete_column_proof": {
+          "bank": 2,
+          "columns": 30,
+          "counter_slot": 221,
+          "limit_slot": 3
+        }
+      }
+    },
+    "decoded": {
+      "A": {
+        "scored_object_sha256": "920c2c746afbffc4d47c8251d614e89a931270d93ef477b35f5b257d7ef126a0",
+        "copy_bytes": 16800,
+        "phase_bytes": 3168,
+        "phase_stack": 720,
+        "entry_copy_sites": {
+          "Some(84)": 4800,
+          "Some(118)": 7200,
+          "Some(171)": 4800
+        },
+        "complete_column_proof": null
+      },
+      "B": {
+        "scored_object_sha256": "0a82f4bc0e192f21dfbf717f1552889683f8f85ceef7fc96ec2174047a2ff9d0",
+        "copy_bytes": 12000,
+        "phase_bytes": 3168,
+        "phase_stack": 720,
+        "entry_copy_sites": {
+          "Some(118)": 7200,
+          "Some(171)": 4800
+        },
+        "complete_column_proof": {
+          "bank": 2,
+          "columns": 30,
+          "counter_slot": 221,
+          "limit_slot": 3
+        }
+      }
+    }
+  }
+}

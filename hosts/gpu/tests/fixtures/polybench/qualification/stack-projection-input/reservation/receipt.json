@@ -1,0 +1,16 @@
+{
+  "timings_taken": 0,
+  "measured_compiler_sha256": "2725f1413ee43c588ed4b54428b4e8b18084e6cd3c312b25ce753635392ba378",
+  "guarded_compiler_sha256": "dd61796ce1b2dcde0dbcdb26a73203208d01927a47865e3f905a011d210c244e",
+  "matched_ordinary_objects": 60,
+  "matched_prepared_workers": 60,
+  "matched_complete_gram_score_workers": 2,
+  "matched_complete_gram_probe_workers": 2,
+  "measured_source": "e96cc4c0baca28d04b61d693fc1835d1c1254978",
+  "guarded_source": "bdd35f86a941ec715b2d567e43a3d5b40364a712",
+  "changed_files_sha256": {
+    "hosts/gpu/src/native_artifact/program/compact/emit.rs": "5522a3ecdb92a2e4099bcd905676391469d4770fc4d90764aa35e228b4b077ff",
+    "hosts/gpu/src/native_artifact/program/compact/projection_transition.rs": "9a37c9966943d93eab9703740a09d4153737b85b8189a9a78bfb17d06fdbaf99"
+  },
+  "focused_native_tests": 30
+}

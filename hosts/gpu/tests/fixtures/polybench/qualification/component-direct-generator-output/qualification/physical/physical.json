@@ -1,0 +1,138 @@
+{
+  "output_cells": 4096,
+  "timed_calls": 0,
+  "forms": {
+    "original": {
+      "prior": {
+        "actor": "640f6f2698cd6b944a0fd3111b88bf247edd9edf67df4532ea73bd1a63cd0060",
+        "stack_bytes": 38640,
+        "emitted_copy_bytes": 65536,
+        "requests": 2,
+        "phases": {
+          "35": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 32768,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 1,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 32768,
+            "action": "Scalar(None)"
+          },
+          "200": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 32768,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 1,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 65536,
+            "action": "Scalar(None)"
+          }
+        }
+      },
+      "candidate": {
+        "actor": "83e698bc6ee5d2b0eb27ceb5d202bac2c6d10094a218ca255f2a8dae33b7417b",
+        "stack_bytes": 5872,
+        "emitted_copy_bytes": 0,
+        "requests": 2,
+        "phases": {
+          "35": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 1,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 32768,
+            "action": "Scalar(None)"
+          },
+          "200": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 1,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 65536,
+            "action": "Scalar(None)"
+          }
+        }
+      }
+    },
+    "decoded": {
+      "prior": {
+        "actor": "640f6f2698cd6b944a0fd3111b88bf247edd9edf67df4532ea73bd1a63cd0060",
+        "stack_bytes": 38640,
+        "emitted_copy_bytes": 65536,
+        "requests": 2,
+        "phases": {
+          "35": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 32768,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 1,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 32768,
+            "action": "Scalar(None)"
+          },
+          "200": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 32768,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 1,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 65536,
+            "action": "Scalar(None)"
+          }
+        }
+      },
+      "candidate": {
+        "actor": "83e698bc6ee5d2b0eb27ceb5d202bac2c6d10094a218ca255f2a8dae33b7417b",
+        "stack_bytes": 5872,
+        "emitted_copy_bytes": 0,
+        "requests": 2,
+        "phases": {
+          "35": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 1,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 32768,
+            "action": "Scalar(None)"
+          },
+          "200": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 1,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 65536,
+            "action": "Scalar(None)"
+          }
+        }
+      }
+    }
+  }
+}

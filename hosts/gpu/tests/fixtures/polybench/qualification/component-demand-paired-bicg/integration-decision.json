@@ -1,0 +1,62 @@
+{
+  "cases": [
+    "bicg"
+  ],
+  "decision": "Keep this broader paired-output comparison for evidence. BiCG's entry effect was inconclusive, and the complete-call estimate moved toward parity. The final compiler uses its previously qualified separate result allocations.",
+  "retained_for_suite": false,
+  "measured_source": "Exact measured-source.patch against 7a29427d220ff2dbcfdd6a4f4859410a1a8f0af5",
+  "previous_source": "7a29427d220ff2dbcfdd6a4f4859410a1a8f0af5",
+  "physical_compatibility": {
+    "case": "bicg",
+    "eligible_for_timing": true,
+    "measured_source": "f627a9785b45ae547dd008bbb7f7eaab97a276f0578b4eece5e9a77d8cb1ddb3",
+    "physical_allocations": {
+      "A": {
+        "physical_allocation_bytes": [
+          304,
+          272,
+          336,
+          48
+        ],
+        "physical_release_bytes": [
+          304,
+          336,
+          48,
+          272
+        ],
+        "logical": [
+          2,
+          640,
+          640
+        ],
+        "object_sha256": "6452a2df2db51d95ed25351561059ef6073360352250df00c4b99c942f941370"
+      },
+      "B": {
+        "physical_allocation_bytes": [
+          752,
+          272
+        ],
+        "physical_release_bytes": [
+          752,
+          272
+        ],
+        "logical": [
+          2,
+          640,
+          640
+        ],
+        "object_sha256": "c6c8eb174c07fb66dba909c0e522cdd7d6a7c593a334d7bb38fde69bb0069204"
+      }
+    },
+    "unchanged_full_executables": [
+      "2mm",
+      "doitgen",
+      "gemm"
+    ],
+    "link_scope_sha256": "c7b3a5de3cf31310562a5bedcbc57827f4a19f442d157e42a2aeaf0126a94a08",
+    "denial_checks_sha256": "6759783455979da3b74f15506d01057a5225f90fbb9fe546e56a16e428b3f6b3",
+    "work": "Reduce system allocations and releases from four to two while keeping two independent, aligned result owners."
+  },
+  "matched_component_plan": "6e12d00fa0bf3e9ad8e2ac81d2724812d3de4a4140d7e4b35ff49dae99d99e65",
+  "physical_evidence_sha256": "90009934627ae13e012b3af40064196277d6d5ea2c94909508093baa725f40e4"
+}

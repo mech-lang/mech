@@ -1,0 +1,1366 @@
+{
+  "A/original/ordinary": {
+    "exact_object_sha256": "3bd46e323c2f162de4adbee57e6934c720a19fae410cf68dee4ba290407a3b2e",
+    "stdout_sha256": "e3b5a54aeada4fa92fe77e96ba6707cc979c4a5e0a92bc9fae278db8a8038de9",
+    "case_status": {
+      "full-overwrite": [
+        "0",
+        "0"
+      ],
+      "keep-suffix": [
+        "0",
+        "0"
+      ],
+      "keep-lower": [
+        "0",
+        "0"
+      ],
+      "full-pivot-nan": [
+        "0",
+        "0"
+      ],
+      "full-square-overflow": [
+        "0",
+        "0"
+      ],
+      "full-trailing-nan": [
+        "0",
+        "0"
+      ],
+      "full-terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "full-late": [
+        "0",
+        "0"
+      ],
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "trailing-nan": [
+        "0",
+        "0"
+      ],
+      "signed-zero": [
+        "0",
+        "0"
+      ],
+      "subnormal-square": [
+        "0",
+        "0"
+      ],
+      "pivot-nan": [
+        "0",
+        "0"
+      ],
+      "square-overflow": [
+        "0",
+        "0"
+      ],
+      "nan-in-inherited-q": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "deny-1": [
+        "0",
+        "0"
+      ],
+      "deny-1-full": [
+        "0",
+        "0"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "223d661c853939cf86d26432613464a0124bb0c6608d3c704bfc9c147727ef78"
+  },
+  "A/original/bounded": {
+    "exact_object_sha256": "3bd46e323c2f162de4adbee57e6934c720a19fae410cf68dee4ba290407a3b2e",
+    "stdout_sha256": "7daecb594ad874de66b4b08dcd27b8cc8ac3620849e9090d0f2b07811cb22fa1",
+    "case_status": {
+      "full-overwrite": [
+        "0",
+        "0"
+      ],
+      "keep-suffix": [
+        "0",
+        "0"
+      ],
+      "keep-lower": [
+        "0",
+        "0"
+      ],
+      "full-pivot-nan": [
+        "0",
+        "0"
+      ],
+      "full-square-overflow": [
+        "0",
+        "0"
+      ],
+      "full-trailing-nan": [
+        "0",
+        "0"
+      ],
+      "full-terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "full-late": [
+        "0",
+        "0"
+      ],
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "trailing-nan": [
+        "0",
+        "0"
+      ],
+      "signed-zero": [
+        "0",
+        "0"
+      ],
+      "subnormal-square": [
+        "0",
+        "0"
+      ],
+      "pivot-nan": [
+        "0",
+        "0"
+      ],
+      "square-overflow": [
+        "0",
+        "0"
+      ],
+      "nan-in-inherited-q": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "197ecb71a44fd9d773020826fe0b58174806c1c62f222f1126a07b603fcc0929"
+  },
+  "A/original/denied": {
+    "exact_object_sha256": "3bd46e323c2f162de4adbee57e6934c720a19fae410cf68dee4ba290407a3b2e",
+    "stdout_sha256": "cf3fe86f9c9a00edd83cbaee9f2d0902b0a6488f22afccff67f671296fd3255c",
+    "case_status": {
+      "full-overwrite": [
+        "103426",
+        "45"
+      ],
+      "keep-suffix": [
+        "103426",
+        "45"
+      ],
+      "keep-lower": [
+        "103426",
+        "45"
+      ],
+      "full-pivot-nan": [
+        "103426",
+        "45"
+      ],
+      "full-square-overflow": [
+        "103426",
+        "45"
+      ],
+      "full-trailing-nan": [
+        "103426",
+        "45"
+      ],
+      "full-terminal-overflow": [
+        "103426",
+        "45"
+      ],
+      "full-late": [
+        "103426",
+        "45"
+      ],
+      "finite": [
+        "103426",
+        "45"
+      ],
+      "late-overflow": [
+        "103426",
+        "45"
+      ],
+      "zero-norm": [
+        "103426",
+        "45"
+      ],
+      "terminal-overflow": [
+        "103426",
+        "45"
+      ],
+      "trailing-nan": [
+        "103426",
+        "45"
+      ],
+      "signed-zero": [
+        "103426",
+        "45"
+      ],
+      "subnormal-square": [
+        "103426",
+        "45"
+      ],
+      "pivot-nan": [
+        "103426",
+        "45"
+      ],
+      "square-overflow": [
+        "103426",
+        "45"
+      ],
+      "nan-in-inherited-q": [
+        "103426",
+        "45"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "103426",
+        "45"
+      ],
+      "pivots-29": [
+        "103426",
+        "45"
+      ],
+      "pivots-30": [
+        "103426",
+        "45"
+      ],
+      "pivots-31": [
+        "103426",
+        "45"
+      ],
+      "shared-input": [
+        "103426",
+        "45"
+      ],
+      "bad-shape": [
+        "103426",
+        "29"
+      ],
+      "retry": [
+        "103426",
+        "45"
+      ]
+    },
+    "observable_sha256": "b53c03c0325844050d07bbbc52cd71d25afef901b34fecbcc6f427f8da1b1e0b"
+  },
+  "A/decoded/ordinary": {
+    "exact_object_sha256": "3bd46e323c2f162de4adbee57e6934c720a19fae410cf68dee4ba290407a3b2e",
+    "stdout_sha256": "e3b5a54aeada4fa92fe77e96ba6707cc979c4a5e0a92bc9fae278db8a8038de9",
+    "case_status": {
+      "full-overwrite": [
+        "0",
+        "0"
+      ],
+      "keep-suffix": [
+        "0",
+        "0"
+      ],
+      "keep-lower": [
+        "0",
+        "0"
+      ],
+      "full-pivot-nan": [
+        "0",
+        "0"
+      ],
+      "full-square-overflow": [
+        "0",
+        "0"
+      ],
+      "full-trailing-nan": [
+        "0",
+        "0"
+      ],
+      "full-terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "full-late": [
+        "0",
+        "0"
+      ],
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "trailing-nan": [
+        "0",
+        "0"
+      ],
+      "signed-zero": [
+        "0",
+        "0"
+      ],
+      "subnormal-square": [
+        "0",
+        "0"
+      ],
+      "pivot-nan": [
+        "0",
+        "0"
+      ],
+      "square-overflow": [
+        "0",
+        "0"
+      ],
+      "nan-in-inherited-q": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "deny-1": [
+        "0",
+        "0"
+      ],
+      "deny-1-full": [
+        "0",
+        "0"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "223d661c853939cf86d26432613464a0124bb0c6608d3c704bfc9c147727ef78"
+  },
+  "A/decoded/bounded": {
+    "exact_object_sha256": "3bd46e323c2f162de4adbee57e6934c720a19fae410cf68dee4ba290407a3b2e",
+    "stdout_sha256": "7daecb594ad874de66b4b08dcd27b8cc8ac3620849e9090d0f2b07811cb22fa1",
+    "case_status": {
+      "full-overwrite": [
+        "0",
+        "0"
+      ],
+      "keep-suffix": [
+        "0",
+        "0"
+      ],
+      "keep-lower": [
+        "0",
+        "0"
+      ],
+      "full-pivot-nan": [
+        "0",
+        "0"
+      ],
+      "full-square-overflow": [
+        "0",
+        "0"
+      ],
+      "full-trailing-nan": [
+        "0",
+        "0"
+      ],
+      "full-terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "full-late": [
+        "0",
+        "0"
+      ],
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "trailing-nan": [
+        "0",
+        "0"
+      ],
+      "signed-zero": [
+        "0",
+        "0"
+      ],
+      "subnormal-square": [
+        "0",
+        "0"
+      ],
+      "pivot-nan": [
+        "0",
+        "0"
+      ],
+      "square-overflow": [
+        "0",
+        "0"
+      ],
+      "nan-in-inherited-q": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "197ecb71a44fd9d773020826fe0b58174806c1c62f222f1126a07b603fcc0929"
+  },
+  "A/decoded/denied": {
+    "exact_object_sha256": "3bd46e323c2f162de4adbee57e6934c720a19fae410cf68dee4ba290407a3b2e",
+    "stdout_sha256": "cf3fe86f9c9a00edd83cbaee9f2d0902b0a6488f22afccff67f671296fd3255c",
+    "case_status": {
+      "full-overwrite": [
+        "103426",
+        "45"
+      ],
+      "keep-suffix": [
+        "103426",
+        "45"
+      ],
+      "keep-lower": [
+        "103426",
+        "45"
+      ],
+      "full-pivot-nan": [
+        "103426",
+        "45"
+      ],
+      "full-square-overflow": [
+        "103426",
+        "45"
+      ],
+      "full-trailing-nan": [
+        "103426",
+        "45"
+      ],
+      "full-terminal-overflow": [
+        "103426",
+        "45"
+      ],
+      "full-late": [
+        "103426",
+        "45"
+      ],
+      "finite": [
+        "103426",
+        "45"
+      ],
+      "late-overflow": [
+        "103426",
+        "45"
+      ],
+      "zero-norm": [
+        "103426",
+        "45"
+      ],
+      "terminal-overflow": [
+        "103426",
+        "45"
+      ],
+      "trailing-nan": [
+        "103426",
+        "45"
+      ],
+      "signed-zero": [
+        "103426",
+        "45"
+      ],
+      "subnormal-square": [
+        "103426",
+        "45"
+      ],
+      "pivot-nan": [
+        "103426",
+        "45"
+      ],
+      "square-overflow": [
+        "103426",
+        "45"
+      ],
+      "nan-in-inherited-q": [
+        "103426",
+        "45"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "103426",
+        "45"
+      ],
+      "pivots-29": [
+        "103426",
+        "45"
+      ],
+      "pivots-30": [
+        "103426",
+        "45"
+      ],
+      "pivots-31": [
+        "103426",
+        "45"
+      ],
+      "shared-input": [
+        "103426",
+        "45"
+      ],
+      "bad-shape": [
+        "103426",
+        "29"
+      ],
+      "retry": [
+        "103426",
+        "45"
+      ]
+    },
+    "observable_sha256": "b53c03c0325844050d07bbbc52cd71d25afef901b34fecbcc6f427f8da1b1e0b"
+  },
+  "B/original/ordinary": {
+    "exact_object_sha256": "542936f206a1a8181d84f245e55ac4f80fe0ad5dc8e80ccaf0aca8ae1095306f",
+    "stdout_sha256": "e3b5a54aeada4fa92fe77e96ba6707cc979c4a5e0a92bc9fae278db8a8038de9",
+    "case_status": {
+      "full-overwrite": [
+        "0",
+        "0"
+      ],
+      "keep-suffix": [
+        "0",
+        "0"
+      ],
+      "keep-lower": [
+        "0",
+        "0"
+      ],
+      "full-pivot-nan": [
+        "0",
+        "0"
+      ],
+      "full-square-overflow": [
+        "0",
+        "0"
+      ],
+      "full-trailing-nan": [
+        "0",
+        "0"
+      ],
+      "full-terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "full-late": [
+        "0",
+        "0"
+      ],
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "trailing-nan": [
+        "0",
+        "0"
+      ],
+      "signed-zero": [
+        "0",
+        "0"
+      ],
+      "subnormal-square": [
+        "0",
+        "0"
+      ],
+      "pivot-nan": [
+        "0",
+        "0"
+      ],
+      "square-overflow": [
+        "0",
+        "0"
+      ],
+      "nan-in-inherited-q": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "deny-1": [
+        "0",
+        "0"
+      ],
+      "deny-1-full": [
+        "0",
+        "0"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "223d661c853939cf86d26432613464a0124bb0c6608d3c704bfc9c147727ef78"
+  },
+  "B/original/bounded": {
+    "exact_object_sha256": "542936f206a1a8181d84f245e55ac4f80fe0ad5dc8e80ccaf0aca8ae1095306f",
+    "stdout_sha256": "7daecb594ad874de66b4b08dcd27b8cc8ac3620849e9090d0f2b07811cb22fa1",
+    "case_status": {
+      "full-overwrite": [
+        "0",
+        "0"
+      ],
+      "keep-suffix": [
+        "0",
+        "0"
+      ],
+      "keep-lower": [
+        "0",
+        "0"
+      ],
+      "full-pivot-nan": [
+        "0",
+        "0"
+      ],
+      "full-square-overflow": [
+        "0",
+        "0"
+      ],
+      "full-trailing-nan": [
+        "0",
+        "0"
+      ],
+      "full-terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "full-late": [
+        "0",
+        "0"
+      ],
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "trailing-nan": [
+        "0",
+        "0"
+      ],
+      "signed-zero": [
+        "0",
+        "0"
+      ],
+      "subnormal-square": [
+        "0",
+        "0"
+      ],
+      "pivot-nan": [
+        "0",
+        "0"
+      ],
+      "square-overflow": [
+        "0",
+        "0"
+      ],
+      "nan-in-inherited-q": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "197ecb71a44fd9d773020826fe0b58174806c1c62f222f1126a07b603fcc0929"
+  },
+  "B/original/denied": {
+    "exact_object_sha256": "542936f206a1a8181d84f245e55ac4f80fe0ad5dc8e80ccaf0aca8ae1095306f",
+    "stdout_sha256": "cf3fe86f9c9a00edd83cbaee9f2d0902b0a6488f22afccff67f671296fd3255c",
+    "case_status": {
+      "full-overwrite": [
+        "103426",
+        "45"
+      ],
+      "keep-suffix": [
+        "103426",
+        "45"
+      ],
+      "keep-lower": [
+        "103426",
+        "45"
+      ],
+      "full-pivot-nan": [
+        "103426",
+        "45"
+      ],
+      "full-square-overflow": [
+        "103426",
+        "45"
+      ],
+      "full-trailing-nan": [
+        "103426",
+        "45"
+      ],
+      "full-terminal-overflow": [
+        "103426",
+        "45"
+      ],
+      "full-late": [
+        "103426",
+        "45"
+      ],
+      "finite": [
+        "103426",
+        "45"
+      ],
+      "late-overflow": [
+        "103426",
+        "45"
+      ],
+      "zero-norm": [
+        "103426",
+        "45"
+      ],
+      "terminal-overflow": [
+        "103426",
+        "45"
+      ],
+      "trailing-nan": [
+        "103426",
+        "45"
+      ],
+      "signed-zero": [
+        "103426",
+        "45"
+      ],
+      "subnormal-square": [
+        "103426",
+        "45"
+      ],
+      "pivot-nan": [
+        "103426",
+        "45"
+      ],
+      "square-overflow": [
+        "103426",
+        "45"
+      ],
+      "nan-in-inherited-q": [
+        "103426",
+        "45"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "103426",
+        "45"
+      ],
+      "pivots-29": [
+        "103426",
+        "45"
+      ],
+      "pivots-30": [
+        "103426",
+        "45"
+      ],
+      "pivots-31": [
+        "103426",
+        "45"
+      ],
+      "shared-input": [
+        "103426",
+        "45"
+      ],
+      "bad-shape": [
+        "103426",
+        "29"
+      ],
+      "retry": [
+        "103426",
+        "45"
+      ]
+    },
+    "observable_sha256": "b53c03c0325844050d07bbbc52cd71d25afef901b34fecbcc6f427f8da1b1e0b"
+  },
+  "B/decoded/ordinary": {
+    "exact_object_sha256": "542936f206a1a8181d84f245e55ac4f80fe0ad5dc8e80ccaf0aca8ae1095306f",
+    "stdout_sha256": "e3b5a54aeada4fa92fe77e96ba6707cc979c4a5e0a92bc9fae278db8a8038de9",
+    "case_status": {
+      "full-overwrite": [
+        "0",
+        "0"
+      ],
+      "keep-suffix": [
+        "0",
+        "0"
+      ],
+      "keep-lower": [
+        "0",
+        "0"
+      ],
+      "full-pivot-nan": [
+        "0",
+        "0"
+      ],
+      "full-square-overflow": [
+        "0",
+        "0"
+      ],
+      "full-trailing-nan": [
+        "0",
+        "0"
+      ],
+      "full-terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "full-late": [
+        "0",
+        "0"
+      ],
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "trailing-nan": [
+        "0",
+        "0"
+      ],
+      "signed-zero": [
+        "0",
+        "0"
+      ],
+      "subnormal-square": [
+        "0",
+        "0"
+      ],
+      "pivot-nan": [
+        "0",
+        "0"
+      ],
+      "square-overflow": [
+        "0",
+        "0"
+      ],
+      "nan-in-inherited-q": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "deny-1": [
+        "0",
+        "0"
+      ],
+      "deny-1-full": [
+        "0",
+        "0"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "223d661c853939cf86d26432613464a0124bb0c6608d3c704bfc9c147727ef78"
+  },
+  "B/decoded/bounded": {
+    "exact_object_sha256": "542936f206a1a8181d84f245e55ac4f80fe0ad5dc8e80ccaf0aca8ae1095306f",
+    "stdout_sha256": "7daecb594ad874de66b4b08dcd27b8cc8ac3620849e9090d0f2b07811cb22fa1",
+    "case_status": {
+      "full-overwrite": [
+        "0",
+        "0"
+      ],
+      "keep-suffix": [
+        "0",
+        "0"
+      ],
+      "keep-lower": [
+        "0",
+        "0"
+      ],
+      "full-pivot-nan": [
+        "0",
+        "0"
+      ],
+      "full-square-overflow": [
+        "0",
+        "0"
+      ],
+      "full-trailing-nan": [
+        "0",
+        "0"
+      ],
+      "full-terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "full-late": [
+        "0",
+        "0"
+      ],
+      "finite": [
+        "0",
+        "0"
+      ],
+      "late-overflow": [
+        "0",
+        "0"
+      ],
+      "zero-norm": [
+        "0",
+        "0"
+      ],
+      "terminal-overflow": [
+        "0",
+        "0"
+      ],
+      "trailing-nan": [
+        "0",
+        "0"
+      ],
+      "signed-zero": [
+        "0",
+        "0"
+      ],
+      "subnormal-square": [
+        "0",
+        "0"
+      ],
+      "pivot-nan": [
+        "0",
+        "0"
+      ],
+      "square-overflow": [
+        "0",
+        "0"
+      ],
+      "nan-in-inherited-q": [
+        "0",
+        "0"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "0",
+        "0"
+      ],
+      "pivots-29": [
+        "0",
+        "0"
+      ],
+      "pivots-30": [
+        "0",
+        "0"
+      ],
+      "pivots-31": [
+        "103425",
+        "26"
+      ],
+      "shared-input": [
+        "0",
+        "0"
+      ],
+      "bad-shape": [
+        "103425",
+        "26"
+      ],
+      "retry": [
+        "0",
+        "0"
+      ]
+    },
+    "observable_sha256": "197ecb71a44fd9d773020826fe0b58174806c1c62f222f1126a07b603fcc0929"
+  },
+  "B/decoded/denied": {
+    "exact_object_sha256": "542936f206a1a8181d84f245e55ac4f80fe0ad5dc8e80ccaf0aca8ae1095306f",
+    "stdout_sha256": "cf3fe86f9c9a00edd83cbaee9f2d0902b0a6488f22afccff67f671296fd3255c",
+    "case_status": {
+      "full-overwrite": [
+        "103426",
+        "45"
+      ],
+      "keep-suffix": [
+        "103426",
+        "45"
+      ],
+      "keep-lower": [
+        "103426",
+        "45"
+      ],
+      "full-pivot-nan": [
+        "103426",
+        "45"
+      ],
+      "full-square-overflow": [
+        "103426",
+        "45"
+      ],
+      "full-trailing-nan": [
+        "103426",
+        "45"
+      ],
+      "full-terminal-overflow": [
+        "103426",
+        "45"
+      ],
+      "full-late": [
+        "103426",
+        "45"
+      ],
+      "finite": [
+        "103426",
+        "45"
+      ],
+      "late-overflow": [
+        "103426",
+        "45"
+      ],
+      "zero-norm": [
+        "103426",
+        "45"
+      ],
+      "terminal-overflow": [
+        "103426",
+        "45"
+      ],
+      "trailing-nan": [
+        "103426",
+        "45"
+      ],
+      "signed-zero": [
+        "103426",
+        "45"
+      ],
+      "subnormal-square": [
+        "103426",
+        "45"
+      ],
+      "pivot-nan": [
+        "103426",
+        "45"
+      ],
+      "square-overflow": [
+        "103426",
+        "45"
+      ],
+      "nan-in-inherited-q": [
+        "103426",
+        "45"
+      ],
+      "pivots-0": [
+        "0",
+        "0"
+      ],
+      "pivots-1": [
+        "103426",
+        "45"
+      ],
+      "pivots-29": [
+        "103426",
+        "45"
+      ],
+      "pivots-30": [
+        "103426",
+        "45"
+      ],
+      "pivots-31": [
+        "103426",
+        "45"
+      ],
+      "shared-input": [
+        "103426",
+        "45"
+      ],
+      "bad-shape": [
+        "103426",
+        "29"
+      ],
+      "retry": [
+        "103426",
+        "45"
+      ]
+    },
+    "observable_sha256": "b53c03c0325844050d07bbbc52cd71d25afef901b34fecbcc6f427f8da1b1e0b"
+  }
+}

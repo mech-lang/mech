@@ -1,0 +1,392 @@
+{
+  "mini": {
+    "original": {
+      "inherited": [
+        {
+          "0": [
+            1600,
+            40,
+            40
+          ]
+        }
+      ],
+      "shared_prefix": [
+        [
+          35,
+          56
+        ]
+      ],
+      "object_sha256": "f3eb94f816a3dd8926a919af09e6da5f5ff516515e2ac818deab0ccce2da4900",
+      "runs": {
+        "system": {
+          "calls": 12,
+          "matches": 12,
+          "output_sha256": "e1cc0a31dcdd3832c96c373eaaa84f30c624df04478bc66ecdd1ebb2670c0e45"
+        },
+        "bounded": {
+          "calls": 11,
+          "matches": 11,
+          "output_sha256": "3b9c42cce6703c2f990bf70fee039b04422bcd7a81af3c66975633f13230b698"
+        },
+        "record-denial": {
+          "calls": 11,
+          "matches": 11,
+          "output_sha256": "4302ebb4837fedb3562d23f44dad3fdf3fade631497c222c7eb6cd0da03faa0c"
+        },
+        "byte-denial": {
+          "calls": 11,
+          "matches": 11,
+          "output_sha256": "4302ebb4837fedb3562d23f44dad3fdf3fade631497c222c7eb6cd0da03faa0c"
+        }
+      }
+    },
+    "decoded": {
+      "inherited": [
+        {
+          "0": [
+            1600,
+            40,
+            40
+          ]
+        }
+      ],
+      "shared_prefix": [
+        [
+          35,
+          56
+        ]
+      ],
+      "object_sha256": "f3eb94f816a3dd8926a919af09e6da5f5ff516515e2ac818deab0ccce2da4900",
+      "runs": {
+        "system": {
+          "calls": 12,
+          "matches": 12,
+          "output_sha256": "e1cc0a31dcdd3832c96c373eaaa84f30c624df04478bc66ecdd1ebb2670c0e45"
+        },
+        "bounded": {
+          "calls": 11,
+          "matches": 11,
+          "output_sha256": "3b9c42cce6703c2f990bf70fee039b04422bcd7a81af3c66975633f13230b698"
+        },
+        "record-denial": {
+          "calls": 11,
+          "matches": 11,
+          "output_sha256": "4302ebb4837fedb3562d23f44dad3fdf3fade631497c222c7eb6cd0da03faa0c"
+        },
+        "byte-denial": {
+          "calls": 11,
+          "matches": 11,
+          "output_sha256": "4302ebb4837fedb3562d23f44dad3fdf3fade631497c222c7eb6cd0da03faa0c"
+        }
+      }
+    }
+  },
+  "rectangle": {
+    "original": {
+      "inherited": [
+        {
+          "0": [
+            48,
+            6,
+            8
+          ]
+        }
+      ],
+      "shared_prefix": [
+        [
+          35,
+          56
+        ]
+      ],
+      "object_sha256": "c7fa19d2aff3350b48b6a565bcef43fce91182572f845928a15fc0c9364895c6",
+      "runs": {
+        "system": {
+          "calls": 11,
+          "matches": 11,
+          "output_sha256": "2aea360faf188b36059692cb9c614921d0902259d0b582a6fa2158bd796ea83b"
+        },
+        "bounded": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "e6ed0df78c9bdc673d1edbffa6d0674b41956d487489ff20a32d22b6f0ea0b78"
+        },
+        "record-denial": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "d44c96c3d6b9bc357a4568e01dae501ff3c00a49e9e74174fe2c59f2dfd09d24"
+        },
+        "byte-denial": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "d44c96c3d6b9bc357a4568e01dae501ff3c00a49e9e74174fe2c59f2dfd09d24"
+        }
+      }
+    },
+    "decoded": {
+      "inherited": [
+        {
+          "0": [
+            48,
+            6,
+            8
+          ]
+        }
+      ],
+      "shared_prefix": [
+        [
+          35,
+          56
+        ]
+      ],
+      "object_sha256": "c7fa19d2aff3350b48b6a565bcef43fce91182572f845928a15fc0c9364895c6",
+      "runs": {
+        "system": {
+          "calls": 11,
+          "matches": 11,
+          "output_sha256": "2aea360faf188b36059692cb9c614921d0902259d0b582a6fa2158bd796ea83b"
+        },
+        "bounded": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "e6ed0df78c9bdc673d1edbffa6d0674b41956d487489ff20a32d22b6f0ea0b78"
+        },
+        "record-denial": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "d44c96c3d6b9bc357a4568e01dae501ff3c00a49e9e74174fe2c59f2dfd09d24"
+        },
+        "byte-denial": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "d44c96c3d6b9bc357a4568e01dae501ff3c00a49e9e74174fe2c59f2dfd09d24"
+        }
+      }
+    }
+  },
+  "reversed": {
+    "original": {
+      "inherited": [
+        {
+          "0": [
+            48,
+            6,
+            8
+          ]
+        }
+      ],
+      "shared_prefix": [
+        [
+          35,
+          56
+        ]
+      ],
+      "object_sha256": "7230a570a53e52ddca9f8d8c9167c65a182aeef75e06ebd7c729f750b09e9b94",
+      "runs": {
+        "system": {
+          "calls": 11,
+          "matches": 11,
+          "output_sha256": "2aea360faf188b36059692cb9c614921d0902259d0b582a6fa2158bd796ea83b"
+        },
+        "bounded": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "e6ed0df78c9bdc673d1edbffa6d0674b41956d487489ff20a32d22b6f0ea0b78"
+        },
+        "record-denial": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "d44c96c3d6b9bc357a4568e01dae501ff3c00a49e9e74174fe2c59f2dfd09d24"
+        },
+        "byte-denial": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "d44c96c3d6b9bc357a4568e01dae501ff3c00a49e9e74174fe2c59f2dfd09d24"
+        }
+      }
+    },
+    "decoded": {
+      "inherited": [
+        {
+          "0": [
+            48,
+            6,
+            8
+          ]
+        }
+      ],
+      "shared_prefix": [
+        [
+          35,
+          56
+        ]
+      ],
+      "object_sha256": "7230a570a53e52ddca9f8d8c9167c65a182aeef75e06ebd7c729f750b09e9b94",
+      "runs": {
+        "system": {
+          "calls": 11,
+          "matches": 11,
+          "output_sha256": "2aea360faf188b36059692cb9c614921d0902259d0b582a6fa2158bd796ea83b"
+        },
+        "bounded": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "e6ed0df78c9bdc673d1edbffa6d0674b41956d487489ff20a32d22b6f0ea0b78"
+        },
+        "record-denial": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "d44c96c3d6b9bc357a4568e01dae501ff3c00a49e9e74174fe2c59f2dfd09d24"
+        },
+        "byte-denial": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "d44c96c3d6b9bc357a4568e01dae501ff3c00a49e9e74174fe2c59f2dfd09d24"
+        }
+      }
+    }
+  },
+  "overlap": {
+    "original": {
+      "inherited": [
+        {
+          "0": [
+            48,
+            6,
+            8
+          ]
+        }
+      ],
+      "shared_prefix": [],
+      "object_sha256": "68d0e6e9ec8eb21068858aa069496ffed9871e780ab5f74f8965490ddd5bb568",
+      "runs": {
+        "system": {
+          "calls": 11,
+          "matches": 11,
+          "output_sha256": "c135a3a35ce346809be8de7bd8b829778115980649791d43ab2d16cfbff2ef72"
+        },
+        "bounded": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "1cf2f62886e5d13511e1db50fb879b954fb03cf41bf15f4d6dca3afb50b0f71d"
+        },
+        "record-denial": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "2f8f32fd26a98c976528b78bfb0b2772c34e99b64b417b489e56ef09e36e8b46"
+        },
+        "byte-denial": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "2f8f32fd26a98c976528b78bfb0b2772c34e99b64b417b489e56ef09e36e8b46"
+        }
+      }
+    },
+    "decoded": {
+      "inherited": [
+        {
+          "0": [
+            48,
+            6,
+            8
+          ]
+        }
+      ],
+      "shared_prefix": [],
+      "object_sha256": "68d0e6e9ec8eb21068858aa069496ffed9871e780ab5f74f8965490ddd5bb568",
+      "runs": {
+        "system": {
+          "calls": 11,
+          "matches": 11,
+          "output_sha256": "c135a3a35ce346809be8de7bd8b829778115980649791d43ab2d16cfbff2ef72"
+        },
+        "bounded": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "1cf2f62886e5d13511e1db50fb879b954fb03cf41bf15f4d6dca3afb50b0f71d"
+        },
+        "record-denial": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "2f8f32fd26a98c976528b78bfb0b2772c34e99b64b417b489e56ef09e36e8b46"
+        },
+        "byte-denial": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "2f8f32fd26a98c976528b78bfb0b2772c34e99b64b417b489e56ef09e36e8b46"
+        }
+      }
+    }
+  },
+  "captured": {
+    "original": {
+      "inherited": [
+        {
+          "0": [
+            48,
+            6,
+            8
+          ]
+        }
+      ],
+      "shared_prefix": [],
+      "object_sha256": "c362b4a252568ec997d3c0c8ce4f6946746b18754b4976961452ee14b5919332",
+      "runs": {
+        "system": {
+          "calls": 11,
+          "matches": 11,
+          "output_sha256": "045c59bfc6f7063cd26f64541b795ddc594e3a7ca7b08895bec601ee40da43f3"
+        },
+        "bounded": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "164fb628538fe75eb51796f024a08becb820aa178da90c6df25c5c2b8b35fece"
+        },
+        "record-denial": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "d44c96c3d6b9bc357a4568e01dae501ff3c00a49e9e74174fe2c59f2dfd09d24"
+        },
+        "byte-denial": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "d44c96c3d6b9bc357a4568e01dae501ff3c00a49e9e74174fe2c59f2dfd09d24"
+        }
+      }
+    },
+    "decoded": {
+      "inherited": [
+        {
+          "0": [
+            48,
+            6,
+            8
+          ]
+        }
+      ],
+      "shared_prefix": [],
+      "object_sha256": "c362b4a252568ec997d3c0c8ce4f6946746b18754b4976961452ee14b5919332",
+      "runs": {
+        "system": {
+          "calls": 11,
+          "matches": 11,
+          "output_sha256": "045c59bfc6f7063cd26f64541b795ddc594e3a7ca7b08895bec601ee40da43f3"
+        },
+        "bounded": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "164fb628538fe75eb51796f024a08becb820aa178da90c6df25c5c2b8b35fece"
+        },
+        "record-denial": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "d44c96c3d6b9bc357a4568e01dae501ff3c00a49e9e74174fe2c59f2dfd09d24"
+        },
+        "byte-denial": {
+          "calls": 10,
+          "matches": 10,
+          "output_sha256": "d44c96c3d6b9bc357a4568e01dae501ff3c00a49e9e74174fe2c59f2dfd09d24"
+        }
+      }
+    }
+  }
+}

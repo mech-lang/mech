@@ -1,0 +1,41 @@
+{
+  "schema": "mech.polybench.lexical-invocation-retirement-plan.v1",
+  "created_at": "2026-12-01T06:07:52.757055+00:00",
+  "working_driver_sha256": "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986",
+  "source_foundation": "1590cc5df210078aa3f8bb772175e38e06af06775197488625feebc69a73906d",
+  "fresh_copy_census": {
+    "doitgen": {
+      "calls": 2,
+      "bytes": 2336,
+      "callsite": "0x105897fa4",
+      "object_sha256": "f0b70897d2e96432129d9bac574d0aea401b755a9c63f9fb3ef7b4a8d21ae511",
+      "pid": 94536
+    },
+    "mvt": {
+      "calls": 2,
+      "bytes": 2336,
+      "callsite": "0x105897fa4",
+      "object_sha256": "09a39628c341df353de70c02596283e9d6fcaad560585ce1878c66e1a27c38d0",
+      "pid": 94546
+    },
+    "durbin": {
+      "calls": 2,
+      "bytes": 2336,
+      "callsite": "0x105897fa4",
+      "object_sha256": "edceb7ac3c5c5ee4b4ece3b206d2a6b45fe2d45a7c5905d3090ad730bf946b0e",
+      "pid": 94549
+    }
+  },
+  "source_obligation": "Assign the worker back to the session before destroying the invocation, then finish the phase-state guard. Preserve error exits, callback owners and cleanup ordering. End the invocation lifetime in its own lexical scope.",
+  "gate": "Observe all memcpy and memmove stubs in each release checked call on the same three optimization inputs. The two 1168-byte copies immediately before invocation destruction must disappear. Verify matched native Objects and values, checked reports, retained owners, errors and retry. Record other stack copies and code size.",
+  "scope": "No timing or holdout at registration. Earlier instruction and comparison results remain independent.",
+  "method": "All six phase copy calls reached the same release call site. The preceding size instruction and immediately following destructor are verified in the drained checked session.",
+  "actual_copy_disassembly": [
+    "105897fa0:     \tmov\tw2, #1168",
+    "105897fa4:     \tbl\t0x1075fc578 <dyld_stub_binder+0x1075fc578>",
+    "105897fa8:     \tadd\tx0, sp, #1480",
+    "105897fac:     \tbl\t0x1058ab0cc <__RINvNtCsgDHHaSskbIF_4core3ptr13drop_in_placeNtNtNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime10invocation10InvocationEBQ_>"
+  ],
+  "previous_source": "training-experiments/phase-state-borrow-copy-census.json",
+  "elapsed_observations": 0
+}

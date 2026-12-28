@@ -1,0 +1,34 @@
+{
+  "schema": "mech.polybench.optimization-target-policy.v2",
+  "status": "active",
+  "adopted_at": "2026-11-28T22:26:56.983337+00:00",
+  "user_directive": "Go back to the protocol of optimizing the slowest program first picking the lowest hanging fruit",
+  "supersedes": "optimization-target-policy-v1.json",
+  "effective_after_history_index": 62,
+  "effective_from_history_index": 63,
+  "baseline_accepted_history_index": 59,
+  "baseline_optimization_receipt": "round-59-optimization.json",
+  "baseline_optimization_receipt_sha256": "aa81c0d49649912206d04b9d436c0aa2929387fd59e08fcfd971ffa737046ed5",
+  "aggregate_promotion_policy": "performance-selection-policy-v4.json",
+  "aggregate_promotion_policy_sha256": "9c3cda614649612594e8729cd55f8f91f9f930e4e971437d8e4ed43a7f071e36",
+  "policy": {
+    "selection_partition": "optimization",
+    "selection_metric": "Median kernel Mech/C runtime ratio from the latest accepted complete evaluation. Lower is better; largest ratio is slowest relative to C.",
+    "choose_target": "Rank unfinished optimization benchmarks by decreasing Mech/C ratio. Start with the largest gap; stable frozen protocol order breaks exact ties. No closest-parity target lock remains.",
+    "low_hanging_fruit": "Profile the selected unchanged program on the current retained compiler foundation. Choose the smallest general compiler change that removes substantial measured execution work. Diagnose actual enclosing code and host work; static instruction count alone is insufficient. No benchmark-name, fixed MINI extent or input-value rules in compiler logic.",
+    "advance": "Re-rank after every accepted complete formal run. Revisit the current worst margin and profile its remaining work before choosing the next change. No requirement to reach parity on Seidel before working on other cases.",
+    "maintain_wins": "Retain all attained optimization parity wins and report every regression. Start from the retained exact round62 Seidel lowering that measured1.6208x C; Durbin work must preserve that lowering unless a later general change has independently justified equivalent or better behavior. No rollback to older scalar paths to improve another case.",
+    "selection_and_qualification": "Full source/correctness/resource qualification first. One prospective210-observation optimization-only probe per qualified materially changed fingerprint; raw equal-weight optimization aggregate and active worst target must both improve versus accepted59 for formal selection. The subsequent frozen complete formal evaluation promotes only if optimization aggregate is strictly below the last accepted aggregate, with attained parity wins maintained.",
+    "holdout_use": "Report both complete aggregate sets. Holdout never chooses targets, diagnoses bottlenecks, tunes, selects, vetoes, triggers rollback or causes fingerprint retries.",
+    "measurement_discipline": "Unchanged30 programs, inputs, C binaries/flags, tolerances, limits, split, timer/cache boundaries and equal weights. Keep every attempt/sample, one probe/frozen formal per fingerprint, immutable history, exact source bills or independently proved physical reductions. No Rust edits while an owned build/profile/timing is alive.",
+    "reporting": "Report target raw runtime speedup and Mech/C, optimization raw runtime speedup and Mech/C, holdout aggregate independently, controls, native code/stack/storage effects and all regressions. Sort per-case tables by Mech/C ratio."
+  },
+  "previous_target_state": {
+    "path": "qualification/slowest-first-policy-v2/previous-optimization-target-state.json.gz",
+    "sha256": "76e342361b67a0be5cb6329484f15e60569ebdb4a972ffb9b6cf645a16494eea",
+    "compressed_sha256": "0170ff4894b085cba90016b1ea4539540a3119ba99b6aa9d8a324e372caab6d7"
+  },
+  "measurement_changes": false,
+  "historical_decision_changes": false,
+  "new_performance_observations": 0
+}

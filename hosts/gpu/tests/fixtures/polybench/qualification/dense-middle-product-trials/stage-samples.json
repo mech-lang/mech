@@ -1,0 +1,59 @@
+{
+  "selected": {
+    "object_sha256": "bc857f200f9fb0874096cbd98066bdb2b7b1ec3488dc680b273e19a17e8fccf6",
+    "samples_by_period": {
+      "127": {
+        "entry samples": 1748,
+        "reached arithmetic samples": 1729,
+        "right producer": 800,
+        "final consumer": 423,
+        "left producer": 367
+      },
+      "223": {
+        "entry samples": 830,
+        "reached arithmetic samples": 821,
+        "right producer": 393,
+        "final consumer": 188,
+        "left producer": 177
+      }
+    }
+  },
+  "paired": {
+    "object_sha256": "9716d887baea132174c8160a8f392e9134b43cb664f98b82ffc2ea5a08c0169f",
+    "samples_by_period": {
+      "127": {
+        "entry samples": 1600,
+        "reached arithmetic samples": 1576,
+        "final consumer": 402,
+        "right producer": 701,
+        "left producer": 404
+      },
+      "223": {
+        "entry samples": 733,
+        "reached arithmetic samples": 725,
+        "final consumer": 202,
+        "right producer": 313,
+        "left producer": 176
+      }
+    }
+  },
+  "carried": {
+    "object_sha256": "268d4d29f014f2723818af71141b65f991cddd20badfb269a18b2479b116a506",
+    "samples_by_period": {
+      "127": {
+        "entry samples": 1688,
+        "reached arithmetic samples": 1656,
+        "right producer": 776,
+        "final consumer": 424,
+        "left producer": 369
+      },
+      "223": {
+        "entry samples": 779,
+        "reached arithmetic samples": 771,
+        "right producer": 345,
+        "final consumer": 210,
+        "left producer": 177
+      }
+    }
+  }
+}

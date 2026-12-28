@@ -1,0 +1,153 @@
+{
+  "aggregate": {
+    "previous_ratio": 1.0702450346193357,
+    "new_ratio": 1.0966376928787764,
+    "speedup_percent": -2.4066889576043637,
+    "speedup_interval95": [
+      0.9291898221675818,
+      1.0107665737131426
+    ]
+  },
+  "programs": {
+    "2mm": {
+      "previous_ratio": 1.6627300292116958,
+      "new_ratio": 2.302370382846004,
+      "speedup_percent": -27.781818181818196,
+      "speedup_interval95": [
+        0.6735013870461948,
+        0.773132112815438
+      ]
+    },
+    "gramschmidt": {
+      "previous_ratio": 1.5762405232983963,
+      "new_ratio": 1.6893230692279328,
+      "speedup_percent": -6.693956176258132,
+      "speedup_interval95": [
+        0.8942307692307693,
+        1.01008
+      ]
+    },
+    "3mm": {
+      "previous_ratio": 1.815934903131772,
+      "new_ratio": 1.4317837517239407,
+      "speedup_percent": 26.830249396621085,
+      "speedup_interval95": [
+        1.0270270270270272,
+        1.3705185185185185
+      ]
+    },
+    "durbin": {
+      "previous_ratio": 1.2767524816830527,
+      "new_ratio": 1.260880739355105,
+      "speedup_percent": 1.258782201405162,
+      "speedup_interval95": [
+        0.9318429661941113,
+        1.074385122975405
+      ]
+    },
+    "doitgen": {
+      "previous_ratio": 0.7307505786947489,
+      "new_ratio": 1.089664494504191,
+      "speedup_percent": -32.93802061273471,
+      "speedup_interval95": [
+        0.37833454958242124,
+        1.017566409597258
+      ]
+    },
+    "atax": {
+      "previous_ratio": 0.952574364797729,
+      "new_ratio": 1.0638350506061034,
+      "speedup_percent": -10.458452722063017,
+      "speedup_interval95": [
+        0.8333333333333334,
+        1.0144671841919548
+      ]
+    },
+    "mvt": {
+      "previous_ratio": 1.1057395485215036,
+      "new_ratio": 1.0602882352807315,
+      "speedup_percent": 4.2866941015089255,
+      "speedup_interval95": [
+        0.8805714285714286,
+        1.0891833810888254
+      ]
+    },
+    "covariance": {
+      "previous_ratio": 0.9999854621219524,
+      "new_ratio": 1.0177209731855001,
+      "speedup_percent": -1.7426693102368773,
+      "speedup_interval95": [
+        0.9039938556067588,
+        1.02678380115706
+      ]
+    },
+    "deriche": {
+      "previous_ratio": 0.9993222810549748,
+      "new_ratio": 0.9938243541928561,
+      "speedup_percent": 0.5532091097308456,
+      "speedup_interval95": [
+        0.9917184265010353,
+        1.0239832100604234
+      ]
+    },
+    "seidel-2d": {
+      "previous_ratio": 0.9888733671217861,
+      "new_ratio": 0.9871991520228245,
+      "speedup_percent": 0.16959243689897985,
+      "speedup_interval95": [
+        1.0003789485081158,
+        1.0135231348798643
+      ]
+    },
+    "bicg": {
+      "previous_ratio": 0.9445861645866832,
+      "new_ratio": 0.9165885506751513,
+      "speedup_percent": 3.054545454545443,
+      "speedup_interval95": [
+        0.9424263193968472,
+        1.1564141035258815
+      ]
+    },
+    "correlation": {
+      "previous_ratio": 0.8818580620965152,
+      "new_ratio": 0.9090206867207152,
+      "speedup_percent": -2.9881195247809966,
+      "speedup_interval95": [
+        0.9023328496483981,
+        1.0517284257647352
+      ]
+    },
+    "cholesky": {
+      "previous_ratio": 0.8888450458362923,
+      "new_ratio": 0.8799083081663255,
+      "speedup_percent": 1.0156441969039198,
+      "speedup_interval95": [
+        0.9630707070707072,
+        1.0664596794495258
+      ]
+    },
+    "nussinov": {
+      "previous_ratio": 0.8646371672656016,
+      "new_ratio": 0.8660659541176526,
+      "speedup_percent": -0.16497437005322801,
+      "speedup_interval95": [
+        0.9478672985781991,
+        1.0913235700469743
+      ]
+    },
+    "gemm": {
+      "previous_ratio": 0.9356987393889686,
+      "new_ratio": 0.7291845234955915,
+      "speedup_percent": 28.32125603864735,
+      "speedup_interval95": [
+        1.1085028690662493,
+        1.3785274083684722
+      ]
+    }
+  },
+  "coverage": 15,
+  "population": 15,
+  "observations": 1080,
+  "observations_sha256": "b5b08f8bd131a2c9c2a79a2bb2bc38ce3c30ccdb4c900019fa85063bfe2e8afa",
+  "plan_sha256": "a859207e215512d26e73b2a0db349ab34dffc7b7591354c94270942ac076f455"
+}

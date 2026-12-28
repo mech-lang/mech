@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.confidence-campaign.v1",
+  "sweeps": [
+    {
+      "path": "/private/tmp/mech-polybench-guarded-product-seed-hoisted/matched-guarded-product-seed/sweep-01/plan.json",
+      "sha256": "e1a5ba086bb2e596999dfa9ef64c680ed73925e38dffe4ed1d3c60339c4dd0de"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-guarded-product-seed-hoisted/matched-guarded-product-seed/sweep-02/plan.json",
+      "sha256": "83efe67e282a04c87b58d144e7d43437cb83b40dffa8dcaecbe02645c1241750"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-guarded-product-seed-hoisted/matched-guarded-product-seed/sweep-03/plan.json",
+      "sha256": "d7007d922487e3ab1b5c3e914bce67067f584c3e898ff860b043d7420df499a3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-guarded-product-seed-hoisted/matched-guarded-product-seed/sweep-04/plan.json",
+      "sha256": "b12aa7dc5a759c6e83c4e8c765dec186f1dc210449060ebf4440c810ec518e9f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-guarded-product-seed-hoisted/matched-guarded-product-seed/sweep-05/plan.json",
+      "sha256": "b64c5b34c630efabfa94e41c48fb47f1d704873fa955a7904f21ed14e4dce8da"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-guarded-product-seed-hoisted/matched-guarded-product-seed/sweep-06/plan.json",
+      "sha256": "237939158e62f2f7328861efc9f3357ad6b8d53f6b04047db5c9b7399ed652ad"
+    }
+  ],
+  "blocks_per_sweep": 24,
+  "confidence": "Two-sided 95% paired bootstrap over sweeps and matched blocks",
+  "gate": "Upper endpoint of each benchmark against C is below 1.0"
+}

@@ -1,0 +1,368 @@
+{
+  "syrk": {
+    "original": {
+      "A": {
+        "system": {
+          "stream": "4c3359711f212defeeb8c866b51a108e1d78616d1a66e3ccd1dba6a323de66bf",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 103427 10",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103425 30",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103427 6",
+            "status odd-geometry 0 0",
+            "status one-cell 0 0",
+            "status no-terms 0 0",
+            "status two-nan-operands 0 0",
+            "status oversized-range 103427 10"
+          ],
+          "recorded": "storage recorded 2 14400 0 14400"
+        },
+        "bounded": {
+          "stream": "16cf90e1475a9ea8094e8de9604e562cdc60bb77b6d347f10e9e16b89b7bfda9",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 103427 10",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103425 30",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103427 6",
+            "status odd-geometry 0 0",
+            "status one-cell 0 0",
+            "status no-terms 0 0",
+            "status two-nan-operands 0 0",
+            "status oversized-range 103427 10"
+          ],
+          "recorded": "storage recorded 42 63600 0 21600"
+        },
+        "small": {
+          "stream": "1a3fa871db3bf1408ee4986856f398a7bc56432d5305630d84ce94357450e413",
+          "statuses": [
+            "status recorded 103426 5",
+            "status skip 103426 5",
+            "status first 103426 5",
+            "status odd 103426 5",
+            "status over-limit 103426 5",
+            "status signed-zero 103426 5",
+            "status quiet-nan 103426 5",
+            "status signaling-nan 103426 5",
+            "status large-cancellation 103426 5",
+            "status alias 103426 5",
+            "status invalid-shape 103426 5",
+            "status odd-geometry 103426 39",
+            "status one-cell 0 0",
+            "status no-terms 103426 36",
+            "status two-nan-operands 103426 5",
+            "status oversized-range 103426 5"
+          ],
+          "recorded": "storage recorded 3 19200 0 14400"
+        },
+        "denied": {
+          "stream": "667c271f0da6d82ee0b2210e4c6cc052e900d6c557ff891a7d7880f1d6b9f422",
+          "statuses": [
+            "status recorded 103426 2",
+            "status skip 103426 2",
+            "status first 103426 2",
+            "status odd 103426 2",
+            "status over-limit 103426 2",
+            "status signed-zero 103426 2",
+            "status quiet-nan 103426 2",
+            "status signaling-nan 103426 2",
+            "status large-cancellation 103426 2",
+            "status alias 103426 2",
+            "status invalid-shape 103426 2",
+            "status odd-geometry 103426 2",
+            "status one-cell 103426 4",
+            "status no-terms 103426 3",
+            "status two-nan-operands 103426 2",
+            "status oversized-range 103426 2"
+          ],
+          "recorded": "storage recorded 0 0 0 0"
+        }
+      },
+      "B": {
+        "system": {
+          "stream": "a5127d1ac5f48e692828c39aa44a40f3840389ee49caefc672794b808cfc12db",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 103427 10",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103425 30",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103427 6",
+            "status odd-geometry 0 0",
+            "status one-cell 0 0",
+            "status no-terms 0 0",
+            "status two-nan-operands 0 0",
+            "status oversized-range 103427 10"
+          ],
+          "recorded": "storage recorded 1 7200 0 7200"
+        },
+        "bounded": {
+          "stream": "16cf90e1475a9ea8094e8de9604e562cdc60bb77b6d347f10e9e16b89b7bfda9",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 103427 10",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103425 30",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103427 6",
+            "status odd-geometry 0 0",
+            "status one-cell 0 0",
+            "status no-terms 0 0",
+            "status two-nan-operands 0 0",
+            "status oversized-range 103427 10"
+          ],
+          "recorded": "storage recorded 42 63600 0 21600"
+        },
+        "small": {
+          "stream": "1a3fa871db3bf1408ee4986856f398a7bc56432d5305630d84ce94357450e413",
+          "statuses": [
+            "status recorded 103426 5",
+            "status skip 103426 5",
+            "status first 103426 5",
+            "status odd 103426 5",
+            "status over-limit 103426 5",
+            "status signed-zero 103426 5",
+            "status quiet-nan 103426 5",
+            "status signaling-nan 103426 5",
+            "status large-cancellation 103426 5",
+            "status alias 103426 5",
+            "status invalid-shape 103426 5",
+            "status odd-geometry 103426 39",
+            "status one-cell 0 0",
+            "status no-terms 103426 36",
+            "status two-nan-operands 103426 5",
+            "status oversized-range 103426 5"
+          ],
+          "recorded": "storage recorded 3 19200 0 14400"
+        },
+        "denied": {
+          "stream": "667c271f0da6d82ee0b2210e4c6cc052e900d6c557ff891a7d7880f1d6b9f422",
+          "statuses": [
+            "status recorded 103426 2",
+            "status skip 103426 2",
+            "status first 103426 2",
+            "status odd 103426 2",
+            "status over-limit 103426 2",
+            "status signed-zero 103426 2",
+            "status quiet-nan 103426 2",
+            "status signaling-nan 103426 2",
+            "status large-cancellation 103426 2",
+            "status alias 103426 2",
+            "status invalid-shape 103426 2",
+            "status odd-geometry 103426 2",
+            "status one-cell 103426 4",
+            "status no-terms 103426 3",
+            "status two-nan-operands 103426 2",
+            "status oversized-range 103426 2"
+          ],
+          "recorded": "storage recorded 0 0 0 0"
+        }
+      }
+    },
+    "decoded": {
+      "A": {
+        "system": {
+          "stream": "4c3359711f212defeeb8c866b51a108e1d78616d1a66e3ccd1dba6a323de66bf",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 103427 10",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103425 30",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103427 6",
+            "status odd-geometry 0 0",
+            "status one-cell 0 0",
+            "status no-terms 0 0",
+            "status two-nan-operands 0 0",
+            "status oversized-range 103427 10"
+          ],
+          "recorded": "storage recorded 2 14400 0 14400"
+        },
+        "bounded": {
+          "stream": "16cf90e1475a9ea8094e8de9604e562cdc60bb77b6d347f10e9e16b89b7bfda9",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 103427 10",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103425 30",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103427 6",
+            "status odd-geometry 0 0",
+            "status one-cell 0 0",
+            "status no-terms 0 0",
+            "status two-nan-operands 0 0",
+            "status oversized-range 103427 10"
+          ],
+          "recorded": "storage recorded 42 63600 0 21600"
+        },
+        "small": {
+          "stream": "1a3fa871db3bf1408ee4986856f398a7bc56432d5305630d84ce94357450e413",
+          "statuses": [
+            "status recorded 103426 5",
+            "status skip 103426 5",
+            "status first 103426 5",
+            "status odd 103426 5",
+            "status over-limit 103426 5",
+            "status signed-zero 103426 5",
+            "status quiet-nan 103426 5",
+            "status signaling-nan 103426 5",
+            "status large-cancellation 103426 5",
+            "status alias 103426 5",
+            "status invalid-shape 103426 5",
+            "status odd-geometry 103426 39",
+            "status one-cell 0 0",
+            "status no-terms 103426 36",
+            "status two-nan-operands 103426 5",
+            "status oversized-range 103426 5"
+          ],
+          "recorded": "storage recorded 3 19200 0 14400"
+        },
+        "denied": {
+          "stream": "667c271f0da6d82ee0b2210e4c6cc052e900d6c557ff891a7d7880f1d6b9f422",
+          "statuses": [
+            "status recorded 103426 2",
+            "status skip 103426 2",
+            "status first 103426 2",
+            "status odd 103426 2",
+            "status over-limit 103426 2",
+            "status signed-zero 103426 2",
+            "status quiet-nan 103426 2",
+            "status signaling-nan 103426 2",
+            "status large-cancellation 103426 2",
+            "status alias 103426 2",
+            "status invalid-shape 103426 2",
+            "status odd-geometry 103426 2",
+            "status one-cell 103426 4",
+            "status no-terms 103426 3",
+            "status two-nan-operands 103426 2",
+            "status oversized-range 103426 2"
+          ],
+          "recorded": "storage recorded 0 0 0 0"
+        }
+      },
+      "B": {
+        "system": {
+          "stream": "a5127d1ac5f48e692828c39aa44a40f3840389ee49caefc672794b808cfc12db",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 103427 10",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103425 30",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103427 6",
+            "status odd-geometry 0 0",
+            "status one-cell 0 0",
+            "status no-terms 0 0",
+            "status two-nan-operands 0 0",
+            "status oversized-range 103427 10"
+          ],
+          "recorded": "storage recorded 1 7200 0 7200"
+        },
+        "bounded": {
+          "stream": "16cf90e1475a9ea8094e8de9604e562cdc60bb77b6d347f10e9e16b89b7bfda9",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 103427 10",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103425 30",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103427 6",
+            "status odd-geometry 0 0",
+            "status one-cell 0 0",
+            "status no-terms 0 0",
+            "status two-nan-operands 0 0",
+            "status oversized-range 103427 10"
+          ],
+          "recorded": "storage recorded 42 63600 0 21600"
+        },
+        "small": {
+          "stream": "1a3fa871db3bf1408ee4986856f398a7bc56432d5305630d84ce94357450e413",
+          "statuses": [
+            "status recorded 103426 5",
+            "status skip 103426 5",
+            "status first 103426 5",
+            "status odd 103426 5",
+            "status over-limit 103426 5",
+            "status signed-zero 103426 5",
+            "status quiet-nan 103426 5",
+            "status signaling-nan 103426 5",
+            "status large-cancellation 103426 5",
+            "status alias 103426 5",
+            "status invalid-shape 103426 5",
+            "status odd-geometry 103426 39",
+            "status one-cell 0 0",
+            "status no-terms 103426 36",
+            "status two-nan-operands 103426 5",
+            "status oversized-range 103426 5"
+          ],
+          "recorded": "storage recorded 3 19200 0 14400"
+        },
+        "denied": {
+          "stream": "667c271f0da6d82ee0b2210e4c6cc052e900d6c557ff891a7d7880f1d6b9f422",
+          "statuses": [
+            "status recorded 103426 2",
+            "status skip 103426 2",
+            "status first 103426 2",
+            "status odd 103426 2",
+            "status over-limit 103426 2",
+            "status signed-zero 103426 2",
+            "status quiet-nan 103426 2",
+            "status signaling-nan 103426 2",
+            "status large-cancellation 103426 2",
+            "status alias 103426 2",
+            "status invalid-shape 103426 2",
+            "status odd-geometry 103426 2",
+            "status one-cell 103426 4",
+            "status no-terms 103426 3",
+            "status two-nan-operands 103426 2",
+            "status oversized-range 103426 2"
+          ],
+          "recorded": "storage recorded 0 0 0 0"
+        }
+      }
+    }
+  }
+}

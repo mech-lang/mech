@@ -1,0 +1,484 @@
+{
+  "schema": "mech.polybench.component-result.v2",
+  "campaign_id": "r226-latched-product-streams",
+  "created_at": "2026-12-02T14:16:38.849646+00:00",
+  "foundation": "round-103-integration-foundation.json",
+  "qualification": {
+    "path": "training-experiments/r226-latched-product-streams-qualification.json",
+    "sha256": "a0a9666602a1b385ca48eda2da3f75dcbcaa57124fa54b7d131a02a627a0252b"
+  },
+  "plan_sha256": "b0747882133bc27773ebc031436e97405a4d50841a2181ac3cf5c3daf378f03b",
+  "campaign_sha256": "e545563365a91c6f0c01c29dba1c0bab4f046cd1aa63a09fcd23eaf24e9cdc9c",
+  "compiler_fingerprint": "6b34b623dd920dc5e9b4375c612b06742d1bf21ab0fb2af0e33661f0bdc5b89d",
+  "driver_sha256": "708b03d45a70348ab5a9172fd36b6b5cbf29d0ad6476b05fac0307273bb2652a",
+  "statistics": {
+    "schema": "mech.polybench.component-statistics.v2",
+    "campaign_id": "r226-latched-product-streams",
+    "component_id": "latched-ordinary-product-streams",
+    "stage": "local",
+    "performance_observations": 792,
+    "holdout_observations": 0,
+    "uncertainty": {
+      "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+      "replicates": 10000,
+      "seed": 142225,
+      "confidence": 0.95,
+      "resampling": "Within each of four epochs resample six complete actor blocks. The same block indices are used across all cases in each draw."
+    },
+    "groups": {
+      "affected": {
+        "A/B": {
+          "ratio": 0.9682404797179496,
+          "interval95": [
+            0.945267541268589,
+            0.9920247540687053
+          ],
+          "classification": "supported_regression"
+        },
+        "B/C": {
+          "ratio": 1.0020523969692556,
+          "interval95": [
+            0.9754897060310992,
+            1.0216233628185494
+          ],
+          "classification": "inconclusive"
+        },
+        "A/C": {
+          "ratio": 0.9702276935440334,
+          "interval95": [
+            0.9464562476832902,
+            0.9902421219519325
+          ],
+          "classification": "supported_regression"
+        }
+      },
+      "controls": {
+        "A/B": {
+          "ratio": 0.9770096608889003,
+          "interval95": [
+            0.9465020388097184,
+            1.0116842765597671
+          ],
+          "classification": "inconclusive"
+        },
+        "B/C": {
+          "ratio": 1.0202890938141174,
+          "interval95": [
+            0.9808582911206759,
+            1.0684457895633517
+          ],
+          "classification": "inconclusive"
+        },
+        "A/C": {
+          "ratio": 0.9968323015559741,
+          "interval95": [
+            0.9585623292871633,
+            1.0345545399025875
+          ],
+          "classification": "inconclusive"
+        }
+      },
+      "measured_cases": {
+        "A/B": {
+          "ratio": 0.9698290011740004,
+          "interval95": [
+            0.9486306297902111,
+            0.9914853846537399
+          ],
+          "classification": "supported_regression"
+        },
+        "B/C": {
+          "ratio": 1.0053437424037936,
+          "interval95": [
+            0.9806522221764346,
+            1.0239715782739864
+          ],
+          "classification": "inconclusive"
+        },
+        "A/C": {
+          "ratio": 0.9750115175320027,
+          "interval95": [
+            0.9528897612882632,
+            0.9937127329907962
+          ],
+          "classification": "supported_regression"
+        }
+      }
+    },
+    "individual": {
+      "2mm": {
+        "median_seconds": {
+          "A": 1.3063e-05,
+          "B": 1.4604e-05,
+          "C": 1.45e-05
+        },
+        "effects": {
+          "A/B": {
+            "ratio": 0.8944809641194194,
+            "interval95": [
+              0.8130252100840336,
+              0.9487346820390109
+            ],
+            "classification": "supported_regression"
+          },
+          "B/C": {
+            "ratio": 1.0071724137931033,
+            "interval95": [
+              0.9054547135620917,
+              1.1000954299650088
+            ],
+            "classification": "inconclusive"
+          },
+          "A/C": {
+            "ratio": 0.900896551724138,
+            "interval95": [
+              0.8174476016087369,
+              0.9336585021029936
+            ],
+            "classification": "supported_regression"
+          }
+        }
+      },
+      "3mm": {
+        "median_seconds": {
+          "A": 1.49375e-05,
+          "B": 1.4333e-05,
+          "C": 1.3792e-05
+        },
+        "effects": {
+          "A/B": {
+            "ratio": 1.0421753994278937,
+            "interval95": [
+              0.9526547758418842,
+              1.145353633840846
+            ],
+            "classification": "inconclusive"
+          },
+          "B/C": {
+            "ratio": 1.039225638051044,
+            "interval95": [
+              0.9764937715532409,
+              1.0631610088011243
+            ],
+            "classification": "inconclusive"
+          },
+          "A/C": {
+            "ratio": 1.0830553944315546,
+            "interval95": [
+              0.9806645553970272,
+              1.156511303809229
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "atax": {
+        "median_seconds": {
+          "A": 1.2416499999999999e-05,
+          "B": 1.2583e-05,
+          "C": 1.22505e-05
+        },
+        "effects": {
+          "A/B": {
+            "ratio": 0.9867678614003019,
+            "interval95": [
+              0.9032982347476,
+              1.043569300153016
+            ],
+            "classification": "inconclusive"
+          },
+          "B/C": {
+            "ratio": 1.0271417493163544,
+            "interval95": [
+              0.9496603773584905,
+              1.1236254145575144
+            ],
+            "classification": "inconclusive"
+          },
+          "A/C": {
+            "ratio": 1.013550467327864,
+            "interval95": [
+              0.9085663473391736,
+              1.1070764325569036
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "bicg": {
+        "median_seconds": {
+          "A": 1.19585e-05,
+          "B": 1.25205e-05,
+          "C": 1.2375e-05
+        },
+        "effects": {
+          "A/B": {
+            "ratio": 0.9551136136735754,
+            "interval95": [
+              0.8762507817385866,
+              1.053278350515464
+            ],
+            "classification": "inconclusive"
+          },
+          "B/C": {
+            "ratio": 1.0117575757575759,
+            "interval95": [
+              0.9197195577641665,
+              1.0731428571428572
+            ],
+            "classification": "inconclusive"
+          },
+          "A/C": {
+            "ratio": 0.9663434343434345,
+            "interval95": [
+              0.8610627110701141,
+              1.0569395017793595
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "correlation": {
+        "median_seconds": {
+          "A": 3.075e-05,
+          "B": 3.0083e-05,
+          "C": 3.1292e-05
+        },
+        "effects": {
+          "A/B": {
+            "ratio": 1.0221719908253832,
+            "interval95": [
+              0.9919132213958625,
+              1.0553195020746888
+            ],
+            "classification": "inconclusive"
+          },
+          "B/C": {
+            "ratio": 0.9613639268822702,
+            "interval95": [
+              0.9177283524076875,
+              0.9986378231116011
+            ],
+            "classification": "supported_regression"
+          },
+          "A/C": {
+            "ratio": 0.9826792790489584,
+            "interval95": [
+              0.942437378377289,
+              1.0200910450882301
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "covariance": {
+        "median_seconds": {
+          "A": 1.4874999999999999e-05,
+          "B": 1.5687500000000002e-05,
+          "C": 1.5354e-05
+        },
+        "effects": {
+          "A/B": {
+            "ratio": 0.9482071713147409,
+            "interval95": [
+              0.8942086809333818,
+              1.0053548387096773
+            ],
+            "classification": "inconclusive"
+          },
+          "B/C": {
+            "ratio": 1.0217207242412403,
+            "interval95": [
+              0.9468343662656459,
+              1.087782305407832
+            ],
+            "classification": "inconclusive"
+          },
+          "A/C": {
+            "ratio": 0.9688029178064348,
+            "interval95": [
+              0.9063281565671404,
+              1.0331499038652787
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "doitgen": {
+        "median_seconds": {
+          "A": 1.225e-05,
+          "B": 1.1583e-05,
+          "C": 1.2146e-05
+        },
+        "effects": {
+          "A/B": {
+            "ratio": 1.057584390917724,
+            "interval95": [
+              0.9434699409982459,
+              1.1703296703296704
+            ],
+            "classification": "inconclusive"
+          },
+          "B/C": {
+            "ratio": 0.9536472912893134,
+            "interval95": [
+              0.8959060615677562,
+              1.008562489708546
+            ],
+            "classification": "inconclusive"
+          },
+          "A/C": {
+            "ratio": 1.008562489708546,
+            "interval95": [
+              0.9053715449064286,
+              1.0968900532409365
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "durbin": {
+        "median_seconds": {
+          "A": 2.2895499999999998e-05,
+          "B": 2.39585e-05,
+          "C": 2.33335e-05
+        },
+        "effects": {
+          "A/B": {
+            "ratio": 0.9556316129974747,
+            "interval95": [
+              0.8921598137780186,
+              1.0254624069180878
+            ],
+            "classification": "inconclusive"
+          },
+          "B/C": {
+            "ratio": 1.0267855229605503,
+            "interval95": [
+              0.9474479134338858,
+              1.1266219036385083
+            ],
+            "classification": "inconclusive"
+          },
+          "A/C": {
+            "ratio": 0.9812287055092463,
+            "interval95": [
+              0.9042631086523207,
+              1.0561289733284618
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "gemm": {
+        "median_seconds": {
+          "A": 1.1354e-05,
+          "B": 1.2125e-05,
+          "C": 1.23955e-05
+        },
+        "effects": {
+          "A/B": {
+            "ratio": 0.9364123711340206,
+            "interval95": [
+              0.8778613861386139,
+              1.0232299465240642
+            ],
+            "classification": "inconclusive"
+          },
+          "B/C": {
+            "ratio": 0.9781775644387076,
+            "interval95": [
+              0.9030935960591132,
+              1.090118918918919
+            ],
+            "classification": "inconclusive"
+          },
+          "A/C": {
+            "ratio": 0.9159775725061514,
+            "interval95": [
+              0.8605769230769232,
+              1.0036685082872927
+            ],
+            "classification": "inconclusive"
+          }
+        }
+      },
+      "mvt": {
+        "median_seconds": {
+          "A": 1.1104e-05,
+          "B": 1.25205e-05,
+          "C": 1.22505e-05
+        },
+        "effects": {
+          "A/B": {
+            "ratio": 0.8868655405135578,
+            "interval95": [
+              0.8210041419889288,
+              0.9532469689420361
+            ],
+            "classification": "supported_regression"
+          },
+          "B/C": {
+            "ratio": 1.0220399167380922,
+            "interval95": [
+              0.9598683682478529,
+              1.1146666666666667
+            ],
+            "classification": "inconclusive"
+          },
+          "A/C": {
+            "ratio": 0.9064119831843598,
+            "interval95": [
+              0.86,
+              0.9601768191034017
+            ],
+            "classification": "supported_regression"
+          }
+        }
+      },
+      "seidel-2d": {
+        "median_seconds": {
+          "A": 0.00016470850000000002,
+          "B": 0.00016489549999999998,
+          "C": 0.0001626455
+        },
+        "effects": {
+          "A/B": {
+            "ratio": 0.9988659484340084,
+            "interval95": [
+              0.9893697798025816,
+              1.0152116564417177
+            ],
+            "classification": "inconclusive"
+          },
+          "B/C": {
+            "ratio": 1.0138337673037372,
+            "interval95": [
+              0.9997423312883434,
+              1.0255497840299215
+            ],
+            "classification": "inconclusive"
+          },
+          "A/C": {
+            "ratio": 1.0126840275322713,
+            "interval95": [
+              1.0006427486268554,
+              1.0270902268147957
+            ],
+            "classification": "supported_improvement"
+          }
+        }
+      }
+    },
+    "qualification": "passed",
+    "local_timing": "inconclusive",
+    "integration": "awaiting_integrated_screen",
+    "disposition": "retain_qualified_timing_unresolved",
+    "selected_for_formal": false,
+    "production_promoted": false
+  },
+  "archive": {
+    "path": "qualification/round-226-latched-product-streams/component-campaign.tar.gz",
+    "sha256": "77bdc304ed38f4414ac949f505aba24d512aea390b70146c49d1585092daa3e0"
+  }
+}

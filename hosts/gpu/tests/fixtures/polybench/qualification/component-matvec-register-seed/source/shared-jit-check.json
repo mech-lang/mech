@@ -1,0 +1,68 @@
+{
+  "exact_output_pairs": {
+    "bicg/1": {
+      "output_sha256": "7c00bf7859ab6bce6d0abb7a3ea35507412e0e322326d7ff4dd6b68d073e7b8d"
+    },
+    "bicg/2": {
+      "output_sha256": "95d2c79e53007f8ff03c013b7cb89ee704c9f8f513ffd4670087602e37de65f3"
+    },
+    "bicg/7": {
+      "output_sha256": "b8c84e95a82f135f7654b777368560a0aa6e86be5bfeb3169713af878a8b841a"
+    },
+    "bicg/8": {
+      "output_sha256": "5fdc3b9e35877e1bc55378a41dcb7f89948fa5c292e78d8f5a70b6310485e218"
+    },
+    "bicg/9": {
+      "output_sha256": "2d0d2f8cb454e0cff52386359e1aafc6871e41b64b717f95eae04296c716d115"
+    },
+    "bicg/16": {
+      "output_sha256": "544ad198a23c591077151a27b0458ecff1160debb17dd36478a344e5ae4fe68b"
+    },
+    "bicg/17": {
+      "output_sha256": "192d4a9d142b7de0f0968d9b6c87bd1121afaaf3fedb7dc7b8c52fd9f54fe17a"
+    },
+    "mvt/1": {
+      "output_sha256": "8d4621c47c3adae02978cb301fe5c793141d36ef74f863ec05feb130e509e206"
+    },
+    "mvt/2": {
+      "output_sha256": "caff08e49e775e19d8d449cd2cdc2d29814f245afc4f116fe6408dfa4216d42e"
+    },
+    "mvt/7": {
+      "output_sha256": "ce80badd967947b7a2196132cb3d14e73ae6e94d79211ee94c95d43903760302"
+    },
+    "mvt/8": {
+      "output_sha256": "57152bd2b36246b9104a5e479927ff4742485df9643ab134524d1f12f0796135"
+    },
+    "mvt/9": {
+      "output_sha256": "7b8bc940300ed2ebfb24739c38ec3368141b2d74d2ed1b1f8f65ea758892ff09"
+    },
+    "mvt/16": {
+      "output_sha256": "dab9de8fddce7a5ef5bd07ae0ef3f8518c542d48ee467cbb26842290d07c686d"
+    },
+    "mvt/17": {
+      "output_sha256": "e600b9deda0cb2e43718da8a961d33421463c72898ec763740a2e21f24bb514f"
+    },
+    "swapped/1": {
+      "output_sha256": "43a4d362df188a875df8f3b3cf7075e7f270e26a25d26a13839dc2b5ba18007c"
+    },
+    "swapped/2": {
+      "output_sha256": "f849d46826f4865f60b3204ad9106bd41e06a8ece271065611e1aacd08455dec"
+    },
+    "swapped/7": {
+      "output_sha256": "bd836e7f004f2de1342572c7b217a50ffbab54e517a83e59b09727e0ab9891de"
+    },
+    "swapped/8": {
+      "output_sha256": "47e39177379c44498dd8cdf8b33b1e42f6b321d5376cd809a0488bf4dfcc67da"
+    },
+    "swapped/9": {
+      "output_sha256": "ab1dabe35190f117d6b13a89d2a2724f5b4c23a8883e95a78bce8ee47d0b1eb7"
+    },
+    "swapped/16": {
+      "output_sha256": "efb1533d6e4867c344b9a374724c43275112555c3a282777c83ef85645109092"
+    },
+    "swapped/17": {
+      "output_sha256": "76c25c8b60240ab26cf218f89944055866cc0527f11b881b7ca75c41bac58740"
+    }
+  },
+  "timed_calls": 0
+}

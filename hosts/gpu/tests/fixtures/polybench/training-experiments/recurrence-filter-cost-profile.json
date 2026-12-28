@@ -1,0 +1,2185 @@
+{
+  "schema": "mech.polybench.compiler-cost-diagnostic.v1",
+  "created_at": "2026-11-30T04:24:23.213203+00:00",
+  "complete": true,
+  "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "accepted_history_index": 70,
+  "analysis": {
+    "schema": "mech.polybench.recurrence-filter-cost-profile.v1",
+    "complete": true,
+    "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+    "accepted_history_index": 70,
+    "cases": {
+      "deriche": {
+        "execution_samples": 1758,
+        "disjoint_checked_call_phases": [
+          {
+            "phase": "Generated self",
+            "samples": 1143,
+            "percent": 65.01706484641639
+          },
+          {
+            "phase": "Checked helper descendants",
+            "samples": 549,
+            "percent": 31.22866894197952
+          },
+          {
+            "phase": "Other checked runtime",
+            "samples": 32,
+            "percent": 1.8202502844141069
+          },
+          {
+            "phase": "Setup",
+            "samples": 17,
+            "percent": 0.9670079635949943
+          },
+          {
+            "phase": "Teardown",
+            "samples": 17,
+            "percent": 0.9670079635949943
+          }
+        ],
+        "phase_mechanisms": [
+          {
+            "phase": "Generated self",
+            "mechanism": "Generated code, resolved function",
+            "samples": 1143,
+            "percent": 65.01706484641639
+          },
+          {
+            "phase": "Checked helper descendants",
+            "mechanism": "Memory planning, schema and snapshot validation",
+            "samples": 171,
+            "percent": 9.726962457337883
+          },
+          {
+            "phase": "Checked helper descendants",
+            "mechanism": "Allocation and deallocation",
+            "samples": 150,
+            "percent": 8.532423208191126
+          },
+          {
+            "phase": "Checked helper descendants",
+            "mechanism": "Other runtime self time",
+            "samples": 134,
+            "percent": 7.622298065984073
+          },
+          {
+            "phase": "Checked helper descendants",
+            "mechanism": "Byte copy and zeroing",
+            "samples": 65,
+            "percent": 3.697383390216155
+          },
+          {
+            "phase": "Checked helper descendants",
+            "mechanism": "Resource bookkeeping and locks",
+            "samples": 29,
+            "percent": 1.6496018202502845
+          },
+          {
+            "phase": "Other checked runtime",
+            "mechanism": "Other runtime self time",
+            "samples": 26,
+            "percent": 1.4789533560864618
+          },
+          {
+            "phase": "Teardown",
+            "mechanism": "Allocation and deallocation",
+            "samples": 7,
+            "percent": 0.3981797497155859
+          },
+          {
+            "phase": "Setup",
+            "mechanism": "Other runtime self time",
+            "samples": 6,
+            "percent": 0.3412969283276451
+          },
+          {
+            "phase": "Setup",
+            "mechanism": "Memory planning, schema and snapshot validation",
+            "samples": 4,
+            "percent": 0.22753128555176336
+          },
+          {
+            "phase": "Teardown",
+            "mechanism": "Memory planning, schema and snapshot validation",
+            "samples": 4,
+            "percent": 0.22753128555176336
+          },
+          {
+            "phase": "Other checked runtime",
+            "mechanism": "Resource bookkeeping and locks",
+            "samples": 3,
+            "percent": 0.17064846416382254
+          },
+          {
+            "phase": "Setup",
+            "mechanism": "Allocation and deallocation",
+            "samples": 3,
+            "percent": 0.17064846416382254
+          },
+          {
+            "phase": "Setup",
+            "mechanism": "Resource bookkeeping and locks",
+            "samples": 2,
+            "percent": 0.11376564277588168
+          },
+          {
+            "phase": "Setup",
+            "mechanism": "Byte copy and zeroing",
+            "samples": 2,
+            "percent": 0.11376564277588168
+          },
+          {
+            "phase": "Teardown",
+            "mechanism": "Byte copy and zeroing",
+            "samples": 2,
+            "percent": 0.11376564277588168
+          },
+          {
+            "phase": "Teardown",
+            "mechanism": "Other runtime self time",
+            "samples": 2,
+            "percent": 0.11376564277588168
+          },
+          {
+            "phase": "Teardown",
+            "mechanism": "Resource bookkeeping and locks",
+            "samples": 2,
+            "percent": 0.11376564277588168
+          },
+          {
+            "phase": "Other checked runtime",
+            "mechanism": "Byte copy and zeroing",
+            "samples": 2,
+            "percent": 0.11376564277588168
+          },
+          {
+            "phase": "Other checked runtime",
+            "mechanism": "Memory planning, schema and snapshot validation",
+            "samples": 1,
+            "percent": 0.05688282138794084
+          }
+        ],
+        "setup_independent_import_inclusive_samples": 5,
+        "setup_independent_import_inclusive_percent": 0.2844141069397042,
+        "self_mechanisms": [
+          {
+            "name": "Generated code, resolved function",
+            "samples": 1143,
+            "percent": 65.01706484641639
+          },
+          {
+            "name": "Memory planning, schema and snapshot validation",
+            "samples": 180,
+            "percent": 10.238907849829351
+          },
+          {
+            "name": "Other runtime self time",
+            "samples": 168,
+            "percent": 9.556313993174061
+          },
+          {
+            "name": "Allocation and deallocation",
+            "samples": 160,
+            "percent": 9.101251422070535
+          },
+          {
+            "name": "Byte copy and zeroing",
+            "samples": 71,
+            "percent": 4.0386803185438
+          },
+          {
+            "name": "Resource bookkeeping and locks",
+            "samples": 36,
+            "percent": 2.04778156996587
+          }
+        ],
+        "top_self": [
+          {
+            "name": "JIT::mech_canonical_program_entry_v1",
+            "samples": 1143,
+            "percent": 65.01706484641639
+          },
+          {
+            "name": "_xzm_free",
+            "samples": 48,
+            "percent": 2.7303754266211606
+          },
+          {
+            "name": "_platform_memmove",
+            "samples": 36,
+            "percent": 2.04778156996587
+          },
+          {
+            "name": "_platform_memset",
+            "samples": 28,
+            "percent": 1.5927189988623436
+          },
+          {
+            "name": "<deduplicated_symbol>",
+            "samples": 23,
+            "percent": 1.3083048919226394
+          },
+          {
+            "name": "_xzm_xzone_malloc",
+            "samples": 20,
+            "percent": 1.1376564277588168
+          },
+          {
+            "name": "_free",
+            "samples": 18,
+            "percent": 1.023890784982935
+          },
+          {
+            "name": "_malloc_zone_malloc",
+            "samples": 16,
+            "percent": 0.9101251422070534
+          },
+          {
+            "name": "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+            "samples": 13,
+            "percent": 0.7394766780432309
+          },
+          {
+            "name": "_xzm_xzone_malloc_tiny",
+            "samples": 13,
+            "percent": 0.7394766780432309
+          },
+          {
+            "name": "mech_core::memory_plan::budget::evaluate_memory_budget",
+            "samples": 10,
+            "percent": 0.5688282138794084
+          },
+          {
+            "name": "mech_core::memory_plan::derive::plan_call_memory",
+            "samples": 10,
+            "percent": 0.5688282138794084
+          },
+          {
+            "name": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+            "samples": 8,
+            "percent": 0.4550625711035267
+          },
+          {
+            "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+            "samples": 8,
+            "percent": 0.4550625711035267
+          },
+          {
+            "name": "mach_absolute_time",
+            "samples": 8,
+            "percent": 0.4550625711035267
+          },
+          {
+            "name": "mech_engine::memory_planner::turn::refresh_turn_allocations",
+            "samples": 8,
+            "percent": 0.4550625711035267
+          },
+          {
+            "name": "DYLD-STUB$$free",
+            "samples": 7,
+            "percent": 0.3981797497155859
+          },
+          {
+            "name": "__rustc::__rdl_alloc",
+            "samples": 7,
+            "percent": 0.3981797497155859
+          },
+          {
+            "name": "mech_engine::memory_planner::program::place_allocations",
+            "samples": 7,
+            "percent": 0.3981797497155859
+          },
+          {
+            "name": "<mech_core::schema::Schema>::validate_shape_parameters",
+            "samples": 6,
+            "percent": 0.3412969283276451
+          }
+        ],
+        "top_inclusive": [
+          {
+            "name": "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "samples": 1758,
+            "percent": 100.0
+          },
+          {
+            "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "samples": 1719,
+            "percent": 97.7815699658703
+          },
+          {
+            "name": "JIT::mech_canonical_program_entry_v1",
+            "samples": 1712,
+            "percent": 97.38339021615472
+          },
+          {
+            "name": "mech_gpu::native_artifact::program::runtime::hooks::helper",
+            "samples": 549,
+            "percent": 31.22866894197952
+          },
+          {
+            "name": "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::canonical_library_call",
+            "samples": 466,
+            "percent": 26.507394766780433
+          },
+          {
+            "name": "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::invoke",
+            "samples": 444,
+            "percent": 25.255972696245735
+          },
+          {
+            "name": "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_current",
+            "samples": 443,
+            "percent": 25.199089874857794
+          },
+          {
+            "name": "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_validated_current",
+            "samples": 443,
+            "percent": 25.199089874857794
+          },
+          {
+            "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_current::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+            "samples": 443,
+            "percent": 25.199089874857794
+          },
+          {
+            "name": "<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped",
+            "samples": 329,
+            "percent": 18.71444823663254
+          },
+          {
+            "name": "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+            "samples": 329,
+            "percent": 18.71444823663254
+          },
+          {
+            "name": "mech_engine::resident::budget::with_payload_admission::<core::result::Result<bool, mech_core::function::resident::ResidentKernelError>, <mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped::{closure#8}>",
+            "samples": 167,
+            "percent": 9.49943117178612
+          },
+          {
+            "name": "mech_engine::resident::numeric::snapshot_numeric_binary",
+            "samples": 153,
+            "percent": 8.703071672354948
+          },
+          {
+            "name": "mech_engine::resident::numeric::preflight_snapshot_arithmetic_with_input_work",
+            "samples": 146,
+            "percent": 8.304891922639364
+          },
+          {
+            "name": "<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::plan_current",
+            "samples": 130,
+            "percent": 7.39476678043231
+          },
+          {
+            "name": "mech_core::memory_plan::derive::plan_call_memory",
+            "samples": 124,
+            "percent": 7.053469852104665
+          },
+          {
+            "name": "mech_engine::memory_planner::turn::derive_turn_memory",
+            "samples": 121,
+            "percent": 6.882821387940842
+          },
+          {
+            "name": "<mech_engine::resident::budget::PreparedKernel<()>>::admit",
+            "samples": 119,
+            "percent": 6.76905574516496
+          },
+          {
+            "name": "<mech_engine::resident::budget::KernelCostEstimate>::turn_plan",
+            "samples": 118,
+            "percent": 6.712172923777019
+          },
+          {
+            "name": "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::bind_values",
+            "samples": 95,
+            "percent": 5.40386803185438
+          }
+        ],
+        "top_runtime_leaf_contexts": [
+          {
+            "samples": 6,
+            "phase": "Checked helper descendants",
+            "name": "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+            "parent_stack": [
+              "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+              "mech_gpu::native_artifact::program::runtime::hooks::helper",
+              "JIT::mech_canonical_program_entry_v1",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "residence::run",
+              "residence::main"
+            ],
+            "reported_address": null
+          },
+          {
+            "samples": 4,
+            "phase": "Checked helper descendants",
+            "name": "mech_engine::resident::general::native_collection_calls::bind_current",
+            "parent_stack": [
+              "mech_engine::resident::general::native_collection_calls::bind_current",
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::bind_values",
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_validated_current",
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_current::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_current",
+              "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::invoke",
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::canonical_library_call",
+              "mech_gpu::native_artifact::program::runtime::hooks::helper"
+            ],
+            "reported_address": null
+          },
+          {
+            "samples": 4,
+            "phase": "Checked helper descendants",
+            "name": "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+            "parent_stack": [
+              "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+              "mech_gpu::native_artifact::program::runtime::hooks::helper",
+              "JIT::mech_canonical_program_entry_v1",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "residence::run",
+              "residence::main"
+            ],
+            "reported_address": 4398744696
+          },
+          {
+            "samples": 3,
+            "phase": "Checked helper descendants",
+            "name": "mech_engine::memory_planner::turn::refresh_turn_allocations",
+            "parent_stack": [
+              "mech_engine::memory_planner::turn::refresh_turn_allocations",
+              "<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::plan_current",
+              "<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped",
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_validated_current",
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_current::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_current",
+              "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::invoke"
+            ],
+            "reported_address": null
+          },
+          {
+            "samples": 3,
+            "phase": "Checked helper descendants",
+            "name": "_platform_memmove",
+            "parent_stack": [
+              "_platform_memmove",
+              "<mech_engine::resident::budget::ResidentBudgetPermit>::from_turn_plan",
+              "<mech_engine::resident::budget::KernelCostEstimate>::turn_plan",
+              "<mech_engine::resident::budget::PreparedKernel<()>>::admit",
+              "mech_engine::resident::numeric::preflight_snapshot_arithmetic_with_input_work",
+              "mech_engine::resident::numeric::snapshot_numeric_binary",
+              "mech_engine::resident::budget::with_payload_admission::<core::result::Result<bool, mech_core::function::resident::ResidentKernelError>, <mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped::{closure#8}>",
+              "<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped"
+            ],
+            "reported_address": 6825931796
+          },
+          {
+            "samples": 3,
+            "phase": "Setup",
+            "name": "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+            "parent_stack": [
+              "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+              "<mech_core::snapshot::validation::Value>::into_independent_memory_budget",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "residence::run",
+              "residence::main",
+              "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+              "std::rt::lang_start::<()>::{closure#0}"
+            ],
+            "reported_address": null
+          },
+          {
+            "samples": 3,
+            "phase": "Other checked runtime",
+            "name": "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+            "parent_stack": [
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "residence::run",
+              "residence::main",
+              "std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>",
+              "std::rt::lang_start::<()>::{closure#0}",
+              "std::rt::lang_start_internal",
+              "main"
+            ],
+            "reported_address": null
+          },
+          {
+            "samples": 2,
+            "phase": "Checked helper descendants",
+            "name": "mech_engine::memory_planner::turn::scope_turn_call",
+            "parent_stack": [
+              "mech_engine::memory_planner::turn::scope_turn_call",
+              "mech_engine::memory_planner::turn::derive_turn_memory",
+              "<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::plan_current",
+              "<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped",
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_validated_current",
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_current::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_current"
+            ],
+            "reported_address": null
+          },
+          {
+            "samples": 2,
+            "phase": "Checked helper descendants",
+            "name": "_platform_memset",
+            "parent_stack": [
+              "_platform_memset",
+              "_xzm_free",
+              "core::ptr::drop_in_place::<mech_core::snapshot::validation::SnapshotBudgetRegistration>",
+              "<alloc::sync::Arc<mech_core::snapshot::validation::SnapshotBudgetRegistration>>::drop_slow",
+              "core::ptr::drop_in_place::<mech_core::snapshot::validation::SnapshotBudgetOwnership>",
+              "<alloc::sync::Arc<mech_core::snapshot::validation::FrozenSnapshotStorage>>::drop_slow",
+              "core::ptr::drop_in_place::<mech_core::snapshot::validation::Value>",
+              "<[core::option::Option<mech_core::snapshot::validation::Value>] as core::slice::specialize::SpecFill<core::option::Option<mech_core::snapshot::validation::Value>>>::spec_fill"
+            ],
+            "reported_address": 6825931076
+          },
+          {
+            "samples": 2,
+            "phase": "Checked helper descendants",
+            "name": "mech_engine::memory_planner::turn::refresh_turn_allocations",
+            "parent_stack": [
+              "mech_engine::memory_planner::turn::refresh_turn_allocations",
+              "<mech_engine::resident::budget::KernelCostEstimate>::turn_plan",
+              "<mech_engine::resident::budget::PreparedKernel<()>>::admit",
+              "mech_engine::resident::numeric::preflight_snapshot_arithmetic_with_input_work",
+              "mech_engine::resident::numeric::snapshot_numeric_binary",
+              "mech_engine::resident::budget::with_payload_admission::<core::result::Result<bool, mech_core::function::resident::ResidentKernelError>, <mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped::{closure#8}>",
+              "<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped",
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>"
+            ],
+            "reported_address": null
+          },
+          {
+            "samples": 2,
+            "phase": "Checked helper descendants",
+            "name": "<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Immut, mech_core::memory_plan::model::MemoryObjectOwner, alloc::collections::btree::set_val::SetValZST, alloc::collections::btree::node::marker::LeafOrInternal>>::search_tree::<mech_core::memory_plan::model::MemoryObjectOwner>",
+            "parent_stack": [
+              "<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Immut, mech_core::memory_plan::model::MemoryObjectOwner, alloc::collections::btree::set_val::SetValZST, alloc::collections::btree::node::marker::LeafOrInternal>>::search_tree::<mech_core::memory_plan::model::MemoryObjectOwner>",
+              "<&mut mech_engine::memory_planner::turn::derive_turn_memory::{closure#10} as core::ops::function::FnMut<(&&mech_core::memory_plan::model::AllocationPlan,)>>::call_mut",
+              "<alloc::vec::Vec<mech_core::memory_plan::model::AllocationPlan> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<mech_core::memory_plan::model::AllocationPlan, core::iter::adapters::map::Map<core::iter::adapters::filter::Filter<core::slice::iter::Iter<mech_core::memory_plan::model::AllocationPlan>, mech_engine::memory_planner::turn::derive_turn_memory::{closure#10}>, mech_engine::memory_planner::turn::derive_turn_memory::{closure#11}>>>::from_iter",
+              "mech_engine::memory_planner::turn::derive_turn_memory",
+              "<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::plan_current",
+              "<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped",
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_validated_current"
+            ],
+            "reported_address": null
+          },
+          {
+            "samples": 2,
+            "phase": "Checked helper descendants",
+            "name": "_platform_memset",
+            "parent_stack": [
+              "_platform_memset",
+              "_xzm_free",
+              "mech_engine::memory_planner::turn::derive_turn_memory",
+              "<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::plan_current",
+              "<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped",
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_validated_current",
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_current::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>"
+            ],
+            "reported_address": null
+          },
+          {
+            "samples": 2,
+            "phase": "Checked helper descendants",
+            "name": "<alloc::collections::btree::map::BTreeMap<(mech_core::operation_contract::validation::PortDirection, u16), mech_core::memory_plan::model::CurrentMemoryFootprint> as core::iter::traits::collect::FromIterator<((mech_core::operation_contract::validation::PortDirection, u16), mech_core::memory_plan::model::CurrentMemoryFootprint)>>::from_iter::<core::iter::adapters::filter_map::FilterMap<alloc::collections::btree::map::Iter<(mech_core::semantic_identity::NodeId, mech_core::operation_contract::validation::PortDirection, u16), mech_core::memory_plan::model::CurrentMemoryFootprint>, mech_engine::memory_planner::turn::derive_turn_memory::{closure#12}>>",
+            "parent_stack": [
+              "<alloc::collections::btree::map::BTreeMap<(mech_core::operation_contract::validation::PortDirection, u16), mech_core::memory_plan::model::CurrentMemoryFootprint> as core::iter::traits::collect::FromIterator<((mech_core::operation_contract::validation::PortDirection, u16), mech_core::memory_plan::model::CurrentMemoryFootprint)>>::from_iter::<core::iter::adapters::filter_map::FilterMap<alloc::collections::btree::map::Iter<(mech_core::semantic_identity::NodeId, mech_core::operation_contract::validation::PortDirection, u16), mech_core::memory_plan::model::CurrentMemoryFootprint>, mech_engine::memory_planner::turn::derive_turn_memory::{closure#12}>>",
+              "mech_engine::memory_planner::turn::derive_turn_memory",
+              "<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::plan_current",
+              "<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped",
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_validated_current",
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_current::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_current"
+            ],
+            "reported_address": 4421390040
+          },
+          {
+            "samples": 2,
+            "phase": "Checked helper descendants",
+            "name": "mech_engine::resident::general::live::facts_with_indexed_into::<<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped::{closure#5}>",
+            "parent_stack": [
+              "mech_engine::resident::general::live::facts_with_indexed_into::<<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped::{closure#5}>",
+              "<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped",
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_validated_current",
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::with_call_limits<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, <mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_current::{closure#0}>::{closure#0}, core::result::Result<core::result::Result<bool, mech_engine::resident::general::native_collection_calls::invocation::NativeCollectionInvocationError>, mech_core::function::resident::ResidentKernelError>>",
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::invoke_current",
+              "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::invoke",
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::canonical_library_call"
+            ],
+            "reported_address": null
+          },
+          {
+            "samples": 2,
+            "phase": "Checked helper descendants",
+            "name": "mach_absolute_time",
+            "parent_stack": [
+              "mach_absolute_time",
+              "_xzm_free",
+              "xzm_realloc",
+              "_malloc_zone_realloc",
+              "_realloc",
+              "<alloc::vec::Vec<mech_core::type_system::resolved_value::ResolvedValueDescriptor>>::into_boxed_slice",
+              "core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::iter::adapters::enumerate::Enumerate<core::iter::adapters::zip::Zip<core::slice::iter::Iter<mech_core::schema::Schema>, core::slice::iter::Iter<mech_core::function::resident::ResidentPortLayout>>>, mech_engine::resident::general::native_collection_calls::bind_current::{closure#8}>, mech_core::type_system::resolved_value::ResolvedValueDescriptor, core::result::Result<core::convert::Infallible, mech_engine::resident::general::native_lowering::NativeArtifactLoweringError>, <core::result::Result<alloc::boxed::Box<[mech_core::type_system::resolved_value::ResolvedValueDescriptor]>, mech_engine::resident::general::native_lowering::NativeArtifactLoweringError> as core::iter::traits::collect::FromIterator<core::result::Result<mech_core::type_system::resolved_value::ResolvedValueDescriptor, mech_engine::resident::general::native_lowering::NativeArtifactLoweringError>>>::from_iter<core::iter::adapters::map::Map<core::iter::adapters::enumerate::Enumerate<core::iter::adapters::zip::Zip<core::slice::iter::Iter<mech_core::schema::Schema>, core::slice::iter::Iter<mech_core::function::resident::ResidentPortLayout>>>, mech_engine::resident::general::native_collection_calls::bind_current::{closure#8}>>::{closure#0}, alloc::boxed::Box<[mech_core::type_system::resolved_value::ResolvedValueDescriptor]>>",
+              "mech_engine::resident::general::native_collection_calls::bind_current"
+            ],
+            "reported_address": 6825619708
+          },
+          {
+            "samples": 2,
+            "phase": "Checked helper descendants",
+            "name": "mech_core::memory_plan::derive::plan_call_memory",
+            "parent_stack": [
+              "mech_core::memory_plan::derive::plan_call_memory",
+              "mech_core::memory_plan::derive::resolve_current_call_memory",
+              "mech_engine::memory_planner::turn::apply_observed_turn_demand",
+              "<mech_engine::resident::budget::KernelCostEstimate>::turn_plan",
+              "<mech_engine::resident::budget::PreparedKernel<()>>::admit",
+              "mech_engine::resident::numeric::preflight_snapshot_arithmetic_with_input_work",
+              "mech_engine::resident::numeric::snapshot_numeric_binary",
+              "mech_engine::resident::budget::with_payload_admission::<core::result::Result<bool, mech_core::function::resident::ResidentKernelError>, <mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped::{closure#8}>"
+            ],
+            "reported_address": null
+          },
+          {
+            "samples": 2,
+            "phase": "Checked helper descendants",
+            "name": "mech_engine::memory_planner::program::place_allocations",
+            "parent_stack": [
+              "mech_engine::memory_planner::program::place_allocations",
+              "mech_engine::memory_planner::turn::apply_observed_turn_demand",
+              "<mech_engine::resident::budget::KernelCostEstimate>::turn_plan",
+              "<mech_engine::resident::budget::PreparedKernel<()>>::admit",
+              "mech_engine::resident::numeric::preflight_snapshot_arithmetic_with_input_work",
+              "mech_engine::resident::numeric::snapshot_numeric_binary",
+              "mech_engine::resident::budget::with_payload_admission::<core::result::Result<bool, mech_core::function::resident::ResidentKernelError>, <mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped::{closure#8}>",
+              "<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped"
+            ],
+            "reported_address": null
+          },
+          {
+            "samples": 2,
+            "phase": "Checked helper descendants",
+            "name": "_platform_memmove",
+            "parent_stack": [
+              "_platform_memmove",
+              "<mech_engine::memory_planner::turn::TurnMemoryPlan as core::clone::Clone>::clone",
+              "<mech_engine::resident::budget::KernelCostEstimate>::turn_plan",
+              "<mech_engine::resident::budget::PreparedKernel<()>>::admit",
+              "mech_engine::resident::numeric::preflight_snapshot_arithmetic_with_input_work",
+              "mech_engine::resident::numeric::snapshot_numeric_binary",
+              "mech_engine::resident::budget::with_payload_admission::<core::result::Result<bool, mech_core::function::resident::ResidentKernelError>, <mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped::{closure#8}>",
+              "<mech_engine::resident::general::native_collection_calls::NativeCollectionCall>::invoke_scoped"
+            ],
+            "reported_address": 6825931796
+          },
+          {
+            "samples": 2,
+            "phase": "Checked helper descendants",
+            "name": "_platform_memset",
+            "parent_stack": [
+              "_platform_memset",
+              "mech_gpu::native_artifact::program::runtime::collections::numeric_generator::allocate",
+              "<mech_gpu::native_artifact::program::runtime::collections::State>::prepare_numeric_generator",
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_generator_helper::{closure#7}",
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_generator_helper",
+              "mech_gpu::native_artifact::program::runtime::hooks::helper",
+              "JIT::mech_canonical_program_entry_v1",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>"
+            ],
+            "reported_address": 6825931036
+          },
+          {
+            "samples": 2,
+            "phase": "Checked helper descendants",
+            "name": "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+            "parent_stack": [
+              "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+              "mech_gpu::native_artifact::program::runtime::hooks::helper",
+              "JIT::mech_canonical_program_entry_v1",
+              "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+              "residence::run",
+              "residence::main"
+            ],
+            "reported_address": 4398744696
+          }
+        ],
+        "reported_JIT_PC_groups": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "offset": 4148,
+            "samples": 127,
+            "percent": 7.224118316268487
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "offset": 29068,
+            "samples": 118,
+            "percent": 6.712172923777019
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "offset": 29544,
+            "samples": 42,
+            "percent": 2.3890784982935154
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "offset": 4612,
+            "samples": 40,
+            "percent": 2.2753128555176336
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "offset": 29532,
+            "samples": 38,
+            "percent": 2.161547212741752
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "offset": 4636,
+            "samples": 36,
+            "percent": 2.04778156996587
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "offset": 4624,
+            "samples": 34,
+            "percent": 1.9340159271899886
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "offset": 29556,
+            "samples": 29,
+            "percent": 1.6496018202502845
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "offset": 29264,
+            "samples": 28,
+            "percent": 1.5927189988623436
+          },
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "offset": 52064,
+            "samples": 28,
+            "percent": 1.5927189988623436
+          }
+        ],
+        "complete_same_PID_all_native_code_bound": true,
+        "native_code_bytes": 65660,
+        "native_stack_bytes": 528,
+        "Mech_warm_final_outputs": {
+          "count": 4096,
+          "finite": true,
+          "max_absolute_error": 4.85722573273506e-17
+        },
+        "C_final_outputs": {
+          "count": 4096,
+          "finite": true,
+          "max_absolute_error": 0.0
+        },
+        "C": {
+          "all_thread_samples": 2350,
+          "top_self": [
+            {
+              "name": "kernel_deriche",
+              "samples": 2114,
+              "percent_of_wrapper_residence": 89.95744680851064
+            },
+            {
+              "name": "_platform_memmove",
+              "samples": 232,
+              "percent_of_wrapper_residence": 9.872340425531915
+            },
+            {
+              "name": "mach_absolute_time",
+              "samples": 4,
+              "percent_of_wrapper_residence": 0.1702127659574468
+            }
+          ],
+          "top_leaf_contexts": [
+            {
+              "samples": 2114,
+              "name": "kernel_deriche",
+              "stack": [
+                "kernel_deriche",
+                "main",
+                "start",
+                "Thread_48734978   DispatchQueue_1: com.apple.main-thread  (serial)"
+              ],
+              "reported_address": null
+            },
+            {
+              "samples": 74,
+              "name": "_platform_memmove",
+              "stack": [
+                "_platform_memmove",
+                "main",
+                "start",
+                "Thread_48734978   DispatchQueue_1: com.apple.main-thread  (serial)"
+              ],
+              "reported_address": 6825931704
+            },
+            {
+              "samples": 57,
+              "name": "_platform_memmove",
+              "stack": [
+                "_platform_memmove",
+                "main",
+                "start",
+                "Thread_48734978   DispatchQueue_1: com.apple.main-thread  (serial)"
+              ],
+              "reported_address": null
+            },
+            {
+              "samples": 53,
+              "name": "_platform_memmove",
+              "stack": [
+                "_platform_memmove",
+                "main",
+                "start",
+                "Thread_48734978   DispatchQueue_1: com.apple.main-thread  (serial)"
+              ],
+              "reported_address": null
+            },
+            {
+              "samples": 48,
+              "name": "_platform_memmove",
+              "stack": [
+                "_platform_memmove",
+                "main",
+                "start",
+                "Thread_48734978   DispatchQueue_1: com.apple.main-thread  (serial)"
+              ],
+              "reported_address": null
+            },
+            {
+              "samples": 2,
+              "name": "mach_absolute_time",
+              "stack": [
+                "mach_absolute_time",
+                "clock_gettime_nsec_np",
+                "clock_gettime",
+                "main",
+                "start",
+                "Thread_48734978   DispatchQueue_1: com.apple.main-thread  (serial)"
+              ],
+              "reported_address": null
+            },
+            {
+              "samples": 2,
+              "name": "mach_absolute_time",
+              "stack": [
+                "mach_absolute_time",
+                "clock_gettime_nsec_np",
+                "clock_gettime",
+                "main",
+                "start",
+                "Thread_48734978   DispatchQueue_1: com.apple.main-thread  (serial)"
+              ],
+              "reported_address": 6825619708
+            }
+          ],
+          "original_kernel_bytes": 1892,
+          "original_kernel_scope": "Complete original standalone kernel;all original bytes unchanged.",
+          "same_PID_every_original_kernel_byte_verified": true,
+          "all_diagnostic_clocks_discarded": true
+        }
+      }
+    },
+    "current_production_driver_byte_exact_frozen_accepted70": true,
+    "source_unchanged": true,
+    "performance_observations": 0,
+    "holdout_observations": 0,
+    "candidate_selected": false,
+    "limits": [
+      "All shares describe sampled warm checked-call residence,not formal cache-flushed timings.",
+      "Disjoint phase groups classify leaf samples by ancestry;self mechanisms are a separate decomposition. Inclusive import/context shares overlap phase/self mechanisms.",
+      "C wrapper residence/reset/clock work differs from Mech checked-call work;never compare sample counts as latency ratios. Coalesced-PC groups cannot establish exclusive instruction latency or retired instruction counts.",
+      "All current Mech executable bytes and every original C kernel byte were bound to their sampled PID. No C/Mech production source,input,flags,caps,benchmark timer/split/weight changed."
+    ]
+  },
+  "conclusions": {
+    "schema": "mech.polybench.recurrence-filter-next-work.v1",
+    "created_at": "2026-11-30T04:23:57.437163+00:00",
+    "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+    "basis": "Current O-only Deriche/C code and CPU profile;inspect prior actual status,not presumed performance outcomes.",
+    "generated_self_percent": 65.01706484641639,
+    "current_four_recurrence_cores": [
+      {
+        "first_fmul_pc": 15976,
+        "store_pc": 16020,
+        "arithmetic_order": [
+          "fmul",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd"
+        ],
+        "core_gp_fp_bridges": 5,
+        "core_instructions": 13,
+        "core": [
+          {
+            "pc": 15972,
+            "instruction": "fmov\td25, x21"
+          },
+          {
+            "pc": 15976,
+            "instruction": "fmul\td25, d2, d25"
+          },
+          {
+            "pc": 15980,
+            "instruction": "fmov\td26, x8"
+          },
+          {
+            "pc": 15984,
+            "instruction": "fmul\td26, d3, d26"
+          },
+          {
+            "pc": 15988,
+            "instruction": "fadd\td25, d25, d26"
+          },
+          {
+            "pc": 15992,
+            "instruction": "fmov\td26, x10"
+          },
+          {
+            "pc": 15996,
+            "instruction": "fmul\td26, d0, d26"
+          },
+          {
+            "pc": 16000,
+            "instruction": "fadd\td25, d25, d26"
+          },
+          {
+            "pc": 16004,
+            "instruction": "fmov\td26, x11"
+          },
+          {
+            "pc": 16008,
+            "instruction": "fmul\td26, d1, d26"
+          },
+          {
+            "pc": 16012,
+            "instruction": "fadd\td25, d25, d26"
+          },
+          {
+            "pc": 16016,
+            "instruction": "mov.d\tx11, v25[0]"
+          },
+          {
+            "pc": 16020,
+            "instruction": "str\tx11, [x23, x12, lsl #3]"
+          }
+        ],
+        "window": [
+          {
+            "pc": 15936,
+            "instruction": "tbnz\tw12, #0, 0x3ec0 <_mech_canonical_program_entry_v1+0x10c0>"
+          },
+          {
+            "pc": 15940,
+            "instruction": "cmp\tx9, #64"
+          },
+          {
+            "pc": 15944,
+            "instruction": "b.hi\t0x3ec0 <_mech_canonical_program_entry_v1+0x10c0>"
+          },
+          {
+            "pc": 15948,
+            "instruction": "sub\tx12, x9, #1"
+          },
+          {
+            "pc": 15952,
+            "instruction": "cmp\tx12, #64"
+          },
+          {
+            "pc": 15956,
+            "instruction": "b.hs\t0x4170 <_mech_canonical_program_entry_v1+0x1370>"
+          },
+          {
+            "pc": 15960,
+            "instruction": "ldr\tx21, [x1, x12, lsl #3]"
+          },
+          {
+            "pc": 15964,
+            "instruction": "cmp\tx12, x7"
+          },
+          {
+            "pc": 15968,
+            "instruction": "b.hs\t0x4170 <_mech_canonical_program_entry_v1+0x1370>"
+          },
+          {
+            "pc": 15972,
+            "instruction": "fmov\td25, x21"
+          },
+          {
+            "pc": 15976,
+            "instruction": "fmul\td25, d2, d25"
+          },
+          {
+            "pc": 15980,
+            "instruction": "fmov\td26, x8"
+          },
+          {
+            "pc": 15984,
+            "instruction": "fmul\td26, d3, d26"
+          },
+          {
+            "pc": 15988,
+            "instruction": "fadd\td25, d25, d26"
+          },
+          {
+            "pc": 15992,
+            "instruction": "fmov\td26, x10"
+          },
+          {
+            "pc": 15996,
+            "instruction": "fmul\td26, d0, d26"
+          },
+          {
+            "pc": 16000,
+            "instruction": "fadd\td25, d25, d26"
+          },
+          {
+            "pc": 16004,
+            "instruction": "fmov\td26, x11"
+          },
+          {
+            "pc": 16008,
+            "instruction": "fmul\td26, d1, d26"
+          },
+          {
+            "pc": 16012,
+            "instruction": "fadd\td25, d25, d26"
+          },
+          {
+            "pc": 16016,
+            "instruction": "mov.d\tx11, v25[0]"
+          },
+          {
+            "pc": 16020,
+            "instruction": "str\tx11, [x23, x12, lsl #3]"
+          },
+          {
+            "pc": 16024,
+            "instruction": "add\tx21, x9, #1"
+          },
+          {
+            "pc": 16028,
+            "instruction": "cmp\tx21, x9"
+          },
+          {
+            "pc": 16032,
+            "instruction": "b.lo\t0x4170 <_mech_canonical_program_entry_v1+0x1370>"
+          },
+          {
+            "pc": 16036,
+            "instruction": "cmp\tx12, #64"
+          },
+          {
+            "pc": 16040,
+            "instruction": "b.hs\t0x4170 <_mech_canonical_program_entry_v1+0x1370>"
+          },
+          {
+            "pc": 16044,
+            "instruction": "ldr\tx8, [x1, x12, lsl #3]"
+          },
+          {
+            "pc": 16048,
+            "instruction": "mov\tx12, #0"
+          },
+          {
+            "pc": 16052,
+            "instruction": "mov\tx9, x21"
+          },
+          {
+            "pc": 16056,
+            "instruction": "mov\tx21, x12"
+          },
+          {
+            "pc": 16060,
+            "instruction": "b\t0x3ee4 <_mech_canonical_program_entry_v1+0x10e4>"
+          }
+        ],
+        "arithmetic_through_latch_gp_fp_bridges": 5,
+        "arithmetic_through_latch_instructions": 23
+      },
+      {
+        "first_fmul_pc": 16428,
+        "store_pc": 16472,
+        "arithmetic_order": [
+          "fmul",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd"
+        ],
+        "core_gp_fp_bridges": 5,
+        "core_instructions": 13,
+        "core": [
+          {
+            "pc": 16424,
+            "instruction": "fmov\td30, x12"
+          },
+          {
+            "pc": 16428,
+            "instruction": "fmul\td30, d2, d30"
+          },
+          {
+            "pc": 16432,
+            "instruction": "fmov\td31, x10"
+          },
+          {
+            "pc": 16436,
+            "instruction": "fmul\td31, d3, d31"
+          },
+          {
+            "pc": 16440,
+            "instruction": "fadd\td30, d30, d31"
+          },
+          {
+            "pc": 16444,
+            "instruction": "fmov\td31, x11"
+          },
+          {
+            "pc": 16448,
+            "instruction": "fmul\td31, d0, d31"
+          },
+          {
+            "pc": 16452,
+            "instruction": "fadd\td30, d30, d31"
+          },
+          {
+            "pc": 16456,
+            "instruction": "fmov\td31, x24"
+          },
+          {
+            "pc": 16460,
+            "instruction": "fmul\td31, d1, d31"
+          },
+          {
+            "pc": 16464,
+            "instruction": "fadd\td30, d30, d31"
+          },
+          {
+            "pc": 16468,
+            "instruction": "mov.d\tx10, v30[0]"
+          },
+          {
+            "pc": 16472,
+            "instruction": "str\tx10, [x23, x7, lsl #3]"
+          }
+        ],
+        "window": [
+          {
+            "pc": 16388,
+            "instruction": "mov\tx14, #4224"
+          },
+          {
+            "pc": 16392,
+            "instruction": "cmp\tx4, x14"
+          },
+          {
+            "pc": 16396,
+            "instruction": "b.hi\t0x4170 <_mech_canonical_program_entry_v1+0x1370>"
+          },
+          {
+            "pc": 16400,
+            "instruction": "tbnz\tw7, #0, 0x407c <_mech_canonical_program_entry_v1+0x127c>"
+          },
+          {
+            "pc": 16404,
+            "instruction": "cmp\tx9, #0"
+          },
+          {
+            "pc": 16408,
+            "instruction": "b.eq\t0x407c <_mech_canonical_program_entry_v1+0x127c>"
+          },
+          {
+            "pc": 16412,
+            "instruction": "sub\tx7, x9, #1"
+          },
+          {
+            "pc": 16416,
+            "instruction": "cmp\tx7, x27"
+          },
+          {
+            "pc": 16420,
+            "instruction": "b.hs\t0x4170 <_mech_canonical_program_entry_v1+0x1370>"
+          },
+          {
+            "pc": 16424,
+            "instruction": "fmov\td30, x12"
+          },
+          {
+            "pc": 16428,
+            "instruction": "fmul\td30, d2, d30"
+          },
+          {
+            "pc": 16432,
+            "instruction": "fmov\td31, x10"
+          },
+          {
+            "pc": 16436,
+            "instruction": "fmul\td31, d3, d31"
+          },
+          {
+            "pc": 16440,
+            "instruction": "fadd\td30, d30, d31"
+          },
+          {
+            "pc": 16444,
+            "instruction": "fmov\td31, x11"
+          },
+          {
+            "pc": 16448,
+            "instruction": "fmul\td31, d0, d31"
+          },
+          {
+            "pc": 16452,
+            "instruction": "fadd\td30, d30, d31"
+          },
+          {
+            "pc": 16456,
+            "instruction": "fmov\td31, x24"
+          },
+          {
+            "pc": 16460,
+            "instruction": "fmul\td31, d1, d31"
+          },
+          {
+            "pc": 16464,
+            "instruction": "fadd\td30, d30, d31"
+          },
+          {
+            "pc": 16468,
+            "instruction": "mov.d\tx10, v30[0]"
+          },
+          {
+            "pc": 16472,
+            "instruction": "str\tx10, [x23, x7, lsl #3]"
+          },
+          {
+            "pc": 16476,
+            "instruction": "cmp\tx7, #64"
+          },
+          {
+            "pc": 16480,
+            "instruction": "b.hs\t0x4170 <_mech_canonical_program_entry_v1+0x1370>"
+          },
+          {
+            "pc": 16484,
+            "instruction": "add\tx8, x1, #1024"
+          },
+          {
+            "pc": 16488,
+            "instruction": "ldr\tx24, [x8, x7, lsl #3]"
+          },
+          {
+            "pc": 16492,
+            "instruction": "mov\tx7, #0"
+          },
+          {
+            "pc": 16496,
+            "instruction": "sub\tx9, x9, #1"
+          },
+          {
+            "pc": 16500,
+            "instruction": "mov\tx8, x7"
+          },
+          {
+            "pc": 16504,
+            "instruction": "b\t0x40a8 <_mech_canonical_program_entry_v1+0x12a8>"
+          }
+        ],
+        "arithmetic_through_latch_gp_fp_bridges": 5,
+        "arithmetic_through_latch_instructions": 21
+      },
+      {
+        "first_fmul_pc": 40896,
+        "store_pc": 40940,
+        "arithmetic_order": [
+          "fmul",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd"
+        ],
+        "core_gp_fp_bridges": 5,
+        "core_instructions": 13,
+        "core": [
+          {
+            "pc": 40892,
+            "instruction": "fmov\td0, x24"
+          },
+          {
+            "pc": 40896,
+            "instruction": "fmul\td0, d18, d0"
+          },
+          {
+            "pc": 40900,
+            "instruction": "fmov\td1, x1"
+          },
+          {
+            "pc": 40904,
+            "instruction": "fmul\td1, d19, d1"
+          },
+          {
+            "pc": 40908,
+            "instruction": "fadd\td0, d0, d1"
+          },
+          {
+            "pc": 40912,
+            "instruction": "fmov\td1, x4"
+          },
+          {
+            "pc": 40916,
+            "instruction": "fmul\td1, d16, d1"
+          },
+          {
+            "pc": 40920,
+            "instruction": "fadd\td0, d0, d1"
+          },
+          {
+            "pc": 40924,
+            "instruction": "fmov\td1, x5"
+          },
+          {
+            "pc": 40928,
+            "instruction": "fmul\td1, d17, d1"
+          },
+          {
+            "pc": 40932,
+            "instruction": "fadd\td0, d0, d1"
+          },
+          {
+            "pc": 40936,
+            "instruction": "mov.d\tx5, v0[0]"
+          },
+          {
+            "pc": 40940,
+            "instruction": "str\tx5, [x23, x6, lsl #3]"
+          }
+        ],
+        "window": [
+          {
+            "pc": 40856,
+            "instruction": "tbnz\tw6, #0, 0xa018 <_mech_canonical_program_entry_v1+0x7218>"
+          },
+          {
+            "pc": 40860,
+            "instruction": "cmp\tx2, #64"
+          },
+          {
+            "pc": 40864,
+            "instruction": "b.hi\t0xa018 <_mech_canonical_program_entry_v1+0x7218>"
+          },
+          {
+            "pc": 40868,
+            "instruction": "sub\tx6, x2, #1"
+          },
+          {
+            "pc": 40872,
+            "instruction": "cmp\tx6, #64"
+          },
+          {
+            "pc": 40876,
+            "instruction": "b.hs\t0xa2c8 <_mech_canonical_program_entry_v1+0x74c8>"
+          },
+          {
+            "pc": 40880,
+            "instruction": "ldr\tx24, [x8, x6, lsl #3]"
+          },
+          {
+            "pc": 40884,
+            "instruction": "cmp\tx6, x0"
+          },
+          {
+            "pc": 40888,
+            "instruction": "b.hs\t0xa2c8 <_mech_canonical_program_entry_v1+0x74c8>"
+          },
+          {
+            "pc": 40892,
+            "instruction": "fmov\td0, x24"
+          },
+          {
+            "pc": 40896,
+            "instruction": "fmul\td0, d18, d0"
+          },
+          {
+            "pc": 40900,
+            "instruction": "fmov\td1, x1"
+          },
+          {
+            "pc": 40904,
+            "instruction": "fmul\td1, d19, d1"
+          },
+          {
+            "pc": 40908,
+            "instruction": "fadd\td0, d0, d1"
+          },
+          {
+            "pc": 40912,
+            "instruction": "fmov\td1, x4"
+          },
+          {
+            "pc": 40916,
+            "instruction": "fmul\td1, d16, d1"
+          },
+          {
+            "pc": 40920,
+            "instruction": "fadd\td0, d0, d1"
+          },
+          {
+            "pc": 40924,
+            "instruction": "fmov\td1, x5"
+          },
+          {
+            "pc": 40928,
+            "instruction": "fmul\td1, d17, d1"
+          },
+          {
+            "pc": 40932,
+            "instruction": "fadd\td0, d0, d1"
+          },
+          {
+            "pc": 40936,
+            "instruction": "mov.d\tx5, v0[0]"
+          },
+          {
+            "pc": 40940,
+            "instruction": "str\tx5, [x23, x6, lsl #3]"
+          },
+          {
+            "pc": 40944,
+            "instruction": "add\tx24, x2, #1"
+          },
+          {
+            "pc": 40948,
+            "instruction": "cmp\tx24, x2"
+          },
+          {
+            "pc": 40952,
+            "instruction": "b.lo\t0xa2c8 <_mech_canonical_program_entry_v1+0x74c8>"
+          },
+          {
+            "pc": 40956,
+            "instruction": "cmp\tx6, #64"
+          },
+          {
+            "pc": 40960,
+            "instruction": "b.hs\t0xa2c8 <_mech_canonical_program_entry_v1+0x74c8>"
+          },
+          {
+            "pc": 40964,
+            "instruction": "ldr\tx1, [x8, x6, lsl #3]"
+          },
+          {
+            "pc": 40968,
+            "instruction": "mov\tx6, #0"
+          },
+          {
+            "pc": 40972,
+            "instruction": "mov\tx2, x24"
+          },
+          {
+            "pc": 40976,
+            "instruction": "mov\tx27, x6"
+          },
+          {
+            "pc": 40980,
+            "instruction": "b\t0xa03c <_mech_canonical_program_entry_v1+0x723c>"
+          }
+        ],
+        "arithmetic_through_latch_gp_fp_bridges": 5,
+        "arithmetic_through_latch_instructions": 23
+      },
+      {
+        "first_fmul_pc": 41348,
+        "store_pc": 41392,
+        "arithmetic_order": [
+          "fmul",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd",
+          "fmul",
+          "fadd"
+        ],
+        "core_gp_fp_bridges": 5,
+        "core_instructions": 13,
+        "core": [
+          {
+            "pc": 41344,
+            "instruction": "fmov\td0, x2"
+          },
+          {
+            "pc": 41348,
+            "instruction": "fmul\td0, d22, d0"
+          },
+          {
+            "pc": 41352,
+            "instruction": "fmov\td1, x4"
+          },
+          {
+            "pc": 41356,
+            "instruction": "fmul\td1, d23, d1"
+          },
+          {
+            "pc": 41360,
+            "instruction": "fadd\td0, d0, d1"
+          },
+          {
+            "pc": 41364,
+            "instruction": "fmov\td1, x5"
+          },
+          {
+            "pc": 41368,
+            "instruction": "fmul\td1, d16, d1"
+          },
+          {
+            "pc": 41372,
+            "instruction": "fadd\td0, d0, d1"
+          },
+          {
+            "pc": 41376,
+            "instruction": "fmov\td1, x24"
+          },
+          {
+            "pc": 41380,
+            "instruction": "fmul\td1, d17, d1"
+          },
+          {
+            "pc": 41384,
+            "instruction": "fadd\td0, d0, d1"
+          },
+          {
+            "pc": 41388,
+            "instruction": "mov.d\tx4, v0[0]"
+          },
+          {
+            "pc": 41392,
+            "instruction": "str\tx4, [x21, x0, lsl #3]"
+          }
+        ],
+        "window": [
+          {
+            "pc": 41308,
+            "instruction": "mov\tx15, #4224"
+          },
+          {
+            "pc": 41312,
+            "instruction": "cmp\tx10, x15"
+          },
+          {
+            "pc": 41316,
+            "instruction": "b.hi\t0xa2c8 <_mech_canonical_program_entry_v1+0x74c8>"
+          },
+          {
+            "pc": 41320,
+            "instruction": "tbnz\tw0, #0, 0xa1d4 <_mech_canonical_program_entry_v1+0x73d4>"
+          },
+          {
+            "pc": 41324,
+            "instruction": "cmp\tx6, #0"
+          },
+          {
+            "pc": 41328,
+            "instruction": "b.eq\t0xa1d4 <_mech_canonical_program_entry_v1+0x73d4>"
+          },
+          {
+            "pc": 41332,
+            "instruction": "sub\tx0, x6, #1"
+          },
+          {
+            "pc": 41336,
+            "instruction": "cmp\tx0, x23"
+          },
+          {
+            "pc": 41340,
+            "instruction": "b.hs\t0xa2c8 <_mech_canonical_program_entry_v1+0x74c8>"
+          },
+          {
+            "pc": 41344,
+            "instruction": "fmov\td0, x2"
+          },
+          {
+            "pc": 41348,
+            "instruction": "fmul\td0, d22, d0"
+          },
+          {
+            "pc": 41352,
+            "instruction": "fmov\td1, x4"
+          },
+          {
+            "pc": 41356,
+            "instruction": "fmul\td1, d23, d1"
+          },
+          {
+            "pc": 41360,
+            "instruction": "fadd\td0, d0, d1"
+          },
+          {
+            "pc": 41364,
+            "instruction": "fmov\td1, x5"
+          },
+          {
+            "pc": 41368,
+            "instruction": "fmul\td1, d16, d1"
+          },
+          {
+            "pc": 41372,
+            "instruction": "fadd\td0, d0, d1"
+          },
+          {
+            "pc": 41376,
+            "instruction": "fmov\td1, x24"
+          },
+          {
+            "pc": 41380,
+            "instruction": "fmul\td1, d17, d1"
+          },
+          {
+            "pc": 41384,
+            "instruction": "fadd\td0, d0, d1"
+          },
+          {
+            "pc": 41388,
+            "instruction": "mov.d\tx4, v0[0]"
+          },
+          {
+            "pc": 41392,
+            "instruction": "str\tx4, [x21, x0, lsl #3]"
+          },
+          {
+            "pc": 41396,
+            "instruction": "cmp\tx0, #64"
+          },
+          {
+            "pc": 41400,
+            "instruction": "b.hs\t0xa2c8 <_mech_canonical_program_entry_v1+0x74c8>"
+          },
+          {
+            "pc": 41404,
+            "instruction": "add\tx15, x8, #1024"
+          },
+          {
+            "pc": 41408,
+            "instruction": "ldr\tx24, [x15, x0, lsl #3]"
+          },
+          {
+            "pc": 41412,
+            "instruction": "mov\tx0, #0"
+          },
+          {
+            "pc": 41416,
+            "instruction": "sub\tx6, x6, #1"
+          },
+          {
+            "pc": 41420,
+            "instruction": "mov\tx1, x0"
+          },
+          {
+            "pc": 41424,
+            "instruction": "b\t0xa200 <_mech_canonical_program_entry_v1+0x7400>"
+          }
+        ],
+        "arithmetic_through_latch_gp_fp_bridges": 5,
+        "arithmetic_through_latch_instructions": 21
+      }
+    ],
+    "current_loop_gp_fp_bridge_sites": [
+      5,
+      5,
+      5,
+      5
+    ],
+    "legacy_component": {
+      "record": "training-experiments/generator-f64-homes-deferred.json",
+      "qualified": true,
+      "tests": 789,
+      "performance_observations": 0,
+      "reason_deferred": "User directed returning to slowest optimization benchmark first and lowest hanging compiler work, before this candidate received any performance observation. Finish correctness evidence and preserve candidate; profile newly selected Durbin before further compiler choices. This is neither a failed timing run nor a selected/promoted optimization.",
+      "legacy_changed_loop_bridge_sites": [
+        3,
+        2,
+        3,
+        2
+      ]
+    },
+    "next_action": "Rebase only the previously qualified but never performance-observed schema-derived generator F64 SSA home component onto accepted70. Keep recurrent arithmetic state in FPRs through frame/phi copies using the shared raw-word facade;do not import counted cycles,captured-read packs,phase-wide homes or unrelated old source changes. Requalify current original/decoded/restored arithmetic/bits/owners/errors/resources;verify all4complete arithmetic-through-latch bridge reductions and identical arithmetic order in current Objects,all14other O functions/exact Seidel retained,before one prospective O15 probe.",
+    "selection_status": "Next source transformation chosen from O evidence;new compiler candidate not yet implemented or timed. Current accepted70 unchanged.",
+    "limits": "Current PC groups coalesce stalls and are not exclusive instruction latency. Legacy789checks are historical,not current qualification. A real bridge reduction is a physical prerequisite,not a latency forecast. H never diagnosed,selected,tuned or used to veto/retry.",
+    "performance_observations": 0,
+    "holdout_observations": 0
+  },
+  "archives": {
+    "analysis-result.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/analysis-result.json.gz",
+      "sha256": "61381015cbe9bd25865f3ff5e74b1db702d8a4821e33b8e3e9b6fbf9bc33c960",
+      "compressed_sha256": "6f94ae2869f7d492b85f248805c93f237e31f4c578b73d8e93590526feffca0f",
+      "bytes": 51199
+    },
+    "analyze.py": {
+      "path": "qualification/round-140-recurrence-filter-costs/analyze.py.gz",
+      "sha256": "35d304e634f3c8c7e90ac86bd70941349fa1d1bffcbc57a513e696a843a76cdb",
+      "compressed_sha256": "55102348e178604fb5708884fdd5169b856b4ec3e2ec2fce15935669a84d38a1",
+      "bytes": 9357
+    },
+    "c-collect.original.py": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-collect.original.py.gz",
+      "sha256": "b0b10295610c545b9a84f53dc0718e0d5a4c76b7c84ac00aa0f47a3f2336329f",
+      "compressed_sha256": "88be95af9989466354820cad566743c43f14ee57395efcb13e90bf72576ac630",
+      "bytes": 2121
+    },
+    "c-collector-adaptation.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-collector-adaptation.json.gz",
+      "sha256": "77fbc3de4927639a8ed0224b6cfd31f74b6311e8ff1a378696a26012db3eecc1",
+      "compressed_sha256": "7058467d935f983c4eb9956c4948005b6776b58a1b1c497dc43163908af7c5f9",
+      "bytes": 382
+    },
+    "c-deriche/c.sample.txt": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/c.sample.txt.gz",
+      "sha256": "6501cc221dafee630b25a8aeb4e6c106a6830e3f80a4ac7a16ea7f1d0d8dec18",
+      "compressed_sha256": "eea9e57ecb83835807fad8ed0965c095dbcf93fe876256769ce2b7938560a4e2",
+      "bytes": 9244
+    },
+    "c-deriche/c.stderr": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/c.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "c-deriche/c.stdout.gz": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/c.stdout.gz.gz",
+      "sha256": "50cd881e7725ece541728ab479b4247ff771411fdfeb7785b4f881b23a837aea",
+      "compressed_sha256": "70b2a112d296f0cee93bcd655f9bc51130af5a111e6e053e4e17fd616d858b58",
+      "bytes": 735836
+    },
+    "c-deriche/cache-only-patch.disasm.txt": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/cache-only-patch.disasm.txt.gz",
+      "sha256": "a7cb3aadb29944b5d353608b25a92ab4e60c869de8ea31c844fc8a19310c8a99",
+      "compressed_sha256": "da5e6f9d5216ed0dfb50c0efb58f1010121775659d9da2b302952e40f75bdf18",
+      "bytes": 651
+    },
+    "c-deriche/codesign.log": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/codesign.log.gz",
+      "sha256": "2850b13c26a10d2eec0e7a686dce830a88f57c015ce9efe8d3c426bc7739bb0e",
+      "compressed_sha256": "560e1ddb7005495d2fe2c21ada254ef0fca4e7be01bb540765b7e8e26e3d21fb",
+      "bytes": 135
+    },
+    "c-deriche/collect.py": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/collect.py.gz",
+      "sha256": "21f80403f8afedb7baaa75288e79c51ab86f018b172a207b8726cb97ebe883e4",
+      "compressed_sha256": "851e06017b95f7f64f12dd352a734e1e05549ec0b082afdbf8f19949f73c98c4",
+      "bytes": 2454
+    },
+    "c-deriche/collection-exit.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/collection-exit.json.gz",
+      "sha256": "8e7eaf35ca970f3468aa9e2905b5b1fa561d4a6f1a8ed0c249413a3a174f3e58",
+      "compressed_sha256": "fac1b07e9314cd6095a1b2d65ca7e3e03a78efcbb3086abe2e45c90ef4f8feb4",
+      "bytes": 364
+    },
+    "c-deriche/live-kernel.bin": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/live-kernel.bin.gz",
+      "sha256": "33d2552c65a3beff8cf3a32ee9e50f45405db58624e4975a7439b21ab3807160",
+      "compressed_sha256": "aba38d4a86e4f1fe61cbbf2a9e12d4b604988b50dae90ae65a1d7ed114e5ef7f",
+      "bytes": 1892
+    },
+    "c-deriche/live-outs.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/live-outs.json.gz",
+      "sha256": "9f1a0e1d3960f85b0fba7c12a57046b94ac6c77077ca07546053ade93193ce98",
+      "compressed_sha256": "0d52476058ba1013286a09e19547494e9c205862831edd1344e726ef51f0d126",
+      "bytes": 105963
+    },
+    "c-deriche/lldb.log": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/lldb.log.gz",
+      "sha256": "f79eade99ad4460acbc7bc68e74b744a28b7c26eabaa5d5cfd8107ac17b60249",
+      "compressed_sha256": "e2f50881c517ae6997d5236fd2688abca782d6785aeadf08bac4509d9772d869",
+      "bytes": 746
+    },
+    "c-deriche/original-kernel.bin": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/original-kernel.bin.gz",
+      "sha256": "33d2552c65a3beff8cf3a32ee9e50f45405db58624e4975a7439b21ab3807160",
+      "compressed_sha256": "aba38d4a86e4f1fe61cbbf2a9e12d4b604988b50dae90ae65a1d7ed114e5ef7f",
+      "bytes": 1892
+    },
+    "c-deriche/original-kernel.disasm.txt": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/original-kernel.disasm.txt.gz",
+      "sha256": "17cace68ccd4ab7aac5497ad619380068971cc957cb5647c6ab2d1b2652adb5a",
+      "compressed_sha256": "6eb618f3b28c124f1f3ad6db6a364f2feaa3b0c300c0c007dd89cf0c654e678b",
+      "bytes": 17260
+    },
+    "c-deriche/original-symbols.txt": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/original-symbols.txt.gz",
+      "sha256": "d8e2390a26f9491fa75052a53f25836bff0c21ff904ccfb03423e586762a0544",
+      "compressed_sha256": "8f6873dab67767382a2c64e19a62faf6e1b9417952846dc785517df4330c6d4b",
+      "bytes": 1503
+    },
+    "c-deriche/original.disasm.txt": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/original.disasm.txt.gz",
+      "sha256": "9cdfd39909a201bc382526e9bf647467893f1d27d35b76a0fd3b52385ecc7661",
+      "compressed_sha256": "36f951b827f651b8d8bd8c127a82ccabed2b45fed9547760564c2405552363c1",
+      "bytes": 59625
+    },
+    "c-deriche/plan.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/plan.json.gz",
+      "sha256": "420ad7ae7be25ba8aa06c5f8b82c11bf50a555b565494eb2a1492c8bc7a5eef1",
+      "compressed_sha256": "1c11efc7061a5e84a8e078d4a012cbc5059cdf0cdd7da2968dc19d370083b572",
+      "bytes": 1784
+    },
+    "c-deriche/process.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/process.json.gz",
+      "sha256": "d2962d0edcad98718e296e3de5c5ff8fc2b4c66217013d5b9bf0e5a76b718f15",
+      "compressed_sha256": "e6b9a8c1375c83221463c337cd5ce998693d6e6d780f44ec29436bc159575b82",
+      "bytes": 465
+    },
+    "c-deriche/profile_owned.py": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/profile_owned.py.gz",
+      "sha256": "9fa3f494f1a106ca8b76beebefedbd069d3f20066505fc1529114128736f5377",
+      "compressed_sha256": "83cdebd5e52ef178c4b8ae9ef324ccd4de1594082f33b7da30f393994609650f",
+      "bytes": 2782
+    },
+    "c-deriche/sample.log": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche/sample.log.gz",
+      "sha256": "c9b9d03e5a1f780e949decb6a0ea461580a2799a2bd6b6ba8b84dc14b88fcbaa",
+      "compressed_sha256": "cbd3a92c14a2fe1effbe5fec4c0d9835c14b38b437fc9821c4cead7a8f1323ab",
+      "bytes": 273
+    },
+    "c-deriche-collect.stage.log": {
+      "path": "qualification/round-140-recurrence-filter-costs/c-deriche-collect.stage.log.gz",
+      "sha256": "d046993ac3554d33ce8c54fbd40cef461c62f55a437274b7d312f587c8835888",
+      "compressed_sha256": "1364e9ab42611e47a76f24df690999a628e942541d47d54e6794b66f6a3ab3f3",
+      "bytes": 1225
+    },
+    "current-work.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/current-work.json.gz",
+      "sha256": "be6245cf24d8d2dcd2ae1db9ee7aa22b7c7d79ae6e7624fd300d1a074a52b8c1",
+      "compressed_sha256": "15ece6e8d3ed022c344667b9a13f54471c3f9d9a083c0a740490314f207c867a",
+      "bytes": 337
+    },
+    "mech/bind-call-relocations.py": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/bind-call-relocations.py.gz",
+      "sha256": "62d900237570bf74cc2299ccd8fc2745d908c7180d85a7376d1040c8d1d9c09b",
+      "compressed_sha256": "fc1ddab31aecd9b3754e6d20186b1f4a4105c75e8265d920cb7ac66067907c61",
+      "bytes": 3302
+    },
+    "mech/collect.py": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/collect.py.gz",
+      "sha256": "f73ee6bb800081d747195f90ddb5995f4aedd91638d2b984beb95bc8314766e1",
+      "compressed_sha256": "5cccd34622481df069de58a6e876dbd83d02b56ca665d3a4dae33055102f0cb9",
+      "bytes": 4065
+    },
+    "mech/collection-exit.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/collection-exit.json.gz",
+      "sha256": "3eec06fe09282ad4290fed3f1637dcb5be77743913251e4c4197a39808c6a162",
+      "compressed_sha256": "15db0e7ab5218c070d377e90320df9fc7afd7c407ad794efc213505cd40420ba",
+      "bytes": 374
+    },
+    "mech/cpu-analysis.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/cpu-analysis.json.gz",
+      "sha256": "2528317ed0170d57b74dbf9d3d75e88ed3b0066159d40bef3eefdeb2f064e01d",
+      "compressed_sha256": "ece928baef031d659377363df86c34932c84030bdb078fa536d3c0bcb428ba1f",
+      "bytes": 43303
+    },
+    "mech/cpu-analyzer.log": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/cpu-analyzer.log.gz",
+      "sha256": "2488b8fccd8c82ca1b87723a4ac47678014180d54504137b7269b3969ec547c2",
+      "compressed_sha256": "f271e16b810ebb6219e5e2d890c186be23d27abb2b04f0cb3f8c69a1bc15a4f1",
+      "bytes": 272
+    },
+    "mech/cpu-processes.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/cpu-processes.json.gz",
+      "sha256": "7363e56522be81abf4aefdeae35cf991b92d747185e80ea527fbebb45f820a4e",
+      "compressed_sha256": "4d45f6d65e9fcbd52ccbd7cf6d9dfa6dc1dcc21b705e4132cd7479171ad4c6bd",
+      "bytes": 1492
+    },
+    "mech/deriche-cpu.stderr": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/deriche-cpu.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "mech/deriche-cpu.stdout": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/deriche-cpu.stdout.gz",
+      "sha256": "4d956e102213c6b1112195de2adc43951fd56dd26e7804d3f818c82dcc61515d",
+      "compressed_sha256": "2fd6d47ee86382ea52702079374d51dd8161c8b538dde98ccd13256f3ad4c05c",
+      "bytes": 171371
+    },
+    "mech/deriche-inputs.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/deriche-inputs.json.gz",
+      "sha256": "19f4630f10d8326720ae223ec26ef8a1a510ba026fdcfd625352a2a6b94d7a16",
+      "compressed_sha256": "1ea5fdf9d6dc37d816a5942df11752f5f125ff93cbf7c76d2488aaf729a36d0a",
+      "bytes": 218496
+    },
+    "mech/deriche-object-relocations.txt": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/deriche-object-relocations.txt.gz",
+      "sha256": "bb92ca15d8f3758355dcaf7565e9ab6c9eadc8a679c80cfde44425401c727ac9",
+      "compressed_sha256": "204ab4d4371b14f723074f1d996c93f7d94b98e234c53373a7ca95253aa6b881",
+      "bytes": 1263
+    },
+    "mech/deriche-object.stderr": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/deriche-object.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "mech/deriche-object.stdout": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/deriche-object.stdout.gz",
+      "sha256": "8a9d1e207bf643e6e731d3a9866dd29b162c2f182a7f1d02d24074bac45d81a0",
+      "compressed_sha256": "2be6baf4c47befe8c6561cbb51926d96a8a5215b5f640029ead1c64ca06553f5",
+      "bytes": 271
+    },
+    "mech/deriche-residence.disasm.txt": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/deriche-residence.disasm.txt.gz",
+      "sha256": "0f01f5f3edab024a81aaf7113d0607206145d50393f9ae279f2cd093b86739e2",
+      "compressed_sha256": "9398f87041f1db81a2fc54c1750bbbc8f38fe49d909a28f21859f245ec5ea0f6",
+      "bytes": 599873
+    },
+    "mech/deriche-residence.metadata.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/deriche-residence.metadata.json.gz",
+      "sha256": "582760c148beaae67a485a6c4b3ac140f98ff547262389a41200ae0142661b14",
+      "compressed_sha256": "8b037aae1481c048b580ba74e2eecb823bc5ed9f860da881aebfa7adee534732",
+      "bytes": 148586
+    },
+    "mech/deriche-residence.o": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/deriche-residence.o.gz",
+      "sha256": "79a5c765d23c0eb94185218975a9603977f33cfe67813b40cf451523ca3f9cd2",
+      "compressed_sha256": "0401d58563664216d19b6dd0e41fddb23aae3cb1adcc9e9e796892d6546f51f2",
+      "bytes": 408192
+    },
+    "mech/deriche-sample.log": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/deriche-sample.log.gz",
+      "sha256": "cbaacc97bf646cd92f1bd080eb75fed23e4d8e1b260e8c257c77db9418ae46c7",
+      "compressed_sha256": "3919b482412b58161a9b7f5f24931d7337eb8d5a1f5fc1d52ca1e66ce46b5298",
+      "bytes": 274
+    },
+    "mech/deriche.perf.map": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/deriche.perf.map.gz",
+      "sha256": "684bfb4c5bf706a952ed79066b627f1da2689097e5e1216835a42a924b47f52a",
+      "compressed_sha256": "ab30ca992433ef4faae4be89330543e45c519c4f66b96660613e60bafb4ccdb2",
+      "bytes": 278
+    },
+    "mech/deriche.sample.txt": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/deriche.sample.txt.gz",
+      "sha256": "84868e445a61ef160a0d1434c1b91c15fa0953f28ccbeda062267e7dcb8e3a01",
+      "compressed_sha256": "c2a1b24b1366d267477cdfaebd84ed35504c9944400912887415bc9688c237b5",
+      "bytes": 429330
+    },
+    "mech/instruction-binding.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/instruction-binding.json.gz",
+      "sha256": "b005673fb33004f1ed0d04d0ea1bc9e6495a020e86646a8be45d73cd1de14a76",
+      "compressed_sha256": "6c80eaf6d759f01f41bf423100adf0e76b5da3baa17476e779cd892a27610be0",
+      "bytes": 2845
+    },
+    "mech/jit-object-verification.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/jit-object-verification.json.gz",
+      "sha256": "969279928442c7310aefedeb1aac160bb1ef8844198843d6969774e16e8ddaa2",
+      "compressed_sha256": "f1ead610ac39d95f44b588346f2241c23a54891f4892773a74e454585d168f51",
+      "bytes": 81352
+    },
+    "mech/live-code/deriche/jit-code.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/live-code/deriche/jit-code.json.gz",
+      "sha256": "e4318a579bac5bb6017796b87b5afc0bcb2d44cbe2581a65c7860d589cc3777b",
+      "compressed_sha256": "730e31966a7ed1d780bebb8ff0b991fd26b8485b727894e91ed8954be0000cc8",
+      "bytes": 2144
+    },
+    "mech/live-code/deriche/mech_canonical_program_entry_v1.bin": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/live-code/deriche/mech_canonical_program_entry_v1.bin.gz",
+      "sha256": "e4cf005f61bcce87a517262a4acac18897d0eae64d383c6af58de2c1ffbf5df2",
+      "compressed_sha256": "22157d9a958049953c7035cbdd02fa4eeba93beef6ef89957876ddc8a19f9688",
+      "bytes": 54148
+    },
+    "mech/live-code/deriche/mech_canonical_program_entry_v1_numeric_142.bin": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/live-code/deriche/mech_canonical_program_entry_v1_numeric_142.bin.gz",
+      "sha256": "8a4752e73b288d4d489fdf01b6422e6e2c7884310f4272ee4f3d931c46449338",
+      "compressed_sha256": "0edb069c4fdbf5ba3b45c68e7c1b1582daaf44c866213f2d17a50f830a65569d",
+      "bytes": 2744
+    },
+    "mech/live-code/deriche/mech_canonical_program_entry_v1_numeric_232.bin": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/live-code/deriche/mech_canonical_program_entry_v1_numeric_232.bin.gz",
+      "sha256": "ce7bb556a7810bb7e10f40c6de99ee242ca877d3329f86f354f909d7ba5f3d3f",
+      "compressed_sha256": "c6cf07f8dd9c5314c990a0674682c0a55d3dbed59192229b93cbadfe14ab8d25",
+      "bytes": 3012
+    },
+    "mech/live-code/deriche/mech_canonical_program_entry_v1_numeric_307.bin": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/live-code/deriche/mech_canonical_program_entry_v1_numeric_307.bin.gz",
+      "sha256": "dd6694d27374ae70918d56a0e68cf34fda3d89de5530fffc3b757604a7ee8b02",
+      "compressed_sha256": "af272bc990af12b015fa70265071f852e1d5bbb4c7217182a0ddccb4c9dd1faf",
+      "bytes": 2744
+    },
+    "mech/live-code/deriche/mech_canonical_program_entry_v1_numeric_67.bin": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/live-code/deriche/mech_canonical_program_entry_v1_numeric_67.bin.gz",
+      "sha256": "9feda62cd4d6d42f4ac5d42742e5fd84b26a1fb1838779987139bccdce0ecd07",
+      "compressed_sha256": "b49b38f6b08d7efce0a5ca69734ff6cee1001f3d0e874f5dddde941f5941985b",
+      "bytes": 3012
+    },
+    "mech/lldb-collection.log": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/lldb-collection.log.gz",
+      "sha256": "5aa6e912463f82963e084f3db4bafea22d9593747c2bd738ec9a496bb0e08c6d",
+      "compressed_sha256": "f0114c3b4c58e6683f147557eb5b030f6b21e1d3088bf6012578113fe61031e4",
+      "bytes": 732
+    },
+    "mech/plan.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/plan.json.gz",
+      "sha256": "351511bc8c17f659a9593e393b02d63d83e2ec3e7384192437b5ac85f6c5bd3c",
+      "compressed_sha256": "c86a94aa6dcdad6a2e9198734c1f6b151e3b1ac58be7d452d8768c81842ddf0f",
+      "bytes": 2076
+    },
+    "mech/profile-census.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/profile-census.json.gz",
+      "sha256": "bf2cfb64e3c9e0d581c3403fca67acf7f2628e216a260c95d70d927114506d7f",
+      "compressed_sha256": "5e465f74e3010a8fa6af01fdc4674120dd3dd6d7fc5cb81137e515c293d6504b",
+      "bytes": 3270
+    },
+    "mech/profile-config.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/profile-config.json.gz",
+      "sha256": "8f03c4ea9e14601746018425b933fff381b3b9c59cd73d4ef10cf07f9440f606",
+      "compressed_sha256": "f7fe7f376e7668c4ad19d1485c6e835a79a150886dbc53872e28c1b33ba66702",
+      "bytes": 601
+    },
+    "mech/profile-result.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/profile-result.json.gz",
+      "sha256": "858a8f7d8307cef797db8c38c15869e71d34d66f3948fb75c6be8975d29dddb0",
+      "compressed_sha256": "d33e855b597065ef6d81a78f0b9864e2b50d051def9754bdb9cb64b958266d2e",
+      "bytes": 49004
+    },
+    "mech/profile_owned.py": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/profile_owned.py.gz",
+      "sha256": "8a866aacf021bc4f79e007f62091c7d6b9d978422ebc40f08eb8e208ea642804",
+      "compressed_sha256": "15531a38fa345644830c75bdcb6848add9f9e3f7cf0d118e94094604f6802b88",
+      "bytes": 5639
+    },
+    "mech/residence-build.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/residence-build.json.gz",
+      "sha256": "56ef8d1f9efe97d68a0b5b108ee8682c0640c343844b9e4bd4a031d78ab57bc5",
+      "compressed_sha256": "03549fe18c1b7e60a30eaf053bc791598c55dc69b7670837ec2998e01f15213a",
+      "bytes": 972
+    },
+    "mech/residence.rs": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/residence.rs.gz",
+      "sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+      "compressed_sha256": "49a1bdb6a5d86947b132be290e5b7255bfdd355ab95aadf66cb8ecb9730f4daf",
+      "bytes": 10892
+    },
+    "mech/verify-and-annotate.py": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech/verify-and-annotate.py.gz",
+      "sha256": "4c17b5c4f3980564c18b1678fa2addb735fc30a1be82b6160f6744ae44cf034e",
+      "compressed_sha256": "1583c3b501b34e75d2d38c1ab4e704c79af4664942b387cde238da307ccf0294",
+      "bytes": 4282
+    },
+    "mech-bind-call-relocations.stage.log": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech-bind-call-relocations.stage.log.gz",
+      "sha256": "8fe7538b28d28ede012d33b2e3d93310db30079cf09d5a7686719192320e2a3e",
+      "compressed_sha256": "55c131a03a4fe73b28f11e9264e20b4a15913b2f3032dcd5ab401a2e154df651",
+      "bytes": 325
+    },
+    "mech-collect.stage.log": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech-collect.stage.log.gz",
+      "sha256": "b2174e35a3ff7e010b888de3e3536926692b65d690239c5e718250eba94985df",
+      "compressed_sha256": "3e52eaec90b91e2e1f3b7acd02c3666d275075cd81d359841a97a1c3d0815e44",
+      "bytes": 2737
+    },
+    "mech-verify-and-annotate.stage.log": {
+      "path": "qualification/round-140-recurrence-filter-costs/mech-verify-and-annotate.stage.log.gz",
+      "sha256": "56327548a45e73928d9ea96abee2af573a35ab8616d84da88ea4bc8ba1ff6f62",
+      "compressed_sha256": "edb209ab5d7dc288e7e0d9e0aceb4e34816c91a0724b5c2f2a2e533a73e1f153",
+      "bytes": 6075
+    },
+    "next-work.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/next-work.json.gz",
+      "sha256": "10d32b2152701107abc67a79a9c1bad09c292cd55de3aa45418bd38a7753934e",
+      "compressed_sha256": "15376aa9bebcf75a25752d01351f2ea60936b7d175cb1c47915f8f76f584f817",
+      "bytes": 20492
+    },
+    "pipeline-result.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/pipeline-result.json.gz",
+      "sha256": "7c4ee33bc52411eb4a654e5adaebc898d1ce1a08fd6d20aef45869f16ad1a0e3",
+      "compressed_sha256": "717bf5d65a1dd7602fbab4f27ab5980e83392a9413286cb421df3f8ed468807e",
+      "bytes": 710
+    },
+    "plan.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/plan.json.gz",
+      "sha256": "54536ba4b54e47d8e67950be8916628b9ae1f9ce00472454e4e44154c0d5ea93",
+      "compressed_sha256": "26563899429ea625cd0a3a5c7938d0a9517c6d1a86ace4583d7fd722573220a9",
+      "bytes": 4220
+    },
+    "prepare-c.py": {
+      "path": "qualification/round-140-recurrence-filter-costs/prepare-c.py.gz",
+      "sha256": "664016c8ccd3285dd470a1e44af0c30443f915b3ba614c9ddccce65a95c4cd78",
+      "compressed_sha256": "37d69fe7715ddf99186f39c72f5a3f448f32e8f2a7ef6a991ee7566f42135f78",
+      "bytes": 5394
+    },
+    "prepare-mech.py": {
+      "path": "qualification/round-140-recurrence-filter-costs/prepare-mech.py.gz",
+      "sha256": "dbb5b1227645aded43cd0f63ca1882b3e783f5d72a7577fa1f9bf9ac921c0275",
+      "compressed_sha256": "d2bb0549c1576743bf214bac06473aa04cd5f59ffe334404246a6576002eae0b",
+      "bytes": 1874
+    },
+    "preregister.py": {
+      "path": "qualification/round-140-recurrence-filter-costs/preregister.py.gz",
+      "sha256": "a623ad4a4ba9bb2ed2b1ef193481a2dfccda3f8eae2896d1b19ca25c6209eeeb",
+      "compressed_sha256": "00c110c50797e39a1408ffcc7d85a073537d63075a4b0b312e06c9b6d94d7242",
+      "bytes": 6869
+    },
+    "preregistration-pushed.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/preregistration-pushed.json.gz",
+      "sha256": "83bc3281768a792e712e5da6b9376635d2e5307fddad17625da48ab0c676bc1c",
+      "compressed_sha256": "6a0dd120dcca76e540ba384e4b7f480b07eb35133e819fe0127c32ec160b62b1",
+      "bytes": 184
+    },
+    "preserve.py": {
+      "path": "qualification/round-140-recurrence-filter-costs/preserve.py.gz",
+      "sha256": "8f95723072c79ae6589a612beb776ecf9def2f70a7464c0f34f3422e2ca48c8c",
+      "compressed_sha256": "a9d357a2230e8e9764891ea320bdc99b584f818451a491f544a7ff982908b32c",
+      "bytes": 3838
+    },
+    "run-profile.py": {
+      "path": "qualification/round-140-recurrence-filter-costs/run-profile.py.gz",
+      "sha256": "4d4b6afc13bd014c70b7a5bf06bc88e97f2362a6dc3f8a8293d2d9043060b90d",
+      "compressed_sha256": "6c35e89f85b87922fce6699445865255b6b7fa64525eff315ea094c116520377",
+      "bytes": 1037
+    },
+    "static-preparation.json": {
+      "path": "qualification/round-140-recurrence-filter-costs/static-preparation.json.gz",
+      "sha256": "e68f34fb04aadb01bd4311ee0c67f281e2bfb8006742db08c7dbf10210e1efbb",
+      "compressed_sha256": "7cadaf716e5c46bd01ea29cef799140b30ae6baea5e8b88e960b0befa928f66c",
+      "bytes": 290
+    }
+  },
+  "drivers": {
+    "c-deriche/deriche-c-residence": {
+      "path": "/private/tmp/mech-polybench-optimization/round-140/recurrence-filter-costs/c-deriche/deriche-c-residence",
+      "sha256": "3cc054e3fbe8800427bfc7297c92be3093f8347a30db0e0bb324779ba1bd4091",
+      "bytes": 53408
+    }
+  },
+  "archives_verified": 72,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

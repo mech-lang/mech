@@ -1,0 +1,55 @@
+{
+  "schema": "mech.polybench.recurrence-filter-cost-profile-plan.v1",
+  "created_at": "2026-11-30T04:18:25.137296+00:00",
+  "source_parent": "fc366ea7bd2e6fe672bbc10dcd0505a34b59a574",
+  "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "accepted_history_index": 70,
+  "formal_history_entries": 71,
+  "cases": [
+    "deriche"
+  ],
+  "partition": "optimization",
+  "target_policy": "optimization-target-policy-v8.json",
+  "purpose": "Locate the dominant generated execution work in the unchanged Deriche state-machine filters and compare with the original C loop implementation before choosing a compiler transformation. Distinguish per-cell dispatch/bounds/recurrence transfer from input traversal,allocation and complete child/row preparation.",
+  "method": "Reuse the frozen accepted70 statically linked residence host with recorded six-production-library provenance. Emit and compare genuine Object;one30s checked-call residence,one3s/1ms CPU sample,same-PID complete executable-byte binding. Original C diagnostic copy skips only pre-timer cache-flush wrapper;full kernel bytes identical,one3s/1ms sample,capture same-PID complete kernel,finite outputs checked. Discard diagnostic clocks as latency evidence.",
+  "production_driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+  "production_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+  "reused_residence_driver": "/private/tmp/mech-polybench-optimization/round-138/tuple-output-costs/mech/residence-driver",
+  "reused_residence_driver_sha256": "237b5f0fd530c5f9392625dec0413eb436552aaae5da09ff2c4f7f0a3b5e3e9d",
+  "C": {
+    "kernels": {
+      "deriche": {
+        "binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/deriche",
+        "sha256": "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a",
+        "source": "/private/tmp/mech-polybench-optimization/rebuilt-c/deriche.c",
+        "source_sha256": "c78f48e74d260b98c0641b341406226d57b20639e8663b4a97c4f1e84380b2b6"
+      }
+    },
+    "kernel_interval": [
+      "0x1000028ac",
+      "0x100003010"
+    ],
+    "diagnostic_cache_patch": [
+      "0x100003594",
+      "0x1000035cc"
+    ],
+    "diagnostic_iterations": 500000
+  },
+  "prior_evidence": [
+    "R139 removed2canonical numeric children and1aggregate repacking perMVT/BiCG;local probes1.071x/1.101x,butO aggregate0.989088 failed. Fully preserved,exactaccepted70 restored,no formal/H observation.",
+    "Earlier counted generator cycles,captured reads,F64 homes,linear guard/prefix changes already attempted. These removed individual loop/transfer operations and did not establish an accepted aggregate improvement. Do not simply repeat them.",
+    "R89 bound rejectedR88 Deriche profile identified generated numeric execution68.88percent,planning10.20percent,allocation7.88percent. This is an old different compiler;current evidence must independently bind source and bytes."
+  ],
+  "hypotheses_to_audit": [
+    "Determine whether one complete recurrence can retain scalar state directly and/or independent row states can execute together while preserving each ordered expression,private writes,error replay and source resources. Check existing shared resident/JIT lowering before proposing another representation.",
+    "Identify whole repeated data traversals,child frame initialization/publication or repeated lexical dispatch around the actual arithmetic. Prefer removing a complete repeated unit over isolated instruction-count claims."
+  ],
+  "limits": [
+    "O-only diagnosis;H not profiled,inspected for work choices,tuned,selected,vetoed or used for retry.",
+    "No production benchmark,inputs,C flags/binary,tolerance,cache/timer/caps/split/weights changed. NoRust edits while owned builds/profiles/timings live.",
+    "Samples include warm residency and are not formal cache-flushed latency attribution;coalesced PC sites are not exclusive retired instruction costs. No speedup forecast,candidate selection or retiming of observed compiler."
+  ],
+  "candidate_selected": false,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

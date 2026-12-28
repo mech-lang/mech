@@ -1,0 +1,325 @@
+{
+  "driver": "37277beff524a0f99523625e596481641741b9230eb4b2374e2624638be75bda",
+  "sources": {
+    "last-use": {
+      "original": {
+        "reuse_selected": true,
+        "object": "a39cb1ebd7f3c3012fd2a50ee76596a35591ae1ff4bfebcef8946d81d36c64df",
+        "checks": {
+          "system": {
+            "cases": 17,
+            "declined": 4,
+            "reused": [
+              "row-repeat",
+              "column-repeat",
+              "exact-odd",
+              "one-cell",
+              "signed-zero",
+              "nonfinite",
+              "shared-input",
+              "owned-input",
+              "late-retry"
+            ],
+            "output_sha256": "de20790a86d0c1bce1c3421777966f985c7233090208a216b23456dfdc0a5e7d"
+          },
+          "bounded": {
+            "cases": 16,
+            "declined": 4,
+            "reused": [],
+            "output_sha256": "faae96a91dd8c18561f2ddaa6b33b3b20e8d4ad991211d0976bb7932815fdd1b"
+          },
+          "record-denied": {
+            "cases": 16,
+            "declined": 14,
+            "reused": [],
+            "output_sha256": "b8666beb8f9b0d0f6e6581a282f0ef2866cba7b5dbdec25ad39534b3bbef9158"
+          },
+          "byte-denied": {
+            "cases": 16,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "636e67bf2a05b979fc69383927dc340e07f10eeda4b29b2e00f030c876a98b42"
+          },
+          "empty-heap": {
+            "cases": 16,
+            "declined": 14,
+            "reused": [],
+            "output_sha256": "ba4d0a674c83f9d9e9a47e8eaafb2d2833126b3815f6d23ee096e2cd7ea49932"
+          }
+        }
+      },
+      "decoded": {
+        "reuse_selected": true,
+        "object": "a39cb1ebd7f3c3012fd2a50ee76596a35591ae1ff4bfebcef8946d81d36c64df",
+        "checks": {
+          "system": {
+            "cases": 17,
+            "declined": 4,
+            "reused": [
+              "row-repeat",
+              "column-repeat",
+              "exact-odd",
+              "one-cell",
+              "signed-zero",
+              "nonfinite",
+              "shared-input",
+              "owned-input",
+              "late-retry"
+            ],
+            "output_sha256": "de20790a86d0c1bce1c3421777966f985c7233090208a216b23456dfdc0a5e7d"
+          },
+          "bounded": {
+            "cases": 16,
+            "declined": 4,
+            "reused": [],
+            "output_sha256": "faae96a91dd8c18561f2ddaa6b33b3b20e8d4ad991211d0976bb7932815fdd1b"
+          },
+          "record-denied": {
+            "cases": 16,
+            "declined": 14,
+            "reused": [],
+            "output_sha256": "b8666beb8f9b0d0f6e6581a282f0ef2866cba7b5dbdec25ad39534b3bbef9158"
+          },
+          "byte-denied": {
+            "cases": 16,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "636e67bf2a05b979fc69383927dc340e07f10eeda4b29b2e00f030c876a98b42"
+          },
+          "empty-heap": {
+            "cases": 16,
+            "declined": 14,
+            "reused": [],
+            "output_sha256": "ba4d0a674c83f9d9e9a47e8eaafb2d2833126b3815f6d23ee096e2cd7ea49932"
+          }
+        }
+      }
+    },
+    "escaping": {
+      "original": {
+        "reuse_selected": false,
+        "object": "acbdf3d8106995c682879c15c0f289ab4643af8ea6490ad576af30eea70ff579",
+        "checks": {
+          "system": {
+            "cases": 17,
+            "declined": 4,
+            "reused": [],
+            "output_sha256": "fd458ece2a5a926839e429aebfc589f29ba6d4014b2c2e3d3b5dd6e71c5d5520"
+          },
+          "bounded": {
+            "cases": 16,
+            "declined": 4,
+            "reused": [],
+            "output_sha256": "bc4c5be7a10618a1c892f4f5acfceffffb9a1fb75d07065ed52c0945174ca7b3"
+          },
+          "record-denied": {
+            "cases": 16,
+            "declined": 14,
+            "reused": [],
+            "output_sha256": "df721b9e88d95a3e5330096d07a4c648003a83be95de5fa239a0b5c4be3226fa"
+          },
+          "byte-denied": {
+            "cases": 16,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "8512e8e9388caf8a0da4bdc49688fb052493f128d85c3eb502b684eaf471c9ff"
+          },
+          "empty-heap": {
+            "cases": 16,
+            "declined": 14,
+            "reused": [],
+            "output_sha256": "bba5a219ec6ccbaaaa3ec95035939d758927c946beebc6aabb6d22deaafec119"
+          }
+        }
+      },
+      "decoded": {
+        "reuse_selected": false,
+        "object": "acbdf3d8106995c682879c15c0f289ab4643af8ea6490ad576af30eea70ff579",
+        "checks": {
+          "system": {
+            "cases": 17,
+            "declined": 4,
+            "reused": [],
+            "output_sha256": "fd458ece2a5a926839e429aebfc589f29ba6d4014b2c2e3d3b5dd6e71c5d5520"
+          },
+          "bounded": {
+            "cases": 16,
+            "declined": 4,
+            "reused": [],
+            "output_sha256": "bc4c5be7a10618a1c892f4f5acfceffffb9a1fb75d07065ed52c0945174ca7b3"
+          },
+          "record-denied": {
+            "cases": 16,
+            "declined": 14,
+            "reused": [],
+            "output_sha256": "df721b9e88d95a3e5330096d07a4c648003a83be95de5fa239a0b5c4be3226fa"
+          },
+          "byte-denied": {
+            "cases": 16,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "8512e8e9388caf8a0da4bdc49688fb052493f128d85c3eb502b684eaf471c9ff"
+          },
+          "empty-heap": {
+            "cases": 16,
+            "declined": 14,
+            "reused": [],
+            "output_sha256": "bba5a219ec6ccbaaaa3ec95035939d758927c946beebc6aabb6d22deaafec119"
+          }
+        }
+      }
+    },
+    "alias": {
+      "original": {
+        "reuse_selected": true,
+        "object": "3ddac42d3504cf285c8515f0c33b4c4b1a3c18edd425f1e521eec8f87653740f",
+        "checks": {
+          "system": {
+            "cases": 7,
+            "declined": 2,
+            "reused": [
+              "square"
+            ],
+            "output_sha256": "0d60a0ca7fefc5de68d1614788fdcedb9890c7c89a4adf68805171cc08cfb246"
+          },
+          "bounded": {
+            "cases": 7,
+            "declined": 2,
+            "reused": [],
+            "output_sha256": "3a4f4b20173ed4dabb6ed10a99f1bcf9e217dac992cf5ef60ab672684d018cf3"
+          },
+          "record-denied": {
+            "cases": 7,
+            "declined": 7,
+            "reused": [],
+            "output_sha256": "7d8fc72bda1541c06ca9ae9c2b3ae87e99595e13fb1ab143a8fbd9a6a728bb90"
+          },
+          "byte-denied": {
+            "cases": 7,
+            "declined": 4,
+            "reused": [],
+            "output_sha256": "03d1903e41ac879c2f3c88ccbbc4f4b3ad10641c421ccd869c95a744ac2e71f4"
+          },
+          "empty-heap": {
+            "cases": 7,
+            "declined": 7,
+            "reused": [],
+            "output_sha256": "30de0a0a3861994b7786e26e1136437e9d999cd9e5b8d5f4482bb971872ec829"
+          }
+        }
+      },
+      "decoded": {
+        "reuse_selected": true,
+        "object": "3ddac42d3504cf285c8515f0c33b4c4b1a3c18edd425f1e521eec8f87653740f",
+        "checks": {
+          "system": {
+            "cases": 7,
+            "declined": 2,
+            "reused": [
+              "square"
+            ],
+            "output_sha256": "0d60a0ca7fefc5de68d1614788fdcedb9890c7c89a4adf68805171cc08cfb246"
+          },
+          "bounded": {
+            "cases": 7,
+            "declined": 2,
+            "reused": [],
+            "output_sha256": "3a4f4b20173ed4dabb6ed10a99f1bcf9e217dac992cf5ef60ab672684d018cf3"
+          },
+          "record-denied": {
+            "cases": 7,
+            "declined": 7,
+            "reused": [],
+            "output_sha256": "7d8fc72bda1541c06ca9ae9c2b3ae87e99595e13fb1ab143a8fbd9a6a728bb90"
+          },
+          "byte-denied": {
+            "cases": 7,
+            "declined": 4,
+            "reused": [],
+            "output_sha256": "03d1903e41ac879c2f3c88ccbbc4f4b3ad10641c421ccd869c95a744ac2e71f4"
+          },
+          "empty-heap": {
+            "cases": 7,
+            "declined": 7,
+            "reused": [],
+            "output_sha256": "30de0a0a3861994b7786e26e1136437e9d999cd9e5b8d5f4482bb971872ec829"
+          }
+        }
+      }
+    },
+    "external": {
+      "original": {
+        "reuse_selected": false,
+        "object": "b8977f5dc87b1654c51402de14f45834a7f791b3976200f1879bb37baddce3e0",
+        "checks": {
+          "system": {
+            "cases": 16,
+            "declined": 3,
+            "reused": [],
+            "output_sha256": "c141d77c74242eca07a6bbd1d7c39af97cc4f83df85262c1cf40a949461150ed"
+          },
+          "bounded": {
+            "cases": 15,
+            "declined": 3,
+            "reused": [],
+            "output_sha256": "5d2478aa3babd2710f1542450b350ebc1d06b0113e99e1b4cd52c3def8430269"
+          },
+          "record-denied": {
+            "cases": 15,
+            "declined": 3,
+            "reused": [],
+            "output_sha256": "5d2478aa3babd2710f1542450b350ebc1d06b0113e99e1b4cd52c3def8430269"
+          },
+          "byte-denied": {
+            "cases": 15,
+            "declined": 5,
+            "reused": [],
+            "output_sha256": "be2b876bce8c93874b2b413e1d42f37570a1e396582476f1e770ef9ecd71c6e3"
+          },
+          "empty-heap": {
+            "cases": 15,
+            "declined": 13,
+            "reused": [],
+            "output_sha256": "062cf5fce057db5380a2926c55477fd772e206c8cc868f2917aaa4a1f732369d"
+          }
+        }
+      },
+      "decoded": {
+        "reuse_selected": false,
+        "object": "b8977f5dc87b1654c51402de14f45834a7f791b3976200f1879bb37baddce3e0",
+        "checks": {
+          "system": {
+            "cases": 16,
+            "declined": 3,
+            "reused": [],
+            "output_sha256": "c141d77c74242eca07a6bbd1d7c39af97cc4f83df85262c1cf40a949461150ed"
+          },
+          "bounded": {
+            "cases": 15,
+            "declined": 3,
+            "reused": [],
+            "output_sha256": "5d2478aa3babd2710f1542450b350ebc1d06b0113e99e1b4cd52c3def8430269"
+          },
+          "record-denied": {
+            "cases": 15,
+            "declined": 3,
+            "reused": [],
+            "output_sha256": "5d2478aa3babd2710f1542450b350ebc1d06b0113e99e1b4cd52c3def8430269"
+          },
+          "byte-denied": {
+            "cases": 15,
+            "declined": 5,
+            "reused": [],
+            "output_sha256": "be2b876bce8c93874b2b413e1d42f37570a1e396582476f1e770ef9ecd71c6e3"
+          },
+          "empty-heap": {
+            "cases": 15,
+            "declined": 13,
+            "reused": [],
+            "output_sha256": "062cf5fce057db5380a2926c55477fd772e206c8cc868f2917aaa4a1f732369d"
+          }
+        }
+      }
+    }
+  }
+}

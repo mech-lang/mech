@@ -1,0 +1,555 @@
+{
+  "schema": "mech.polybench.product-regression-counters.v1",
+  "case": "2mm",
+  "reason": "Largest directionally resolved optimization regression in the interleaved comparison.",
+  "selection_sha256": "75cea6d49da49295f1a68a1ed7a979c4cf1b3a1303457997ef84e59a57197aca",
+  "compiler_fingerprint": "7acab4b9677c31fa40a3336a4af7e81c28ba31dff614b34ed20fc59d58022a90",
+  "driver_sha256": {
+    "candidate": "fd0f99220d2b0ca582ccb1c84aab84e3d4c278b14b9e8a7a1ce3a5a584d14377",
+    "working193": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257"
+  },
+  "original_C_sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+  "unchanged_generated_text_sha256": "31b409c9e335b93e167f29e0e00f3bb24c6820f63d56309f191728ec15f822df",
+  "checked_processes": 126,
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "actors": {
+    "working193": {
+      "checked": [
+        {
+          "ri_instructions": {
+            "median": 99919,
+            "blocks": [
+              99919,
+              99027,
+              151513,
+              111319,
+              98653,
+              105994,
+              98133
+            ]
+          },
+          "ri_cycles": {
+            "median": 75175,
+            "blocks": [
+              75175,
+              120657,
+              114388,
+              69878,
+              73264,
+              113926,
+              67441
+            ]
+          }
+        }
+      ],
+      "product": [
+        {
+          "ri_instructions": {
+            "median": 12511,
+            "blocks": [
+              13919,
+              12319,
+              12255,
+              12511,
+              12256,
+              13299,
+              14900
+            ]
+          },
+          "ri_cycles": {
+            "median": 26686,
+            "blocks": [
+              26767,
+              20102,
+              17015,
+              21051,
+              41819,
+              29894,
+              26686
+            ]
+          }
+        },
+        {
+          "ri_instructions": {
+            "median": 9029,
+            "blocks": [
+              9916,
+              10823,
+              8989,
+              8798,
+              9029,
+              9794,
+              8977
+            ]
+          },
+          "ri_cycles": {
+            "median": 13018,
+            "blocks": [
+              21477,
+              4455,
+              11532,
+              14952,
+              17635,
+              13018,
+              10135
+            ]
+          }
+        },
+        {
+          "ri_instructions": {
+            "median": 15278,
+            "blocks": [
+              15278,
+              15750,
+              14708,
+              16132,
+              14600,
+              14593,
+              18466
+            ]
+          },
+          "ri_cycles": {
+            "median": 18016,
+            "blocks": [
+              21460,
+              18016,
+              25803,
+              8292,
+              9800,
+              15066,
+              28538
+            ]
+          }
+        },
+        {
+          "ri_instructions": {
+            "median": 9982,
+            "blocks": [
+              8871,
+              7366,
+              10799,
+              12247,
+              12495,
+              9982,
+              9711
+            ]
+          },
+          "ri_cycles": {
+            "median": 9716,
+            "blocks": [
+              8184,
+              11289,
+              5875,
+              9716,
+              11955,
+              11176,
+              7989
+            ]
+          }
+        }
+      ],
+      "jit_root": [
+        {
+          "ri_instructions": {
+            "median": 6628,
+            "blocks": [
+              7416,
+              4297,
+              9995,
+              6037,
+              6651,
+              6281,
+              6628
+            ]
+          },
+          "ri_cycles": {
+            "median": 7467,
+            "blocks": [
+              840,
+              20339,
+              11945,
+              7467,
+              1423,
+              16570,
+              5064
+            ]
+          }
+        },
+        {
+          "ri_instructions": {
+            "median": 84214,
+            "blocks": [
+              84661,
+              84015,
+              96194,
+              84214,
+              82927,
+              84053,
+              91062
+            ]
+          },
+          "ri_cycles": {
+            "median": 71017,
+            "blocks": [
+              70042,
+              55032,
+              122557,
+              72661,
+              42929,
+              74844,
+              71017
+            ]
+          }
+        }
+      ],
+      "geometry": [
+        {
+          "ri_instructions": {
+            "median": 10275,
+            "blocks": [
+              11440,
+              9774,
+              14553,
+              8816,
+              10275,
+              8792,
+              10563
+            ]
+          },
+          "ri_cycles": {
+            "median": 8652,
+            "blocks": [
+              -7366,
+              210,
+              2350,
+              17181,
+              8652,
+              21895,
+              27995
+            ]
+          }
+        },
+        {
+          "ri_instructions": {
+            "median": 10451,
+            "blocks": [
+              11677,
+              10537,
+              2692,
+              10451,
+              8056,
+              10583,
+              8729
+            ]
+          },
+          "ri_cycles": {
+            "median": 10368,
+            "blocks": [
+              17727,
+              17648,
+              -23608,
+              10368,
+              6617,
+              10785,
+              7812
+            ]
+          }
+        }
+      ]
+    },
+    "candidate": {
+      "product": [
+        {
+          "ri_instructions": {
+            "median": 13963,
+            "blocks": [
+              17735,
+              11705,
+              13963,
+              16962,
+              11861,
+              14069,
+              12928
+            ]
+          },
+          "ri_cycles": {
+            "median": 22794,
+            "blocks": [
+              37458,
+              20279,
+              16336,
+              25289,
+              32520,
+              17859,
+              22794
+            ]
+          }
+        },
+        {
+          "ri_instructions": {
+            "median": 9343,
+            "blocks": [
+              10004,
+              7840,
+              9760,
+              9290,
+              9343,
+              8740,
+              12628
+            ]
+          },
+          "ri_cycles": {
+            "median": 15767,
+            "blocks": [
+              20728,
+              10717,
+              19771,
+              15767,
+              2284,
+              -10159,
+              16228
+            ]
+          }
+        },
+        {
+          "ri_instructions": {
+            "median": 13063,
+            "blocks": [
+              11955,
+              15319,
+              16810,
+              10381,
+              12812,
+              14740,
+              13063
+            ]
+          },
+          "ri_cycles": {
+            "median": 12517,
+            "blocks": [
+              14746,
+              20395,
+              9080,
+              12516,
+              10466,
+              12517,
+              25735
+            ]
+          }
+        },
+        {
+          "ri_instructions": {
+            "median": 9840,
+            "blocks": [
+              8994,
+              9840,
+              13766,
+              10714,
+              9536,
+              10067,
+              9720
+            ]
+          },
+          "ri_cycles": {
+            "median": 9057,
+            "blocks": [
+              25655,
+              8397,
+              18499,
+              7616,
+              3764,
+              9057,
+              11161
+            ]
+          }
+        }
+      ],
+      "jit_root": [
+        {
+          "ri_instructions": {
+            "median": 6737,
+            "blocks": [
+              6485,
+              5677,
+              11860,
+              6737,
+              8076,
+              7569,
+              5817
+            ]
+          },
+          "ri_cycles": {
+            "median": 7276,
+            "blocks": [
+              4140,
+              14675,
+              8569,
+              1152,
+              5960,
+              16386,
+              7276
+            ]
+          }
+        },
+        {
+          "ri_instructions": {
+            "median": 82266,
+            "blocks": [
+              83367,
+              84258,
+              87589,
+              82086,
+              81747,
+              82266,
+              82258
+            ]
+          },
+          "ri_cycles": {
+            "median": 61686,
+            "blocks": [
+              71969,
+              92437,
+              43386,
+              61686,
+              54257,
+              62844,
+              45432
+            ]
+          }
+        }
+      ],
+      "checked": [
+        {
+          "ri_instructions": {
+            "median": 106592,
+            "blocks": [
+              100258,
+              106592,
+              109450,
+              99980,
+              108879,
+              108115,
+              98470
+            ]
+          },
+          "ri_cycles": {
+            "median": 85184,
+            "blocks": [
+              85184,
+              105748,
+              221310,
+              90893,
+              80967,
+              78194,
+              76666
+            ]
+          }
+        }
+      ],
+      "geometry": [
+        {
+          "ri_instructions": {
+            "median": 3190,
+            "blocks": [
+              1264,
+              5288,
+              9931,
+              3190,
+              3990,
+              2681,
+              2255
+            ]
+          },
+          "ri_cycles": {
+            "median": 8987,
+            "blocks": [
+              2919,
+              8987,
+              14681,
+              17731,
+              6542,
+              10705,
+              6351
+            ]
+          }
+        },
+        {
+          "ri_instructions": {
+            "median": 4166,
+            "blocks": [
+              7157,
+              4166,
+              4448,
+              3385,
+              1771,
+              4548,
+              3523
+            ]
+          },
+          "ri_cycles": {
+            "median": 5298,
+            "blocks": [
+              3957,
+              9550,
+              4129,
+              6121,
+              8261,
+              5298,
+              -449
+            ]
+          }
+        }
+      ]
+    },
+    "C": {
+      "original_C": [
+        {
+          "ri_instructions": {
+            "median": 24963,
+            "blocks": [
+              24841,
+              15783,
+              23551,
+              24963,
+              25416,
+              25266,
+              26406
+            ]
+          },
+          "ri_cycles": {
+            "median": 4406,
+            "blocks": [
+              4406,
+              -14824,
+              36773,
+              -33059,
+              13485,
+              2400,
+              19613
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "interpretation": "Matched retired process instructions and cycles after subtracting a one-instruction bracket in each block. Regions overlap. Same-PID JIT bytes, helper calls, and actual C kernel were verified.",
+  "elapsed_comparisons_from_separate_uninstrumented_runs": {
+    "training_screen": {
+      "previous_mech_over_c": 7.280684177504008,
+      "new_mech_over_c": 8.128567264660676,
+      "speedup_percent": -10.430904482305003
+    },
+    "independent_optimization": {
+      "previous_mech_over_c": 6.794400911200169,
+      "new_mech_over_c": 5.9641251198515075,
+      "speedup_percent": 13.921166552745511
+    }
+  },
+  "slower_in_both": false,
+  "archive": {
+    "path": "qualification/round-194-product-scalar-operands/product-regression-counters.tar.gz",
+    "sha256": "dd78e80a8834dccd2701da57eb1ba7e0947757bee4b86e0456b98a555d2ab99d",
+    "bytes": 78986
+  }
+}

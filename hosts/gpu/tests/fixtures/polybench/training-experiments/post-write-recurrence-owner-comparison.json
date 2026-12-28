@@ -1,0 +1,122 @@
+{
+  "schema": "mech.polybench.post-write-owner-comparison.v1",
+  "complete": true,
+  "source_and_control_unchanged": true,
+  "baseline": {
+    "actor": "working181",
+    "pid": 17808,
+    "driver_sha256": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
+    "bound_functions": [
+      {
+        "symbol": "mech_canonical_program_entry_v1_numeric_4",
+        "bytes": 7988,
+        "all_nonrelocation_bytes_identical": true,
+        "call_bindings": []
+      },
+      {
+        "symbol": "mech_canonical_program_entry_v1",
+        "bytes": 15564,
+        "all_nonrelocation_bytes_identical": true,
+        "call_bindings": [
+          {
+            "offset": 1040,
+            "target": "mech_canonical_program_entry_v1_numeric_4",
+            "actual_address": 53260812288
+          }
+        ]
+      }
+    ],
+    "canonical_published_bytes": 6552,
+    "store_instructions": 819,
+    "published_bytes_by_completed_division": {
+      "1": 16,
+      "2": 24,
+      "3": 32,
+      "4": 40,
+      "5": 48,
+      "6": 56,
+      "7": 64,
+      "8": 72,
+      "9": 80,
+      "10": 88,
+      "11": 96,
+      "12": 104,
+      "13": 112,
+      "14": 120,
+      "15": 128,
+      "16": 136,
+      "17": 144,
+      "18": 152,
+      "19": 160,
+      "20": 168,
+      "21": 176,
+      "22": 184,
+      "23": 192,
+      "24": 200,
+      "25": 208,
+      "26": 216,
+      "27": 224,
+      "28": 232,
+      "29": 240,
+      "30": 248,
+      "31": 256,
+      "32": 264,
+      "33": 272,
+      "34": 280,
+      "35": 288,
+      "36": 296,
+      "37": 304,
+      "38": 312,
+      "39": 320
+    },
+    "divisions": 39,
+    "first_write_preparations": 1,
+    "output_sha256": "3ce797b53eaa7a4a848c5eb9ed8139c8c6cb03658b0e6e940ae7ddb1816bfac3",
+    "coordinate_extent": 40,
+    "replay_source_site": 15
+  },
+  "candidate": {
+    "actor": "candidate",
+    "pid": 29636,
+    "driver_sha256": "05c5cb359ff5ece21bcc925223f340f8ed14a2d81b3a5896d10d3d43abb30891",
+    "bound_functions": [
+      {
+        "symbol": "mech_canonical_program_entry_v1_numeric_4",
+        "bytes": 10092,
+        "all_nonrelocation_bytes_identical": true,
+        "call_bindings": []
+      },
+      {
+        "symbol": "mech_canonical_program_entry_v1",
+        "bytes": 15564,
+        "all_nonrelocation_bytes_identical": true,
+        "call_bindings": [
+          {
+            "offset": 1040,
+            "target": "mech_canonical_program_entry_v1_numeric_4",
+            "actual_address": 46072397824
+          }
+        ]
+      }
+    ],
+    "canonical_published_bytes": 320,
+    "store_instructions": 20,
+    "published_bytes_by_completed_division": {
+      "39": 320
+    },
+    "divisions": 39,
+    "first_write_preparations": 1,
+    "output_sha256": "3ce797b53eaa7a4a848c5eb9ed8139c8c6cb03658b0e6e940ae7ddb1816bfac3",
+    "coordinate_extent": 40,
+    "replay_source_site": 15
+  },
+  "archive": {
+    "path": "qualification/round-182-post-write-recurrence/post-write-owner-comparison.tar.gz",
+    "sha256": "995c24a4ba84ee87293b9c277ec8296b5751df5545b2ff5ba7c9d949b77c55e4",
+    "bytes": 49096,
+    "files": 26
+  },
+  "holdout_used": false,
+  "elapsed_observations": 0,
+  "scope": "Actual returned COW owner after the initial source write until the first successful settlement, with the exact expected final F64 words. The private scratch writes are distinct from the owner writes counted here."
+}

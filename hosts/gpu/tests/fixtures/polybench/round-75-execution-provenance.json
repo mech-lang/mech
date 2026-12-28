@@ -1,0 +1,13 @@
+{
+  "schema": "mech.polybench.fresh-paired-formal-provenance.v1",
+  "created_at": "2026-12-01T04:34:41.998376+00:00",
+  "freeze_sha256": "ad2c301ac4da43f3377c7a624945060452a0f92061e78ac1f7f4cab7aed1fb9c",
+  "selection": "training-experiments/shared-matrix-outputs-screen.json",
+  "selection_sha256": "dfd0f955dcb93689defaf109cdc555eaee3c3a884013b1d3f9f8d2f5808da73f",
+  "qualification": "training-experiments/shared-matrix-outputs-qualification.json",
+  "qualification_sha256": "e1b90c4bea86e50f881576905e4a579512cc812a64ef01a45316442afa33bdfb",
+  "adapter_sha256": "95d66ebcd015394ee76785dc688782bb1a99fadbed216ead3761b552adbf57c5",
+  "optimization_observations": 525,
+  "holdout_observations": 525,
+  "holdout_use": "reporting only"
+}

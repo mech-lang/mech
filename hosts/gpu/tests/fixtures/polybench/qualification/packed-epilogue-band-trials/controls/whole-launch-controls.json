@@ -1,0 +1,85 @@
+{
+  "recorded": {
+    "previous_ratio": 1.1904513435950952,
+    "new_ratio": 1.0382207148447689,
+    "speedup_percent": 14.662646061062956
+  },
+  "same-path": {
+    "previous_ratio": 1.6449778900821226,
+    "new_ratio": 1.1645609602021478,
+    "speedup_percent": 41.25305126118795,
+    "A_same_worker_vs_recorded": {
+      "speedup_percent": -12.384792626728103,
+      "interval95_percent": [
+        -27.1484375,
+        0.8064516129032251
+      ]
+    },
+    "B_same_worker_vs_recorded": {
+      "speedup_percent": 7.933279088689993,
+      "interval95_percent": [
+        -12.955555555555565,
+        34.783724810678976
+      ]
+    },
+    "C_same_worker_vs_recorded": {
+      "speedup_percent": 21.06759317751108,
+      "interval95_percent": [
+        -11.658354114713209,
+        43.660383438053806
+      ]
+    }
+  },
+  "same-path-original-argv": {
+    "previous_ratio": 1.192505133470226,
+    "new_ratio": 1.1710728952772076,
+    "speedup_percent": 1.8301369863013672,
+    "A_same_worker_vs_recorded": {
+      "speedup_percent": -1.7864829961256934,
+      "interval95_percent": [
+        -19.020230067433562,
+        11.93306913254073
+      ]
+    },
+    "B_same_worker_vs_recorded": {
+      "speedup_percent": -12.778082191780825,
+      "interval95_percent": [
+        -31.83383555746878,
+        18.61049107142856
+      ]
+    },
+    "C_same_worker_vs_recorded": {
+      "speedup_percent": -1.6170431211498748,
+      "interval95_percent": [
+        -32.32238805970149,
+        30.94285714285714
+      ]
+    }
+  },
+  "same-path-resigned": {
+    "previous_ratio": 1.6779442753453522,
+    "new_ratio": 1.1609693280262232,
+    "speedup_percent": 44.52959564384391,
+    "A_same_worker_vs_recorded": {
+      "speedup_percent": -36.328751831437934,
+      "interval95_percent": [
+        -48.41597358897848,
+        -5.285971032878745
+      ]
+    },
+    "B_same_worker_vs_recorded": {
+      "speedup_percent": -19.74387415549058,
+      "interval95_percent": [
+        -36.80064782096585,
+        -3.1217774444548763
+      ]
+    },
+    "C_same_worker_vs_recorded": {
+      "speedup_percent": -10.25520955279794,
+      "interval95_percent": [
+        -34.389400921658975,
+        15.713089589729279
+      ]
+    }
+  }
+}

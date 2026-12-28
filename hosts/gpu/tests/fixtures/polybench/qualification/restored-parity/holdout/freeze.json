@@ -1,0 +1,34 @@
+{
+  "source_commit": "c780a6bd9545e1691c375da8bde2d9124bf66d4d",
+  "plans": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/restored-optimization/wide-dense-product/frozen-holdout/sweep-01/plan.json",
+      "sha256": "ff03c1db5993dd1e75b11d5ccad8e004f76ce2dfe8a7aaf7582ecf71f675b78a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/restored-optimization/wide-dense-product/frozen-holdout/sweep-02/plan.json",
+      "sha256": "2d2bb53b8694d6291b0cea5daae52f127c388533ebb6fa6a96dcd9ef0f400320"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/restored-optimization/wide-dense-product/frozen-holdout/sweep-03/plan.json",
+      "sha256": "d48079edf72c5f7eac3ea87886fe869964794bbd460274f9d5ed53da376fdbae"
+    }
+  ],
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  },
+  "holdout_timing_observations_before_freeze": 0,
+  "selected_on": {
+    "path": "/private/tmp/mech-polybench-optimization/restored-optimization/wide-dense-product/confirmation/pooled.json",
+    "sha256": "2ef4f575b2430c79bc3f57da7ff4171bc507ef011973a42c5acc131f1f1160c1"
+  },
+  "candidate_arm": {
+    "path": "/private/tmp/mech-polybench-optimization/restored-optimization/wide-dense-product/full-arm/arm.json",
+    "sha256": "b297755ef9870f5105ee1ddfeb5fc37c7123f45916a32583e5c3869ee09a1970"
+  },
+  "previous_arm": {
+    "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/parity-holdout-release/current-full/arm.json",
+    "sha256": "7b75352b1b426e2e909d993235ab9c7c24cc5b947167365acbca8c8ad0e19c8c"
+  }
+}

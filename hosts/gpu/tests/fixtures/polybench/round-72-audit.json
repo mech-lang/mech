@@ -1,0 +1,155 @@
+{
+  "schema": "mech.polybench.formal-audit.v2",
+  "created_at": "2026-11-30T21:59:09.858731+00:00",
+  "candidate_label": "round-72-scalar-power-words",
+  "source_commit": "d866d54f190180ad653cfe36db63e7e3ee3824e1",
+  "compiler_fingerprint": "b734a95d60e94dc7d20caa517696fa41de217d709097ca04e8d13aba3ec774aa",
+  "driver_sha256": "3ea71f54549603172b8e7273fc827b793a29d5e9bc1e438b07de62cbc752d5bb",
+  "source_frozen_for_both_sets": true,
+  "owned_raw_observations_reconciled": 975,
+  "partitions": {
+    "optimization": {
+      "observations": 525,
+      "programs": 15,
+      "counts_by_actor_and_mode": {
+        "kernel_mech": 75,
+        "kernel_c": 75,
+        "kernel_incumbent": 75,
+        "kernel_reference": 75,
+        "fresh_mech": 75,
+        "fresh_c": 75,
+        "fresh_reference": 75
+      },
+      "all_sources_C_binaries_and_input_hashes_match": true,
+      "complete_fixed_schedule_and_medians_verified": true
+    },
+    "holdout": {
+      "observations": 450,
+      "programs": 15,
+      "counts_by_actor_and_mode": {
+        "kernel_mech": 75,
+        "kernel_c": 75,
+        "kernel_reference": 75,
+        "fresh_mech": 75,
+        "fresh_c": 75,
+        "fresh_reference": 75
+      },
+      "all_sources_C_binaries_and_input_hashes_match": true,
+      "complete_fixed_schedule_and_medians_verified": true
+    }
+  },
+  "aggregate_control_speedups_from_round70": {
+    "optimization": {
+      "mech": {
+        "round70_over_round72_total_runtime": 1.1723580939758538,
+        "speedup_percent": 17.235809397585378
+      },
+      "c": {
+        "round70_over_round72_total_runtime": 1.2085327802615644,
+        "speedup_percent": 20.853278026156442
+      },
+      "reference": {
+        "round70_over_round72_total_runtime": 1.00390482676444,
+        "speedup_percent": 0.3904826764439928
+      }
+    },
+    "holdout": {
+      "mech": {
+        "round70_over_round72_total_runtime": 0.9928270091878963,
+        "speedup_percent": -0.7172990812103652
+      },
+      "c": {
+        "round70_over_round72_total_runtime": 1.17258178458199,
+        "speedup_percent": 17.25817845819899
+      },
+      "reference": {
+        "round70_over_round72_total_runtime": 1.002265525273503,
+        "speedup_percent": 0.22655252735030995
+      }
+    }
+  },
+  "finite_liveouts": {
+    "optimization": 595070,
+    "holdout": 374400
+  },
+  "matched_confirmation": {
+    "schema": "mech.polybench.matched-confirmation.v1",
+    "partition": "optimization",
+    "count": 15,
+    "samples_per_actor_case": 5,
+    "optimization_observations": 525,
+    "geomean_incumbent_over_candidate_kernel": 0.9928128884552192,
+    "case_speedups": {
+      "2mm": 0.988677966101695,
+      "3mm": 0.8971120169948901,
+      "atax": 0.827118263892783,
+      "bicg": 0.9571972673961671,
+      "cholesky": 0.9629034359932236,
+      "correlation": 0.9487541876046902,
+      "covariance": 0.9012737430167598,
+      "deriche": 1.8816818367295955,
+      "doitgen": 0.9963611159244498,
+      "durbin": 0.9355836124710126,
+      "gemm": 0.8532677348580546,
+      "gramschmidt": 1.138580732537991,
+      "mvt": 0.9115461728977474,
+      "nussinov": 1.0052278308321965,
+      "seidel-2d": 0.9940527829779463
+    },
+    "interval": [
+      0.9632655329525592,
+      1.0231472575316432
+    ],
+    "classification": "inconclusive",
+    "uncertainty": {
+      "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+      "replicates": 10000,
+      "seed": 142071,
+      "confidence": 0.95,
+      "resampling": "Resample five whole actor blocks with replacement independently within each fixed optimization case; retain all fifteen cases with equal weight.",
+      "interpretation": "Conditional sampling uncertainty for this fixed campaign; does not establish effects across machines or eliminate persistent ordering effects."
+    },
+    "holdout_used": false,
+    "incumbent": {
+      "history_index": 70,
+      "label": "round-70-ordinary-product-input-coverage",
+      "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+      "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379"
+    },
+    "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "selection_policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf"
+  },
+  "qualification_checks": 16,
+  "passing_tests": 1025,
+  "history_append_only": true,
+  "history_entries": 73,
+  "performance_acceptance": {
+    "history_index": 72,
+    "label": "round-72-scalar-power-words",
+    "source_commit": "d866d54f190180ad653cfe36db63e7e3ee3824e1",
+    "history_entry_sha256": "56ba883e6d37b09ea763c3a31939d280f290f11e5cc7292e840517ac6dc1fbcd",
+    "scores": {
+      "optimization": 7.028528115533101,
+      "holdout": 23.40834955551839
+    },
+    "previous_measured_index": 71,
+    "run_outcome": "failed_both_regressed",
+    "compared_to_accepted_index": 70,
+    "multipliers_vs_accepted": {
+      "optimization": 1.1500124351226308,
+      "holdout": 1.1264523667938986
+    },
+    "performance_gate": "not_promoted",
+    "selection_partition": "optimization",
+    "selection_outcome": "inconclusive",
+    "holdout_use": "reported_only",
+    "selection_policy": "matched-confirmation-v5",
+    "geomean_incumbent_over_candidate_kernel": 0.9928128884552192,
+    "matched_effect_interval": [
+      0.9632655329525592,
+      1.0231472575316432
+    ],
+    "accepted_index_after_run": 70
+  },
+  "holdout_use": "Report aggregate generalization and the goal. Optimization-only evidence determines selection, confirmation and follow-up work."
+}

@@ -1,0 +1,1066 @@
+{
+  "schema": "mech.polybench.cold-process-counters.v1",
+  "created_at": "2026-11-30T22:11:02.843166+00:00",
+  "compiler_fingerprint": "b734a95d60e94dc7d20caa517696fa41de217d709097ca04e8d13aba3ec774aa",
+  "source_head": "adea433a2a95856b36517527a308b538610f283e",
+  "number_of_brackets": 36,
+  "cases": {
+    "3mm": {
+      "actors": {
+        "accepted70": {
+          "ri_instructions": {
+            "whole_bracket": {
+              "median": 210537,
+              "minimum": 200327,
+              "maximum": 213130,
+              "by_block": [
+                213130,
+                200327,
+                210537
+              ]
+            },
+            "one_instruction_control": {
+              "median": 37314,
+              "minimum": 37266,
+              "maximum": 37356,
+              "by_block": [
+                37266,
+                37356,
+                37314
+              ]
+            },
+            "control_subtracted_estimate": {
+              "median": 173223,
+              "minimum": 162971,
+              "maximum": 175864,
+              "by_block": [
+                175864,
+                162971,
+                173223
+              ]
+            }
+          },
+          "ri_cycles": {
+            "whole_bracket": {
+              "median": 112459,
+              "minimum": 100666,
+              "maximum": 130820,
+              "by_block": [
+                130820,
+                100666,
+                112459
+              ]
+            },
+            "one_instruction_control": {
+              "median": 27294,
+              "minimum": 27114,
+              "maximum": 27862,
+              "by_block": [
+                27862,
+                27114,
+                27294
+              ]
+            },
+            "control_subtracted_estimate": {
+              "median": 85165,
+              "minimum": 73552,
+              "maximum": 102958,
+              "by_block": [
+                102958,
+                73552,
+                85165
+              ]
+            }
+          },
+          "observed_thread_counts": [
+            1
+          ],
+          "pageins_by_bracket": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "retained72": {
+          "ri_instructions": {
+            "whole_bracket": {
+              "median": 208914,
+              "minimum": 206818,
+              "maximum": 221722,
+              "by_block": [
+                208914,
+                206818,
+                221722
+              ]
+            },
+            "one_instruction_control": {
+              "median": 37286,
+              "minimum": 36164,
+              "maximum": 38259,
+              "by_block": [
+                38259,
+                37286,
+                36164
+              ]
+            },
+            "control_subtracted_estimate": {
+              "median": 170655,
+              "minimum": 169532,
+              "maximum": 185558,
+              "by_block": [
+                170655,
+                169532,
+                185558
+              ]
+            }
+          },
+          "ri_cycles": {
+            "whole_bracket": {
+              "median": 124488,
+              "minimum": 107024,
+              "maximum": 157686,
+              "by_block": [
+                157686,
+                107024,
+                124488
+              ]
+            },
+            "one_instruction_control": {
+              "median": 29163,
+              "minimum": 27128,
+              "maximum": 30687,
+              "by_block": [
+                29163,
+                30687,
+                27128
+              ]
+            },
+            "control_subtracted_estimate": {
+              "median": 97360,
+              "minimum": 76337,
+              "maximum": 128523,
+              "by_block": [
+                128523,
+                76337,
+                97360
+              ]
+            }
+          },
+          "observed_thread_counts": [
+            1
+          ],
+          "pageins_by_bracket": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "C": {
+          "ri_instructions": {
+            "whole_bracket": {
+              "median": 77587,
+              "minimum": 76488,
+              "maximum": 77902,
+              "by_block": [
+                76488,
+                77902,
+                77587
+              ]
+            },
+            "one_instruction_control": {
+              "median": 37231,
+              "minimum": 36242,
+              "maximum": 37606,
+              "by_block": [
+                36242,
+                37606,
+                37231
+              ]
+            },
+            "control_subtracted_estimate": {
+              "median": 40296,
+              "minimum": 40246,
+              "maximum": 40356,
+              "by_block": [
+                40246,
+                40296,
+                40356
+              ]
+            }
+          },
+          "ri_cycles": {
+            "whole_bracket": {
+              "median": 40384,
+              "minimum": 34542,
+              "maximum": 46420,
+              "by_block": [
+                40384,
+                46420,
+                34542
+              ]
+            },
+            "one_instruction_control": {
+              "median": 32162,
+              "minimum": 27122,
+              "maximum": 42098,
+              "by_block": [
+                32162,
+                42098,
+                27122
+              ]
+            },
+            "control_subtracted_estimate": {
+              "median": 7420,
+              "minimum": 4322,
+              "maximum": 8222,
+              "by_block": [
+                8222,
+                4322,
+                7420
+              ]
+            }
+          },
+          "observed_thread_counts": [
+            1
+          ],
+          "pageins_by_bracket": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "ratios_of_medians": {
+        "ri_instructions": {
+          "accepted70_over_c": 4.298764145324598,
+          "retained72_over_c": 4.235035735556879,
+          "retained72_over_accepted70": 0.9851751788157461
+        },
+        "ri_cycles": {
+          "accepted70_over_c": 11.477762803234501,
+          "retained72_over_c": 13.121293800539084,
+          "retained72_over_accepted70": 1.1431926260787881
+        }
+      }
+    },
+    "covariance": {
+      "actors": {
+        "accepted70": {
+          "ri_instructions": {
+            "whole_bracket": {
+              "median": 267092,
+              "minimum": 266965,
+              "maximum": 267163,
+              "by_block": [
+                267092,
+                266965,
+                267163
+              ]
+            },
+            "one_instruction_control": {
+              "median": 38430,
+              "minimum": 36410,
+              "maximum": 38513,
+              "by_block": [
+                38513,
+                36410,
+                38430
+              ]
+            },
+            "control_subtracted_estimate": {
+              "median": 228733,
+              "minimum": 228579,
+              "maximum": 230555,
+              "by_block": [
+                228579,
+                230555,
+                228733
+              ]
+            }
+          },
+          "ri_cycles": {
+            "whole_bracket": {
+              "median": 142998,
+              "minimum": 124923,
+              "maximum": 178811,
+              "by_block": [
+                178811,
+                142998,
+                124923
+              ]
+            },
+            "one_instruction_control": {
+              "median": 33272,
+              "minimum": 28245,
+              "maximum": 35153,
+              "by_block": [
+                33272,
+                28245,
+                35153
+              ]
+            },
+            "control_subtracted_estimate": {
+              "median": 114753,
+              "minimum": 89770,
+              "maximum": 145539,
+              "by_block": [
+                145539,
+                114753,
+                89770
+              ]
+            }
+          },
+          "observed_thread_counts": [
+            1
+          ],
+          "pageins_by_bracket": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "retained72": {
+          "ri_instructions": {
+            "whole_bracket": {
+              "median": 274330,
+              "minimum": 273100,
+              "maximum": 274873,
+              "by_block": [
+                274873,
+                273100,
+                274330
+              ]
+            },
+            "one_instruction_control": {
+              "median": 36570,
+              "minimum": 36304,
+              "maximum": 36797,
+              "by_block": [
+                36570,
+                36304,
+                36797
+              ]
+            },
+            "control_subtracted_estimate": {
+              "median": 237533,
+              "minimum": 236796,
+              "maximum": 238303,
+              "by_block": [
+                238303,
+                236796,
+                237533
+              ]
+            }
+          },
+          "ri_cycles": {
+            "whole_bracket": {
+              "median": 128696,
+              "minimum": 126454,
+              "maximum": 152132,
+              "by_block": [
+                152132,
+                126454,
+                128696
+              ]
+            },
+            "one_instruction_control": {
+              "median": 29427,
+              "minimum": 27818,
+              "maximum": 36060,
+              "by_block": [
+                29427,
+                27818,
+                36060
+              ]
+            },
+            "control_subtracted_estimate": {
+              "median": 98636,
+              "minimum": 92636,
+              "maximum": 122705,
+              "by_block": [
+                122705,
+                98636,
+                92636
+              ]
+            }
+          },
+          "observed_thread_counts": [
+            1
+          ],
+          "pageins_by_bracket": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "C": {
+          "ri_instructions": {
+            "whole_bracket": {
+              "median": 110892,
+              "minimum": 110282,
+              "maximum": 111266,
+              "by_block": [
+                111266,
+                110282,
+                110892
+              ]
+            },
+            "one_instruction_control": {
+              "median": 37296,
+              "minimum": 36136,
+              "maximum": 37668,
+              "by_block": [
+                36136,
+                37668,
+                37296
+              ]
+            },
+            "control_subtracted_estimate": {
+              "median": 73596,
+              "minimum": 72614,
+              "maximum": 75130,
+              "by_block": [
+                75130,
+                72614,
+                73596
+              ]
+            }
+          },
+          "ri_cycles": {
+            "whole_bracket": {
+              "median": 47297,
+              "minimum": 45586,
+              "maximum": 48361,
+              "by_block": [
+                48361,
+                47297,
+                45586
+              ]
+            },
+            "one_instruction_control": {
+              "median": 27858,
+              "minimum": 23688,
+              "maximum": 30664,
+              "by_block": [
+                30664,
+                27858,
+                23688
+              ]
+            },
+            "control_subtracted_estimate": {
+              "median": 19439,
+              "minimum": 17697,
+              "maximum": 21898,
+              "by_block": [
+                17697,
+                19439,
+                21898
+              ]
+            }
+          },
+          "observed_thread_counts": [
+            1
+          ],
+          "pageins_by_bracket": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "ratios_of_medians": {
+        "ri_instructions": {
+          "accepted70_over_c": 3.107954236643296,
+          "retained72_over_c": 3.2275259524974182,
+          "retained72_over_accepted70": 1.0384728045362934
+        },
+        "ri_cycles": {
+          "accepted70_over_c": 5.903235763156541,
+          "retained72_over_c": 5.0741293276403105,
+          "retained72_over_accepted70": 0.8595505128406229
+        }
+      }
+    }
+  },
+  "bound_executable_spans": [
+    {
+      "pid": 80869,
+      "object_sha256": "cbc1341c37959c51cbf3b0494496f83a4c022c32a0f2518e6de6f43ae11f08b4",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 5204,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 80894,
+      "object_sha256": "cbc1341c37959c51cbf3b0494496f83a4c022c32a0f2518e6de6f43ae11f08b4",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 5204,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 80897,
+      "object_sha256": "4743395553970a6bd9f4cec3c456f34d94bbcef1f025f9a277083b4d612ddea9",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 5204,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 80900,
+      "object_sha256": "4743395553970a6bd9f4cec3c456f34d94bbcef1f025f9a277083b4d612ddea9",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 5204,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 80903,
+      "complete_kernel_sha256": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+      "bytes": 2980
+    },
+    {
+      "pid": 80906,
+      "complete_kernel_sha256": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+      "bytes": 2980
+    },
+    {
+      "pid": 80909,
+      "object_sha256": "247d9b178dfb6b45005e9848295b0a54fb4779e565dc83972c747e4bf30da092",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8988,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 80912,
+      "object_sha256": "247d9b178dfb6b45005e9848295b0a54fb4779e565dc83972c747e4bf30da092",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8988,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 80915,
+      "complete_kernel_sha256": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+      "bytes": 2004
+    },
+    {
+      "pid": 80918,
+      "complete_kernel_sha256": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+      "bytes": 2004
+    },
+    {
+      "pid": 80921,
+      "object_sha256": "2304abd940f3c8a8451d7a22311d1698efba0ed38a9329008cc533d35dae8f1e",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8988,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 80924,
+      "object_sha256": "2304abd940f3c8a8451d7a22311d1698efba0ed38a9329008cc533d35dae8f1e",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8988,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 80927,
+      "object_sha256": "247d9b178dfb6b45005e9848295b0a54fb4779e565dc83972c747e4bf30da092",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8988,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 80930,
+      "object_sha256": "247d9b178dfb6b45005e9848295b0a54fb4779e565dc83972c747e4bf30da092",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8988,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 80933,
+      "complete_kernel_sha256": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+      "bytes": 2004
+    },
+    {
+      "pid": 80936,
+      "complete_kernel_sha256": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+      "bytes": 2004
+    },
+    {
+      "pid": 80971,
+      "object_sha256": "2304abd940f3c8a8451d7a22311d1698efba0ed38a9329008cc533d35dae8f1e",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8988,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 80974,
+      "object_sha256": "2304abd940f3c8a8451d7a22311d1698efba0ed38a9329008cc533d35dae8f1e",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8988,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 80977,
+      "complete_kernel_sha256": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+      "bytes": 2980
+    },
+    {
+      "pid": 80980,
+      "complete_kernel_sha256": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+      "bytes": 2980
+    },
+    {
+      "pid": 80983,
+      "object_sha256": "cbc1341c37959c51cbf3b0494496f83a4c022c32a0f2518e6de6f43ae11f08b4",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 5204,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 80986,
+      "object_sha256": "cbc1341c37959c51cbf3b0494496f83a4c022c32a0f2518e6de6f43ae11f08b4",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 5204,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 80989,
+      "object_sha256": "4743395553970a6bd9f4cec3c456f34d94bbcef1f025f9a277083b4d612ddea9",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 5204,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 80992,
+      "object_sha256": "4743395553970a6bd9f4cec3c456f34d94bbcef1f025f9a277083b4d612ddea9",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 5204,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 80995,
+      "complete_kernel_sha256": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+      "bytes": 2980
+    },
+    {
+      "pid": 80998,
+      "complete_kernel_sha256": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+      "bytes": 2980
+    },
+    {
+      "pid": 81001,
+      "object_sha256": "cbc1341c37959c51cbf3b0494496f83a4c022c32a0f2518e6de6f43ae11f08b4",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 5204,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 81004,
+      "object_sha256": "cbc1341c37959c51cbf3b0494496f83a4c022c32a0f2518e6de6f43ae11f08b4",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 5204,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 81007,
+      "object_sha256": "4743395553970a6bd9f4cec3c456f34d94bbcef1f025f9a277083b4d612ddea9",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 5204,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 81010,
+      "object_sha256": "4743395553970a6bd9f4cec3c456f34d94bbcef1f025f9a277083b4d612ddea9",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 5204,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 81013,
+      "object_sha256": "2304abd940f3c8a8451d7a22311d1698efba0ed38a9329008cc533d35dae8f1e",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8988,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 81016,
+      "object_sha256": "2304abd940f3c8a8451d7a22311d1698efba0ed38a9329008cc533d35dae8f1e",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8988,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 81019,
+      "object_sha256": "247d9b178dfb6b45005e9848295b0a54fb4779e565dc83972c747e4bf30da092",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8988,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 81022,
+      "object_sha256": "247d9b178dfb6b45005e9848295b0a54fb4779e565dc83972c747e4bf30da092",
+      "native_functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8988,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    {
+      "pid": 81025,
+      "complete_kernel_sha256": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+      "bytes": 2004
+    },
+    {
+      "pid": 81028,
+      "complete_kernel_sha256": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+      "bytes": 2004
+    }
+  ],
+  "plan_sha256": "1d8b7b5c778f611a0380f8a46e4b0a9742538b935105c6c9dd2e9a402a544424",
+  "calibration": {
+    "instructions": 12108627,
+    "cycles": 15166592,
+    "pageins": 0,
+    "same_process": true
+  },
+  "counter_provider": "macOS public proc_pid_rusage, RUSAGE_INFO_V4",
+  "method": "Each of three blocks has a full-call bracket and an independent one-instruction control on the same function, actor, case and production input. Subtract the control from the full process count and compare medians across the three blocks. The control includes one genuine instruction plus debug-stop work. All raw values and ranges are retained.",
+  "scope": "The second evaluation follows the unmodified benchmark warmup, ordinary output reset and cache flush. Mech counters span runtime::execute::evaluate_into including its native JIT and callbacks. C counters span the unmodified kernel. Both exclude wrapper clock readings. All child processes deliberately stop before elapsed-time calculation. Output correctness was verified on the identical binaries and inputs in rounds 72 and 164.",
+  "limits": "These are process-wide instruction/cycle estimates with debugger overhead. Cycle estimates vary across independent processes and the controls are appreciable beside the short C kernels. Cache misses, off-core traffic and stalls were not directly counted.",
+  "interpretation": "Both Mech compilers execute substantially more instructions than C on these two optimization programs. The working compiler's instruction estimate is similar to the accepted compiler on 3mm and moderately higher on covariance. This does not establish the cause of the measured latency regressions; the next distinction is generated arithmetic versus host and validation work.",
+  "performance_timing_observations": 0,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-165-cold-call-counters/counter-observations.tar.gz",
+    "sha256": "3364df023ccdf3ac1d24d6513daddf1c074886781c08990c86293d3cf7b3b4a4",
+    "bytes": 40399,
+    "members_sha256": {
+      "analyze.py": "753c0b5c4da489670f2e74be1ab0c434893cdabe45b79134b47a2e52c0463761",
+      "calibrate.c": "a2a32137f1a1ebe105cb1536c5d0c37d8b1701d6566c5a5fa3fee54382b618fe",
+      "calibration.json": "b6f901bec1305e65000fd504900ec44071d920db90fe203a321cd8af07fde122",
+      "captures/00/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/00/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/00/jit-code.json": "04b2b87093c17b3fc8c1cad0f353f17b4f4cbc3031a35c23d6c9912d67fa8556",
+      "captures/00/jit.perf.map": "8e3df4e95d31a18d566003b08f47c950db0f83271cb63415eadccf185e630b6d",
+      "captures/00/mech_canonical_program_entry_v1.bin": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "captures/00/object-relocations.txt": "4a99c395d5880bbfd9d321253c0a43b2093e0483d69193bba9a3d88dafa33701",
+      "captures/01/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/01/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/01/jit-code.json": "395299b9c16f3d920b6ee5f4e6fe21bdec774afa50e9b33af55b6607c8ce2594",
+      "captures/01/jit.perf.map": "af2190051596d1334affee9ef36f1b7f92fc5f086da767235a21d34a2979734d",
+      "captures/01/mech_canonical_program_entry_v1.bin": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "captures/01/object-relocations.txt": "4a99c395d5880bbfd9d321253c0a43b2093e0483d69193bba9a3d88dafa33701",
+      "captures/02/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/02/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/02/jit-code.json": "4d6a91e44fccab9f02eed622f03343ef9c0be71d9521efc1d3e11a9c69e97f87",
+      "captures/02/jit.perf.map": "b99d917dec9f74e0ecc79ca4f4a8e5f2ee2c8e254c118b3fdd1701975e7b9280",
+      "captures/02/mech_canonical_program_entry_v1.bin": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "captures/02/object-relocations.txt": "a72d558ba24b53ce4dcdc6a12b4f57b31cdf77033f79b5672bdeb98055378391",
+      "captures/03/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/03/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/03/jit-code.json": "e2173fd2fa1d5f4d9ba8c813c81999f73ea485f417921bf2ac3fa1e03d768913",
+      "captures/03/jit.perf.map": "95acf7065e52b623b96c2bf886ee5c63f0ccd794ff74fa7a7104b2e9f5c7f7fd",
+      "captures/03/mech_canonical_program_entry_v1.bin": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "captures/03/object-relocations.txt": "a72d558ba24b53ce4dcdc6a12b4f57b31cdf77033f79b5672bdeb98055378391",
+      "captures/04/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/04/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/04/kernel.bin": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+      "captures/05/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/05/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/05/kernel.bin": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+      "captures/06/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/06/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/06/jit-code.json": "4286586319cb2f10da1eee7904d3306b7091b034731fda939b29303f6b66f1fc",
+      "captures/06/jit.perf.map": "d0fab0cf64f0f8e0133ab9cb2451773779b40f2e29d40406e077ea45682fb3c9",
+      "captures/06/mech_canonical_program_entry_v1.bin": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "captures/06/object-relocations.txt": "0ce062ae93659baf402635e60b73643de042835b927d8fb09f1460a894274671",
+      "captures/07/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/07/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/07/jit-code.json": "7d3183415e1bac57899d0e38ee6e8e54c894637c1656013bd2c74221618b75dd",
+      "captures/07/jit.perf.map": "eb2e08754301a4b4744da31ec866e1fdcb831ae95c7d8e38dc40c1bc2af48564",
+      "captures/07/mech_canonical_program_entry_v1.bin": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "captures/07/object-relocations.txt": "0ce062ae93659baf402635e60b73643de042835b927d8fb09f1460a894274671",
+      "captures/08/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/08/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/08/kernel.bin": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+      "captures/09/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/09/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/09/kernel.bin": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+      "captures/10/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/10/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/10/jit-code.json": "c31e0592f6d991bfc65d5a6f37fa129fd0b6a131cd67d2827bb0f209246a905e",
+      "captures/10/jit.perf.map": "ad94535b592c2c74afa995b7f287b9cd753340a4b98d2d6a8fea878476417325",
+      "captures/10/mech_canonical_program_entry_v1.bin": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "captures/10/object-relocations.txt": "6239bee149991ee8021b823cb66025a0c31c2d924b43daf96b07c5cad3544e00",
+      "captures/11/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/11/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/11/jit-code.json": "2b9c5e6463a6b2c7322ac3cece9e86b5d02c5c144f7928d22fd4b82ac87fc386",
+      "captures/11/jit.perf.map": "737defe71c7176cccc222472599bc82f74c94bf78b4c096db98c5b71f0cdff05",
+      "captures/11/mech_canonical_program_entry_v1.bin": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "captures/11/object-relocations.txt": "6239bee149991ee8021b823cb66025a0c31c2d924b43daf96b07c5cad3544e00",
+      "captures/12/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/12/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/12/jit-code.json": "284608b4424e68b14bd093e911c6e67e9fc21239445edb9305a30d515c1cfe16",
+      "captures/12/jit.perf.map": "7ea41fefee8821bac34b86b994773ea9bae9790ea819bb764b462918638f47d2",
+      "captures/12/mech_canonical_program_entry_v1.bin": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "captures/12/object-relocations.txt": "0ce062ae93659baf402635e60b73643de042835b927d8fb09f1460a894274671",
+      "captures/13/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/13/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/13/jit-code.json": "85de9138b4630d39022569e42c2a1c54ad54fbf47d02d40e46eb55068393cfdc",
+      "captures/13/jit.perf.map": "d6fc075aaefaba7ba8d7faf5add91b5fb4181e30d2492f16aa85199cf77e4398",
+      "captures/13/mech_canonical_program_entry_v1.bin": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "captures/13/object-relocations.txt": "0ce062ae93659baf402635e60b73643de042835b927d8fb09f1460a894274671",
+      "captures/14/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/14/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/14/kernel.bin": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+      "captures/15/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/15/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/15/kernel.bin": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+      "captures/16/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/16/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/16/jit-code.json": "1fef2eb284de291c2be03e5ed2a08d9edfa8a873ac561ac7969436875b7ac714",
+      "captures/16/jit.perf.map": "562418e71d537823b325ca7987b941456278988e532c6cecbe684faef0f04945",
+      "captures/16/mech_canonical_program_entry_v1.bin": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "captures/16/object-relocations.txt": "6239bee149991ee8021b823cb66025a0c31c2d924b43daf96b07c5cad3544e00",
+      "captures/17/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/17/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/17/jit-code.json": "cfb749c878fde92596e21132dbfa887cc3155afe3330bacaefc7fccf6744d78c",
+      "captures/17/jit.perf.map": "314e5a248759730e4a6c1ff9afd30288dbdf2b29e8b67ef7d7e76c2c1e96338c",
+      "captures/17/mech_canonical_program_entry_v1.bin": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "captures/17/object-relocations.txt": "6239bee149991ee8021b823cb66025a0c31c2d924b43daf96b07c5cad3544e00",
+      "captures/18/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/18/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/18/kernel.bin": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+      "captures/19/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/19/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/19/kernel.bin": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+      "captures/20/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/20/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/20/jit-code.json": "e7e3181047021e4733040f6c954e37d5c881c28875f735d625fc9fe478a651fd",
+      "captures/20/jit.perf.map": "c68d50469dca1e917d88413537a65facc06823aede678458c09b42d749643457",
+      "captures/20/mech_canonical_program_entry_v1.bin": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "captures/20/object-relocations.txt": "4a99c395d5880bbfd9d321253c0a43b2093e0483d69193bba9a3d88dafa33701",
+      "captures/21/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/21/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/21/jit-code.json": "b78623d4ff79b216e6cb397efc8a58ad9ef53d5b793d4805e9989eefcdf3b8a7",
+      "captures/21/jit.perf.map": "8224cb58202cb2ac15e81ad5d9d9c98313d0f02ba3817f7a9cbfb2ef12056869",
+      "captures/21/mech_canonical_program_entry_v1.bin": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "captures/21/object-relocations.txt": "4a99c395d5880bbfd9d321253c0a43b2093e0483d69193bba9a3d88dafa33701",
+      "captures/22/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/22/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/22/jit-code.json": "fc86b4f16f10bd959735c1bb97cc5063a61c81c24189c218082ef9d4bc7a0bac",
+      "captures/22/jit.perf.map": "77d2e89d9374099279acde7cae15d9e3f561a7664948dffd9a9539ed07f4104e",
+      "captures/22/mech_canonical_program_entry_v1.bin": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "captures/22/object-relocations.txt": "a72d558ba24b53ce4dcdc6a12b4f57b31cdf77033f79b5672bdeb98055378391",
+      "captures/23/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/23/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/23/jit-code.json": "dc538c1fd06b91d6b682e8f66dc79e38527c37f32a79ce3290ac2a4b2028720f",
+      "captures/23/jit.perf.map": "8f44561024242de15dd7e816213e064c16da347385ee9cfc67bd176e2a94abf8",
+      "captures/23/mech_canonical_program_entry_v1.bin": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "captures/23/object-relocations.txt": "a72d558ba24b53ce4dcdc6a12b4f57b31cdf77033f79b5672bdeb98055378391",
+      "captures/24/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/24/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/24/kernel.bin": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+      "captures/25/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/25/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/25/kernel.bin": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+      "captures/26/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/26/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/26/jit-code.json": "2145620c0febc0315dde169f5787ddc11d85fe4703a64edd7a79d3651898e341",
+      "captures/26/jit.perf.map": "59c4f3f182f6901074c9068a82a8cb9ac21089ecc0b254ac52a33de9b1476ede",
+      "captures/26/mech_canonical_program_entry_v1.bin": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "captures/26/object-relocations.txt": "4a99c395d5880bbfd9d321253c0a43b2093e0483d69193bba9a3d88dafa33701",
+      "captures/27/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/27/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/27/jit-code.json": "8f17e898d224677437dca0fba460f05b44edde66f8da5cfb3e0e04da678849db",
+      "captures/27/jit.perf.map": "1710524696c8dbe723406a5f6de35aedb656ceebac67fb9f8e51658b6da831dd",
+      "captures/27/mech_canonical_program_entry_v1.bin": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "captures/27/object-relocations.txt": "4a99c395d5880bbfd9d321253c0a43b2093e0483d69193bba9a3d88dafa33701",
+      "captures/28/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/28/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/28/jit-code.json": "04653661d59c3bbd6968ff55aa58e52893fcbc166bcda58479d6c68d2997d9a3",
+      "captures/28/jit.perf.map": "a778742ede678ede6ba8b213d875729a48e509f480d3af87e4438ba82c580e4d",
+      "captures/28/mech_canonical_program_entry_v1.bin": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "captures/28/object-relocations.txt": "a72d558ba24b53ce4dcdc6a12b4f57b31cdf77033f79b5672bdeb98055378391",
+      "captures/29/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/29/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/29/jit-code.json": "86bb7b4917e436c59f5d68266089d426f67fe71c94c1e223b88ba7bdd4aa56f0",
+      "captures/29/jit.perf.map": "4cf1fc97bdb6fc946b5d8606c7a2eed7179dca0beb44af8e91be4237f4dfdfeb",
+      "captures/29/mech_canonical_program_entry_v1.bin": "fc3ee830817b24c3b95923231a5893833bea016e7522c15fbe7e90255026055c",
+      "captures/29/object-relocations.txt": "a72d558ba24b53ce4dcdc6a12b4f57b31cdf77033f79b5672bdeb98055378391",
+      "captures/30/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/30/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/30/jit-code.json": "882398bf4e8104a16cacc4154d5b44bb3f73837b4c6abd7a7b87d2b7ab736561",
+      "captures/30/jit.perf.map": "793ec144d4adf9e1f0fce1ba20393dbc379b6f9059c9ae1269db96a53f907e21",
+      "captures/30/mech_canonical_program_entry_v1.bin": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "captures/30/object-relocations.txt": "6239bee149991ee8021b823cb66025a0c31c2d924b43daf96b07c5cad3544e00",
+      "captures/31/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/31/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/31/jit-code.json": "b50b94fe374927e7187e41ad8db8ec1f671138f55b6309780c03e2a2612a7a1b",
+      "captures/31/jit.perf.map": "fea74649773c56a7b1303292fe9e6532d4bc0a758a45c9656b8994fe9d56ab3e",
+      "captures/31/mech_canonical_program_entry_v1.bin": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "captures/31/object-relocations.txt": "6239bee149991ee8021b823cb66025a0c31c2d924b43daf96b07c5cad3544e00",
+      "captures/32/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/32/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/32/jit-code.json": "d5dbd15a3d9e4749dbad9fccdf21d82efd43e0860995d00f1e8e8f58043c6a92",
+      "captures/32/jit.perf.map": "d17b04ea5689c259183400912dea8980f431680e434aeed655809b8556f9ff0e",
+      "captures/32/mech_canonical_program_entry_v1.bin": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "captures/32/object-relocations.txt": "0ce062ae93659baf402635e60b73643de042835b927d8fb09f1460a894274671",
+      "captures/33/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/33/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/33/jit-code.json": "b39192c099fb36d6f68c55511e6abd4db28707516a6d59eabb7b2f86086e28c8",
+      "captures/33/jit.perf.map": "bee536e1da473be7432c4153b19250e31848d6dd702f3cfbfc55bc4702b22f56",
+      "captures/33/mech_canonical_program_entry_v1.bin": "f7863a614e9a3006bb37f1c530460195a383a804c80d72198566b20f6878188e",
+      "captures/33/object-relocations.txt": "0ce062ae93659baf402635e60b73643de042835b927d8fb09f1460a894274671",
+      "captures/34/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/34/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/34/kernel.bin": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+      "captures/35/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/35/driver.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures/35/kernel.bin": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896",
+      "collect.py": "afe646d7af3e40bda2d697dbb93f5100c26346594c0c648b25079fd64debcbe7",
+      "counter-layout.c": "f222be2f299991f9fb1ca84e9f630a2d4b88daa29f5a89cc7a1832dec518a074",
+      "counter-layout.json": "d111f6904635e75e5abacf6c7c548712bd10dfd1c4e42c7053259f8aace99a8a",
+      "counters.json": "abdd395951fbe86095859fe89885c20382bd47370ebd0860ccb8a9ded0a9a520",
+      "exit.json": "6b1d8efe48fb84a151f449d2526f4447d3dd2faccce991843286f6f4b299107a",
+      "lldb.log": "7fa470bb9fc92205f6d27fb9831c1a6f3250e70ee323e7dfa0c2160dad1f9bfe",
+      "plan.json": "1d8b7b5c778f611a0380f8a46e4b0a9742538b935105c6c9dd2e9a402a544424",
+      "prepare.py": "790299a7460fb6d95e61aa3e96ded13ceb662d7dcdacd1012f6dca13b762ea4e",
+      "trace_counters.py": "3ee1b53cea84ab1099bf0a90c804b5cb6fa06e42d311678e335f61460ca29287"
+    }
+  }
+}

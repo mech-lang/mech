@@ -1,0 +1,99 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the shared terminal-pair reservation. MVT improves at both ordinary boundaries against the published executables. BiCG also improves on complete calls and its entry retains a clear margin below C. Its compiled-entry gain against the prior published worker is inconclusive. All other published Objects and both worker forms are byte-identical.",
+  "scope": [
+    "bicg",
+    "mvt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/projection-first-write/compiler",
+      "sha256": "d48ece68f288171fefb5c701c2ccb808271efe366cfb7cf550861a3fd8bc564d"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/selected/compiler",
+      "sha256": "ca892ff70e6a490619db7946dc7158b0c797ff49e6caf27eecd58c84230a4fb7"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/studies/mvt-terminal-owner-release/intent.json",
+    "sha256": "16f13766cf48b576b5d0b2fd429c804b10fb40a2e0be1facfcde86f5b3bfbc76"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/studies/mvt-terminal-owner-release/plan.json",
+    "sha256": "65c487525e3a24597337cd507f4fc3ceb1fb7efae5369ed416d7b33bdb3b2ae4"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/studies/mvt-terminal-owner-release/screen-whole/result.json",
+        "sha256": "11025383d13c48bd91b4a4faec7c7315065f4b47823e208b15d2671e20bc2bbc"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/studies/mvt-terminal-owner-release/screen-whole/observations.jsonl",
+        "sha256": "859e81266e1782d42307ad38716578cde87b43ef8ee00a029406096bf1667057"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/studies/mvt-terminal-owner-release/screen-entry/result.json",
+        "sha256": "b05619094584a648d7606401eefbd85e9cbdaec5142881a637a81200b7d4bafa"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/studies/mvt-terminal-owner-release/screen-entry/observations.jsonl",
+        "sha256": "080471e42cd37115c1f610c8275653778da00e7e2fc826c658ed38a2cbe4ff89"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/studies/mvt-terminal-owner-release/confirm-whole/result.json",
+        "sha256": "a3baec71c5ae373254fe4caf66bf75c1a107782c6e3cfcd124107bb7e90e70d7"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/studies/mvt-terminal-owner-release/confirm-whole/observations.jsonl",
+        "sha256": "769644d3f43b9a86fa3aea96ce14faf89d51d36928c58e82949f9ef2f1f61573"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/studies/mvt-terminal-owner-release/confirm-entry/result.json",
+        "sha256": "48a447fe3539619e9061e8dd34a5782edbaaf1bc345b1d76a160e85fc8c04e2b"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/studies/mvt-terminal-owner-release/confirm-entry/observations.jsonl",
+        "sha256": "33d51c0d92106b6e1af134d297d71c5ce0376c0d50bb3cf44321ec2f9eb7c4a2"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/scope.json",
+      "sha256": "7311b838416c738cbd413443b455fea60344e1a0f80c3632bfd9754178191a43"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/measured.patch",
+      "sha256": "327a4ac705bd2e64189f183db763afa85946cd257b2fc61e1cb2db286660513b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/edge-candidate/qualification.json",
+      "sha256": "7b4e106901d71a2b8834e6c30204f764e4be7d914f2ed75a0462285ca0bed14f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/runtime-test.log",
+      "sha256": "d8863c443cb6bc68f338afa4b95abb22bd9c0401c18e4914397b18e20f40b14a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/runtime-test-pair.log",
+      "sha256": "07ef90dd26aa77056ce0d587db49a791e31cb82fb71b243136c0035881aa6502"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/release-crossover/comparison.json",
+      "sha256": "ccf05fc9a61c55628612cce3fe69cc2e1a5e5fb8c4d94a221645ce2a752e3752"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/mvt-terminal-owner-release/physical.json",
+      "sha256": "36c597f0b028bcb862464d89927e3035d57b2d742f484355180856239f4392f2"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

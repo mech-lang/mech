@@ -1,0 +1,149 @@
+{
+  "baseline": {
+    "blocks": {
+      "328": {
+        "stage": "left producer",
+        "loop_head_offset": 328,
+        "block_end_offset": 424,
+        "hits": 240,
+        "products_per_visit": 8
+      },
+      "564": {
+        "stage": "left producer",
+        "loop_head_offset": 564,
+        "block_end_offset": 696,
+        "hits": 80,
+        "products_per_visit": 12
+      },
+      "968": {
+        "stage": "final consumer",
+        "loop_head_offset": 968,
+        "block_end_offset": 1064,
+        "hits": 288,
+        "products_per_visit": 8
+      },
+      "1228": {
+        "stage": "final consumer",
+        "loop_head_offset": 1228,
+        "block_end_offset": 1360,
+        "hits": 72,
+        "products_per_visit": 12
+      },
+      "1924": {
+        "stage": "right producer",
+        "loop_head_offset": 1884,
+        "block_end_offset": 1984,
+        "hits": 264,
+        "products_per_visit": 2
+      },
+      "2264": {
+        "stage": "right producer",
+        "loop_head_offset": 2200,
+        "block_end_offset": 2356,
+        "hits": 96,
+        "products_per_visit": 4
+      },
+      "2488": {
+        "stage": "right producer",
+        "loop_head_offset": 2392,
+        "block_end_offset": 2632,
+        "hits": 480,
+        "products_per_visit": 8
+      }
+    },
+    "stage_totals": {
+      "left producer": {
+        "multiplies": 2880,
+        "visits": 320,
+        "reduction body instructions": 8400
+      },
+      "final consumer": {
+        "multiplies": 3168,
+        "visits": 360,
+        "reduction body instructions": 9288
+      },
+      "right producer": {
+        "multiplies": 4752,
+        "visits": 840,
+        "reduction body instructions": 23448
+      }
+    }
+  },
+  "packed": {
+    "blocks": {
+      "336": {
+        "stage": "left producer",
+        "loop_head_offset": 336,
+        "block_end_offset": 432,
+        "hits": 240,
+        "products_per_visit": 8
+      },
+      "572": {
+        "stage": "left producer",
+        "loop_head_offset": 572,
+        "block_end_offset": 704,
+        "hits": 80,
+        "products_per_visit": 12
+      },
+      "972": {
+        "stage": "right producer",
+        "loop_head_offset": 972,
+        "block_end_offset": 1100,
+        "hits": 480,
+        "products_per_visit": 8
+      },
+      "1232": {
+        "stage": "right producer",
+        "loop_head_offset": 1232,
+        "block_end_offset": 1324,
+        "hits": 96,
+        "products_per_visit": 4
+      },
+      "1452": {
+        "stage": "right producer",
+        "loop_head_offset": 1452,
+        "block_end_offset": 1524,
+        "hits": 120,
+        "products_per_visit": 4
+      },
+      "1604": {
+        "stage": "right producer",
+        "loop_head_offset": 1604,
+        "block_end_offset": 1656,
+        "hits": 24,
+        "products_per_visit": 2
+      },
+      "1776": {
+        "stage": "final consumer",
+        "loop_head_offset": 1776,
+        "block_end_offset": 1872,
+        "hits": 288,
+        "products_per_visit": 8
+      },
+      "2036": {
+        "stage": "final consumer",
+        "loop_head_offset": 2036,
+        "block_end_offset": 2168,
+        "hits": 72,
+        "products_per_visit": 12
+      }
+    },
+    "stage_totals": {
+      "left producer": {
+        "multiplies": 2880,
+        "visits": 320,
+        "reduction body instructions": 8400
+      },
+      "right producer": {
+        "multiplies": 4752,
+        "visits": 720,
+        "reduction body instructions": 20040
+      },
+      "final consumer": {
+        "multiplies": 3168,
+        "visits": 360,
+        "reduction body instructions": 9288
+      }
+    }
+  }
+}

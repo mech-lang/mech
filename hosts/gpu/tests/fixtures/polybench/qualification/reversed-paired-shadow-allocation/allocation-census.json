@@ -1,0 +1,136 @@
+{
+  "jacobi-2d": {
+    "previous": {
+      "allocation": [
+        7200,
+        272,
+        7200,
+        48
+      ],
+      "release": [
+        7200,
+        272
+      ],
+      "layout": [
+        152,
+        8,
+        48,
+        8
+      ],
+      "logical": [
+        2,
+        14400,
+        14400
+      ]
+    },
+    "current": {
+      "allocation": [
+        14512
+      ],
+      "release": [
+        14512
+      ],
+      "layout": [
+        152,
+        8,
+        48,
+        8
+      ],
+      "logical": [
+        2,
+        14400,
+        14400
+      ]
+    },
+    "previous_paired_runtime": {
+      "allocation": [
+        7200,
+        272,
+        7200,
+        48
+      ],
+      "release": [
+        7200,
+        272
+      ],
+      "layout": [
+        152,
+        8,
+        48,
+        8
+      ],
+      "logical": [
+        2,
+        14400,
+        14400
+      ]
+    }
+  },
+  "heat-3d": {
+    "previous": {
+      "allocation": [
+        8000,
+        272,
+        8000,
+        48
+      ],
+      "release": [
+        8000,
+        272
+      ],
+      "layout": [
+        152,
+        8,
+        48,
+        8
+      ],
+      "logical": [
+        2,
+        16000,
+        16000
+      ]
+    },
+    "current": {
+      "allocation": [
+        16112
+      ],
+      "release": [
+        16112
+      ],
+      "layout": [
+        152,
+        8,
+        48,
+        8
+      ],
+      "logical": [
+        2,
+        16000,
+        16000
+      ]
+    },
+    "previous_paired_runtime": {
+      "allocation": [
+        8000,
+        272,
+        8000,
+        48
+      ],
+      "release": [
+        8000,
+        272
+      ],
+      "layout": [
+        152,
+        8,
+        48,
+        8
+      ],
+      "logical": [
+        2,
+        16000,
+        16000
+      ]
+    }
+  }
+}

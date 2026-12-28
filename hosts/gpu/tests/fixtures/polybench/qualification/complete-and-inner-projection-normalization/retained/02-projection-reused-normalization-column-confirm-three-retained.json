@@ -1,0 +1,106 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the proved reuse of the column consumed by the ordered norm and normalization. Complete calls move from 1.261\u00d7 to 1.206\u00d7 C (+4.63%, 95% interval +0.90% to +7.21%). Compiled entry move from 1.140\u00d7 to 1.113\u00d7 C (+2.40%, 95% interval +0.12% to +4.48%).",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/compiler",
+      "sha256": "4fea455037aee8722c29ea7afa33958bdcc566b271ac04ba7fdc2f7412cee206"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/compiler",
+      "sha256": "4a1fffc3a55de0094a162a333000959a798f75442c37db17ac0b90395419086d"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/studies/projection-reused-normalization-column-confirm-three/intent.json",
+    "sha256": "935ca1fbb48170cd506431e480e17406d0f35f7cdcce3a6b1e40af383452701d"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/studies/projection-reused-normalization-column-confirm-three/plan.json",
+    "sha256": "71f8b86536919d10e7717212fc7a54bcfe9dbe59df27054f67d28d047f7994d6"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/studies/projection-reused-normalization-column-confirm-three/screen-whole/result.json",
+        "sha256": "cd3446fec3bb7be31ff596f3727131fcf0fccd50d7a1915a819b81e099da3412"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/studies/projection-reused-normalization-column-confirm-three/screen-whole/observations.jsonl",
+        "sha256": "fd28ff4cd4b012aa5611427b323b76aa8e1d37d50f034dae6a75f471ae4caabe"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/studies/projection-reused-normalization-column-confirm-three/screen-entry/result.json",
+        "sha256": "d2493f34279cee990a976a95c4c03c9a3cd2589d542c5e2c2f9d2e6335e7c5d0"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/studies/projection-reused-normalization-column-confirm-three/screen-entry/observations.jsonl",
+        "sha256": "874af1bfdf315da714c1f4867f8f7e689abd4ec2f8d1e1b8f61e22adc02fb092"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/studies/projection-reused-normalization-column-confirm-three/confirm-whole/result.json",
+        "sha256": "7ce90469587401a0d5f325baffc98f15a03c8bd26865371aafa9fda9757f24c4"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/studies/projection-reused-normalization-column-confirm-three/confirm-whole/observations.jsonl",
+        "sha256": "ca4f4be3d989875a884161a919ae83611b31168593733d41a1c83a3a31c626a3"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/studies/projection-reused-normalization-column-confirm-three/confirm-entry/result.json",
+        "sha256": "2c1a729218b90b25a6a5859553661ee90b860c1d5c3475a349edc1ac434d0f5c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/studies/projection-reused-normalization-column-confirm-three/confirm-entry/observations.jsonl",
+        "sha256": "7ea075e8f280ab00e55e0708e28c88efde117cead688a5e9ebda1146cc6c0f63"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/full-actor-identity.json",
+      "sha256": "13862ac74302953794462671e27455d8d83fae916162ea32910ba6d1bbf18833"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/projection-reused-normalization-column-four-confirmations.json",
+      "sha256": "83ab648620eb33369e1b7366f8b457308a42a94e0632104c194722e95652dd17"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/physical-work.json",
+      "sha256": "600c1dd5f3688fe236be9d2a7cfa95b23bafabf393c8acd5a1ba517f6858217b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/measured.patch",
+      "sha256": "0eaf2c0a1c2d94fc7ed044f59209bea8e2592877f0b132ddd25cc303345fb60d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/replay/receipt.json",
+      "sha256": "0636d9665cb0ac05d7e6211b98d2a62558610ee30f2ec18694780f8af21528ec"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/projection-21x10/receipt.json",
+      "sha256": "910e8fa91fb1e9bee94e37091ad533885d54137fba84a4038a69f748b91b78e1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/projection-7x10/receipt.json",
+      "sha256": "d722ab21a6090c5e52820a0456069d86c74e7c8bbf57393b2a9854c77d397cd7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/projection-7x10-scaled-norm/receipt.json",
+      "sha256": "81e46902953cd8c4dcaf89d0748935ab32648b0afc2f916b30333de62d6a3621"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/projection-7x11/receipt.json",
+      "sha256": "68dab8310b531cf59f9391591912085de07ce824aa425ff609e37cac4f40db32"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

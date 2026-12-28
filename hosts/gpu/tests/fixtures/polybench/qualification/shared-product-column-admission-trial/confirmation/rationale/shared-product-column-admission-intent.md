@@ -1,0 +1,1 @@
+Use the checked nonempty matrix geometry to admit borrowed column operands and their exact-length biases. Retain shape, capacity, owner, address and overflow checks and use the same ordinary continuation for refusal.

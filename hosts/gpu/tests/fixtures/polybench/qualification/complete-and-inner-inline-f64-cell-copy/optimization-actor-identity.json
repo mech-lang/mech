@@ -1,0 +1,30 @@
+{
+  "population": [
+    "2mm",
+    "3mm",
+    "atax",
+    "bicg",
+    "cholesky",
+    "correlation",
+    "covariance",
+    "deriche",
+    "doitgen",
+    "durbin",
+    "gemm",
+    "gramschmidt",
+    "mvt",
+    "nussinov",
+    "seidel-2d"
+  ],
+  "changed": {
+    "whole": [
+      "deriche",
+      "durbin"
+    ],
+    "entry": [
+      "deriche",
+      "durbin"
+    ]
+  },
+  "unchanged_whole_count": 13
+}

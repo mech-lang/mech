@@ -1,0 +1,390 @@
+{
+  "bicg": {
+    "original": {
+      "previous": {
+        "object_sha256": "794d9f52d08803c0fe436d0c4eb0ed3b7bae42e70fdbbd50403e8fd2efe944a9",
+        "entry_code_sha256": "eb6b4b88d0335c6506862aebc73f3cd03a168d6ab85506707eacebf7d4695aa9",
+        "worker": "46c28f22773293fb7d11b89cb714d3be816e7afa01f2fe2ac7875a66dec9dc1d",
+        "probe": "0bed93d593d2ecec8503f46cbed6477aa3fa0186801173faa97f046015477a1a",
+        "trace": "8e3529f93dbc5428e20b2d6abeb21fee06769162ccc9ed847d316148bc379354",
+        "cleanup": [
+          [
+            2,
+            2,
+            1,
+            0
+          ],
+          [
+            2,
+            2,
+            1,
+            0
+          ]
+        ],
+        "allocator": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "logical": [
+          [
+            2,
+            640,
+            0,
+            0,
+            640
+          ],
+          [
+            2,
+            640,
+            0,
+            0,
+            640
+          ]
+        ]
+      },
+      "candidate": {
+        "object_sha256": "b142aca46ceb6ff6c95d59246fc24687295909445a22af4c788a94ee7c30dd56",
+        "entry_code_sha256": "eb6b4b88d0335c6506862aebc73f3cd03a168d6ab85506707eacebf7d4695aa9",
+        "worker": "ddcc767cc2d6624e56c0133c8a1d42ab35d1fe9c07ffc303d8cb808ab63b02bd",
+        "probe": "32a369b293d2d6ed0ea812a389611486943049e338599c75a58e66eb6760213c",
+        "trace": "561aed6fd49870c73bbfd55c87e86d2db5bf72adb2b82cc056d80a72f8dc5034",
+        "cleanup": [
+          [
+            0,
+            0,
+            1,
+            1
+          ],
+          [
+            0,
+            0,
+            1,
+            1
+          ]
+        ],
+        "allocator": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "logical": [
+          [
+            2,
+            640,
+            0,
+            0,
+            640
+          ],
+          [
+            2,
+            640,
+            0,
+            0,
+            640
+          ]
+        ]
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object_sha256": "794d9f52d08803c0fe436d0c4eb0ed3b7bae42e70fdbbd50403e8fd2efe944a9",
+        "entry_code_sha256": "eb6b4b88d0335c6506862aebc73f3cd03a168d6ab85506707eacebf7d4695aa9",
+        "worker": "46c28f22773293fb7d11b89cb714d3be816e7afa01f2fe2ac7875a66dec9dc1d",
+        "probe": "0bed93d593d2ecec8503f46cbed6477aa3fa0186801173faa97f046015477a1a",
+        "trace": "8e3529f93dbc5428e20b2d6abeb21fee06769162ccc9ed847d316148bc379354",
+        "cleanup": [
+          [
+            2,
+            2,
+            1,
+            0
+          ],
+          [
+            2,
+            2,
+            1,
+            0
+          ]
+        ],
+        "allocator": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "logical": [
+          [
+            2,
+            640,
+            0,
+            0,
+            640
+          ],
+          [
+            2,
+            640,
+            0,
+            0,
+            640
+          ]
+        ]
+      },
+      "candidate": {
+        "object_sha256": "b142aca46ceb6ff6c95d59246fc24687295909445a22af4c788a94ee7c30dd56",
+        "entry_code_sha256": "eb6b4b88d0335c6506862aebc73f3cd03a168d6ab85506707eacebf7d4695aa9",
+        "worker": "ddcc767cc2d6624e56c0133c8a1d42ab35d1fe9c07ffc303d8cb808ab63b02bd",
+        "probe": "32a369b293d2d6ed0ea812a389611486943049e338599c75a58e66eb6760213c",
+        "trace": "561aed6fd49870c73bbfd55c87e86d2db5bf72adb2b82cc056d80a72f8dc5034",
+        "cleanup": [
+          [
+            0,
+            0,
+            1,
+            1
+          ],
+          [
+            0,
+            0,
+            1,
+            1
+          ]
+        ],
+        "allocator": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "logical": [
+          [
+            2,
+            640,
+            0,
+            0,
+            640
+          ],
+          [
+            2,
+            640,
+            0,
+            0,
+            640
+          ]
+        ]
+      }
+    }
+  },
+  "mvt": {
+    "original": {
+      "previous": {
+        "object_sha256": "9687d215a6641561b8151ed892ec3d2369b95408e2c167d6bafa5a664bccda1c",
+        "entry_code_sha256": "ae790f0501d8b96fa976c8aa7fc11483c096f27117004c5dfdbf9003507a4c01",
+        "worker": "94a3bbb710ee332ec3ecb1b5b4eaf1446113f8c4ca0340b71749ab1c5f825834",
+        "probe": "175d8891e75a566c7db339d7a3af00af1f57135891513c087ce7176e92023529",
+        "trace": "fde05121d89b8a8423d482a6bb08394100b1eb4ed8662774ea7ec4dc89172538",
+        "cleanup": [
+          [
+            2,
+            2,
+            1,
+            0
+          ],
+          [
+            2,
+            2,
+            1,
+            0
+          ]
+        ],
+        "allocator": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "logical": [
+          [
+            2,
+            640,
+            0,
+            0,
+            640
+          ],
+          [
+            2,
+            640,
+            0,
+            0,
+            640
+          ]
+        ]
+      },
+      "candidate": {
+        "object_sha256": "6734c15737259616ff57b5ca64096e4858357557749da7ba45ee9f8d7037c69d",
+        "entry_code_sha256": "ae790f0501d8b96fa976c8aa7fc11483c096f27117004c5dfdbf9003507a4c01",
+        "worker": "247e8b3059326dc1290da2b3e0579e0934fc4ac2252373e648aa7f1f737f373d",
+        "probe": "7ac0204d10265499aa57c49494c5ae406f40e9f58f3ccaa3648b40017cba93b1",
+        "trace": "a88f1d58d6ee8ed9cb11c2038bb7bd1e85650abc5edb7af5a95af2113a759c41",
+        "cleanup": [
+          [
+            0,
+            0,
+            1,
+            1
+          ],
+          [
+            0,
+            0,
+            1,
+            1
+          ]
+        ],
+        "allocator": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "logical": [
+          [
+            2,
+            640,
+            0,
+            0,
+            640
+          ],
+          [
+            2,
+            640,
+            0,
+            0,
+            640
+          ]
+        ]
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object_sha256": "9687d215a6641561b8151ed892ec3d2369b95408e2c167d6bafa5a664bccda1c",
+        "entry_code_sha256": "ae790f0501d8b96fa976c8aa7fc11483c096f27117004c5dfdbf9003507a4c01",
+        "worker": "94a3bbb710ee332ec3ecb1b5b4eaf1446113f8c4ca0340b71749ab1c5f825834",
+        "probe": "175d8891e75a566c7db339d7a3af00af1f57135891513c087ce7176e92023529",
+        "trace": "fde05121d89b8a8423d482a6bb08394100b1eb4ed8662774ea7ec4dc89172538",
+        "cleanup": [
+          [
+            2,
+            2,
+            1,
+            0
+          ],
+          [
+            2,
+            2,
+            1,
+            0
+          ]
+        ],
+        "allocator": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "logical": [
+          [
+            2,
+            640,
+            0,
+            0,
+            640
+          ],
+          [
+            2,
+            640,
+            0,
+            0,
+            640
+          ]
+        ]
+      },
+      "candidate": {
+        "object_sha256": "6734c15737259616ff57b5ca64096e4858357557749da7ba45ee9f8d7037c69d",
+        "entry_code_sha256": "ae790f0501d8b96fa976c8aa7fc11483c096f27117004c5dfdbf9003507a4c01",
+        "worker": "247e8b3059326dc1290da2b3e0579e0934fc4ac2252373e648aa7f1f737f373d",
+        "probe": "7ac0204d10265499aa57c49494c5ae406f40e9f58f3ccaa3648b40017cba93b1",
+        "trace": "a88f1d58d6ee8ed9cb11c2038bb7bd1e85650abc5edb7af5a95af2113a759c41",
+        "cleanup": [
+          [
+            0,
+            0,
+            1,
+            1
+          ],
+          [
+            0,
+            0,
+            1,
+            1
+          ]
+        ],
+        "allocator": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "logical": [
+          [
+            2,
+            640,
+            0,
+            0,
+            640
+          ],
+          [
+            2,
+            640,
+            0,
+            0,
+            640
+          ]
+        ]
+      }
+    }
+  }
+}

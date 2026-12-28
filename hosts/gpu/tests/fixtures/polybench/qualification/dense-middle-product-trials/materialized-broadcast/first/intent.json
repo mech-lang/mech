@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "materialized-middle-broadcast",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-middle-broadcast/physical-work.json",
+      "sha256": "017044959d5113a8f9d9ede457771bd421f1c2f7c1dbf8647fa18d492c3ff0d1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-middle-broadcast/edge-candidate/qualification.json",
+      "sha256": "ae386594c367ee14ff621d8524081f3677f6f1661dd4b9d9bffd30d94f29b03a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-middle-broadcast/paired-right-intent.md",
+      "sha256": "983810cede275aca3213a7aed636de66232618be392e7b4bbfc169cf67d655cd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-middle-broadcast/measured.patch",
+      "sha256": "986accae0e5d0757be52f04f6fd9f8e2f12150d20c01543d77be1010d5aaff0f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-middle-broadcast/focused-scope.json",
+      "sha256": "1d6f9755aeedc53cd22d7f8d84b225fa27c26d1c3628929cba6ce70cb1d87d83"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-middle-broadcast/strict-profile.json",
+      "sha256": "d5db107140413ae11474895559b449c5155bf5e792ce3c5b3b363d1582a3ea6c"
+    }
+  ],
+  "hypothesis": "Carry source addresses through a shared reduction header in the dense middle product. A source-placed broadcast materializes once even when two multiplies share it, so its scalar load can fuse.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "A": {
+    "object_sha256": "6bead328c52ee73e824f29623175551dafc4899c247ed2c6b3499e7beff4e9e1",
+    "frame_bytes": 368,
+    "entry_bytes": 6192,
+    "tail_reaches": {
+      "factor_load": 126,
+      "forward_load": 126,
+      "forward_store": 126
+    },
+    "tail_loop_instructions_per_reach": 16,
+    "executed_tail_loop_instructions": 2016,
+    "tail_forward_transfer_bytes": 2016,
+    "stack_accesses_in_the_counted_tail_loop": 0
+  },
+  "B": {
+    "object_sha256": "1e6b66e4d955a127adbbfc32aeff08c230673581c8e6b26c41fb15eec953f545",
+    "frame_bytes": 368,
+    "entry_bytes": 6940,
+    "tail_reaches": {
+      "factor_load": 21,
+      "forward_load": 21,
+      "forward_store": 21
+    },
+    "tail_loop_instructions_per_reach": 47,
+    "executed_tail_loop_instructions": 987,
+    "tail_forward_transfer_bytes": 672,
+    "stack_accesses_in_the_counted_tail_loop": 0
+  }
+}

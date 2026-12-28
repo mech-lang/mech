@@ -1,0 +1,242 @@
+{
+  "qualification": {
+    "schema": "mech.polybench.streamed-coverage-qualification.v1",
+    "passed": true,
+    "complete": true,
+    "created_at": "2026-12-01T02:15:41.866376+00:00",
+    "source_commit": "6754a9a84be05fa88d152cd5d0deb4ac4d489201",
+    "compiler_fingerprint": "0c8d7d63262a895397c4543265c78cd7e0666ee34e48334426ac618cfcd42953",
+    "driver_sha256": "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25",
+    "screen_sha256": "cda227e68e86ff34dfdd1dd5ea061ab0c4e59690dfd2297908ad065716f12d6e",
+    "optimized_finite_liveouts": 17002,
+    "all30_original_decoded_and_restored": true,
+    "passing_focused": 21,
+    "passing_maintained": 1037,
+    "maintained_command_count": 16,
+    "previous_native_failures": {
+      "command": [
+        "/private/tmp/mech-polybench-optimization/round-172/covered-streamed-inputs/covered-streamed-inputs-library-tests",
+        "--test-threads=1",
+        "--exact",
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "tested": 8,
+      "identical_inherited_failures": [
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "formerly_failing_now_pass": [],
+      "status": 101,
+      "log_sha256": "abd7bb22c92636f2cfe75c326acc34c7b225be56835803cc216ba5aed3137ef5"
+    },
+    "all_15_kernel_text_and_execution_counters_identical_to_working171": true,
+    "proof": "The actual ATAX source and input fixture hit the covered path for 1596 matrix cells and 42 vector cells in original and decoded source, with both native and restored helpers. Independent three-input tests place payload-bearing NaNs at each bank's last cell across regular and empty geometries, check exact ordinary replay and verify the scan is retained for every zero axis.",
+    "cells_excluded_from_separate_positive_atax_scan": 1638,
+    "atax_phase_counters": {
+      "physical_observations": 84,
+      "timing_observations": 0,
+      "holdout_observations": 0,
+      "compiler_fingerprint": "0c8d7d63262a895397c4543265c78cd7e0666ee34e48334426ac618cfcd42953",
+      "metrics": {
+        "ri_instructions": {
+          "C": {
+            "original_C": {
+              "per_block": [
+                13149,
+                11614,
+                12234,
+                25165,
+                10185,
+                12888,
+                13849
+              ],
+              "median": 12888,
+              "nonpositive": 0
+            }
+          },
+          "candidate": {
+            "checked": {
+              "per_block": [
+                67292,
+                68719,
+                96485,
+                68162,
+                68618,
+                67953,
+                70627
+              ],
+              "median": 68618,
+              "nonpositive": 0
+            },
+            "prepare_2": {
+              "per_block": [
+                19835,
+                17312,
+                17646,
+                17912,
+                18983,
+                17945,
+                18077
+              ],
+              "median": 17945,
+              "nonpositive": 0
+            }
+          },
+          "working171": {
+            "checked": {
+              "per_block": [
+                79180,
+                78173,
+                76852,
+                83825,
+                78857,
+                72517,
+                80038
+              ],
+              "median": 78857,
+              "nonpositive": 0
+            },
+            "prepare_2": {
+              "per_block": [
+                26759,
+                27475,
+                27761,
+                26912,
+                26415,
+                25852,
+                24460
+              ],
+              "median": 26759,
+              "nonpositive": 0
+            }
+          },
+          "working171_repeat": {
+            "prepare_2": {
+              "per_block": [
+                27899,
+                26389,
+                26882,
+                27782,
+                33247,
+                26207,
+                23698
+              ],
+              "median": 26882,
+              "nonpositive": 0
+            }
+          }
+        },
+        "ri_cycles": {
+          "C": {
+            "original_C": {
+              "per_block": [
+                9806,
+                11688,
+                28,
+                25044,
+                -4134,
+                -28369,
+                7852
+              ],
+              "median": 7852,
+              "nonpositive": 2
+            }
+          },
+          "candidate": {
+            "checked": {
+              "per_block": [
+                69642,
+                69856,
+                102525,
+                89072,
+                94131,
+                79067,
+                106597
+              ],
+              "median": 89072,
+              "nonpositive": 0
+            },
+            "prepare_2": {
+              "per_block": [
+                15666,
+                27223,
+                29133,
+                18393,
+                22896,
+                37523,
+                39391
+              ],
+              "median": 27223,
+              "nonpositive": 0
+            }
+          },
+          "working171": {
+            "checked": {
+              "per_block": [
+                96803,
+                81581,
+                74636,
+                91543,
+                92839,
+                35365,
+                82492
+              ],
+              "median": 82492,
+              "nonpositive": 0
+            },
+            "prepare_2": {
+              "per_block": [
+                44931,
+                36080,
+                33878,
+                25660,
+                27450,
+                35135,
+                37635
+              ],
+              "median": 35135,
+              "nonpositive": 0
+            }
+          },
+          "working171_repeat": {
+            "prepare_2": {
+              "per_block": [
+                41531,
+                25563,
+                34826,
+                37556,
+                23223,
+                39372,
+                32279
+              ],
+              "median": 34826,
+              "nonpositive": 0
+            }
+          }
+        }
+      },
+      "scope": "ATAX checked call, entered streamed-product prepare callback and original C loop. Separate one-instruction calibration per actor, scope and block. The second working171 control uses precisely its original executable."
+    },
+    "initial_timing_observations": 0,
+    "holdout_observations": 0
+  },
+  "archive": {
+    "path": "qualification/round-172-streamed-coverage/qualification.tar.gz",
+    "sha256": "40e83e178fc1c5b7467f5a834a74d3a4abe0397c922220aa2c56dd7992ee34a2",
+    "bytes": 856948,
+    "files": 745
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "original": {
+    "object": "5c38e33cb33fa2c2c954fe5c3e6c9699259c6c4a5c411030cdf2a10fc74a029e",
+    "admission": {
+      "intermediate_buffers": 0,
+      "required_columns": 1,
+      "shared_input": true
+    },
+    "cases": {
+      "system": {
+        "checks": 18,
+        "successes": 15,
+        "recorded_storage": [
+          1,
+          240,
+          0,
+          240
+        ],
+        "stdout_sha256": "84eec528b9d1272c43fc0c2a7057474b9f54e19a47507bb2b464342e586fe34a"
+      },
+      "bounded": {
+        "checks": 18,
+        "successes": 15,
+        "recorded_storage": [
+          5,
+          1200,
+          0,
+          720
+        ],
+        "stdout_sha256": "5f16ceede7585536a13a8e2433db6e1c2b96b92ada8ca35e2720d343766a2f98"
+      },
+      "denied": {
+        "checks": 18,
+        "successes": 1,
+        "recorded_storage": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "stdout_sha256": "5210bad2d464960251addf40dd5c4a28b176456dcd183ec5a2c55b7ebff54741"
+      }
+    }
+  },
+  "decoded": {
+    "object": "5c38e33cb33fa2c2c954fe5c3e6c9699259c6c4a5c411030cdf2a10fc74a029e",
+    "admission": {
+      "intermediate_buffers": 0,
+      "required_columns": 1,
+      "shared_input": true
+    },
+    "cases": {
+      "system": {
+        "checks": 18,
+        "successes": 15,
+        "recorded_storage": [
+          1,
+          240,
+          0,
+          240
+        ],
+        "stdout_sha256": "84eec528b9d1272c43fc0c2a7057474b9f54e19a47507bb2b464342e586fe34a"
+      },
+      "bounded": {
+        "checks": 18,
+        "successes": 15,
+        "recorded_storage": [
+          5,
+          1200,
+          0,
+          720
+        ],
+        "stdout_sha256": "5f16ceede7585536a13a8e2433db6e1c2b96b92ada8ca35e2720d343766a2f98"
+      },
+      "denied": {
+        "checks": 18,
+        "successes": 1,
+        "recorded_storage": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "stdout_sha256": "5210bad2d464960251addf40dd5c4a28b176456dcd183ec5a2c55b7ebff54741"
+      }
+    }
+  }
+}

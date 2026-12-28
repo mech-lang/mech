@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-products-batched-admission-recheck",
+  "optimization_cases": [
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-batched-admission/physical-work.json",
+      "sha256": "492d65f8af59a3df6a326486b6224d0cb0e436162f037eaa32fb09794322551b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-status-free-replay/edge-baseline/qualification.json",
+      "sha256": "ccd5f3a1204fbe69b7874dfc8175ed11872935c55d6a4f62e1bbd5811f8200b2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-batched-admission/edge-candidate/qualification.json",
+      "sha256": "f193d2d2f6962d27a92649d665980adb3bdb4f8fdef71137c71fabf28d873bec"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-batched-admission/intent.md",
+      "sha256": "4e0fec6b2a9d67fd102b61278fdbc812ab2005649151d378a3d136d0403507f5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-batched-admission/measured.patch",
+      "sha256": "ede6c229c5ef0820d1473d7560e41202e04d8c0d84245282bbbe10da55747047"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-batched-admission/focused-scope.json",
+      "sha256": "1ac2b1fe7f7704f1b1e18d2644d25df2a515711371a4166f3f24ed52e341a82c"
+    }
+  ],
+  "hypothesis": "Validate the four related borrowed columns as one preflight using the proved matrix extents, shared unsigned span limits and a replay edge without an unused status. Every descriptor condition still applies before allocation or operand reads. Compare both ordinary MVT boundaries against the exact published compiler and strict C.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "counts": {
+    "sub": 1,
+    "fadd.2d": 56,
+    "uzp2.2d": 2,
+    "fmul.2d": 28,
+    "uzp1.2d": 2,
+    "b": 1,
+    "cmp": 2,
+    "b.ne": 2,
+    "mov": 1
+  },
+  "begin": "0x10003c5dc",
+  "end": "0x10003c5d8"
+}

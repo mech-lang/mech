@@ -1,0 +1,10 @@
+{
+  "README.md": "0cedf6102d55451de8e0840162f46474a206aea8a1369ebd076888cfd8c77919",
+  "actors.tar.gz": "eb284f4c4d3fff30e9a67b952a59dd34aa795692c7949bd06d7b4e7ab2ad2187",
+  "host-index.json": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba",
+  "index.json": "8caefb40d1b1dbff2cd3bb3def44cc2576f6c47aa50f8ea1bb8620ce44517edf",
+  "requalification.json": "867adeab0c24af3f99b54977db49435dd41d19fdd263dd3e1f1e2f45a59bf36d",
+  "source/complete-c-roles.json": "c76b33b5424d68d524db676503c749611749db9f96f2e6993546616f09a3eee8",
+  "source/prepare-polybench-complete-suite.py": "83ee7a4f17de0543c760eb8f36174409d26ba16bfff36af3f915a0fa1465910d",
+  "verify-controls.py": "2590cda5169cdd0aa9d6693430e28e31db94693f816bce8d83c36dcc3a9b813a"
+}

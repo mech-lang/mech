@@ -1,0 +1,80 @@
+{
+  "whole": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 0.6073928554836713,
+        "new_ratio": 0.6987218456390366,
+        "speedup_percent": -13.070865141168975,
+        "interval95_percent": [
+          -21.069888218619326,
+          -6.209692728974769
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.2627395189488733,
+        "new_ratio": 1.178095612216249,
+        "speedup_percent": 7.184807909893753,
+        "interval95_percent": [
+          1.373875128123192,
+          14.760410696430949
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.8757733508998967,
+        "new_ratio": 0.9072822827031222,
+        "speedup_percent": -3.472891778438447,
+        "interval95_percent": [
+          -8.592100418561255,
+          1.4915173122257874
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-product-column-admission",
+      "shared-product-column-admission-recheck"
+    ],
+    "observation_sha256": [
+      "b8da6f213b5a19685701ae33b2e31340ea9c2e3b66144caaa820cecff00a40df",
+      "587254e5efb4a78311cdcf2aa62f84595228756ffa03d3f9f10e4b7dc0b6fd90"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 0.6078609879796425,
+        "new_ratio": 0.6490212564989108,
+        "speedup_percent": -6.341898374993738,
+        "interval95_percent": [
+          -13.238231825840064,
+          2.1470832572035414
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.01694693661225,
+        "new_ratio": 0.982666030605365,
+        "speedup_percent": 3.4885612140033606,
+        "interval95_percent": [
+          -7.39815031181803,
+          11.120864153741161
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.7862330250072133,
+        "new_ratio": 0.798605748728552,
+        "speedup_percent": -1.5492905906371313,
+        "interval95_percent": [
+          -8.02230693214322,
+          4.2942472987979485
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-product-column-admission",
+      "shared-product-column-admission-recheck"
+    ],
+    "observation_sha256": [
+      "aec8a63bbe4de8f3efe3adf993f1d612ce036c1064b4800e43e6b2e63bb2cdde",
+      "9d1300c68438377e4f5c2fad28c8441a6007d79c6799f482a997e8ed0cef1e6a"
+    ]
+  }
+}

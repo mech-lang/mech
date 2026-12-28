@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/private/tmp/mech-polybench-optimization/inline-terminal-product-result/qualify-atax.py", line 118, in <module>
+    qualify(args.driver.resolve(),args.out.resolve(),args.baseline.resolve() if args.baseline else None)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/mech-polybench-optimization/inline-terminal-product-result/qualify-atax.py", line 102, in qualify
+    assert prior==worker.stdout,(form,policy,
+           ^^^^^^^^^^^^^^^^^^^^
+AssertionError: ('original', 'system', [('storage shape-1-0 1 8 0 8', 'storage shape-1-0 0 0 0 0'), ('storage shape-2-0 1 16 0 16', 'storage shape-2-0 0 0 0 0'), ('storage shape-3-0 1 24 0 24', 'storage shape-3-0 0 0 0 0'), ('storage shape-4-0 1 32 0 32', 'storage shape-4-0 0 0 0 0'), ('storage shape-5-0 1 40 0 40', 'storage shape-5-0 0 0 0 0'), ('storage shape-6-0 1 48 0 48', 'storage shape-6-0 0 0 0 0')])

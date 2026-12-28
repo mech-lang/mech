@@ -1,0 +1,123 @@
+{
+  "case": "seidel-2d",
+  "compiler_sha256": "b1530502d9e22f956e1bf6a3ea8b717601535c337322afa8ee03f877350c76b3",
+  "scored_samples": 0,
+  "source": {
+    "rows": 40,
+    "cols": 40,
+    "sweeps": 20,
+    "interior_updates": 28880
+  },
+  "code_identity": {
+    "strict_donor_sha256": "b3a0bc6646ebb2a6d75b45334f4349bee5cb385fccaaed979336eebc381419b4",
+    "strict_pc_range": [
+      4294981584,
+      4294981732
+    ],
+    "strict_computation_sha256": "56d00d1fe9d35e2264d185046f40bf050c12333ac7f3a208a20783c9c87d5fdf",
+    "compact_object_sha256": "70c43796ee36236b0eb6510f4e42ae0e9ce6f2eebf0b4d962c906e5f70b5e503",
+    "calls_timed": 0,
+    "linked_hot_phase_sha256": "89b3bb431ab949da4e69b29ddd4fe58f936337606690d74d6f689d86e7cb71bb"
+  },
+  "per_cell": {
+    "compact": {
+      "instructions_per_interior_cell": 108,
+      "instruction_histogram": {
+        "cmp": 12,
+        "b.eq": 4,
+        "b.hs": 2,
+        "sub": 11,
+        "cset": 6,
+        "and": 9,
+        "uxtb": 10,
+        "cbz": 10,
+        "madd": 9,
+        "ldr": 9,
+        "fmov": 10,
+        "fadd": 8,
+        "mov": 2,
+        "fdiv": 1,
+        "mov.d": 1,
+        "str": 1,
+        "add": 1,
+        "b": 2
+      }
+    },
+    "strict": {
+      "instructions_per_interior_cell": 19,
+      "instruction_histogram": {
+        "fadd": 8,
+        "add": 2,
+        "fmov": 2,
+        "ldr": 3,
+        "fdiv": 1,
+        "str": 1,
+        "cmp": 1,
+        "b.ne": 1
+      }
+    }
+  },
+  "sample_period_us": {
+    "127": {
+      "compact": {
+        "total": 10518,
+        "numerical_function": 10513,
+        "steady_path": 10509,
+        "numerical_function_pct": 99.95246244533182,
+        "raw": "compact-127.hits",
+        "sha256": "315d8f90bfce046fdce7d1155fd7375a4008e8ea964f56569e4a36c228584ec5"
+      },
+      "strict": {
+        "total": 4468,
+        "numerical_function": 4468,
+        "steady_path": 4461,
+        "numerical_function_pct": 100.0,
+        "raw": "strict-127.hits",
+        "sha256": "a9f5b24f3a28f7791f979dd81bc1f59b1c5e18839fbe83f1bc870e9f1ab0c3f8"
+      }
+    },
+    "223": {
+      "compact": {
+        "total": 5764,
+        "numerical_function": 5761,
+        "steady_path": 5757,
+        "numerical_function_pct": 99.94795281054823,
+        "raw": "compact-223.hits",
+        "sha256": "90d226655f47d0306b1e69d953a5f8258584d2bfd4bdadceded1067d6003e521"
+      },
+      "strict": {
+        "total": 2353,
+        "numerical_function": 2353,
+        "steady_path": 2349,
+        "numerical_function_pct": 100.0,
+        "raw": "strict-223.hits",
+        "sha256": "2b005f8a275d0b1c53bc74b475314fbc34cf829b28184ad52815c8e82032efb9"
+      }
+    }
+  },
+  "compact_phase": {
+    "source_header": 5,
+    "source_exit": 98,
+    "covered_sites": 93,
+    "private_write_sites": [
+      [
+        87,
+        0,
+        8
+      ]
+    ],
+    "code_bytes": 844,
+    "stack_bytes": 160,
+    "entries_per_call": 1
+  },
+  "payload": {
+    "payload_requests": 1,
+    "requested_bytes": 12800,
+    "heap_copy_bytes": 12800,
+    "zeroed_bytes": 0,
+    "live_payload_bytes": 12800,
+    "peak_payload_bytes": 12800
+  },
+  "output_cells": 1600,
+  "outputs_sha256": "9862052c373e1aa05f27b843ac1062594e9078b8084363587558a4dc225b4c7a"
+}

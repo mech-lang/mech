@@ -1,0 +1,80 @@
+{
+  "whole": {
+    "cases": {
+      "gemm": {
+        "previous_ratio": 0.8636191277072497,
+        "new_ratio": 1.0938756699423582,
+        "speedup_percent": -21.049608155855758,
+        "interval95_percent": [
+          -28.40323254484837,
+          -16.9455619354139
+        ]
+      },
+      "atax": {
+        "previous_ratio": 0.8451385851674755,
+        "new_ratio": 0.787450841800848,
+        "speedup_percent": 7.325885033623103,
+        "interval95_percent": [
+          -1.9996821576092838,
+          13.754223866977956
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.8543288873227186,
+        "new_ratio": 0.9281019971541794,
+        "speedup_percent": -7.948814899404355,
+        "interval95_percent": [
+          -14.167696257976669,
+          -4.5145313787066215
+        ]
+      }
+    },
+    "campaigns": [
+      "admitted-product-values",
+      "admitted-product-values-recheck"
+    ],
+    "observation_sha256": [
+      "fda9594c68b9fdccbf89cff455218a4d034217a44d0c3e661cc995a163d8f9b3",
+      "10e9cf940704ea345e9ffa3a497d9115b9bf36682fb3217c51fc8a94473346b8"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "gemm": {
+        "previous_ratio": 0.9974717227625386,
+        "new_ratio": 1.0215649447920505,
+        "speedup_percent": -2.358462098013392,
+        "interval95_percent": [
+          -29.059125371867633,
+          11.319363624885327
+        ]
+      },
+      "atax": {
+        "previous_ratio": 1.0861150616324493,
+        "new_ratio": 1.0857078957093755,
+        "speedup_percent": 0.03750234521484597,
+        "interval95_percent": [
+          -5.389739395155624,
+          6.571971640384322
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.040850162917247,
+        "new_ratio": 1.0531481978053427,
+        "speedup_percent": -1.167740201590195,
+        "interval95_percent": [
+          -15.81411447882296,
+          6.335153584594999
+        ]
+      }
+    },
+    "campaigns": [
+      "admitted-product-values",
+      "admitted-product-values-recheck"
+    ],
+    "observation_sha256": [
+      "5e270e05e6d40ead452a917f077e1bd2b55adc5383aaf7cc6f6a08299bc2b6d2",
+      "82d67d1d7061a1f633f2487621b05f57eb61e7e5575b48b2150a63b37f31d176"
+    ]
+  }
+}

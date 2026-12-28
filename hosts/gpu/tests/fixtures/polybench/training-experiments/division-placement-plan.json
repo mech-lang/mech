@@ -1,0 +1,55 @@
+{
+  "schema": "mech.polybench.division-placement-plan.v1",
+  "created_at": "2026-12-01T05:14:11.482516+00:00",
+  "working_foundation": "b957dbbc39c6b94863b7c79f5837435107769ab13f2aae84c4a4db99dd02c05c",
+  "accepted_round": 74,
+  "implementation": "Retain an expensive source division at its original SSA definition when its result is captured by a proved matrix map of the enclosing numerical phase. Record the actual producer as a per-function placement fact and preserve it during scoped egraph elaboration. Default and unrelated code use their existing placement. The emitted operation stays in its source block with its original operands. Arithmetic, resource accounting and benchmark sources are unchanged.",
+  "physical_basis": "training-experiments/division-placement-stages.json",
+  "physical_basis_sha256": "fc8be26dec83d48c037d0d8c6a96aa48ce440c65df8307625b458bbc86718f7b",
+  "physical_gate": "Trace the executed release path through all pivots. Require 39 divisions, no newly introduced per-cell spill/reload loop, exact source reports and bit-identical outputs, plus exercise a noncaptured division and a reused compiler context. Compare all 15 text and stack sizes and identify the scope of changes. Qualify restored execution of all 30 before timing.",
+  "remaining_brief": [
+    "Fixed schema/factory geometry and demand prepared at compile time, with dynamic owner and external retained-byte obligations.",
+    "Nested immutable matrix view validity and checked per-pivot ranges.",
+    "Lexical retirement of Invocation and two separately measured copy sites.",
+    "Four-by-two shared-product tile and measured reverse traffic/stack spill costs.",
+    "Post-first-write private recurrence with reflected pairs and exact late rollback.",
+    "Cheaper internal schedules for admitted product trees."
+  ],
+  "other_work": "The registered R175 fixed-bank allocation patch is kept separately in its pre-timing state. Its source is excluded from this candidate so the division experiment can be attributed.",
+  "screen": {
+    "actors": [
+      "C",
+      "accepted74",
+      "accepted74_repeat",
+      "candidate",
+      "candidate_repeat",
+      "working174",
+      "working173",
+      "working172",
+      "working171",
+      "phase169",
+      "working73",
+      "accepted70"
+    ],
+    "controls": {
+      "accepted74": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+      "working174": "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973",
+      "working173": "e5dcf2a633be7a638128406cf24e3d510d49e3069180ba12d87050928e8d8da7",
+      "working172": "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25",
+      "working171": "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+      "phase169": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+      "working73": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+      "accepted70": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379"
+    },
+    "blocks": 12,
+    "observations": 2160,
+    "schedule_sha256": "07395cb031758c660e68078294f8ec4cf017d189c502d0685c396f6a5d0f1b3f",
+    "generator_sha256": "c816e5ca9aa9d521309563a59af60dffd8d5fa188cd90a44bd38e1e70a7b0da8",
+    "random_seed": 1761001,
+    "selection_control": "accepted74",
+    "rule": "Fresh same-block accepted and candidate duplicate labels, previous working and all 15 earlier winner identities and C. A lower equal-weight optimization15 ratio versus accepted74 selects independent confirmation. Keep and diagnose local improvements/losses separately.",
+    "formal": "525 fresh optimization measurements followed by 525 report-only holdout measurements; unchanged promotion rule."
+  },
+  "holdout_used": false,
+  "performance_observations": 0
+}

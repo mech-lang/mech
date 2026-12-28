@@ -1,0 +1,95 @@
+{
+  "schema": "mech.polybench.recursive-product-operand-remat-prospective-plan.v1",
+  "status": "Prospective before Rust edits, new candidate builds or performance observations; root preregisters and pushes before implementation.",
+  "source_parent": "ad7b9dba5a52d1d3a88ccbdcfb8d10ae6e3e193d",
+  "candidate": "Complete R149 seven-four-term guarded short-product component plus a bounded opt-in recursive extension of existing egraph rematerialization; compare and qualify this complete new fingerprint against accepted70. R149 stays closed at its untimed physical failure and is not retimed or reclassified.",
+  "diagnosis": {
+    "analysis": "/private/tmp/mech-polybench-optimization/round-150/short-product-operand-placement/actual-ir-analysis.json",
+    "sha256": "7257142086ecdefea2fe65a77ffbde1eadd970f7b82e45bfc250c57bb7419e79",
+    "facts": "All 15 diagnostic Objects and metadata match frozen R149 byte for byte. Actual 3mm and 2mm optimized CLIF shows a hoisted constant-stride multiplication and hoisted integer comparison of K\u22124; shallow existing remat separately makes local K\u22124 for the tail argument, but the branch still consumes the hoisted comparison using its original K\u22124. Matching VCode and object patterns expose the long-lived values and hot stack reloads. No latency or H diagnosis."
+  },
+  "mechanism": {
+    "admission": "Existing OptimizationPass::ProductShortReductions governs the full short ladder. A separate new ProductOperandRemat pass controls the new behavior. The general short-product emitter records actual code emission in a per-Function stencil flag; immediately before normal definition, AND it with the new independent pass option. Flag defaults false, is cleared on Function reuse, and absent product emission stays false. Function-level scope can affect other pure expressions in the same entry: all O native code/stack must be measured and mapped; no benchmark names, shapes or data values choose it.",
+    "integration": "Use the actual selected elaborated Value at existing egraph/elaborate.rs::maybe_remat_arg, before ordinary ISA lowering. When the function flag is true, admit only a cross-block root that is selected pure integer `icmp`/`icmp_imm` with I64 operands, or pure I64 multiply by a small constant, or pure I64 constant-count shift. A new private helper checks and clones the bounded supported DAG at the selected consumer; existing marked remat continues unchanged when disabled or when a root is not admitted. This avoids modifying global ISLE rules or relying on marking a nonselected eclass. Existing `(block, original-resolved-value)` cache is shared/reused for cloned roots and children. The normal Module::define_function path, Context compiled code and complete JIT/Object metadata accounting remain unchanged.",
+    "bounds": "Fixed compile-time limits: root depth 0 and maximum operand depth 2, at most 6 unique cloned instructions and weighted cost at most 8 per root, and at most 512 newly cloned instructions per Function. Costs: iconst/add/sub/constant shift/icmp = 1, constant multiply = 2. A cloneable literal must be signed I64 in [-65536,65535], and a shift count must be an explicit constant 0..63. Bounds are input-independent compiler budget heuristics, not claims about exact target instruction count. Compute the full candidate clone plan and budget before mutation; decline the root if any bound fails, keeping the existing correct path. The 512-function budget counts additional clones created by the new path; existing legacy rematerialization and disabled behavior remain unchanged.",
+    "allowlist_and_semantics": "Within admitted root DAGs only, permit scalar I64 iconst, wrapping iadd/isub including legal immediate forms, constant shift and multiplication by a qualifying constant; integer icmp/icmp_imm preserves exact IntCC and I8 result. Clone only pure single-result nontrapping instructions, preserve exact bit-width, signed/unsigned comparison and all wraparound. Recursively clone eligible operands when they would otherwise stay cross-block, including the K\u22124 of the selected comparison; use cache to reuse an existing same-block remat. Stop at loads, block parameters, calls, phis or unsupported nodes and treat them as leaves only when they dominate the exact insertion point. Never duplicate/move/change loads, stores, calls, traps, FP operations or their flags; a pre-existing load may consume an exactly bit-equivalent cloned pure address at the original location. No algebraic rewrite of original wrapped guard inequalities, pointer induction, FMA, reassociation, data cache, new helper, or FP-order change.",
+    "dominance_and_branch_groups": "Resolve aliases and establish exact SSA operand type/dominance at every clone and reuse; a cached clone may serve only an instruction it dominates. Use inst_values/overwrite_inst_values semantics to retain branch arguments and validate exception/stack-map/debug obligations. At direct skeleton uses, insert at `before = first_branch.unwrap_or(inst)` rather than between members of a contiguous branch group; preserve disabled behavior and add regression coverage for branch targets and arguments. Keep normal verifier and recompute analysis if CFG is ever touched; the intended transform changes no CFG. Do not delete original definitions without a complete all-observer use proof; backend dead pure-code elimination can remove unused ones. In same-block cache reuse, verify original clone is before the requested insertion point; a cache entry inserted later cannot serve an earlier use. Where direct maybe_remat_arg currently receives `inst`, pass the actual first-branch insertion point on the enabled path so newly inserted clones never split a branch group.",
+    "version": "Typed IR 478; work policy 157; ABI 48. No source fee, resource admission, visit, error, cancel/replay, owner, shape, atomic publication or cleanup changes.",
+    "selected_value_identity": "Existing remat_values tracks exact Values; dfg.clone_inst creates new result identities and existing elaborator clone maps best_value without automatically marking new IDs. Check the actual selected producer narrow opcode/type pattern or explicit proven eligibility, not membership in remat_values alone. Never follow arbitrary Union parents: egraph branch-scoped subsets are not interchangeable. Rewrite cloned operands via inst_values/overwrite_inst_values preserving their legal forms and update ElaboratedValue.in_block to the actual clone block."
+  },
+  "maximum_source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_binary.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core_tests.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_checked_tests.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_view_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_short_reductions.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "vendor/cranelift-codegen/src/ir/function.rs",
+    "vendor/cranelift-codegen/src/egraph/mod.rs",
+    "vendor/cranelift-codegen/src/egraph/elaborate.rs",
+    "vendor/cranelift-codegen/src/egraph/integer_operand_remat.rs"
+  ],
+  "scope_rule": "17 paths are a prospective maximum, including R149 component; actual manifest must record exact touched bytes and before/candidate snapshots. Report any necessary additional path before touch. Vendor helper may embed its own focused tests. No repository edits under this draft.",
+  "qualification_before_timing": [
+    "Focused new egraph/SSA/native tests for gating/default/clear/ablation, exact integer comparisons and wrapping/negative constants, legal/illegal DAGs and fixed budgets, aliases, block-parameter and instruction dominance, cache reuse and same-block order, branch groups and branch arguments, metadata/stack-map exclusions, no FP/effect/trap/memory movement; selected comparison and address lineage must actually rematerialize.",
+    "R149 ordered product K=0..33, signed/zero/nonunit strides and independent lanes, null K0, IEEE signed zero/subnormal/infinity/NaN, alias/canary/rectangular/odd/empty shapes, original/decoded/restored and pass disabled, owner/resource caps/errors/cancellation/replay/publication and direct scalar/compression paths. Required existing 16 qualification groups, four native feature configurations and all 30 original/decoded/restored finite-C cases; O15 sample0 reports and counters exact.",
+    "All O15 genuine Object and native-function census, complete code/stack/callee-save/guard overhead including skipped wide routes. Before any latency, bind full actual short-product arm/guard/join/tail and >=32 fallback, no FMA, source term order and no hot SP spills, including moved FP/GP spills and all introduced rematerialization. Fixed site count and same-PID genuine Object/BR26 proof for 2mm/3mm/ATAX as appropriate. Exact Seidel native 16392 bytes/288 stack and unaffected functions byte-exact. Stop at failed physical gate; no timing or reactive gate relaxation."
+  ],
+  "selection_and_formal": {
+    "probe": "At most one prospective 210-observation O-only interleaved 7-per-actor/case probe of complete candidate vs accepted70 after qualification; select only raw O15 equal-weight GM >1, no retries/exclusions/per-case veto.",
+    "formal": "If selected freeze and push exact candidate, then one independent 975-observation five-block formal index72 under unchanged v5: 525 O observations including 75 incumbent O kernel controls, 450 H report-only. Promote only matched O lower 95% CI >1; H never profiles, diagnoses, selects, vetoes, tunes, rolls back or triggers retry.",
+    "interpretation": "Whole-candidate result only, no attribution of latency to the remat pass in isolation; no timing or reinterpretation of earlier failed candidates."
+  },
+  "risks_and_unknowns": "The 6-node/depth/cost bounds are prospective compile budgets, not guarantees of no spills; live leaves, machine sinking, allocation and code size can dominate. Egraph selected value identity, operand dominance, branch-group insertion and permitted comparison cloning require tests; if API placement differs or proof fails, stop for review rather than broaden effects. The no-hot-SP gate is unchanged after observing R149.",
+  "source_edits": 0,
+  "builds_tests_profiles_timings": 0,
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "accepted_history_index": 70,
+  "formal_history_entries": 72,
+  "next_formal_history_index": 72,
+  "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+  "accepted_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+  "target_policy": "optimization-target-policy-v9.json",
+  "selection_policy": "performance-selection-policy-v5.json",
+  "confirmation_protocol": "optimization-confirmation-v1.json",
+  "versions": {
+    "typed_ir": 478,
+    "work_policy": 157,
+    "abi": 48
+  },
+  "reviewed_draft_sha256": "ef98c02940ac51891b1e8ed82b0c807908d7fcdd1dcc65abb86bdbdd51900220",
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_binary.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core_tests.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_checked_tests.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_view_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_short_reductions.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "vendor/cranelift-codegen/src/ir/function.rs",
+    "vendor/cranelift-codegen/src/egraph/mod.rs",
+    "vendor/cranelift-codegen/src/egraph/elaborate.rs",
+    "vendor/cranelift-codegen/src/egraph/integer_operand_remat.rs"
+  ],
+  "invariants": [
+    "Original30 programs/inputs/C binaries/flags/tolerances/resource limits/split/weights/cache/timing boundaries remain fixed. O only selects/profiles/diagnoses/tunes/promotes; H report-only. No benchmark names/MINI/data cases/new runtime data caches.",
+    "Cranelift remains sole Mech generator and normal Module define_function plus all JIT/Object accounting remain. Original scalar/compression semantics, FP reduction order, guards, wrapping integer operations, memory flags/effects, owners/geometry/resources/fees/errors/cancel/replay and atomic publication/cleanup remain.",
+    "No Rust edits while owned builds/tests/profiles/timings live. Preserve every attempt and observation; never retime an observed compiler fingerprint or relax an observed failed physical gate. Additional necessary source path is reported before touching."
+  ],
+  "candidate_selected": false
+}

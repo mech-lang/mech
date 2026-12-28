@@ -1,0 +1,23 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "simd-pointer-writeback-recheck",
+  "optimization_cases": [
+    "bicg",
+    "cholesky",
+    "durbin",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/simd-pointer-writeback/writeback-work.json",
+      "sha256": "61fddb1203b6fd3204cf0dcb59aa958e898a7af5d8e1214092775fc7d5c31ab7"
+    }
+  ],
+  "hypothesis": "Independently confirm the effect of ARM64 vector writeback on the same four changed optimization programs.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

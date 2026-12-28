@@ -1,0 +1,26 @@
+{
+  "schema": "mech.polybench.training-selection.v3",
+  "created_at": "2026-11-29T00:48:21.935954+00:00",
+  "compiler_fingerprint": "1226257af57c3bfed3cae524916507ee8211e804613621164a23b34bec3cfafb",
+  "driver_sha256": "f99e60f10e5600cace876946343ebea3d588626ebdf1778eb62ba0839a5968b4",
+  "source_parent": "ae7061d8eade92f52f6cf02d42a8437f7cb0bec8",
+  "policy_sha256": "8cb0e7f331992539ccd02d290ec39a076a0dc8e974a536eec7bf7c8f3818694d",
+  "adopted_selection_policy_sha256": "9c3cda614649612594e8729cd55f8f91f9f930e4e971437d8e4ed43a7f071e36",
+  "selected": true,
+  "summary": {
+    "count": 15,
+    "geomean_raw_speedup_vs_accepted59": 1.003500502494699,
+    "regressions_over_five_percent": 2,
+    "all_visits_match": true,
+    "all_visit_changes_proved": true,
+    "all_other_counters_match": true,
+    "all_work_not_reduced": true,
+    "active_target": "durbin",
+    "active_target_raw_speedup": 1.069664319887977,
+    "selected": true
+  },
+  "observations": 210,
+  "gate_passed": true,
+  "performance_score": "Raw equal-weight GM accepted59/candidate medians on optimization15; one prospective fresh-process probe, all samples and regressions retained.",
+  "formal_gate": "If selected commit/push clean qualified source/driver,one frozen900-observation formal64/29482 finite C values,append immutable65th history entry. Promote solely O15 Mech/C<7.852513248471486,attained parity wins maintained(currentlynone). H independently report-only. Preserve all raw/reference/C controls and every observation;no retries."
+}

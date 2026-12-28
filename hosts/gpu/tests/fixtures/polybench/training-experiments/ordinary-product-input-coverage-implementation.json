@@ -1,0 +1,41 @@
+{
+  "schema": "mech.polybench.compiler-implementation.v1",
+  "created_at": "2026-11-30T01:46:46.228105+00:00",
+  "compiler_fingerprint": "d55087110e6aa2df6cba5abe4c9811cff40cfa19293a16b33435728d654fd29b",
+  "source_parent": "4a7d65bc20512e6e60a1a67a645ae8e9b48411ef",
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_binary.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_checked_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_binary.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_input_coverage.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs"
+  ],
+  "source_sha256": {
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_binary.rs": "bfd31a8b5decc841d975976a876222bea5df2bb4e7ef772028106e88da1367de",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs": "6a8658d6aef04de02169d0abaf2da054b5aca21ea5b93d6b34bfbd11f9835946",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs": "c57982f340814fba787d311556ba6bb4ce5f35dbcb1249cf068953f079d05b9f",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs": "52c55c884bc7daa3b6d47910b110031ea3eb18d531a06622a4cb4e21ccba8952",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_checked_tests.rs": "eea7335dd219315ac1edff5fc8300ffbd2dce15aac23867406136fbdbb60cbc8",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_binary.rs": "52623b24c87f9dc0abf98ba73e3bfe58ced68151912106af2b72516712f3cf90",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "04b60193826b97db43bfc5c68cdc0c4bcd4dddc7603535d22612801e7d69d1aa",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs": "e5b422d5fc5f8c3327591d97bc46f330ccf4bb40f82072e8770c8e16f3a18c4f",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_input_coverage.rs": "9d87ec8600e829413283905d449e6c06fc795d5c9613de1215f90205ebf55298",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "d1a270668b6b0f4aadc26bfe73302e4b75719ccfc3be4142cfd7542865c6a35b"
+  },
+  "versions": {
+    "ir": 471,
+    "work": 157,
+    "abi": 48
+  },
+  "mechanism": "For an independently source-selected ordinary strict ordered F64 matrix product,positive current M,N,K proves every cell of both immutable inputs contributes to a reached output. Retain all owner/type/shape/resource/source checks and full source fees. Omit the independent complete host input NaN traversal only for this covered geometry. Check every completed scalar/SIMD output accumulator for NaN before its private store/publication;on any NaN cancel the whole issued loan and execute unchanged ordinary source,which retains exact NaN payload/error behavior. Infinity remains allowed. Empty/uncovered geometry retains existing input validation. No transpose/elementwise/sum/unary coverage expansion.",
+  "status": "Implementation and four new focused test groups ready;release tests,additional sealing/cap tests,broad qualification,Object/physical/counter gates remain required before any timing. Accepted68 unchanged.",
+  "production_layouts_changed": false,
+  "source_obligations_changed": false,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

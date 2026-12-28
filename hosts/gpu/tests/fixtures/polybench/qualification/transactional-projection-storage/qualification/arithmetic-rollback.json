@@ -1,0 +1,403 @@
+{
+  "calls_timed": 0,
+  "purpose": "Finite first pivot; final trailing coefficient overflows late on pivot two. Replay and retry on the same heap. Native host verifies all borrowed words unchanged, no partial publication on error and zero live payload after cleanup.",
+  "scenarios_sha256": "83095a1ef028649f8d60ffce8afc9ee05af901388bdabbc738b82a6a156c6fba",
+  "results": {
+    "previous/original": {
+      "object_sha256": "8c64b56f990d5cfa45193053b16bb3e608e994b5a58741af090c9cdff9990ebb",
+      "worker_sha256": "0e2a80a634f3feb98821bc56f2614442069d6abbede20a350e10a117cad59e22",
+      "cases": {
+        "finite": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 0,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            7,
+            17824,
+            0,
+            0,
+            17312
+          ],
+          "cells": 2100,
+          "liveout_sha256": "6ae996f7f2bdd1ae9cc80eee2d71b4e3ec57bb2e4f09b523a694993dbc8049a7",
+          "nonfinite": 0
+        },
+        "late-overflow": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 0,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            7,
+            17824,
+            0,
+            0,
+            17312
+          ],
+          "cells": 2100,
+          "liveout_sha256": "a91177c1b1a8225b2620c34be07379f08fb33e19e9679c2ece03207572cf2904",
+          "nonfinite": 21
+        },
+        "retry": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 0,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            7,
+            17824,
+            0,
+            0,
+            17312
+          ],
+          "cells": 2100,
+          "liveout_sha256": "6ae996f7f2bdd1ae9cc80eee2d71b4e3ec57bb2e4f09b523a694993dbc8049a7",
+          "nonfinite": 0
+        }
+      }
+    },
+    "previous/decoded": {
+      "object_sha256": "8c64b56f990d5cfa45193053b16bb3e608e994b5a58741af090c9cdff9990ebb",
+      "worker_sha256": "0e2a80a634f3feb98821bc56f2614442069d6abbede20a350e10a117cad59e22",
+      "cases": {
+        "finite": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 0,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            7,
+            17824,
+            0,
+            0,
+            17312
+          ],
+          "cells": 2100,
+          "liveout_sha256": "6ae996f7f2bdd1ae9cc80eee2d71b4e3ec57bb2e4f09b523a694993dbc8049a7",
+          "nonfinite": 0
+        },
+        "late-overflow": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 0,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            7,
+            17824,
+            0,
+            0,
+            17312
+          ],
+          "cells": 2100,
+          "liveout_sha256": "a91177c1b1a8225b2620c34be07379f08fb33e19e9679c2ece03207572cf2904",
+          "nonfinite": 21
+        },
+        "retry": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 0,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            7,
+            17824,
+            0,
+            0,
+            17312
+          ],
+          "cells": 2100,
+          "liveout_sha256": "6ae996f7f2bdd1ae9cc80eee2d71b4e3ec57bb2e4f09b523a694993dbc8049a7",
+          "nonfinite": 0
+        }
+      }
+    },
+    "candidate/original": {
+      "object_sha256": "4a17bbec00468d933de7fa5ddc0ba0d521e3ad5473e5091079c6c6af253d057f",
+      "worker_sha256": "4137874eb519de43a6d098649418f5add603d141d4ca8d7dda7c2149417b166f",
+      "cases": {
+        "finite": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 1,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            6,
+            17568,
+            0,
+            0,
+            17312
+          ],
+          "cells": 2100,
+          "liveout_sha256": "6ae996f7f2bdd1ae9cc80eee2d71b4e3ec57bb2e4f09b523a694993dbc8049a7",
+          "nonfinite": 0
+        },
+        "late-overflow": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 0,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            7,
+            17824,
+            0,
+            0,
+            17312
+          ],
+          "cells": 2100,
+          "liveout_sha256": "a91177c1b1a8225b2620c34be07379f08fb33e19e9679c2ece03207572cf2904",
+          "nonfinite": 21
+        },
+        "retry": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 1,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            6,
+            17568,
+            0,
+            0,
+            17312
+          ],
+          "cells": 2100,
+          "liveout_sha256": "6ae996f7f2bdd1ae9cc80eee2d71b4e3ec57bb2e4f09b523a694993dbc8049a7",
+          "nonfinite": 0
+        }
+      }
+    },
+    "candidate/decoded": {
+      "object_sha256": "4a17bbec00468d933de7fa5ddc0ba0d521e3ad5473e5091079c6c6af253d057f",
+      "worker_sha256": "4137874eb519de43a6d098649418f5add603d141d4ca8d7dda7c2149417b166f",
+      "cases": {
+        "finite": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 1,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            6,
+            17568,
+            0,
+            0,
+            17312
+          ],
+          "cells": 2100,
+          "liveout_sha256": "6ae996f7f2bdd1ae9cc80eee2d71b4e3ec57bb2e4f09b523a694993dbc8049a7",
+          "nonfinite": 0
+        },
+        "late-overflow": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 0,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            7,
+            17824,
+            0,
+            0,
+            17312
+          ],
+          "cells": 2100,
+          "liveout_sha256": "a91177c1b1a8225b2620c34be07379f08fb33e19e9679c2ece03207572cf2904",
+          "nonfinite": 21
+        },
+        "retry": {
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "admitted_transitions": 1,
+          "status": [
+            0,
+            0
+          ],
+          "storage": [
+            6,
+            17568,
+            0,
+            0,
+            17312
+          ],
+          "cells": 2100,
+          "liveout_sha256": "6ae996f7f2bdd1ae9cc80eee2d71b4e3ec57bb2e4f09b523a694993dbc8049a7",
+          "nonfinite": 0
+        }
+      }
+    }
+  }
+}

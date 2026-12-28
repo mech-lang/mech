@@ -1,0 +1,8 @@
+-- Exercise a matrix-valued epilogue on every two-row producer band.
+a := A<[f64]>
+b := B<[f64]>
+c := C<[f64]>
+d := D<[f64]>
+extra := E<[f64]>
+temporary := alpha<f64> * (a ** b) + extra
+temporary ** c + beta<f64> * d

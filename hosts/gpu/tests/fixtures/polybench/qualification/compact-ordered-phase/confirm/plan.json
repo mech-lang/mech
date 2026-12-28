@@ -1,0 +1,208 @@
+{
+  "stage": "confirm",
+  "lane": "compact-system-entry",
+  "scope": [
+    "cholesky"
+  ],
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-b1/intent.json",
+    "sha256": "a9fd8b2e1f045888b26fd579404f277f81688ef2f570dc5e35f08eb4b484ccc7"
+  },
+  "binding": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-b1/binding.json",
+    "sha256": "731378d2bcecb855b1170ee518f620b31349661a81ca56182fca9d385a76c4b4"
+  },
+  "actor_hashes": {
+    "cholesky": {
+      "A": {
+        "worker": "b4399b901db1ad625d71c5f27d225abd0c9b71d661a11d8fff4dcfde788bad5c",
+        "object": "4d4ef6c27325ee5c5cb9bc551edbd5963137a00307295a0b3f4c0b34c3e262e9"
+      },
+      "B": {
+        "worker": "3a779958e648db0911f131ad42e0708609f5b45efa09051b7fb42e88be655d2d",
+        "object": "6e2acbb4ca5168d86543ccc2d3c5768137b39933249de8e758968f012d532e78"
+      },
+      "C": "6710d27fc9e410fa389d06eabf53552a816cbd4c8db3e1ec36958c165039d75f"
+    }
+  },
+  "seed": 8166633309616611484,
+  "schedule": [
+    {
+      "block": 0,
+      "order": "CBA",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 1,
+      "order": "CAB",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 2,
+      "order": "ABC",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 3,
+      "order": "BAC",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 4,
+      "order": "ACB",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 5,
+      "order": "BCA",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 6,
+      "order": "BCA",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 7,
+      "order": "CBA",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 8,
+      "order": "BAC",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 9,
+      "order": "CAB",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 10,
+      "order": "ACB",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 11,
+      "order": "ABC",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 12,
+      "order": "CAB",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 13,
+      "order": "BAC",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 14,
+      "order": "ABC",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 15,
+      "order": "BCA",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 16,
+      "order": "ACB",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 17,
+      "order": "CBA",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 18,
+      "order": "CAB",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 19,
+      "order": "ACB",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 20,
+      "order": "BCA",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 21,
+      "order": "CBA",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 22,
+      "order": "ABC",
+      "cases": [
+        "cholesky"
+      ]
+    },
+    {
+      "block": 23,
+      "order": "BAC",
+      "cases": [
+        "cholesky"
+      ]
+    }
+  ],
+  "blocks": 24,
+  "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+  "start_unix": 1796238880.089011,
+  "start_load": [
+    5.36474609375,
+    6.9921875,
+    8.27197265625
+  ],
+  "repo_head_before_execution": "5a5952910059da6e0b889106a171766159609031"
+}

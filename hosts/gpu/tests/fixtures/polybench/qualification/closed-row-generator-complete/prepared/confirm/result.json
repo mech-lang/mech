@@ -1,0 +1,42 @@
+{
+  "schema": "mech.polybench.automatic-storage-timing.v1",
+  "complete": true,
+  "case": "deriche",
+  "phase": "confirm",
+  "lane": "prepared",
+  "boundary": "One complete ordinary mech_compact_closed_v2 call with prepared input, heap and result descriptor, including its internal allocation and returned owned matrix. Strict C times all four recursive filters, both image combines and coefficient computation with imgIn, imgOut, y1 and y2 prepared outside.",
+  "plan_sha256": "c5c6ce6dbc4504a79a6ef6fd3adc7b8e8332376cf3ea620b132209c89692dffb",
+  "observations_sha256": "1283f1cb92bd2b3cdd268153a9d4172bcf327fa01b8cbb2b8d731854d618d693",
+  "counts": {
+    "previous-prepared": 24,
+    "candidate-prepared": 24,
+    "pinned-c": 24
+  },
+  "holdout_observations": 0,
+  "previous_ratio": 5.609563503375113,
+  "new_ratio": 2.9555481232624885,
+  "speedup": 1.8979773867403598,
+  "previous_ratio_interval95": [
+    5.35736950200935,
+    5.9555090754324
+  ],
+  "new_ratio_interval95": [
+    2.7478151776146573,
+    3.0581687604732606
+  ],
+  "speedup_interval95": [
+    1.8577583547557839,
+    2.0409455724165495
+  ],
+  "speedup_percent": 89.79773867403597,
+  "speedup_percent_interval95": [
+    85.77583547557839,
+    104.09455724165495
+  ],
+  "assessment": "speedup",
+  "evidence": {
+    "path": "evidence.tar.gz",
+    "sha256": "731855ac0f8b98abe9a090c7c5ebb8f74d43a796806b9d30934811982746486b",
+    "bytes": 6584827
+  }
+}

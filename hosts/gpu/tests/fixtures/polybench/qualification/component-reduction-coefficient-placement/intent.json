@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "reduction-coefficient-placement",
+  "optimization_cases": [
+    "correlation"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/intent.md",
+      "sha256": "4a9e250675eb833149533b542ebc601fcdf1156f35cd05621657b821cf7872af"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/physical.json",
+      "sha256": "645a43156cbbcaef6912c877ef6922daa7174c09cafa4605308df84acd92ada3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/edge/candidate/receipt.json",
+      "sha256": "f102c50aa681f3c244468d3acf79455af1cc7e5f3baf75aca4fa4d197c8f421c"
+    }
+  ],
+  "hypothesis": "Retain the mean and final normalization coefficient before their respective row loops.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

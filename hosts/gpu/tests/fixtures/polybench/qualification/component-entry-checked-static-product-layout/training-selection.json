@@ -1,0 +1,23 @@
+{
+  "directory": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout",
+  "arm": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/full-candidate/arm/arm.json",
+  "programs": [
+    "2mm"
+  ],
+  "qualification_scope": [
+    "2mm"
+  ],
+  "components": {
+    "2mm": [
+      "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/studies/entry-checked-static-product-layout",
+      "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/studies/entry-checked-static-product-layout-recheck",
+      "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/studies/entry-checked-static-product-layout-confirm-three",
+      "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/studies/entry-checked-static-product-layout-confirm-four"
+    ]
+  },
+  "description": "checked fixed geometry for the two-row product chain",
+  "work": "The compiler proves the exact ordered product geometry before emitting the two-row loop. The compact entry still checks the actual borrowed lengths and dimensions before using that loop. A mismatch jumps to the generic compact computation. The reached compiled entry shrinks from 14,092 to 2,064 code bytes and from 8,384 to 448 stack bytes. The private intermediate uses 288 bytes for two rows.",
+  "decision": "Retain the checked fixed product geometry and smaller scratch slot. 2mm compiled entry moved from 1.107\u00d7 to 1.018\u00d7 C (+8.67%, 95% interval +4.34% to +12.85%). Complete calls moved from 0.880\u00d7 to 0.811\u00d7 C (+8.44%, 95% interval +4.57% to +11.70%).",
+  "source": "93a4a8c79ab231d23d6b706c8a4dd532b7e8ac39",
+  "prior_host_relinks": {}
+}

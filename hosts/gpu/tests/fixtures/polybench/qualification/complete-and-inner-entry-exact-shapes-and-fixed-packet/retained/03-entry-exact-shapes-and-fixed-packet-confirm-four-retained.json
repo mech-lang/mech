@@ -1,0 +1,91 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the exact epilogue admission and fixed reflected packet on their complete-call evidence. 2mm complete call moved from 0.980\u00d7 to 0.916\u00d7 C (+6.95%, 95% interval +3.67% to +11.48%). Compiled entry moved from 1.161\u00d7 to 1.123\u00d7 C (+3.38%, 95% interval -0.26% to +7.81%). durbin complete call moved from 0.997\u00d7 to 0.961\u00d7 C (+3.75%, 95% interval +0.63% to +7.35%). Compiled entry moved from 1.087\u00d7 to 1.095\u00d7 C (-0.75%, 95% interval -3.38% to +3.02%).",
+  "scope": [
+    "2mm",
+    "durbin"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/compiler",
+      "sha256": "75bb0339220044f8208ae7162edec488760ad03f9d807a6bfd6700c35c6646db"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/compiler",
+      "sha256": "9ca3b92ad3b6bbf0f53914147d9249eb62019d13a76684f80eeb3dc1dc28c9e6"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet-confirm-four/intent.json",
+    "sha256": "22418c5e25482575074c8172f6aee0b3c0fcffdf1e397fe29c12cb5d1fe68348"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet-confirm-four/plan.json",
+    "sha256": "416fe99758fdc576d1130a87d11e1d9f0666273b7055cea904f51ae3f0dc8129"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet-confirm-four/screen-whole/result.json",
+        "sha256": "f896c4c9a3472ad7bb2cd8c27cd314821ec9f1894fb37328b57b6c6a002081de"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet-confirm-four/screen-whole/observations.jsonl",
+        "sha256": "958c3762dee541adaf194fb269f3e2dd9fc018be3620043b97f1c022bf9ca780"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet-confirm-four/screen-entry/result.json",
+        "sha256": "a8855e4a1b25e9b6017f08e8084f55f8a207d4b2c03b856a7059a8f0f61525e2"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet-confirm-four/screen-entry/observations.jsonl",
+        "sha256": "c79d97e462e3f673fbfdfb0cf7dd02625319c792ffa935439f259c6e7142dd1c"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet-confirm-four/confirm-whole/result.json",
+        "sha256": "b7f1bb94863dc1788a1943f94ba292547d288d841ad4303959a5f241fb4d0728"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet-confirm-four/confirm-whole/observations.jsonl",
+        "sha256": "9b4a6148e06576ff014cda6037e0add0d2508192a69516706aca466ec67ed02f"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet-confirm-four/confirm-entry/result.json",
+        "sha256": "05c91ac86b2ac7460bec600fb07525571f4d70e1b100856f972748754637599d"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/studies/entry-exact-shapes-and-fixed-packet-confirm-four/confirm-entry/observations.jsonl",
+        "sha256": "cac123d7fd10d4ba12309e5ec3746e7d17473002dacb859fe93ef0d93e01ce2c"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/physical.json",
+      "sha256": "9acadde55d96e475b24e18899969654c7ae3b7e19f86af66db61ec9fc49728a6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/edge-2mm/qualification.json",
+      "sha256": "cd0f31168e79f8c4e6a5eae1d45e5a64a957c8b5369dce612d432aa8bc3485bc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/edge-durbin/receipt.json",
+      "sha256": "6697ba9b09ca36a948f7f916534b6ab11ddc3f006a17e393d2a998ba6c75f77f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/measured.patch",
+      "sha256": "4b5cfc4ede42ac19071de4836d35ebe772aef728e2feb9e8a21c290a3539034e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-exact-shapes-and-fixed-packet/entry-exact-shapes-and-fixed-packet-four-confirmations.json",
+      "sha256": "cd1cc64e3a259efe0e9585e04bdcec4c818e8e56feb89c7db605ecd1294f91e8"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

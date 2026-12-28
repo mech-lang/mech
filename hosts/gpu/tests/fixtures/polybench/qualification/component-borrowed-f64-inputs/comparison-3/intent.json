@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-borrowed-f64-split-entry-3",
+  "optimization_cases": [
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/intent.md",
+      "sha256": "423d64daf70a76f768684c39435b644af911d3f60b63b300470c7fceca94d4af"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/proposed.patch",
+      "sha256": "8412627520a4085a38fa285178dbef5f49cfd32f9ea5d3acfe71b0a6be18c4f0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/focused-scope.json",
+      "sha256": "f9eec975019d17a520b42b670dc4c2584d5089fd73aae788a7b0a41a3afef042"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-borrowed-f64-split-entry/edge-candidate/qualification.json",
+      "sha256": "86c1b006d77e5ed190145675798366663bda40ccd21f1718b2caacfec46bc5c8"
+    }
+  ],
+  "hypothesis": "Use typed borrowed F64 inputs in both clocks of the admitted partial-product entry. The separate-entry proof already requires four distinct factor and bias columns. Reuse that proof to keep inline-only entries on the existing ABI. Complete calls construct the input packet inside the clock and pay their ordinary output ownership and cleanup. The prepared call constructs the same packet before starting its entry timer. Use fresh matched MVT for selection and verify exact worker identity for other programs.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

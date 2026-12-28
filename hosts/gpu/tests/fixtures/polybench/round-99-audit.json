@@ -1,0 +1,63 @@
+{
+  "complete": true,
+  "reconciled_observations": 1050,
+  "source_frozen_for_both_sets": true,
+  "selection_partition": "optimization",
+  "holdout_used_for_selection": false,
+  "compiler_fingerprint": "bfa8f29eeb85fc0da69629890d84f755aa3800e6954e9f3e460fa2c6a9049aa1",
+  "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a",
+  "accepted_index": 96,
+  "classification": "inconclusive",
+  "confirmation": {
+    "schema": "mech.polybench.matched-confirmation.v1",
+    "partition": "optimization",
+    "count": 15,
+    "samples_per_actor_case": 5,
+    "optimization_observations": 525,
+    "geomean_incumbent_over_candidate_kernel": 0.9861667252388505,
+    "case_speedups": {
+      "2mm": 0.9885184672845484,
+      "3mm": 0.9160314960629922,
+      "atax": 0.9781639344262295,
+      "bicg": 1.0087719298245614,
+      "cholesky": 1.081897142857143,
+      "correlation": 0.973128205128205,
+      "covariance": 0.8811343090830823,
+      "deriche": 1.0433734939759036,
+      "doitgen": 0.8657400773749822,
+      "durbin": 0.9844703732923639,
+      "gemm": 1.006452120544496,
+      "gramschmidt": 1.0395540734610422,
+      "mvt": 1.0703963491929351,
+      "nussinov": 0.9911428252634039,
+      "seidel-2d": 0.9917590176342336
+    },
+    "interval": [
+      0.9399547238830582,
+      1.0902800753487167
+    ],
+    "classification": "inconclusive",
+    "uncertainty": {
+      "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+      "replicates": 10000,
+      "seed": 142071,
+      "confidence": 0.95,
+      "resampling": "Resample five whole actor blocks with replacement independently within each fixed optimization case; retain all fifteen cases with equal weight.",
+      "interpretation": "Conditional sampling uncertainty for this fixed campaign; does not establish effects across machines or eliminate persistent ordering effects."
+    },
+    "holdout_used": false,
+    "incumbent": {
+      "history_index": 96,
+      "label": "round-96-standalone-matrix-publication",
+      "compiler_fingerprint": "cad5ea6aa143d5778603c8312db93c58292ab49f341a242772aaa9ce93b90c8f",
+      "driver_sha256": "54256b933ab1c53e8e93c2b17a1cd031822aaacf6bed8aec8663eafbdb69bfe7"
+    },
+    "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "selection_policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf"
+  },
+  "archive": {
+    "path": "qualification/round-215-closed-scalar-setup/formal-raw-observations.tar.gz",
+    "sha256": "6e9af875234fb3c7c80d9690607faefe0acba03a71e8dc49b6e8c4dbc4fa66bb"
+  },
+  "matched_comparisons": "round-99-progress.json"
+}

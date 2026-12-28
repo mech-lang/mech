@@ -1,0 +1,30 @@
+{
+  "schema": "mech.polybench.formal-execution-provenance.v1",
+  "created_at": "2026-11-30T21:51:30.902376+00:00",
+  "compiler_fingerprint": "b734a95d60e94dc7d20caa517696fa41de217d709097ca04e8d13aba3ec774aa",
+  "driver_sha256": "3ea71f54549603172b8e7273fc827b793a29d5e9bc1e438b07de62cbc752d5bb",
+  "freeze_sha256": "5f4adcf84f146a67b73560be76e376f445f849a3d9afd15d40f1a4ca00b5cc87",
+  "qualification_sha256": "e27191d69fd45f5141e8317540817b7d24cf5e0f488d379418c8f06da46e1e0b",
+  "selection_sha256": "46db47b8ec4182295a5374b428b115077d08e87eb61a7997e24bfd5a7c661fbe",
+  "probe_sha256": "89e7705f9c93da102090b57a0d6e37b82cc559913e848391b9a638b803f2978b",
+  "measurement_adapter_sha256": "80ed92200a3bc5c39e4b603b18579b36ea46fc1e4fcf4393b33042cc541b2174",
+  "outcome_adapter_sha256": "1e4557dc3dde7fa5685cc725b13034da3f9886334f23caa775d2462bc7eb036c",
+  "benchmark_runner_sha256": "c4430b97a8b06522096dbdac58bc79c57e1edc8387f82ebffbc8108b8071cdef",
+  "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+  "formal_observations": {
+    "optimization": 525,
+    "holdout": 450
+  },
+  "procedure": {
+    "path": "qualification/round-163-scalar-power-words/formal-procedure.tar.gz",
+    "sha256": "e784bb87ce3f74cd0e2b3cff464d20be9d15d1ddfde3d8d315b1990a85a1e794",
+    "bytes": 11423,
+    "members_sha256": {
+      "control-preflight.json": "21eaa48dc9d83efd2abc3b08f78c07e4a3c60f8f7e94babc31a453b915693115",
+      "finalize.py": "1e4557dc3dde7fa5685cc725b13034da3f9886334f23caa775d2462bc7eb036c",
+      "formal.py": "80ed92200a3bc5c39e4b603b18579b36ea46fc1e4fcf4393b33042cc541b2174",
+      "publish.py": "7a7e45a0b6b1f323d26e56a53144311fbd83b9d236a652b4d3d2db366a7808ec",
+      "qualify.py": "1b9489831ad53230dffb458da204553ef7c4f22a3d59c90fd0deb2bb513c63d9"
+    }
+  }
+}

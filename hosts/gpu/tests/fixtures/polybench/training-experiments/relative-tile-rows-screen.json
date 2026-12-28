@@ -1,0 +1,178 @@
+{
+  "schema": "mech.polybench.fresh-working-screen.v1",
+  "started": "2026-11-30T22:57:19.311761+00:00",
+  "complete": true,
+  "compiler_fingerprint": "68e10f726abb5189c645c9a56fac107233d0bf7b7b89f6eb8f431151576c0f5b",
+  "qualification_sha256": "1c026d7544d1f01dd8a1fc8769de32ad1b1b208aec0157ee6130ea3ce995ebad",
+  "working_driver_sha256": "3ea71f54549603172b8e7273fc827b793a29d5e9bc1e438b07de62cbc752d5bb",
+  "candidate_driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+  "partition": "optimization",
+  "plan_sha256": "925943ba1270f89831bada6d98f536acd4288cc1398f8010b6ce0e474883c5bd",
+  "holdout_performance_observations": 0,
+  "completed_at": "2026-11-30T22:57:46.782686+00:00",
+  "performance_observations": 315,
+  "previous": "retained working round 72",
+  "comparison": "Each of the two Mech/C ratios uses the C kernel measured in the identical seven-block campaign.",
+  "total_runtime": {
+    "previous_mech_over_c": 3.579213875479723,
+    "new_mech_over_c": 3.534625011444633,
+    "speedup_percent": 1.2614878209348257
+  },
+  "equal_weight_geometric_mean": {
+    "previous_mech_over_c": 6.645617034390629,
+    "new_mech_over_c": 6.43172235288033,
+    "speedup_percent": 3.3256205690301632
+  },
+  "programs_by_descending_new_ratio": [
+    {
+      "program": "durbin",
+      "previous_mech_over_c": 18.62072273776983,
+      "new_mech_over_c": 17.245853318435756,
+      "speedup_percent": 7.972173913043457,
+      "candidate_faster_blocks": 4,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "gramschmidt",
+      "previous_mech_over_c": 12.418607373227589,
+      "new_mech_over_c": 12.569049931120404,
+      "speedup_percent": -1.1969286359530318,
+      "candidate_faster_blocks": 3,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "mvt",
+      "previous_mech_over_c": 12.122230944284118,
+      "new_mech_over_c": 11.651917195659323,
+      "speedup_percent": 4.036363636363638,
+      "candidate_faster_blocks": 4,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": false
+    },
+    {
+      "program": "bicg",
+      "previous_mech_over_c": 10.912374682261301,
+      "new_mech_over_c": 10.757154180133133,
+      "speedup_percent": 1.4429513561759366,
+      "candidate_faster_blocks": 5,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": false
+    },
+    {
+      "program": "atax",
+      "previous_mech_over_c": 11.447047613068156,
+      "new_mech_over_c": 10.67263381709944,
+      "speedup_percent": 7.256070143884896,
+      "candidate_faster_blocks": 3,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": false
+    },
+    {
+      "program": "2mm",
+      "previous_mech_over_c": 8.291436864908965,
+      "new_mech_over_c": 8.478935437202328,
+      "speedup_percent": -2.211345677556298,
+      "candidate_faster_blocks": 5,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": false
+    },
+    {
+      "program": "correlation",
+      "previous_mech_over_c": 8.157839123086454,
+      "new_mech_over_c": 7.891798691665676,
+      "speedup_percent": 3.3711000725567875,
+      "candidate_faster_blocks": 5,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": false
+    },
+    {
+      "program": "3mm",
+      "previous_mech_over_c": 6.8939877204505216,
+      "new_mech_over_c": 5.9334458505466845,
+      "speedup_percent": 16.188600925975184,
+      "candidate_faster_blocks": 6,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": false
+    },
+    {
+      "program": "cholesky",
+      "previous_mech_over_c": 5.439082812925256,
+      "new_mech_over_c": 5.651832912370588,
+      "speedup_percent": -3.7642673225471657,
+      "candidate_faster_blocks": 2,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "nussinov",
+      "previous_mech_over_c": 5.558185411708383,
+      "new_mech_over_c": 5.547486707996828,
+      "speedup_percent": 0.19285677054676764,
+      "candidate_faster_blocks": 3,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "covariance",
+      "previous_mech_over_c": 4.860757234773177,
+      "new_mech_over_c": 4.4838262463554415,
+      "speedup_percent": 8.406458406458416,
+      "candidate_faster_blocks": 5,
+      "tied_blocks": 1,
+      "jit_bytes_identical_to_working": false
+    },
+    {
+      "program": "doitgen",
+      "previous_mech_over_c": 3.999388325642954,
+      "new_mech_over_c": 4.231169062794222,
+      "speedup_percent": -5.477936090745617,
+      "candidate_faster_blocks": 2,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": false
+    },
+    {
+      "program": "deriche",
+      "previous_mech_over_c": 3.8700580637992146,
+      "new_mech_over_c": 3.848629170865664,
+      "speedup_percent": 0.556792873051215,
+      "candidate_faster_blocks": 3,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    },
+    {
+      "program": "gemm",
+      "previous_mech_over_c": 3.9820989070898105,
+      "new_mech_over_c": 3.4143087279065645,
+      "speedup_percent": 16.62972579317332,
+      "candidate_faster_blocks": 7,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": false
+    },
+    {
+      "program": "seidel-2d",
+      "previous_mech_over_c": 1.4726642585450194,
+      "new_mech_over_c": 1.4815894964755951,
+      "speedup_percent": -0.6024096385542133,
+      "candidate_faster_blocks": 4,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": true
+    }
+  ],
+  "parity": {
+    "working_at_or_below_C": [],
+    "candidate_at_or_below_C": []
+  },
+  "observations_sha256": "726b72df0da073272b57bf4b5fd7f8e49895e68d55a39cb108699414656e0a0a",
+  "formal_selected_on_optimization_geomean": true,
+  "holdout_used_for_selection": false,
+  "archive": {
+    "path": "qualification/round-167-relative-tile-rows/optimization-screen.tar.gz",
+    "sha256": "98c21d414a4570ec1687c050b6281e8c121e036b82deec340a777f0ec0cbf8e9",
+    "bytes": 1239129,
+    "files": 635
+  },
+  "physical_evidence": "training-experiments/relative-tile-rows-qualification.json",
+  "raw_observations_reconciled": 315
+}

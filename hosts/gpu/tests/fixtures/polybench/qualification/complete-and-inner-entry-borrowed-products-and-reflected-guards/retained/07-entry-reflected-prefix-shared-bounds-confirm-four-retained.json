@@ -1,0 +1,90 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the checked reflected bounds and the borrowed-input route on their complete-call evidence. durbin complete call moved from 0.956\u00d7 to 0.902\u00d7 C (+5.91%, 95% interval +2.37% to +8.87%). Compiled entry moved from 1.037\u00d7 to 1.049\u00d7 C (-1.18%, 95% interval -3.53% to +1.55%).",
+  "scope": [
+    "durbin"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-proved-borrowed-product-packet/compiler",
+      "sha256": "c6bf38533a33460a8fcb85cf67f447b8fead2c69618567628920ef7e4f31ec35"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/compiler",
+      "sha256": "27311e940dab57b3cbe86861ef2548512165943d399d659e3495089827763eee"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/studies/entry-reflected-prefix-shared-bounds-confirm-four/intent.json",
+    "sha256": "fa43f7fc4fc4983e488b5fba27f879d8a2db3ccf860ce2e008e1b8798f1480e5"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/studies/entry-reflected-prefix-shared-bounds-confirm-four/plan.json",
+    "sha256": "6a6a7a36bac941d8699a37596c1f78cb784e39e5215ffbb8bd2f3e0665722f2a"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/studies/entry-reflected-prefix-shared-bounds-confirm-four/screen-whole/result.json",
+        "sha256": "710ab033334fa52cc7921a12cd13b9c8d190cc2dfecff03ee7695e0af21e8a89"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/studies/entry-reflected-prefix-shared-bounds-confirm-four/screen-whole/observations.jsonl",
+        "sha256": "a5e65a0aace788b3a96ef93d8264155289e52fc1ee1298f0d59f148234556eea"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/studies/entry-reflected-prefix-shared-bounds-confirm-four/screen-entry/result.json",
+        "sha256": "cbfafc0d00d3ec39a0c7e4b8f3dc80e85a1501b1922afc4a301236532e5e3b97"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/studies/entry-reflected-prefix-shared-bounds-confirm-four/screen-entry/observations.jsonl",
+        "sha256": "1a5ba1b8ba7e4a80f7db057948f402de7b5a43a8d8d5eaccb003ffbcae1bbfd5"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/studies/entry-reflected-prefix-shared-bounds-confirm-four/confirm-whole/result.json",
+        "sha256": "b5cc47361c10157da09c2bccda85eea71e9b0ebc0c8fa8dddde9fe099078e0fe"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/studies/entry-reflected-prefix-shared-bounds-confirm-four/confirm-whole/observations.jsonl",
+        "sha256": "e800a6b180b8ed2de8e9bae05e154e8f35f1507b035851bc3b2d62a2b476522d"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/studies/entry-reflected-prefix-shared-bounds-confirm-four/confirm-entry/result.json",
+        "sha256": "90f8fb5e537620d9792ad99baf5c17a9abf10ab67a712ea95640b5023ac606f2"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/studies/entry-reflected-prefix-shared-bounds-confirm-four/confirm-entry/observations.jsonl",
+        "sha256": "9f386a92a15b1e05ab23cea90782dd7ca53bd582fdfa9bb589c1505c6ceb62ea"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/physical.json",
+      "sha256": "3d5c1a468c28b71a493dff446bee428ec7cfc075339412022a8f2cd0f97b1f62"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/edge-durbin/receipt.json",
+      "sha256": "e79bfd4c1d2cb6e0a71d633b931cca225936c9f344b802e4d90048c769836373"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/measured-change.patch",
+      "sha256": "21721299c92a9ef98ac018d2f8f98909a91edf5526c79e2193a01187b23f6620"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/absolute-ratios.json",
+      "sha256": "3377034d5d1b3b72e4f154fea15918d893d65f1ef8c037660cc5e981988a0681"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/entry-reflected-prefix-shared-bounds-four-confirmations.json",
+      "sha256": "fe94f47340f1a2084af1a8ef748467f152286e452d707c505559dc10bb6763fe"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

@@ -1,0 +1,108 @@
+{
+  "source_commit": "121bd06248a99b612e13cbb11ec7db504e657ee0",
+  "compiler_sha256": "769e1ac42f760af280344274622495a72fd940d74b5db6006773b3efdc151b2b",
+  "prior_source": "edee237706327efb1be5ff679ea69a8e7e797e2a",
+  "build_log_sha256": "fb84346e749565d665a1399598d6fcc63314b182f912fee5b23a90a43735e544",
+  "build_transcript": "   Compiling mech-gpu v0.3.5 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu)\n    Finished `release` profile [optimized] target(s) in 1m 06s\n",
+  "accepted_training_component_identities": {
+    "covariance": {
+      "original": {
+        "A": {
+          "object": "b61fb738807dbba9425238404bdbfc589b500c38c319def6ec50c5976d91150c",
+          "entry": "1f6c239af5708c09c4f4c442b12786ccc317ffe49667458787836340962da03c",
+          "whole": "d22ace3e01059e0a0d1522694fd5f3b1a8727f866b32b6045bfe592ef19406cf",
+          "args": [
+            "whole"
+          ],
+          "output": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8"
+          },
+          "source": "354aeb3e176cd327c8660206ca163bbc6e87fcbfaae4ddbd195c5aa4455c3f87",
+          "packets": "06f3509bc0ad828a95218b53ffcdc61cab2d7048ad0fae1c5b66af29c3e063fc"
+        },
+        "B": {
+          "object": "c2662e3dd1e18546b3d9a52eccf0969c186ebab1700faedb562fc1617561f024",
+          "entry": "fd1318fce1aeea7cac9b44e69bcdee941404d1e66162a3fe82b4fea380444c74",
+          "whole": "5b6e7bf482ee9d8a0535e2fa8c8dd017232ba5f51d6e4f478a4fdc237a562e57",
+          "args": [
+            "whole"
+          ],
+          "output": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8"
+          },
+          "source": "354aeb3e176cd327c8660206ca163bbc6e87fcbfaae4ddbd195c5aa4455c3f87",
+          "packets": "06f3509bc0ad828a95218b53ffcdc61cab2d7048ad0fae1c5b66af29c3e063fc"
+        }
+      },
+      "decoded": {
+        "A": {
+          "object": "b61fb738807dbba9425238404bdbfc589b500c38c319def6ec50c5976d91150c",
+          "entry": "1f6c239af5708c09c4f4c442b12786ccc317ffe49667458787836340962da03c",
+          "whole": "d22ace3e01059e0a0d1522694fd5f3b1a8727f866b32b6045bfe592ef19406cf",
+          "args": [
+            "whole"
+          ],
+          "output": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8"
+          },
+          "source": "354aeb3e176cd327c8660206ca163bbc6e87fcbfaae4ddbd195c5aa4455c3f87",
+          "packets": "06f3509bc0ad828a95218b53ffcdc61cab2d7048ad0fae1c5b66af29c3e063fc"
+        },
+        "B": {
+          "object": "c2662e3dd1e18546b3d9a52eccf0969c186ebab1700faedb562fc1617561f024",
+          "entry": "fd1318fce1aeea7cac9b44e69bcdee941404d1e66162a3fe82b4fea380444c74",
+          "whole": "5b6e7bf482ee9d8a0535e2fa8c8dd017232ba5f51d6e4f478a4fdc237a562e57",
+          "args": [
+            "whole"
+          ],
+          "output": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                28,
+                28
+              ]
+            ],
+            "cells": 784,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8"
+          },
+          "source": "354aeb3e176cd327c8660206ca163bbc6e87fcbfaae4ddbd195c5aa4455c3f87",
+          "packets": "06f3509bc0ad828a95218b53ffcdc61cab2d7048ad0fae1c5b66af29c3e063fc"
+        }
+      }
+    }
+  },
+  "worker_identity_sha256": "a137fd40c0d78ef4732c392ee29b9e48223633923ca66e643e30dc18425d6ad6"
+}

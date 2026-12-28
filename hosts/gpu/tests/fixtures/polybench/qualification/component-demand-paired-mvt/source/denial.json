@@ -1,0 +1,42 @@
+{
+  "bicg/original": {
+    "object_sha256": "c6c8eb174c07fb66dba909c0e522cdd7d6a7c593a334d7bb38fde69bb0069204",
+    "stdout_sha256": "69a47472c1f6166539eee14ea34d8458f366e05d27ab16ebf6282939afea89dc",
+    "payload_requests": {
+      "denied": 2,
+      "retry": 2
+    },
+    "pair_owner_before_retry": false,
+    "pair_owner_after_retry": true
+  },
+  "bicg/decoded": {
+    "object_sha256": "c6c8eb174c07fb66dba909c0e522cdd7d6a7c593a334d7bb38fde69bb0069204",
+    "stdout_sha256": "69a47472c1f6166539eee14ea34d8458f366e05d27ab16ebf6282939afea89dc",
+    "payload_requests": {
+      "denied": 2,
+      "retry": 2
+    },
+    "pair_owner_before_retry": false,
+    "pair_owner_after_retry": true
+  },
+  "mvt/original": {
+    "object_sha256": "4b235f753bc191305917bdeb95a0306c509313dfc6823247a126050823cc91dd",
+    "stdout_sha256": "fdd3102954dba28e0e88e15846f49fd4babcd4b24242c66dfe972e485bd42495",
+    "payload_requests": {
+      "denied": 4,
+      "retry": 2
+    },
+    "pair_owner_before_retry": false,
+    "pair_owner_after_retry": true
+  },
+  "mvt/decoded": {
+    "object_sha256": "4b235f753bc191305917bdeb95a0306c509313dfc6823247a126050823cc91dd",
+    "stdout_sha256": "fdd3102954dba28e0e88e15846f49fd4babcd4b24242c66dfe972e485bd42495",
+    "payload_requests": {
+      "denied": 4,
+      "retry": 2
+    },
+    "pair_owner_before_retry": false,
+    "pair_owner_after_retry": true
+  }
+}

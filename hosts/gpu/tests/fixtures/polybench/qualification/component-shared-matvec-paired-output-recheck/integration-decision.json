@@ -1,0 +1,78 @@
+{
+  "cases": [
+    "bicg",
+    "mvt"
+  ],
+  "decision": "The independent confirmation reproduces a BiCG entry ratio below C and a matched MVT improvement. The qualification and speeds are preserved as a component result.",
+  "retained_for_suite": false,
+  "measured_source": "985b66924238d0ff8e366108f8fb0f5c9bf16b25",
+  "previous_source": "c240863ce6a85dbef3d0e170a98875ea28d3ca5c",
+  "physical_compatibility": {
+    "bicg": {
+      "A": {
+        "object_sha256": "6bead328c52ee73e824f29623175551dafc4899c247ed2c6b3499e7beff4e9e1",
+        "system_allocation_bytes": [
+          304,
+          272,
+          21504
+        ],
+        "system_release_bytes": [
+          304,
+          21504,
+          272
+        ],
+        "sum_of_physical_allocation_requests": 22080,
+        "logical_requests": 2,
+        "logical_payload_bytes": 640
+      },
+      "B": {
+        "object_sha256": "69d7a591d6add05141e2731713145d186230120da42344b905d4b26706ebac8e",
+        "system_allocation_bytes": [
+          752,
+          272
+        ],
+        "system_release_bytes": [
+          752,
+          272
+        ],
+        "sum_of_physical_allocation_requests": 1024,
+        "logical_requests": 2,
+        "logical_payload_bytes": 640
+      }
+    },
+    "mvt": {
+      "A": {
+        "object_sha256": "d628c6796fe34ce0e0811e4768971391c997880ef6eef4ae959ee910887dc3cd",
+        "system_allocation_bytes": [
+          320,
+          272,
+          21504
+        ],
+        "system_release_bytes": [
+          320,
+          21504,
+          272
+        ],
+        "sum_of_physical_allocation_requests": 22096,
+        "logical_requests": 2,
+        "logical_payload_bytes": 640
+      },
+      "B": {
+        "object_sha256": "f6277e3b15e3647b1f212935d7040e01177903044db1c6bae902b1b79f7a4d96",
+        "system_allocation_bytes": [
+          752,
+          272
+        ],
+        "system_release_bytes": [
+          752,
+          272
+        ],
+        "sum_of_physical_allocation_requests": 1024,
+        "logical_requests": 2,
+        "logical_payload_bytes": 640
+      }
+    }
+  },
+  "matched_component_plan": "8af961963e491790311192422752b9cde188191fc13d2aa1ea8921c99deb6407",
+  "physical_evidence_sha256": "368bbe70e1a00cb415a3519e86b729991eac9f4c208d85130dab2e1a3d5b5a84"
+}

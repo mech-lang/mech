@@ -1,0 +1,177 @@
+{
+  "schema": "mech.polybench.compiler-experiment-plan.v1",
+  "created_at": "2026-11-29T19:11:38.766127+00:00",
+  "name": "row-broadcast-kernels",
+  "source_parent": "87a13798ea67fb4b2bdb3ea20cd5ab874e9abfb2",
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_binary.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_broadcast_rows.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_broadcast_rows_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_binary.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs"
+  ],
+  "accepted_source_sha256": {
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "284fd85723862c943e3aad8d90e877d10642c986f490d0a92e3d61bfda4beb03",
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs": "e1664235f666711ce9322b9e5e24690641766b78f826d9c600d878413467f18b",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "7222d104e7ed0c0be64ffcb7f85cc3d065ddb4f72bcf7c639a106966bbbcc5a2",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_binary.rs": "d5f00f1e71cca9a70aa8f44b95de0d77d3c5223f106944532aa4238531d2266d",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_broadcast_rows.rs": null,
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_broadcast_rows_tests.rs": null,
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_binary.rs": "67ee365cb682176b5f24839408f1e4ee1362b38c55ffe816cec17a3c53234154",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "9ee8585997bcdffcdc539bb34f659fa9adcf9f466ee9c396b27b8a4cbd7a258e"
+  },
+  "accepted_history_index": 67,
+  "accepted_compiler_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-complete-driver",
+  "accepted_driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+  "accepted_scores": {
+    "optimization": 6.653658612162879,
+    "holdout": 20.622339405846855
+  },
+  "formal_history_entries": 68,
+  "formal_history_next_index": 68,
+  "versions": {
+    "ir": 467,
+    "work": 157,
+    "abi": 48
+  },
+  "target_policy": "optimization-target-policy-v6.json",
+  "fixed_protocol_sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30",
+  "diagnosis": {
+    "current_byte_bound_O_profiles": {
+      "covariance": {
+        "execution_samples": 1793,
+        "self_categories": [
+          {
+            "name": "Generated code, resolved function",
+            "samples": 984,
+            "percent": 54.88008923591746
+          },
+          {
+            "name": "Other runtime self time",
+            "samples": 431,
+            "percent": 24.03792526491913
+          },
+          {
+            "name": "Memory planning, schema and snapshot validation",
+            "samples": 133,
+            "percent": 7.417735638594534
+          },
+          {
+            "name": "Allocation and deallocation",
+            "samples": 124,
+            "percent": 6.915783602900167
+          },
+          {
+            "name": "Resource bookkeeping and locks",
+            "samples": 86,
+            "percent": 4.796430563301729
+          },
+          {
+            "name": "Byte copy and zeroing",
+            "samples": 35,
+            "percent": 1.9520356943669828
+          }
+        ],
+        "all_actual_JIT_bytes_match_Object": true
+      },
+      "correlation": {
+        "execution_samples": 2306,
+        "self_categories": [
+          {
+            "name": "Generated code, resolved function",
+            "samples": 1002,
+            "percent": 43.451864700780575
+          },
+          {
+            "name": "Other runtime self time",
+            "samples": 730,
+            "percent": 31.656548135299218
+          },
+          {
+            "name": "Memory planning, schema and snapshot validation",
+            "samples": 203,
+            "percent": 8.803122289679099
+          },
+          {
+            "name": "Allocation and deallocation",
+            "samples": 174,
+            "percent": 7.545533391153513
+          },
+          {
+            "name": "Resource bookkeeping and locks",
+            "samples": 125,
+            "percent": 5.420641803989592
+          },
+          {
+            "name": "Byte copy and zeroing",
+            "samples": 72,
+            "percent": 3.1222896790980053
+          }
+        ],
+        "all_actual_JIT_bytes_match_Object": true
+      }
+    },
+    "actual_instructions": {
+      "covariance": [
+        1920,
+        1936,
+        1940,
+        1948,
+        1984,
+        1996,
+        2004
+      ],
+      "correlation": [
+        1856,
+        1876,
+        1884,
+        8040,
+        8060,
+        8068,
+        8104,
+        8116,
+        8124
+      ]
+    },
+    "observation": "Reached ordinary broadcast loops reconstruct row/column using multiple udiv and mode selections per scalar cell. Current flat scalar/exact loops already use SIMD. C centering/normalization traverse coordinates directly. Coalesced samples are not exclusive regional time or speedup forecasts."
+  },
+  "transformation": "Preserve ordinary flat scalar/exact emission. For strided broadcasts choose each operands contiguous-versus-repeated class once before traversal,carry row and output-row start,resolve exact/row pointers or scalar/column values outside the inner loop,and reuse existing flat two-F64-lane kernel with one-cell row tails. No per-cell quotient/remainder or mode dispatch in the new inner loop. No new buffer,helper,runtime metadata,cache,resource or arithmetic change.",
+  "prior_work_check": [
+    "R48 transposed-product view coordinate hoist andR57 transpose tiles address different loops;not retries.",
+    "R94 contiguous map coordinates andR127 frontier banks address checked comprehensions;not part of this experiment.",
+    "No row/column broadcast SIMD specialization appears in the recorded experiment history. Existing flat SIMD and product row quartets retained."
+  ],
+  "invariants": [
+    "Original30 sources/inputs/C flags/binaries/tolerances/caps/split/weights/cache/timer fixed. O15 solely chooses;H report-only.",
+    "General current admitted modes and extents only;no benchmark names,MINI dimensions,value cases or runtime data caches in compiler.",
+    "Cranelift sole Mech generator;reuse shared resident geometry,issued loan,scalar/SIMD F64 arithmetic and flat kernel. Direct Bool/U64/I64/F64 scalar paths maintained.",
+    "Keep source operation/operand order and rounding;no FMA,reassociation,horizontal reductions. Empty output accesses nothing;odd row tails cannot cross rows;scalar mode never dereferences its null matrix pointer.",
+    "Host owner/schema/shape/epoch/account/alias/resource/replay/finish validation unchanged;all O source counters exactly match accepted67.",
+    "Exact accepted67 Seidel16392B/288B and unrelated native functions retained where no broadcast operation emits.",
+    "No Rust edits while owned build/test/profile/timing job live."
+  ],
+  "physical_gate": [
+    "Standalone actual Cranelift JIT kernel matches ordinary per-cell oracle across all16mode pairs,odd/empty/runtime dimensions and exact F64 edge bits;new loop has no udiv/urem.",
+    "Actual original/decoded/restored matrix calls agree with old-strided ablation and ordinary calls on outputs,counters,aliases,resources,NaN/Inf/empty/tails.",
+    "Untimed O15 Objects/17002finite C values/counters,code/stack deltas and same-PID reached packed broadcast arithmetic trace for covariance/correlation.",
+    "Current accepted profiles and all diagnostic raw evidence preserved;no timing inference from counts."
+  ],
+  "qualification": [
+    "Focused numeric broadcast/kernel/loan tests plus complete scalar,matrix,compression,errors,resource,all30original/decoded/restored and four feature checks before any probe."
+  ],
+  "training_probe": {
+    "comparator": "accepted67",
+    "observations": 210,
+    "samples_per_actor_case": 7,
+    "selection": "Sole interleaved fresh-process O15 probe per qualified material fingerprint;select raw equal-weight GM accepted67/candidate medians>1. All observations/regressions retained;no case veto,retry or exclusions.",
+    "holdout_observations": 0
+  },
+  "formal_acceptance": "If selected freeze/push exact qualified source/driver,then sole900-observation formal68. Promote iff O15Mech/C<6.653658612162879. Both O/H complete ratios reported;H cannot select,veto,diagnose,tune,rollback or retry.",
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "previous_goal_turn": "progress:completed six owned untimed allocator traces,proved exact production request sequences,validated outputs/counters,preserved36archives and pushedebcc405930;ruled out extra allocation requests rather than assuming cause."
+}

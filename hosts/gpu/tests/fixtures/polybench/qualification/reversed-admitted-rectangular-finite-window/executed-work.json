@@ -1,0 +1,144 @@
+{
+  "previous": {
+    "object_sha256": "37896905d7e8a5c8e3a413d6baf926ca17e05b35c6adcd58302107cb00f65aaf",
+    "symbol": "mech_compact_numeric_5",
+    "phase_code_bytes": 1836,
+    "phase_frame_bytes": 112,
+    "finite_budget": null,
+    "row_loops": [
+      {
+        "start": "0x9c",
+        "end": "0x38c",
+        "instructions": 189,
+        "masks": 42,
+        "reached_samples": 1802,
+        "mnemonic_counts": {
+          "ldur": 42,
+          "ldr": 15,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "sub": 1,
+          "add": 4,
+          "and.16b": 14,
+          "cmeq.2d": 14,
+          "orr.16b": 14,
+          "cbnz": 1
+        }
+      },
+      {
+        "start": "0x3d8",
+        "end": "0x6c8",
+        "instructions": 189,
+        "masks": 42,
+        "reached_samples": 1813,
+        "mnemonic_counts": {
+          "ldur": 42,
+          "ldr": 15,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "sub": 1,
+          "add": 4,
+          "and.16b": 14,
+          "cmeq.2d": 14,
+          "orr.16b": 14,
+          "cbnz": 1
+        }
+      }
+    ],
+    "reached_phase_samples": 3624
+  },
+  "current": {
+    "object_sha256": "06570dc7ed245f60b3c834f3ee97e09868bf18eb34cdefa7baba289550caf6d0",
+    "symbol": "mech_compact_numeric_5",
+    "phase_code_bytes": 3284,
+    "phase_frame_bytes": 112,
+    "finite_budget": 127,
+    "row_loops": [
+      {
+        "start": "0x100",
+        "end": "0x3f0",
+        "instructions": 189,
+        "masks": 42,
+        "reached_samples": 0,
+        "mnemonic_counts": {
+          "ldur": 42,
+          "ldr": 15,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "sub": 1,
+          "add": 4,
+          "and.16b": 14,
+          "cmeq.2d": 14,
+          "orr.16b": 14,
+          "cbnz": 1
+        }
+      },
+      {
+        "start": "0x42c",
+        "end": "0x674",
+        "instructions": 147,
+        "masks": 0,
+        "reached_samples": 1291,
+        "mnemonic_counts": {
+          "ldur": 42,
+          "ldr": 15,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "sub": 1,
+          "add": 4,
+          "cbnz": 1
+        }
+      },
+      {
+        "start": "0x698",
+        "end": "0x988",
+        "instructions": 189,
+        "masks": 42,
+        "reached_samples": 0,
+        "mnemonic_counts": {
+          "ldur": 42,
+          "ldr": 15,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "sub": 1,
+          "add": 4,
+          "and.16b": 14,
+          "cmeq.2d": 14,
+          "orr.16b": 14,
+          "cbnz": 1
+        }
+      },
+      {
+        "start": "0x9d4",
+        "end": "0xc1c",
+        "instructions": 147,
+        "masks": 0,
+        "reached_samples": 1209,
+        "mnemonic_counts": {
+          "ldur": 42,
+          "ldr": 15,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "sub": 1,
+          "add": 4,
+          "cbnz": 1
+        }
+      }
+    ],
+    "reached_phase_samples": 2706
+  },
+  "recorded_work": {
+    "source_maps": 40,
+    "interior_rows_per_map": 28,
+    "computed_cells_per_row": 28,
+    "numeric_mask_instructions_removed": 47040,
+    "input_values_scanned_once": 1800,
+    "basis": "Exact emitted row loops on the recorded MINI geometry. The removed-mask count excludes the entry scan and map-level guards."
+  }
+}

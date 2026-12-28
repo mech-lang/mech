@@ -1,0 +1,130 @@
+{
+  "previous": {
+    "original": {
+      "object_sha256": "3e753bc48748558a28ffcad1355139e090bb9091a19fcb422ce91b6077671f81",
+      "prepared_code_bytes": 1424,
+      "steady_machine_instructions": 24,
+      "cells_per_continuing_iteration": 1,
+      "steady_opcode_counts": {
+        "ldr": 3,
+        "fadd": 8,
+        "fdiv": 1,
+        "str": 1,
+        "sub": 1,
+        "add": 3,
+        "cbz": 1,
+        "mov.16b": 5,
+        "b": 1
+      },
+      "counts_per_call": {
+        "cold fdiv": 0,
+        "loop ldr": 86634,
+        "loop fadd": 231024,
+        "loop fdiv": 28878,
+        "loop str": 28878,
+        "loop sub": 28878,
+        "loop add": 86634,
+        "loop mov.16b": 140590,
+        "ordinary fdiv": 2
+      },
+      "timed_calls": 0
+    },
+    "decoded": {
+      "object_sha256": "3e753bc48748558a28ffcad1355139e090bb9091a19fcb422ce91b6077671f81",
+      "prepared_code_bytes": 1424,
+      "steady_machine_instructions": 24,
+      "cells_per_continuing_iteration": 1,
+      "steady_opcode_counts": {
+        "ldr": 3,
+        "fadd": 8,
+        "fdiv": 1,
+        "str": 1,
+        "sub": 1,
+        "add": 3,
+        "cbz": 1,
+        "mov.16b": 5,
+        "b": 1
+      },
+      "counts_per_call": {
+        "cold fdiv": 0,
+        "loop ldr": 86634,
+        "loop fadd": 231024,
+        "loop fdiv": 28878,
+        "loop str": 28878,
+        "loop sub": 28878,
+        "loop add": 86634,
+        "loop mov.16b": 140590,
+        "ordinary fdiv": 2
+      },
+      "timed_calls": 0
+    }
+  },
+  "current": {
+    "original": {
+      "object_sha256": "492bad5afa258f02f30a842709a255291feb7ef69647022002bd45f6e3d1f3f7",
+      "prepared_code_bytes": 1556,
+      "steady_machine_instructions": 36,
+      "cells_per_continuing_iteration": 2,
+      "steady_opcode_counts": {
+        "ldr": 6,
+        "fadd": 16,
+        "fdiv": 2,
+        "str": 2,
+        "sub": 1,
+        "add": 3,
+        "cbz": 1,
+        "mov.16b": 4,
+        "b": 1
+      },
+      "counts_per_call": {
+        "cold fdiv": 0,
+        "loop ldr": 86634,
+        "loop fadd": 231024,
+        "loop fdiv": 28878,
+        "loop str": 28878,
+        "loop sub": 14439,
+        "loop add": 43317,
+        "loop mov.16b": 54716,
+        "tail ldr": 0,
+        "tail fadd": 0,
+        "tail fdiv": 0,
+        "tail str": 0,
+        "ordinary fdiv": 2
+      },
+      "timed_calls": 0
+    },
+    "decoded": {
+      "object_sha256": "492bad5afa258f02f30a842709a255291feb7ef69647022002bd45f6e3d1f3f7",
+      "prepared_code_bytes": 1556,
+      "steady_machine_instructions": 36,
+      "cells_per_continuing_iteration": 2,
+      "steady_opcode_counts": {
+        "ldr": 6,
+        "fadd": 16,
+        "fdiv": 2,
+        "str": 2,
+        "sub": 1,
+        "add": 3,
+        "cbz": 1,
+        "mov.16b": 4,
+        "b": 1
+      },
+      "counts_per_call": {
+        "cold fdiv": 0,
+        "loop ldr": 86634,
+        "loop fadd": 231024,
+        "loop fdiv": 28878,
+        "loop str": 28878,
+        "loop sub": 14439,
+        "loop add": 43317,
+        "loop mov.16b": 54716,
+        "tail ldr": 0,
+        "tail fadd": 0,
+        "tail fdiv": 0,
+        "tail str": 0,
+        "ordinary fdiv": 2
+      },
+      "timed_calls": 0
+    }
+  }
+}

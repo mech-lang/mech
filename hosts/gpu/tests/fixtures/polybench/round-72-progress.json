@@ -1,0 +1,145 @@
+{
+  "schema": "mech.polybench.performance-progress.v1",
+  "created_at": "2026-11-30T21:57:35.671972+00:00",
+  "candidate": {
+    "schema": "mech.polybench.frozen-candidate.v2",
+    "incumbent": {
+      "history_index": 70,
+      "label": "round-70-ordinary-product-input-coverage",
+      "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+      "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379"
+    },
+    "control_module_sha256": "5ea873322c578b6a29be6d22f5b2caccbe1b03c5519bf91b2f0ee1ac007fb874",
+    "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "selection_policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf",
+    "created_at": "2026-11-30T21:51:30.539601+00:00",
+    "label": "round-72-scalar-power-words",
+    "source_commit": "d866d54f190180ad653cfe36db63e7e3ee3824e1",
+    "compiler_fingerprint": "b734a95d60e94dc7d20caa517696fa41de217d709097ca04e8d13aba3ec774aa",
+    "driver_sha256": "3ea71f54549603172b8e7273fc827b793a29d5e9bc1e438b07de62cbc752d5bb",
+    "reference_driver_sha256": "52298504b6a7b7abf44b399ed42f56bb2ee9f335f2601c683a7928041a0b883a",
+    "protocol_sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30",
+    "objective_sha256": "96ab4e4282a424d36c7eaf298862d21811e591e00565f85a388991d7c1ec48db",
+    "fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+    "baseline_sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976",
+    "runner_sha256": "c4430b97a8b06522096dbdac58bc79c57e1edc8387f82ebffbc8108b8071cdef",
+    "rustc": "rustc 1.96.0-nightly (ec818fda3 2026-03-02)",
+    "machine": {
+      "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+      "processor": "arm64"
+    }
+  },
+  "freeze_sha256": "5f4adcf84f146a67b73560be76e376f445f849a3d9afd15d40f1a4ca00b5cc87",
+  "optimization_receipt_sha256": "9975544ed701057d4a1a0b0188d3e8adc9cc4b2f6550edf2d366f0a9e22f56cb",
+  "holdout_receipt_sha256": "72defe671217fab9bfdceca82df8fa7ad21fe7861821d1084894be9bbef9a76b",
+  "aggregates": {
+    "optimization": {
+      "count": 15,
+      "total_mech_over_c_kernel": 3.7982419049209923,
+      "geomean_speedup_from_recorded_baseline": 111.80044672413307,
+      "median_speedup": 10.663864406779663,
+      "minimum_speedup": 5.362249761677788,
+      "maximum_speedup": 31604.58640587188,
+      "regressions_over_five_percent": 0,
+      "geomean_mech_over_c_kernel": 7.028528115533101,
+      "geomean_mech_over_c_fresh": 4.290935829283819,
+      "faster_than_c_kernel": 0,
+      "worst_mech_over_c_kernel": 20.3845870947645,
+      "sum_mech_median_seconds": 0.000772624,
+      "geomean_speedup_from_contemporaneous_baseline": 109.06061904020781,
+      "contemporaneous_regressions_over_five_percent": 0,
+      "minimum_contemporaneous_speedup": 5.35366487610466
+    },
+    "holdout": {
+      "count": 15,
+      "total_mech_over_c_kernel": 63.30290641534235,
+      "geomean_speedup_from_recorded_baseline": 88.34500892063576,
+      "median_speedup": 113.16548744260777,
+      "minimum_speedup": 9.068047998807483,
+      "maximum_speedup": 720.5118759425351,
+      "regressions_over_five_percent": 0,
+      "geomean_mech_over_c_kernel": 23.40834955551839,
+      "geomean_mech_over_c_fresh": 13.764611008631956,
+      "faster_than_c_kernel": 0,
+      "worst_mech_over_c_kernel": 411.3468881477274,
+      "sum_mech_median_seconds": 0.012059126,
+      "geomean_speedup_from_contemporaneous_baseline": 87.41045974030958,
+      "contemporaneous_regressions_over_five_percent": 0,
+      "minimum_contemporaneous_speedup": 8.810389803980026
+    },
+    "all": {
+      "count": 30,
+      "total_mech_over_c_kernel": 32.57492180193539,
+      "geomean_speedup_from_recorded_baseline": 99.38315482602974,
+      "median_speedup": 43.242341973139474,
+      "minimum_speedup": 5.362249761677788,
+      "maximum_speedup": 31604.58640587188,
+      "regressions_over_five_percent": 0,
+      "geomean_mech_over_c_kernel": 12.82677835581436,
+      "geomean_mech_over_c_fresh": 7.685249674089538,
+      "faster_than_c_kernel": 0,
+      "worst_mech_over_c_kernel": 411.3468881477274,
+      "sum_mech_median_seconds": 0.01283175,
+      "geomean_speedup_from_contemporaneous_baseline": 97.63728206923487,
+      "contemporaneous_regressions_over_five_percent": 0,
+      "minimum_contemporaneous_speedup": 5.35366487610466
+    }
+  },
+  "confirmation": {
+    "schema": "mech.polybench.matched-confirmation.v1",
+    "partition": "optimization",
+    "count": 15,
+    "samples_per_actor_case": 5,
+    "optimization_observations": 525,
+    "geomean_incumbent_over_candidate_kernel": 0.9928128884552192,
+    "case_speedups": {
+      "2mm": 0.988677966101695,
+      "3mm": 0.8971120169948901,
+      "atax": 0.827118263892783,
+      "bicg": 0.9571972673961671,
+      "cholesky": 0.9629034359932236,
+      "correlation": 0.9487541876046902,
+      "covariance": 0.9012737430167598,
+      "deriche": 1.8816818367295955,
+      "doitgen": 0.9963611159244498,
+      "durbin": 0.9355836124710126,
+      "gemm": 0.8532677348580546,
+      "gramschmidt": 1.138580732537991,
+      "mvt": 0.9115461728977474,
+      "nussinov": 1.0052278308321965,
+      "seidel-2d": 0.9940527829779463
+    },
+    "interval": [
+      0.9632655329525592,
+      1.0231472575316432
+    ],
+    "classification": "inconclusive",
+    "uncertainty": {
+      "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+      "replicates": 10000,
+      "seed": 142071,
+      "confidence": 0.95,
+      "resampling": "Resample five whole actor blocks with replacement independently within each fixed optimization case; retain all fifteen cases with equal weight.",
+      "interpretation": "Conditional sampling uncertainty for this fixed campaign; does not establish effects across machines or eliminate persistent ordering effects."
+    },
+    "holdout_used": false,
+    "incumbent": {
+      "history_index": 70,
+      "label": "round-70-ordinary-product-input-coverage",
+      "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+      "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379"
+    },
+    "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "selection_policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf"
+  },
+  "goal": {
+    "partition": "holdout",
+    "metric": "geomean_mech_over_c_kernel",
+    "value": 23.40834955551839,
+    "target_strictly_below": 1.0,
+    "achieved": false,
+    "objective_sha256": "96ab4e4282a424d36c7eaf298862d21811e591e00565f85a388991d7c1ec48db",
+    "objective_frozen_with_candidate": true,
+    "sum_mech_median_seconds": 0.012059126
+  }
+}

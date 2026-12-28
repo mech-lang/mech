@@ -1,0 +1,98 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "The whole-row schedule cut Cholesky complete-call runtime by 45.57% and compiled-entry runtime by 42.66% in two matched confirmations. All original and decoded programs qualified, and every other optimization executable matched.",
+  "scope": [
+    "cholesky"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-two-ordered-rows/final-compiler",
+      "sha256": "03e752a948242f5de4898acb0a889838539417ac0e892190b4534ed0ff124feb"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/compiler",
+      "sha256": "6ea02866a41c447c414eee7bb974f2478028b9c45ac97625186befb09766b583"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/studies/whole-row-recurrence/intent.json",
+    "sha256": "f728db063476623c4d9444489f6199187017966b22b99109cf0694cf014edd2d"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/studies/whole-row-recurrence/plan.json",
+    "sha256": "98ba5eefc1339239ebb6470e193dd46b09cde73e7f09063f99d635d978f3be45"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/studies/whole-row-recurrence/screen-whole/result.json",
+        "sha256": "f9a57ba8bf25d40f5d080f37d8933426c9b64bf5719c24f78da4606d8a942a9b"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/studies/whole-row-recurrence/screen-whole/observations.jsonl",
+        "sha256": "a1318c8314bf5dd278db26dbe4d1127891faae39dd827bc8a4fbcb02623b9817"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/studies/whole-row-recurrence/screen-entry/result.json",
+        "sha256": "93ed153f4f27d76fabff1d49e65b731dde82c68cfb52b1a83e5bfeb104d2ad55"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/studies/whole-row-recurrence/screen-entry/observations.jsonl",
+        "sha256": "55193b27e209559baf049a86a5407cd82a32e21e16c63700ad42f98e25ca69a5"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/studies/whole-row-recurrence/confirm-whole/result.json",
+        "sha256": "d66c99b3a2bbfe6b69addc6be3a142921bc0e018012e2dc308420595c495975f"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/studies/whole-row-recurrence/confirm-whole/observations.jsonl",
+        "sha256": "29f4dd04f4bbe1efb484d017ae8fbb63cd7b99d037b446e2369c2f86a5411887"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/studies/whole-row-recurrence/confirm-entry/result.json",
+        "sha256": "20bee3fa803f013847682e78323aa6223df6132b39d27c829e9a4d466a78eb97"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/studies/whole-row-recurrence/confirm-entry/observations.jsonl",
+        "sha256": "22e9931e8f49eebe2d3bc038544e7d23286ae8a45369d4fbf269ca6b8a009e14"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/physical.json",
+      "sha256": "bfa91e9ff744f6834e89a37597854864fd3e99e661d7da247070d9efa8575684"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/cold-resumption.json",
+      "sha256": "cf4b826a6b66791c28e3cc5d24e6ca342464c63ea03210c36ca1a56cdb45d87d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/edge-B/qualification.json",
+      "sha256": "06802b21026b5dbb547d1472bb3973c9f4022fe267b55bea36b76931d60cd85c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/scope.json",
+      "sha256": "e68541cda1645eb5a8215adc5f3dcdd65270e1b3c0547c38d1649134a1704669"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/deflate-smoke.log",
+      "sha256": "24400b3e2938b630d974b5a5cb7033c6655c26b386ad8c9da1eaa7890904069f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/runtime-only.log",
+      "sha256": "757d18fc252eb438c01cb15f83ceabdd460cebe07c84a12bd5b814c2364b3cf1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/whole-row-recurrence/proof-progression.json",
+      "sha256": "03ea840b8f59d06d1c6d7fd1997f7bbb1b63a3296e8fdabc65a7ca4bda15fe96"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

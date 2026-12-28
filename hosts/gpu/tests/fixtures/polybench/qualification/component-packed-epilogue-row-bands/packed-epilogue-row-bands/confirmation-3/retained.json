@@ -1,0 +1,106 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Reusing the packed product band improves 2mm complete calls from 1.408\u00d7 to 1.177\u00d7 strict C (+19.59%). Compiled entry regresses from 1.651\u00d7 to 1.859\u00d7 (-11.19%). Selection uses the confirmed complete-call gain. Matched trials of alignment and a wider outlined body did not recover the entry regression. Four fresh matched confirmations use the same compiler and strict-C actors.",
+  "scope": [
+    "2mm"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/compiler",
+      "sha256": "fed2a408824a875f79391e329d5b3f7b3728b45e1e822a12021bfd2bb33fa63a"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/compiler",
+      "sha256": "13b61705237ce51289a512172bed8cbe416acbab24cd7c79d34633304ee09a60"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/studies/packed-epilogue-row-bands-confirm-three/intent.json",
+    "sha256": "21dd8d1a999b4ccb23e781f0f912f6b1173774daad501b50a73e89b6629c77a1"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/studies/packed-epilogue-row-bands-confirm-three/plan.json",
+    "sha256": "8ee622210daf8c081da47ff791acec56b76db99232eb0b59f2f003d2a5fb04dc"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/studies/packed-epilogue-row-bands-confirm-three/screen-whole/result.json",
+        "sha256": "ff9c6baff495c062b711d52323cb96eab505986683a825486818f023ee693b3d"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/studies/packed-epilogue-row-bands-confirm-three/screen-whole/observations.jsonl",
+        "sha256": "159d9345637dc583c47bdee70cc7464b4af4e531c728d57b067f244053232425"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/studies/packed-epilogue-row-bands-confirm-three/screen-entry/result.json",
+        "sha256": "87eb03c32a2d3c8f624dce82a2057b9fb365decdd93b7f22efe00e4c77da4ec2"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/studies/packed-epilogue-row-bands-confirm-three/screen-entry/observations.jsonl",
+        "sha256": "12de298c1e02bf2fd238e0e9ede32309a2eee486a8b17281fb80911735bf31bb"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/studies/packed-epilogue-row-bands-confirm-three/confirm-whole/result.json",
+        "sha256": "5b623a59fa66386d51b3115440e775ab19607a3e47eae8cc206e20babf6341f0"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/studies/packed-epilogue-row-bands-confirm-three/confirm-whole/observations.jsonl",
+        "sha256": "be742fd6b0a39e215ddae07641df80125ef9fbeca21f3c5e6314068520322d09"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/studies/packed-epilogue-row-bands-confirm-three/confirm-entry/result.json",
+        "sha256": "bcfc1e7c9576bc570b36d850d46cb3906d9af8a97d836717df5ddf68d20f317a"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/studies/packed-epilogue-row-bands-confirm-three/confirm-entry/observations.jsonl",
+        "sha256": "f486220d283dc1818d4745ca87d586f7daacf572d9dfe8d099a7842b3a8854c3"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/full-actor-identity.json",
+      "sha256": "659f57a49926f7fe6d6401449683cc191b5876c9a86a16bd4aec43d14a2f54e3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/measured.patch",
+      "sha256": "aea17c781c59d9fc665ce6722005e62fbadd23d0dcc152d76295743e3f1bb2a5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/physical-work.json",
+      "sha256": "d841e3dbfd49cbabfe4e5eddd2f514c01806be456334670fac84693f88edfdc5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/edge-candidate/qualification.json",
+      "sha256": "fb1205bbee62beea6a048741bfb96da84a5e10aaa23aaeb7caceeae9b3853dfd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/edge-baseline/qualification.json",
+      "sha256": "c2d1fddf5d35120c6e2512117d5e44b4a901cc8a008f34d8a7082a19666d1614"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-packed-epilogue-bands/placement.json",
+      "sha256": "f69a7b54d135f514336b24b0b7e5e5ddbe0d91ea6b16f9511df7de25de0f0bfc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-packed-epilogue-bands/aligned-packed-epilogue-bands-four-confirmations.json",
+      "sha256": "6a353fc41be497528fb187b20364e503151b2a0ef4342b68843282d2c6e4ed7a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-wide-packed-bands/outlined-wide-packed-bands-four-confirmations.json",
+      "sha256": "aec0a0fa8aa5c98f1a453e08847bda8c357474c26a623bc73dccc8e6daeede51"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/packed-epilogue-row-bands-four-confirmations.json",
+      "sha256": "c9e27fdeb03bc153cbb32c3ccfaa5bc40dba7d958bae186c63e20c2ca6937451"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

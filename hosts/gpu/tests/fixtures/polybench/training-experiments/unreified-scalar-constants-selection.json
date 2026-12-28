@@ -1,0 +1,26 @@
+{
+  "schema": "mech.polybench.training-selection.v3",
+  "created_at": "2026-11-29T08:13:58.485487+00:00",
+  "selected": false,
+  "compiler_fingerprint": "7cadbc567ba20d7c04d63852911c05ae95aad0d704a00559bf869ab8824577df",
+  "driver_sha256": "eeb02848bdbcab26455972572d958f06276eac1379a55d6495feb8fde2d5cf87",
+  "observations": 210,
+  "summary": {
+    "count": 15,
+    "geomean_raw_speedup_vs_accepted59": 0.9949638667798617,
+    "regressions_over_five_percent": 2,
+    "all_visits_match": true,
+    "all_visit_changes_proved": true,
+    "all_other_counters_match": true,
+    "all_work_not_reduced": true,
+    "active_target": "durbin",
+    "active_target_raw_speedup": 1.0465255352230596,
+    "selected": false
+  },
+  "gate_passed": true,
+  "performance_score": "Raw equal-weight optimization15 GM accepted59/candidate medians. One prospective fresh-process probe; all observations retained.",
+  "decision": "Not selected because raw optimization aggregate failed,despite Durbin improving. Exact accepted59 source restored. No formal run or H observation.",
+  "restored_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+  "accepted_round": 59,
+  "history_entries": 65
+}

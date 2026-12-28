@@ -1,0 +1,16 @@
+#Sweep(source<[f64]:2,2>, gain<f64>, bound<u64>, seed<[f64]:2,2>) => <[f64]:2,2>
+  | :Run(out<[f64]:2,2>, i<u64>, acc<f64>)
+  | :Done(out<[f64]:2,2>).
+#Sweep(source, gain, bound, seed) -> :Run(seed, 1u64, 0.0)
+  :Run(out, i, acc)
+    | i <= bound -> {
+        result := acc + gain * source[i]
+        ~next := out
+        next[i] = result
+      } -> :Run(next, i + 1u64, result)
+    | * -> :Done(out)
+  :Done(out) => out.
+a := left<[f64]:2,2>
+b := right<[f64]:2,2>
+s := samples<[f64]:2,2>
+seed := initial<[f64]:2,2>

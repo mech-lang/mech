@@ -1,0 +1,54 @@
+{
+  "programs": {
+    "2mm": {
+      "previous_ratio": 1.4708173117811678,
+      "new_ratio": 1.400495977174119,
+      "speedup_percent": 5.021173623714459,
+      "speedup_interval95": [
+        0.9838646202282567,
+        1.1442229454841333
+      ]
+    },
+    "3mm": {
+      "previous_ratio": 1.356187693588709,
+      "new_ratio": 1.364527830897414,
+      "speedup_percent": -0.6112104949314245,
+      "speedup_interval95": [
+        0.9411349520045171,
+        1.0578461538461539
+      ]
+    },
+    "atax": {
+      "previous_ratio": 0.8470381440605946,
+      "new_ratio": 0.8303657658049612,
+      "speedup_percent": 2.007835455435858,
+      "speedup_interval95": [
+        0.8888888888888888,
+        1.121939275220372
+      ]
+    },
+    "doitgen": {
+      "previous_ratio": 0.6758788048087566,
+      "new_ratio": 0.6621394120095583,
+      "speedup_percent": 2.0750000000000046,
+      "speedup_interval95": [
+        0.9793666026871402,
+        1.0635690579525146
+      ]
+    },
+    "gemm": {
+      "previous_ratio": 0.6460825135640642,
+      "new_ratio": 0.6459676748663101,
+      "speedup_percent": 0.01777777777778322,
+      "speedup_interval95": [
+        0.9199369306236861,
+        1.0465288035450515
+      ]
+    }
+  },
+  "coverage": 5,
+  "population": 15,
+  "observations": 360,
+  "observations_sha256": "23dc19f492af6f32e378533ad4740a01f41bdf375506bb62ea1bcb7344be52db",
+  "plan_sha256": "143d039633c40f400488b3b1209d9aae2bdcd4ebf819a57208bef0483552e881"
+}

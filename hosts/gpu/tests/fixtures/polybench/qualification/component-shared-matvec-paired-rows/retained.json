@@ -1,0 +1,87 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the consistent BiCG complete-call speedup. Both matched comparisons use the same accepted and candidate actors. MVT timing is inconclusive, and paired execution removes forward memory instructions in both programs without floating-point spills. All 30 programs qualify in both forms and all eight previous complete-call winners have byte-identical Objects and workers.",
+  "scope": [
+    "bicg",
+    "mvt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/compiler",
+      "sha256": "663840f56e6bbfa3e9f849610ab8e321ae033b7944f1134ef5eeacb7bb3b864c"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/paired-compiler",
+      "sha256": "3660212ed0d900344ddf0a4a9b99098b1332c0d9c735356795d48ecbb496b645"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/studies/shared-matvec-paired-rows/intent.json",
+    "sha256": "93d3328e656013a0fbaff2838303c7cdb7e62f522318ca0851956c7a074bbc65"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/studies/shared-matvec-paired-rows/plan.json",
+    "sha256": "fed8b7cc52691d44def2ae5fd90f951fcd6c8ddfbf3481816dae622626d2013c"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/studies/shared-matvec-paired-rows/screen-whole/result.json",
+        "sha256": "5d7473f581d63ce7bd8337074a8bdf4bb04768174e5d0fc95b785c45a6d9fc99"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/studies/shared-matvec-paired-rows/screen-whole/observations.jsonl",
+        "sha256": "9f3ca1ec7dc3db5f36812398eeb17552113282a9519a88b5f83953200de4684d"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/studies/shared-matvec-paired-rows/screen-entry/result.json",
+        "sha256": "5df765aaa7a7efe8f19154103024a3a9ca6c2e0e981801d8a0a735c4e63a823c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/studies/shared-matvec-paired-rows/screen-entry/observations.jsonl",
+        "sha256": "4a056fe92d1a141422559193c587b748beb91e58300d87dfacb7e58c3d8f32a6"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/studies/shared-matvec-paired-rows/confirm-whole/result.json",
+        "sha256": "9ebbefbd561159dde775e12aef03c60a1dad104316778f38053346642da93803"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/studies/shared-matvec-paired-rows/confirm-whole/observations.jsonl",
+        "sha256": "0709571b334423d4a7d0f5eeb97d4be773eed5e2fc7c437bbe87ef00783831d5"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/studies/shared-matvec-paired-rows/confirm-entry/result.json",
+        "sha256": "f0a366d71ed6aca41232d482660e14f52f798b80e011ad6426c2ba178c6037c2"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/studies/shared-matvec-paired-rows/confirm-entry/observations.jsonl",
+        "sha256": "3393b8942cae6e0500b910902b62c0701a4a7a705ec3e91116d4f5def7ab391f"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/paired-reached-work.json",
+      "sha256": "cc2fb4ce04aa8cfe6c451decaa946c57038de8b40144b2ed45f62fefb3222ca5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/pooled-confirmations.json",
+      "sha256": "b5b198ec0168bafdb5ed010f27520347d8311fbb43ba568226dd950d4f489a55"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/edge-paired/qualification.json",
+      "sha256": "90816d6ceda5082bdd0d80fd9b557f9e4c7cb7eebd1604c185200e39ccfc1a54"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-row-blocks/scope.json",
+      "sha256": "c46e3aacaf97211511d80aac9d99f41ce261bc8a3d3dbd1014d204256c37ae9c"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

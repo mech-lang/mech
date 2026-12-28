@@ -1,0 +1,283 @@
+{
+  "schema": "mech.polybench.user-directed-experiment-deferral.v1",
+  "created_at": "2026-11-29T13:30:36.536454+00:00",
+  "reason": "User explicitly releases exclusive Durbin focus after repeated failed speedups. Shelve this unmeasured Durbin-only dependency prototype and investigate larger costs shared across optimization15.",
+  "user_directive": "You don\u2019t have to concentrate just on Durban now you failed to get a speed up on it",
+  "status": "Incomplete source prototype; no build/test/performance execution",
+  "compiler_fingerprint": "9aebc859ae5a59ab3239f66410b3cef4a316fcb76e7a9d97a06ab6d4a6cbf757",
+  "source_sha256": {
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "18469129354e18b610d6bf114c74957f36435bc17bc5b3843b8ac6fda6073a12",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "0e4dfd4d80fdddf6b10766950a7f9b10a4776aad8900133a5bdddfe0464ca7b5",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "8088926095614d40f416aacf799a4447baced7049db99f09637b23fe4b242340",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": "3d8d203e34de86957525fc26057c1bf7bad55eaf126e23b3f354811f9f75e953",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs": "565c5beb398ac3dbc19c56b35897873d41aaf31b0d5939cb279d7ab2ace3ae1c",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "dcd9aea7ba45b0871a38e14f7e778cd65666d61afaa44e0571af95730af6140f",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": "fcfcd2a0ddb6e3e415550dce3e0f04c273163bc07f43380c7d74a45833a2022f",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "a050495a3ce2a1d858b0c1f87f882134ef9fe44debee888f7af43726ef0c0404",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs": "ccc792209117ccc0ea4843bbf9930085c043a83ef566b50293b2be2e7e4742bf",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_phase/mod.rs": "52fc580debcc969af814fa4cb2a54fc9f567b8a04dac6b2aea510df66c24449b",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_phase/paired_maps.rs": "b001bbb62791130591988ed752e262db35c3043000ddb3e341bc14f7f693dfbc",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "15d1276efc857178072b5e9503aa7fadbc9a64f39f7be1f8ab225be2dfc73fea",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps.rs": "725c94cf3fe7edbdd3c4f1125e6125712a1d539280d98cc3188c12178a991fd1",
+    "src/engine/src/resident/numeric/mod.rs": "5cbfa19b6cc1052ebe2af37cf8a9053e7452698db94e98808063ceab187c2416"
+  },
+  "missing_unwritten_test_files": [
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/paired_maps.rs"
+  ],
+  "builds": 0,
+  "tests": 0,
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "qualified": false,
+  "performance_gain_claimed": false,
+  "effective_plan": {
+    "schema": "mech.polybench.prospective-compiler-experiment.v1",
+    "source_parent": "c38c4b1dc561290409509b3f3c3ba9fc604f239f",
+    "foundation_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+    "accepted_round": 59,
+    "accepted_scores": {
+      "optimization": 7.852513248471486,
+      "holdout": 23.989161547848273
+    },
+    "accepted_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+    "accepted_driver": "/private/tmp/mech-polybench-optimization/round-69/closed-map-result-validation/closed-map-result-validation-complete-driver",
+    "accepted_driver_sha256": "fd5cc466e803c5edcd8fa91065f39a3ad44386d8c568ffbec355568f32359c40",
+    "formal_history_index": 65,
+    "active_target": {
+      "case": "durbin",
+      "mech_over_c": 20.321357519826964,
+      "mech_median_seconds": 2.625e-05,
+      "c_median_seconds": 1.2917444109916687e-06
+    },
+    "target_policy": "optimization-target-policy-v2.json",
+    "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+    "training_probe": {
+      "actors": [
+        "accepted59",
+        "candidate"
+      ],
+      "samples_per_actor_case": 7,
+      "observations": 210,
+      "selection": "Exactly one fresh-process O15 probe per qualified materially changed FP. Select iff raw equal-weight GM accepted59/candidate median speedup>1 AND active Durbin raw speedup>1,all source counters exact andR62 native lowering preserved. H unused."
+    },
+    "reporting": "O/target raw speedups and every regression; formal O/H separately only if selected. Allocation counts/requested bytes are diagnostic not RSS or total peak memory. Native static instruction/code/stack does not claim hardware retired instructions. Accepted remains7.852513/23.989162 until strict formal promotion.",
+    "formal_acceptance": "After one selected O-only210-observation probe and frozen pushed source/driver,run exactly900 prospective formal observations at history65 with unchanged protocol/weights/C flags. Promote iff O geometric mean Mech/C <7.852513248471486. H independently report-only and cannot select,tune,veto,retry or trigger rollback.",
+    "name": "paired-inplace-maps",
+    "created_at": "2026-11-29T13:24:14.756334+00:00",
+    "source_commit": "c64b9d6387ebce83e6f41f93266a06197cf423c8",
+    "versions": {
+      "ir": 461,
+      "work": 157,
+      "abi": 48
+    },
+    "status": "Prospective before compiler changes/builds/timing",
+    "source_paths": [
+      "hosts/gpu/src/native_artifact/codegen/options.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs",
+      "hosts/gpu/src/native_artifact/program/image/identity.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+      "hosts/gpu/src/native_artifact/program/prepare/numeric_phase/mod.rs",
+      "hosts/gpu/src/native_artifact/program/prepare/numeric_phase/paired_maps.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps_tests.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/paired_maps.rs",
+      "src/engine/src/resident/numeric/mod.rs"
+    ],
+    "foundation_source_sha256": {
+      "hosts/gpu/src/native_artifact/codegen/options.rs": "70f6f73fdebf987efbb51f74406fb4244eca2d1bc70b498ca965d7f5b7eea447",
+      "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "e508e45403a9ad40d4ebfcf0f617fb5b9f1bd531b1effe9abfc7ae25488e9fc1",
+      "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": "3d8d203e34de86957525fc26057c1bf7bad55eaf126e23b3f354811f9f75e953",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs": "565c5beb398ac3dbc19c56b35897873d41aaf31b0d5939cb279d7ab2ace3ae1c",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "b1b7cb54bb6cd343dfa9a156d685af42ce243aeaad50304ea770df467d9a7bc2",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": "fcfcd2a0ddb6e3e415550dce3e0f04c273163bc07f43380c7d74a45833a2022f",
+      "hosts/gpu/src/native_artifact/program/image/identity.rs": "aec43fa7bfcc14b85fba19325d3eeb8f171d40dc53d03cd01c13d1f84bd9a72f",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs": "ccc792209117ccc0ea4843bbf9930085c043a83ef566b50293b2be2e7e4742bf",
+      "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a",
+      "hosts/gpu/src/native_artifact/program/prepare/numeric_phase/mod.rs": "0cbc3823634db009cc8bfc74909d4e1e081b0ab5e0c1647d5ffb606eb2a57045",
+      "hosts/gpu/src/native_artifact/program/prepare/numeric_phase/paired_maps.rs": null,
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "2acd275951c7454702e7c53690afcdd7684f7e20e0fbad0087295db9199909bb",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps.rs": null,
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps_tests.rs": null,
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/paired_maps.rs": null,
+      "src/engine/src/resident/numeric/mod.rs": "cf665d7d1bcd628431ecc82046d805fda5e07810694c3b25326f48133233b43b"
+    },
+    "performance_observations": 0,
+    "user_steering": {
+      "latest": "The last day has not produced a usable gain and roughly8x remains on O. Stop narrow instruction cleanup and remove a complete recurring phase.",
+      "last_accepted_aggregate_win": "Round59,2026-11-28T15:11:34Z (10:11EST),O8.144951->7.852513,H24.705576->23.989162 independently reported. No accepted improvement since.",
+      "protocol_changes": false,
+      "holdout_use": "Report-only;no diagnosis/selection/tuning/veto/retry."
+    },
+    "previous_goal_turn": {
+      "classification": "progress",
+      "experiment": "R116 scalar result maximum",
+      "evidence": "947 broad+31 focused,all30/four features,17002 finite O C values/exact counters;23->19-instruction scalar loop and same-PID code bound. Sole210 O probe0.9716972473997525 aggregate/0.8683473389355743 Durbin fails both.738 archives preserved;accepted59 then exactR62 restored,pushedc64b9d6387. No H/formal observations. No accepted performance win claimed."
+    },
+    "profiling_basis": [
+      "Active slowest accepted O target remains Durbin20.321357519826964x C. R107/R116 bind executing numeric code to actual Objects;selected publication loop header84/1760 then84/1618 samples. Sampling identifies a real repeated pass,not causal ns or a speedup forecast.",
+      "R101 original byte-bound C computes a temporary prefix then memcpy back;545/2341 samples in prefix memcpy(23.28%). Fixed C flags/binary/source/timers remain unchanged. The intended source dependence proof can remove the temporary/copy unit rather than tune its instructions.",
+      "R42 total private maps explicitly reject nonpointwise target reads. R43 inherits that restriction. New closure: every target read is i or k-i over1<=i<k,so p(p(i))=i and components have one/two members. Load both old members before evaluating/storing either output. Source-global execution order may change only after all work is total,pure and fully funded;each output keeps the original strict FP tree.",
+      "R114 double-bank forwarding reduced real backing writes39->1 but copied741 inactive complement cells and grew code/stack;failed both gates. This proposal uses the already exclusive current Core bank,no extra banks,identity-complement copy or postponed materialization. R99 reverse SIMD retained scratch/publication. R116 F64 maximum is removed and not retried.",
+      "About64% of current Durbin sampled self time is outside generated code. This candidate addresses the explicit publication path and map structure;it is not claimed to remove the entire host/runtime fraction. Subsequent invocation work still requires a concrete independently identified unit."
+    ],
+    "transformation": "Add a source-only affine involution recipe for a fixed one-dimensional F64 phase replacement. Reuse CellProgram complete closure. Require exactly an i<k body using only same-target i/k-i reads,a read-free i==k endpoint,and a pure identity suffix;all predicates share the same invariant U64 k. With original phase funding/geometry/private-owner guards plus2<=k<=N and current==private Core destination checked before stores,emit one native loop over reflection pairs,one possible fixed point,and the endpoint. Evaluate both pair results from old loaded words before any target store. Keep source suffix untouched. Skip the complete map scratch/validation/publication construction;ordinary cold source action remains on every admission miss.",
+    "proof_obligations": [
+      "CellProgram accounts for every source action on every acyclic path;no hidden checked integer work,effects,allocations,FP predicates/conversions/reductions. Active index expressions are exactly coordinate or invariant-minus-coordinate;cutoff guard proves every original subtraction/address total before stores. Endpoint has no matrix reads;identity tail contains only same-cell read/copy/push and no FP computation to omit.",
+      "The reflection maps active prefix bijectively to itself;disjoint components have size1/2. Read all old members of each component first,then emit the exact source scalar F64 operations for each output in their original operand/tree/rounding order. Native scalar arithmetic is total for every IEEE bit pattern,including NaNpayloads. No SIMD,reassociation,FMA,FP observer or nonfinite speculation. Validate exact bits against original checked DAG,including both operands NaN and signedzero.",
+      "Mutable authority comes only from existing phase host admission/current Core bank/private_flag==1,not the recipe. Require actual source view==current destination,full shape/span/overflow/width/epoch backing valid. No foreign read arrays or external alias writes. Failure before guard completion falls to exact old source action;after first store no fallible operation/helper/charge remains in this total map.",
+      "Existing numeric_phase_summary::debit pays the complete source map and retains base/replay fuel before emission. Keep it unchanged,along with all logical source work/comparison/visit,source builder/scratch/copy/retirement resource obligations. Actual physical passes/loads can disappear under v3. No counter padding or weaker admission. A later source failure observes the legally completed current map through the unchanged phase exit.",
+      "No benchmark names,fixed MINI extents,input-value cases or source rewrites. Rule derives N/cut/read roles from typed source. Retain exactR62 Seidel code/stack and direct Bool/U64/I64/F64 paths. Cranelift sole generator;reuse shared scalar operations,phase views and owner/fuel/exit machinery. No diagnostic compact backend/resource bypass,no interpreter/per-op dispatch or allocation.",
+      "All30 programs/inputs/C flags/binaries/caps/tolerances/split/cache/timers/weights unchanged. O-only target/tuning/probe/promotion;H independent report-only. No source edits while owned builds/tests/profiles/timing live. Apply known Engine/module cfg fixes prospectively."
+    ],
+    "structural_counts_example_only": {
+      "source_derived_Durbin_k_values": "2..=40,not a production rule",
+      "mirror_body_cells": 780,
+      "pair_components": 380,
+      "fixed_points": 20,
+      "endpoints": 39,
+      "old_body_target_loads": 1560,
+      "new_body_target_loads": 780,
+      "old_scratch_stores": 819,
+      "new_scratch_stores": 0,
+      "old_publication_loads_and_stores_each": 819,
+      "new_publication_loads_and_stores_each": 0,
+      "final_target_stores_retained": 819,
+      "limits": "Operand/pass counts follow source,assuming admitted path. They are not hardware retired instructions,traffic,latency or a speedup forecast."
+    },
+    "physical_gate": "Actual15 O Objects must show active Durbin reflection-pair lowering and elimination of its map scratch/publication pass,not a relocated copy. Record complete source-site lowering,loop data loads/stores,code/stack and Seidel exact bytes. After correctness,bind the executing same-PID code and observe the admitted pair path/ordinary fallbacks. Stop before timing if whole intended pass removal or semantic/accounting proof fails.",
+    "qualification": [
+      "Focused source-proof positives/negative structural mutations;real Cranelift direct pair/fixedpoint/endpoint cases with untouched suffix/canaries/unaligned buffers,all IEEE/NaN priority/negativezero/subnormal/overflow values.",
+      "Original/decoded/restored vs independent checked-DAG ablation,arbitrary initial arrays,cut0/1/2/N/N+1/MAX,aliases,first-write no-op/COW,failures before/after maps,finite work/comparison/memory/node/transport/stack caps and cleanup/retry. Exact source reports within matching descriptor modes.",
+      "Full existing broad scalar/matrix/compression/source/image/resource/protocol/four-feature/all30 qualification,17002 finite O C values/exact accepted59 counters and native-code/actual-route evidence. Preserve every attempt.",
+      "Commit/push fully qualified source/evidence before one210 O probe. Select iff raw O GM>1 AND activeDurbin raw>1;then freeze/push before one900 formal65. Promote solely O/C<7.852513248471486;H report-only. No retries/exclusions/retroactive promotion. On rejection preserve,restore accepted59 then exactR62."
+    ],
+    "invariants": [
+      "CellProgram accounts for every source action on every acyclic path;no hidden checked integer work,effects,allocations,FP predicates/conversions/reductions. Active index expressions are exactly coordinate or invariant-minus-coordinate;cutoff guard proves every original subtraction/address total before stores. Endpoint has no matrix reads;identity tail contains only same-cell read/copy/push and no FP computation to omit.",
+      "The reflection maps active prefix bijectively to itself;disjoint components have size1/2. Read all old members of each component first,then emit the exact source scalar F64 operations for each output in their original operand/tree/rounding order. Native scalar arithmetic is total for every IEEE bit pattern,including NaNpayloads. No SIMD,reassociation,FMA,FP observer or nonfinite speculation. Validate exact bits against original checked DAG,including both operands NaN and signedzero.",
+      "Mutable authority comes only from existing phase host admission/current Core bank/private_flag==1,not the recipe. Require actual source view==current destination,full shape/span/overflow/width/epoch backing valid. No foreign read arrays or external alias writes. Failure before guard completion falls to exact old source action;after first store no fallible operation/helper/charge remains in this total map.",
+      "Existing numeric_phase_summary::debit pays the complete source map and retains base/replay fuel before emission. Keep it unchanged,along with all logical source work/comparison/visit,source builder/scratch/copy/retirement resource obligations. Actual physical passes/loads can disappear under v3. No counter padding or weaker admission. A later source failure observes the legally completed current map through the unchanged phase exit.",
+      "No benchmark names,fixed MINI extents,input-value cases or source rewrites. Rule derives N/cut/read roles from typed source. Retain exactR62 Seidel code/stack and direct Bool/U64/I64/F64 paths. Cranelift sole generator;reuse shared scalar operations,phase views and owner/fuel/exit machinery. No diagnostic compact backend/resource bypass,no interpreter/per-op dispatch or allocation.",
+      "All30 programs/inputs/C flags/binaries/caps/tolerances/split/cache/timers/weights unchanged. O-only target/tuning/probe/promotion;H independent report-only. No source edits while owned builds/tests/profiles/timing live. Apply known Engine/module cfg fixes prospectively."
+    ]
+  },
+  "archives": {
+    "defer-and-update-policy.py": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/defer-and-update-policy.py.gz",
+      "sha256": "ab816c54d99944848a423606713854834081235e172befaadc68c603ffee713e",
+      "compressed_sha256": "edd4a9cf7078e3973563cda90115fd6edd6a18d11728603e13f4a2412c7a5b8f"
+    },
+    "deferral.json": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/deferral.json.gz",
+      "sha256": "f67112c1856952f49b7f7be9b3261bf2023627b07f8662180005985b3012d342",
+      "compressed_sha256": "1cc42a9ef5aa3a5786e10f1427a414bd901b646bb5d165cc21df433efbf1ce2c"
+    },
+    "incomplete-source/hosts/gpu/src/native_artifact/codegen/options.rs": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/incomplete-source/hosts/gpu/src/native_artifact/codegen/options.rs.gz",
+      "sha256": "18469129354e18b610d6bf114c74957f36435bc17bc5b3843b8ac6fda6073a12",
+      "compressed_sha256": "b193e9d2f6648e2f185ee74f4a7cbfc089d3bb15ceceb5b996d680a639e225d0"
+    },
+    "incomplete-source/hosts/gpu/src/native_artifact/program/codegen/mod.rs": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/incomplete-source/hosts/gpu/src/native_artifact/program/codegen/mod.rs.gz",
+      "sha256": "0e4dfd4d80fdddf6b10766950a7f9b10a4776aad8900133a5bdddfe0464ca7b5",
+      "compressed_sha256": "068f6296da3de04ee545b09022a30a91f20db4abdc21195c8c498a7c45d5e2b7"
+    },
+    "incomplete-source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/incomplete-source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs.gz",
+      "sha256": "3d8d203e34de86957525fc26057c1bf7bad55eaf126e23b3f354811f9f75e953",
+      "compressed_sha256": "63b59090a0bdfd3f186f3a20ad69877d3d73651c786a98499349a39cc27ffebf"
+    },
+    "incomplete-source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/incomplete-source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs.gz",
+      "sha256": "565c5beb398ac3dbc19c56b35897873d41aaf31b0d5939cb279d7ab2ace3ae1c",
+      "compressed_sha256": "390c3baee9c6bde2c43d9dba844edd18cafde6be3ce3df6892530f85fa129e47"
+    },
+    "incomplete-source/hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps.rs": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/incomplete-source/hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps.rs.gz",
+      "sha256": "725c94cf3fe7edbdd3c4f1125e6125712a1d539280d98cc3188c12178a991fd1",
+      "compressed_sha256": "fb80c93b9e0ae46b440925437264d8f8e001f0494c4df3efcc539eb057d4eb28"
+    },
+    "incomplete-source/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/incomplete-source/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs.gz",
+      "sha256": "15d1276efc857178072b5e9503aa7fadbc9a64f39f7be1f8ab225be2dfc73fea",
+      "compressed_sha256": "576fab9436eb550b829f94da9348b1f399db5a254c6b84928cb98c9de39bbf04"
+    },
+    "incomplete-source/hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/incomplete-source/hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs.gz",
+      "sha256": "ccc792209117ccc0ea4843bbf9930085c043a83ef566b50293b2be2e7e4742bf",
+      "compressed_sha256": "4fd64f1aa6c101f1d1a7b0728a7317b99cef0e708de2e8cdf24aa1e7ed0ec1ef"
+    },
+    "incomplete-source/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/incomplete-source/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs.gz",
+      "sha256": "8088926095614d40f416aacf799a4447baced7049db99f09637b23fe4b242340",
+      "compressed_sha256": "b7a7c8a5b9593373f258d366ebc612ae02f40f05f78d3fd5e00b91bc25225b17"
+    },
+    "incomplete-source/hosts/gpu/src/native_artifact/program/image/identity.rs": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/incomplete-source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "sha256": "a050495a3ce2a1d858b0c1f87f882134ef9fe44debee888f7af43726ef0c0404",
+      "compressed_sha256": "74452ddc39587fb348152a0f831f33adf0bf822547c5c898ff03a4b67f8594d7"
+    },
+    "incomplete-source/hosts/gpu/src/native_artifact/program/prepare/numeric_phase/mod.rs": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/incomplete-source/hosts/gpu/src/native_artifact/program/prepare/numeric_phase/mod.rs.gz",
+      "sha256": "52fc580debcc969af814fa4cb2a54fc9f567b8a04dac6b2aea510df66c24449b",
+      "compressed_sha256": "ef146b4b4002815c82fd36ae15941b54648038ceea6aa63a0eeb3dca765e04ab"
+    },
+    "incomplete-source/hosts/gpu/src/native_artifact/program/prepare/numeric_phase/paired_maps.rs": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/incomplete-source/hosts/gpu/src/native_artifact/program/prepare/numeric_phase/paired_maps.rs.gz",
+      "sha256": "b001bbb62791130591988ed752e262db35c3043000ddb3e341bc14f7f693dfbc",
+      "compressed_sha256": "ebe1a9469b1bb9ba834af557690d480105fb1ce10a3693562c2b7036dccacf0b"
+    },
+    "incomplete-source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/incomplete-source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs.gz",
+      "sha256": "fcfcd2a0ddb6e3e415550dce3e0f04c273163bc07f43380c7d74a45833a2022f",
+      "compressed_sha256": "9aed8a7c5fff3c0c63d787384b92317a24a6c50937ce5b5bf8cb7c1c284d84fb"
+    },
+    "incomplete-source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/incomplete-source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs.gz",
+      "sha256": "dcd9aea7ba45b0871a38e14f7e778cd65666d61afaa44e0571af95730af6140f",
+      "compressed_sha256": "64020d524c49f186fd27c3608b1e6e80e1955d8a718b82200ddf4704e781d728"
+    },
+    "incomplete-source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/incomplete-source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs.gz",
+      "sha256": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a",
+      "compressed_sha256": "054775687e3f220aaa448075482f512cd900a051ec5fa4771612359bfbdd9d63"
+    },
+    "incomplete-source/src/engine/src/resident/numeric/mod.rs": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/incomplete-source/src/engine/src/resident/numeric/mod.rs.gz",
+      "sha256": "5cbfa19b6cc1052ebe2af37cf8a9053e7452698db94e98808063ceab187c2416",
+      "compressed_sha256": "dff53fca15c6c414212c36f2af102947fa3bc15921d492f600f2b43a591af7a0"
+    },
+    "incomplete-source.patch": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/incomplete-source.patch.gz",
+      "sha256": "3ff0f5269bf13f502eb783ef22636948bf927d66f76282139295dc4675092854",
+      "compressed_sha256": "0e8518cdd0a4d418c51b98c0d4331363cb7f44ce40d1221d8dbc1c274ff37bce"
+    },
+    "integrate.py": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/integrate.py.gz",
+      "sha256": "11d9833b36c5b338246223d85a75a8b2511317af8a30eeddedf12330d1958a7a",
+      "compressed_sha256": "3d2f613c8a77dd6bf1bdb0aea7c93c8a28c2ad157169d28519dbcf6a6270b21b"
+    },
+    "plan.json": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/plan.json.gz",
+      "sha256": "19e5da9fab485e5073d8d772f0dbe68c051a85a736b820628dbe86cf8d5789c9",
+      "compressed_sha256": "152b226ef26c543a22759d5161b85a7425ae8d2eb1dd42cd09efe7cf03198298"
+    },
+    "prepare.py": {
+      "path": "qualification/round-117-paired-inplace-maps-deferred/prepare.py.gz",
+      "sha256": "a7fd2ac67a77bdca196829a6db1dcfb39f7caed919990d4fb998dc6a4b7c03c8",
+      "compressed_sha256": "62f8398492739089c599849a0a91ac40e69eaa2c942637c473791f82a73e620c"
+    }
+  },
+  "restored_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "accepted_history_index_unchanged": 59,
+  "formal_history_entries_unchanged": 65
+}

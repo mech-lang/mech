@@ -1,0 +1,39 @@
+{
+  "previous": {
+    "entry_code_bytes": 5064,
+    "entry_stack_bytes": 1280,
+    "phase": {
+      "code_bytes": 652,
+      "stack_bytes": 128,
+      "input_words": 17,
+      "inherited_row_fold_spans": {
+        "0": [
+          40,
+          40,
+          1
+        ]
+      }
+    }
+  },
+  "current": {
+    "entry_code_bytes": 5128,
+    "entry_stack_bytes": 1264,
+    "phase": {
+      "code_bytes": 568,
+      "stack_bytes": 112,
+      "input_words": 15,
+      "inherited_row_fold_spans": {
+        "0": [
+          40,
+          40,
+          1
+        ],
+        "2": [
+          1600,
+          40,
+          40
+        ]
+      }
+    }
+  }
+}

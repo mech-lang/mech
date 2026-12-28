@@ -1,0 +1,164 @@
+{
+  "schema": "mech.polybench.automatic-storage-timing-plan.v1",
+  "case": "doitgen",
+  "phase": "screen",
+  "lane": "kernel",
+  "hashes": {
+    "previous": {
+      "receipt_sha256": "597a2e82c920c6e80ab15b4f9d30082057cd892e5976a3e8b329f4ebbb53ca5e",
+      "compiler_sha256": "5b9cb21e14cba6e579c5078dae42c0a0d140fda220b3d9062dc9fa93e3965ef2",
+      "forms": {
+        "original": {
+          "object_sha256": "5beac245577781ddfd6da355eef2121fb09175e49ceff6e4952761c88f4be39a",
+          "score_sha256": "a7f6767c6fdc1cd76ea4ec51ab63c5dfa1d6bd62007b20d3766143d4a8b2e029",
+          "probe_sha256": "c0d9a88ec5ba0d28d4704c9468a14c33db892534c1b516a710f7f092ae706d13"
+        },
+        "decoded": {
+          "object_sha256": "5beac245577781ddfd6da355eef2121fb09175e49ceff6e4952761c88f4be39a",
+          "score_sha256": "a7f6767c6fdc1cd76ea4ec51ab63c5dfa1d6bd62007b20d3766143d4a8b2e029",
+          "probe_sha256": "c0d9a88ec5ba0d28d4704c9468a14c33db892534c1b516a710f7f092ae706d13"
+        }
+      }
+    },
+    "candidate": {
+      "receipt_sha256": "f701814e2ed011a8f2f47b802cf029b3d5ab8e3be9c654b4ed49006a7cb34ef0",
+      "compiler_sha256": "80de1befe4446af6f1e4fd00601015863c6873663ad317bc7f34546ef61ec35c",
+      "forms": {
+        "original": {
+          "object_sha256": "77585ed756ea872301e09ed46bbf45a4f10d4fdf24dbc58c040230dda08d9f83",
+          "score_sha256": "147bed6a3de2405cfb62cadca5cadd3c24e5918e23d4d1d72707f550ec7ad045",
+          "probe_sha256": "b91f88e70b8e3f23caa740f998c84d5db4319e14eef313842b642085d684a995"
+        },
+        "decoded": {
+          "object_sha256": "77585ed756ea872301e09ed46bbf45a4f10d4fdf24dbc58c040230dda08d9f83",
+          "score_sha256": "147bed6a3de2405cfb62cadca5cadd3c24e5918e23d4d1d72707f550ec7ad045",
+          "probe_sha256": "b91f88e70b8e3f23caa740f998c84d5db4319e14eef313842b642085d684a995"
+        }
+      }
+    },
+    "source_sha256": "fdcdb96925e013d913ed4ed88043636116c13e225d4124d0a0495dec97e81f37",
+    "strict_kernel_sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+    "complete_c": "e91ab80f9687f45687bc186c22ec15879a05597acb47e195a489b22450a3919f",
+    "c_qualification": "6d99693a34d4685b7df29dec05c0266195c50a4b32551ffa85ae9b9f4aea8212",
+    "validation_sha256": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938",
+    "harness_sha256": "5a53fb0947903ca5f973ec929366a74caf3edde23703203e83ab42e47ac6d811"
+  },
+  "actors": {
+    "raw": [
+      "/private/tmp/mech-polybench-optimization/automatic-qualification/doitgen-candidate/original/score",
+      "raw"
+    ],
+    "pinned-c": [
+      "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen",
+      "1"
+    ]
+  },
+  "seed": 14435795091673103105,
+  "schedule": [
+    [
+      "raw",
+      "pinned-c"
+    ],
+    [
+      "raw",
+      "pinned-c"
+    ],
+    [
+      "raw",
+      "pinned-c"
+    ],
+    [
+      "pinned-c",
+      "raw"
+    ],
+    [
+      "pinned-c",
+      "raw"
+    ],
+    [
+      "pinned-c",
+      "raw"
+    ],
+    [
+      "pinned-c",
+      "raw"
+    ],
+    [
+      "raw",
+      "pinned-c"
+    ],
+    [
+      "raw",
+      "pinned-c"
+    ],
+    [
+      "pinned-c",
+      "raw"
+    ],
+    [
+      "raw",
+      "pinned-c"
+    ],
+    [
+      "pinned-c",
+      "raw"
+    ],
+    [
+      "pinned-c",
+      "raw"
+    ],
+    [
+      "raw",
+      "pinned-c"
+    ],
+    [
+      "raw",
+      "pinned-c"
+    ],
+    [
+      "raw",
+      "pinned-c"
+    ],
+    [
+      "pinned-c",
+      "raw"
+    ],
+    [
+      "pinned-c",
+      "raw"
+    ],
+    [
+      "pinned-c",
+      "raw"
+    ],
+    [
+      "pinned-c",
+      "raw"
+    ],
+    [
+      "raw",
+      "pinned-c"
+    ],
+    [
+      "raw",
+      "pinned-c"
+    ],
+    [
+      "raw",
+      "pinned-c"
+    ],
+    [
+      "pinned-c",
+      "raw"
+    ]
+  ],
+  "holdout_observations": 0,
+  "blocks": 24,
+  "fresh_process_per_observation": true,
+  "warmups_per_process": 1,
+  "cache_flush_bytes": 33556480,
+  "boundary": "Complete numerical kernel: the candidate direct entry performs current-geometry checks and compiler-generated scratch planning on every invocation; only the input and visible destination are ready externally. Published pinned C begins with all upstream buffers prepared. Validation excluded.",
+  "estimand": "candidate direct / pinned kernel C; absolute ratio only",
+  "uncertainty": "10,000 joint block bootstrap draws stratified by four balanced six-block epochs; percentile 95% limits",
+  "calls_timed": 0
+}

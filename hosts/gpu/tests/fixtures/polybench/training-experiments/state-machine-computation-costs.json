@@ -1,0 +1,588 @@
+{
+  "complete": true,
+  "cases": {
+    "gramschmidt": {
+      "C": {
+        "original_C": {
+          "ri_instructions": {
+            "median": 47296,
+            "blocks": [
+              45812,
+              46652,
+              47585,
+              47409,
+              47296,
+              46568,
+              48843
+            ],
+            "visits": 1,
+            "relative_to_C": 1.0
+          },
+          "ri_cycles": {
+            "median": 18070,
+            "blocks": [
+              23509,
+              6743,
+              18070,
+              21286,
+              12390,
+              24828,
+              16387
+            ],
+            "visits": 1,
+            "relative_to_C": 1.0
+          }
+        }
+      },
+      "accepted79": {
+        "before_first_jit": {
+          "ri_instructions": {
+            "median": 35437,
+            "blocks": [
+              34563,
+              35437,
+              37092,
+              36440,
+              35353,
+              45062,
+              34711
+            ],
+            "visits": 1,
+            "relative_to_C": 0.7492599797023004
+          },
+          "ri_cycles": {
+            "median": 28457,
+            "blocks": [
+              28457,
+              27108,
+              23777,
+              26468,
+              33679,
+              32989,
+              43799
+            ],
+            "visits": 1,
+            "relative_to_C": 1.574820143884892
+          }
+        },
+        "checked": {
+          "ri_instructions": {
+            "median": 460306,
+            "blocks": [
+              459268,
+              458227,
+              510793,
+              460306,
+              459470,
+              460387,
+              461202
+            ],
+            "visits": 1,
+            "relative_to_C": 9.732450947225981
+          },
+          "ri_cycles": {
+            "median": 235763,
+            "blocks": [
+              177310,
+              240858,
+              278454,
+              220860,
+              235763,
+              200794,
+              271067
+            ],
+            "visits": 1,
+            "relative_to_C": 13.047205312672938
+          }
+        },
+        "jit_root": {
+          "ri_instructions": {
+            "median": 420489,
+            "blocks": [
+              422114,
+              420489,
+              420111,
+              417548,
+              420459,
+              433021,
+              420518
+            ],
+            "visits": 2,
+            "relative_to_C": 8.890582713125847
+          },
+          "ri_cycles": {
+            "median": 205582,
+            "blocks": [
+              212119,
+              235701,
+              195292,
+              205582,
+              205849,
+              198766,
+              173902
+            ],
+            "visits": 2,
+            "relative_to_C": 11.376978417266187
+          }
+        },
+        "numeric_body": {
+          "ri_instructions": {
+            "median": 324693,
+            "blocks": [
+              329732,
+              324693,
+              325126,
+              324710,
+              323466,
+              324361,
+              324378
+            ],
+            "visits": 1,
+            "relative_to_C": 6.8651260148849795
+          },
+          "ri_cycles": {
+            "median": 91709,
+            "blocks": [
+              102530,
+              91709,
+              86020,
+              94516,
+              79112,
+              74304,
+              104136
+            ],
+            "visits": 1,
+            "relative_to_C": 5.075207526286663
+          }
+        }
+      },
+      "working188": {
+        "before_first_jit": {
+          "ri_instructions": {
+            "median": 27784,
+            "blocks": [
+              50660,
+              27670,
+              26173,
+              28110,
+              27784,
+              27731,
+              38949
+            ],
+            "visits": 1,
+            "relative_to_C": 0.5874492557510149
+          },
+          "ri_cycles": {
+            "median": 32857,
+            "blocks": [
+              46199,
+              27037,
+              47603,
+              24149,
+              37241,
+              32857,
+              23737
+            ],
+            "visits": 1,
+            "relative_to_C": 1.818317653569452
+          }
+        },
+        "checked": {
+          "ri_instructions": {
+            "median": 448868,
+            "blocks": [
+              448868,
+              457457,
+              445916,
+              454684,
+              464933,
+              446258,
+              446281
+            ],
+            "visits": 1,
+            "relative_to_C": 9.490612313937755
+          },
+          "ri_cycles": {
+            "median": 222173,
+            "blocks": [
+              195623,
+              250569,
+              196283,
+              195108,
+              297380,
+              222173,
+              239192
+            ],
+            "visits": 1,
+            "relative_to_C": 12.295130049806309
+          }
+        },
+        "jit_root": {
+          "ri_instructions": {
+            "median": 420437,
+            "blocks": [
+              439023,
+              418244,
+              419345,
+              421927,
+              420211,
+              420437,
+              421097
+            ],
+            "visits": 2,
+            "relative_to_C": 8.889483254397835
+          },
+          "ri_cycles": {
+            "median": 179514,
+            "blocks": [
+              233808,
+              169921,
+              173574,
+              192136,
+              167332,
+              214280,
+              179514
+            ],
+            "visits": 2,
+            "relative_to_C": 9.93436635307139
+          }
+        },
+        "numeric_body": {
+          "ri_instructions": {
+            "median": 324345,
+            "blocks": [
+              324651,
+              325254,
+              324345,
+              325169,
+              322951,
+              324274,
+              323428
+            ],
+            "visits": 1,
+            "relative_to_C": 6.857768098782138
+          },
+          "ri_cycles": {
+            "median": 88210,
+            "blocks": [
+              100861,
+              91831,
+              87402,
+              84545,
+              98421,
+              88210,
+              76555
+            ],
+            "visits": 1,
+            "relative_to_C": 4.881571665744327
+          }
+        }
+      }
+    },
+    "durbin": {
+      "C": {
+        "original_C": {
+          "ri_instructions": {
+            "median": 10530,
+            "blocks": [
+              10115,
+              10439,
+              10530,
+              12505,
+              11508,
+              11783,
+              10184
+            ],
+            "visits": 1,
+            "relative_to_C": 1.0
+          },
+          "ri_cycles": {
+            "median": 8307,
+            "blocks": [
+              7076,
+              5077,
+              8307,
+              9405,
+              8299,
+              10119,
+              15741
+            ],
+            "visits": 1,
+            "relative_to_C": 1.0
+          }
+        }
+      },
+      "accepted79": {
+        "before_first_jit": {
+          "ri_instructions": {
+            "median": 38771,
+            "blocks": [
+              39143,
+              38160,
+              38281,
+              38771,
+              39226,
+              37345,
+              42579
+            ],
+            "visits": 1,
+            "relative_to_C": 3.6819563152896486
+          },
+          "ri_cycles": {
+            "median": 43976,
+            "blocks": [
+              28180,
+              29772,
+              52620,
+              45332,
+              55558,
+              24322,
+              43976
+            ],
+            "visits": 1,
+            "relative_to_C": 5.293848561454196
+          }
+        },
+        "checked": {
+          "ri_instructions": {
+            "median": 164519,
+            "blocks": [
+              163746,
+              164909,
+              164060,
+              165875,
+              163052,
+              164519,
+              165372
+            ],
+            "visits": 1,
+            "relative_to_C": 15.62383665716999
+          },
+          "ri_cycles": {
+            "median": 143475,
+            "blocks": [
+              105370,
+              159093,
+              131478,
+              119950,
+              143475,
+              167228,
+              148495
+            ],
+            "visits": 1,
+            "relative_to_C": 17.271578187071146
+          }
+        },
+        "jit_root": {
+          "ri_instructions": {
+            "median": 124226,
+            "blocks": [
+              124226,
+              123880,
+              142743,
+              112679,
+              121389,
+              134920,
+              124696
+            ],
+            "visits": 2,
+            "relative_to_C": 11.797340930674263
+          },
+          "ri_cycles": {
+            "median": 113203,
+            "blocks": [
+              113203,
+              105634,
+              162448,
+              68208,
+              94191,
+              138324,
+              135711
+            ],
+            "visits": 2,
+            "relative_to_C": 13.627422655591669
+          }
+        },
+        "numeric_body": {
+          "ri_instructions": {
+            "median": 83838,
+            "blocks": [
+              84108,
+              82908,
+              83838,
+              86157,
+              85251,
+              83338,
+              83167
+            ],
+            "visits": 1,
+            "relative_to_C": 7.961823361823362
+          },
+          "ri_cycles": {
+            "median": 44102,
+            "blocks": [
+              57010,
+              25746,
+              44945,
+              41277,
+              41927,
+              44102,
+              44614
+            ],
+            "visits": 1,
+            "relative_to_C": 5.3090164921150835
+          }
+        }
+      },
+      "working188": {
+        "before_first_jit": {
+          "ri_instructions": {
+            "median": 29093,
+            "blocks": [
+              31658,
+              29622,
+              28771,
+              28766,
+              28764,
+              29093,
+              30263
+            ],
+            "visits": 1,
+            "relative_to_C": 2.7628679962013294
+          },
+          "ri_cycles": {
+            "median": 31813,
+            "blocks": [
+              43281,
+              30741,
+              53524,
+              9716,
+              31813,
+              47363,
+              15403
+            ],
+            "visits": 1,
+            "relative_to_C": 3.829661731070182
+          }
+        },
+        "checked": {
+          "ri_instructions": {
+            "median": 108611,
+            "blocks": [
+              109148,
+              109010,
+              107614,
+              110077,
+              108611,
+              108534,
+              107757
+            ],
+            "visits": 1,
+            "relative_to_C": 10.314434947768282
+          },
+          "ri_cycles": {
+            "median": 124534,
+            "blocks": [
+              117124,
+              123181,
+              124534,
+              121443,
+              152129,
+              139191,
+              155641
+            ],
+            "visits": 1,
+            "relative_to_C": 14.991452991452991
+          }
+        },
+        "jit_root": {
+          "ri_instructions": {
+            "median": 81250,
+            "blocks": [
+              81250,
+              84815,
+              86283,
+              80856,
+              81016,
+              81141,
+              83243
+            ],
+            "visits": 2,
+            "relative_to_C": 7.716049382716049
+          },
+          "ri_cycles": {
+            "median": 108208,
+            "blocks": [
+              109328,
+              104236,
+              158413,
+              92433,
+              274945,
+              108005,
+              108208
+            ],
+            "visits": 2,
+            "relative_to_C": 13.026122547249308
+          }
+        },
+        "numeric_body": {
+          "ri_instructions": {
+            "median": 43413,
+            "blocks": [
+              43413,
+              43264,
+              44650,
+              41582,
+              45941,
+              42785,
+              45962
+            ],
+            "visits": 1,
+            "relative_to_C": 4.122792022792023
+          },
+          "ri_cycles": {
+            "median": 33375,
+            "blocks": [
+              22361,
+              30824,
+              31527,
+              44564,
+              45165,
+              36934,
+              33375
+            ],
+            "visits": 1,
+            "relative_to_C": 4.01769591910437
+          }
+        }
+      }
+    }
+  },
+  "processes": 252,
+  "method": "Matched complete call and single instruction calibration in separate fresh processes, seven interleaved blocks. Nested scopes overlap. Operating system and debugger variation appear especially in cycle counts.",
+  "schema": "mech.polybench.state-machine-computation-costs.v1",
+  "created_at": "2026-12-01T13:27:46.459395+00:00",
+  "base_compiler_fingerprint": "7bf18913880290eaa45fca3cf6d59a3324e7e72639b0d9ed56f762da40a7a674",
+  "selection": "training-experiments/source-axis-witnesses-regressions.json",
+  "plan": "training-experiments/gramschmidt-computation-plan.json",
+  "accepted_history_index": 79,
+  "driver_sha256": {
+    "working188": "5a1235dd0a2d4f7638c50f94e8d271bed70bb52c6fb8782d7e052f99c591de52",
+    "accepted79": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1"
+  },
+  "C_sha256": {
+    "gramschmidt": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+    "durbin": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748"
+  },
+  "scored_elapsed_observations": 0,
+  "holdout_observations": 0,
+  "interpretation": [
+    "Gram\u2013Schmidt's generated numeric body used 6.86 times the instructions of the complete original C kernel in both compilers. The before-first-JIT interval improved substantially. The generated text is identical and the body has a single visit in both executables.",
+    "Durbin's generated numerical function is reached once and the release changes reduced its instructions from 7.96 to 4.12 times the fresh C kernel. Its complete checked call still costs over ten times C. Cycle samples are affected by debugger and kernel variation. These observations explain where physical work remains and do not assign a cause to a sub-percent elapsed regression."
+  ],
+  "archive": {
+    "path": "qualification/round-189-gramschmidt-computation/paired-process-counters.tar.gz",
+    "bytes": 4873128,
+    "sha256": "1c191645c6e1912908811a425d73ffac24f2ae15553056f75845766107e94edc"
+  }
+}

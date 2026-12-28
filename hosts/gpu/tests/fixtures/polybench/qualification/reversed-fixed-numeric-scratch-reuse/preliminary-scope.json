@@ -1,0 +1,47 @@
+{
+  "changed_optimization_objects": [
+    "adi",
+    "fdtd-2d",
+    "floyd-warshall",
+    "heat-3d",
+    "jacobi-1d",
+    "jacobi-2d",
+    "lu",
+    "ludcmp",
+    "symm",
+    "syr2k",
+    "syrk",
+    "trisolv",
+    "trmm"
+  ],
+  "trmm_comparison": {
+    "integration": {
+      "optimization-whole": {
+        "previous_ratio": 0.805953488372093,
+        "new_ratio": 1.069767441860465,
+        "speedup_percent": -24.660869565217393
+      },
+      "optimization-entry": {
+        "previous_ratio": 0.6308454664178791,
+        "new_ratio": 0.92605602039898,
+        "speedup_percent": -31.878260869565224
+      }
+    },
+    "integration-repeat": {
+      "optimization-whole": {
+        "previous_ratio": 0.6892727272727271,
+        "new_ratio": 1.0227272727272725,
+        "speedup_percent": -32.60444444444445
+      },
+      "optimization-entry": {
+        "previous_ratio": 0.6065497324964982,
+        "new_ratio": 0.9334241992573388,
+        "speedup_percent": -35.01885498800138
+      }
+    }
+  },
+  "trmm_unit_upper_bytes": 2488,
+  "trmm_unit_upper_sha256_in_accepted_broad_and_scoped_workers": "ce836345ca0b5f88366127dd951a5aec5ab8236a7904a1eec288001158cb8001",
+  "scoped_trmm_object_sha256": "f13f8f1381d497c41e1231aee3bd044aa6d138ec11e65347dfe442d8a1dd410e",
+  "previous_trmm_object_sha256": "f13f8f1381d497c41e1231aee3bd044aa6d138ec11e65347dfe442d8a1dd410e"
+}

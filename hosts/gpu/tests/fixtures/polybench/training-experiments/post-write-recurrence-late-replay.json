@@ -1,0 +1,165 @@
+{
+  "schema": "mech.polybench.private-recurrence-late-replay.v1",
+  "complete": true,
+  "actors": {
+    "working181": {
+      "pid": 24623,
+      "initial_source_preparations": 1,
+      "divisions": 39,
+      "published_bytes_by_division": {
+        "1": 16,
+        "2": 24,
+        "3": 32,
+        "4": 40,
+        "5": 48,
+        "6": 56,
+        "7": 64,
+        "8": 72,
+        "9": 80,
+        "10": 88,
+        "11": 96,
+        "12": 104,
+        "13": 112,
+        "14": 120,
+        "15": 128,
+        "16": 136,
+        "17": 144,
+        "18": 152,
+        "19": 160,
+        "20": 168,
+        "21": 176,
+        "22": 184,
+        "23": 192,
+        "24": 200,
+        "25": 208,
+        "26": 216,
+        "27": 224,
+        "28": 232,
+        "29": 240,
+        "30": 248,
+        "31": 256,
+        "32": 264,
+        "33": 272,
+        "34": 280,
+        "35": 288,
+        "36": 296,
+        "37": 304,
+        "38": 312,
+        "39": 320
+      },
+      "owner_words_before_original_failure": "3ce797b53eaa7a4a848c5eb9ed8139c8c6cb03658b0e6e940ae7ddb1816bfac3",
+      "original_source_error": {
+        "error": "execution: Library { origin: NativeMatchOrigin { node: NodeId(1), block: Some(2), local: Some(6) }, error: Kernel(IndexOutOfRange { index: 41, upper_bound: 40 }) }",
+        "status": "error"
+      },
+      "reached_original_settlement": [
+        49,
+        18446744073709551607
+      ],
+      "functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "bytes": 7988,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 15564,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": [
+            {
+              "offset": 1040,
+              "target": "mech_canonical_program_entry_v1_numeric_4",
+              "actual_address": 39896219648
+            }
+          ]
+        }
+      ]
+    },
+    "candidate": {
+      "pid": 29704,
+      "initial_source_preparations": 1,
+      "divisions": 78,
+      "published_bytes_by_division": {
+        "40": 16,
+        "41": 24,
+        "42": 32,
+        "43": 40,
+        "44": 48,
+        "45": 56,
+        "46": 64,
+        "47": 72,
+        "48": 80,
+        "49": 88,
+        "50": 96,
+        "51": 104,
+        "52": 112,
+        "53": 120,
+        "54": 128,
+        "55": 136,
+        "56": 144,
+        "57": 152,
+        "58": 160,
+        "59": 168,
+        "60": 176,
+        "61": 184,
+        "62": 192,
+        "63": 200,
+        "64": 208,
+        "65": 216,
+        "66": 224,
+        "67": 232,
+        "68": 240,
+        "69": 248,
+        "70": 256,
+        "71": 264,
+        "72": 272,
+        "73": 280,
+        "74": 288,
+        "75": 296,
+        "76": 304,
+        "77": 312,
+        "78": 320
+      },
+      "owner_words_before_original_failure": "3ce797b53eaa7a4a848c5eb9ed8139c8c6cb03658b0e6e940ae7ddb1816bfac3",
+      "original_source_error": {
+        "error": "execution: Library { origin: NativeMatchOrigin { node: NodeId(1), block: Some(2), local: Some(6) }, error: Kernel(IndexOutOfRange { index: 41, upper_bound: 40 }) }",
+        "status": "error"
+      },
+      "reached_original_settlement": [
+        49,
+        18446744073709551607
+      ],
+      "functions": [
+        {
+          "symbol": "mech_canonical_program_entry_v1_numeric_4",
+          "bytes": 10092,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        },
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 15564,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": [
+            {
+              "offset": 1040,
+              "target": "mech_canonical_program_entry_v1_numeric_4",
+              "actual_address": 52686667776
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "archive": {
+    "path": "qualification/round-182-post-write-recurrence/late-source-replay.tar.gz",
+    "sha256": "ba7a75310e8036331fab4bf459b2710d4edc597848c99f3abdf38232ed31518b",
+    "bytes": 54265,
+    "files": 30
+  },
+  "holdout_used": false,
+  "elapsed_observations": 0,
+  "result": "The speculative suffix completed 39 coefficient divisions before the out-of-range source read. It performed no canonical vector stores. The paid ordinary continuation replayed all 39 pivots, wrote exactly the same byte ranges as the control, and returned the same original error without repeating the first-write callback."
+}

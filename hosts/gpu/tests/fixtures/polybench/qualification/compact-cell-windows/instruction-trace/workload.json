@@ -1,0 +1,282 @@
+{
+  "nature": "Static dynamic-path instruction counts for one successful interior cell, from tagged sweep dispatch through the backedge. No elapsed times or retired-instruction measurements.",
+  "program": "seidel-2d",
+  "previous": {
+    "object_sha256": "70c43796ee36236b0eb6510f4e42ae0e9ce6f2eebf0b4d962c906e5f70b5e503",
+    "trace_intervals_inclusive": [
+      [
+        "0x48",
+        "0x4c"
+      ],
+      [
+        "0x5c",
+        "0x1f8"
+      ],
+      [
+        "0x214",
+        "0x218"
+      ]
+    ],
+    "instruction_histogram": {
+      "cmp": 12,
+      "b.eq": 4,
+      "b.hs": 2,
+      "sub": 11,
+      "cset": 6,
+      "and": 9,
+      "uxtb": 10,
+      "cbz": 10,
+      "madd": 9,
+      "ldr": 9,
+      "fmov": 10,
+      "fadd": 8,
+      "mov": 2,
+      "fdiv": 1,
+      "mov.d": 1,
+      "str": 1,
+      "add": 1,
+      "b": 2
+    },
+    "trace_instructions": 108,
+    "branches": [
+      {
+        "pc": "0x4c",
+        "instruction": "b.eq",
+        "target": "0x5c",
+        "taken": true,
+        "role": "control_flow"
+      },
+      {
+        "pc": "0x60",
+        "instruction": "b.eq",
+        "target": "0x21c",
+        "taken": false,
+        "role": "control_flow"
+      },
+      {
+        "pc": "0x68",
+        "instruction": "b.hs",
+        "target": "0x208",
+        "taken": false,
+        "role": "control_flow"
+      },
+      {
+        "pc": "0x70",
+        "instruction": "b.hs",
+        "target": "0x1fc",
+        "taken": false,
+        "role": "control_flow"
+      },
+      {
+        "pc": "0x78",
+        "instruction": "b.eq",
+        "target": "0x24c",
+        "taken": false,
+        "role": "coordinate_or_memory_guard"
+      },
+      {
+        "pc": "0x80",
+        "instruction": "b.eq",
+        "target": "0x25c",
+        "taken": false,
+        "role": "coordinate_or_memory_guard"
+      },
+      {
+        "pc": "0xa4",
+        "instruction": "cbz",
+        "target": "0x26c",
+        "taken": false,
+        "role": "coordinate_or_memory_guard"
+      },
+      {
+        "pc": "0xcc",
+        "instruction": "cbz",
+        "target": "0x280",
+        "taken": false,
+        "role": "coordinate_or_memory_guard"
+      },
+      {
+        "pc": "0xec",
+        "instruction": "cbz",
+        "target": "0x294",
+        "taken": false,
+        "role": "coordinate_or_memory_guard"
+      },
+      {
+        "pc": "0x10c",
+        "instruction": "cbz",
+        "target": "0x2a8",
+        "taken": false,
+        "role": "coordinate_or_memory_guard"
+      },
+      {
+        "pc": "0x124",
+        "instruction": "cbz",
+        "target": "0x2bc",
+        "taken": false,
+        "role": "coordinate_or_memory_guard"
+      },
+      {
+        "pc": "0x13c",
+        "instruction": "cbz",
+        "target": "0x2d0",
+        "taken": false,
+        "role": "coordinate_or_memory_guard"
+      },
+      {
+        "pc": "0x158",
+        "instruction": "cbz",
+        "target": "0x2e4",
+        "taken": false,
+        "role": "coordinate_or_memory_guard"
+      },
+      {
+        "pc": "0x170",
+        "instruction": "cbz",
+        "target": "0x2f8",
+        "taken": false,
+        "role": "coordinate_or_memory_guard"
+      },
+      {
+        "pc": "0x188",
+        "instruction": "cbz",
+        "target": "0x30c",
+        "taken": false,
+        "role": "coordinate_or_memory_guard"
+      },
+      {
+        "pc": "0x198",
+        "instruction": "cbz",
+        "target": "0x320",
+        "taken": false,
+        "role": "coordinate_or_memory_guard"
+      },
+      {
+        "pc": "0x1f8",
+        "instruction": "b",
+        "target": "0x214",
+        "taken": true,
+        "role": "control_flow"
+      },
+      {
+        "pc": "0x218",
+        "instruction": "b",
+        "target": "0x48",
+        "taken": true,
+        "role": "control_flow"
+      }
+    ],
+    "coordinate_or_memory_conditional_branches": 12,
+    "address_madd": 9,
+    "matrix_loads": 9,
+    "matrix_stores": 1,
+    "ordered_fadd": 8,
+    "fdiv": 1
+  },
+  "candidate": {
+    "object_sha256": "dbf62644f37ccf2535b8f906735af0d91fd8754359a5c4a1cec322c09dabbceb",
+    "trace_intervals_inclusive": [
+      [
+        "0x40",
+        "0x44"
+      ],
+      [
+        "0x54",
+        "0x94"
+      ],
+      [
+        "0x214",
+        "0x2e0"
+      ],
+      [
+        "0x2fc",
+        "0x300"
+      ]
+    ],
+    "instruction_histogram": {
+      "cmp": 6,
+      "b.eq": 2,
+      "b.hs": 3,
+      "mov": 6,
+      "sub": 9,
+      "ccmp": 6,
+      "b.ne": 1,
+      "madd": 2,
+      "add": 6,
+      "ldur": 1,
+      "ldr": 8,
+      "fmov": 10,
+      "fadd": 8,
+      "fdiv": 1,
+      "mov.d": 1,
+      "str": 1,
+      "b": 2
+    },
+    "trace_instructions": 73,
+    "branches": [
+      {
+        "pc": "0x44",
+        "instruction": "b.eq",
+        "target": "0x54",
+        "taken": true,
+        "role": "control_flow"
+      },
+      {
+        "pc": "0x58",
+        "instruction": "b.eq",
+        "target": "0x304",
+        "taken": false,
+        "role": "control_flow"
+      },
+      {
+        "pc": "0x60",
+        "instruction": "b.hs",
+        "target": "0x2f0",
+        "taken": false,
+        "role": "control_flow"
+      },
+      {
+        "pc": "0x68",
+        "instruction": "b.hs",
+        "target": "0x2e4",
+        "taken": false,
+        "role": "control_flow"
+      },
+      {
+        "pc": "0x94",
+        "instruction": "b.ne",
+        "target": "0x214",
+        "taken": true,
+        "role": "coordinate_or_memory_guard"
+      },
+      {
+        "pc": "0x2c8",
+        "instruction": "b.hs",
+        "target": "0x400",
+        "taken": false,
+        "role": "coordinate_or_memory_guard"
+      },
+      {
+        "pc": "0x2e0",
+        "instruction": "b",
+        "target": "0x2fc",
+        "taken": true,
+        "role": "control_flow"
+      },
+      {
+        "pc": "0x300",
+        "instruction": "b",
+        "target": "0x40",
+        "taken": true,
+        "role": "control_flow"
+      }
+    ],
+    "coordinate_or_memory_conditional_branches": 2,
+    "address_madd": 2,
+    "matrix_loads": 9,
+    "matrix_stores": 1,
+    "ordered_fadd": 8,
+    "fdiv": 1
+  },
+  "scored_calls": 0
+}

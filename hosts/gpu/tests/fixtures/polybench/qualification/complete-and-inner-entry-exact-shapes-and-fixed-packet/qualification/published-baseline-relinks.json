@@ -1,0 +1,6 @@
+{
+  "matches": 60,
+  "published_arm": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/full-candidate/arm/arm.json",
+  "published_arm_sha256": "decb88170e15e49432b1e61278c277eee55d1c5be1c4c0e02266f92e5b30dc4e",
+  "baseline_arm_sha256": "decb88170e15e49432b1e61278c277eee55d1c5be1c4c0e02266f92e5b30dc4e"
+}

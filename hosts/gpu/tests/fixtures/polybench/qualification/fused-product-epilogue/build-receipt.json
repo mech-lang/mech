@@ -1,0 +1,32 @@
+{
+  "source_commit": "3609154d4e1b9a39a54c26b69afa20d5e9b3b1a7",
+  "compiler_sha256": "180b249e0c7f9f4d09a74881bfc6daaa2923c41249cb07138591a181cb6e8ef4",
+  "source_hashes": {
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs": "6bf64a30d18e447a30f72f2115826cf1678dfe2fd227fea48d89bd7c145dfa07",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs": "424d96cd552461c6bf487aa629893580a9a0265f358434f7b093a44ea08a4e4b",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs": "13c286188e9824722797f0b77447483f9f432ae42e696b34130a6c1c6f67889d",
+    "hosts/gpu/src/native_artifact/program/compact/automatic_products.rs": "a2624b14732f95d935c9a4b5e0966cd94ad8d030ebdfa87c5a1a4b41d0d4a107",
+    "hosts/gpu/src/native_artifact/program/compact/matrix_storage.rs": "f6184bc490162b30fd1f3dedf8ae88d927606d7a2894e91a2d80ab25caa9cc24",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/compact_automatic_products.rs": "d353b534dbb6c446cdbfef1b0a53201adfaa711b7016702584dba0f677c43a3a",
+    "scripts/benchmark-polybench-automatic-storage.py": "f82dc1b65f4a496185cc9f2e7c45850353e7bafdf90e88ca0d63b9767f49a0e3",
+    "scripts/polybench_compact/gemm-complete.c": "98343401054d1e2bc56fc827ad03311872bc0530c8e3490262d80fb9289980dc",
+    "scripts/prepare-polybench-complete-control.py": "62764fba0bffa52e43a50498913e74f98c893fe0e0812c0086a431b641073110"
+  },
+  "build_transcript": "    Blocking waiting for file lock on artifact directory\n   Compiling mech-gpu v0.3.5 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu)\n    Finished `release` profile [optimized] target(s) in 1m 28s\n",
+  "qualification_host": "Uniformly rebuilt previous and candidate with the later optional workspace query, which is outside all timed entries. See host-identity.json.",
+  "arguments": [
+    "cargo",
+    "build",
+    "--offline",
+    "--release",
+    "-p",
+    "mech-gpu",
+    "--no-default-features",
+    "--features",
+    "canonical-native-program",
+    "--example",
+    "polybench_qualification",
+    "--target-dir",
+    "/private/tmp/mech-polybench-pr1000-target"
+  ]
+}

@@ -1,0 +1,111 @@
+{
+  "scope": "optimization15 only",
+  "qualifications": {
+    "A": {
+      "qualification_sha256": "c0cdfca48620537dd6d5b1160f1869264f3fc11a8eb16098ee50198dfed07b43",
+      "source_and_decoded_programs": 30
+    },
+    "B": {
+      "qualification_sha256": "019f79d0efb49eb953916df000086f6c4b4d21e8090cf8ca332825edeb3b67f0",
+      "source_and_decoded_programs": 30
+    }
+  },
+  "changed": {
+    "object": [
+      "correlation",
+      "deriche",
+      "durbin",
+      "gramschmidt"
+    ],
+    "entry": [
+      "correlation",
+      "deriche",
+      "durbin",
+      "gramschmidt"
+    ],
+    "whole": [
+      "correlation",
+      "deriche",
+      "durbin",
+      "gramschmidt"
+    ]
+  },
+  "actual": {
+    "2mm": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "3mm": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "atax": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "bicg": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "cholesky": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "correlation": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "covariance": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "deriche": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "doitgen": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "durbin": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "gemm": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "gramschmidt": {
+      "object": true,
+      "entry": true,
+      "whole": true
+    },
+    "mvt": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "nussinov": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    },
+    "seidel-2d": {
+      "object": false,
+      "entry": false,
+      "whole": false
+    }
+  },
+  "timing_observations": 0
+}

@@ -1,0 +1,44 @@
+{
+  "covariance": {
+    "matrix_shape": [
+      28,
+      28
+    ],
+    "previous_divisions": 784,
+    "current_divisions": 406,
+    "previous_post_product_output_traversals": 1,
+    "current_post_product_output_traversals": 0,
+    "note": "The compiled symmetric product preserves dot term order and mirrors after the scalar division."
+  },
+  "doitgen": {
+    "product_shapes": [
+      [
+        80,
+        12
+      ],
+      [
+        12,
+        12
+      ]
+    ],
+    "previous_arithmetic_code_bytes": 892,
+    "current_arithmetic_code_bytes": 1176,
+    "left_scalar_loads": [
+      5760,
+      2880
+    ],
+    "right_pair_loads": [
+      1440,
+      1440
+    ],
+    "reached_term_iterations": [
+      1440,
+      720
+    ],
+    "reached_term_instructions": [
+      36000,
+      27360
+    ],
+    "note": "Counts from the reached four-row loops and admitted dimensions. Exits and result publication are excluded."
+  }
+}

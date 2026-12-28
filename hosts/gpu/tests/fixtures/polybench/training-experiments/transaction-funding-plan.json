@@ -1,0 +1,69 @@
+{
+  "schema": "mech.polybench.transaction-funding-plan.v1",
+  "registered_at": "2026-12-02T00:32:24.222418+00:00",
+  "foundation_commit": "929ed5b7e737212d2fd5403ed1014f67b5a0260c",
+  "compiler_fingerprint": "df80703b4e91c50d564c2fcfb41d5b9c8b09a25c62acb29ea82bd9104ed41933",
+  "working_driver_sha256": "065ee6dba1a46ff277d76aaac0490b4cf6b1960cf005f22b1352664513cc881f",
+  "accepted_index": 89,
+  "training_profile_sha256": "40d0b8dfb9358118d8b5d361ad6dacb48003aaae95977ec71d2b547af7f1987b",
+  "whole_call_profile_sha256": "5c9986786aa149cffaa46a1c8f4652ec0bfafe1bf74d9290e4b917cd517c0cc4",
+  "before_dynamic_guard_blocks": {
+    "2568": {
+      "visits": 39,
+      "checked_integer_adds": 78,
+      "final_guard_branches": 39
+    },
+    "1464": {
+      "visits": 39,
+      "checked_integer_adds": 78,
+      "final_guard_branches": 39
+    }
+  },
+  "optimization_coverage": {
+    "2mm": [],
+    "3mm": [],
+    "atax": [],
+    "bicg": [],
+    "cholesky": [],
+    "correlation": [],
+    "covariance": [],
+    "deriche": [],
+    "doitgen": [],
+    "durbin": [
+      {
+        "header": 4,
+        "source_prices": [
+          "entry and rollback controls",
+          "source root traversal",
+          "source summary 32",
+          "source summary 53"
+        ]
+      }
+    ],
+    "gemm": [],
+    "gramschmidt": [
+      {
+        "header": 5,
+        "source_prices": [
+          "entry and rollback controls",
+          "source root traversal",
+          "source summary 17",
+          "source summary 34",
+          "source summary 48",
+          "source summary 84",
+          "source summary 118",
+          "source summary 171"
+        ]
+      }
+    ],
+    "mvt": [],
+    "nussinov": [],
+    "seidel-2d": []
+  },
+  "mechanism": "Use the immutable one-root visit bound and existing checked whole-transaction entry envelope to cover subsequent root and summary fuel guards. Each source site remains charged on its own selected edge. Ordinary calls, unsuccessful entry, arithmetic failure, late replay, and cold exits retain the original ledgers and errors.",
+  "proof": "For each fuel dimension let B be the exact root price, R its replay allowance and S the sum of all summary prices per traversal. Admission is after the first paid root with remaining credit >= N*(B+R+S), with checked integer arithmetic and N>=1. Cutting the sole source latch gives an acyclic traversal, so each summary executes at most once per visit. At any summary, credit after all reached debits is at least B+R because the first B is already paid. Before any later root, the same bound covers its original B+R check. Require the actual fixed guards, region/root prices, and iteration to match this model. Earlier code rejected unproved sources or chose ordinary execution at the same gate.",
+  "physical": "Repeat the complete Durbin basic-block trace against its exact new Object and original C kernel. The hot repeated summary branches must disappear while source divisions, outputs and debits match. Recheck native instructions, actual code and stack on optimization15, including unaffected programs. Measure elapsed separately.",
+  "training": "Fresh C, working195, formal90, accepted89 and all prior per-case winning executables in balanced labeled blocks. Select a frozen independent two-set run only from optimization15. Preserve case-level gains independently. Holdout is reporting only.",
+  "elapsed_observations": 0,
+  "holdout_observations": 0
+}

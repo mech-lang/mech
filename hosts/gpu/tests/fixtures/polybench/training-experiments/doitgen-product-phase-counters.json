@@ -1,0 +1,643 @@
+{
+  "schema": "mech.polybench.checked-product-phase-counters.v1",
+  "created_at": "2026-11-30T23:16:56.710053+00:00",
+  "case": "doitgen",
+  "source_selection": "training-experiments/doitgen-working-regression-diagnostic.json",
+  "totals": {
+    "C": {
+      "C_inline": {
+        "ri_instructions": {
+          "per_block": [
+            75764,
+            65774,
+            64358,
+            64414,
+            64751,
+            65516,
+            63393,
+            64087,
+            64080
+          ],
+          "median": 64414,
+          "minimum": 63393,
+          "maximum": 75764,
+          "raw_full": {
+            "per_block": [
+              113529,
+              104301,
+              102662,
+              103341,
+              102342,
+              103707,
+              101565,
+              102494,
+              103598
+            ],
+            "median": 103341,
+            "minimum": 101565,
+            "maximum": 113529
+          },
+          "raw_control": {
+            "per_block": [
+              37765,
+              38527,
+              38304,
+              38927,
+              37591,
+              38191,
+              38172,
+              38407,
+              39518
+            ],
+            "median": 38304,
+            "minimum": 37591,
+            "maximum": 39518
+          },
+          "nonpositive_after_calibration": 0
+        },
+        "ri_cycles": {
+          "per_block": [
+            20057,
+            14225,
+            12149,
+            8926,
+            7972,
+            16909,
+            15485,
+            17605,
+            3965
+          ],
+          "median": 14225,
+          "minimum": 3965,
+          "maximum": 20057,
+          "raw_full": {
+            "per_block": [
+              52579,
+              45483,
+              42707,
+              45336,
+              40914,
+              49934,
+              44820,
+              46884,
+              45985
+            ],
+            "median": 45483,
+            "minimum": 40914,
+            "maximum": 52579
+          },
+          "raw_control": {
+            "per_block": [
+              32522,
+              31258,
+              30558,
+              36410,
+              32942,
+              33025,
+              29335,
+              29279,
+              42020
+            ],
+            "median": 32522,
+            "minimum": 29279,
+            "maximum": 42020
+          },
+          "nonpositive_after_calibration": 0
+        },
+        "exact_instructions_from_earlier_census": 65096,
+        "adjusted_instruction_median_over_exact": 0.9895231657859161
+      }
+    },
+    "working72": {
+      "checked": {
+        "ri_instructions": {
+          "per_block": [
+            91434,
+            93512,
+            94067,
+            90852,
+            92402,
+            92769,
+            91564,
+            91143,
+            92779
+          ],
+          "median": 92402,
+          "minimum": 90852,
+          "maximum": 94067,
+          "raw_full": {
+            "per_block": [
+              128803,
+              129802,
+              131444,
+              128561,
+              129702,
+              129231,
+              128912,
+              129823,
+              130152
+            ],
+            "median": 129702,
+            "minimum": 128561,
+            "maximum": 131444
+          },
+          "raw_control": {
+            "per_block": [
+              37369,
+              36290,
+              37377,
+              37709,
+              37300,
+              36462,
+              37348,
+              38680,
+              37373
+            ],
+            "median": 37369,
+            "minimum": 36290,
+            "maximum": 38680
+          },
+          "nonpositive_after_calibration": 0
+        },
+        "ri_cycles": {
+          "per_block": [
+            73897,
+            80796,
+            99253,
+            63272,
+            82796,
+            80699,
+            79744,
+            73596,
+            82099
+          ],
+          "median": 80699,
+          "minimum": 63272,
+          "maximum": 99253,
+          "raw_full": {
+            "per_block": [
+              105118,
+              110156,
+              130320,
+              92633,
+              108807,
+              110427,
+              106714,
+              103539,
+              108771
+            ],
+            "median": 108771,
+            "minimum": 92633,
+            "maximum": 130320
+          },
+          "raw_control": {
+            "per_block": [
+              31221,
+              29360,
+              31067,
+              29361,
+              26011,
+              29728,
+              26970,
+              29943,
+              26672
+            ],
+            "median": 29361,
+            "minimum": 26011,
+            "maximum": 31221
+          },
+          "nonpositive_after_calibration": 0
+        }
+      },
+      "product": {
+        "ri_instructions": {
+          "per_block": [
+            55931,
+            58191,
+            55861,
+            56472,
+            53186,
+            56778,
+            53866,
+            55666,
+            54758
+          ],
+          "median": 55861,
+          "minimum": 53186,
+          "maximum": 58191,
+          "raw_full": {
+            "per_block": [
+              94377,
+              96061,
+              93426,
+              93520,
+              91954,
+              94932,
+              92329,
+              93773,
+              92134
+            ],
+            "median": 93520,
+            "minimum": 91954,
+            "maximum": 96061
+          },
+          "raw_control": {
+            "per_block": [
+              38446,
+              37870,
+              37565,
+              37048,
+              38768,
+              38154,
+              38463,
+              38107,
+              37376
+            ],
+            "median": 38107,
+            "minimum": 37048,
+            "maximum": 38768
+          },
+          "nonpositive_after_calibration": 0
+        },
+        "ri_cycles": {
+          "per_block": [
+            12550,
+            16050,
+            8616,
+            10992,
+            752,
+            9389,
+            12691,
+            7865,
+            11494
+          ],
+          "median": 10992,
+          "minimum": 752,
+          "maximum": 16050,
+          "raw_full": {
+            "per_block": [
+              36685,
+              41650,
+              35579,
+              38631,
+              35107,
+              37890,
+              39943,
+              41229,
+              34241
+            ],
+            "median": 37890,
+            "minimum": 34241,
+            "maximum": 41650
+          },
+          "raw_control": {
+            "per_block": [
+              24135,
+              25600,
+              26963,
+              27639,
+              34355,
+              28501,
+              27252,
+              33364,
+              22747
+            ],
+            "median": 27252,
+            "minimum": 22747,
+            "maximum": 34355
+          },
+          "nonpositive_after_calibration": 0
+        },
+        "exact_instructions_from_earlier_census": 55671,
+        "adjusted_instruction_median_over_exact": 1.0034129079772234
+      },
+      "derived": {
+        "ri_instructions": {
+          "estimated_outside_product_per_block": {
+            "per_block": [
+              35503,
+              35321,
+              38206,
+              34380,
+              39216,
+              35991,
+              37698,
+              35477,
+              38021
+            ],
+            "median": 35991,
+            "minimum": 34380,
+            "maximum": 39216
+          },
+          "positive_outside_product_blocks": 9,
+          "raw_full_above_product_blocks": 9
+        },
+        "ri_cycles": {
+          "estimated_outside_product_per_block": {
+            "per_block": [
+              61347,
+              64746,
+              90637,
+              52280,
+              82044,
+              71310,
+              67053,
+              65731,
+              70605
+            ],
+            "median": 67053,
+            "minimum": 52280,
+            "maximum": 90637
+          },
+          "positive_outside_product_blocks": 9,
+          "raw_full_above_product_blocks": 9
+        }
+      }
+    },
+    "candidate73": {
+      "checked": {
+        "ri_instructions": {
+          "per_block": [
+            77965,
+            78018,
+            77318,
+            79104,
+            77898,
+            78597,
+            79954,
+            77314,
+            78790
+          ],
+          "median": 78018,
+          "minimum": 77314,
+          "maximum": 79954,
+          "raw_full": {
+            "per_block": [
+              115617,
+              116662,
+              116443,
+              116820,
+              116544,
+              115250,
+              116350,
+              115406,
+              116186
+            ],
+            "median": 116350,
+            "minimum": 115250,
+            "maximum": 116820
+          },
+          "raw_control": {
+            "per_block": [
+              37652,
+              38644,
+              39125,
+              37716,
+              38646,
+              36653,
+              36396,
+              38092,
+              37396
+            ],
+            "median": 37716,
+            "minimum": 36396,
+            "maximum": 39125
+          },
+          "nonpositive_after_calibration": 0
+        },
+        "ri_cycles": {
+          "per_block": [
+            96933,
+            58720,
+            58969,
+            58139,
+            63421,
+            64084,
+            72518,
+            58173,
+            76572
+          ],
+          "median": 63421,
+          "minimum": 58139,
+          "maximum": 96933,
+          "raw_full": {
+            "per_block": [
+              126171,
+              97409,
+              90337,
+              89253,
+              91569,
+              91841,
+              99253,
+              93054,
+              103401
+            ],
+            "median": 93054,
+            "minimum": 89253,
+            "maximum": 126171
+          },
+          "raw_control": {
+            "per_block": [
+              29238,
+              38689,
+              31368,
+              31114,
+              28148,
+              27757,
+              26735,
+              34881,
+              26829
+            ],
+            "median": 29238,
+            "minimum": 26735,
+            "maximum": 38689
+          },
+          "nonpositive_after_calibration": 0
+        }
+      },
+      "product": {
+        "ri_instructions": {
+          "per_block": [
+            44144,
+            39949,
+            42320,
+            41885,
+            44197,
+            41045,
+            41639,
+            41425,
+            43294
+          ],
+          "median": 41885,
+          "minimum": 39949,
+          "maximum": 44197,
+          "raw_full": {
+            "per_block": [
+              81487,
+              80063,
+              81132,
+              79352,
+              80799,
+              79492,
+              80004,
+              80155,
+              80164
+            ],
+            "median": 80155,
+            "minimum": 79352,
+            "maximum": 81487
+          },
+          "raw_control": {
+            "per_block": [
+              37343,
+              40114,
+              38812,
+              37467,
+              36602,
+              38447,
+              38365,
+              38730,
+              36870
+            ],
+            "median": 38365,
+            "minimum": 36602,
+            "maximum": 40114
+          },
+          "nonpositive_after_calibration": 0
+        },
+        "ri_cycles": {
+          "per_block": [
+            4957,
+            -2787,
+            3099,
+            6724,
+            354,
+            -2158,
+            13444,
+            7883,
+            -3660
+          ],
+          "median": 3099,
+          "minimum": -3660,
+          "maximum": 13444,
+          "raw_full": {
+            "per_block": [
+              38076,
+              30981,
+              28580,
+              32081,
+              37428,
+              33702,
+              38343,
+              32448,
+              30723
+            ],
+            "median": 32448,
+            "minimum": 28580,
+            "maximum": 38343
+          },
+          "raw_control": {
+            "per_block": [
+              33119,
+              33768,
+              25481,
+              25357,
+              37074,
+              35860,
+              24899,
+              24565,
+              34383
+            ],
+            "median": 33119,
+            "minimum": 24565,
+            "maximum": 37074
+          },
+          "nonpositive_after_calibration": 3
+        },
+        "exact_instructions_from_earlier_census": 42711,
+        "adjusted_instruction_median_over_exact": 0.980660719720915
+      },
+      "derived": {
+        "ri_instructions": {
+          "estimated_outside_product_per_block": {
+            "per_block": [
+              33821,
+              38069,
+              34998,
+              37219,
+              33701,
+              37552,
+              38315,
+              35889,
+              35496
+            ],
+            "median": 35889,
+            "minimum": 33701,
+            "maximum": 38315
+          },
+          "positive_outside_product_blocks": 9,
+          "raw_full_above_product_blocks": 9
+        },
+        "ri_cycles": {
+          "estimated_outside_product_per_block": {
+            "per_block": [
+              91976,
+              61507,
+              55870,
+              51415,
+              63067,
+              66242,
+              59074,
+              50290,
+              80232
+            ],
+            "median": 61507,
+            "minimum": 50290,
+            "maximum": 91976
+          },
+          "positive_outside_product_blocks": 9,
+          "raw_full_above_product_blocks": 9
+        }
+      }
+    }
+  },
+  "relative_to_fresh_C": {
+    "product": {
+      "ri_cycles": {
+        "working72_over_C": 0.7727240773286468,
+        "candidate73_over_C": 0.21785588752196836
+      },
+      "ri_instructions": {
+        "working72_over_C": 0.8672183065793151,
+        "candidate73_over_C": 0.6502468407489055
+      }
+    },
+    "checked": {
+      "ri_cycles": {
+        "working72_over_C": 5.673040421792619,
+        "candidate73_over_C": 4.45841827768014
+      },
+      "ri_instructions": {
+        "working72_over_C": 1.434501816375322,
+        "candidate73_over_C": 1.2111963237805445
+      }
+    }
+  },
+  "measurement": "Nine interleaved blocks. Every complete or product-only counter reading subtracts a separate one-instruction calibration for that same actor and region in the same block. C executes the inlined timed loop. The Mech product interval spans the return from the checked prepare callback to entry into successful finish. The complete Mech interval spans the ordinary checked call after cache flush.",
+  "findings": [
+    "All nine blocks for each Mech compiler show a wider full checked cycle bracket than the materialized product span, both before and after calibration. This points to work around the kernel as the first target for the absolute Doitgen gap.",
+    "The candidate product-only cycle signal is below the control noise in three of nine blocks. An exact product or host percentage of elapsed time cannot be inferred.",
+    "The product-only instruction medians in the hardware study agree within 2 percent with the separately counted block entries for both Mech compilers. The C median agrees with its exact inlined body within 2 percent."
+  ],
+  "limits": "Cycle counts are process counters on separate debugger-stopped runs. A pause at product entry can perturb cache and scheduling. Three nonpositive candidate product-only cycle differences indicate insufficient resolution for a numerical split of uninstrumented wall time. The complete-minus-product difference supplies a directional comparison for prioritizing research. The formal wall-time and promotion decisions are unchanged.",
+  "all_live_code_bound": true,
+  "hardware_counter_observations": 90,
+  "elapsed_time_observations": 0,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-168-doitgen-counters/product-phase-counters.tar.gz",
+    "bytes": 48506,
+    "sha256": "e94b4d0b7539c13c506bbd2f765ccafe3f4e7b0f93fd26b45a69e1aef0eb553c",
+    "files": 494
+  }
+}

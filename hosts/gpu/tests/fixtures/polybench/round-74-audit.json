@@ -1,0 +1,166 @@
+{
+  "schema": "mech.polybench.formal-audit.v3",
+  "created_at": "2026-12-01T01:07:47.990500+00:00",
+  "candidate_label": "round-74-shared-shape-resolution",
+  "source_commit": "43d3901531fbdd3e6b7585cee04ead84a4229ebf",
+  "compiler_implementation_commit": "17d6cbbe1eae307b3a2a0807b27534a51a68f769",
+  "compiler_fingerprint": "69c88f2d3ab0469446fbf5a648a4c1fc99fe43c817ee2aabc9b216afb00a7422",
+  "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+  "source_frozen_for_both_sets": true,
+  "owned_raw_observations_reconciled": 1050,
+  "partitions": {
+    "optimization": {
+      "observations": 525,
+      "programs": 15,
+      "counts_by_actor_and_mode": {
+        "kernel_mech": 75,
+        "kernel_c": 75,
+        "kernel_incumbent": 75,
+        "kernel_reference": 75,
+        "fresh_mech": 75,
+        "fresh_c": 75,
+        "fresh_reference": 75
+      },
+      "same_fresh_C_for_both_Mech_ratios": true
+    },
+    "holdout": {
+      "observations": 525,
+      "programs": 15,
+      "counts_by_actor_and_mode": {
+        "kernel_mech": 75,
+        "kernel_c": 75,
+        "kernel_incumbent": 75,
+        "kernel_reference": 75,
+        "fresh_mech": 75,
+        "fresh_c": 75,
+        "fresh_reference": 75
+      },
+      "same_fresh_C_for_both_Mech_ratios": true
+    }
+  },
+  "finite_liveouts": {
+    "optimization": 595070,
+    "holdout": 436800
+  },
+  "matched_confirmation": {
+    "schema": "mech.polybench.matched-confirmation.v1",
+    "partition": "optimization",
+    "count": 15,
+    "samples_per_actor_case": 5,
+    "optimization_observations": 525,
+    "geomean_incumbent_over_candidate_kernel": 1.0351913511818904,
+    "case_speedups": {
+      "2mm": 1.1188092554531592,
+      "3mm": 1.0529048635550682,
+      "atax": 0.8642558505728403,
+      "bicg": 0.9818067450524991,
+      "cholesky": 0.9330582938294623,
+      "correlation": 0.9415099337748344,
+      "covariance": 1.0113393141764198,
+      "deriche": 1.8290811052209368,
+      "doitgen": 0.9502869493925616,
+      "durbin": 0.9780114722753346,
+      "gemm": 1.0054876033057851,
+      "gramschmidt": 1.153113127244794,
+      "mvt": 0.9515250832584449,
+      "nussinov": 1.0009091705735442,
+      "seidel-2d": 1.0077903682719547
+    },
+    "interval": [
+      1.0124777757610195,
+      1.1100153374430837
+    ],
+    "classification": "supported_improvement",
+    "uncertainty": {
+      "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+      "replicates": 10000,
+      "seed": 142071,
+      "confidence": 0.95,
+      "resampling": "Resample five whole actor blocks with replacement independently within each fixed optimization case; retain all fifteen cases with equal weight.",
+      "interpretation": "Conditional sampling uncertainty for this fixed campaign; does not establish effects across machines or eliminate persistent ordering effects."
+    },
+    "holdout_used": false,
+    "incumbent": {
+      "history_index": 70,
+      "label": "round-70-ordinary-product-input-coverage",
+      "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+      "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379"
+    },
+    "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "selection_policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf"
+  },
+  "matched_comparisons": "round-74-progress.json",
+  "qualification_checks": 16,
+  "passing_tests": 1029,
+  "passing_focused": 21,
+  "history_append_only": true,
+  "history_entries": 75,
+  "performance_acceptance": {
+    "history_index": 74,
+    "label": "round-74-shared-shape-resolution",
+    "source_commit": "43d3901531fbdd3e6b7585cee04ead84a4229ebf",
+    "history_entry_sha256": "59066c50f9a2c81b3b87e5505863b0d9fc0797c689b36fab8b184356f1e9e601",
+    "scores": {
+      "optimization": 6.301568483710125,
+      "holdout": 19.444414451205876
+    },
+    "previous_measured_index": 73,
+    "run_outcome": "mixed_or_tied",
+    "compared_to_accepted_index": 70,
+    "multipliers_vs_accepted": {
+      "optimization": 0.9660049795221801,
+      "holdout": 0.9959402042058012
+    },
+    "performance_gate": "accepted",
+    "selection_partition": "optimization",
+    "selection_outcome": "supported_improvement",
+    "holdout_use": "reported_only",
+    "selection_policy": "matched-confirmation-v5",
+    "geomean_incumbent_over_candidate_kernel": 1.0351913511818904,
+    "matched_effect_interval": [
+      1.0124777757610195,
+      1.1100153374430837
+    ],
+    "run_outcome_metric": "total_mech_over_c_kernel",
+    "comparison_basis": "incumbent and candidate measured in the same campaign",
+    "reporting_protocol_sha256": "f00c178ed06cb4f4a4b77723d19f0ee14fd65a47a1ef46f8c0d142777cf6c0e2",
+    "accepted_index_after_run": 74
+  },
+  "raw_evidence": {
+    "path": "qualification/round-170-shared-shape-resolution/formal-raw-observations.tar.gz",
+    "sha256": "a0776fb8a1f2d13269260f5ae5ef6cb9698087d23cbea28ee9987ae7682dc4e1",
+    "bytes": 2781431,
+    "files": 2103
+  },
+  "holdout_use": "Report generalization. Only the fixed optimization set contributes to selection, confirmation and follow-up target selection.",
+  "known_native_tests": {
+    "command": [
+      "/private/tmp/mech-polybench-optimization/round-170/shared-shape-resolution/shared-shape-library-tests",
+      "--test-threads=1",
+      "--exact",
+      "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+      "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+      "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+      "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+      "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+      "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+      "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+      "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+    ],
+    "exit_code": 101,
+    "log_sha256": "c7f7942f58e5ea8a68c98e823d022b39078694c93f650c9ff6827c1444718291",
+    "tested": 8,
+    "identical_inherited_failures": [
+      "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+      "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+      "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+      "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+      "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+      "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+      "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+      "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+    ],
+    "formerly_failing_now_pass": [],
+    "comparison": "Prior full native-library run and exact parent comparison archived in the phase-state qualification. This supplementary check reruns those eight tests on the candidate."
+  }
+}

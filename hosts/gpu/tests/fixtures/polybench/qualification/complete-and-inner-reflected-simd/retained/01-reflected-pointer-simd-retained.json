@@ -1,0 +1,94 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "The source-proved packed update removes 2,880 reached loop instructions. Two fresh confirmations show a 7.87% Durbin compiled-entry gain with a pooled 95% interval from +0.67% to +12.55%. The complete-call effect is inconclusive. All previous optimization actors except Durbin match the register-lane stage.",
+  "scope": [
+    "durbin"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/fp-register-lane-multiply/compiler",
+      "sha256": "570516c0a705fc5463969b2db0215a5623bd58c6231000942b670f48b79eceee"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/compiler",
+      "sha256": "14a323ba47cc4ddd2f1c2937bf53ec9b69758e88b251bd39c2ff781aa4072d8f"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/studies/reflected-pointer-simd/intent.json",
+    "sha256": "18e16455ab71a661e4707c1635485f54d73cac25e957a932a16405418f05e504"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/studies/reflected-pointer-simd/plan.json",
+    "sha256": "7b5d862685c4999d6838009427241c7f422061f07850834a90f9bed0f095524d"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/studies/reflected-pointer-simd/screen-whole/result.json",
+        "sha256": "230d011c692d7b0208e546771512fd7a0571f5d45164190801669772608bb608"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/studies/reflected-pointer-simd/screen-whole/observations.jsonl",
+        "sha256": "ea65666bbbd55601175f1108a6806c51127e32b334bd588ed4ace18242a3a2b0"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/studies/reflected-pointer-simd/screen-entry/result.json",
+        "sha256": "072ade71324bd890b1827c95154b6f061fd53462b80804bd2eb32beeed122e27"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/studies/reflected-pointer-simd/screen-entry/observations.jsonl",
+        "sha256": "cbfed3566d28f7e18a46f8bd842c7331c20cb505cff6f4b225b140d3ce1ceed9"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/studies/reflected-pointer-simd/confirm-whole/result.json",
+        "sha256": "5dd21ce432edc5155a1688db61504db7714511104f6b7843c4545e300808ad97"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/studies/reflected-pointer-simd/confirm-whole/observations.jsonl",
+        "sha256": "7ac8fe4856080ec12b0d24517c777cfab3c39fac349db007a151645076343ab8"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/studies/reflected-pointer-simd/confirm-entry/result.json",
+        "sha256": "6e536625613535bac0607f68c36683c6ea61a7c97164bc706310e63091e9cc30"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/studies/reflected-pointer-simd/confirm-entry/observations.jsonl",
+        "sha256": "04cde04c79bc3c91d75613acdff969e96398b8fd116e98e807e1a255cd043aa6"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/scope.json",
+      "sha256": "dab68f9147ec2924d2cffd6d7dbbdf303bea9864134e54890859cb2b2fafd8fb"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/reflected-work.json",
+      "sha256": "9b23c0f7f1812cc320463c76f9b6508a0b324bf4c4af53bb66d3894e483cac07"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/pooled-confirmations.json",
+      "sha256": "c04d48953a229ff07edcfe9738698ad1cff9657f4d56dc5c283797cf649eaf11"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/edge-A/receipt.json",
+      "sha256": "77a326fb7473869b1083315e020ac8edf7675851d1555398e6cd0a60673b6751"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/edge-B/receipt.json",
+      "sha256": "c80b59d5cdb28de4308a3658517dbc44e7928ea03da873f49013a9bd3cae6e06"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/source-binding.json",
+      "sha256": "398dd5dd38a103f5384cee398e3857a3e9d581fd36213dbc18e8b66a516ba557"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

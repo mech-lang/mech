@@ -1,0 +1,77 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "created_at": "2026-11-29T03:35:17.827447+00:00",
+  "name": "ordered-term-simd",
+  "source_parent": "c38c4b1dc561290409509b3f3c3ba9fc604f239f",
+  "foundation_commit": "dc8c4effea5e815de430b2a7d5c53f5a881aa92f",
+  "foundation_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "accepted_round": 59,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "accepted_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-69/closed-map-result-validation/closed-map-result-validation-complete-driver",
+  "accepted_driver_sha256": "fd5cc466e803c5edcd8fa91065f39a3ad44386d8c568ffbec355568f32359c40",
+  "formal_history_index": 65,
+  "versions": {
+    "ir": 450,
+    "work": 157,
+    "abi": 48
+  },
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core_tests.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_pairs_tests.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/streams.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/directions.rs"
+  ],
+  "active_target": {
+    "case": "durbin",
+    "mech_over_c": 20.321357519826964,
+    "mech_median_seconds": 2.625e-05,
+    "c_median_seconds": 1.2917444109916687e-06
+  },
+  "user_direction": "User returned to slowest optimization benchmark first, picking lowest hanging general compiler work. Active Durbin20.321357519826964x C. Retain exactR62 Seidel1.62 lowering, O-only selection/strict aggregate promotion, H report-only.",
+  "profiling_basis": "Direct frozen C-versus-Mech comparison training-experiments/c-versus-mech-durbin.json:actual424B C inlined numeric region byte-exact same sampled PID,40 finite outputs exact. C packs two independent term products then adds product0 andproduct1 in original order. R100 Mech scalar-dot header6.10percent of1771 execution samples;Mech whole numeric code8676B versus424B C region (different guard/host scope). Generated34.78percent self,resource13.27percent,planning11.52percent,allocation6.44percent show arithmetic alone cannot erase full gap. Active accepted Durbin20.321x;no H diagnosis.",
+  "transformation": "Extend shared numeric_dot_core for scalar outputs only:when all actual signed byte steps match source-derived forward+8/reverse-8 emission hints and at least2terms remain,load2terms perstream,multiplyF64x2,extract each product and add them sequentially to the original scalar accumulator. Share RHS packedload across1..4 independent rows. Carry lower-address pair pointers by+16/-16 through the pair loop,reverse complete64bit lanes with EXT-compatible byte shuffle. Scalar original loop remains for unsupported geometry,empty/singleton/odd tails. Output-column SIMD remains unchanged. Do not combine rejectedR99 independent-cell SIMD.",
+  "invariants": [
+    "All30 idiomatic programs,inputs,C binaries/flags,tolerances,caps,split,timing/cache and weights fixed. O-only target,training and strict formal promotion. H report-only,never tuning/selection/veto/retry/rollback.",
+    "Cranelift sole Mech generator;shared ordered dot used by source-dot maps and matrix/matrix-vector products. No benchmark-name,MINI-size/input-value production rule,new runtime dispatch/allocation/cache/frame/ABI. Bool/U64/I64/F64 scalar paths preserved.",
+    "Direction hints are private compile-time emission choices only. Existing joint-affine corner/subexpression/bank/geometry/current immutable loan proofs still run. Every packed stream additionally must have actual byte step exactly+8 or-8. Unknown/mixed source coefficient hint defaults forward;actual mismatch uses unchanged scalar fallback.",
+    "Two products are independent SIMD lanes but reduction is NOT horizontal: each original+0 accumulator receives separately rounded product0 then product1 before the next original term pair. Preserve operand order,no FMA/reassociation/partial sums. Actual scalar fallback provides bitwise oracle for NaN payload,signedzero,subnormal/Inf/cancellation cases.",
+    "Pair loop reaches16byte loads only with2remaining original terms already inside admittedspan. Reverse lower pointer initialized once before loop,lanes swapped bit-for-bit,then\u00b116. Empty/null,no unaligned assumption,no widened OOB. Original scalar tail/checked error/private scratch/nonfinite replay/simultaneous reads/publication retained.",
+    "Keep all source fees/counters/owner/geometry/budget/transport/retirement/caps obligations. Execution counters must match accepted59 exactly;available reports do not prove memorybytes/nodes/RSS. Retain exactR62 Seidel16392B/stack288B and host preflight. No prior rejected constants/coordinates/private banks/countedloops/floatinghomes.",
+    "No Rust edits while owned jobs live. Preserve every attempt/failure/source/log. Exactly one qualified210-observation O probe per materially new FP;select iff aggregate raw accepted59/candidate>1 AND Durbin>1. If selected commit/push qualified compiler then900-observation formal65/29482 finite C outputs;strict O<7.852513248471486. No observed FP retries/exclusions."
+  ],
+  "qualification": "Executed test-only pair counters for both directions,1/2/4 independent rows,all signs/nonunit and zero strides,empty null/singleton/odd/even,unaligned guarded banks. Exact cancellation/NaN payload/signedzero/subnormal/Inf bits against actual original scalar path. Verify SIMD F64mul plus sequential scalar additions withoutFMA. Source-derived direction classifier checked-overflow/unknown/mixed selectors tests. Existing complete source-dot/matrix/vector/epilogue/phase masks original/decoded/restored bounds,overflow,errors,aliases,nonfinite,replay,budget denial/recovery. Broad all30,scalar/compression/shared-semantic/ABI/resource andbothfeatures.17002 finite O C values/counters exact. O15 emissioncode/stackcensus and samePID actual Durbin packed-term path proof before soleprobe.",
+  "untimed_gate": "O15 exact accepted59 counters and17002 finite C values; zero performance observations.",
+  "training_probe": {
+    "actors": [
+      "accepted59",
+      "candidate"
+    ],
+    "samples_per_actor_case": 7,
+    "observations": 210,
+    "selection": "Exactly one fresh-process O15 probe per qualified materially changed FP. Select iff raw equal-weight GM accepted59/candidate median speedup>1 AND active Durbin raw speedup>1,all source counters exact andR62 native lowering preserved. H unused."
+  },
+  "formal_acceptance": "If selected commit/push clean qualified source/driver,one frozen900-observation formal65/29482 finite C values,append immutable66th history entry. Promote solely O15 Mech/C<7.852513248471486,attained parity wins maintained(currentlynone). H independently report-only. Preserve all raw/reference/C controls and every observation;no retries.",
+  "performance_observations": 0,
+  "static_gate": "Prove actual packed term multiplies and lane0thenlane1 scalaradds executed,380pairs+20tails for normalDurbin780terms. Bind nativecode to exactObject/samePID. Record all Ocode/stack changes and exact Seidel;original output-cell reverseSIMD absent. Record physical loop changes without speedup forecasts.",
+  "target_policy": "optimization-target-policy-v2.json",
+  "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+  "prior_related_work": "C directly demonstrates exact arithmetic technique. R61 paired scalar terms/R93 pointer induction remained scalar multiplications and failed;this new material transformation replaces two independent products/loads with packedSIMD,then restores exact original scalar accumulation. R99 packed independent outputcells,not dot terms,failed aggregate and is not combined. R94 coordinates/R55 selectedcopies/R96/R98 imports remain absent.",
+  "reporting": "Report both formal O/H ratios and rawspeedups ifselected;no new H ifunselected. IndividualtablesMech/Cdescending,allregressions,code/stack/driverstats withscope. No hardware retiredinstruction orpeakmemory claims from static/source counters."
+}

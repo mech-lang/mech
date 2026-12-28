@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "deriche": {
+        "previous_ratio": 0.9789950820351317,
+        "new_ratio": 0.9779534545166702,
+        "speedup_percent": 0.10651095035769664,
+        "interval95_percent": [
+          -0.9451158820372951,
+          1.4878568733655895
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.9789950820351317,
+        "new_ratio": 0.9779534545166702,
+        "speedup_percent": 0.10651095035769664,
+        "interval95_percent": [
+          -0.9451158820372951,
+          1.4878568733655895
+        ]
+      }
+    },
+    "campaigns": [
+      "inline-f64-cell-copy-deriche",
+      "inline-f64-cell-copy-deriche-recheck",
+      "inline-f64-cell-copy-deriche-confirm-three",
+      "inline-f64-cell-copy-deriche-confirm-four"
+    ],
+    "observation_sha256": [
+      "d25b04bdb88b653445c579311e4f772382a61cba4517d84b07e65eb7fcf959e6",
+      "3d14fc93e4b8807e63f37cc4687948b6ed9987c3b06814f355c5d40277819e35",
+      "9c1e52d577cc1451f9d11eb4a1f22e4c16ee3ca3219ffa126af7196e403f8d08",
+      "15284e7044f79ce6bb9a5208a8a57c9515acf7ee61cfc1c422c5da5ee2addde7"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "deriche": {
+        "previous_ratio": 0.9811004755939178,
+        "new_ratio": 0.975579857630937,
+        "speedup_percent": 0.5658806831443597,
+        "interval95_percent": [
+          -0.5063223946022211,
+          1.4295872142532584
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.9811004755939178,
+        "new_ratio": 0.975579857630937,
+        "speedup_percent": 0.5658806831443597,
+        "interval95_percent": [
+          -0.5063223946022211,
+          1.4295872142532584
+        ]
+      }
+    },
+    "campaigns": [
+      "inline-f64-cell-copy-deriche",
+      "inline-f64-cell-copy-deriche-recheck",
+      "inline-f64-cell-copy-deriche-confirm-three",
+      "inline-f64-cell-copy-deriche-confirm-four"
+    ],
+    "observation_sha256": [
+      "8036bfd9a0f7ab90312e772e9061a8e74e0725d2bd57c6d662411082b7927cc8",
+      "a11100a1407ee2ef2bbdf053731e9fffc40e82b01e2e7f8b8cae5056b9ffb541",
+      "39c2cf0ae608a3b98440608c74b70d8e6bb37d4c06984595309a787224ec968d",
+      "df26e87e01e6c8bf204b0eebb5af3eb7724a0cffd1d4e141f18133565d61729f"
+    ]
+  }
+}

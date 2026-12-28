@@ -1,0 +1,64 @@
+{
+  "schema": "mech.polybench.matrix-loan-placement.v1",
+  "accepted": "accepted",
+  "accepted_history_index": 102,
+  "registry": {
+    "accepted": {
+      "path": "/private/tmp/mech-polybench-optimization/round-219/product-registry-layout/layout-driver",
+      "sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99",
+      "compiler_fingerprint": "46d2603be0bc61545a1a06ebbd7a8a689e80a5617f10b1c837125b0a35c250d0",
+      "source_head": "30e3df961627ab8a152defa790e2355434c69566",
+      "source_patch_sha256": "3d7fdf1a47283e8204dff8fbc1645ad5a3ad3f598c594a59598b7de8ab2d6203",
+      "build_log_sha256": "4b0b2566e222abb6af536ebb2ee19325af6677bb31030bc358c58a0bf1623907"
+    },
+    "working": {
+      "path": "/private/tmp/mech-polybench-optimization/round-220/invocation-matrix-loan/invocation-loan-driver",
+      "sha256": "71172a1b017550ddcf329b7e32898e64d1af876fc419854e66c59a7e51d0a5b3",
+      "compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
+      "source_head": "4b6be76b82c6b9fb209083b079696c1f192bd16c",
+      "source_patch_sha256": "cde45f6f21e5cda2e744be7039e40bc6c8e40c6f02996d32fd944de4e920f29c",
+      "build_log_sha256": "f3ce1e49a4a86576bf9b8464420c8088a47e462efb5da4af50b9ac2fc97a0556"
+    },
+    "borrowed": {
+      "path": "/private/tmp/mech-polybench-optimization/round-221/matrix-loan-placement/borrowed/borrowed-driver",
+      "sha256": "6007a8521f8c4f00a4f572e320cc2938b66b9f39b8d4369bd118113905c538c5",
+      "compiler_fingerprint": "eab4990b302b0ac33c58ebd0b7cfc55e5be9ef7c2a8e7efacdb8f5f8ed9336b8",
+      "source_head": "f89de7ad48eef1c639f9cd9e22f49cc8b3c9af60",
+      "source_patch_sha256": "fa06cfbb2fd2f85a63e448c16153edd92d6ed4e1441db7091c45b3879f5d3b7b",
+      "build_log_sha256": "ef50cda0e52ab1fa81b995a5a164b8b0b7b19e4a57c7127efe23d03368999560"
+    },
+    "inline": {
+      "path": "/private/tmp/mech-polybench-optimization/round-221/matrix-loan-placement/inline/inline-driver",
+      "sha256": "fad8be93aba464d00edd1d7f68d1d9bb86329073886acd5f46278a686b93e300",
+      "compiler_fingerprint": "57356a10d9a7945838fff4bc3f74cf246f8c1d9179fff1d4a2b67cb4a7202d99",
+      "source_head": "f89de7ad48eef1c639f9cd9e22f49cc8b3c9af60",
+      "source_patch_sha256": "c6123c55b4482dd7815c8cbd0284aa350db4041c9529f7169ec9087c57d532b2",
+      "build_log_sha256": "4b0b2566e222abb6af536ebb2ee19325af6677bb31030bc358c58a0bf1623907"
+    }
+  },
+  "c_build": "/private/tmp/mech-polybench-optimization/rebuilt-c",
+  "c_sha256": {
+    "2mm": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+    "3mm": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+    "atax": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092",
+    "bicg": "bd4b0260113dae3f89ec5f3f9cd184afbb52116df96478f9f67f5feb25dbb8a0",
+    "cholesky": "6710d27fc9e410fa389d06eabf53552a816cbd4c8db3e1ec36958c165039d75f",
+    "correlation": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b",
+    "covariance": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a",
+    "deriche": "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a",
+    "doitgen": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+    "durbin": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+    "gemm": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+    "gramschmidt": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+    "mvt": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8",
+    "nussinov": "e19004cdcabef6646bf08f7ef74e67132b36824b393c673224cbe77c445a0dd6",
+    "seidel-2d": "b3a0bc6646ebb2a6d75b45334f4349bee5cb385fccaaed979336eebc381419b4"
+  },
+  "observations": 3000,
+  "blocks_per_case": 20,
+  "schedule_sha256": "7f0f722afc3c296ef53fb95bfcb63c1c2623020932286928b15d5598277d826d",
+  "preflight_sha256": "4fb39a234fe6ec8ddc7e590279904574897d081783c515577aba70344a12cf41",
+  "object_evidence_sha256": "57bd93e9bf73c49581ed76b4421cde35969e9011fc8ed7d5b7fe03f5fa7de90b",
+  "selection_partition": "optimization",
+  "selection_rule": "Advance the candidate with the lowest equal-weight Mech/C geometric mean when it improves on the interleaved accepted compiler. Case effects are used to diagnose the interaction."
+}

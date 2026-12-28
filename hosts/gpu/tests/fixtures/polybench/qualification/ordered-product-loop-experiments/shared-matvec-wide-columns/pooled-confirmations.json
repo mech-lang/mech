@@ -1,0 +1,80 @@
+{
+  "whole": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.0973865328496906,
+        "new_ratio": 1.4004999419588133,
+        "speedup_percent": -21.643228966162773,
+        "interval95_percent": [
+          -25.910367323152727,
+          -17.663004199636223
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 2.077797180277566,
+        "new_ratio": 2.0593389693808324,
+        "speedup_percent": 0.8963172732211033,
+        "interval95_percent": [
+          -5.89651984472429,
+          7.770331709746525
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.5100154448314964,
+        "new_ratio": 1.6982650285192173,
+        "speedup_percent": -11.084817771456024,
+        "interval95_percent": [
+          -14.919972658030733,
+          -7.218526297497796
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-matvec-wide-columns",
+      "shared-matvec-wide-columns-recheck"
+    ],
+    "observation_sha256": [
+      "a5497c502a39451b0b5785924449eef4af47f6805aa8cd9638fd5c6beb0c051c",
+      "a4a85f43855565bbf1fc168ce04256b0f9d203f6f146598d1ce8a7d3a47486ae"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.0332533903568566,
+        "new_ratio": 1.1454170166146254,
+        "speedup_percent": -9.79238344033666,
+        "interval95_percent": [
+          -15.089778113000897,
+          -3.7957497568745002
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.294473007500643,
+        "new_ratio": 1.3862089690755668,
+        "speedup_percent": -6.6177584780814485,
+        "interval95_percent": [
+          -15.289192277680442,
+          0.4781103589409641
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.1565114023326688,
+        "new_ratio": 1.2600743397764163,
+        "speedup_percent": -8.218795842007488,
+        "interval95_percent": [
+          -13.28310266734386,
+          -3.8652152640364035
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-matvec-wide-columns",
+      "shared-matvec-wide-columns-recheck"
+    ],
+    "observation_sha256": [
+      "48cbef079b859ca74f0468b0803e51ee4a228c91112b18886d29ac2394995643",
+      "0bd3e9e673597e4da824499f4d992a8bdb6bf00e64c79820d0dfa83956800b2c"
+    ]
+  }
+}

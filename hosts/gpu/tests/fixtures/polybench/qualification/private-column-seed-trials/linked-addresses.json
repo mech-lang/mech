@@ -1,0 +1,54 @@
+{
+  "conditional-copy": {
+    "whole": {
+      "A": {
+        "mech_compact_allocate": "00000001000028c0",
+        "mech_compact_numeric_5": "0000000100039480",
+        "mech_compact_closed_v2": "000000010003a100"
+      },
+      "B": {
+        "mech_compact_allocate": "00000001000029c0",
+        "mech_compact_numeric_5": "0000000100039580",
+        "mech_compact_closed_v2": "000000010003a200"
+      }
+    },
+    "entry": {
+      "A": {
+        "mech_compact_allocate": "0000000100003a40",
+        "mech_compact_numeric_5": "0000000100039880",
+        "mech_compact_closed_v2": "000000010003a500"
+      },
+      "B": {
+        "mech_compact_allocate": "0000000100003b40",
+        "mech_compact_numeric_5": "0000000100039980",
+        "mech_compact_closed_v2": "000000010003a600"
+      }
+    }
+  },
+  "copy-size": {
+    "whole": {
+      "A": {
+        "mech_compact_allocate": "00000001000028c0",
+        "mech_compact_numeric_5": "0000000100039480",
+        "mech_compact_closed_v2": "000000010003a100"
+      },
+      "B": {
+        "mech_compact_allocate": "0000000100002a40",
+        "mech_compact_numeric_5": "0000000100039600",
+        "mech_compact_closed_v2": "000000010003a280"
+      }
+    },
+    "entry": {
+      "A": {
+        "mech_compact_allocate": "0000000100003a40",
+        "mech_compact_numeric_5": "0000000100039880",
+        "mech_compact_closed_v2": "000000010003a500"
+      },
+      "B": {
+        "mech_compact_allocate": "0000000100003bc0",
+        "mech_compact_numeric_5": "0000000100039a00",
+        "mech_compact_closed_v2": "000000010003a680"
+      }
+    }
+  }
+}

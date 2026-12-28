@@ -1,0 +1,2 @@
+56 files verified. All Mech and strict C bytes matched both live profile processes; all nonrelocated Mech instructions matched the frozen scored Object, with 208 relocation records. Both profile tables reproduced from raw PC histograms.
+Both native actors matched all 2,100 expected output words.

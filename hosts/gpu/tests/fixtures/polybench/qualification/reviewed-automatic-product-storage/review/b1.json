@@ -1,0 +1,57 @@
+{
+  "driver": "5b9cb21e14cba6e579c5078dae42c0a0d140fda220b3d9062dc9fa93e3965ef2",
+  "source": "19c44d0db499269602bc3dd659be87bd14cf23e050cd9a998e9428767a7d4e94",
+  "release": "",
+  "forms": {
+    "original": {
+      "object": "7cfda81287ae72d5222cde52128ca2b2a8ec17e6038aad47174de1db44dd1f30",
+      "worker": "0d63dd660eaa34633e7b3c8adcec8294d48c44040d7e1e1c4fc92f23fcf33151",
+      "observed": {
+        "denied0": [
+          103426,
+          2,
+          0,
+          1
+        ],
+        "denied1": [
+          103426,
+          3,
+          1,
+          1
+        ],
+        "denied2": [
+          103426,
+          4,
+          2,
+          1
+        ]
+      },
+      "mismatches": {}
+    },
+    "decoded": {
+      "object": "7cfda81287ae72d5222cde52128ca2b2a8ec17e6038aad47174de1db44dd1f30",
+      "worker": "0d63dd660eaa34633e7b3c8adcec8294d48c44040d7e1e1c4fc92f23fcf33151",
+      "observed": {
+        "denied0": [
+          103426,
+          2,
+          0,
+          1
+        ],
+        "denied1": [
+          103426,
+          3,
+          1,
+          1
+        ],
+        "denied2": [
+          103426,
+          4,
+          2,
+          1
+        ]
+      },
+      "mismatches": {}
+    }
+  }
+}

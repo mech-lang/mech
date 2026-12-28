@@ -1,0 +1,240 @@
+{
+  "previous": {
+    "lu": {
+      "entry_bytes": 11692,
+      "entry_stack_bytes": 2032,
+      "factor_phase_bytes": 3800,
+      "factor_phase_stack_bytes": 14992,
+      "object_sha256": "ec118305fd1e1c6be7530ef04d506244f20a00c925a5ed9f148e1d3e61331f8e"
+    },
+    "ludcmp": {
+      "entry_bytes": 22928,
+      "entry_stack_bytes": 3680,
+      "factor_phase_bytes": 3800,
+      "factor_phase_stack_bytes": 14992,
+      "object_sha256": "7b84ab46156d756a3c687d43828342f56d4fde0ed407ddd39c428058fe461bae"
+    },
+    "shared_identical_factor_phase": true,
+    "upper_loop_per_term": [
+      {
+        "pc": "0x7f0",
+        "opcode": "cmp\tx1, x27"
+      },
+      {
+        "pc": "0x7f4",
+        "opcode": "b.lo\t0x890"
+      },
+      {
+        "pc": "0x890",
+        "opcode": "sub\tx14, x0, #0x1"
+      },
+      {
+        "pc": "0x894",
+        "opcode": "madd\tx19, x14, x10, x25"
+      },
+      {
+        "pc": "0x898",
+        "opcode": "add\tx19, x28, x19, lsl #3"
+      },
+      {
+        "pc": "0x89c",
+        "opcode": "mul\tx5, x1, x4"
+      },
+      {
+        "pc": "0x8a0",
+        "opcode": "ldr\td0, [x19, x5]"
+      },
+      {
+        "pc": "0x8a4",
+        "opcode": "sub\tx5, x3, #0x1"
+      },
+      {
+        "pc": "0x8a8",
+        "opcode": "madd\tx5, x5, x10, x14"
+      },
+      {
+        "pc": "0x8ac",
+        "opcode": "add\tx14, x28, x5, lsl #3"
+      },
+      {
+        "pc": "0x8b0",
+        "opcode": "mul\tx5, x1, x13"
+      },
+      {
+        "pc": "0x8b4",
+        "opcode": "ldr\td1, [x14, x5]"
+      },
+      {
+        "pc": "0x8b8",
+        "opcode": "add\tx1, x1, #0x1"
+      },
+      {
+        "pc": "0x8bc",
+        "opcode": "fmul\td0, d1, d0"
+      },
+      {
+        "pc": "0x8c0",
+        "opcode": "fadd\td3, d3, d0"
+      },
+      {
+        "pc": "0x8c4",
+        "opcode": "b\t0x7f0"
+      }
+    ],
+    "lower_loop_per_term": [
+      {
+        "pc": "0xc54",
+        "opcode": "cmp\tx1, x5"
+      },
+      {
+        "pc": "0xc58",
+        "opcode": "b.lo\t0xd20"
+      },
+      {
+        "pc": "0xd20",
+        "opcode": "mov\tx12, #0x28"
+      },
+      {
+        "pc": "0xd24",
+        "opcode": "madd\tx13, x2, x12, x10"
+      },
+      {
+        "pc": "0xd28",
+        "opcode": "add\tx13, x6, x13, lsl #3"
+      },
+      {
+        "pc": "0xd2c",
+        "opcode": "mul\tx14, x1, x11"
+      },
+      {
+        "pc": "0xd30",
+        "opcode": "ldr\td16, [x13, x14]"
+      },
+      {
+        "pc": "0xd34",
+        "opcode": "madd\tx12, x0, x12, x2"
+      },
+      {
+        "pc": "0xd38",
+        "opcode": "add\tx12, x6, x12, lsl #3"
+      },
+      {
+        "pc": "0xd3c",
+        "opcode": "mul\tx13, x1, x9"
+      },
+      {
+        "pc": "0xd40",
+        "opcode": "ldr\td17, [x12, x13]"
+      },
+      {
+        "pc": "0xd44",
+        "opcode": "add\tx1, x1, #0x1"
+      },
+      {
+        "pc": "0xd48",
+        "opcode": "fmul\td16, d17, d16"
+      },
+      {
+        "pc": "0xd4c",
+        "opcode": "fadd\td0, d0, d16"
+      },
+      {
+        "pc": "0xd50",
+        "opcode": "b\t0xc54"
+      }
+    ]
+  },
+  "current": {
+    "lu": {
+      "entry_bytes": 11740,
+      "entry_stack_bytes": 2048,
+      "factor_phase_bytes": 3760,
+      "factor_phase_stack_bytes": 14976,
+      "object_sha256": "454eecfd7e5bc10714393689b5837a9d5e86cc1f71152ed1a2582cbd14b4e237"
+    },
+    "ludcmp": {
+      "entry_bytes": 22520,
+      "entry_stack_bytes": 3712,
+      "factor_phase_bytes": 3760,
+      "factor_phase_stack_bytes": 14976,
+      "object_sha256": "0e4902224df7199ef6e52e409595e7217fe6f1bf1c90bbfb65d9ad39809970af"
+    },
+    "shared_identical_factor_phase": true,
+    "upper_loop_per_term": [
+      {
+        "pc": "0x7f8",
+        "opcode": "ldr\td0, [x1]"
+      },
+      {
+        "pc": "0x7fc",
+        "opcode": "ldr\td1, [x14]"
+      },
+      {
+        "pc": "0x800",
+        "opcode": "sub\tx19, x19, #0x1"
+      },
+      {
+        "pc": "0x804",
+        "opcode": "add\tx1, x1, x13"
+      },
+      {
+        "pc": "0x808",
+        "opcode": "add\tx14, x14, x4"
+      },
+      {
+        "pc": "0x80c",
+        "opcode": "fmul\td0, d0, d1"
+      },
+      {
+        "pc": "0x810",
+        "opcode": "fadd\td16, d16, d0"
+      },
+      {
+        "pc": "0x814",
+        "opcode": "cbnz\tx19, 0x7f8"
+      }
+    ],
+    "lower_loop_per_term": [
+      {
+        "pc": "0xc50",
+        "opcode": "ldr\td0, [x1]"
+      },
+      {
+        "pc": "0xc54",
+        "opcode": "ldr\td1, [x2]"
+      },
+      {
+        "pc": "0xc58",
+        "opcode": "sub\tx9, x9, #0x1"
+      },
+      {
+        "pc": "0xc5c",
+        "opcode": "add\tx1, x1, x14"
+      },
+      {
+        "pc": "0xc60",
+        "opcode": "add\tx2, x2, x10"
+      },
+      {
+        "pc": "0xc64",
+        "opcode": "fmul\td0, d0, d1"
+      },
+      {
+        "pc": "0xc68",
+        "opcode": "fadd\td3, d3, d0"
+      },
+      {
+        "pc": "0xc6c",
+        "opcode": "cbnz\tx9, 0xc50"
+      }
+    ]
+  },
+  "recorded_factor_shape": [
+    40,
+    40
+  ],
+  "upper_terms": 10660,
+  "lower_terms": 9880,
+  "term_loop_instructions_removed": 154440,
+  "basis": "Count the continuing inner-loop instructions from the reached factor phase. Derive the term totals from the original triangular sums using the recorded size."
+}

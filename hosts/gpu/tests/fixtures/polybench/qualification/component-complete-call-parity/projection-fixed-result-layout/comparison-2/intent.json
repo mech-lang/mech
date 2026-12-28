@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "projection-fixed-result-layout-recheck",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/intent.md",
+      "sha256": "b8a230ae27750a560a80c1d47baa773d84babb27f2962fa96a49a992105e013f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/candidate.patch",
+      "sha256": "7bcc4dc043dcc419766d4448f9771066d737e6df3c977b7c7171eb599c3acf86"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/changed-input/qualification.json",
+      "sha256": "ae7ad1d19c82b5683fba43cd5c3078a96c082dc9871206d8cec9156c60bf57cd"
+    }
+  ],
+  "hypothesis": "The compiler lays out all three final matrices as a fixed, typed payload. The heap-independent entry returns that payload directly using the proved output order and extents. It writes no runtime view descriptors and has no result owner to reserve or release. The complete-call worker acquires the destination after starting the clock. Argument, geometry and overlap checks precede writes, and ordinary compact execution handles refusals.\n",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

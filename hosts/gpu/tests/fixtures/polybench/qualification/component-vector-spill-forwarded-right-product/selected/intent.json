@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "full-width-vector-spill-forwarding",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-vector-spill-forwarding/physical-work.json",
+      "sha256": "4ba9be3b727b32cb4cd07fbed7df088fcac728f470b5f46e23062a0aa0e93608"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-vector-spill-forwarding/focused-scope.json",
+      "sha256": "2d6dd8fc439f30ee77b27fa7e1bf985c4eb691228446ad5a5efdd1f1cbbc540d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-vector-spill-forwarding/intent.md",
+      "sha256": "1ae8b2a245d3069abb45c9056b973631e2478142f86f406d96976739fa940733"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-vector-spill-forwarding/edge-B/qualification.json",
+      "sha256": "6c2dc09066aa4fc603a78d228b80f00e324ae57f600362ba98741ff47375a5c9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-vector-spill-forwarding/measured.patch",
+      "sha256": "1991dd34a43eedf5e14abf6302d95549da2f4a989ec30d9de198fe45491c3af6"
+    }
+  ],
+  "hypothesis": "Keep the inline full-row product that reached complete-call parity. Extend the existing AArch64 private spill forwarding proof to full SIMD registers under a separate opt-in. Replace repeated reloads with moves only when a live SIMD register is proved to hold the same complete private spill slot. Preserve the direct and ordinary host boundaries.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

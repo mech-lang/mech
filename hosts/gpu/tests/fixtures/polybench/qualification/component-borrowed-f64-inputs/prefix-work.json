@@ -1,0 +1,20 @@
+{
+  "baseline": {
+    "symbol": "_mech_compact_closed_v2",
+    "prefix_instructions": 200,
+    "prefix_loads": 31,
+    "shape_or_admission_branches": 16,
+    "allocator_call_offset": 800
+  },
+  "candidate": {
+    "symbol": "_mech_compact_borrowed_f64_inputs_v1",
+    "prefix_instructions": 94,
+    "prefix_loads": 20,
+    "shape_or_admission_branches": 9,
+    "allocator_call_offset": 376
+  },
+  "transport_words": {
+    "baseline": 30,
+    "candidate": 20
+  }
+}

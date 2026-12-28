@@ -1,0 +1,257 @@
+{
+  "cases": [
+    "correlation",
+    "deriche"
+  ],
+  "decision": "Keep the outlined scalar-map compiler. Restoring Deriche's previous Object and reducing Correlation's code size left their reached source-work counters and payload requests unchanged. In the fresh confirmation the two-program complete ratio rose from 1.704\u00d7 to 1.744\u00d7 C and entry moved from 1.842\u00d7 to 1.837\u00d7 C. Deriche slowed at both boundaries. The execution evidence rules out increased payload work as the explanation. Target work inside the selected generator next. No holdout timing was collected.",
+  "retained_for_suite": false,
+  "measured_source": "61b9cf7ceee35467244376d0ffc7166ed0368e0b with source/measured-source.patch.gz",
+  "previous_source": "9cfb2610834d08d89071b5b2bb3f980db485a1b2",
+  "physical_compatibility": {
+    "timing_observations": 0,
+    "cases": {
+      "correlation": {
+        "original": {
+          "A": {
+            "object_sha256": "d70a1fde448c2cf62d5d808898b21fad789f871b804f94914bef5b072a5ddc35",
+            "code_bytes": 18156,
+            "stack_bytes": 1360,
+            "object_bytes": 21912,
+            "closed_generators": 0
+          },
+          "B": {
+            "object_sha256": "722b631db3a06aa2b5f24f16b061b39796e8de31f144f161e56e97527d7ac37e",
+            "code_bytes": 17668,
+            "stack_bytes": 1312,
+            "object_bytes": 19680,
+            "closed_generators": 0
+          },
+          "Preceding": {
+            "object_sha256": "052b50f5341b8c46ac00fa9f1d25263457aec07c6ae632eabd6701e75a8f2151",
+            "code_bytes": 17228,
+            "stack_bytes": 1232,
+            "object_bytes": 18528,
+            "closed_generators": 0
+          },
+          "executed_work_matches_current": true,
+          "payload_matches_current": true
+        },
+        "decoded": {
+          "A": {
+            "object_sha256": "d70a1fde448c2cf62d5d808898b21fad789f871b804f94914bef5b072a5ddc35",
+            "code_bytes": 18156,
+            "stack_bytes": 1360,
+            "object_bytes": 21912,
+            "closed_generators": 0
+          },
+          "B": {
+            "object_sha256": "722b631db3a06aa2b5f24f16b061b39796e8de31f144f161e56e97527d7ac37e",
+            "code_bytes": 17668,
+            "stack_bytes": 1312,
+            "object_bytes": 19680,
+            "closed_generators": 0
+          },
+          "Preceding": {
+            "object_sha256": "052b50f5341b8c46ac00fa9f1d25263457aec07c6ae632eabd6701e75a8f2151",
+            "code_bytes": 17228,
+            "stack_bytes": 1232,
+            "object_bytes": 18528,
+            "closed_generators": 0
+          },
+          "executed_work_matches_current": true,
+          "payload_matches_current": true
+        }
+      },
+      "deriche": {
+        "original": {
+          "A": {
+            "object_sha256": "a9d16691365337927c818d48df7ac68ddc31ea6bbb57180f3caf214251f824b7",
+            "code_bytes": 40160,
+            "stack_bytes": 38784,
+            "object_bytes": 49176,
+            "closed_generators": 2
+          },
+          "B": {
+            "object_sha256": "640f6f2698cd6b944a0fd3111b88bf247edd9edf67df4532ea73bd1a63cd0060",
+            "code_bytes": 38080,
+            "stack_bytes": 38640,
+            "object_bytes": 42680,
+            "closed_generators": 2
+          },
+          "Preceding": {
+            "object_sha256": "640f6f2698cd6b944a0fd3111b88bf247edd9edf67df4532ea73bd1a63cd0060",
+            "code_bytes": 38080,
+            "stack_bytes": 38640,
+            "object_bytes": 42680,
+            "closed_generators": 2
+          },
+          "executed_work_matches_current": true,
+          "payload_matches_current": true
+        },
+        "decoded": {
+          "A": {
+            "object_sha256": "a9d16691365337927c818d48df7ac68ddc31ea6bbb57180f3caf214251f824b7",
+            "code_bytes": 40160,
+            "stack_bytes": 38784,
+            "object_bytes": 49176,
+            "closed_generators": 2
+          },
+          "B": {
+            "object_sha256": "640f6f2698cd6b944a0fd3111b88bf247edd9edf67df4532ea73bd1a63cd0060",
+            "code_bytes": 38080,
+            "stack_bytes": 38640,
+            "object_bytes": 42680,
+            "closed_generators": 2
+          },
+          "Preceding": {
+            "object_sha256": "640f6f2698cd6b944a0fd3111b88bf247edd9edf67df4532ea73bd1a63cd0060",
+            "code_bytes": 38080,
+            "stack_bytes": 38640,
+            "object_bytes": 42680,
+            "closed_generators": 2
+          },
+          "executed_work_matches_current": true,
+          "payload_matches_current": true
+        }
+      }
+    },
+    "qualification": {
+      "scope": {
+        "scope": "optimization15 only",
+        "qualifications": {
+          "A": {
+            "qualification_sha256": "e2f0b0b43f23387536d3152e9bd79e3bacb5ae3cf698a211cf26316467904a6e",
+            "source_and_decoded_programs": 30
+          },
+          "B": {
+            "qualification_sha256": "786508c39c5008f02b747768c58992f69632e3a9744c402f4794e309f461c8e0",
+            "source_and_decoded_programs": 30
+          }
+        },
+        "changed": {
+          "object": [
+            "correlation",
+            "deriche"
+          ],
+          "entry": [
+            "correlation",
+            "deriche"
+          ],
+          "whole": [
+            "correlation",
+            "deriche"
+          ]
+        },
+        "actual": {
+          "2mm": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "3mm": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "atax": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "bicg": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "cholesky": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "correlation": {
+            "object": true,
+            "entry": true,
+            "whole": true
+          },
+          "covariance": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "deriche": {
+            "object": true,
+            "entry": true,
+            "whole": true
+          },
+          "doitgen": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "durbin": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "gemm": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "gramschmidt": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "mvt": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "nussinov": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "seidel-2d": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          }
+        },
+        "timing_observations": 0
+      },
+      "driver_sha256": "64b247b19b9e8ab88353cfcfb412157aad70976f09a84558ef308f7d5ee5e09d",
+      "native_regression_tests_passed": 106,
+      "early_region_emission_check": true,
+      "source_patch_sha256": "1820fc39fa6e64c4ea87e4784a9e4dab5ac29ce0cba872c5a57e8489c6dc551a",
+      "rectangular_original_and_decoded_shapes": [
+        "exclusive/original",
+        "exclusive/decoded",
+        "inclusive/original",
+        "inclusive/decoded"
+      ],
+      "independent_original_and_decoded_shapes": [
+        "range/original",
+        "range/decoded",
+        "values/original",
+        "values/decoded"
+      ],
+      "generator_original_and_decoded_shapes": [
+        "3x5-same/original",
+        "3x5-same/decoded",
+        "5x4-subtract/original",
+        "5x4-subtract/decoded",
+        "5x5-strided/original",
+        "5x5-strided/decoded"
+      ],
+      "focused_evidence": {
+        "rectangular-check/work-evidence.json": "e184b15b5816a85a11492000683374c7dff62c73ea94daeb507ea2924cb983e9",
+        "independent-check/work-evidence.json": "e3d2812574306cbee1c9d896c7e832530a4e1ec09f7517e52e413e9c0a2059f6",
+        "generator-check/evidence.json": "2272cb9846b9139bdcc7b09b256d69f90d6231efa162e4030717fb0e6b6a9d59"
+      }
+    }
+  },
+  "matched_component_plan": "559651716cc337ca71dc4790c695d380b7671663233b13b92663b4d757673b06",
+  "physical_evidence_sha256": "dfd9551864b15c2d6c6b4806c924f13bc9f78e1a0783cccfef56665810e1ec8b"
+}

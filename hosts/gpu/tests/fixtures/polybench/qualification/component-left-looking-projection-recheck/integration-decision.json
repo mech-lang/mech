@@ -1,0 +1,130 @@
+{
+  "cases": [
+    "gramschmidt"
+  ],
+  "decision": "Keep the published projection schedule. The source-proved cross-pivot schedule reaches its earlier-pivot loop with no spills and matches exact outputs and replay. Both complete-call and compiled-entry confirmations show a slowdown.",
+  "retained_for_suite": false,
+  "measured_source": "Exact measured source patch against 7a29427d220ff2dbcfdd6a4f4859410a1a8f0af5",
+  "previous_source": "7a29427d220ff2dbcfdd6a4f4859410a1a8f0af5",
+  "physical_compatibility": {
+    "work": "Retain each completed destination pair across preceding pivots. Temporary spilling in the inner loop is zero, and the 210 reached inner iterations update 4200 vector pairs in their original column-local pivot and row orders.",
+    "eligible_for_timing": true,
+    "measured_source_sha256": "e6a2c9317c366cf12004f8b03fded2dbb1d7c76c4afb0e1ccdadfa34854b87e8",
+    "forms": {
+      "original": {
+        "earlier_pivot_iterations": 210,
+        "inner_bounds": [
+          "0xcac",
+          "0xe9c"
+        ],
+        "reached_counts": {
+          "nonstack matrix load": 8400,
+          "factor lane multiply": 8400,
+          "coefficient write": 210,
+          "updated vector": 4200
+        },
+        "inner_instruction_count": 125,
+        "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+        "probe_sha256": "41423c1a60f69d0c60bae3332fe104c236f1a6bd287d00ea216351d166c74edc"
+      },
+      "decoded": {
+        "earlier_pivot_iterations": 210,
+        "inner_bounds": [
+          "0xcac",
+          "0xe9c"
+        ],
+        "reached_counts": {
+          "nonstack matrix load": 8400,
+          "factor lane multiply": 8400,
+          "coefficient write": 210,
+          "updated vector": 4200
+        },
+        "inner_instruction_count": 125,
+        "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+        "probe_sha256": "215ab9cc6236165e16dcec812829fe0388c67f05e0f0700b0364995493152524"
+      }
+    },
+    "prior_untimed_register_pressure": {
+      "initial": {
+        "original": {
+          "earlier_pivot_iterations": 210,
+          "inner_bounds": [
+            "0xd28",
+            "0x108c"
+          ],
+          "reached_counts": {
+            "factor load": 8400,
+            "stack transfer": 10794,
+            "full vector multiply": 8400,
+            "coefficient write": 210,
+            "updated vector": 4200
+          },
+          "inner_instruction_count": 218,
+          "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+          "probe_sha256": "202364be2924c864ab7604a343e6841a11dd175e800f7858924b09349c88fbad"
+        },
+        "decoded": {
+          "earlier_pivot_iterations": 210,
+          "inner_bounds": [
+            "0xd28",
+            "0x108c"
+          ],
+          "reached_counts": {
+            "factor load": 8400,
+            "stack transfer": 10794,
+            "full vector multiply": 8400,
+            "coefficient write": 210,
+            "updated vector": 4200
+          },
+          "inner_instruction_count": 218,
+          "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+          "probe_sha256": "d0fe37e4de6a744100e78543bf657767744ef8c074afbf1362ec7290148873ee"
+        }
+      },
+      "placed": {
+        "original": {
+          "earlier_pivot_iterations": 210,
+          "inner_bounds": [
+            "0xd40",
+            "0x106c"
+          ],
+          "reached_counts": {
+            "factor load": 8400,
+            "stack transfer": 7714,
+            "full vector multiply": 8400,
+            "coefficient write": 210,
+            "updated vector": 4200
+          },
+          "inner_instruction_count": 204,
+          "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+          "probe_sha256": "13c090addda16f107cd57ec164c35fae8f6c5585f0608a460b26a413edd27c4b"
+        },
+        "decoded": {
+          "earlier_pivot_iterations": 210,
+          "inner_bounds": [
+            "0xd40",
+            "0x106c"
+          ],
+          "reached_counts": {
+            "factor load": 8400,
+            "stack transfer": 7714,
+            "full vector multiply": 8400,
+            "coefficient write": 210,
+            "updated vector": 4200
+          },
+          "inner_instruction_count": 204,
+          "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+          "probe_sha256": "7c67696cdab636a16ed1b3fa25163603ebba0a3aa33374a3b0f07e4e3a14324b"
+        }
+      }
+    },
+    "qualification": {
+      "gram-replay/receipt.json": "71b2d9b1dc3bdc273a3577bccb0ceaa2277df0b687e23c98c056a0b774d6efd3",
+      "odd-rows-8/receipt.json": "95188c418eba7cf15827a8ca886375bdd88c8fc86e4dee51f9068412940b8c3b",
+      "odd-rows-9/receipt.json": "8dadcf4762fa3840d89ad2b73655d37ef18ac4057cc975b059d583fa1fd9268b",
+      "odd-rows-8-arithmetic/receipt.json": "e690c8b743b8895a50b549aa96dc0184e12a0b451bea4e450b1ffc3d1f18453a"
+    }
+  },
+  "matched_component_plan": "1923a7747afe20ad39a0a50aacca3e65cefc1443c65c29c06f94d32f702d84fc",
+  "physical_evidence_sha256": "ff2809342c26b8d28d8c6e678a5e8c0c260c2b9c07e4e12e633b41dad9321d37"
+}

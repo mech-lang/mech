@@ -1,0 +1,1 @@
+Reuse the admitted four-row packed SIMD kernel for two ordered products. Finish the scalar producer epilogue in the packed intermediate and apply the consumer epilogue after restoring ordinary row-major output.

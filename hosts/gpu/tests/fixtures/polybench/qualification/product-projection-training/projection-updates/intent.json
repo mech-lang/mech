@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "source-declared-transactional-projection",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-next/intent.json",
+      "sha256": "aed1ce2b30504260e01f1ece1e37fef8b10e1748ce7b47084dfeac427e552e30"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-next/qualification.json",
+      "sha256": "aeb99c429508e49e0e25565e0a4c762190cb91dce9d8517858641bb150dafe60"
+    }
+  ],
+  "hypothesis": "Evaluate the checked publication-to-private-backup transition on the declared Gram optimization program.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

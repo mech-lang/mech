@@ -1,0 +1,900 @@
+{
+  "schema": "mech.polybench.scalar-power-words-plan.v1",
+  "created_at": "2026-11-30T21:07:52.221443+00:00",
+  "source_parent": "3d9caf8f6390e33be25db974891434964fb1c769",
+  "working_foundation_fingerprint": "0bad8138da7573ff649b4f197a8be535f04d508fa428958b1458858681b2d94b",
+  "evidence": [
+    "training-experiments/retained-integration-costs.json",
+    "training-experiments/scalar-power-source-admission.json"
+  ],
+  "physical_change": "Replace the cold checked scalar F64 power call with typed words, type-derived source charges, a shared resident power operation, and the ordinary canonical output publication. Eliminate both per-operand owners and live binding and turn-plan construction whenever the proof admits the call.",
+  "eligibility": "Two dimension-free F64 operands and an F64 output from the sealed power factory at a once-only site. Require the original source and current policy to fit. A declined attempt must spend no fuel before the ordinary call. Reconstruct facts when loading an Object.",
+  "qualification": "Check exact original charges, signed zero, NaNs, infinities, finite compute and memory failure, repeated-site and matrix fallback, input changes and output publication. Run the existing broad native checks and feature configurations and finite-output census. Use the same-process checked-call allocation trace to prove ordinary binding and turn planning disappear on the five reached scalar power sites. Keep both retained numeric mechanisms.",
+  "research_screen": {
+    "policy": "performance-selection-policy-v5.json",
+    "policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf",
+    "target_policy": "optimization-target-policy-v10.json",
+    "target_policy_sha256": "37b77b4270a19b8fd49fb02ace378aa78b8511c7bb8aabfb6d4aef55dd838ca2",
+    "actors": [
+      "accepted70",
+      "candidate"
+    ],
+    "optimization_cases": [
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "cholesky",
+      "correlation",
+      "covariance",
+      "deriche",
+      "doitgen",
+      "durbin",
+      "gemm",
+      "gramschmidt",
+      "mvt",
+      "nussinov",
+      "seidel-2d"
+    ],
+    "observations": 210,
+    "observations_per_actor_case": 7,
+    "schedule": [
+      {
+        "case": "2mm",
+        "pair": 0,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "2mm",
+        "pair": 1,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "2mm",
+        "pair": 2,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "2mm",
+        "pair": 3,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "2mm",
+        "pair": 4,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "2mm",
+        "pair": 5,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "2mm",
+        "pair": 6,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "3mm",
+        "pair": 0,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "3mm",
+        "pair": 1,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "3mm",
+        "pair": 2,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "3mm",
+        "pair": 3,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "3mm",
+        "pair": 4,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "3mm",
+        "pair": 5,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "3mm",
+        "pair": 6,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "atax",
+        "pair": 0,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "atax",
+        "pair": 1,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "atax",
+        "pair": 2,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "atax",
+        "pair": 3,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "atax",
+        "pair": 4,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "atax",
+        "pair": 5,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "atax",
+        "pair": 6,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "bicg",
+        "pair": 0,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "bicg",
+        "pair": 1,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "bicg",
+        "pair": 2,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "bicg",
+        "pair": 3,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "bicg",
+        "pair": 4,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "bicg",
+        "pair": 5,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "bicg",
+        "pair": 6,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "cholesky",
+        "pair": 0,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "cholesky",
+        "pair": 1,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "cholesky",
+        "pair": 2,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "cholesky",
+        "pair": 3,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "cholesky",
+        "pair": 4,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "cholesky",
+        "pair": 5,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "cholesky",
+        "pair": 6,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "correlation",
+        "pair": 0,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "correlation",
+        "pair": 1,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "correlation",
+        "pair": 2,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "correlation",
+        "pair": 3,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "correlation",
+        "pair": 4,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "correlation",
+        "pair": 5,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "correlation",
+        "pair": 6,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "covariance",
+        "pair": 0,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "covariance",
+        "pair": 1,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "covariance",
+        "pair": 2,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "covariance",
+        "pair": 3,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "covariance",
+        "pair": 4,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "covariance",
+        "pair": 5,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "covariance",
+        "pair": 6,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "deriche",
+        "pair": 0,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "deriche",
+        "pair": 1,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "deriche",
+        "pair": 2,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "deriche",
+        "pair": 3,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "deriche",
+        "pair": 4,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "deriche",
+        "pair": 5,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "deriche",
+        "pair": 6,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "doitgen",
+        "pair": 0,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "doitgen",
+        "pair": 1,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "doitgen",
+        "pair": 2,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "doitgen",
+        "pair": 3,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "doitgen",
+        "pair": 4,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "doitgen",
+        "pair": 5,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "doitgen",
+        "pair": 6,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "durbin",
+        "pair": 0,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "durbin",
+        "pair": 1,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "durbin",
+        "pair": 2,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "durbin",
+        "pair": 3,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "durbin",
+        "pair": 4,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "durbin",
+        "pair": 5,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "durbin",
+        "pair": 6,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "gemm",
+        "pair": 0,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "gemm",
+        "pair": 1,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "gemm",
+        "pair": 2,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "gemm",
+        "pair": 3,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "gemm",
+        "pair": 4,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "gemm",
+        "pair": 5,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "gemm",
+        "pair": 6,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "gramschmidt",
+        "pair": 0,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "gramschmidt",
+        "pair": 1,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "gramschmidt",
+        "pair": 2,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "gramschmidt",
+        "pair": 3,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "gramschmidt",
+        "pair": 4,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "gramschmidt",
+        "pair": 5,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "gramschmidt",
+        "pair": 6,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "mvt",
+        "pair": 0,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "mvt",
+        "pair": 1,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "mvt",
+        "pair": 2,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "mvt",
+        "pair": 3,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "mvt",
+        "pair": 4,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "mvt",
+        "pair": 5,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "mvt",
+        "pair": 6,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "nussinov",
+        "pair": 0,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "nussinov",
+        "pair": 1,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "nussinov",
+        "pair": 2,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "nussinov",
+        "pair": 3,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "nussinov",
+        "pair": 4,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "nussinov",
+        "pair": 5,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "nussinov",
+        "pair": 6,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "seidel-2d",
+        "pair": 0,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "seidel-2d",
+        "pair": 1,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "seidel-2d",
+        "pair": 2,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "seidel-2d",
+        "pair": 3,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "seidel-2d",
+        "pair": 4,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      },
+      {
+        "case": "seidel-2d",
+        "pair": 5,
+        "order": [
+          "candidate",
+          "accepted70"
+        ]
+      },
+      {
+        "case": "seidel-2d",
+        "pair": 6,
+        "order": [
+          "accepted70",
+          "candidate"
+        ]
+      }
+    ],
+    "process_boundary": "Fresh process per single checked evaluation observation; unchanged production warmup/cache/caps/timer",
+    "statistic": "Equal-weight geometric mean of accepted70/candidate medians for all15O; >1 selects existing independent975formal. Retain all210, no exclusions/retries/per-case veto.",
+    "qualification_and_pushed_source_required": true,
+    "new_C_ratios": false,
+    "holdout_observations": 0
+  },
+  "formal_if_selected": {
+    "protocol": "optimization-confirmation-v1.json",
+    "protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "observations": 975,
+    "promotion": "Existing O15 paired-block bootstrap lower95percent>1,10000replicates seed142071; contemporaneous accepted70 control.",
+    "holdout": "Report both aggregate sets and C distance only; never select/diagnose/tune/veto/restore/retry onH.",
+    "original_reference_and_C_controls_unchanged": true
+  },
+  "local_retention": "Keep the timed Deriche and Gram-Schmidt improvements as the working foundation. Use optimization-program evidence to investigate any regressions.",
+  "holdout_observations": 0,
+  "performance_observations": 0
+}

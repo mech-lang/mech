@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "projection-fixed-packet-geometry-confirm-four",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/intent.md",
+      "sha256": "af086121e3a9d6fe94b7eaa98a2e4417ffa7afbda22322ebac93db98a5f9eed0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/candidate.patch",
+      "sha256": "ec9939358cb3e0533b42bcea865b70c3daa74e7915d1cf4fd56a8b3f9704d047"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/changed-input/qualification.json",
+      "sha256": "dc0f9d2b5c23df09bc844a13d1bb351a19a7f5c7cf3a7d0fb59c1989626564db"
+    }
+  ],
+  "hypothesis": "Fold exact staged dimensions and capacity into compact numeric phases using the existing packet constant mechanism. The staged view already has that exact geometry in both complete and partial execution. This removes caller stack stores and callee loads for metadata the shadow body can prove. The entry continues checking caller geometry and replaying the original source on refusal.\n",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

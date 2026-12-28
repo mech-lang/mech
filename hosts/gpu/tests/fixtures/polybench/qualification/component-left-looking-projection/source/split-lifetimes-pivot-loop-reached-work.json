@@ -1,0 +1,34 @@
+{
+  "original": {
+    "earlier_pivot_iterations": 210,
+    "inner_bounds": [
+      "0xcac",
+      "0xe9c"
+    ],
+    "reached_counts": {
+      "nonstack matrix load": 8400,
+      "factor lane multiply": 8400,
+      "coefficient write": 210,
+      "updated vector": 4200
+    },
+    "inner_instruction_count": 125,
+    "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+    "probe_sha256": "41423c1a60f69d0c60bae3332fe104c236f1a6bd287d00ea216351d166c74edc"
+  },
+  "decoded": {
+    "earlier_pivot_iterations": 210,
+    "inner_bounds": [
+      "0xcac",
+      "0xe9c"
+    ],
+    "reached_counts": {
+      "nonstack matrix load": 8400,
+      "factor lane multiply": 8400,
+      "coefficient write": 210,
+      "updated vector": 4200
+    },
+    "inner_instruction_count": 125,
+    "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+    "probe_sha256": "215ab9cc6236165e16dcec812829fe0388c67f05e0f0700b0364995493152524"
+  }
+}

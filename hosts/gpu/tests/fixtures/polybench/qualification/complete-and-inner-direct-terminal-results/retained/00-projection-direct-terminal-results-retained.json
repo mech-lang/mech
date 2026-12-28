@@ -1,0 +1,102 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain direct publication after the optimization-only comparisons. Gram\u2013Schmidt complete calls moved from 1.123\u00d7 to 1.074\u00d7 C (+4.52%, 95% interval +2.09% to +6.65%).",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/compiler",
+      "sha256": "da4befa7e6f588051b434e5059eb7c3b13c22aa3a3dcd406e549c182fb77d710"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/compiler",
+      "sha256": "6bd4b1b9e46645e00247037a7dc1711a0aba17b23919d4f75b3343a46038fd7f"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/studies/projection-direct-terminal-results/intent.json",
+    "sha256": "135c5c32a3e6a78eb5bd4b7f29bd3eb6150649bfc4e22986f1e16b5c63623ac9"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/studies/projection-direct-terminal-results/plan.json",
+    "sha256": "5c2c0c8fed15a358e6146f1d2e632d1e3b4bc3cc2306404a6a10cb58bd1e29ba"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/studies/projection-direct-terminal-results/screen-whole/result.json",
+        "sha256": "da08eb4143ac9194189322f0750514035b371bb5b0da38b63c5f1b3c2ebebd3a"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/studies/projection-direct-terminal-results/screen-whole/observations.jsonl",
+        "sha256": "a8c2f80708ba43a0f9ad0dc4116c817a9637e00cf272a8176b7d5eedbcb5b879"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/studies/projection-direct-terminal-results/screen-entry/result.json",
+        "sha256": "52ccfa292a1fc2f7bc6342c50c83bab75a8f1d0d38474ef3dc52a92f11ddbe84"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/studies/projection-direct-terminal-results/screen-entry/observations.jsonl",
+        "sha256": "accea7fdc681efe8782b658a1f332175c22a8cb56862100148bc34f0206d6350"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/studies/projection-direct-terminal-results/confirm-whole/result.json",
+        "sha256": "e5ab30e5df6de452cab7da466d8c2c5807d780ba282a95d9faf71cea94fcfb97"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/studies/projection-direct-terminal-results/confirm-whole/observations.jsonl",
+        "sha256": "f9abd6af5b1c3dfd32b7a8eddbe9caf7309df4c8a1aa5a3524f72f585c14f893"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/studies/projection-direct-terminal-results/confirm-entry/result.json",
+        "sha256": "d87da9aa094a8513c2d6dcf8bf93a12790028b5cf6eb3f4a9084a2c0413fdb20"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/studies/projection-direct-terminal-results/confirm-entry/observations.jsonl",
+        "sha256": "d33518bdaf0e67c7810bd3d7fc65939e82d83acf829314187b99aa5e6a826d3c"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/measured.patch",
+      "sha256": "9da94568236f13bb0da36213ea975244806cd32e135f4e52df4166e08d540dc7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/focused-scope.json",
+      "sha256": "b53270ebc4f614e64487f901dbf924a45a5700f25a6030238abacd1ed3ab762a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/physical-work.json",
+      "sha256": "9334b7146925a54a98b141b749f15e4c1e53fd0c43b1d1e23d6d3230ab0f7db9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/gram-replay/receipt.json",
+      "sha256": "11c03c0db54f79ddcd1faca3b0d9045669a4fcd32532e8d75935f9951a4571ef"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/projection-7x10-reordered/receipt.json",
+      "sha256": "2d24cb5d240e0ed7f31c9659710bf877e30b75619a353f7d3638303386b3bea6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/projection-7x11/receipt.json",
+      "sha256": "fefa75b291aa56b3fc92dbf2f472eca1866f1e429193a7d450e28ff177f4ce6d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/projection-6x8-alias/receipt.json",
+      "sha256": "38757462ca287d9ec9f5c867b8f0115bb3986cddf9313a1c115085e6a41d3c70"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/projection-direct-terminal-results-four-confirmations.json",
+      "sha256": "fc98a5311a77451fa860aeb93a668217a08de2b6da0c6cc687b87cf082f08d41"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

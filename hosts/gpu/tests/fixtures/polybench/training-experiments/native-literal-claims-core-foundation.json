@@ -1,0 +1,150 @@
+{
+  "schema": "mech.polybench.native-literal-claims-core-foundation.v1",
+  "created_at": "2026-11-29T21:54:31.510858+00:00",
+  "complete_core_foundation": true,
+  "runtime_candidate_qualified": false,
+  "accepted_round": 68,
+  "accepted_optimization_over_C": 6.551108104336314,
+  "accepted_holdout_over_C_report_only": 20.14119163922744,
+  "result": {
+    "stage": "Core foundation only",
+    "command": [
+      "cargo",
+      "test",
+      "--release",
+      "-p",
+      "mech-core",
+      "--no-default-features",
+      "--features",
+      "baselib,compiler,serde",
+      "--lib",
+      "--",
+      "scalar_claims",
+      "index_claims",
+      "unique_admission",
+      "frozen_identity",
+      "memory_runtime",
+      "--test-threads=1"
+    ],
+    "exit_code": 0,
+    "compiler_fingerprint": "874d06849e403e9f72f2fe3ec268265a0441443f225053eb90f20c69e3b000d2",
+    "source_unchanged": true,
+    "wall_seconds_build_and_tests_only": 56.11714404122904,
+    "passed_tests": [
+      43
+    ],
+    "attempt": "/private/tmp/mech-polybench-optimization/round-133/native-literal-claims/core-attempts/attempt-01",
+    "performance_observations": 0,
+    "holdout_observations": 0
+  },
+  "current_core_source_exact_test_snapshot": true,
+  "source_sha256": {
+    "src/core/src/memory_runtime/budget.rs": "50a38b1c766118eaa40762e6dcf1915ccd115e5bcc151f67c724ec038c6cca9a",
+    "src/core/src/memory_runtime/mod.rs": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+    "src/core/src/snapshot/mod.rs": "82f2e10e8735751236d7055dd2bfea7736b59bff74fc832677e9489f56c8c234",
+    "src/core/src/snapshot/validation.rs": "1d831f8366770ab31e190e4ec0841a09424b5d72f2eed7fdeb1989895311989c",
+    "src/core/src/snapshot/scalar_claims.rs": "03a93097fa1a5766d33e61a68652c5707eef840c4b4a7b03eba1454fd858ca98",
+    "src/core/src/snapshot/scalar_claims_tests.rs": "8627123bf01cf297839ffe103ab1b19fae1626c4bbc37a70909125d4b680ef03",
+    "src/core/src/snapshot/index_claims.rs": "42c58bcae93d4ed693077d35876f64424a126e699d64194c7659dbf54fcfd82d",
+    "src/core/src/snapshot/index_claims_tests.rs": "a073d543dd5b5bc8174014e65b1c2dd7e3f13007097958df3e53db048bf3e6a5"
+  },
+  "source_paths": [
+    "src/core/src/memory_runtime/budget.rs",
+    "src/core/src/memory_runtime/mod.rs",
+    "src/core/src/snapshot/mod.rs",
+    "src/core/src/snapshot/validation.rs",
+    "src/core/src/snapshot/scalar_claims.rs",
+    "src/core/src/snapshot/scalar_claims_tests.rs",
+    "src/core/src/snapshot/index_claims.rs",
+    "src/core/src/snapshot/index_claims_tests.rs"
+  ],
+  "archives": [
+    {
+      "path": "qualification/round-133-native-literal-claims/core-foundation/run-core.py.gz",
+      "source_sha256": "a2fc037274fc3389350f314b66dbf4298bbd5784b6ed540282274c0363d5f471",
+      "archive_sha256": "72f3cac544a6fe8f54ce459fc2315f0309ad3a7475182f31f3e64c30b641eb03",
+      "bytes": 2085
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/core-foundation/implement-core.py.gz",
+      "source_sha256": "bff0d1f33393983979bdb6cab69d14df9977c9803b9be779991d9e4f086831e2",
+      "archive_sha256": "a630b19f79c91c898ea851de2164c72f8fd7599556ecd935cde11008042ca1a5",
+      "bytes": 2145
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/core-foundation/core-result.json.gz",
+      "source_sha256": "85e6bca99020ea585f69fef6ee8bc870e01a092e24efbbbf4353ae490d5e45d2",
+      "archive_sha256": "641bd8ea7e91b9597fac9e3b8f66e316a56f90c41b16e987228da52e5245ad1b",
+      "bytes": 766
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/core-foundation/core-attempts/attempt-01/cargo.log.gz",
+      "source_sha256": "0c3b60d2f1c63726c4f9b668bf7658e5e796209cea9d9d7788dd5d8e97edefe5",
+      "archive_sha256": "ce59ca616fb8bf0db10e98e095c235761816340bc7638feebaa104b7266e868c",
+      "bytes": 5547
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/core-foundation/core-attempts/attempt-01/result.json.gz",
+      "source_sha256": "85e6bca99020ea585f69fef6ee8bc870e01a092e24efbbbf4353ae490d5e45d2",
+      "archive_sha256": "641bd8ea7e91b9597fac9e3b8f66e316a56f90c41b16e987228da52e5245ad1b",
+      "bytes": 766
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/core-foundation/core-attempts/attempt-01/source/src/core/src/memory_runtime/budget.rs.gz",
+      "source_sha256": "50a38b1c766118eaa40762e6dcf1915ccd115e5bcc151f67c724ec038c6cca9a",
+      "archive_sha256": "d5c0e48978dc76600d19d714801d859d81f772f2080dc65a9c799ac8c5b1f56a",
+      "bytes": 27516
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/core-foundation/core-attempts/attempt-01/source/src/core/src/memory_runtime/mod.rs.gz",
+      "source_sha256": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+      "archive_sha256": "864e399835db2b430416409df9c3ebad998554f8d195ff3450e27ea7e9605d4b",
+      "bytes": 1048
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/core-foundation/core-attempts/attempt-01/source/src/core/src/snapshot/index_claims.rs.gz",
+      "source_sha256": "42c58bcae93d4ed693077d35876f64424a126e699d64194c7659dbf54fcfd82d",
+      "archive_sha256": "aed807f66088211ffa800d21c0122b8cd0b4f8676617aafb88d2f1ca95d6df88",
+      "bytes": 3277
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/core-foundation/core-attempts/attempt-01/source/src/core/src/snapshot/index_claims_tests.rs.gz",
+      "source_sha256": "a073d543dd5b5bc8174014e65b1c2dd7e3f13007097958df3e53db048bf3e6a5",
+      "archive_sha256": "4aa52e2b05819c44b02fc7aee85b7da9adf00097c0b711d5681f48a4f8602eec",
+      "bytes": 6530
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/core-foundation/core-attempts/attempt-01/source/src/core/src/snapshot/mod.rs.gz",
+      "source_sha256": "82f2e10e8735751236d7055dd2bfea7736b59bff74fc832677e9489f56c8c234",
+      "archive_sha256": "884528d238f5b7a84420f241ee3e8cba944967b09c5dca5683e75788729b487b",
+      "bytes": 3205
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/core-foundation/core-attempts/attempt-01/source/src/core/src/snapshot/scalar_claims.rs.gz",
+      "source_sha256": "03a93097fa1a5766d33e61a68652c5707eef840c4b4a7b03eba1454fd858ca98",
+      "archive_sha256": "4c25563be1436d0bb9f7936aad6068e890bfa5e96a899d539b4c7532d8b97362",
+      "bytes": 4235
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/core-foundation/core-attempts/attempt-01/source/src/core/src/snapshot/scalar_claims_tests.rs.gz",
+      "source_sha256": "8627123bf01cf297839ffe103ab1b19fae1626c4bbc37a70909125d4b680ef03",
+      "archive_sha256": "9cbe5df85ac1af58b1981e003c0bd09022fbe20f4720bbd0bd2b0722129a989f",
+      "bytes": 12067
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/core-foundation/core-attempts/attempt-01/source/src/core/src/snapshot/validation.rs.gz",
+      "source_sha256": "1d831f8366770ab31e190e4ec0841a09424b5d72f2eed7fdeb1989895311989c",
+      "archive_sha256": "17b8e1c60cb5b36dd57bc032321d82b5756b45441a340f4281a12509cb1ada32",
+      "bytes": 251686
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/core-foundation/core-attempts/attempt-01/tracked.patch.gz",
+      "source_sha256": "cf2921209a036b4dbb73a60cf1437c185eb4b57161e66a35f68c35a61b6130e5",
+      "archive_sha256": "f9aa328ba65965fa16ef61515bfd88d921975d1263220c39b5303f6f893f97f8",
+      "bytes": 7022
+    }
+  ],
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "scope": "Full independent literal import resource claims and exact source-bound read-only Index observations. Core tests cover all primitive words/Index,identity/account/alias mismatches,quota/FI order,retirement,concurrency and retry. Native source proof/helper integration is still under development and unmeasured."
+}

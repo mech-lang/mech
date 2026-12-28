@@ -1,0 +1,146 @@
+{
+  "optimization-whole": {
+    "fdtd-2d": {
+      "matched_sweeps": 2,
+      "previous_ratio": 1.0165075299618727,
+      "new_ratio": 0.9926166357392102,
+      "speedup_percent": 2.4068601474597218,
+      "speedup_percent_interval95": [
+        -0.5622113655620375,
+        5.754947338016603
+      ]
+    },
+    "floyd-warshall": {
+      "matched_sweeps": 2,
+      "previous_ratio": 0.9567300714598537,
+      "new_ratio": 0.9612685115208001,
+      "speedup_percent": -0.47213031598905,
+      "speedup_percent_interval95": [
+        -2.444463180561962,
+        1.7104789187264657
+      ]
+    },
+    "heat-3d": {
+      "matched_sweeps": 2,
+      "previous_ratio": 0.8632196493068612,
+      "new_ratio": 0.8766957829094912,
+      "speedup_percent": -1.5371504991054885,
+      "speedup_percent_interval95": [
+        -3.5873304761371516,
+        1.466064264353939
+      ]
+    },
+    "jacobi-1d": {
+      "matched_sweeps": 4,
+      "previous_ratio": 1.4307023845811293,
+      "new_ratio": 1.2618159308976398,
+      "speedup_percent": 13.384397006570193,
+      "speedup_percent_interval95": [
+        3.617727646459823,
+        22.224596289686783
+      ]
+    },
+    "jacobi-2d": {
+      "matched_sweeps": 2,
+      "previous_ratio": 0.9845760014126612,
+      "new_ratio": 0.981768404604043,
+      "speedup_percent": 0.2859734327822938,
+      "speedup_percent_interval95": [
+        -2.2655072596521886,
+        3.084294060646764
+      ]
+    },
+    "lu": {
+      "matched_sweeps": 2,
+      "previous_ratio": 0.7155428170080708,
+      "new_ratio": 0.686162647112311,
+      "speedup_percent": 4.281808404961285,
+      "speedup_percent_interval95": [
+        0.4031581233603809,
+        8.265309171084766
+      ]
+    },
+    "ludcmp": {
+      "matched_sweeps": 2,
+      "previous_ratio": 0.9367744893372777,
+      "new_ratio": 0.9257153157392364,
+      "speedup_percent": 1.194662485324649,
+      "speedup_percent_interval95": [
+        -1.6757537874204087,
+        4.016933001777723
+      ]
+    }
+  },
+  "optimization-entry": {
+    "fdtd-2d": {
+      "matched_sweeps": 2,
+      "previous_ratio": 0.9790116920860061,
+      "new_ratio": 0.9442891881371045,
+      "speedup_percent": 3.677104893830485,
+      "speedup_percent_interval95": [
+        -0.37034012102892255,
+        5.347076737442058
+      ]
+    },
+    "floyd-warshall": {
+      "matched_sweeps": 2,
+      "previous_ratio": 0.9430517349787549,
+      "new_ratio": 0.9494203833424725,
+      "speedup_percent": -0.6707933045735137,
+      "speedup_percent_interval95": [
+        -1.8776995706147437,
+        0.4151266966886169
+      ]
+    },
+    "heat-3d": {
+      "matched_sweeps": 2,
+      "previous_ratio": 0.8720394810606099,
+      "new_ratio": 0.8599720729788151,
+      "speedup_percent": 1.4032325538194668,
+      "speedup_percent_interval95": [
+        -0.9643994411638879,
+        3.229226150316178
+      ]
+    },
+    "jacobi-1d": {
+      "matched_sweeps": 4,
+      "previous_ratio": 0.9206571036261728,
+      "new_ratio": 0.9040279621211106,
+      "speedup_percent": 1.8394499066207493,
+      "speedup_percent_interval95": [
+        -6.372856623542866,
+        11.570694085435473
+      ]
+    },
+    "jacobi-2d": {
+      "matched_sweeps": 2,
+      "previous_ratio": 0.8958837654264835,
+      "new_ratio": 0.9122907873181473,
+      "speedup_percent": -1.7984421326773803,
+      "speedup_percent_interval95": [
+        -3.2937953479454385,
+        0.817844751795338
+      ]
+    },
+    "lu": {
+      "matched_sweeps": 2,
+      "previous_ratio": 0.702860060536769,
+      "new_ratio": 0.6961716772496677,
+      "speedup_percent": 0.9607376320629468,
+      "speedup_percent_interval95": [
+        -2.179853726601122,
+        3.3482563664347653
+      ]
+    },
+    "ludcmp": {
+      "matched_sweeps": 2,
+      "previous_ratio": 1.012434573830225,
+      "new_ratio": 1.021069426181039,
+      "speedup_percent": -0.845667505990233,
+      "speedup_percent_interval95": [
+        -4.118284284168405,
+        2.599066783652515
+      ]
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "complete": true,
+  "reconciled_observations": 1050,
+  "source_frozen_for_both_sets": true,
+  "selection_partition": "optimization",
+  "holdout_used_for_selection": false,
+  "compiler_fingerprint": "dfbf0dc916783a77b9c466b6a668ad95e6c14270cc5483de27e5003de0d49512",
+  "driver_sha256": "62621b46a7dd91505c96815eb618e3e5295f62dc13bbd7289a37dc64e576cdd1",
+  "accepted_index": 89,
+  "classification": "inconclusive",
+  "confirmation": {
+    "schema": "mech.polybench.matched-confirmation.v1",
+    "partition": "optimization",
+    "count": 15,
+    "samples_per_actor_case": 5,
+    "optimization_observations": 525,
+    "geomean_incumbent_over_candidate_kernel": 0.9962598348025251,
+    "case_speedups": {
+      "2mm": 0.8374214876033058,
+      "3mm": 1.1313333333333333,
+      "atax": 1.0319542314937555,
+      "bicg": 1.0357354783411354,
+      "cholesky": 0.947089947089947,
+      "correlation": 0.9776951672862454,
+      "covariance": 1.208955223880597,
+      "deriche": 0.9622113365990203,
+      "doitgen": 1.0301199967786099,
+      "durbin": 1.0507698556289924,
+      "gemm": 0.9728780487804877,
+      "gramschmidt": 0.966615348925491,
+      "mvt": 0.858688,
+      "nussinov": 0.9894869684499314,
+      "seidel-2d": 1.0021136644177278
+    },
+    "interval": [
+      0.9370967955255693,
+      1.037753356028671
+    ],
+    "classification": "inconclusive",
+    "uncertainty": {
+      "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+      "replicates": 10000,
+      "seed": 142071,
+      "confidence": 0.95,
+      "resampling": "Resample five whole actor blocks with replacement independently within each fixed optimization case; retain all fifteen cases with equal weight.",
+      "interpretation": "Conditional sampling uncertainty for this fixed campaign; does not establish effects across machines or eliminate persistent ordering effects."
+    },
+    "holdout_used": false,
+    "incumbent": {
+      "history_index": 89,
+      "label": "round-89-matrix-result-shapes",
+      "compiler_fingerprint": "b37cd6e6e70f4ea1072c2451c2c13ee0cd2e3f550feac6af542dbc9accc624f8",
+      "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257"
+    },
+    "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "selection_policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf"
+  },
+  "archive": {
+    "path": "qualification/round-198-numerical-region-setup/formal-raw-observations.tar.gz",
+    "sha256": "46061a5ca0dbd8514cd0868060602b8add89062b1dcd4387150a8b84c0dc2660"
+  },
+  "matched_comparisons": "round-93-progress.json"
+}

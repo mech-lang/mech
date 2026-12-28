@@ -1,0 +1,37 @@
+diff --git a/hosts/gpu/src/native_artifact/program/compact/automatic_products.rs b/hosts/gpu/src/native_artifact/program/compact/automatic_products.rs
+index bfc4749b50..c911f21e3e 100644
+--- a/hosts/gpu/src/native_artifact/program/compact/automatic_products.rs
++++ b/hosts/gpu/src/native_artifact/program/compact/automatic_products.rs
+@@ -70,6 +70,14 @@ pub(in crate::native_artifact::program::compact) fn refusal(plan: &Plan) -> Opti
+     None
+ }
+ 
++fn terminal_epilogue(plan: &Plan) -> bool {
++    plan.scratch_slots == 0
++        && plan.epilogues.len() == 1
++        && plan.epilogues.get(&0).is_some_and(|tail| tail.last + 1 == plan.steps.len())
++        && plan.steps.first().is_some_and(|step| !step.transposed_left && step.transpose_checks.is_empty())
++        && plan.steps.last().is_some_and(|step| step.placement == Placement::Result)
++}
++
+ fn product_count(plan: &Plan) -> usize {
+     plan.steps
+         .iter()
+@@ -607,7 +615,7 @@ fn wrapper<M: Module>(
+         let normal = fallback.is_some();
+         let row_tiled = row_schedule.is_some();
+         // Both admitted schedules fully overwrite the terminal product bank.
+-        let terminal_product_inputs = if row_tiled || packed.is_some() {
++        let terminal_product_inputs = if row_tiled || packed.is_some() || (borrowed_f64 && terminal_epilogue(plan)) {
+             product_matrix_fields(plan)
+         } else {
+             None
+@@ -965,7 +973,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
+         "ordinary_entry":call,"direct_entry":direct,"ordinary_refusal":"original compact dynamic computation",
+         "direct_contract":"NativeStatus(const u64 *input_packet, f64 *destination, u64 capacity_cells); caller supplies a readable aligned input_words packet and live input spans, an aligned writable nonempty destination, and synchronous lifetimes; the destination write span must be disjoint from the packet and every initialized input span; no writes on refusal",
+         "direct_refusals":{"invalid_geometry_or_destination":INVALID,"temporary_capacity_exceeded":UNSUPPORTED}});
+-    if row_tiling.is_some() && !observe
++    if (row_tiling.is_some() || terminal_epilogue(plan)) && !observe
+         && cfg!(all(target_arch = "aarch64", target_os = "macos"))
+         && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64
+     {

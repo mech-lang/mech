@@ -1,0 +1,166 @@
+{
+  "aggregate": {
+    "previous_ratio": 2.3174001178522965,
+    "new_ratio": 2.1069269799951273,
+    "speedup_percent": 9.989579129014526,
+    "speedup_interval95": [
+      1.0835602114606495,
+      1.1253195755068217
+    ]
+  },
+  "programs": {
+    "deriche": {
+      "previous_ratio": 5.723954404753216,
+      "new_ratio": 5.769007607017544,
+      "speedup_percent": -0.7809523809523822,
+      "speedup_interval95": [
+        0.9748865768783106,
+        1.0191546313799622
+      ]
+    },
+    "gramschmidt": {
+      "previous_ratio": 9.290376980197605,
+      "new_ratio": 5.633505314808279,
+      "speedup_percent": 64.91289989159756,
+      "speedup_interval95": [
+        1.5998054037871416,
+        1.7289670002920325
+      ]
+    },
+    "2mm": {
+      "previous_ratio": 3.1184264125744345,
+      "new_ratio": 3.1534458723787484,
+      "speedup_percent": -1.1105140605409347,
+      "speedup_interval95": [
+        0.9464301019970858,
+        1.0992030777686177
+      ]
+    },
+    "cholesky": {
+      "previous_ratio": 2.9323612645254653,
+      "new_ratio": 2.9755635044264244,
+      "speedup_percent": -1.4519011218107725,
+      "speedup_interval95": [
+        0.9467685278439657,
+        1.0423905489923557
+      ]
+    },
+    "correlation": {
+      "previous_ratio": 3.00461548369189,
+      "new_ratio": 2.897179620994934,
+      "speedup_percent": 3.7082913989316513,
+      "speedup_interval95": [
+        0.9745098788550464,
+        1.0770380862448852
+      ]
+    },
+    "seidel-2d": {
+      "previous_ratio": 2.450215262543864,
+      "new_ratio": 2.4615358355493435,
+      "speedup_percent": -0.459898768971323,
+      "speedup_interval95": [
+        0.9742764496108466,
+        1.0106619776025365
+      ]
+    },
+    "mvt": {
+      "previous_ratio": 2.1502840178837554,
+      "new_ratio": 2.0666729742116243,
+      "speedup_percent": 4.04568331397599,
+      "speedup_interval95": [
+        0.9761904761904762,
+        1.107497024990083
+      ]
+    },
+    "3mm": {
+      "previous_ratio": 1.7833033795135034,
+      "new_ratio": 1.9496943643464335,
+      "speedup_percent": -8.53420863678327,
+      "speedup_interval95": [
+        0.8668,
+        1.0236578707916288
+      ]
+    },
+    "atax": {
+      "previous_ratio": 1.7596285635404783,
+      "new_ratio": 1.8626978442559754,
+      "speedup_percent": -5.5333333333333234,
+      "speedup_interval95": [
+        0.8362996688741723,
+        1.0775862068965518
+      ]
+    },
+    "durbin": {
+      "previous_ratio": 5.25951503620339,
+      "new_ratio": 1.8233863141781466,
+      "speedup_percent": 188.4476534296029,
+      "speedup_interval95": [
+        2.7163999999999997,
+        3.0658135283363803
+      ]
+    },
+    "nussinov": {
+      "previous_ratio": 1.742440830860534,
+      "new_ratio": 1.7352199828956263,
+      "speedup_percent": 0.41613444036403546,
+      "speedup_interval95": [
+        0.9815345525452773,
+        1.0299266750948166
+      ]
+    },
+    "bicg": {
+      "previous_ratio": 1.4533119591010433,
+      "new_ratio": 1.4798754677126678,
+      "speedup_percent": -1.7949826989619333,
+      "speedup_interval95": [
+        0.9296842105263157,
+        1.0928888888888888
+      ]
+    },
+    "covariance": {
+      "previous_ratio": 1.2389037630926942,
+      "new_ratio": 1.2434450406323951,
+      "speedup_percent": -0.36521739130433994,
+      "speedup_interval95": [
+        0.9717762379584248,
+        1.0257727393499247
+      ]
+    },
+    "gemm": {
+      "previous_ratio": 1.0098328626865802,
+      "new_ratio": 1.0245628091603054,
+      "speedup_percent": -1.437681159420301,
+      "speedup_interval95": [
+        0.9238857142857143,
+        1.0504242424242423
+      ]
+    },
+    "doitgen": {
+      "previous_ratio": 0.741733731883955,
+      "new_ratio": 0.7350586050917703,
+      "speedup_percent": 0.9081081081080855,
+      "speedup_interval95": [
+        0.9153783563873068,
+        1.0924444444444443
+      ]
+    }
+  },
+  "stage": "milestone",
+  "lane": "compact-system-entry",
+  "count": 15,
+  "observations": 1080,
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-fused-reflected-projection/milestone/plan.json",
+    "sha256": "5505d71f9a6ea4475afc8cc31105872943ba7126f9daeff84d7400ed8e8685a1"
+  },
+  "raw": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-fused-reflected-projection/milestone/observations.jsonl",
+    "sha256": "2876788728d7cccafc578bb0407be6756113ec8483426a0d15445fd54203135e"
+  },
+  "finish_unix": 1796242659.9963038,
+  "finish_load": [
+    2.322265625,
+    5.9169921875,
+    7.64990234375
+  ]
+}

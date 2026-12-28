@@ -1,0 +1,51 @@
+{
+  "cases": [
+    "gramschmidt"
+  ],
+  "decision": "Independent confirmation using the exact selected and previous workers.",
+  "retained_for_suite": false,
+  "measured_source": "3bc4f07994c755c130bfd1667603bd5ea35c93c5",
+  "previous_source": "f4ac2303f7fc2ee00628741ccb4b9f06e5ea2bda",
+  "physical_compatibility": {
+    "guarded": {
+      "ordinary": {
+        "terminal_residual_load": 300,
+        "phase_publication": 1,
+        "paired_coefficient_check": 210,
+        "paired_coefficient_store": 210
+      },
+      "overflow": {
+        "terminal_residual_load": 0,
+        "phase_publication": 0,
+        "paired_coefficient_check": 1,
+        "paired_coefficient_store": 0
+      },
+      "Object_sha256": "54a459974c7d3275d84db831837e02ac259df49f3c08752934744bc1c13e46f3",
+      "overflow_output_sha256": "7eba062772803250b6ce2338b4a899a97b3d8f99be0f9a3baaf77d360d09a4f5",
+      "phase": {
+        "code_bytes": 4312,
+        "stack_bytes": 1280
+      }
+    },
+    "deferred": {
+      "ordinary": {
+        "terminal_residual_load": 300,
+        "phase_publication": 1,
+        "paired_coefficient_store": 210
+      },
+      "overflow": {
+        "terminal_residual_load": 1,
+        "phase_publication": 0,
+        "paired_coefficient_store": 14
+      },
+      "Object_sha256": "b1a784893bdbe42ae0fe353a7746a2a44eff02b638fca964deef1b9ce5402f4e",
+      "overflow_output_sha256": "7eba062772803250b6ce2338b4a899a97b3d8f99be0f9a3baaf77d360d09a4f5",
+      "phase": {
+        "code_bytes": 4260,
+        "stack_bytes": 1280
+      }
+    }
+  },
+  "matched_component_plan": "0eb59fd3a27b2ee3a956d0b2cf3b3a82aacf8097f2a0be9ac54cbef0249d6a1f",
+  "physical_evidence_sha256": "0b04dba53fcd401bc85ce0fc06ec99ed3f521d8a8616651c4a418766842d62c1"
+}

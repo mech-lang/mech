@@ -1,0 +1,1278 @@
+{
+  "scope_sha256": "20c4bd22423f0632c3c2c03e69ecc1fddd5022d33cdc11f3fc66f94c50fb4837",
+  "profile_sha256": "53cc0171d60d3d422b9ebb00947b870b824c5e9e91a47485dc880d41e51199ed",
+  "exact_object": "deebed705044afa1619e8bc24b0b6d0480abd8806b0ca86f794abc864d63d3ac",
+  "actors": {
+    "whole": {
+      "A": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/full-width-product-rows/full/arm/whole/arm/2mm/original/worker",
+          "whole"
+        ],
+        "sha256": "f0cc3c61d2d85cf63f6b458bc71a2ead48ef850987e096590d1299cf065b13fb",
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              16,
+              24
+            ]
+          ],
+          "cells": 384,
+          "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+          "max_absolute_error": 1.4210854715202004e-14
+        }
+      },
+      "B": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/selected-aligned-private-projection/full/arm/whole/arm/2mm/original/worker",
+          "whole"
+        ],
+        "sha256": "f0cc3c61d2d85cf63f6b458bc71a2ead48ef850987e096590d1299cf065b13fb",
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              16,
+              24
+            ]
+          ],
+          "cells": 384,
+          "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+          "max_absolute_error": 1.4210854715202004e-14
+        }
+      },
+      "C": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/2mm/strict-complete",
+          "whole"
+        ],
+        "sha256": "388c140b730eff7caff453bad756f0ef5b5e1b008d396c54cf31cacc667cd837",
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              16,
+              24
+            ]
+          ],
+          "cells": 384,
+          "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+          "max_absolute_error": 0.0
+        }
+      }
+    },
+    "entry": {
+      "A": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/full-width-product-rows/full/entry/2mm/original/worker",
+          "sample"
+        ],
+        "sha256": "8826f4a03fe39cf6e9c638d695c82dd86dbbbb144cbfeeb8811f9a67ffa308c6",
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              16,
+              24
+            ]
+          ],
+          "cells": 384,
+          "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+          "max_absolute_error": 1.4210854715202004e-14
+        }
+      },
+      "B": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/selected-aligned-private-projection/full/entry/2mm/original/worker",
+          "sample"
+        ],
+        "sha256": "8826f4a03fe39cf6e9c638d695c82dd86dbbbb144cbfeeb8811f9a67ffa308c6",
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              16,
+              24
+            ]
+          ],
+          "cells": 384,
+          "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+          "max_absolute_error": 1.4210854715202004e-14
+        }
+      },
+      "C": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm",
+          "1"
+        ],
+        "sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+        "expected": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              16,
+              24
+            ]
+          ],
+          "cells": 384,
+          "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+          "max_absolute_error": 0.0
+        }
+      }
+    }
+  },
+  "profile": {
+    "binding": {
+      "mech_object": "deebed705044afa1619e8bc24b0b6d0480abd8806b0ca86f794abc864d63d3ac",
+      "strict_sources": {
+        "entry": {
+          "original_executable_sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+          "offset": 4294974424,
+          "bytes": 1988
+        },
+        "whole": {
+          "original_executable_sha256": "388c140b730eff7caff453bad756f0ef5b5e1b008d396c54cf31cacc667cd837",
+          "offset": 4294972928,
+          "bytes": 1988
+        }
+      },
+      "strict_kernel_sha256": "cd8cfc047fd2cee7f09886a415778266e132a38030c16a5ec7d3db7d79b3d7b1",
+      "diagnostic_workers": {
+        "mech": "75c53676813e33ac64afc92c8dcf186fa6703749d6dc52ab86d3ad0d1e93dd93",
+        "strict": "2e0b47b260962c973185f2a1c10fd130559e2f3d90d851a7f81a8eeea898a36c"
+      }
+    },
+    "mech-127": {
+      "samples": 1079,
+      "regions": {
+        "xzm_malloc": 2,
+        "_xzm_xzone_malloc": 2,
+        "arithmetic": 1050,
+        "ordinary_entry": 15,
+        "_malloc_zone_malloc": 4,
+        "_xzm_xzone_malloc_tiny": 2,
+        "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 4
+      },
+      "hot": [
+        [
+          [
+            "arithmetic",
+            3016,
+            "fmul.2d",
+            "v22, v19, v21[0]"
+          ],
+          285
+        ],
+        [
+          [
+            "arithmetic",
+            2400,
+            "fmul.2d",
+            "v4, v1, v3[0]"
+          ],
+          172
+        ],
+        [
+          [
+            "arithmetic",
+            2988,
+            "fadd.2d",
+            "v4, v4, v23"
+          ],
+          31
+        ],
+        [
+          [
+            "arithmetic",
+            2696,
+            "fadd.2d",
+            "v28, v28, v4"
+          ],
+          29
+        ],
+        [
+          [
+            "arithmetic",
+            3028,
+            "fadd.2d",
+            "v5, v5, v20"
+          ],
+          26
+        ],
+        [
+          [
+            "arithmetic",
+            3040,
+            "cbnz",
+            "x25, 0x100039604 <_mech_compact_f64_products+0xb84>"
+          ],
+          25
+        ],
+        [
+          [
+            "arithmetic",
+            2724,
+            "cbnz",
+            "x22, 0x1000394a4 <_mech_compact_f64_products+0xa24>"
+          ],
+          25
+        ],
+        [
+          [
+            "arithmetic",
+            2188,
+            "str",
+            "q22, [x0, x24]"
+          ],
+          22
+        ],
+        [
+          [
+            "arithmetic",
+            2404,
+            "fadd.2d",
+            "v20, v20, v4"
+          ],
+          21
+        ],
+        [
+          [
+            "arithmetic",
+            3024,
+            "fmul.2d",
+            "v20, v20, v21[1]"
+          ],
+          19
+        ],
+        [
+          [
+            "arithmetic",
+            3020,
+            "fadd.2d",
+            "v2, v2, v22"
+          ],
+          18
+        ],
+        [
+          [
+            "arithmetic",
+            3032,
+            "fmul.2d",
+            "v19, v19, v21[1]"
+          ],
+          18
+        ],
+        [
+          [
+            "arithmetic",
+            2704,
+            "fadd.2d",
+            "v29, v29, v4"
+          ],
+          18
+        ],
+        [
+          [
+            "arithmetic",
+            2424,
+            "cbnz",
+            "x23, 0x10003939c <_mech_compact_f64_products+0x91c>"
+          ],
+          18
+        ],
+        [
+          [
+            "arithmetic",
+            2372,
+            "fadd.2d",
+            "v19, v19, v5"
+          ],
+          18
+        ],
+        [
+          [
+            "arithmetic",
+            3036,
+            "fadd.2d",
+            "v1, v1, v19"
+          ],
+          17
+        ],
+        [
+          [
+            "arithmetic",
+            2948,
+            "ldr",
+            "q20, [x26]"
+          ],
+          15
+        ],
+        [
+          [
+            "arithmetic",
+            2668,
+            "fmul.2d",
+            "v5, v1, v4[0]"
+          ],
+          15
+        ],
+        [
+          [
+            "arithmetic",
+            2416,
+            "fmul.2d",
+            "v1, v1, v3[1]"
+          ],
+          15
+        ],
+        [
+          [
+            "arithmetic",
+            3288,
+            "str",
+            "q18, [x0, x12]"
+          ],
+          14
+        ],
+        [
+          [
+            "arithmetic",
+            2960,
+            "ldr",
+            "q21, [x24, #16]"
+          ],
+          14
+        ],
+        [
+          [
+            "arithmetic",
+            2408,
+            "fmul.2d",
+            "v2, v2, v3[1]"
+          ],
+          14
+        ],
+        [
+          [
+            "arithmetic",
+            2412,
+            "fadd.2d",
+            "v21, v21, v2"
+          ],
+          13
+        ],
+        [
+          [
+            "arithmetic",
+            2420,
+            "fadd.2d",
+            "v22, v22, v1"
+          ],
+          12
+        ],
+        [
+          [
+            "arithmetic",
+            2676,
+            "fmul.2d",
+            "v5, v2, v4[1]"
+          ],
+          11
+        ],
+        [
+          [
+            "arithmetic",
+            2716,
+            "fmul.2d",
+            "v1, v1, v3[1]"
+          ],
+          10
+        ],
+        [
+          [
+            "arithmetic",
+            2396,
+            "fadd.2d",
+            "v23, v23, v4"
+          ],
+          9
+        ],
+        [
+          [
+            "arithmetic",
+            3012,
+            "fadd.2d",
+            "v6, v6, v22"
+          ],
+          8
+        ],
+        [
+          [
+            "arithmetic",
+            3004,
+            "fadd.2d",
+            "v3, v3, v22"
+          ],
+          7
+        ],
+        [
+          [
+            "arithmetic",
+            2344,
+            "ldr",
+            "q3, [x22, #16]"
+          ],
+          7
+        ]
+      ]
+    },
+    "strict-127": {
+      "samples": 1104,
+      "regions": {
+        "profile_stage": 1,
+        "arithmetic": 1103
+      },
+      "hot": [
+        [
+          [
+            "arithmetic",
+            1956,
+            "str",
+            "q27, [x12, x14]"
+          ],
+          116
+        ],
+        [
+          [
+            "arithmetic",
+            1080,
+            "str",
+            "q10, [x12, x14]"
+          ],
+          75
+        ],
+        [
+          [
+            "arithmetic",
+            1828,
+            "ldr",
+            "q28, [x13, #1536]"
+          ],
+          42
+        ],
+        [
+          [
+            "arithmetic",
+            1888,
+            "ldr",
+            "q28, [x13, #2496]"
+          ],
+          38
+        ],
+        [
+          [
+            "arithmetic",
+            1780,
+            "ldr",
+            "q28, [x13, #768]"
+          ],
+          35
+        ],
+        [
+          [
+            "arithmetic",
+            864,
+            "ldr",
+            "q11, [x13, #864]"
+          ],
+          34
+        ],
+        [
+          [
+            "arithmetic",
+            1804,
+            "ldr",
+            "q28, [x13, #1152]"
+          ],
+          30
+        ],
+        [
+          [
+            "arithmetic",
+            1928,
+            "ldr",
+            "q28, [x13, #3072]"
+          ],
+          29
+        ],
+        [
+          [
+            "arithmetic",
+            1816,
+            "ldr",
+            "q28, [x13, #1344]"
+          ],
+          26
+        ],
+        [
+          [
+            "arithmetic",
+            988,
+            "ldr",
+            "q11, [x13, #2304]"
+          ],
+          25
+        ],
+        [
+          [
+            "arithmetic",
+            1792,
+            "ldr",
+            "q28, [x13, #960]"
+          ],
+          24
+        ],
+        [
+          [
+            "arithmetic",
+            972,
+            "ldr",
+            "q11, [x13, #2160]"
+          ],
+          23
+        ],
+        [
+          [
+            "arithmetic",
+            1052,
+            "ldr",
+            "q11, [x13, #2880]"
+          ],
+          23
+        ],
+        [
+          [
+            "arithmetic",
+            1944,
+            "ldr",
+            "q28, [x13, #3264]"
+          ],
+          23
+        ],
+        [
+          [
+            "arithmetic",
+            1068,
+            "ldr",
+            "q11, [x13, #3024]"
+          ],
+          22
+        ],
+        [
+          [
+            "arithmetic",
+            888,
+            "ldr",
+            "q11, [x13, #1152]"
+          ],
+          21
+        ],
+        [
+          [
+            "arithmetic",
+            852,
+            "ldr",
+            "q11, [x13, #720]"
+          ],
+          20
+        ],
+        [
+          [
+            "arithmetic",
+            900,
+            "ldr",
+            "q11, [x13, #1296]"
+          ],
+          20
+        ],
+        [
+          [
+            "arithmetic",
+            936,
+            "ldr",
+            "q11, [x13, #1728]"
+          ],
+          20
+        ],
+        [
+          [
+            "arithmetic",
+            1036,
+            "ldr",
+            "q11, [x13, #2736]"
+          ],
+          19
+        ],
+        [
+          [
+            "arithmetic",
+            1020,
+            "ldr",
+            "q11, [x13, #2592]"
+          ],
+          19
+        ],
+        [
+          [
+            "arithmetic",
+            1912,
+            "ldr",
+            "q28, [x13, #2880]"
+          ],
+          19
+        ],
+        [
+          [
+            "arithmetic",
+            840,
+            "ldr",
+            "q11, [x13, #576]"
+          ],
+          18
+        ],
+        [
+          [
+            "arithmetic",
+            876,
+            "ldr",
+            "q11, [x13, #1008]"
+          ],
+          18
+        ],
+        [
+          [
+            "arithmetic",
+            1864,
+            "ldr",
+            "q28, [x13, #2112]"
+          ],
+          18
+        ],
+        [
+          [
+            "arithmetic",
+            1852,
+            "ldr",
+            "q28, [x13, #1920]"
+          ],
+          18
+        ],
+        [
+          [
+            "arithmetic",
+            1900,
+            "ldr",
+            "q28, [x13, #2688]"
+          ],
+          18
+        ],
+        [
+          [
+            "arithmetic",
+            924,
+            "ldr",
+            "q11, [x13, #1584]"
+          ],
+          17
+        ],
+        [
+          [
+            "arithmetic",
+            1840,
+            "ldr",
+            "q28, [x13, #1728]"
+          ],
+          17
+        ],
+        [
+          [
+            "arithmetic",
+            1876,
+            "ldr",
+            "q28, [x13, #2304]"
+          ],
+          17
+        ]
+      ]
+    },
+    "strict-223": {
+      "samples": 513,
+      "regions": {
+        "arithmetic": 513
+      },
+      "hot": [
+        [
+          [
+            "arithmetic",
+            1956,
+            "str",
+            "q27, [x12, x14]"
+          ],
+          59
+        ],
+        [
+          [
+            "arithmetic",
+            1080,
+            "str",
+            "q10, [x12, x14]"
+          ],
+          35
+        ],
+        [
+          [
+            "arithmetic",
+            1816,
+            "ldr",
+            "q28, [x13, #1344]"
+          ],
+          18
+        ],
+        [
+          [
+            "arithmetic",
+            1792,
+            "ldr",
+            "q28, [x13, #960]"
+          ],
+          17
+        ],
+        [
+          [
+            "arithmetic",
+            864,
+            "ldr",
+            "q11, [x13, #864]"
+          ],
+          16
+        ],
+        [
+          [
+            "arithmetic",
+            1876,
+            "ldr",
+            "q28, [x13, #2304]"
+          ],
+          16
+        ],
+        [
+          [
+            "arithmetic",
+            948,
+            "ldr",
+            "q11, [x13, #1872]"
+          ],
+          15
+        ],
+        [
+          [
+            "arithmetic",
+            1864,
+            "ldr",
+            "q28, [x13, #2112]"
+          ],
+          15
+        ],
+        [
+          [
+            "arithmetic",
+            888,
+            "ldr",
+            "q11, [x13, #1152]"
+          ],
+          14
+        ],
+        [
+          [
+            "arithmetic",
+            1928,
+            "ldr",
+            "q28, [x13, #3072]"
+          ],
+          14
+        ],
+        [
+          [
+            "arithmetic",
+            876,
+            "ldr",
+            "q11, [x13, #1008]"
+          ],
+          13
+        ],
+        [
+          [
+            "arithmetic",
+            1900,
+            "ldr",
+            "q28, [x13, #2688]"
+          ],
+          13
+        ],
+        [
+          [
+            "arithmetic",
+            1780,
+            "ldr",
+            "q28, [x13, #768]"
+          ],
+          13
+        ],
+        [
+          [
+            "arithmetic",
+            912,
+            "ldr",
+            "q11, [x13, #1440]"
+          ],
+          12
+        ],
+        [
+          [
+            "arithmetic",
+            852,
+            "ldr",
+            "q11, [x13, #720]"
+          ],
+          11
+        ],
+        [
+          [
+            "arithmetic",
+            1004,
+            "ldr",
+            "q11, [x13, #2448]"
+          ],
+          11
+        ],
+        [
+          [
+            "arithmetic",
+            1036,
+            "ldr",
+            "q11, [x13, #2736]"
+          ],
+          11
+        ],
+        [
+          [
+            "arithmetic",
+            1852,
+            "ldr",
+            "q28, [x13, #1920]"
+          ],
+          11
+        ],
+        [
+          [
+            "arithmetic",
+            900,
+            "ldr",
+            "q11, [x13, #1296]"
+          ],
+          9
+        ],
+        [
+          [
+            "arithmetic",
+            1804,
+            "ldr",
+            "q28, [x13, #1152]"
+          ],
+          9
+        ],
+        [
+          [
+            "arithmetic",
+            840,
+            "ldr",
+            "q11, [x13, #576]"
+          ],
+          8
+        ],
+        [
+          [
+            "arithmetic",
+            828,
+            "ldr",
+            "q11, [x13, #432]"
+          ],
+          8
+        ],
+        [
+          [
+            "arithmetic",
+            988,
+            "ldr",
+            "q11, [x13, #2304]"
+          ],
+          8
+        ],
+        [
+          [
+            "arithmetic",
+            1068,
+            "ldr",
+            "q11, [x13, #3024]"
+          ],
+          8
+        ],
+        [
+          [
+            "arithmetic",
+            1052,
+            "ldr",
+            "q11, [x13, #2880]"
+          ],
+          8
+        ],
+        [
+          [
+            "arithmetic",
+            1944,
+            "ldr",
+            "q28, [x13, #3264]"
+          ],
+          8
+        ],
+        [
+          [
+            "arithmetic",
+            936,
+            "ldr",
+            "q11, [x13, #1728]"
+          ],
+          7
+        ],
+        [
+          [
+            "arithmetic",
+            1840,
+            "ldr",
+            "q28, [x13, #1728]"
+          ],
+          7
+        ],
+        [
+          [
+            "arithmetic",
+            1888,
+            "ldr",
+            "q28, [x13, #2496]"
+          ],
+          7
+        ],
+        [
+          [
+            "arithmetic",
+            1828,
+            "ldr",
+            "q28, [x13, #1536]"
+          ],
+          7
+        ]
+      ]
+    },
+    "mech-223": {
+      "samples": 429,
+      "regions": {
+        "arithmetic": 418,
+        "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 3,
+        "xzm_malloc": 1,
+        "_xzm_xzone_malloc": 1,
+        "_malloc_zone_malloc": 1,
+        "ordinary_entry": 2,
+        "_xzm_xzone_malloc_tiny": 3
+      },
+      "hot": [
+        [
+          [
+            "arithmetic",
+            3016,
+            "fmul.2d",
+            "v22, v19, v21[0]"
+          ],
+          112
+        ],
+        [
+          [
+            "arithmetic",
+            2400,
+            "fmul.2d",
+            "v4, v1, v3[0]"
+          ],
+          81
+        ],
+        [
+          [
+            "arithmetic",
+            2696,
+            "fadd.2d",
+            "v28, v28, v4"
+          ],
+          15
+        ],
+        [
+          [
+            "arithmetic",
+            2724,
+            "cbnz",
+            "x22, 0x1000394a4 <_mech_compact_f64_products+0xa24>"
+          ],
+          14
+        ],
+        [
+          [
+            "arithmetic",
+            3024,
+            "fmul.2d",
+            "v20, v20, v21[1]"
+          ],
+          13
+        ],
+        [
+          [
+            "arithmetic",
+            2668,
+            "fmul.2d",
+            "v5, v1, v4[0]"
+          ],
+          10
+        ],
+        [
+          [
+            "arithmetic",
+            2424,
+            "cbnz",
+            "x23, 0x10003939c <_mech_compact_f64_products+0x91c>"
+          ],
+          10
+        ],
+        [
+          [
+            "arithmetic",
+            2988,
+            "fadd.2d",
+            "v4, v4, v23"
+          ],
+          8
+        ],
+        [
+          [
+            "arithmetic",
+            3040,
+            "cbnz",
+            "x25, 0x100039604 <_mech_compact_f64_products+0xb84>"
+          ],
+          8
+        ],
+        [
+          [
+            "arithmetic",
+            3020,
+            "fadd.2d",
+            "v2, v2, v22"
+          ],
+          8
+        ],
+        [
+          [
+            "arithmetic",
+            2416,
+            "fmul.2d",
+            "v1, v1, v3[1]"
+          ],
+          8
+        ],
+        [
+          [
+            "arithmetic",
+            3012,
+            "fadd.2d",
+            "v6, v6, v22"
+          ],
+          7
+        ],
+        [
+          [
+            "arithmetic",
+            3036,
+            "fadd.2d",
+            "v1, v1, v19"
+          ],
+          7
+        ],
+        [
+          [
+            "arithmetic",
+            2704,
+            "fadd.2d",
+            "v29, v29, v4"
+          ],
+          7
+        ],
+        [
+          [
+            "arithmetic",
+            2412,
+            "fadd.2d",
+            "v21, v21, v2"
+          ],
+          7
+        ],
+        [
+          [
+            "arithmetic",
+            2188,
+            "str",
+            "q22, [x0, x24]"
+          ],
+          7
+        ],
+        [
+          [
+            "arithmetic",
+            3028,
+            "fadd.2d",
+            "v5, v5, v20"
+          ],
+          6
+        ],
+        [
+          [
+            "arithmetic",
+            3032,
+            "fmul.2d",
+            "v19, v19, v21[1]"
+          ],
+          6
+        ],
+        [
+          [
+            "arithmetic",
+            2676,
+            "fmul.2d",
+            "v5, v2, v4[1]"
+          ],
+          6
+        ],
+        [
+          [
+            "arithmetic",
+            2716,
+            "fmul.2d",
+            "v1, v1, v3[1]"
+          ],
+          5
+        ],
+        [
+          [
+            "arithmetic",
+            2408,
+            "fmul.2d",
+            "v2, v2, v3[1]"
+          ],
+          5
+        ],
+        [
+          [
+            "arithmetic",
+            2420,
+            "fadd.2d",
+            "v22, v22, v1"
+          ],
+          5
+        ],
+        [
+          [
+            "arithmetic",
+            3236,
+            "ldr",
+            "q19, [x19, x0]"
+          ],
+          3
+        ],
+        [
+          [
+            "arithmetic",
+            3288,
+            "str",
+            "q18, [x0, x12]"
+          ],
+          3
+        ],
+        [
+          [
+            "arithmetic",
+            3144,
+            "str",
+            "q19, [x0, x23]"
+          ],
+          3
+        ],
+        [
+          [
+            "arithmetic",
+            2996,
+            "fadd.2d",
+            "v7, v7, v23"
+          ],
+          3
+        ],
+        [
+          [
+            "arithmetic",
+            2960,
+            "ldr",
+            "q21, [x24, #16]"
+          ],
+          3
+        ],
+        [
+          [
+            "arithmetic",
+            2720,
+            "fadd.2d",
+            "v31, v31, v1"
+          ],
+          3
+        ],
+        [
+          [
+            "arithmetic",
+            2664,
+            "fadd.2d",
+            "v24, v24, v5"
+          ],
+          3
+        ],
+        [
+          [
+            "arithmetic",
+            2404,
+            "fadd.2d",
+            "v20, v20, v4"
+          ],
+          3
+        ]
+      ]
+    }
+  }
+}

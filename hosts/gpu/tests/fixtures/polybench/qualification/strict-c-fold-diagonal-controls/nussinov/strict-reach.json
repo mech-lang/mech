@@ -1,0 +1,26 @@
+{
+  "actual_donor_sha256": "e19004cdcabef6646bf08f7ef74e67132b36824b393c673224cbe77c445a0dd6",
+  "timed_body_start": "0x1000037e4",
+  "timed_body_bytes": 260,
+  "original_bytes_sha256": "6f1fc8fa619b886322b6c6196fe58dd41f6bd2ef5dd05408858c470349a8f22d",
+  "untouched_linked_numerical_bytes_match": true,
+  "untouched_and_counted_full_3600_words_bit_exact": true,
+  "timed_inner_start": "0x1000038c0",
+  "timed_inner_end_exclusive": "0x1000038e4",
+  "warmup_inner_start": "0x1000035ec",
+  "inner_steady_opcodes": [
+    "ldr",
+    "ldr",
+    "fadd",
+    "fcmp",
+    "fcsel",
+    "str",
+    "add",
+    "subs",
+    "b.ne"
+  ],
+  "per_call_split_candidates": 34220,
+  "candidate_strictly_improved_previous_best": 0,
+  "ordered_equal": 2517,
+  "timing_observations": 0
+}

@@ -1,0 +1,114 @@
+{
+  "correlation": {
+    "original": {
+      "A": {
+        "counts_per_call": {
+          "count_sqrt": 448,
+          "variance_division": 448,
+          "variance_sqrt": 448,
+          "threshold_comparison": 448,
+          "threshold_selection": 448,
+          "scale_multiplication": 448,
+          "cell_division": 448,
+          "mean_division": 448
+        },
+        "object_sha256": "1af38aca1ccb0139440b7f79a635facab321543784cdf42b78652155a306ccc7",
+        "code_bytes": 19896,
+        "stack_bytes": 1472,
+        "trace_sha256": "c7cb1c40496c8cfe41d7fb8716c2d20e8c15d76fe76c15167c4d76fa88a94146"
+      },
+      "B": {
+        "counts_per_call": {
+          "count_sqrt": 1,
+          "mean_division": 14,
+          "variance_division": 14,
+          "variance_sqrt": 14,
+          "threshold_comparison": 14,
+          "threshold_selection": 14,
+          "scale_multiplication": 14,
+          "cell_division": 448
+        },
+        "object_sha256": "dc5afa6df160776f50433e96d2a87fff34577925bc45d3c342927ca7319cd94b",
+        "code_bytes": 19852,
+        "stack_bytes": 1504,
+        "trace_sha256": "08d7978c43a03c10680572628c1794d039883f78950d82194642549d3008ec86"
+      }
+    },
+    "decoded": {
+      "A": {
+        "counts_per_call": {
+          "count_sqrt": 448,
+          "variance_division": 448,
+          "variance_sqrt": 448,
+          "threshold_comparison": 448,
+          "threshold_selection": 448,
+          "scale_multiplication": 448,
+          "cell_division": 448,
+          "mean_division": 448
+        },
+        "object_sha256": "1af38aca1ccb0139440b7f79a635facab321543784cdf42b78652155a306ccc7",
+        "code_bytes": 19896,
+        "stack_bytes": 1472,
+        "trace_sha256": "080be9e6f58100765ae73a1a0b0d6de9a11904da5fa0f73a10843f6ed2cfad22"
+      },
+      "B": {
+        "counts_per_call": {
+          "count_sqrt": 1,
+          "mean_division": 14,
+          "variance_division": 14,
+          "variance_sqrt": 14,
+          "threshold_comparison": 14,
+          "threshold_selection": 14,
+          "scale_multiplication": 14,
+          "cell_division": 448
+        },
+        "object_sha256": "dc5afa6df160776f50433e96d2a87fff34577925bc45d3c342927ca7319cd94b",
+        "code_bytes": 19852,
+        "stack_bytes": 1504,
+        "trace_sha256": "bf7adebd30bec58899420f508821bd01b8b71e8f5c23e1780a339c01f2ad279c"
+      }
+    }
+  },
+  "covariance": {
+    "original": {
+      "A": {
+        "counts_per_call": {
+          "mean_division": 14
+        },
+        "object_sha256": "b61fb738807dbba9425238404bdbfc589b500c38c319def6ec50c5976d91150c",
+        "code_bytes": 7220,
+        "stack_bytes": 288,
+        "trace_sha256": "731e6f2d9c42f9d196e5fc3fc1a1a6526e3936278eee957b1299e5057566b86c"
+      },
+      "B": {
+        "counts_per_call": {
+          "mean_division": 14
+        },
+        "object_sha256": "b61fb738807dbba9425238404bdbfc589b500c38c319def6ec50c5976d91150c",
+        "code_bytes": 7220,
+        "stack_bytes": 288,
+        "trace_sha256": "731e6f2d9c42f9d196e5fc3fc1a1a6526e3936278eee957b1299e5057566b86c"
+      }
+    },
+    "decoded": {
+      "A": {
+        "counts_per_call": {
+          "mean_division": 14
+        },
+        "object_sha256": "b61fb738807dbba9425238404bdbfc589b500c38c319def6ec50c5976d91150c",
+        "code_bytes": 7220,
+        "stack_bytes": 288,
+        "trace_sha256": "f3ff1eb4df82ac3ab49a627343377a92e4c7c6cf8aca9bf1992426a9ff23ef2c"
+      },
+      "B": {
+        "counts_per_call": {
+          "mean_division": 14
+        },
+        "object_sha256": "b61fb738807dbba9425238404bdbfc589b500c38c319def6ec50c5976d91150c",
+        "code_bytes": 7220,
+        "stack_bytes": 288,
+        "trace_sha256": "f3ff1eb4df82ac3ab49a627343377a92e4c7c6cf8aca9bf1992426a9ff23ef2c"
+      }
+    }
+  }
+}

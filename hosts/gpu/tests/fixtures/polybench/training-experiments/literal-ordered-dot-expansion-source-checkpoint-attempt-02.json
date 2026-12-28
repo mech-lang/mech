@@ -1,0 +1,606 @@
+{
+  "schema": "mech.polybench.compiler-source-checkpoint.v1",
+  "created_at": "2026-11-30T12:56:09.777478+00:00",
+  "compiler_fingerprint": "a6232aea194a9c5301a3f23262b05331b41aa165e290fdf89bdc1bb633e9ac99",
+  "source_attempt_receipt_sha256": "2e0d89c0e3c497352b0f287d52b6a31a77c24b77e2a652e40cfc95cbf43ed4d0",
+  "source_files": {
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs": "8e66717a1d108e0df3fbfbde21f8a0b117c470f072037c37ff78b7d02fd8b973",
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "b680f70ec4a07e22071e27ffa37e80a4c6692656391b7b7f444776aab23e5388",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs": "5a87559f207d275ff9287dcb16cc76102d676111d77d396e7b1ba5f07361ca82",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map.rs": "2c8b363af84ec5319d7f1ff7d30dca3437e38e4f7f8e98ff20967ebe0df9a78c",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/batch.rs": "0255837e34604bcf0c8639e175d17dafbc13e6e5aa6182560644fa61564933fa",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/mod.rs": "039fb038dcf133109aee1019ac978bd30c6a11e166eaec99a8617d5b2f8b4669",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "07109c95032d31a8f8ee121057f36248721a8974f8ec2000870dafc1f5c341c7",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_reductions.rs": "b3c4e5b32ce9a43ebf5a782e81ebcd80a582a9bb7eaf74d9150c863dd4bb8020",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "0a6f824b78ecde0a21899011cf34cb916a0434d07e6bb511962d7b0eee857c59",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "56ff825c98ec74c7aa3f19fa0a005af2ab8fad09173cbb37aaf4894a30f23a58",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/ordered_map_dots.rs": "1f4012bb621f884db7a66e840f97511dfb979a4e36e213ba0d9db322d352a33c",
+    "vendor/cranelift-codegen/src/egraph/mod.rs": "ca3c37c92befc582892908fc68222fcbac2a3e2e67723e2e444f56d5f0430e3a",
+    "vendor/cranelift-codegen/src/ir/function.rs": "600ddd035c6db45f5341554743731dd3a724b90dc450a67f89a3cf0a5dc41582",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_literal_dot_tests.rs": "e00782200d90ec7f26df31a0c6f8d7636bca5e9e8af6e3d9dd9290ee2cf7f01d"
+  },
+  "plan_sha256": "173d48730acd25ab82c25b2f600aaeb5d7d17db5ee9da3a384aef43e31c1483c",
+  "archives": {
+    "accepted-before/hosts/gpu/src/native_artifact/codegen/control/mod.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/accepted-before/hosts/gpu/src/native_artifact/codegen/control/mod.rs.gz",
+      "sha256": "3a6d8e3ad5b4259c2d0889c8c10b6bb67fe34baa321e43cdfeb822d4e426744c",
+      "compressed_sha256": "9365af40a097096457bc91ec0406df3b26a22a9e9519e9fd10baece4b90e1bf5",
+      "bytes": 108289
+    },
+    "accepted-before/hosts/gpu/src/native_artifact/codegen/options.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/accepted-before/hosts/gpu/src/native_artifact/codegen/options.rs.gz",
+      "sha256": "edc722771bad31f81f60d2f9be2abbdc960e84bfede1d15e7e455e3e0af48b18",
+      "compressed_sha256": "983d459f295e5269cf6b3f1851e3da85d393624820474530b5ffc09cfad52768",
+      "bytes": 12052
+    },
+    "accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs.gz",
+      "sha256": "1b507cc8dfd88f786b0a1f9299e1efaad9bb6e90c61a56a279c1d1179e0fece9",
+      "compressed_sha256": "a78e49345bbd1a545a580f1d42a9db34000ac2d95ba2c74bd16962aa2f3d3f47",
+      "bytes": 3195
+    },
+    "accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core_tests.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core_tests.rs.gz",
+      "sha256": "a4cd22d8bb5f9d9996d887e78312293fba3b872e9dc6a71d6d7a6e7419fc3630",
+      "compressed_sha256": "d5219c5a436d67ad8ec4c8d9c93378c9e2401aed069b970268480352d431a168",
+      "bytes": 8938
+    },
+    "accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_map.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_map.rs.gz",
+      "sha256": "50d59c7ac098bbc747b17649616263ae234eb0c9ce648fad9f98980a1840aad1",
+      "compressed_sha256": "fa29937d33a3d96989f9a5454cf0190b8c8643f5a6976196fb6bdb137b4a83af",
+      "bytes": 33098
+    },
+    "accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/batch.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/batch.rs.gz",
+      "sha256": "49e07d25a842dc74698cd73862e1dbbab8468083cf6360624bd53eb1e22f9b7d",
+      "compressed_sha256": "b144d51357ae5d7a2c69766f112e0680aea094e6c9070a23bb5eebd6c0a324b6",
+      "bytes": 7508
+    },
+    "accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/mod.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/mod.rs.gz",
+      "sha256": "3f2d3e0a6cee0dd6257179589cc0f50e5502438aa16fb9b9804f3d3ca0016696",
+      "compressed_sha256": "0ec867546415e2f14d2c5acdebafa2b66bf044fb58cfcec8580cab288c427374",
+      "bytes": 4204
+    },
+    "accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs.gz",
+      "sha256": "2acd275951c7454702e7c53690afcdd7684f7e20e0fbad0087295db9199909bb",
+      "compressed_sha256": "4b552f8c31c937522acce10eb8c6130f7bd00365b606c3ee4be3c820a7812fca",
+      "bytes": 14828
+    },
+    "accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_reductions.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_reductions.rs.gz",
+      "sha256": "1fab446f14e3aa17febbd5981f23550bad2698f8590036972d2392c2e5723a60",
+      "compressed_sha256": "091b8a87ec840d5a1ac5aa77142fe2e6aacb00a928cc3ef8f2d2ced1a3e0881d",
+      "bytes": 10072
+    },
+    "accepted-before/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/accepted-before/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs.gz",
+      "sha256": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+      "compressed_sha256": "000f6c27844c10008f2a01342b636316d711f40bb33a4b55ae21e12334e25502",
+      "bytes": 86217
+    },
+    "accepted-before/hosts/gpu/src/native_artifact/program/image/identity.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/accepted-before/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "sha256": "d1a270668b6b0f4aadc26bfe73302e4b75719ccfc3be4142cfd7542865c6a35b",
+      "compressed_sha256": "5a66f3bc716f7ebfb5c346defc3de0e9a67fa5dd28bebf5a397fd08402ab3f7f",
+      "bytes": 95836
+    },
+    "accepted-before/hosts/gpu/src/native_artifact/program/runtime/composition_tests/ordered_map_dots.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/accepted-before/hosts/gpu/src/native_artifact/program/runtime/composition_tests/ordered_map_dots.rs.gz",
+      "sha256": "61d1742f82a8c582f0cc0d4135056dc0da453b7ba61c0ad98372bd871fed94aa",
+      "compressed_sha256": "a4226a6c53e3c0e95f33cee869235f7eaa1b8065b046829c129a8138742b8136",
+      "bytes": 10759
+    },
+    "accepted-before/vendor/cranelift-codegen/src/egraph/mod.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/accepted-before/vendor/cranelift-codegen/src/egraph/mod.rs.gz",
+      "sha256": "83baa2e8a3e5ea53d739b99da8f9471f53a909caf840076a7db401a18a39adb3",
+      "compressed_sha256": "45f871e9c7388cb5868ced5dea8dca3c2ecf7b4a33ef007077aa4e2a55b7a8e9",
+      "bytes": 47261
+    },
+    "accepted-before/vendor/cranelift-codegen/src/ir/function.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/accepted-before/vendor/cranelift-codegen/src/ir/function.rs.gz",
+      "sha256": "a8ec92a8bd92140cab0403d490a84b555702b2c0243fc2c81f0831fcdb70b2fe",
+      "compressed_sha256": "e2b3d7b8aa058728aa42eb0e97a31a566e3b57cfdfaafede13d024fbb4c273dc",
+      "bytes": 23572
+    },
+    "audit-results.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/audit-results.py.gz",
+      "sha256": "fc37ec9e59688db80535054217b42d5ac9f3f473f72c6de2e8628c78a67d6257",
+      "compressed_sha256": "60214e17a994b5c977a2883a942ac7c27b2d40000221a779531f6aba657ace2c",
+      "bytes": 10589
+    },
+    "cache-reclamation.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/cache-reclamation.json.gz",
+      "sha256": "3b485fc718fdc93b8b3d7311637ec8a41c6142ab0718eb04da7cc9cf2a5bdf8b",
+      "compressed_sha256": "10b06cc969d46d8c88c83520dc6b80606308488d82b97520fc67af3d8e142ed4",
+      "bytes": 544236
+    },
+    "final-source.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/final-source.json.gz",
+      "sha256": "c35ab8a0c3318a6f5ad05d7755085a83b2448cca95db64878ca4faca7c1bfc2f",
+      "compressed_sha256": "01b2060f5160316c05ab3e895a40536bb2d9095a9904da3bb76fb44bc42f4d5e",
+      "bytes": 1354
+    },
+    "finalize-formal.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/finalize-formal.py.gz",
+      "sha256": "81dd6111f885361a3207ea17e17b44976accd6f3bf5025dd0587baeeb5ef68d4",
+      "compressed_sha256": "9f4789790ee4e84d9ff97f83c1db774caacaf2d235ed4410713a507a7a2bce9c",
+      "bytes": 14949
+    },
+    "initial-wrappers-prepared.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/initial-wrappers-prepared.json.gz",
+      "sha256": "078110f31b3b39ef507d688d25ea7e56e69c62707ea6b164ed4f3d0c3fdd9b5b",
+      "compressed_sha256": "c412db55c4832c9c4418b2a5f6addd18833475eb0ee832662a4a95419daf1a51",
+      "bytes": 1178
+    },
+    "measure-candidate.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/measure-candidate.py.gz",
+      "sha256": "bbc7c84f991dd6395f6c7c8d702c6215b6075418c0dd58b8553dd657799f1ff6",
+      "compressed_sha256": "d90e4e83ac550f69c4d65c721cbb358f126eb6372d984f650ec42c32ade0eea7",
+      "bytes": 11208
+    },
+    "physical-failure-preservation-prepared.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/physical-failure-preservation-prepared.json.gz",
+      "sha256": "b1d27641071ea0270ee9bcb4129f4b6561dc9d5037b25cfd46d0beb65778d8cd",
+      "compressed_sha256": "a4e1f4c1833a9d5b0dab8dca7e11a2ddc33e521d3b31a6b4933131a3f913acdb",
+      "bytes": 544
+    },
+    "physical-failure-preservation-v2-prepared.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/physical-failure-preservation-v2-prepared.json.gz",
+      "sha256": "ff9d062a1672883aa0291b7ca58fb948d87779a49777a1796ed9b0060f1ff5dd",
+      "compressed_sha256": "37519c052e6363603d7803c9075cd40b215cc500c5f59fcb726bca969bb359ec",
+      "bytes": 636
+    },
+    "plan-draft.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/plan-draft.json.gz",
+      "sha256": "73e900608d82fb4194d877c87756fc96de5e696ad42af47466af13323f9dd005",
+      "compressed_sha256": "eb217a4c82e1f9b20a6de1cdabf0edecc599f78bedc07694eb1fc95a6c84852b",
+      "bytes": 6232
+    },
+    "plan.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/plan.json.gz",
+      "sha256": "173d48730acd25ab82c25b2f600aaeb5d7d17db5ee9da3a384aef43e31c1483c",
+      "compressed_sha256": "1a525740219be1d6dccb828c2e66d902920f122b07b0957590b0a843e5ce9ebb",
+      "bytes": 13712
+    },
+    "preregister-v1.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preregister-v1.py.gz",
+      "sha256": "11d355371eda76de794a0b3bdb9d4cc1b35b5d7b7d5167ef4d4d242623fcbe41",
+      "compressed_sha256": "66a7ba17cfd86d2322353c473e73bfbf1fe8e6025dd0e55cf871b1dc80dfb6ee",
+      "bytes": 8534
+    },
+    "preregistration-pushed.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preregistration-pushed.json.gz",
+      "sha256": "5f58098bb4847c6d06f7803e51dbc9a12afcb0263d6b4b0e942b2c63c8510491",
+      "compressed_sha256": "0edc99b486df6c3703ae1688e3c4c96816d4e8324e7f45d2b4768622a78c6d60",
+      "bytes": 342
+    },
+    "preserve-physical-failure-v1.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserve-physical-failure-v1.py.gz",
+      "sha256": "a671736dd42b1ffb1008c9ca6c9367a18ccea09e73813090fa68a8fe62df341e",
+      "compressed_sha256": "2a9d0d8ff63e431298cbd0ce25a491f31d6d88225b73fec4b926dfee3705b9dd",
+      "bytes": 15362
+    },
+    "preserve-physical-failure-v2.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserve-physical-failure-v2.py.gz",
+      "sha256": "5dabf7e53900eecaeed77d4a9b080b3811a029244f44978bf72bdadd3d8b0c58",
+      "compressed_sha256": "f928180f8456b7dce54d2ba7a974b9b7985cf51e9a330cca966c192588dfeae3",
+      "bytes": 15528
+    },
+    "preserve-probe-v1.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserve-probe-v1.py.gz",
+      "sha256": "d744f683b952350fe4c506247114e163426a3fa9d64e55970be491cc2c88a21c",
+      "compressed_sha256": "49b1abb471159fe5e4a4ba70c3555d9dcecb56e03af50a3fccec2631ba76de8b",
+      "bytes": 19467
+    },
+    "preserve-qualification-v1.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserve-qualification-v1.py.gz",
+      "sha256": "44f0efdd4b800dc7e4bb6831cdbda715c817603e1f0abf4b70c2b6b5797d2ee4",
+      "compressed_sha256": "16edb9b0d1cb80af5b45c28e5a03d3e52006c8fbcd3578ec644b9591f7063fe2",
+      "bytes": 16005
+    },
+    "preserve-source-attempt-02-v1.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserve-source-attempt-02-v1.py.gz",
+      "sha256": "7217c0cd7884d100c4af2efc4e3b69d417ec3553a81830b4e6c02ddec2763bac",
+      "compressed_sha256": "62679bf83f500c235b931fb7860dd561405bf7608f1338a552cf75b9507ac0d3",
+      "bytes": 9663
+    },
+    "preserve-source-v1.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserve-source-v1.py.gz",
+      "sha256": "b9b4d9ed8208b6b48fcac01952410b0f1b502312ae0711823006c987df916ffc",
+      "compressed_sha256": "8d17c79c611967f81083505e0c8540e95eb92afc85786f0cf844ddeb6c888213",
+      "bytes": 6611
+    },
+    "preserved-source-attempt-01/final-source.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/final-source.json.gz",
+      "sha256": "feaaa2a4ef14d3b3a0ab0c80c5ec6e803d475b406228c58d27354489b4f3ea32",
+      "compressed_sha256": "a1d1402ad81a11adacfa882f80ed338f7f563f48e9e1df17092b6e56cf77b67b",
+      "bytes": 1354
+    },
+    "preserved-source-attempt-01/source-checkpoint-pushed.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/source-checkpoint-pushed.json.gz",
+      "sha256": "2a1db7faefa208faf19a08fcbb56b283ad97b02b7f5fa669a9be407dc686a91b",
+      "compressed_sha256": "055ad4027d0a521501dc1876a912acd5b0bc38b7d42a4d4dcd28103b0cc8e246",
+      "bytes": 379
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/cargo.log": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/cargo.log.gz",
+      "sha256": "cf9aa974cc38f92126070ca5b724831f042af08d745649b3f13004100ef1909d",
+      "compressed_sha256": "8ef7346cbfc408895771075d3b1ecf804da08e641027aa8913292128b1aa6ed6",
+      "bytes": 898
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/result.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/result.json.gz",
+      "sha256": "1f32aca127fc14cd7e79c1a55982d3cce3df2f711acea73cbf00857dda0e6252",
+      "compressed_sha256": "b7722cc771e049b44b598016ede25736524cfeed19b26ce6985a3acf75bfb562",
+      "bytes": 587
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/running.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/running.json.gz",
+      "sha256": "95dbb7771de5011045d1c5572b948ef1072fae68ae6d7b039ef0dcdf7db26e3b",
+      "compressed_sha256": "ae77db8cea5e78f83d0b6c6c5bf5d6b9de221321f88da4dc1a1fbdcfdf6b57cd",
+      "bytes": 354
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/codegen/control/mod.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/codegen/control/mod.rs.gz",
+      "sha256": "8e66717a1d108e0df3fbfbde21f8a0b117c470f072037c37ff78b7d02fd8b973",
+      "compressed_sha256": "f6e25183302b9c8dd9da654ee1ac7eb65a6235d53db2e27e2859f95492e83cfa",
+      "bytes": 108581
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/codegen/options.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/codegen/options.rs.gz",
+      "sha256": "b680f70ec4a07e22071e27ffa37e80a4c6692656391b7b7f444776aab23e5388",
+      "compressed_sha256": "c801176fedeb1c0337ba1fc73d22899ea3c57c7cce9e23e67b9230a363ccde45",
+      "bytes": 12272
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs.gz",
+      "sha256": "5a87559f207d275ff9287dcb16cc76102d676111d77d396e7b1ba5f07361ca82",
+      "compressed_sha256": "9b5620c4926b247fc7cbc17bbc02650624f47d380baddae2aa7f8764d31b4a5e",
+      "bytes": 5594
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_literal_dot_tests.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_literal_dot_tests.rs.gz",
+      "sha256": "e00782200d90ec7f26df31a0c6f8d7636bca5e9e8af6e3d9dd9290ee2cf7f01d",
+      "compressed_sha256": "d45bf0b62e430e746877a8042ec3fe0e180f26eeabf581d1afed557f7b0fa9fb",
+      "bytes": 15464
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_map.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_map.rs.gz",
+      "sha256": "2c8b363af84ec5319d7f1ff7d30dca3437e38e4f7f8e98ff20967ebe0df9a78c",
+      "compressed_sha256": "a97388cb884be063388eb4e0e33983d5c77c868fab66efd39ac0e1ce3ce74d00",
+      "bytes": 33282
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/batch.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/batch.rs.gz",
+      "sha256": "633c55477b593af15d0dd4c2cae6da9672ca2697b79a3d1b808fd054e8be2e37",
+      "compressed_sha256": "8345a69d03cbc766aa5dc04a4a2af6b16d76cea97cb2c530e66268c4bd7eb7e7",
+      "bytes": 7546
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/mod.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/mod.rs.gz",
+      "sha256": "ede80cfa2f5712d797fadfd6883cdbd62496b6e13e70329029c56735792a92a3",
+      "compressed_sha256": "8567fbc66a69c29df6ae1514a5fa916e930c6b600f4abd80d0e9f9109a07a510",
+      "bytes": 4290
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs.gz",
+      "sha256": "07109c95032d31a8f8ee121057f36248721a8974f8ec2000870dafc1f5c341c7",
+      "compressed_sha256": "9817d9d17073ca2da31e997bffb530b5048e69a3ea5d12c30ccebcfe6c4caa9a",
+      "bytes": 14882
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_reductions.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_reductions.rs.gz",
+      "sha256": "b3c4e5b32ce9a43ebf5a782e81ebcd80a582a9bb7eaf74d9150c863dd4bb8020",
+      "compressed_sha256": "d495f4601b02d7cb55ac67c46082be83180ca97f8fe2f867f8ae1760b5e3aaad",
+      "bytes": 10288
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs.gz",
+      "sha256": "0a6f824b78ecde0a21899011cf34cb916a0434d07e6bb511962d7b0eee857c59",
+      "compressed_sha256": "acfc6c6a590352cd3c4ed3467e23f861200d2c52a437c9d2e54b45a7c791638f",
+      "bytes": 86633
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/image/identity.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "sha256": "56ff825c98ec74c7aa3f19fa0a005af2ab8fad09173cbb37aaf4894a30f23a58",
+      "compressed_sha256": "14c34f5c3632ac46073f345580b4ee0f8ca6d1ec154fc501ba1c5c4ff3498fc5",
+      "bytes": 95836
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/ordered_map_dots.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/ordered_map_dots.rs.gz",
+      "sha256": "1f4012bb621f884db7a66e840f97511dfb979a4e36e213ba0d9db322d352a33c",
+      "compressed_sha256": "5303ad5c0cf7d441f0ef5cb7072df1b86fd15d5d36cd19559c29dcc64532f528",
+      "bytes": 16813
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/source/vendor/cranelift-codegen/src/egraph/mod.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/source/vendor/cranelift-codegen/src/egraph/mod.rs.gz",
+      "sha256": "ca3c37c92befc582892908fc68222fcbac2a3e2e67723e2e444f56d5f0430e3a",
+      "compressed_sha256": "20fb105f663036c6f0b04fa64fcc8d065762baa6e92f57cdfd31f18c238f8015",
+      "bytes": 48593
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/source/vendor/cranelift-codegen/src/ir/function.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/source/vendor/cranelift-codegen/src/ir/function.rs.gz",
+      "sha256": "600ddd035c6db45f5341554743731dd3a724b90dc450a67f89a3cf0a5dc41582",
+      "compressed_sha256": "520c696be5d1362c75edc4aae87c3e8502015ddd693a15f045a179acb1acbc62",
+      "bytes": 23825
+    },
+    "preserved-source-attempt-01/typecheck-attempts/attempt-01/source-manifest.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-attempts/attempt-01/source-manifest.json.gz",
+      "sha256": "d652a92e8789648fa28cbad3f3094e3af94e0a624f40861e42136be62b80b240",
+      "compressed_sha256": "e959996a785adb79b7b191da1388a2e3ef9b77039fb74f8e4cc533dda93fc786",
+      "bytes": 2053
+    },
+    "preserved-source-attempt-01/typecheck-result.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/preserved-source-attempt-01/typecheck-result.json.gz",
+      "sha256": "1f32aca127fc14cd7e79c1a55982d3cce3df2f711acea73cbf00857dda0e6252",
+      "compressed_sha256": "b7722cc771e049b44b598016ede25736524cfeed19b26ce6985a3acf75bfb562",
+      "bytes": 587
+    },
+    "qualification-probe-scripts-prepared.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/qualification-probe-scripts-prepared.json.gz",
+      "sha256": "03ae1b99970b667061f8cd5413a1115caaf83e57752f769f4c3ff572884ed8e7",
+      "compressed_sha256": "c2889f051cc1be67faf7dfd0f4af5240c70d1ed1c105a139be9f8c5f018bfd29",
+      "bytes": 1556
+    },
+    "reclaim-closed-diagnostic-cache-v1.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/reclaim-closed-diagnostic-cache-v1.py.gz",
+      "sha256": "e864f7d9dae809dc59d65993214e5661cb544568a01a182c4716da021ecfd8a7",
+      "compressed_sha256": "01ae8e9f17900a0623f8702c023cb5f16865148648c922115ddef16a3c426980",
+      "bytes": 3079
+    },
+    "run-broad-v1.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/run-broad-v1.py.gz",
+      "sha256": "b2ed8eb1347dfa54b7e5814a24868e5ec0a471e551ebc719ab19113bda858bf6",
+      "compressed_sha256": "7d00d8a02c3fea8d2ca0cd311c4574005b5077243fbdeddedd5667720d33df6f",
+      "bytes": 8751
+    },
+    "run-focused-template.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/run-focused-template.py.gz",
+      "sha256": "f73aab1cd60fef2d69a7822383dff95b4eb8675e02db95adc6b6c81aaad85ee3",
+      "compressed_sha256": "9d9473dce7260bdf566b1c1a46dcc68125bf812a9d6785de0f86c9b80d21d4b0",
+      "bytes": 4344
+    },
+    "run-focused-v1.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/run-focused-v1.py.gz",
+      "sha256": "90cefadb6e836ffdbe4dbcabb12c24f60138f04752ddb77f438d711a74e9721c",
+      "compressed_sha256": "d0f5eeb9e3cb2c6b4466c7a410a0e601be38fc06bf541b96bc6493c4b5eafe94",
+      "bytes": 4588
+    },
+    "run-formal.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/run-formal.py.gz",
+      "sha256": "470e1f04894fdc03ba880eea28e7ac27f9a81b0fab1c2081083bfd2f876af2a8",
+      "compressed_sha256": "b35b86049aef0e8b3ecd984350fd76a5a681d5f9c51b48ed99b0f865f24403b4",
+      "bytes": 1554
+    },
+    "run-job-v1.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/run-job-v1.py.gz",
+      "sha256": "d6f3e3b4f2809646abe35ab1c5902ee0e0b9174e18b33f462c604a94b6b7d445",
+      "compressed_sha256": "b6c51c33e4909645ab507e1525d5192f25d0cb4a13b7d7c5875d4f18f660de4a",
+      "bytes": 3059
+    },
+    "run-prototype-v1.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/run-prototype-v1.py.gz",
+      "sha256": "fdef7b4d1df0c328d9a6001c0b27fa9b4fffb4bed7e8a34781866b3335ec0d29",
+      "compressed_sha256": "8798c50a2cd53be3470360cbc0a11a4e666cc4def371e298f360baa5abe7af5a",
+      "bytes": 16298
+    },
+    "run-training-probe-v1.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/run-training-probe-v1.py.gz",
+      "sha256": "f52f205ab48090767b21e235ba92bc7bcba0499223e18b54436ba9b999ff7e68",
+      "compressed_sha256": "22ea9217ba9327a1eae0c7f1637223941d1d4d5e2a9601711dfda976dcbbc5bb",
+      "bytes": 1143
+    },
+    "select-probe-v1.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/select-probe-v1.py.gz",
+      "sha256": "78140b9afb72d4291dc01bbde697f3f7d602c4d2e85dd1944cf61fa083f1a4de",
+      "compressed_sha256": "46739145c942c302e2e5469660f57dae2e2941fac5c88fb2248e6528604dd167",
+      "bytes": 20577
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/codegen/control/mod.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-01/candidate/hosts/gpu/src/native_artifact/codegen/control/mod.rs.gz",
+      "sha256": "8e66717a1d108e0df3fbfbde21f8a0b117c470f072037c37ff78b7d02fd8b973",
+      "compressed_sha256": "f6e25183302b9c8dd9da654ee1ac7eb65a6235d53db2e27e2859f95492e83cfa",
+      "bytes": 108581
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/codegen/options.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-01/candidate/hosts/gpu/src/native_artifact/codegen/options.rs.gz",
+      "sha256": "b680f70ec4a07e22071e27ffa37e80a4c6692656391b7b7f444776aab23e5388",
+      "compressed_sha256": "c801176fedeb1c0337ba1fc73d22899ea3c57c7cce9e23e67b9230a363ccde45",
+      "bytes": 12272
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs.gz",
+      "sha256": "5a87559f207d275ff9287dcb16cc76102d676111d77d396e7b1ba5f07361ca82",
+      "compressed_sha256": "9b5620c4926b247fc7cbc17bbc02650624f47d380baddae2aa7f8764d31b4a5e",
+      "bytes": 5594
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_literal_dot_tests.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_literal_dot_tests.rs.gz",
+      "sha256": "e00782200d90ec7f26df31a0c6f8d7636bca5e9e8af6e3d9dd9290ee2cf7f01d",
+      "compressed_sha256": "d45bf0b62e430e746877a8042ec3fe0e180f26eeabf581d1afed557f7b0fa9fb",
+      "bytes": 15464
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_map.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_map.rs.gz",
+      "sha256": "2c8b363af84ec5319d7f1ff7d30dca3437e38e4f7f8e98ff20967ebe0df9a78c",
+      "compressed_sha256": "a97388cb884be063388eb4e0e33983d5c77c868fab66efd39ac0e1ce3ce74d00",
+      "bytes": 33282
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/batch.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/batch.rs.gz",
+      "sha256": "633c55477b593af15d0dd4c2cae6da9672ca2697b79a3d1b808fd054e8be2e37",
+      "compressed_sha256": "8345a69d03cbc766aa5dc04a4a2af6b16d76cea97cb2c530e66268c4bd7eb7e7",
+      "bytes": 7546
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/mod.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/mod.rs.gz",
+      "sha256": "ede80cfa2f5712d797fadfd6883cdbd62496b6e13e70329029c56735792a92a3",
+      "compressed_sha256": "8567fbc66a69c29df6ae1514a5fa916e930c6b600f4abd80d0e9f9109a07a510",
+      "bytes": 4290
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs.gz",
+      "sha256": "07109c95032d31a8f8ee121057f36248721a8974f8ec2000870dafc1f5c341c7",
+      "compressed_sha256": "9817d9d17073ca2da31e997bffb530b5048e69a3ea5d12c30ccebcfe6c4caa9a",
+      "bytes": 14882
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_reductions.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_reductions.rs.gz",
+      "sha256": "b3c4e5b32ce9a43ebf5a782e81ebcd80a582a9bb7eaf74d9150c863dd4bb8020",
+      "compressed_sha256": "d495f4601b02d7cb55ac67c46082be83180ca97f8fe2f867f8ae1760b5e3aaad",
+      "bytes": 10288
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs.gz",
+      "sha256": "0a6f824b78ecde0a21899011cf34cb916a0434d07e6bb511962d7b0eee857c59",
+      "compressed_sha256": "acfc6c6a590352cd3c4ed3467e23f861200d2c52a437c9d2e54b45a7c791638f",
+      "bytes": 86633
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/image/identity.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "sha256": "56ff825c98ec74c7aa3f19fa0a005af2ab8fad09173cbb37aaf4894a30f23a58",
+      "compressed_sha256": "14c34f5c3632ac46073f345580b4ee0f8ca6d1ec154fc501ba1c5c4ff3498fc5",
+      "bytes": 95836
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/runtime/composition_tests/ordered_map_dots.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/runtime/composition_tests/ordered_map_dots.rs.gz",
+      "sha256": "1f4012bb621f884db7a66e840f97511dfb979a4e36e213ba0d9db322d352a33c",
+      "compressed_sha256": "5303ad5c0cf7d441f0ef5cb7072df1b86fd15d5d36cd19559c29dcc64532f528",
+      "bytes": 16813
+    },
+    "source-attempt-01/candidate/vendor/cranelift-codegen/src/egraph/mod.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-01/candidate/vendor/cranelift-codegen/src/egraph/mod.rs.gz",
+      "sha256": "ca3c37c92befc582892908fc68222fcbac2a3e2e67723e2e444f56d5f0430e3a",
+      "compressed_sha256": "20fb105f663036c6f0b04fa64fcc8d065762baa6e92f57cdfd31f18c238f8015",
+      "bytes": 48593
+    },
+    "source-attempt-01/candidate/vendor/cranelift-codegen/src/ir/function.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-01/candidate/vendor/cranelift-codegen/src/ir/function.rs.gz",
+      "sha256": "600ddd035c6db45f5341554743731dd3a724b90dc450a67f89a3cf0a5dc41582",
+      "compressed_sha256": "520c696be5d1362c75edc4aae87c3e8502015ddd693a15f045a179acb1acbc62",
+      "bytes": 23825
+    },
+    "source-attempt-01/receipt.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-01/receipt.json.gz",
+      "sha256": "096728150f67febe5948fc0886b9201c196e68f1f96aab5f46e6e0c6b5b90732",
+      "compressed_sha256": "edab88478ffa9815471ebe5c042552a5ed324ed0914e50ec9904fb6112d15b29",
+      "bytes": 8052
+    },
+    "source-attempt-02/candidate/hosts/gpu/src/native_artifact/codegen/control/mod.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-02/candidate/hosts/gpu/src/native_artifact/codegen/control/mod.rs.gz",
+      "sha256": "8e66717a1d108e0df3fbfbde21f8a0b117c470f072037c37ff78b7d02fd8b973",
+      "compressed_sha256": "f6e25183302b9c8dd9da654ee1ac7eb65a6235d53db2e27e2859f95492e83cfa",
+      "bytes": 108581
+    },
+    "source-attempt-02/candidate/hosts/gpu/src/native_artifact/codegen/options.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-02/candidate/hosts/gpu/src/native_artifact/codegen/options.rs.gz",
+      "sha256": "b680f70ec4a07e22071e27ffa37e80a4c6692656391b7b7f444776aab23e5388",
+      "compressed_sha256": "c801176fedeb1c0337ba1fc73d22899ea3c57c7cce9e23e67b9230a363ccde45",
+      "bytes": 12272
+    },
+    "source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs.gz",
+      "sha256": "5a87559f207d275ff9287dcb16cc76102d676111d77d396e7b1ba5f07361ca82",
+      "compressed_sha256": "9b5620c4926b247fc7cbc17bbc02650624f47d380baddae2aa7f8764d31b4a5e",
+      "bytes": 5594
+    },
+    "source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_literal_dot_tests.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_literal_dot_tests.rs.gz",
+      "sha256": "e00782200d90ec7f26df31a0c6f8d7636bca5e9e8af6e3d9dd9290ee2cf7f01d",
+      "compressed_sha256": "d45bf0b62e430e746877a8042ec3fe0e180f26eeabf581d1afed557f7b0fa9fb",
+      "bytes": 15464
+    },
+    "source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_map.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_map.rs.gz",
+      "sha256": "2c8b363af84ec5319d7f1ff7d30dca3437e38e4f7f8e98ff20967ebe0df9a78c",
+      "compressed_sha256": "a97388cb884be063388eb4e0e33983d5c77c868fab66efd39ac0e1ce3ce74d00",
+      "bytes": 33282
+    },
+    "source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/batch.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/batch.rs.gz",
+      "sha256": "0255837e34604bcf0c8639e175d17dafbc13e6e5aa6182560644fa61564933fa",
+      "compressed_sha256": "68eee91ed82acfde212eb714382d6937228f83eb3ccff25363a61f58a2f591a7",
+      "bytes": 7630
+    },
+    "source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/mod.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/mod.rs.gz",
+      "sha256": "039fb038dcf133109aee1019ac978bd30c6a11e166eaec99a8617d5b2f8b4669",
+      "compressed_sha256": "1ed2f3d1e7cb2f86b5040ffb49808d14f69126f524cb598190973a4e4fde6c4d",
+      "bytes": 4250
+    },
+    "source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs.gz",
+      "sha256": "07109c95032d31a8f8ee121057f36248721a8974f8ec2000870dafc1f5c341c7",
+      "compressed_sha256": "9817d9d17073ca2da31e997bffb530b5048e69a3ea5d12c30ccebcfe6c4caa9a",
+      "bytes": 14882
+    },
+    "source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_reductions.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_reductions.rs.gz",
+      "sha256": "b3c4e5b32ce9a43ebf5a782e81ebcd80a582a9bb7eaf74d9150c863dd4bb8020",
+      "compressed_sha256": "d495f4601b02d7cb55ac67c46082be83180ca97f8fe2f867f8ae1760b5e3aaad",
+      "bytes": 10288
+    },
+    "source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs.gz",
+      "sha256": "0a6f824b78ecde0a21899011cf34cb916a0434d07e6bb511962d7b0eee857c59",
+      "compressed_sha256": "acfc6c6a590352cd3c4ed3467e23f861200d2c52a437c9d2e54b45a7c791638f",
+      "bytes": 86633
+    },
+    "source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/image/identity.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "sha256": "56ff825c98ec74c7aa3f19fa0a005af2ab8fad09173cbb37aaf4894a30f23a58",
+      "compressed_sha256": "14c34f5c3632ac46073f345580b4ee0f8ca6d1ec154fc501ba1c5c4ff3498fc5",
+      "bytes": 95836
+    },
+    "source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/runtime/composition_tests/ordered_map_dots.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-02/candidate/hosts/gpu/src/native_artifact/program/runtime/composition_tests/ordered_map_dots.rs.gz",
+      "sha256": "1f4012bb621f884db7a66e840f97511dfb979a4e36e213ba0d9db322d352a33c",
+      "compressed_sha256": "5303ad5c0cf7d441f0ef5cb7072df1b86fd15d5d36cd19559c29dcc64532f528",
+      "bytes": 16813
+    },
+    "source-attempt-02/candidate/vendor/cranelift-codegen/src/egraph/mod.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-02/candidate/vendor/cranelift-codegen/src/egraph/mod.rs.gz",
+      "sha256": "ca3c37c92befc582892908fc68222fcbac2a3e2e67723e2e444f56d5f0430e3a",
+      "compressed_sha256": "20fb105f663036c6f0b04fa64fcc8d065762baa6e92f57cdfd31f18c238f8015",
+      "bytes": 48593
+    },
+    "source-attempt-02/candidate/vendor/cranelift-codegen/src/ir/function.rs": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-02/candidate/vendor/cranelift-codegen/src/ir/function.rs.gz",
+      "sha256": "600ddd035c6db45f5341554743731dd3a724b90dc450a67f89a3cf0a5dc41582",
+      "compressed_sha256": "520c696be5d1362c75edc4aae87c3e8502015ddd693a15f045a179acb1acbc62",
+      "bytes": 23825
+    },
+    "source-attempt-02/receipt.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-02/receipt.json.gz",
+      "sha256": "2e0d89c0e3c497352b0f287d52b6a31a77c24b77e2a652e40cfc95cbf43ed4d0",
+      "compressed_sha256": "8152f846989687a87dd31420b1e4ebbed0d23a92483e776159f4ee6c84ab8af8",
+      "bytes": 8724
+    },
+    "source-attempt-02-checkpoint-prepared.json": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/source-attempt-02-checkpoint-prepared.json.gz",
+      "sha256": "bd5c4d4ab1f51a0df26808179253c1d7cf00543f8cbdf1ace9789f68afa17246",
+      "compressed_sha256": "9393a53a1d1ee96781ff1c2d63d47a1ac2f2aa2e90433d0d2f61da9a0467afc6",
+      "bytes": 338
+    },
+    "training-probe-v1.py": {
+      "path": "qualification/round-155-literal-ordered-dot-expansion/source-checkpoint-attempt-02/training-probe-v1.py.gz",
+      "sha256": "5ce65c6db1b024668b68c87dfa0502755b3b88faec8871684023aa162c185cdd",
+      "compressed_sha256": "334ed5b3c82e30b946783d8e5adb72facbf705bf4856cd69d5a9479045cb5ac2",
+      "bytes": 13221
+    }
+  },
+  "archives_verified": 95,
+  "qualified": false,
+  "previous_source_checkpoint_sha256": "5677e51979cf38919fdac30dd9f3958ceaf750786bb48a1f15d2fd27ef7de61f",
+  "previous_compiler_fingerprint": "ced4b3b4042f38c3ef1762f61899e79cd6737d443fe29a7b620f36fc7a59d3b9",
+  "previous_source_receipt_sha256": "096728150f67febe5948fc0886b9201c196e68f1f96aab5f46e6e0c6b5b90732",
+  "failed_typecheck_exit_code": 101,
+  "previous_private_artifacts_relocated_to": "/private/tmp/mech-polybench-optimization/round-155/literal-ordered-dot-expansion/preserved-source-attempt-01",
+  "excluded_cache_paths": [],
+  "scope": "Untimed attempt 01 typecheck failure and original source checkpoint retained; corrected source awaits fresh typecheck, build, Object census, physical proof and correctness qualification.",
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

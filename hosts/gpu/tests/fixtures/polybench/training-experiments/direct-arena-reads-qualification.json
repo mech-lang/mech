@@ -1,0 +1,339 @@
+{
+  "schema": "mech.polybench.direct-arena-reads-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "4aa886d410721b3c6b6e044544ac66ed42ae34b9b98d8b02e183fd4a2a56a7c2",
+  "driver_sha256": "9dbdee5daaddd4678e8eb03ee520e62aa797fbe266c4410863a1600bb9ed7ff9",
+  "tests": {
+    "compiler_fingerprint": "4aa886d410721b3c6b6e044544ac66ed42ae34b9b98d8b02e183fd4a2a56a7c2",
+    "passed": 64,
+    "failed": 0,
+    "commands": [
+      [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program",
+        "--lib",
+        "--",
+        "numeric_output_regions",
+        "numeric_product_epilogues",
+        "native_artifact::values::",
+        "--test-threads=1"
+      ],
+      [
+        "cargo",
+        "check",
+        "--locked",
+        "--offline",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program-runtime"
+      ]
+    ],
+    "logs": {
+      "focused-tests.log": "2aa74762498e13ad03c74a8cc0b06d0482d0a86f40032580c87d752df90d7b78",
+      "runtime-only.log": "2b8ea6141e67dc5ffc0b6127d86f8c6140ab1c7913c201e7f872494a4f1f6bdc"
+    }
+  },
+  "programs_bit_and_resource_verified": 30,
+  "optimization_objects_unchanged": 15,
+  "direct_copy_disassembly_evidence": {
+    "complete": true,
+    "ordinary_copy": {
+      "before_product_pack": {
+        "driver_sha256": "891ebaeeaaabc04ad96e9c1f2e5e5e7b814707162de954e1242ee3cdbcbb3058",
+        "symbol": "__RNvMs2_NtNtCs66MKQORMXZH_8mech_gpu15native_artifact6valuesNtB5_16NativeValueArena12copy_current",
+        "assembly_sha256": "170a23b60176370284947ab2345cfd5e225b1214328998e283a2fd9efaf7e5af",
+        "static_instructions": 153,
+        "calls": [
+          "105aaa378:     \tbl\t0x10700d47c <__RNvMs2_NtNtCskLQOcHRB1HJ_11mech_engine8resident6budgetNtB5_23NativeLibraryWorkBudget25charge_compute_with_limit>",
+          "105aaa3e0:     \tbl\t0x10700d120 <__RNvMs2_NtNtCskLQOcHRB1HJ_11mech_engine8resident6budgetNtB5_23NativeLibraryWorkBudget16has_active_scope>",
+          "105aaa57c:     \tbl\t0x1076204c4 <__RNvNtCsgDHHaSskbIF_4core9panicking18panic_bounds_check>"
+        ],
+        "calls_general_borrow_helper": false
+      },
+      "borrowed_product_pack": {
+        "driver_sha256": "3e6df528188eddea30aaa62a130de53390612a0e8872417965905acf09eddedd",
+        "symbol": "__RNvMs2_NtNtCs66MKQORMXZH_8mech_gpu15native_artifact6valuesNtB5_16NativeValueArena12copy_current",
+        "assembly_sha256": "31b8de4959f50dfcd026bae5c47f6a5af2a93bc98cb1f40238b2ed6c25d40b7c",
+        "static_instructions": 48,
+        "calls": [
+          "1058db194:     \tbl\t0x1058dbc38 <__RNvMs2_NtNtCs66MKQORMXZH_8mech_gpu15native_artifact6valuesNtB5_16NativeValueArena14borrow_current>"
+        ],
+        "calls_general_borrow_helper": true
+      },
+      "direct_arena_reads": {
+        "driver_sha256": "9dbdee5daaddd4678e8eb03ee520e62aa797fbe266c4410863a1600bb9ed7ff9",
+        "symbol": "__RNvMs2_NtNtCs66MKQORMXZH_8mech_gpu15native_artifact6valuesNtB5_16NativeValueArena12copy_current",
+        "assembly_sha256": "97859d0969e0d3d8a0771141565ca58ca3dd77eda29d324ba6d85a60f2bafc3a",
+        "static_instructions": 160,
+        "calls": [
+          "1058db2e8:     \tbl\t0x107015c88 <__RNvMs2_NtNtCskLQOcHRB1HJ_11mech_engine8resident6budgetNtB5_23NativeLibraryWorkBudget25charge_compute_with_limit>",
+          "1058db338:     \tbl\t0x10701592c <__RNvMs2_NtNtCskLQOcHRB1HJ_11mech_engine8resident6budgetNtB5_23NativeLibraryWorkBudget16has_active_scope>",
+          "1058db508:     \tbl\t0x107628f0c <__RNvNtCsgDHHaSskbIF_4core9panicking18panic_bounds_check>"
+        ],
+        "calls_general_borrow_helper": false
+      }
+    },
+    "previous_pack_helper_traces": {
+      "complete": true,
+      "elapsed_observations": 0,
+      "holdout_observations": 0,
+      "trace_sha256": "b8b60281f1d806029bf8c60feb533a44fdc0d2fb4bb393306933c4e1b2a73789",
+      "programs": {
+        "bicg": {
+          "working": {
+            "prepare": {
+              "checked_host_text_instructions": 9187,
+              "allocator_calls": {
+                "memset_pattern16": 5,
+                "malloc": 9,
+                "calloc": 1,
+                "memcpy": 4,
+                "free": 1
+              }
+            },
+            "finish": {
+              "checked_host_text_instructions": 2067,
+              "allocator_calls": {
+                "malloc": 5,
+                "free": 6
+              }
+            }
+          },
+          "borrowed": {
+            "prepare": {
+              "checked_host_text_instructions": 8733,
+              "allocator_calls": {
+                "memset_pattern16": 5,
+                "calloc": 1,
+                "malloc": 6,
+                "memcpy": 4
+              }
+            },
+            "finish": {
+              "checked_host_text_instructions": 1940,
+              "allocator_calls": {
+                "malloc": 5,
+                "free": 4
+              }
+            }
+          }
+        },
+        "mvt": {
+          "working": {
+            "prepare": {
+              "checked_host_text_instructions": 11913,
+              "allocator_calls": {
+                "memset_pattern16": 5,
+                "malloc": 9,
+                "calloc": 1,
+                "memcpy": 4,
+                "free": 1
+              }
+            },
+            "finish": {
+              "checked_host_text_instructions": 2131,
+              "allocator_calls": {
+                "malloc": 5,
+                "free": 6
+              }
+            }
+          },
+          "borrowed": {
+            "prepare": {
+              "checked_host_text_instructions": 11271,
+              "allocator_calls": {
+                "memset_pattern16": 5,
+                "calloc": 1,
+                "malloc": 6,
+                "memcpy": 4
+              }
+            },
+            "finish": {
+              "checked_host_text_instructions": 1940,
+              "allocator_calls": {
+                "malloc": 5,
+                "free": 4
+              }
+            }
+          }
+        }
+      },
+      "scope": "One live prepare and finish call for each program and executable. Exact reached executable text, excluding system library bodies."
+    },
+    "elapsed_observations": 0,
+    "holdout_observations": 0
+  },
+  "live_reached_ordinary_copy_evidence": {
+    "complete": true,
+    "elapsed_observations": 0,
+    "holdout_observations": 0,
+    "cases": {
+      "correlation": {
+        "previous": {
+          "instructions": 1548,
+          "reached_calls": 9,
+          "each_call": [
+            172,
+            172,
+            172,
+            172,
+            172,
+            172,
+            172,
+            172,
+            172
+          ]
+        },
+        "working": {
+          "instructions": 1576,
+          "reached_calls": 8,
+          "each_call": [
+            197,
+            197,
+            197,
+            197,
+            197,
+            197,
+            197,
+            197
+          ]
+        },
+        "inline": {
+          "instructions": 1548,
+          "reached_calls": 9,
+          "each_call": [
+            172,
+            172,
+            172,
+            172,
+            172,
+            172,
+            172,
+            172,
+            172
+          ]
+        }
+      },
+      "covariance": {
+        "previous": {
+          "instructions": 516,
+          "reached_calls": 3,
+          "each_call": [
+            172,
+            172,
+            172
+          ]
+        },
+        "working": {
+          "instructions": 591,
+          "reached_calls": 3,
+          "each_call": [
+            197,
+            197,
+            197
+          ]
+        },
+        "inline": {
+          "instructions": 516,
+          "reached_calls": 3,
+          "each_call": [
+            172,
+            172,
+            172
+          ]
+        }
+      }
+    },
+    "scope": "Reached ordinary arena copy calls in each complete second checked invocation.",
+    "trace_sha256": "d8e33cf27b179cba293123836e10bc24c7738d9946e692e16ccb1b7c7785fa87"
+  },
+  "retained_pack_allocation_evidence": {
+    "complete": true,
+    "same_generated_object_bytes": true,
+    "cases": {
+      "bicg": {
+        "working": {
+          "prepare": {
+            "alloc": 9,
+            "dealloc": 1,
+            "realloc": 0,
+            "alloc_zeroed": 1
+          },
+          "finish": {
+            "alloc": 5,
+            "dealloc": 6,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        },
+        "inline": {
+          "prepare": {
+            "alloc": 6,
+            "dealloc": 0,
+            "realloc": 0,
+            "alloc_zeroed": 1
+          },
+          "finish": {
+            "alloc": 5,
+            "dealloc": 4,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        }
+      },
+      "mvt": {
+        "working": {
+          "prepare": {
+            "alloc": 9,
+            "dealloc": 1,
+            "realloc": 0,
+            "alloc_zeroed": 1
+          },
+          "finish": {
+            "alloc": 5,
+            "dealloc": 6,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        },
+        "inline": {
+          "prepare": {
+            "alloc": 6,
+            "dealloc": 0,
+            "realloc": 0,
+            "alloc_zeroed": 1
+          },
+          "finish": {
+            "alloc": 5,
+            "dealloc": 4,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        }
+      }
+    },
+    "processes": 4,
+    "explicit_allocations_removed_per_reached_pack": 3,
+    "plan_sha256": "a40eee17c313f8a274869b80bec682f2a97100fe7d343b4efd0e9a797b1d3f30",
+    "elapsed_observations": 0,
+    "holdout_observations": 0,
+    "scope": "The reached complete numeric product pack prepare and finish helpers."
+  },
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-207-direct-arena-reads/qualification.tar.gz",
+    "sha256": "986b70f1ccd49f247b4920f757feec734b5108731db16eb46087de7a311e37de"
+  }
+}

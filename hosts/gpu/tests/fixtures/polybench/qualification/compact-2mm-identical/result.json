@@ -1,0 +1,64 @@
+{
+  "plan_sha256": "6640ea91bcdbb76dbc7b8804edbfd818f79dd8d59582f9e54446b55cdafb33e1",
+  "raw_sha256": "ff4a1bb115e587764164ce4a114d4facb0ed4ae1aa36f5662cb1e9e9f8a96ac3",
+  "before": {
+    "load": [
+      2.345703125,
+      4.2998046875,
+      5.37890625
+    ],
+    "thermal_status": 0,
+    "thermal": "Error:Failed to get thermal warning level with error code 0xe00002bc\nError: Failed to get performance warning level with error code 0xe00002bc\nError: No CPU power status with error code 0xe00002bc",
+    "unix_seconds": 1796236307.505918
+  },
+  "after": {
+    "load": [
+      2.31787109375,
+      4.26123046875,
+      5.35888671875
+    ],
+    "thermal_status": 0,
+    "thermal": "Error:Failed to get thermal warning level with error code 0xe00002bc\nError: Failed to get performance warning level with error code 0xe00002bc\nError: No CPU power status with error code 0xe00002bc",
+    "unix_seconds": 1796236308.516578
+  },
+  "A/C": 3.4683296050080195,
+  "B/C": 3.3271645195198056,
+  "A/B": 1.0424280448592267,
+  "interval95": [
+    0.9586706433745207,
+    1.1199999999999999
+  ],
+  "material": false,
+  "by_position": {
+    "0": {
+      "A/C": 3.3511435309075823,
+      "B/C": 3.0522082639354693
+    },
+    "1": {
+      "A/C": 3.666463368156445,
+      "B/C": 4.082704378551018
+    },
+    "2": {
+      "A/C": 3.5050388914245385,
+      "B/C": 3.189269621926832
+    }
+  },
+  "by_epoch": [
+    {
+      "A/C": 3.2914601851580665,
+      "B/C": 3.280405969267546
+    },
+    {
+      "A/C": 3.0917985010833617,
+      "B/C": 3.020534076226708
+    },
+    {
+      "A/C": 3.5361998438014584,
+      "B/C": 3.704674507788285
+    },
+    {
+      "A/C": 3.932461800230662,
+      "B/C": 3.6820629701958594
+    }
+  ]
+}

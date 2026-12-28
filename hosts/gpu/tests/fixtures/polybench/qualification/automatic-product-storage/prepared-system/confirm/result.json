@@ -1,0 +1,49 @@
+{
+  "aggregate": {
+    "previous_ratio": 1.7179797009220468,
+    "new_ratio": 1.4538387394505534,
+    "speedup_percent": 18.16851857801778,
+    "speedup_interval95": [
+      0.9775704127212151,
+      1.5568955565095373
+    ]
+  },
+  "programs": {
+    "3mm": {
+      "previous_ratio": 2.7082532651532873,
+      "new_ratio": 1.8914975174878004,
+      "speedup_percent": 43.18037640093044,
+      "speedup_interval95": [
+        1.3002504696305572,
+        1.5220204550198286
+      ]
+    },
+    "doitgen": {
+      "previous_ratio": 1.089799942551958,
+      "new_ratio": 1.1174463940795558,
+      "speedup_percent": -2.474074074074073,
+      "speedup_interval95": [
+        0.6685738208205415,
+        1.6624662466246625
+      ]
+    }
+  },
+  "stage": "confirm",
+  "lane": "compact-system-entry",
+  "count": 2,
+  "observations": 144,
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-automatic/confirm/plan.json",
+    "sha256": "4ebdfeaad2245f1761aac3360627e091868006fd128cc3a3702ad99262e38d1b"
+  },
+  "raw": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-automatic/confirm/observations.jsonl",
+    "sha256": "e4e4e50c03be233de90911377c352b6219ab690785c42df3b8fc71246ced21cb"
+  },
+  "finish_unix": 1796239936.2008388,
+  "finish_load": [
+    8.30224609375,
+    5.5087890625,
+    5.73095703125
+  ]
+}

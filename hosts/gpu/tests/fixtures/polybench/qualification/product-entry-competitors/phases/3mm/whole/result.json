@@ -1,0 +1,138 @@
+{
+  "medians": {
+    "ordinary": {
+      "current_ns": 3146.0,
+      "archived_ns": 4937.5,
+      "strict_C_boundary_ns": 3542.5,
+      "current_over_C": 0.8880733944954129,
+      "archived_over_C": 1.39378969654199,
+      "saved_ns": -1791.5,
+      "speedup_percent": -36.28354430379746,
+      "saved_interval95_ns": [
+        -2207.0,
+        -1542.0
+      ],
+      "speedup_interval95_percent": [
+        -41.51014987668374,
+        -32.17863105175292
+      ]
+    },
+    "admission": {
+      "current_ns": 125.0,
+      "archived_ns": 166.66666666666666,
+      "strict_C_boundary_ns": 3542.5,
+      "current_over_C": 0.035285815102328866,
+      "archived_over_C": 0.047047753469771816,
+      "saved_ns": -41.66666666666666,
+      "speedup_percent": -25.0,
+      "saved_interval95_ns": [
+        -62.5,
+        0.0
+      ],
+      "speedup_interval95_percent": [
+        -37.5,
+        0.0
+      ]
+    },
+    "allocation": {
+      "current_ns": 458.3333333333333,
+      "archived_ns": 1500.0,
+      "strict_C_boundary_ns": 3542.5,
+      "current_over_C": 0.1293813220418725,
+      "archived_over_C": 0.4234297812279464,
+      "saved_ns": -1041.6666666666667,
+      "speedup_percent": -69.44444444444444,
+      "saved_interval95_ns": [
+        -1250.0,
+        -125.00000000000006
+      ],
+      "speedup_interval95_percent": [
+        -75.55555555555556,
+        -21.42857142857144
+      ]
+    },
+    "arithmetic_setup": {
+      "current_ns": 0.0,
+      "archived_ns": 0.0,
+      "strict_C_boundary_ns": 3542.5,
+      "current_over_C": 0.0,
+      "archived_over_C": 0.0,
+      "saved_ns": 0.0,
+      "speedup_percent": null,
+      "saved_interval95_ns": [
+        0.0,
+        0.0
+      ]
+    },
+    "arithmetic": {
+      "current_ns": 2250.0,
+      "archived_ns": 2562.5,
+      "strict_C_boundary_ns": 3542.5,
+      "current_over_C": 0.6351446718419196,
+      "archived_over_C": 0.7233592095977417,
+      "saved_ns": -312.5,
+      "speedup_percent": -12.195121951219512,
+      "saved_interval95_ns": [
+        -416.66666666666697,
+        -208.33333333333303
+      ],
+      "speedup_interval95_percent": [
+        -16.129032258064523,
+        -8.196721311475397
+      ]
+    },
+    "publication": {
+      "current_ns": 0.0,
+      "archived_ns": 0.0,
+      "strict_C_boundary_ns": 3542.5,
+      "current_over_C": 0.0,
+      "archived_over_C": 0.0,
+      "saved_ns": 0.0,
+      "speedup_percent": null,
+      "saved_interval95_ns": [
+        0.0,
+        0.0
+      ]
+    },
+    "old_probe": {
+      "current_ns": 4937.5,
+      "archived_ns": 4437.5,
+      "strict_C_boundary_ns": 3542.5,
+      "current_over_C": 1.39378969654199,
+      "archived_over_C": 1.2526464361326746,
+      "saved_ns": 500.0,
+      "speedup_percent": 11.267605633802823,
+      "saved_interval95_ns": [
+        84.5,
+        1188.0
+      ],
+      "speedup_interval95_percent": [
+        1.7921911670578217,
+        29.91463565507857
+      ]
+    },
+    "current_probe": {
+      "current_ns": 3146.0,
+      "archived_ns": 3167.0,
+      "strict_C_boundary_ns": 3542.5,
+      "current_over_C": 0.8880733944954129,
+      "archived_over_C": 0.8940014114326041,
+      "saved_ns": -21.0,
+      "speedup_percent": -0.6630880959898944,
+      "saved_interval95_ns": [
+        -168.0,
+        167.0
+      ],
+      "speedup_interval95_percent": [
+        -5.35914253719405,
+        5.566666666666675
+      ]
+    }
+  },
+  "blocks": 60,
+  "observations": {
+    "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/3mm/whole/observations.jsonl",
+    "sha256": "e7337673d8fe9643c103def96ccab5bb20c0e9391d5c31c6b52e5fc2871ccb57"
+  },
+  "probe_note": "Diagnostic marked medians are rounded by the architectural clock and are not additive."
+}

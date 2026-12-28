@@ -1,0 +1,47 @@
+{
+  "diagnostic_complete_call_slices": {
+    "binding": {
+      "A_over_B": 1.5060240963855422,
+      "paired_interval95_percent": [
+        -0.5952380952380931,
+        75.90361445783131
+      ]
+    },
+    "native": {
+      "A_over_B": 1.065844700944386,
+      "paired_interval95_percent": [
+        -8.015358771298297,
+        21.61481481481482
+      ]
+    },
+    "cleanup": {
+      "A_over_B": 0.8561643835616438,
+      "paired_interval95_percent": [
+        -33.4,
+        5.183312262958273
+      ]
+    },
+    "complete": {
+      "A_over_B": 1.0525953146531926,
+      "paired_interval95_percent": [
+        -8.536585365853655,
+        20.471903982542283
+      ]
+    }
+  },
+  "actors": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/complete-call-slices/fused-product-row-tiles/A/worker",
+      "diagnostic_sha256": "8a6b815fad30525e6701d5e7a5710e79a191425acafe56dc206ddd7a844d16a1",
+      "published_sha256": "14d7828643aa65a793eac4d4fb29b4a74d0939f79bf9b7d1dca5548eb9d224f9",
+      "Object_sha256": "86c7b7fdcaaee6fcd77b340b32eaa24aa198635e72cbeea0dfb823816a9a729c"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/complete-call-slices/fused-product-row-tiles/B/worker",
+      "diagnostic_sha256": "455a5029c5ee2ffce52f1c248e4b42cb6d332b44db02363484636e4c840e2a72",
+      "published_sha256": "0757d2c4399adb06451254d7095725c302a80df4dcb9b174c745c00a104d912c",
+      "Object_sha256": "1d2489679553cadfc0becc071f64d34de9edc4fabbe6a2bc3197cad62a73c5a3"
+    }
+  },
+  "raw_sha256": "24e62e04850374f20ec7358f0103527ac931005f9d5dcca0d41a959390b45b56"
+}

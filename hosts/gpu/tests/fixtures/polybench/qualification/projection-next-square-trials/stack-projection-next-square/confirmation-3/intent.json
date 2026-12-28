@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "stack-projection-next-square-confirm-three",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/stack-projection-next-square/physical-work.json",
+      "sha256": "5c075558114b7e0fa5114c5278531aedd1b97327083f9b2d9d9d13f8011a97dc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/stack-projection-next-square/replay/receipt.json",
+      "sha256": "f15be042d6e7fee6d52810b460dbc1f07be6309c6c4415612f8672877db2331f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/stack-projection-next-square/intent.md",
+      "sha256": "48830ecb0d6f22ea12b39312bb353943e4875565eeb035db64a64ef0202cf537"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/stack-projection-next-square/measured.patch",
+      "sha256": "45257ae448ab30c241a0d639aa63396d4c31b3cf05871da0f12299515cb62ee4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/stack-projection-next-square/full-scope.json",
+      "sha256": "a0386abda1c164623af953eca836c23dcaa96b2c86ff6a2144b1ee413c712961"
+    }
+  ],
+  "hypothesis": "Shorten the live range of the forwarded norm without changing projection geometry or arithmetic. Use two words of phase-local storage for the next column and its checked ordered sum. Compare matrix reads, stack traffic, and both ordinary timing boundaries against the last selected compiler.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

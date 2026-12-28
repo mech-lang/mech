@@ -1,0 +1,192 @@
+{
+  "schema": "mech.polybench.automatic-storage-timing-plan.v1",
+  "case": "3mm",
+  "phase": "screen",
+  "lane": "whole",
+  "hashes": {
+    "previous": {
+      "receipt_sha256": "da9a93002472d6bae3427ab60bd032ce7b46af358569bb1a924824191bb08bfd",
+      "compiler_sha256": "5b9cb21e14cba6e579c5078dae42c0a0d140fda220b3d9062dc9fa93e3965ef2",
+      "forms": {
+        "original": {
+          "object_sha256": "634a14c09d80c8523984625439d31c77bc15f0592360749457d45f0440714d02",
+          "score_sha256": "c629b89b0836c192aca9a69b7217aad7e523747cc102bca0dc92f87f64333e04",
+          "probe_sha256": "927b53950225ff7aa17eb125f29bd703745b9baea32f52d575dd3bfc2d2a0245"
+        },
+        "decoded": {
+          "object_sha256": "634a14c09d80c8523984625439d31c77bc15f0592360749457d45f0440714d02",
+          "score_sha256": "c629b89b0836c192aca9a69b7217aad7e523747cc102bca0dc92f87f64333e04",
+          "probe_sha256": "927b53950225ff7aa17eb125f29bd703745b9baea32f52d575dd3bfc2d2a0245"
+        }
+      }
+    },
+    "candidate": {
+      "receipt_sha256": "2a846f7eaa5805fa3d75b9d6779cccf82be1e3e055001b64fd2fc4cb902c9f39",
+      "compiler_sha256": "80de1befe4446af6f1e4fd00601015863c6873663ad317bc7f34546ef61ec35c",
+      "forms": {
+        "original": {
+          "object_sha256": "4ad0235792926cc11e70d3020b40e3b0d15a8a06035ef72ce9cfd964b92c1808",
+          "score_sha256": "c4d3baccb6cb04bff533832720377ea8a148e0bc486ebe78339123aa8d99e335",
+          "probe_sha256": "48755fe0ff8ab73245dcb49ee42d004c96797c424f2c2164e47c22313784a752"
+        },
+        "decoded": {
+          "object_sha256": "4ad0235792926cc11e70d3020b40e3b0d15a8a06035ef72ce9cfd964b92c1808",
+          "score_sha256": "c4d3baccb6cb04bff533832720377ea8a148e0bc486ebe78339123aa8d99e335",
+          "probe_sha256": "48755fe0ff8ab73245dcb49ee42d004c96797c424f2c2164e47c22313784a752"
+        }
+      }
+    },
+    "source_sha256": "8b044fe251822fd8b585b1accfe084d4c322af5abd48601aa04b578994418646",
+    "strict_kernel_sha256": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+    "complete_c": "f4014bdeb2760846b63ace449b6e611db8e32aaf73ba7ea82826323cf39b0364",
+    "c_qualification": "181ee1a92369d49961781761b9a3d1c378633d5ad459ee06bca22d28a103351e",
+    "validation_sha256": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938",
+    "harness_sha256": "5a53fb0947903ca5f973ec929366a74caf3edde23703203e83ab42e47ac6d811"
+  },
+  "actors": {
+    "previous": [
+      "/private/tmp/mech-polybench-optimization/automatic-qualification/3mm-previous/original/score",
+      "whole"
+    ],
+    "candidate": [
+      "/private/tmp/mech-polybench-optimization/automatic-qualification/3mm-candidate/original/score",
+      "whole"
+    ],
+    "complete-c": [
+      "/private/tmp/mech-polybench-optimization/automatic-call-control/scored-3mm/strict-complete",
+      "whole"
+    ]
+  },
+  "seed": 6579134308235334583,
+  "schedule": [
+    [
+      "previous",
+      "complete-c",
+      "candidate"
+    ],
+    [
+      "candidate",
+      "complete-c",
+      "previous"
+    ],
+    [
+      "complete-c",
+      "previous",
+      "candidate"
+    ],
+    [
+      "previous",
+      "candidate",
+      "complete-c"
+    ],
+    [
+      "complete-c",
+      "candidate",
+      "previous"
+    ],
+    [
+      "candidate",
+      "previous",
+      "complete-c"
+    ],
+    [
+      "candidate",
+      "complete-c",
+      "previous"
+    ],
+    [
+      "previous",
+      "candidate",
+      "complete-c"
+    ],
+    [
+      "complete-c",
+      "previous",
+      "candidate"
+    ],
+    [
+      "complete-c",
+      "candidate",
+      "previous"
+    ],
+    [
+      "candidate",
+      "previous",
+      "complete-c"
+    ],
+    [
+      "previous",
+      "complete-c",
+      "candidate"
+    ],
+    [
+      "candidate",
+      "complete-c",
+      "previous"
+    ],
+    [
+      "candidate",
+      "previous",
+      "complete-c"
+    ],
+    [
+      "previous",
+      "candidate",
+      "complete-c"
+    ],
+    [
+      "previous",
+      "complete-c",
+      "candidate"
+    ],
+    [
+      "complete-c",
+      "candidate",
+      "previous"
+    ],
+    [
+      "complete-c",
+      "previous",
+      "candidate"
+    ],
+    [
+      "previous",
+      "complete-c",
+      "candidate"
+    ],
+    [
+      "complete-c",
+      "candidate",
+      "previous"
+    ],
+    [
+      "complete-c",
+      "previous",
+      "candidate"
+    ],
+    [
+      "candidate",
+      "previous",
+      "complete-c"
+    ],
+    [
+      "candidate",
+      "complete-c",
+      "previous"
+    ],
+    [
+      "previous",
+      "candidate",
+      "complete-c"
+    ]
+  ],
+  "holdout_observations": 0,
+  "blocks": 24,
+  "fresh_process_per_observation": true,
+  "warmups_per_process": 1,
+  "cache_flush_bytes": 33556480,
+  "boundary": "Complete ordinary calls: charge output/temporary storage preparation, compute and final cleanup. Inputs are already available; restore any mutable input before matched cache preparation. Validate live-outs between computation and cleanup outside both timers.",
+  "estimand": "previous whole/C whole and new whole/C whole; previous whole/new whole speedup",
+  "uncertainty": "10,000 joint block bootstrap draws stratified by four balanced six-block epochs; percentile 95% limits",
+  "calls_timed": 0
+}

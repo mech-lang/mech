@@ -1,0 +1,343 @@
+{
+  "eligible_for_timing": true,
+  "original_and_decoded": {
+    "A": {
+      "original": {
+        "scored_object": "b61fb738807dbba9425238404bdbfc589b500c38c319def6ec50c5976d91150c",
+        "work_object": "9de52d7589ccba97aa1fbec9d846d349e36a270047be6c941ae74c357d52e786",
+        "source_work": {
+          "2": {
+            "payload_requests": 1,
+            "requested_bytes": 224,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 28,
+            "phase_calls": 0,
+            "live_on_last_exit": 224,
+            "peak_while_active": 224
+          },
+          "3": {
+            "payload_requests": 1,
+            "requested_bytes": 224,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 28,
+            "phase_calls": 0,
+            "live_on_last_exit": 224,
+            "peak_while_active": 448
+          },
+          "4": {
+            "payload_requests": 1,
+            "requested_bytes": 7168,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 896,
+            "phase_calls": 0,
+            "live_on_last_exit": 7168,
+            "peak_while_active": 7392
+          },
+          "6": {
+            "payload_requests": 1,
+            "requested_bytes": 6272,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 784,
+            "phase_calls": 0,
+            "live_on_last_exit": 6272,
+            "peak_while_active": 13440
+          },
+          "8": {
+            "payload_requests": 1,
+            "requested_bytes": 6272,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 784,
+            "phase_calls": 0,
+            "live_on_last_exit": 6272,
+            "peak_while_active": 12544
+          }
+        },
+        "storage": {
+          "requests": 5,
+          "requested_bytes": 20160,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 13440
+        },
+        "fused_reductions": []
+      },
+      "decoded": {
+        "scored_object": "b61fb738807dbba9425238404bdbfc589b500c38c319def6ec50c5976d91150c",
+        "work_object": "9de52d7589ccba97aa1fbec9d846d349e36a270047be6c941ae74c357d52e786",
+        "source_work": {
+          "2": {
+            "payload_requests": 1,
+            "requested_bytes": 224,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 28,
+            "phase_calls": 0,
+            "live_on_last_exit": 224,
+            "peak_while_active": 224
+          },
+          "3": {
+            "payload_requests": 1,
+            "requested_bytes": 224,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 28,
+            "phase_calls": 0,
+            "live_on_last_exit": 224,
+            "peak_while_active": 448
+          },
+          "4": {
+            "payload_requests": 1,
+            "requested_bytes": 7168,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 896,
+            "phase_calls": 0,
+            "live_on_last_exit": 7168,
+            "peak_while_active": 7392
+          },
+          "6": {
+            "payload_requests": 1,
+            "requested_bytes": 6272,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 784,
+            "phase_calls": 0,
+            "live_on_last_exit": 6272,
+            "peak_while_active": 13440
+          },
+          "8": {
+            "payload_requests": 1,
+            "requested_bytes": 6272,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 784,
+            "phase_calls": 0,
+            "live_on_last_exit": 6272,
+            "peak_while_active": 12544
+          }
+        },
+        "storage": {
+          "requests": 5,
+          "requested_bytes": 20160,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 13440
+        },
+        "fused_reductions": []
+      }
+    },
+    "B": {
+      "original": {
+        "scored_object": "c2662e3dd1e18546b3d9a52eccf0969c186ebab1700faedb562fc1617561f024",
+        "work_object": "06cef6f204c528268ec0fac275356838816e1b59190cbf8260cac2ef8586fe09",
+        "source_work": {
+          "4": {
+            "payload_requests": 1,
+            "requested_bytes": 7168,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 896,
+            "phase_calls": 0,
+            "live_on_last_exit": 7168,
+            "peak_while_active": 7168
+          },
+          "6": {
+            "payload_requests": 1,
+            "requested_bytes": 6272,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 784,
+            "phase_calls": 0,
+            "live_on_last_exit": 6272,
+            "peak_while_active": 13440
+          },
+          "8": {
+            "payload_requests": 1,
+            "requested_bytes": 6272,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 784,
+            "phase_calls": 0,
+            "live_on_last_exit": 6272,
+            "peak_while_active": 12544
+          }
+        },
+        "storage": {
+          "requests": 3,
+          "requested_bytes": 19712,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 13440
+        },
+        "fused_reductions": [
+          {
+            "axis": 0,
+            "consumer_broadcast": true,
+            "elided_values": [
+              3,
+              4
+            ],
+            "entry": 2,
+            "exit": 5,
+            "operations": [
+              2,
+              3,
+              4
+            ],
+            "sum": 2
+          }
+        ],
+        "removed_allocations": [
+          [
+            "2",
+            28,
+            224
+          ],
+          [
+            "3",
+            28,
+            224
+          ]
+        ]
+      },
+      "decoded": {
+        "scored_object": "c2662e3dd1e18546b3d9a52eccf0969c186ebab1700faedb562fc1617561f024",
+        "work_object": "06cef6f204c528268ec0fac275356838816e1b59190cbf8260cac2ef8586fe09",
+        "source_work": {
+          "4": {
+            "payload_requests": 1,
+            "requested_bytes": 7168,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 896,
+            "phase_calls": 0,
+            "live_on_last_exit": 7168,
+            "peak_while_active": 7168
+          },
+          "6": {
+            "payload_requests": 1,
+            "requested_bytes": 6272,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 784,
+            "phase_calls": 0,
+            "live_on_last_exit": 6272,
+            "peak_while_active": 13440
+          },
+          "8": {
+            "payload_requests": 1,
+            "requested_bytes": 6272,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 784,
+            "phase_calls": 0,
+            "live_on_last_exit": 6272,
+            "peak_while_active": 12544
+          }
+        },
+        "storage": {
+          "requests": 3,
+          "requested_bytes": 19712,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 13440
+        },
+        "fused_reductions": [
+          {
+            "axis": 0,
+            "consumer_broadcast": true,
+            "elided_values": [
+              3,
+              4
+            ],
+            "entry": 2,
+            "exit": 5,
+            "operations": [
+              2,
+              3,
+              4
+            ],
+            "sum": 2
+          }
+        ],
+        "removed_allocations": [
+          [
+            "2",
+            28,
+            224
+          ],
+          [
+            "3",
+            28,
+            224
+          ]
+        ]
+      }
+    }
+  },
+  "source_patch_sha256": "3b7fc79ca6d73745b7ebb9166e977405beea0bb75217242e21b27ea098073f71",
+  "edge_qualification_sha256": "816cdba4dfa0c12934acf2b15a47f26dfb68484ebd332b9a871d553da836653e",
+  "machine_code": {
+    "A": {
+      "original": {
+        "object_sha256": "b61fb738807dbba9425238404bdbfc589b500c38c319def6ec50c5976d91150c",
+        "operation_counts": {
+          "fdiv": 0,
+          "fdiv.2d": 406
+        },
+        "divided_f64_cells": 812,
+        "count_receipt_sha256": "0a386d6714b47ee114a8f26c40eaf33d084ea5d5ea05f5d5fd9c3d168d7e7a3a"
+      },
+      "decoded": {
+        "object_sha256": "b61fb738807dbba9425238404bdbfc589b500c38c319def6ec50c5976d91150c",
+        "operation_counts": {
+          "fdiv": 0,
+          "fdiv.2d": 406
+        },
+        "divided_f64_cells": 812,
+        "count_receipt_sha256": "816f81aabd0b89656a81e8d051e4aa80c692ebcf318f5a32dd8ad1784ca9a8a0"
+      }
+    },
+    "B": {
+      "original": {
+        "object_sha256": "c2662e3dd1e18546b3d9a52eccf0969c186ebab1700faedb562fc1617561f024",
+        "operation_counts": {
+          "fdiv": 0,
+          "fdiv.2d": 406
+        },
+        "divided_f64_cells": 812,
+        "count_receipt_sha256": "f2bee6d217944e3d72606a50d7b00e3121f02872a7778c779e76e57cdbd6e791"
+      },
+      "decoded": {
+        "object_sha256": "c2662e3dd1e18546b3d9a52eccf0969c186ebab1700faedb562fc1617561f024",
+        "operation_counts": {
+          "fdiv": 0,
+          "fdiv.2d": 406
+        },
+        "divided_f64_cells": 812,
+        "count_receipt_sha256": "a686f88ece142692ed2db769f21998afc801c2db85b603c3794b9b35a27f8f92"
+      }
+    }
+  }
+}

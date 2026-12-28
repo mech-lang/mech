@@ -1,0 +1,19 @@
+{
+  "case": "correlation",
+  "strict_kernel_sha256": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b",
+  "warm_call_pc": "0x100003268",
+  "timed_call_pc": "0x100003320",
+  "kernel_start": "0x100002068",
+  "kernel_bytes": 3492,
+  "kernel_sha256": "3cdcaafcaad0f06014e150fee53bd4d5675766fdc5730c77b5cdf9dee74e920e",
+  "counted_sites": {
+    "0x100002b3c": 27,
+    "0x100002e04": 1
+  },
+  "diagonal_output_stores": 28,
+  "full_C_output_words_equal_expected": 784,
+  "result_sha256": "d8678f1c1a7520594289048a9515de20cb2789da600d651fad64588e13dc484c",
+  "unchanged_and_counted_data_corr_mean_stddev_bitwise_equal": true,
+  "trampoline_alters_only_counted_store_branch_sites": true,
+  "timing_observations": 0
+}

@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "separate-packed-product-body-recheck",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/outlined-physical-work.json",
+      "sha256": "208b11616c5977333801e1b14f04b6dc7d7400a44eb39979aa897d842c0138ff"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/outlined-edge/qualification.json",
+      "sha256": "4690a7dd2d4ee32243c30d1171c5f45fb8817a55eda202328ed41c9dce83796e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/separate-packed-product-body-intent.md",
+      "sha256": "d6d1653d033ee6687d1fff6ee5d069d6bf6be20c8adbd5e8e8b46c70cbe791d8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/outlined-measured-source.patch",
+      "sha256": "54bfc5df1d468e95a253e5ee7b2d2d2b7384074c483ba55d8fa796dc224fd9b6"
+    }
+  ],
+  "hypothesis": "Keep the private sole-use producer in four-row packed bands and consume its ordered terms directly. Dispatch once using the existing admitted argument geometry. The packed arithmetic has its own native function.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

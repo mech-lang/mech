@@ -1,0 +1,1482 @@
+{
+  "schema": "mech.polybench.paired-affine-rows-executed.v1",
+  "complete": true,
+  "created_at": "2026-12-01T13:45:31.819848+00:00",
+  "compiler_fingerprint": "696ff3f56e065ad477b83c527c1cb4d2988ab856d10769163a032675b34289bb",
+  "source_plan": "training-experiments/paired-affine-rows-plan.json",
+  "previous_profile": "training-experiments/gramschmidt-executed-computation.json",
+  "target_physical_gate": true,
+  "changes": [
+    "gramschmidt"
+  ],
+  "previous_numeric_body": {
+    "entries": 1,
+    "reached_blocks": 488,
+    "executed_blocks": 44908,
+    "exclusive_instructions": 305915,
+    "opcodes": {
+      "ldr": 40104,
+      "cmp": 38446,
+      "mov": 27801,
+      "add": 19140,
+      "b.lo": 18883,
+      "mul": 16681,
+      "str": 16125,
+      "madd": 11848,
+      "b.eq": 11027,
+      "ccmp": 10670,
+      "dup.2d": 8666,
+      "sub": 8551,
+      "fmul.2d": 8400,
+      "b": 8264,
+      "cset": 6743,
+      "lsl": 5486,
+      "and.16b": 4860,
+      "cmeq.2d": 4860,
+      "orr.16b": 4620,
+      "fadd.2d": 4200,
+      "fsub.2d": 4200,
+      "uxtb": 4147,
+      "orr": 3125,
+      "and": 1995,
+      "movk": 1962,
+      "mov.d": 1935,
+      "cbnz": 1611,
+      "adds": 1359,
+      "fmul": 1200,
+      "b.ls": 1104,
+      "csel": 1051,
+      "fadd": 900,
+      "b.hs": 886,
+      "umulh": 722,
+      "stur": 600,
+      "fdiv": 600,
+      "ldur": 540,
+      "cbz": 420,
+      "b.ne": 383,
+      "umaxp.4s": 330,
+      "fsub": 300,
+      "mov.16b": 285,
+      "tbz": 150,
+      "tst": 150,
+      "subs": 122,
+      "msub": 90,
+      "movi.16b": 89,
+      "fmov": 60,
+      "fsqrt": 60,
+      "movi.2s": 59,
+      "neg": 56,
+      "tbnz": 30,
+      "stp": 6,
+      "ldp": 6,
+      "pacibsp": 1,
+      "b.hi": 1,
+      "adr": 1,
+      "ldrsw": 1,
+      "br": 1,
+      "blr": 1,
+      "retab": 1
+    },
+    "memory_instructions": {
+      "stack_stores": 6832,
+      "other_loads": 24045,
+      "stack_loads": 16606,
+      "other_stores": 9899
+    },
+    "floating_arithmetic": {
+      "fmul_scalar": 1200,
+      "fadd_scalar": 900,
+      "fsqrt_scalar": 60,
+      "fdiv_scalar": 600,
+      "fmul_vector": 8400,
+      "fadd_vector": 4200,
+      "fsub_vector": 4200,
+      "fsub_scalar": 300
+    },
+    "hot_blocks": [
+      {
+        "offset": 21112,
+        "hits": 4200,
+        "instructions": 17,
+        "executed": 71400
+      },
+      {
+        "offset": 7676,
+        "hits": 4200,
+        "instructions": 10,
+        "executed": 42000
+      },
+      {
+        "offset": 21020,
+        "hits": 4500,
+        "instructions": 5,
+        "executed": 22500
+      },
+      {
+        "offset": 20652,
+        "hits": 5080,
+        "instructions": 2,
+        "executed": 10160
+      },
+      {
+        "offset": 42060,
+        "hits": 600,
+        "instructions": 15,
+        "executed": 9000
+      },
+      {
+        "offset": 42008,
+        "hits": 600,
+        "instructions": 13,
+        "executed": 7800
+      },
+      {
+        "offset": 3620,
+        "hits": 600,
+        "instructions": 10,
+        "executed": 6000
+      },
+      {
+        "offset": 21872,
+        "hits": 600,
+        "instructions": 10,
+        "executed": 6000
+      },
+      {
+        "offset": 9116,
+        "hits": 900,
+        "instructions": 6,
+        "executed": 5400
+      },
+      {
+        "offset": 21040,
+        "hits": 300,
+        "instructions": 18,
+        "executed": 5400
+      },
+      {
+        "offset": 5216,
+        "hits": 600,
+        "instructions": 6,
+        "executed": 3600
+      },
+      {
+        "offset": 9040,
+        "hits": 900,
+        "instructions": 4,
+        "executed": 3600
+      },
+      {
+        "offset": 21848,
+        "hits": 600,
+        "instructions": 6,
+        "executed": 3600
+      },
+      {
+        "offset": 12812,
+        "hits": 450,
+        "instructions": 7,
+        "executed": 3150
+      },
+      {
+        "offset": 7580,
+        "hits": 300,
+        "instructions": 9,
+        "executed": 2700
+      },
+      {
+        "offset": 11924,
+        "hits": 1200,
+        "instructions": 2,
+        "executed": 2400
+      },
+      {
+        "offset": 21432,
+        "hits": 210,
+        "instructions": 11,
+        "executed": 2310
+      },
+      {
+        "offset": 21576,
+        "hits": 210,
+        "instructions": 10,
+        "executed": 2100
+      },
+      {
+        "offset": 7080,
+        "hits": 930,
+        "instructions": 2,
+        "executed": 1860
+      },
+      {
+        "offset": 9972,
+        "hits": 300,
+        "instructions": 6,
+        "executed": 1800
+      },
+      {
+        "offset": 11932,
+        "hits": 600,
+        "instructions": 3,
+        "executed": 1800
+      },
+      {
+        "offset": 17748,
+        "hits": 300,
+        "instructions": 6,
+        "executed": 1800
+      },
+      {
+        "offset": 20660,
+        "hits": 580,
+        "instructions": 3,
+        "executed": 1740
+      },
+      {
+        "offset": 17840,
+        "hits": 30,
+        "instructions": 55,
+        "executed": 1650
+      },
+      {
+        "offset": 10080,
+        "hits": 30,
+        "instructions": 48,
+        "executed": 1440
+      },
+      {
+        "offset": 14600,
+        "hits": 30,
+        "instructions": 47,
+        "executed": 1410
+      },
+      {
+        "offset": 12904,
+        "hits": 30,
+        "instructions": 46,
+        "executed": 1380
+      },
+      {
+        "offset": 3448,
+        "hits": 630,
+        "instructions": 2,
+        "executed": 1260
+      },
+      {
+        "offset": 5112,
+        "hits": 630,
+        "instructions": 2,
+        "executed": 1260
+      },
+      {
+        "offset": 5656,
+        "hits": 30,
+        "instructions": 42,
+        "executed": 1260
+      },
+      {
+        "offset": 20744,
+        "hits": 30,
+        "instructions": 41,
+        "executed": 1230
+      },
+      {
+        "offset": 11916,
+        "hits": 600,
+        "instructions": 2,
+        "executed": 1200
+      },
+      {
+        "offset": 20644,
+        "hits": 580,
+        "instructions": 2,
+        "executed": 1160
+      },
+      {
+        "offset": 4024,
+        "hits": 30,
+        "instructions": 38,
+        "executed": 1140
+      },
+      {
+        "offset": 7716,
+        "hits": 210,
+        "instructions": 5,
+        "executed": 1050
+      },
+      {
+        "offset": 7748,
+        "hits": 210,
+        "instructions": 5,
+        "executed": 1050
+      }
+    ]
+  },
+  "new_numeric_body": {
+    "entries": 1,
+    "reached_blocks": 496,
+    "executed_blocks": 35635,
+    "exclusive_instructions": 276698,
+    "opcodes": {
+      "ldr": 38707,
+      "cmp": 31422,
+      "mov": 26151,
+      "add": 25720,
+      "str": 16756,
+      "b.lo": 16001,
+      "dup.2d": 10766,
+      "madd": 9608,
+      "fmul.2d": 8400,
+      "mul": 7721,
+      "cset": 6821,
+      "b.eq": 6807,
+      "sub": 6311,
+      "b": 6184,
+      "lsl": 5626,
+      "and.16b": 4860,
+      "cmeq.2d": 4860,
+      "and": 4844,
+      "orr.16b": 4620,
+      "fadd.2d": 4200,
+      "fsub.2d": 4200,
+      "uxtb": 4167,
+      "orr": 3125,
+      "movk": 1962,
+      "mov.d": 1935,
+      "ccmp": 1670,
+      "cbnz": 1631,
+      "adds": 1359,
+      "fmul": 1200,
+      "b.ls": 1104,
+      "csel": 1080,
+      "fadd": 900,
+      "b.hs": 886,
+      "umulh": 722,
+      "stur": 600,
+      "fdiv": 600,
+      "ldur": 540,
+      "cbz": 420,
+      "b.ne": 383,
+      "umaxp.4s": 330,
+      "fsub": 300,
+      "mov.16b": 285,
+      "tst": 179,
+      "tbz": 150,
+      "subs": 122,
+      "msub": 90,
+      "movi.16b": 89,
+      "fmov": 60,
+      "fsqrt": 60,
+      "movi.2s": 59,
+      "neg": 56,
+      "tbnz": 30,
+      "stp": 6,
+      "ldp": 6,
+      "pacibsp": 1,
+      "b.hi": 1,
+      "adr": 1,
+      "ldrsw": 1,
+      "br": 1,
+      "blr": 1,
+      "retab": 1
+    },
+    "memory_instructions": {
+      "stack_stores": 7463,
+      "other_loads": 21805,
+      "stack_loads": 17449,
+      "other_stores": 9899
+    },
+    "floating_arithmetic": {
+      "fmul_scalar": 1200,
+      "fadd_scalar": 900,
+      "fsqrt_scalar": 60,
+      "fdiv_scalar": 600,
+      "fmul_vector": 8400,
+      "fadd_vector": 4200,
+      "fsub_vector": 4200,
+      "fsub_scalar": 300
+    },
+    "hot_blocks": [
+      {
+        "offset": 21288,
+        "hits": 2100,
+        "instructions": 32,
+        "executed": 67200
+      },
+      {
+        "offset": 7564,
+        "hits": 4200,
+        "instructions": 10,
+        "executed": 42000
+      },
+      {
+        "offset": 42536,
+        "hits": 600,
+        "instructions": 15,
+        "executed": 9000
+      },
+      {
+        "offset": 42480,
+        "hits": 600,
+        "instructions": 14,
+        "executed": 8400
+      },
+      {
+        "offset": 21128,
+        "hits": 2380,
+        "instructions": 3,
+        "executed": 7140
+      },
+      {
+        "offset": 3596,
+        "hits": 600,
+        "instructions": 10,
+        "executed": 6000
+      },
+      {
+        "offset": 22108,
+        "hits": 600,
+        "instructions": 10,
+        "executed": 6000
+      },
+      {
+        "offset": 8988,
+        "hits": 900,
+        "instructions": 6,
+        "executed": 5400
+      },
+      {
+        "offset": 21152,
+        "hits": 140,
+        "instructions": 32,
+        "executed": 4480
+      },
+      {
+        "offset": 5180,
+        "hits": 600,
+        "instructions": 6,
+        "executed": 3600
+      },
+      {
+        "offset": 8908,
+        "hits": 900,
+        "instructions": 4,
+        "executed": 3600
+      },
+      {
+        "offset": 22084,
+        "hits": 600,
+        "instructions": 6,
+        "executed": 3600
+      },
+      {
+        "offset": 7472,
+        "hits": 300,
+        "instructions": 9,
+        "executed": 2700
+      },
+      {
+        "offset": 12672,
+        "hits": 450,
+        "instructions": 6,
+        "executed": 2700
+      },
+      {
+        "offset": 11776,
+        "hits": 1200,
+        "instructions": 2,
+        "executed": 2400
+      },
+      {
+        "offset": 21668,
+        "hits": 210,
+        "instructions": 11,
+        "executed": 2310
+      },
+      {
+        "offset": 9852,
+        "hits": 300,
+        "instructions": 7,
+        "executed": 2100
+      },
+      {
+        "offset": 21812,
+        "hits": 210,
+        "instructions": 10,
+        "executed": 2100
+      },
+      {
+        "offset": 7036,
+        "hits": 930,
+        "instructions": 2,
+        "executed": 1860
+      },
+      {
+        "offset": 11784,
+        "hits": 600,
+        "instructions": 3,
+        "executed": 1800
+      },
+      {
+        "offset": 17616,
+        "hits": 300,
+        "instructions": 6,
+        "executed": 1800
+      },
+      {
+        "offset": 17712,
+        "hits": 30,
+        "instructions": 55,
+        "executed": 1650
+      },
+      {
+        "offset": 14464,
+        "hits": 30,
+        "instructions": 47,
+        "executed": 1410
+      },
+      {
+        "offset": 9948,
+        "hits": 30,
+        "instructions": 46,
+        "executed": 1380
+      },
+      {
+        "offset": 12764,
+        "hits": 30,
+        "instructions": 46,
+        "executed": 1380
+      },
+      {
+        "offset": 3424,
+        "hits": 630,
+        "instructions": 2,
+        "executed": 1260
+      },
+      {
+        "offset": 5076,
+        "hits": 630,
+        "instructions": 2,
+        "executed": 1260
+      },
+      {
+        "offset": 5620,
+        "hits": 30,
+        "instructions": 42,
+        "executed": 1260
+      },
+      {
+        "offset": 20640,
+        "hits": 30,
+        "instructions": 42,
+        "executed": 1260
+      },
+      {
+        "offset": 11768,
+        "hits": 600,
+        "instructions": 2,
+        "executed": 1200
+      },
+      {
+        "offset": 21112,
+        "hits": 280,
+        "instructions": 4,
+        "executed": 1120
+      },
+      {
+        "offset": 3996,
+        "hits": 30,
+        "instructions": 36,
+        "executed": 1080
+      },
+      {
+        "offset": 7604,
+        "hits": 210,
+        "instructions": 5,
+        "executed": 1050
+      },
+      {
+        "offset": 7632,
+        "hits": 210,
+        "instructions": 5,
+        "executed": 1050
+      },
+      {
+        "offset": 16608,
+        "hits": 30,
+        "instructions": 35,
+        "executed": 1050
+      },
+      {
+        "offset": 3644,
+        "hits": 30,
+        "instructions": 34,
+        "executed": 1020
+      }
+    ]
+  },
+  "original_C": {
+    "entries": 1,
+    "reached_blocks": 14,
+    "executed_blocks": 486,
+    "exclusive_instructions": 46619,
+    "opcodes": {
+      "ldr": 12103,
+      "fmul.2d": 8400,
+      "str": 6103,
+      "add": 4695,
+      "fadd.2d": 4200,
+      "fsub.2d": 4200,
+      "fmul": 1200,
+      "fadd": 900,
+      "ldur": 840,
+      "mov": 711,
+      "fdiv": 600,
+      "ld1r.2d": 532,
+      "stur": 420,
+      "fsub": 300,
+      "b.ne": 225,
+      "cmp": 216,
+      "subs": 210,
+      "ldp": 91,
+      "ccmp": 84,
+      "stp": 64,
+      "sub": 60,
+      "madd": 58,
+      "b.eq": 58,
+      "b.lo": 57,
+      "cset": 56,
+      "tbnz": 56,
+      "and": 56,
+      "lsl": 45,
+      "fsqrt": 30,
+      "b.hi": 30,
+      "b": 16,
+      "movi": 1,
+      "movi.2d": 1,
+      "ret": 1
+    },
+    "memory_instructions": {
+      "stack_stores": 92,
+      "other_loads": 13447,
+      "other_stores": 6495,
+      "stack_loads": 119
+    },
+    "floating_arithmetic": {
+      "fmul_scalar": 1200,
+      "fadd_scalar": 900,
+      "fsqrt_scalar": 30,
+      "fdiv_scalar": 600,
+      "fmul_vector": 8400,
+      "fadd_vector": 4200,
+      "fsub_vector": 4200,
+      "fsub_scalar": 300
+    },
+    "hot_blocks": [
+      {
+        "offset": 996,
+        "hits": 210,
+        "instructions": 173,
+        "executed": 36330
+      },
+      {
+        "offset": 128,
+        "hits": 30,
+        "instructions": 147,
+        "executed": 4410
+      },
+      {
+        "offset": 1728,
+        "hits": 15,
+        "instructions": 224,
+        "executed": 3360
+      },
+      {
+        "offset": 808,
+        "hits": 28,
+        "instructions": 47,
+        "executed": 1316
+      },
+      {
+        "offset": 732,
+        "hits": 28,
+        "instructions": 15,
+        "executed": 420
+      },
+      {
+        "offset": 1688,
+        "hits": 28,
+        "instructions": 9,
+        "executed": 252
+      },
+      {
+        "offset": 96,
+        "hits": 30,
+        "instructions": 8,
+        "executed": 240
+      },
+      {
+        "offset": 716,
+        "hits": 29,
+        "instructions": 4,
+        "executed": 116
+      },
+      {
+        "offset": 792,
+        "hits": 28,
+        "instructions": 2,
+        "executed": 56
+      },
+      {
+        "offset": 800,
+        "hits": 28,
+        "instructions": 2,
+        "executed": 56
+      },
+      {
+        "offset": 0,
+        "hits": 1,
+        "instructions": 24,
+        "executed": 24
+      },
+      {
+        "offset": 1724,
+        "hits": 15,
+        "instructions": 1,
+        "executed": 15
+      },
+      {
+        "offset": 2624,
+        "hits": 15,
+        "instructions": 1,
+        "executed": 15
+      },
+      {
+        "offset": 2628,
+        "hits": 1,
+        "instructions": 9,
+        "executed": 9
+      }
+    ]
+  },
+  "subtraction_blocks": {
+    "working188": {
+      "executed": {
+        "address_multiplies": 18000,
+        "nonstack_loads": 9000,
+        "fmul_packed": 4200,
+        "fsub_packed": 4200,
+        "nonstack_stores": 4500,
+        "instructions": 76800,
+        "fmul_scalar": 300,
+        "fsub_scalar": 300
+      },
+      "blocks": [
+        {
+          "offset": "0x5278",
+          "visits": 4200,
+          "per_visit": {
+            "address_multiplies": 4,
+            "nonstack_loads": 2,
+            "fmul_packed": 1,
+            "fsub_packed": 1,
+            "nonstack_stores": 1,
+            "instructions": 17
+          },
+          "instructions": [
+            [
+              21112,
+              "mul",
+              "x7, x4, x0"
+            ],
+            [
+              21116,
+              "mov",
+              "x10, #240"
+            ],
+            [
+              21120,
+              "madd",
+              "x7, x15, x10, x7"
+            ],
+            [
+              21124,
+              "ldr",
+              "q0, [x9, x7]"
+            ],
+            [
+              21128,
+              "mul",
+              "x7, x4, x14"
+            ],
+            [
+              21132,
+              "ldr",
+              "q1, [x12, x7]"
+            ],
+            [
+              21136,
+              "dup.2d",
+              "v2, v17[0]"
+            ],
+            [
+              21140,
+              "fmul.2d",
+              "v1, v2, v1"
+            ],
+            [
+              21144,
+              "fsub.2d",
+              "v0, v0, v1"
+            ],
+            [
+              21148,
+              "madd",
+              "x7, x15, x5, x4"
+            ],
+            [
+              21152,
+              "lsl",
+              "x7, x7, #3"
+            ],
+            [
+              21156,
+              "str",
+              "q0, [x11, x7]"
+            ],
+            [
+              21160,
+              "add",
+              "x4, x4, #2"
+            ],
+            [
+              21164,
+              "and.16b",
+              "v0, v0, v16"
+            ],
+            [
+              21168,
+              "cmeq.2d",
+              "v0, v0, v16"
+            ],
+            [
+              21172,
+              "orr.16b",
+              "v31, v31, v0"
+            ],
+            [
+              21176,
+              "b",
+              "0x50ac <_mech_canonical_program_entry_v1_numeric_5+0x50ac>"
+            ]
+          ]
+        },
+        {
+          "offset": "0x5230",
+          "visits": 300,
+          "per_visit": {
+            "address_multiplies": 4,
+            "nonstack_loads": 2,
+            "fmul_scalar": 1,
+            "fsub_scalar": 1,
+            "nonstack_stores": 1,
+            "instructions": 18
+          },
+          "instructions": [
+            [
+              21040,
+              "mul",
+              "x7, x4, x0"
+            ],
+            [
+              21044,
+              "mov",
+              "x10, #240"
+            ],
+            [
+              21048,
+              "madd",
+              "x7, x15, x10, x7"
+            ],
+            [
+              21052,
+              "ldr",
+              "d0, [x9, x7]"
+            ],
+            [
+              21056,
+              "mul",
+              "x7, x4, x14"
+            ],
+            [
+              21060,
+              "ldr",
+              "d1, [x12, x7]"
+            ],
+            [
+              21064,
+              "fmul",
+              "d1, d17, d1"
+            ],
+            [
+              21068,
+              "fsub",
+              "d0, d0, d1"
+            ],
+            [
+              21072,
+              "madd",
+              "x7, x15, x5, x4"
+            ],
+            [
+              21076,
+              "str",
+              "d0, [x11, x7, lsl #3]"
+            ],
+            [
+              21080,
+              "add",
+              "x4, x4, #1"
+            ],
+            [
+              21084,
+              "mov.d",
+              "x7, v0[0]"
+            ],
+            [
+              21088,
+              "and",
+              "x7, x7, #0x7ff0000000000000"
+            ],
+            [
+              21092,
+              "mov",
+              "x10, #9218868437227405312"
+            ],
+            [
+              21096,
+              "cmp",
+              "x7, x10"
+            ],
+            [
+              21100,
+              "cset",
+              "x7, eq"
+            ],
+            [
+              21104,
+              "orr",
+              "w1, w1, w7"
+            ],
+            [
+              21108,
+              "b",
+              "0x50ac <_mech_canonical_program_entry_v1_numeric_5+0x50ac>"
+            ]
+          ]
+        }
+      ]
+    },
+    "candidate": {
+      "executed": {
+        "address_multiplies": 6800,
+        "nonstack_loads": 6760,
+        "fmul_packed": 4200,
+        "fsub_packed": 4200,
+        "nonstack_stores": 4500,
+        "instructions": 72040,
+        "fmul_scalar": 300,
+        "fsub_scalar": 300
+      },
+      "blocks": [
+        {
+          "offset": "0x5328",
+          "visits": 2100,
+          "per_visit": {
+            "address_multiplies": 3,
+            "nonstack_loads": 3,
+            "fmul_packed": 2,
+            "fsub_packed": 2,
+            "nonstack_stores": 2,
+            "instructions": 32
+          },
+          "instructions": [
+            [
+              21288,
+              "add",
+              "x24, x6, x15, lsl #3"
+            ],
+            [
+              21292,
+              "mov",
+              "x26, #240"
+            ],
+            [
+              21296,
+              "madd",
+              "x27, x0, x26, x24"
+            ],
+            [
+              21300,
+              "lsl",
+              "x23, x4, #3"
+            ],
+            [
+              21304,
+              "ldr",
+              "q23, [x27, x23]"
+            ],
+            [
+              21308,
+              "madd",
+              "x24, x21, x26, x24"
+            ],
+            [
+              21312,
+              "ldr",
+              "q24, [x24, x23]"
+            ],
+            [
+              21316,
+              "add",
+              "x24, x9, x15, lsl #3"
+            ],
+            [
+              21320,
+              "ldr",
+              "q25, [x24, x23]"
+            ],
+            [
+              21324,
+              "dup.2d",
+              "v26, v17[0]"
+            ],
+            [
+              21328,
+              "fmul.2d",
+              "v26, v26, v25"
+            ],
+            [
+              21332,
+              "fsub.2d",
+              "v23, v23, v26"
+            ],
+            [
+              21336,
+              "sub",
+              "x24, x14, x10"
+            ],
+            [
+              21340,
+              "add",
+              "x24, x12, x24, lsl #3"
+            ],
+            [
+              21344,
+              "lsl",
+              "x26, x7, #3"
+            ],
+            [
+              21348,
+              "madd",
+              "x24, x0, x26, x24"
+            ],
+            [
+              21352,
+              "str",
+              "q23, [x24, x23]"
+            ],
+            [
+              21356,
+              "dup.2d",
+              "v26, v16[0]"
+            ],
+            [
+              21360,
+              "fmul.2d",
+              "v25, v26, v25"
+            ],
+            [
+              21364,
+              "fsub.2d",
+              "v24, v24, v25"
+            ],
+            [
+              21368,
+              "add",
+              "x24, x24, x7, lsl #3"
+            ],
+            [
+              21372,
+              "str",
+              "q24, [x24, x23]"
+            ],
+            [
+              21376,
+              "add",
+              "x4, x4, #2"
+            ],
+            [
+              21380,
+              "mov",
+              "x24, #9218868437227405312"
+            ],
+            [
+              21384,
+              "dup.2d",
+              "v26, x24"
+            ],
+            [
+              21388,
+              "and.16b",
+              "v25, v23, v26"
+            ],
+            [
+              21392,
+              "cmeq.2d",
+              "v25, v25, v26"
+            ],
+            [
+              21396,
+              "orr.16b",
+              "v25, v0, v25"
+            ],
+            [
+              21400,
+              "and.16b",
+              "v27, v24, v26"
+            ],
+            [
+              21404,
+              "cmeq.2d",
+              "v26, v27, v26"
+            ],
+            [
+              21408,
+              "orr.16b",
+              "v0, v25, v26"
+            ],
+            [
+              21412,
+              "b",
+              "0x5288 <_mech_canonical_program_entry_v1_numeric_5+0x5288>"
+            ]
+          ]
+        },
+        {
+          "offset": "0x52a0",
+          "visits": 140,
+          "per_visit": {
+            "address_multiplies": 3,
+            "nonstack_loads": 3,
+            "fmul_scalar": 2,
+            "fsub_scalar": 2,
+            "nonstack_stores": 2,
+            "instructions": 32
+          },
+          "instructions": [
+            [
+              21152,
+              "add",
+              "x22, x6, x15, lsl #3"
+            ],
+            [
+              21156,
+              "mov",
+              "x23, #240"
+            ],
+            [
+              21160,
+              "madd",
+              "x24, x0, x23, x22"
+            ],
+            [
+              21164,
+              "and",
+              "x4, x2, #0xfffffffffffffffe"
+            ],
+            [
+              21168,
+              "ldr",
+              "d20, [x24, x4, lsl #3]"
+            ],
+            [
+              21172,
+              "madd",
+              "x21, x21, x23, x22"
+            ],
+            [
+              21176,
+              "ldr",
+              "d18, [x21, x4, lsl #3]"
+            ],
+            [
+              21180,
+              "add",
+              "x21, x9, x15, lsl #3"
+            ],
+            [
+              21184,
+              "ldr",
+              "d19, [x21, x4, lsl #3]"
+            ],
+            [
+              21188,
+              "fmul",
+              "d17, d17, d19"
+            ],
+            [
+              21192,
+              "fsub",
+              "d17, d20, d17"
+            ],
+            [
+              21196,
+              "sub",
+              "x21, x14, x10"
+            ],
+            [
+              21200,
+              "add",
+              "x21, x12, x21, lsl #3"
+            ],
+            [
+              21204,
+              "lsl",
+              "x22, x7, #3"
+            ],
+            [
+              21208,
+              "madd",
+              "x21, x0, x22, x21"
+            ],
+            [
+              21212,
+              "str",
+              "d17, [x21, x4, lsl #3]"
+            ],
+            [
+              21216,
+              "fmul",
+              "d19, d16, d19"
+            ],
+            [
+              21220,
+              "fsub",
+              "d18, d18, d19"
+            ],
+            [
+              21224,
+              "add",
+              "x21, x21, x7, lsl #3"
+            ],
+            [
+              21228,
+              "str",
+              "d18, [x21, x4, lsl #3]"
+            ],
+            [
+              21232,
+              "mov.d",
+              "x4, v17[0]"
+            ],
+            [
+              21236,
+              "and",
+              "x4, x4, #0x7ff0000000000000"
+            ],
+            [
+              21240,
+              "mov",
+              "x21, #9218868437227405312"
+            ],
+            [
+              21244,
+              "cmp",
+              "x4, x21"
+            ],
+            [
+              21248,
+              "cset",
+              "x4, eq"
+            ],
+            [
+              21252,
+              "orr",
+              "w4, w19, w4"
+            ],
+            [
+              21256,
+              "mov.d",
+              "x21, v18[0]"
+            ],
+            [
+              21260,
+              "and",
+              "x21, x21, #0x7ff0000000000000"
+            ],
+            [
+              21264,
+              "mov",
+              "x19, #9218868437227405312"
+            ],
+            [
+              21268,
+              "cmp",
+              "x21, x19"
+            ],
+            [
+              21272,
+              "cset",
+              "x22, eq"
+            ],
+            [
+              21276,
+              "orr",
+              "w19, w4, w22"
+            ]
+          ]
+        },
+        {
+          "offset": "0x51ec",
+          "visits": 20,
+          "per_visit": {
+            "address_multiplies": 4,
+            "nonstack_loads": 2,
+            "fmul_scalar": 1,
+            "fsub_scalar": 1,
+            "nonstack_stores": 1,
+            "instructions": 18
+          },
+          "instructions": [
+            [
+              20972,
+              "mul",
+              "x10, x4, x11"
+            ],
+            [
+              20976,
+              "mov",
+              "x12, #240"
+            ],
+            [
+              20980,
+              "madd",
+              "x10, x8, x12, x10"
+            ],
+            [
+              20984,
+              "ldr",
+              "d6, [x0, x10]"
+            ],
+            [
+              20988,
+              "mul",
+              "x10, x4, x3"
+            ],
+            [
+              20992,
+              "ldr",
+              "d7, [x6, x10]"
+            ],
+            [
+              20996,
+              "fmul",
+              "d7, d2, d7"
+            ],
+            [
+              21000,
+              "fsub",
+              "d6, d6, d7"
+            ],
+            [
+              21004,
+              "madd",
+              "x10, x8, x7, x4"
+            ],
+            [
+              21008,
+              "str",
+              "d6, [x9, x10, lsl #3]"
+            ],
+            [
+              21012,
+              "add",
+              "x4, x4, #1"
+            ],
+            [
+              21016,
+              "mov.d",
+              "x10, v6[0]"
+            ],
+            [
+              21020,
+              "and",
+              "x10, x10, #0x7ff0000000000000"
+            ],
+            [
+              21024,
+              "mov",
+              "x12, #9218868437227405312"
+            ],
+            [
+              21028,
+              "cmp",
+              "x10, x12"
+            ],
+            [
+              21032,
+              "cset",
+              "x10, eq"
+            ],
+            [
+              21036,
+              "orr",
+              "w19, w19, w10"
+            ],
+            [
+              21040,
+              "b",
+              "0x51c4 <_mech_canonical_program_entry_v1_numeric_5+0x51c4>"
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "code_bytes": [
+    87456,
+    89056
+  ],
+  "stack_bytes": [
+    23824,
+    23856
+  ],
+  "exclusive_instruction_ratios": {
+    "previous_over_C": 6.562024067440314,
+    "candidate_over_C": 5.935305347605054,
+    "percent_fewer": 9.550692185737864
+  },
+  "packed_reuse": {
+    "reached": 2100,
+    "common_multiply_operand": [
+      "v25",
+      "v26"
+    ],
+    "packed_loads": [
+      "q23",
+      "q24",
+      "q25"
+    ],
+    "source_cells": 8700
+  },
+  "all_other_optimization_jit_and_stack_equal": 14,
+  "qualification_note": "The update counts include only instructions in reached basic blocks containing F64 subtraction. Integer address multiplications, source loads and stores in surrounding headers are outside this narrower count. The separate exclusive whole-function comparison includes all reached instructions except callees. These figures do not predict wall-time speedup.",
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-189-paired-affine-rows/executed-affine-rows.tar.gz",
+    "sha256": "cbbb010beb7bc9ba354f7c2e164fbe53f35ac9015de2baa0479e1587106cc019",
+    "bytes": 301163
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "schema": "mech.polybench.owned-fixed-banks-plan.v1",
+  "created_at": "2026-12-01T05:04:18.334410+00:00",
+  "foundation": "56cbd8078d35b91c0045bfcf2ec9c5d4656eb7f7",
+  "foundation_compiler_fingerprint": "b957dbbc39c6b94863b7c79f5837435107769ab13f2aae84c4a4db99dd02c05c",
+  "physical_basis": {
+    "training-experiments/shared-matrix-outputs-doitgen-cost.json": "5da0856024a4a83c13454758e3ff62a57343d693571c878fcd706a42de66ce5d",
+    "training-experiments/shared-matrix-outputs-regressions.json": "ab8665246ec0aad70c4ee61f3a09bbb4c8450c83916785576da89c3483aedb7d",
+    "training-experiments/shared-matrix-outputs-screen.json": "dfd0f955dcb93689defaf109cdc555eaee3c3a884013b1d3f9f8d2f5808da73f",
+    "training-experiments/fixed-invocation-workspace-plan.json": "2ffa2630fb8531eb083c4f53a18f23e4a0ea44759a351d28b4007bbbf91dbc76"
+  },
+  "candidate": "Give a closed fixed typed bank a directly owned boxed slice and a non-growable debit on the original memory account. Its owner can release exactly the original admitted bytes. Validation, fresh identity, logical admission and initialized element destruction remain in core. The native compiler uses this ownership for each independent fixed bank. Its word/Value transport handles fit the existing physical state envelope.",
+  "prior_work": "The earlier staged workspace required six simultaneously funded banks, shared one backing between them, and excluded other shapes and sessions. Doitgen reaches four separate fixed banks. The new rule removes each bank's second allocation individually without sharing banks, changing identity or requiring a bank count.",
+  "proof": "Measure actual allocators in complete checked calls. Each live, positive, separate fixed bank must lose exactly its former 80-byte authority request on this host, retaining its cell buffer. Exercise zero logical and positive logical with zero physical backing, exact/one-short concurrent account quotas, typed owned value drop/alias and id uniqueness. Verify all fifteen unchanged JIT text/stack/report/outputs against working174, all thirty original/decoded/restored finite C outputs, broad configured tests and both compiler/runtime features. An independently measured release-latency improvement is required before describing any speedup.",
+  "training_selection": "Use optimization15 alone. Compare every optimization case with its previous fastest actual executable, the immediate working compiler, accepted74, and freshly run C in the same blocks. Record gains and regressions separately. Holdout only after selecting a frozen compiler.",
+  "screen": {
+    "actors": [
+      "C",
+      "accepted74",
+      "accepted74_repeat",
+      "candidate",
+      "candidate_repeat",
+      "working174",
+      "working173",
+      "working172",
+      "working171",
+      "phase169",
+      "working73",
+      "accepted70"
+    ],
+    "controls": {
+      "accepted74": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+      "working174": "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973",
+      "working173": "e5dcf2a633be7a638128406cf24e3d510d49e3069180ba12d87050928e8d8da7",
+      "working172": "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25",
+      "working171": "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+      "phase169": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+      "working73": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+      "accepted70": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379"
+    },
+    "blocks": 12,
+    "observations": 2160,
+    "schedule_sha256": "7bf5856b8f9e169ab835a8cd57855dce875f1df8b127f1f9c8b9a439b9a5fb6e",
+    "generator_sha256": "a2b1493b1c91344a6c0017431f879f6fbb67b0f34709bcf57cd5f8b19af779c9",
+    "random_seed": 1751001,
+    "selection_control": "accepted74",
+    "rule": "Pool the two identical candidate and accepted labels. A better equal-weight optimization15 geometric mean versus the contemporaneous accepted control selects one independent confirmation. Report total runtime, all local ratios, duplicate-label variation and retained winner checks.",
+    "formal": "525 fresh optimization observations then 525 reporting-only holdout observations, unchanged confirmation and promotion policy."
+  },
+  "holdout_used": false,
+  "timing_observations": 0
+}

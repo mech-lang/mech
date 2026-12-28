@@ -1,0 +1,54 @@
+{
+  "schema": "mech.polybench.numerical-region-setup-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "575edb881f309dfa8a56074ebcb72e8b158d84c307c530d2b9a75ba1bd7ac79a",
+  "focused_tests": 13,
+  "additional_tests": 27,
+  "runtime_only_check": true,
+  "programs": 30,
+  "bit_identical_outputs": 29482,
+  "equal_resource_reports_across_variants": true,
+  "clocked_observations": 0,
+  "held_out_elapsed_used_for_choice": false,
+  "variants": {
+    "banks": {
+      "path": "/private/tmp/mech-polybench-optimization/round-198/numerical-region-and-setup/banks-driver",
+      "sha256": "33a41123757a3d04ab5b50cbde8ecd4a555ccb46d0b90a17c034b2f47805b055",
+      "compiler_fingerprint": "7c5bc3a50715b73001b78025baf39fa57d612c9e42b8d1a48be13b655d23a116",
+      "source_head": "aefcfaea5d0ad9228b293c58ea63e055c9f74c38",
+      "build_log_sha256": "0a6040755d1265c7182d6b513e3f7a4206143eb2d299b8e6fc3f05cb08a59cd3",
+      "source_delta_sha256": "1b3d5d14a7ad11eb0852fbd646b3ec774ce660ac3b9095968aa39fdac44e1e8b"
+    },
+    "setup": {
+      "path": "/private/tmp/mech-polybench-optimization/round-198/numerical-region-and-setup/setup-driver",
+      "sha256": "62621b46a7dd91505c96815eb618e3e5295f62dc13bbd7289a37dc64e576cdd1",
+      "compiler_fingerprint": "dfbf0dc916783a77b9c466b6a668ad95e6c14270cc5483de27e5003de0d49512",
+      "source_head": "aefcfaea5d0ad9228b293c58ea63e055c9f74c38",
+      "build_log_sha256": "4b0b2566e222abb6af536ebb2ee19325af6677bb31030bc358c58a0bf1623907",
+      "source_delta_sha256": "f4955b1a3b6ddaa97cdbb586b28d4f6f7a99073f34476300490bc718c32e73b5"
+    },
+    "combined": {
+      "path": "/private/tmp/mech-polybench-optimization/round-198/numerical-region-and-setup/combined-driver",
+      "sha256": "9bce59466a6c10dca9e947fa03f39403828818daf27e6002a09d9701bb6fb765",
+      "compiler_fingerprint": "575edb881f309dfa8a56074ebcb72e8b158d84c307c530d2b9a75ba1bd7ac79a",
+      "source_head": "aefcfaea5d0ad9228b293c58ea63e055c9f74c38",
+      "build_log_sha256": "ef50cda0e52ab1fa81b995a5a164b8b0b7b19e4a57c7127efe23d03368999560",
+      "source_delta_sha256": "fdadd0b219b7a467d64dd2a4cad1e14251c22d582b80b62112ece9b6c2c924dc"
+    },
+    "working": {
+      "path": "/private/tmp/mech-polybench-optimization/round-197/matrix-product-cost/matrix-product-cost-driver",
+      "sha256": "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2",
+      "compiler_fingerprint": "04c6ae7c8071dd4177c7f8c6be5af6255f83df9341155cdf5958289378f4ea1c"
+    }
+  },
+  "codegen_changes": [
+    "durbin",
+    "gramschmidt"
+  ],
+  "setup_does_not_change_generated_text_or_stack": true,
+  "optimization_timing_plan_sha256": "ea30a512b70af943da8a90fc683b76baa7cdb2f2ed59a41403815b62908ed983",
+  "archive": {
+    "path": "qualification/round-198-numerical-region-setup/qualification.tar.gz",
+    "sha256": "226e7f9290195ef652dca0d37ce9b39749615962ae6c34d349c3903bd41bed08"
+  }
+}

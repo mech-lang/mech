@@ -1,0 +1,680 @@
+{
+  "4x7": {
+    "original": {
+      "previous": {
+        "object": "1a13cd998683534482c31d804e1d9471f05926cb33c777379cc8ff7991978c5d",
+        "paired_stores": 2,
+        "paired_loads": 8,
+        "checks": {
+          "system": {
+            "streams_sha256": "4a1fdde24e471808c0c410b2997c56bf5effe7fade7e0312f9f6a525cc75fe77",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "4a2bba2abe10449e430c8999c2b97bc0433745370eab0e948d4cee9392babd8a",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "0afc0a9213b08064e38f943de944e39b7f630a6b455e81ee4651150317cd6938",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 134",
+              "status three 103426 134",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 134",
+              "status signed-zero 103426 134",
+              "status overflow 103426 134"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "69022a3543d23ee0204ad06b7607840b341493f80e631592ba0d1736c5755444",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 62",
+              "status three 103426 62",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 62",
+              "status signed-zero 103426 62",
+              "status overflow 103426 62"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "872f3a537f0429ee5355341a20693fc21d44ed275da026686202255aa338cbf7",
+        "paired_stores": 2,
+        "paired_loads": 10,
+        "checks": {
+          "system": {
+            "streams_sha256": "4a1fdde24e471808c0c410b2997c56bf5effe7fade7e0312f9f6a525cc75fe77",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "4a2bba2abe10449e430c8999c2b97bc0433745370eab0e948d4cee9392babd8a",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "0afc0a9213b08064e38f943de944e39b7f630a6b455e81ee4651150317cd6938",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 134",
+              "status three 103426 134",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 134",
+              "status signed-zero 103426 134",
+              "status overflow 103426 134"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "69022a3543d23ee0204ad06b7607840b341493f80e631592ba0d1736c5755444",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 62",
+              "status three 103426 62",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 62",
+              "status signed-zero 103426 62",
+              "status overflow 103426 62"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "1a13cd998683534482c31d804e1d9471f05926cb33c777379cc8ff7991978c5d",
+        "paired_stores": 2,
+        "paired_loads": 8,
+        "checks": {
+          "system": {
+            "streams_sha256": "4a1fdde24e471808c0c410b2997c56bf5effe7fade7e0312f9f6a525cc75fe77",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "4a2bba2abe10449e430c8999c2b97bc0433745370eab0e948d4cee9392babd8a",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "0afc0a9213b08064e38f943de944e39b7f630a6b455e81ee4651150317cd6938",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 134",
+              "status three 103426 134",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 134",
+              "status signed-zero 103426 134",
+              "status overflow 103426 134"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "69022a3543d23ee0204ad06b7607840b341493f80e631592ba0d1736c5755444",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 62",
+              "status three 103426 62",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 62",
+              "status signed-zero 103426 62",
+              "status overflow 103426 62"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "872f3a537f0429ee5355341a20693fc21d44ed275da026686202255aa338cbf7",
+        "paired_stores": 2,
+        "paired_loads": 10,
+        "checks": {
+          "system": {
+            "streams_sha256": "4a1fdde24e471808c0c410b2997c56bf5effe7fade7e0312f9f6a525cc75fe77",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "4a2bba2abe10449e430c8999c2b97bc0433745370eab0e948d4cee9392babd8a",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "0afc0a9213b08064e38f943de944e39b7f630a6b455e81ee4651150317cd6938",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 134",
+              "status three 103426 134",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 134",
+              "status signed-zero 103426 134",
+              "status overflow 103426 134"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "69022a3543d23ee0204ad06b7607840b341493f80e631592ba0d1736c5755444",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 62",
+              "status three 103426 62",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 62",
+              "status signed-zero 103426 62",
+              "status overflow 103426 62"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "7x10": {
+    "original": {
+      "previous": {
+        "object": "ff58566385a4bd84a49bbde437ea682b562a21b565f748f966bac3a7bf820e64",
+        "paired_stores": 4,
+        "paired_loads": 16,
+        "checks": {
+          "system": {
+            "streams_sha256": "c8d6f8dd4c0a187d646bde25dd9e796fcd396128bad1ce0051be6cf0d84be75f",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "6326013e8c6965322072fa18242261a51217ac87e978dd5fb5c3619944ea6c45",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "4e3bd69d71143e7716b1ed9ac01b7195e42f3b6f23ff5abaa8a94e1c44788b60",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 134",
+              "status three 103426 134",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 134",
+              "status signed-zero 103426 134",
+              "status overflow 103426 134"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "1c274e0064fdc86b0e88f82ba08834a57eff9736f2f7b0ed96fe584aa2c0dd6c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 62",
+              "status three 103426 62",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 62",
+              "status signed-zero 103426 62",
+              "status overflow 103426 62"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "6f50f112305a27daa9bc5fd802d1db6b27c671fee1951491ca5db80ffba02d72",
+        "paired_stores": 4,
+        "paired_loads": 20,
+        "checks": {
+          "system": {
+            "streams_sha256": "c8d6f8dd4c0a187d646bde25dd9e796fcd396128bad1ce0051be6cf0d84be75f",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "6326013e8c6965322072fa18242261a51217ac87e978dd5fb5c3619944ea6c45",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "4e3bd69d71143e7716b1ed9ac01b7195e42f3b6f23ff5abaa8a94e1c44788b60",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 134",
+              "status three 103426 134",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 134",
+              "status signed-zero 103426 134",
+              "status overflow 103426 134"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "1c274e0064fdc86b0e88f82ba08834a57eff9736f2f7b0ed96fe584aa2c0dd6c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 62",
+              "status three 103426 62",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 62",
+              "status signed-zero 103426 62",
+              "status overflow 103426 62"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "ff58566385a4bd84a49bbde437ea682b562a21b565f748f966bac3a7bf820e64",
+        "paired_stores": 4,
+        "paired_loads": 16,
+        "checks": {
+          "system": {
+            "streams_sha256": "c8d6f8dd4c0a187d646bde25dd9e796fcd396128bad1ce0051be6cf0d84be75f",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "6326013e8c6965322072fa18242261a51217ac87e978dd5fb5c3619944ea6c45",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "4e3bd69d71143e7716b1ed9ac01b7195e42f3b6f23ff5abaa8a94e1c44788b60",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 134",
+              "status three 103426 134",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 134",
+              "status signed-zero 103426 134",
+              "status overflow 103426 134"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "1c274e0064fdc86b0e88f82ba08834a57eff9736f2f7b0ed96fe584aa2c0dd6c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 62",
+              "status three 103426 62",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 62",
+              "status signed-zero 103426 62",
+              "status overflow 103426 62"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "6f50f112305a27daa9bc5fd802d1db6b27c671fee1951491ca5db80ffba02d72",
+        "paired_stores": 4,
+        "paired_loads": 20,
+        "checks": {
+          "system": {
+            "streams_sha256": "c8d6f8dd4c0a187d646bde25dd9e796fcd396128bad1ce0051be6cf0d84be75f",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "6326013e8c6965322072fa18242261a51217ac87e978dd5fb5c3619944ea6c45",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "4e3bd69d71143e7716b1ed9ac01b7195e42f3b6f23ff5abaa8a94e1c44788b60",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 134",
+              "status three 103426 134",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 134",
+              "status signed-zero 103426 134",
+              "status overflow 103426 134"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "1c274e0064fdc86b0e88f82ba08834a57eff9736f2f7b0ed96fe584aa2c0dd6c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 62",
+              "status three 103426 62",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 62",
+              "status signed-zero 103426 62",
+              "status overflow 103426 62"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "6x9": {
+    "original": {
+      "previous": {
+        "object": "aa8bfe8038bf72ac586ce97dff2a856a050fe5a1e059d3ab5d102904af582236",
+        "paired_stores": 4,
+        "paired_loads": 16,
+        "checks": {
+          "system": {
+            "streams_sha256": "0249593f77d087d8060f442ed4aa4d2682177bd9431c7a9ea492ee8922793f68",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "d93836c497a702246bad3ed9ac16382fee7e950c761c42e328853b67579aea73",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "5677859e825d94c7f1131c52baafe238ef19d6f8631f15dfdc53d8bdc84c9b70",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 134",
+              "status three 103426 134",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 134",
+              "status signed-zero 103426 134",
+              "status overflow 103426 134"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "30acfa7b7d76cce2ab5c90003dd7c87483d5e5386f3df637d2fb7d7ed1601610",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 62",
+              "status three 103426 62",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 62",
+              "status signed-zero 103426 62",
+              "status overflow 103426 62"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "ee3c16ed5c35d184e6246057797c86091ecb20549b663eaf363b54e2a157d221",
+        "paired_stores": 4,
+        "paired_loads": 20,
+        "checks": {
+          "system": {
+            "streams_sha256": "0249593f77d087d8060f442ed4aa4d2682177bd9431c7a9ea492ee8922793f68",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "d93836c497a702246bad3ed9ac16382fee7e950c761c42e328853b67579aea73",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "5677859e825d94c7f1131c52baafe238ef19d6f8631f15dfdc53d8bdc84c9b70",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 134",
+              "status three 103426 134",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 134",
+              "status signed-zero 103426 134",
+              "status overflow 103426 134"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "30acfa7b7d76cce2ab5c90003dd7c87483d5e5386f3df637d2fb7d7ed1601610",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 62",
+              "status three 103426 62",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 62",
+              "status signed-zero 103426 62",
+              "status overflow 103426 62"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "aa8bfe8038bf72ac586ce97dff2a856a050fe5a1e059d3ab5d102904af582236",
+        "paired_stores": 4,
+        "paired_loads": 16,
+        "checks": {
+          "system": {
+            "streams_sha256": "0249593f77d087d8060f442ed4aa4d2682177bd9431c7a9ea492ee8922793f68",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "d93836c497a702246bad3ed9ac16382fee7e950c761c42e328853b67579aea73",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "5677859e825d94c7f1131c52baafe238ef19d6f8631f15dfdc53d8bdc84c9b70",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 134",
+              "status three 103426 134",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 134",
+              "status signed-zero 103426 134",
+              "status overflow 103426 134"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "30acfa7b7d76cce2ab5c90003dd7c87483d5e5386f3df637d2fb7d7ed1601610",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 62",
+              "status three 103426 62",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 62",
+              "status signed-zero 103426 62",
+              "status overflow 103426 62"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "ee3c16ed5c35d184e6246057797c86091ecb20549b663eaf363b54e2a157d221",
+        "paired_stores": 4,
+        "paired_loads": 20,
+        "checks": {
+          "system": {
+            "streams_sha256": "0249593f77d087d8060f442ed4aa4d2682177bd9431c7a9ea492ee8922793f68",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "d93836c497a702246bad3ed9ac16382fee7e950c761c42e328853b67579aea73",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "5677859e825d94c7f1131c52baafe238ef19d6f8631f15dfdc53d8bdc84c9b70",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 134",
+              "status three 103426 134",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 134",
+              "status signed-zero 103426 134",
+              "status overflow 103426 134"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "30acfa7b7d76cce2ab5c90003dd7c87483d5e5386f3df637d2fb7d7ed1601610",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 62",
+              "status three 103426 62",
+              "status different-shape 103426 62",
+              "status nonfinite 103426 62",
+              "status signed-zero 103426 62",
+              "status overflow 103426 62"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

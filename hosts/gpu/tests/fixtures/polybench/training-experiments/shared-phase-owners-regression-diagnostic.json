@@ -1,0 +1,379 @@
+{
+  "schema": "mech.polybench.shared-phase-owners-regression-diagnostic.v1",
+  "complete": true,
+  "compiler_fingerprint": "7baec35fe7ebbf467a8440b132741368479750b077447c6174b704c79605a672",
+  "source_commit": "ca08901187f147640220359cb308ec2b77dbee67",
+  "initial_screen": "training-experiments/shared-phase-owners-screen.json",
+  "initial_screen_sha256": "6116fef2e795efe07154e38d08ea2387910711ccc02664c5b39895af944b086f",
+  "source_qualification": "training-experiments/shared-phase-owners-qualification.json",
+  "source_qualification_sha256": "0c9113f0c4012d2c235027dfd107bb61c3e11b5d0563e841502e4cb4b40b00dc",
+  "observations": 768,
+  "cases_chosen_from_optimization": [
+    "atax",
+    "deriche",
+    "durbin",
+    "gemm"
+  ],
+  "holdout_observations": 0,
+  "selection_performed": false,
+  "initial_working_comparison": {
+    "durbin": {
+      "program": "durbin",
+      "previous_mech_over_c": 16.65910439936,
+      "new_mech_over_c": 15.105968431585882,
+      "speedup_percent": 10.281604749858886
+    },
+    "atax": {
+      "program": "atax",
+      "previous_mech_over_c": 9.594458851057984,
+      "new_mech_over_c": 10.318982407712342,
+      "speedup_percent": -7.021269423939069
+    },
+    "gemm": {
+      "program": "gemm",
+      "previous_mech_over_c": 2.8707580870730247,
+      "new_mech_over_c": 3.036646719887939,
+      "speedup_percent": -5.46288877558454
+    },
+    "deriche": {
+      "program": "deriche",
+      "previous_mech_over_c": 2.6030007638964556,
+      "new_mech_over_c": 2.7672450983098367,
+      "speedup_percent": -5.935301304307927
+    }
+  },
+  "fresh_working_comparison": {
+    "durbin": {
+      "program": "durbin",
+      "previous_mech_over_c": 16.71263017799547,
+      "new_mech_over_c": 15.671799359623131,
+      "speedup_percent": 6.6414251132766555
+    },
+    "atax": {
+      "program": "atax",
+      "previous_mech_over_c": 9.028631965605713,
+      "new_mech_over_c": 9.889358879473455,
+      "speedup_percent": -8.703566372278015
+    },
+    "gemm": {
+      "program": "gemm",
+      "previous_mech_over_c": 2.7916418700841423,
+      "new_mech_over_c": 2.800763463249191,
+      "speedup_percent": -0.32568238213399603
+    },
+    "deriche": {
+      "program": "deriche",
+      "previous_mech_over_c": 2.6032322673613613,
+      "new_mech_over_c": 2.683927178807304,
+      "speedup_percent": -3.0065983936942042
+    }
+  },
+  "fresh_control_duplicate_ratios": {
+    "durbin": {
+      "accepted": 0.989398533007335,
+      "working": 0.9227889908256881,
+      "shared": 0.9735424815186452,
+      "C": 0.973680341126305
+    },
+    "atax": {
+      "accepted": 1.0014819098565078,
+      "working": 1.0359633990849773,
+      "shared": 1.0042253997228139,
+      "C": 1.0415486307837583
+    },
+    "deriche": {
+      "accepted": 0.9974020371479929,
+      "working": 1.0088041237113403,
+      "shared": 0.9909177299769355,
+      "C": 1.003885066774585
+    },
+    "gemm": {
+      "accepted": 0.9649558604348989,
+      "working": 0.9951612278868113,
+      "shared": 0.8952073317307693,
+      "C": 1.0135728135524034
+    }
+  },
+  "actual_callback_trace": {
+    "complete": true,
+    "holdout_observations": 0,
+    "elapsed_observations": 0,
+    "scope": "Actual host executable text inside ClosedTailBegin; excludes system libraries and generated code. Code from each sampled process matched the executable sections of its emitted Object.",
+    "observations": {
+      "durbin": {
+        "working": {
+          "pid": 17485,
+          "generated_object_sha256": "835b88b2fea0bbca031f543848a6f7b949909abd4faa5427bab7c5bd82585ebf",
+          "instructions": 10203,
+          "sites": [
+            3
+          ],
+          "largest_self_counts": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+              1715
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admit_numeric_reductions",
+              873
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              759
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_array_physical",
+              648
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_array_owner",
+              363
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::memory_budget_retained_bytes",
+              320
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::memory_budget",
+              312
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::memory_budget_retained_nodes",
+              280
+            ],
+            [
+              "<mech_core::schema::SchemaBody as core::cmp::PartialEq>::eq",
+              266
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_entry_envelope",
+              255
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+              253
+            ],
+            [
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_native_view",
+              217
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::retained_footprint",
+              208
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::unscoped_remaining::{closure#0}, core::option::Option<(u64, u64)>>",
+              204
+            ],
+            [
+              "<mech_gpu::native_artifact::work::NativeWorkMeter>::charge",
+              196
+            ],
+            [
+              "<mech_engine::resident::budget::CONTROL_WORK_CONTEXT::{K#0}::{closure#0} as core::ops::function::FnOnce<(core::option::Option<&mut core::option::Option<mech_engine::resident::budget::ControlWorkContext>>,)>>::call_once",
+              195
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+              190
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views::{closure#26}",
+              148
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_caller_fixed_inventory",
+              139
+            ],
+            [
+              "<mech_engine::native_artifact::buffer_frames::NativeBufferFrames>::tagged_variant",
+              132
+            ],
+            [
+              "mech_engine::resident::numeric::snapshot_matrix_dimensions",
+              124
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::prepare_private",
+              124
+            ],
+            [
+              "mech_core::snapshot::encoding::retained_data_footprint",
+              118
+            ],
+            [
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_element_kind",
+              116
+            ]
+          ]
+        },
+        "shared": {
+          "pid": 17534,
+          "generated_object_sha256": "835b88b2fea0bbca031f543848a6f7b949909abd4faa5427bab7c5bd82585ebf",
+          "instructions": 9190,
+          "sites": [
+            3
+          ],
+          "largest_self_counts": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views",
+              1746
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              759
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::admit_numeric_reductions",
+              697
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_array_physical",
+              540
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_array_owner",
+              272
+            ],
+            [
+              "<mech_core::schema::SchemaBody as core::cmp::PartialEq>::eq",
+              266
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+              253
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::memory_budget_retained_bytes",
+              240
+            ],
+            [
+              "<mech_gpu::native_artifact::work::NativeWorkMeter>::charge",
+              224
+            ],
+            [
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_native_view",
+              217
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::retained_footprint",
+              208
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::unscoped_remaining::{closure#0}, core::option::Option<(u64, u64)>>",
+              204
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::memory_budget_retained_nodes",
+              200
+            ],
+            [
+              "<mech_engine::resident::budget::CONTROL_WORK_CONTEXT::{K#0}::{closure#0} as core::ops::function::FnOnce<(core::option::Option<&mut core::option::Option<mech_engine::resident::budget::ControlWorkContext>>,)>>::call_once",
+              195
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_closed_region",
+              190
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::begin_numeric_views::{closure#28}",
+              148
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_entry_envelope",
+              141
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::retained_caller_fixed_inventory",
+              139
+            ],
+            [
+              "mech_engine::resident::numeric::snapshot_matrix_dimensions",
+              124
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::buffer_frames::BufferFrames>::prepare_private",
+              124
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::memory_budget",
+              120
+            ],
+            [
+              "mech_core::snapshot::encoding::retained_data_footprint",
+              118
+            ],
+            [
+              "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::scalar_matrix_element_kind",
+              116
+            ],
+            [
+              "<mech_engine::native_artifact::buffer_frames::NativeBufferFrames>::tagged_variant",
+              110
+            ]
+          ]
+        },
+        "shared_less_instructions": 1013
+      },
+      "atax": {
+        "working": {
+          "pid": 17525,
+          "generated_object_sha256": "c7681a19719f3d429bcd62653c816579b8ac4be7a61fbbfdf943341e05941e24",
+          "instructions": 0,
+          "sites": [],
+          "largest_self_counts": []
+        },
+        "shared": {
+          "pid": 17538,
+          "generated_object_sha256": "c7681a19719f3d429bcd62653c816579b8ac4be7a61fbbfdf943341e05941e24",
+          "instructions": 0,
+          "sites": [],
+          "largest_self_counts": []
+        },
+        "shared_less_instructions": 0
+      },
+      "deriche": {
+        "working": {
+          "pid": 17528,
+          "generated_object_sha256": "9c24160c9b79fecbb230b6572f20d67920d8f9cf921d8c59e1e19d1630ebeae1",
+          "instructions": 0,
+          "sites": [],
+          "largest_self_counts": []
+        },
+        "shared": {
+          "pid": 17549,
+          "generated_object_sha256": "9c24160c9b79fecbb230b6572f20d67920d8f9cf921d8c59e1e19d1630ebeae1",
+          "instructions": 0,
+          "sites": [],
+          "largest_self_counts": []
+        },
+        "shared_less_instructions": 0
+      },
+      "gemm": {
+        "working": {
+          "pid": 17531,
+          "generated_object_sha256": "e1768351f3ab966d4b48407fa6619c04317de7cdcb0a249dc63b8e4e5bad71b2",
+          "instructions": 0,
+          "sites": [],
+          "largest_self_counts": []
+        },
+        "shared": {
+          "pid": 17552,
+          "generated_object_sha256": "e1768351f3ab966d4b48407fa6619c04317de7cdcb0a249dc63b8e4e5bad71b2",
+          "instructions": 0,
+          "sites": [],
+          "largest_self_counts": []
+        },
+        "shared_less_instructions": 0
+      }
+    },
+    "plan_sha256": "00087c62407eff007a2e878c99c8a661dcd3d307ba55c7acd2e8c3f799236768",
+    "trace_sha256": "a89674a76e645f87351793bae6137edcc2a8656e96586a1a545bc6edceac3b2d"
+  },
+  "archive": {
+    "path": "qualification/round-209-shared-phase-owners/regression-diagnostic.tar.gz",
+    "sha256": "d8202166fccd62ba0a20034d09d0f9c346821aa20d7a66e96cec6fdfb6ad29a9"
+  },
+  "scope": "Independent timing of the largest three regressions and Durbin, each against freshly timed C and working controls.",
+  "finding": "ATAX, Deriche and GEMM took no closed-tail entry in either sampled checked execution, and their generated Objects are byte-identical. The direct reduction in entry work can be attributed to Durbin. The two release host binaries can still have different layout."
+}

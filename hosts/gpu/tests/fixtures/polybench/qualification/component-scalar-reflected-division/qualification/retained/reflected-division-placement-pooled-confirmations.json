@@ -1,0 +1,38 @@
+{
+  "whole": {
+    "previous_ratio": 1.2987656322070407,
+    "new_ratio": 1.2134675655796354,
+    "speedup_percent": 7.0292827799365964,
+    "interval_95_percent": [
+      -0.2975952969833884,
+      14.021350136339139
+    ],
+    "campaigns": [
+      "scalar-reflected-division",
+      "scalar-reflected-division-recheck"
+    ],
+    "observation_sha256": [
+      "00c7563aca08aa8969a3e9ce84ebf427fa1fbd06fc5c55b0dee3b6cf071178dd",
+      "00089e76c6f8abcc07c663a554779c1cacd2541556c620c6cb3cf749591c238a"
+    ],
+    "paired_triples_in_each_campaign": 24
+  },
+  "entry": {
+    "previous_ratio": 1.2240731618197913,
+    "new_ratio": 1.2555480052612151,
+    "speedup_percent": -2.506861012843198,
+    "interval_95_percent": [
+      -7.06929647639456,
+      4.653022813602359
+    ],
+    "campaigns": [
+      "scalar-reflected-division",
+      "scalar-reflected-division-recheck"
+    ],
+    "observation_sha256": [
+      "6737762ac695abcdb4a16eb2fa088b3e2c556012547637404f3af7c91a031435",
+      "4630f21d5e7f0a2e59449ed4670609900105f0a31989765f5652092d8c27509e"
+    ],
+    "paired_triples_in_each_campaign": 24
+  }
+}

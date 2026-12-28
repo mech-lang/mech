@@ -1,0 +1,158 @@
+{
+  "A": {
+    "original": {
+      "object_sha256": "be007e0ee1519c924a792efb4e0bf3e33c972a3ed859acd90dbf1cf97f153a43",
+      "trace_sha256": "b7dea2421f1b7a685bb757d80442759cc73308349ec90c03c668e1193330ac38",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "counts": {
+        "stack scalar stores": 7,
+        "integer cmp": 443,
+        "bank vector loads": 8400,
+        "integer sub": 90,
+        "integer add": 599,
+        "stack scalar loads": 7,
+        "bank scalar loads": 1800,
+        "fmul": 600,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "bank scalar stores": 945,
+        "integer madd": 30,
+        "fmul.d": 600,
+        "fsub": 300,
+        "integer lsl": 112,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "bank vector stores": 4410,
+        "fsub.2d": 4200
+      },
+      "unaligned": {
+        "bank vector loads": 0,
+        "bank vector stores": 0
+      },
+      "vector_pairs": {
+        "ldp": 0,
+        "stp": 0
+      },
+      "vector_bank_transfer_instructions": 12810,
+      "code_bytes": 3520,
+      "stack_bytes": 576
+    },
+    "decoded": {
+      "object_sha256": "be007e0ee1519c924a792efb4e0bf3e33c972a3ed859acd90dbf1cf97f153a43",
+      "trace_sha256": "cd630e1f2f593a5cebc501438aa3d2c29a6d2abfb3ede07090f4a66af4dca4d3",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "counts": {
+        "stack scalar stores": 7,
+        "integer cmp": 443,
+        "bank vector loads": 8400,
+        "integer sub": 90,
+        "integer add": 599,
+        "stack scalar loads": 7,
+        "bank scalar loads": 1800,
+        "fmul": 600,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "bank scalar stores": 945,
+        "integer madd": 30,
+        "fmul.d": 600,
+        "fsub": 300,
+        "integer lsl": 112,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "bank vector stores": 4410,
+        "fsub.2d": 4200
+      },
+      "unaligned": {
+        "bank vector loads": 0,
+        "bank vector stores": 0
+      },
+      "vector_pairs": {
+        "ldp": 0,
+        "stp": 0
+      },
+      "vector_bank_transfer_instructions": 12810,
+      "code_bytes": 3520,
+      "stack_bytes": 576
+    }
+  },
+  "B": {
+    "original": {
+      "object_sha256": "f3807a70a4d115eeb9253f028bdcadb88c1ffa4d67731dee5479be71c13d0889",
+      "trace_sha256": "2e8a390fccda0e9f523c5599518f42be52116c7577098f270e4b2fff613713ff",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "counts": {
+        "stack scalar stores": 8,
+        "integer cmp": 512,
+        "bank vector loads": 4200,
+        "integer sub": 90,
+        "integer add": 795,
+        "stack scalar loads": 8,
+        "bank scalar loads": 1800,
+        "fmul": 600,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "bank scalar stores": 945,
+        "integer madd": 30,
+        "fmul.d": 600,
+        "fsub": 300,
+        "integer lsl": 210,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "bank vector stores": 4410,
+        "fsub.2d": 4200
+      },
+      "unaligned": {
+        "bank vector loads": 0,
+        "bank vector stores": 0
+      },
+      "vector_pairs": {
+        "ldp": 0,
+        "stp": 0
+      },
+      "vector_bank_transfer_instructions": 8610,
+      "code_bytes": 2280,
+      "stack_bytes": 576
+    },
+    "decoded": {
+      "object_sha256": "f3807a70a4d115eeb9253f028bdcadb88c1ffa4d67731dee5479be71c13d0889",
+      "trace_sha256": "f150b8f9dd252ccb9448fdb4b2d6345376efa09931082955839586fb178d1f87",
+      "liveout_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+      "counts": {
+        "stack scalar stores": 8,
+        "integer cmp": 512,
+        "bank vector loads": 4200,
+        "integer sub": 90,
+        "integer add": 795,
+        "stack scalar loads": 8,
+        "bank scalar loads": 1800,
+        "fmul": 600,
+        "fadd": 900,
+        "fsqrt": 30,
+        "fdiv.2d": 300,
+        "bank scalar stores": 945,
+        "integer madd": 30,
+        "fmul.d": 600,
+        "fsub": 300,
+        "integer lsl": 210,
+        "fmul.2d": 8400,
+        "fadd.2d": 4200,
+        "bank vector stores": 4410,
+        "fsub.2d": 4200
+      },
+      "unaligned": {
+        "bank vector loads": 0,
+        "bank vector stores": 0
+      },
+      "vector_pairs": {
+        "ldp": 0,
+        "stp": 0
+      },
+      "vector_bank_transfer_instructions": 8610,
+      "code_bytes": 2280,
+      "stack_bytes": 576
+    }
+  }
+}

@@ -1,0 +1,827 @@
+{
+  "schema": "mech.polybench.ordinary-matrix-path-cost.v1",
+  "complete": true,
+  "program": "doitgen",
+  "measured_drivers": {
+    "working194": "fd0f99220d2b0ca582ccb1c84aab84e3d4c278b14b9e8a7a1ce3a5a584d14377",
+    "accepted89": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257"
+  },
+  "original_C": {
+    "inline": true,
+    "entry_file_address": 4294974864,
+    "guard_file_address": 4294974708,
+    "guard_register": "w22",
+    "timed_stop": 4294975300,
+    "symbol": "_main (inlined original timed kernel)",
+    "scope": "Taken no-setup edge after the start timestamp, through the first argument instruction for the final timestamp. Bind the entire main text because the inline body's blocks may straddle the clock instructions.",
+    "driver": "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen",
+    "driver_sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+    "text_file_address": 4294973676,
+    "kernel_size": 25344,
+    "kernel_sha256": "00a9ab691beeb132355c26069b2a1388fcb033ba0d1c6af043e039ea1519dc14",
+    "bound_text_call_sites": 1126
+  },
+  "source_commit": "96545346081748b94d64afa872c3d06c3839d795",
+  "compiler_fingerprint": "7acab4b9677c31fa40a3336a4af7e81c28ba31dff614b34ed20fc59d58022a90",
+  "selection_sha256": "94b237007fa75beb76d8264d06adb99a61700f18ee8ca7cc39031229534effd0",
+  "actors": {
+    "accepted89": {
+      "shape": [
+        {
+          "ri_instructions": {
+            "blocks": [
+              4815,
+              5061,
+              6168,
+              7211,
+              4080,
+              5193,
+              -5965
+            ],
+            "median": 5061
+          },
+          "ri_cycles": {
+            "blocks": [
+              11063,
+              18226,
+              2475,
+              -14763,
+              -2802,
+              -776,
+              -1508
+            ],
+            "median": -776
+          }
+        }
+      ],
+      "validate": [
+        {
+          "ri_instructions": {
+            "blocks": [
+              5208,
+              1383,
+              -5584,
+              6170,
+              10382,
+              6007,
+              4912
+            ],
+            "median": 5208
+          },
+          "ri_cycles": {
+            "blocks": [
+              9968,
+              -17488,
+              -9783,
+              13607,
+              -5196,
+              5206,
+              3266
+            ],
+            "median": 3266
+          }
+        }
+      ],
+      "jit_root": [
+        {
+          "ri_instructions": {
+            "blocks": [
+              -5281,
+              6552,
+              6712,
+              6085,
+              6879,
+              16709,
+              6679
+            ],
+            "median": 6679
+          },
+          "ri_cycles": {
+            "blocks": [
+              -14147,
+              24953,
+              18027,
+              26108,
+              21516,
+              21454,
+              12294
+            ],
+            "median": 21454
+          }
+        },
+        {
+          "ri_instructions": {
+            "blocks": [
+              56214,
+              60563,
+              59936,
+              63386,
+              60345,
+              61775,
+              59952
+            ],
+            "median": 60345
+          },
+          "ri_cycles": {
+            "blocks": [
+              50359,
+              80669,
+              69934,
+              68095,
+              54566,
+              79956,
+              35391
+            ],
+            "median": 68095
+          }
+        }
+      ],
+      "binary": [
+        {
+          "ri_instructions": {
+            "blocks": [
+              13478,
+              14986,
+              9529,
+              -14604,
+              11542,
+              10303,
+              10441
+            ],
+            "median": 10441
+          },
+          "ri_cycles": {
+            "blocks": [
+              26109,
+              41338,
+              80469,
+              -2914,
+              7501,
+              13881,
+              13987
+            ],
+            "median": 13987
+          }
+        },
+        {
+          "ri_instructions": {
+            "blocks": [
+              8859,
+              9254,
+              7841,
+              19322,
+              10455,
+              8394,
+              10429
+            ],
+            "median": 9254
+          },
+          "ri_cycles": {
+            "blocks": [
+              22956,
+              38454,
+              40792,
+              46770,
+              27428,
+              29674,
+              32192
+            ],
+            "median": 32192
+          }
+        }
+      ],
+      "checked": [
+        {
+          "ri_instructions": {
+            "blocks": [
+              72253,
+              72925,
+              69746,
+              71567,
+              72541,
+              71724,
+              88772
+            ],
+            "median": 72253
+          },
+          "ri_cycles": {
+            "blocks": [
+              79413,
+              81190,
+              56055,
+              88420,
+              56800,
+              103679,
+              127078
+            ],
+            "median": 81190
+          }
+        }
+      ],
+      "budget": [
+        {
+          "ri_instructions": {
+            "blocks": [
+              -2594,
+              3126,
+              6034,
+              6069,
+              6281,
+              4796,
+              4913
+            ],
+            "median": 4913
+          },
+          "ri_cycles": {
+            "blocks": [
+              -13357,
+              -27390,
+              -4004,
+              1634,
+              4619,
+              8794,
+              10947
+            ],
+            "median": 1634
+          }
+        },
+        {
+          "ri_instructions": {
+            "blocks": [
+              -7960,
+              5259,
+              4746,
+              5494,
+              5827,
+              5482,
+              4559
+            ],
+            "median": 5259
+          },
+          "ri_cycles": {
+            "blocks": [
+              -44089,
+              -17086,
+              8383,
+              6980,
+              -2957,
+              -1680,
+              5769
+            ],
+            "median": -1680
+          }
+        },
+        {
+          "ri_instructions": {
+            "blocks": [
+              -3014,
+              4875,
+              8363,
+              5954,
+              7033,
+              4816,
+              6930
+            ],
+            "median": 5954
+          },
+          "ri_cycles": {
+            "blocks": [
+              -21094,
+              3800,
+              10300,
+              6675,
+              1056,
+              9473,
+              3540
+            ],
+            "median": 3800
+          }
+        },
+        {
+          "ri_instructions": {
+            "blocks": [
+              -4081,
+              12984,
+              4053,
+              6316,
+              5657,
+              6534,
+              4724
+            ],
+            "median": 5657
+          },
+          "ri_cycles": {
+            "blocks": [
+              -26744,
+              14377,
+              602,
+              -421,
+              -6046,
+              -3172,
+              -8275
+            ],
+            "median": -3172
+          }
+        },
+        {
+          "ri_instructions": {
+            "blocks": [
+              6564,
+              7068,
+              6987,
+              2858,
+              5771,
+              12618,
+              6665
+            ],
+            "median": 6665
+          },
+          "ri_cycles": {
+            "blocks": [
+              -43142,
+              19001,
+              1060,
+              17161,
+              7515,
+              -846,
+              5134
+            ],
+            "median": 5134
+          }
+        },
+        {
+          "ri_instructions": {
+            "blocks": [
+              11062,
+              6039,
+              3670,
+              5818,
+              3601,
+              -1674,
+              5965
+            ],
+            "median": 5818
+          },
+          "ri_cycles": {
+            "blocks": [
+              -13213,
+              5515,
+              4196,
+              11027,
+              -2931,
+              -3812,
+              -2805
+            ],
+            "median": -2805
+          }
+        }
+      ],
+      "before_first_jit": [
+        {
+          "ri_instructions": {
+            "blocks": [
+              13388,
+              19345,
+              12952,
+              32401,
+              12553,
+              16152,
+              5745
+            ],
+            "median": 13388
+          },
+          "ri_cycles": {
+            "blocks": [
+              38621,
+              46631,
+              23601,
+              59929,
+              24584,
+              31447,
+              50760
+            ],
+            "median": 38621
+          }
+        }
+      ]
+    },
+    "working194": {
+      "jit_root": [
+        {
+          "ri_instructions": {
+            "blocks": [
+              6160,
+              9126,
+              5290,
+              7610,
+              7956,
+              6485,
+              5553
+            ],
+            "median": 6485
+          },
+          "ri_cycles": {
+            "blocks": [
+              9420,
+              23663,
+              5894,
+              20534,
+              18584,
+              5102,
+              15052
+            ],
+            "median": 15052
+          }
+        },
+        {
+          "ri_instructions": {
+            "blocks": [
+              61546,
+              82213,
+              60750,
+              64310,
+              61025,
+              60867,
+              57495
+            ],
+            "median": 61025
+          },
+          "ri_cycles": {
+            "blocks": [
+              39482,
+              110249,
+              91091,
+              67348,
+              56098,
+              74764,
+              58574
+            ],
+            "median": 67348
+          }
+        }
+      ],
+      "validate": [
+        {
+          "ri_instructions": {
+            "blocks": [
+              6083,
+              5937,
+              7784,
+              7032,
+              6182,
+              17289,
+              5546
+            ],
+            "median": 6182
+          },
+          "ri_cycles": {
+            "blocks": [
+              -21184,
+              3163,
+              15806,
+              -4733,
+              -2791,
+              12476,
+              7647
+            ],
+            "median": 3163
+          }
+        }
+      ],
+      "shape": [
+        {
+          "ri_instructions": {
+            "blocks": [
+              8111,
+              5836,
+              6993,
+              9473,
+              5666,
+              4907,
+              14338
+            ],
+            "median": 6993
+          },
+          "ri_cycles": {
+            "blocks": [
+              19712,
+              -26935,
+              12427,
+              14692,
+              18544,
+              2271,
+              39064
+            ],
+            "median": 14692
+          }
+        }
+      ],
+      "before_first_jit": [
+        {
+          "ri_instructions": {
+            "blocks": [
+              10355,
+              2724,
+              7275,
+              11090,
+              4149,
+              15332,
+              4506
+            ],
+            "median": 7275
+          },
+          "ri_cycles": {
+            "blocks": [
+              34482,
+              18079,
+              30270,
+              10392,
+              58530,
+              35729,
+              22865
+            ],
+            "median": 30270
+          }
+        }
+      ],
+      "checked": [
+        {
+          "ri_instructions": {
+            "blocks": [
+              85922,
+              74938,
+              72472,
+              79145,
+              68744,
+              71282,
+              71692
+            ],
+            "median": 72472
+          },
+          "ri_cycles": {
+            "blocks": [
+              103491,
+              108172,
+              145018,
+              155637,
+              50638,
+              74620,
+              128398
+            ],
+            "median": 108172
+          }
+        }
+      ],
+      "budget": [
+        {
+          "ri_instructions": {
+            "blocks": [
+              6257,
+              8091,
+              4458,
+              4088,
+              2865,
+              5022,
+              7027
+            ],
+            "median": 5022
+          },
+          "ri_cycles": {
+            "blocks": [
+              20973,
+              25198,
+              23661,
+              9106,
+              -3660,
+              21603,
+              3825
+            ],
+            "median": 20973
+          }
+        },
+        {
+          "ri_instructions": {
+            "blocks": [
+              5757,
+              6712,
+              5789,
+              6472,
+              5705,
+              6906,
+              5821
+            ],
+            "median": 5821
+          },
+          "ri_cycles": {
+            "blocks": [
+              4226,
+              21737,
+              9116,
+              -11783,
+              10843,
+              7664,
+              1320
+            ],
+            "median": 7664
+          }
+        },
+        {
+          "ri_instructions": {
+            "blocks": [
+              8754,
+              7027,
+              7026,
+              5144,
+              6933,
+              4101,
+              2037
+            ],
+            "median": 6933
+          },
+          "ri_cycles": {
+            "blocks": [
+              20994,
+              22262,
+              9503,
+              7177,
+              5012,
+              -790,
+              -4694
+            ],
+            "median": 7177
+          }
+        },
+        {
+          "ri_instructions": {
+            "blocks": [
+              14723,
+              4188,
+              6142,
+              7553,
+              8302,
+              5644,
+              3198
+            ],
+            "median": 6142
+          },
+          "ri_cycles": {
+            "blocks": [
+              17722,
+              23750,
+              2161,
+              7954,
+              -440,
+              3681,
+              3454
+            ],
+            "median": 3681
+          }
+        },
+        {
+          "ri_instructions": {
+            "blocks": [
+              3280,
+              5777,
+              6637,
+              10575,
+              6130,
+              4632,
+              14741
+            ],
+            "median": 6130
+          },
+          "ri_cycles": {
+            "blocks": [
+              -4410,
+              5449,
+              1331,
+              8563,
+              -1224,
+              6723,
+              3427
+            ],
+            "median": 3427
+          }
+        },
+        {
+          "ri_instructions": {
+            "blocks": [
+              5531,
+              5544,
+              3510,
+              5965,
+              5651,
+              6778,
+              4065
+            ],
+            "median": 5544
+          },
+          "ri_cycles": {
+            "blocks": [
+              3353,
+              18251,
+              6511,
+              7359,
+              7819,
+              1332,
+              11317
+            ],
+            "median": 7359
+          }
+        }
+      ],
+      "binary": [
+        {
+          "ri_instructions": {
+            "blocks": [
+              11292,
+              13554,
+              9035,
+              12626,
+              11002,
+              22127,
+              9356
+            ],
+            "median": 11292
+          },
+          "ri_cycles": {
+            "blocks": [
+              30313,
+              41789,
+              49513,
+              29219,
+              16068,
+              14803,
+              24150
+            ],
+            "median": 29219
+          }
+        },
+        {
+          "ri_instructions": {
+            "blocks": [
+              10221,
+              8724,
+              9911,
+              7689,
+              9376,
+              10798,
+              8885
+            ],
+            "median": 9376
+          },
+          "ri_cycles": {
+            "blocks": [
+              34610,
+              14070,
+              27975,
+              49539,
+              10698,
+              14048,
+              18147
+            ],
+            "median": 18147
+          }
+        }
+      ]
+    },
+    "C": {
+      "original_C": [
+        {
+          "ri_instructions": {
+            "blocks": [
+              70628,
+              64995,
+              62143,
+              65551,
+              67097,
+              59868,
+              54048
+            ],
+            "median": 64995
+          },
+          "ri_cycles": {
+            "blocks": [
+              17391,
+              9317,
+              10802,
+              13920,
+              24756,
+              29815,
+              -4002
+            ],
+            "median": 13920
+          }
+        }
+      ]
+    }
+  },
+  "processes": 210,
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-195-empty-source-activation/optimization-profile.tar.gz",
+    "sha256": "1a8aeecacdc1084326fdeab7a1a96f8d82dce0eae6ec47da4ac0d4ef9c61e0bf",
+    "bytes": 196644
+  }
+}

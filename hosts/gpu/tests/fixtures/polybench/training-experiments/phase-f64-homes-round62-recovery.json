@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.diagnostic-foundation-recovery.v1",
+  "created_at": "2026-11-29T12:52:07.496106+00:00",
+  "working_compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "working_source": "Byte-exact previously qualified R62 source, IR437/work157/ABI48; Seidel code16392B/stack288B previously measured1.6208x C. Unpromoted; no new timing.",
+  "source_sha256": {
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "70f6f73fdebf987efbb51f74406fb4244eca2d1bc70b498ca965d7f5b7eea447",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "e508e45403a9ad40d4ebfcf0f617fb5b9f1bd531b1effe9abfc7ae25488e9fc1",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": "3d8d203e34de86957525fc26057c1bf7bad55eaf126e23b3f354811f9f75e953",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs": "565c5beb398ac3dbc19c56b35897873d41aaf31b0d5939cb279d7ab2ace3ae1c",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "b1b7cb54bb6cd343dfa9a156d685af42ce243aeaad50304ea770df467d9a7bc2",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": "fcfcd2a0ddb6e3e415550dce3e0f04c273163bc07f43380c7d74a45833a2022f",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "aec43fa7bfcc14b85fba19325d3eeb8f171d40dc53d03cd01c13d1f84bd9a72f",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs": "ccc792209117ccc0ea4843bbf9930085c043a83ef566b50293b2be2e7e4742bf",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a"
+  },
+  "stopped_experiment": "training-experiments/phase-f64-homes-prototype.json",
+  "stopped_fingerprint": "91272ff85dd05ec9785e4c71131b9b7bf56dc37dbce7a52fba7cddb8cfdd9383",
+  "accepted_restoration": {
+    "head": "fe5ec597b32514224558f566a69ad3abdc498af5",
+    "compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+    "archives_verified": 256,
+    "performance_observations": 0,
+    "holdout_observations": 0
+  },
+  "reason": "Preserve the user-requested Seidel lowering while targeting slowest accepted O case Durbin. The prototype did not remove its promised sampled hot-loop work.",
+  "accepted_round_unchanged": 59,
+  "accepted_scores_unchanged": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "known_minimal_feature_gates_for_next_qualification": "R62 needs the existing Engine native_binary_geometry cfg and five program/codegen module cfg corrections. R114 qualified snapshots preserve both; full-program driver/15 Objects/metadata were bit-identical across the feature-only fixes. Apply prospectively before qualification."
+}

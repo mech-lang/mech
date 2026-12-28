@@ -1,0 +1,74 @@
+{
+  "focused-whole": {
+    "aggregate": {
+      "previous_ratio": 3.8094940961689816,
+      "new_ratio": 3.14915113352623,
+      "speedup_percent": 20.968919389503515,
+      "speedup_interval95": [
+        1.1703536397082694,
+        1.2626058788700623
+      ]
+    },
+    "programs": {
+      "floyd-warshall": {
+        "previous_ratio": 8.817999177765538,
+        "new_ratio": 8.17838609337791,
+        "speedup_percent": 7.820773892119481,
+        "speedup_interval95": [
+          1.0519555262011184,
+          1.1146061064198882
+        ]
+      },
+      "syrk": {
+        "previous_ratio": 1.6457526221298309,
+        "new_ratio": 1.212605121421147,
+        "speedup_percent": 35.720408322294084,
+        "speedup_interval95": [
+          1.2852307692307694,
+          1.4683837014592136
+        ]
+      }
+    },
+    "coverage": 2,
+    "population": 2,
+    "observations": 144,
+    "observations_sha256": "02a6ba3aeed3a70c41c54c39592c29cbcb4d5964e4aeaccd6144ffb780b41222",
+    "plan_sha256": "be724c80239babf90e31b3d67848304f6b8a47c334d2a55295ff372b2bdd2394"
+  },
+  "focused-entry": {
+    "aggregate": {
+      "previous_ratio": 3.5031686878534325,
+      "new_ratio": 3.0589925291090836,
+      "speedup_percent": 14.52034140383185,
+      "speedup_interval95": [
+        1.1118861688468353,
+        1.1772246117650695
+      ]
+    },
+    "programs": {
+      "floyd-warshall": {
+        "previous_ratio": 7.621552225065535,
+        "new_ratio": 8.243124912411073,
+        "speedup_percent": -7.540498220640568,
+        "speedup_interval95": [
+          0.902244667979079,
+          0.9464517434617189
+        ]
+      },
+      "syrk": {
+        "previous_ratio": 1.6101957308901356,
+        "new_ratio": 1.13518057685337,
+        "speedup_percent": 41.84489795918369,
+        "speedup_interval95": [
+          1.3419524657428195,
+          1.5
+        ]
+      }
+    },
+    "coverage": 2,
+    "population": 2,
+    "observations": 144,
+    "observations_sha256": "489f1b36084e731949fd10824218aee94762b6eb9d1d4d8625cd36972d833142",
+    "plan_sha256": "be724c80239babf90e31b3d67848304f6b8a47c334d2a55295ff372b2bdd2394"
+  }
+}

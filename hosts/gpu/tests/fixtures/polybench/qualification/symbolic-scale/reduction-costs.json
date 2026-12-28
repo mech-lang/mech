@@ -1,0 +1,176 @@
+{
+  "interference-27x39": {
+    "after": {
+      "code_bytes": 1100,
+      "group": {
+        "columns": 39,
+        "last_use": 42,
+        "mutation": 42,
+        "producer": 15,
+        "row_store_heights": [],
+        "rows": 27,
+        "sites": [
+          15,
+          42
+        ],
+        "streaming_options": [
+          {
+            "active_lanes": 1053,
+            "body_bytes": 108,
+            "dependent_adds": 540,
+            "groups": 20,
+            "instructions": 7020,
+            "issued_lanes": 1080,
+            "live_addresses": 8,
+            "live_vectors": 7,
+            "loop_control": 4940,
+            "outputs": 2,
+            "score": 2998,
+            "spills": 0,
+            "vector_transfers": 2700,
+            "working_set": 648
+          },
+          {
+            "active_lanes": 1053,
+            "body_bytes": 168,
+            "dependent_adds": 297,
+            "groups": 11,
+            "instructions": 6534,
+            "issued_lanes": 1080,
+            "live_addresses": 9,
+            "live_vectors": 11,
+            "loop_control": 2717,
+            "outputs": 4,
+            "score": 2325,
+            "spills": 0,
+            "vector_transfers": 2214,
+            "working_set": 1080
+          },
+          {
+            "active_lanes": 1053,
+            "body_bytes": 288,
+            "dependent_adds": 216,
+            "groups": 8,
+            "instructions": 6372,
+            "issued_lanes": 1080,
+            "live_addresses": 11,
+            "live_vectors": 19,
+            "loop_control": 1976,
+            "outputs": 8,
+            "score": 2107,
+            "spills": 0,
+            "vector_transfers": 2052,
+            "working_set": 1944
+          }
+        ]
+      },
+      "object": "13cbbf2a2d042b395f23a70c5972620b6309416a4510a57e94dd992d4cd7652d",
+      "stack_bytes": 432,
+      "static_packed_multiplies": 15
+    },
+    "before": {
+      "code_bytes": 712,
+      "group": {
+        "columns": 39,
+        "last_use": 42,
+        "mutation": 42,
+        "producer": 15,
+        "row_store_heights": [],
+        "sites": [
+          15,
+          42
+        ]
+      },
+      "object": "e8b0f70c0f00db68fa0081ce86e63077577e159e3bf9b83f4ff243366d8e1064",
+      "stack_bytes": 432,
+      "static_packed_multiplies": 7
+    }
+  },
+  "interference-9x31": {
+    "after": {
+      "code_bytes": 1584,
+      "group": {
+        "columns": 31,
+        "last_use": 42,
+        "mutation": 42,
+        "producer": 15,
+        "row_store_heights": [],
+        "rows": 9,
+        "sites": [
+          15,
+          42
+        ],
+        "streaming_options": [
+          {
+            "active_lanes": 279,
+            "body_bytes": 108,
+            "dependent_adds": 144,
+            "groups": 16,
+            "instructions": 1872,
+            "issued_lanes": 288,
+            "live_addresses": 8,
+            "live_vectors": 7,
+            "loop_control": 1360,
+            "outputs": 2,
+            "score": 816,
+            "spills": 0,
+            "vector_transfers": 720,
+            "working_set": 216
+          },
+          {
+            "active_lanes": 279,
+            "body_bytes": 168,
+            "dependent_adds": 81,
+            "groups": 9,
+            "instructions": 1746,
+            "issued_lanes": 288,
+            "live_addresses": 9,
+            "live_vectors": 11,
+            "loop_control": 765,
+            "outputs": 4,
+            "score": 640,
+            "spills": 0,
+            "vector_transfers": 594,
+            "working_set": 360
+          },
+          {
+            "active_lanes": 279,
+            "body_bytes": 288,
+            "dependent_adds": 63,
+            "groups": 7,
+            "instructions": 1710,
+            "issued_lanes": 288,
+            "live_addresses": 11,
+            "live_vectors": 19,
+            "loop_control": 595,
+            "outputs": 8,
+            "score": 597,
+            "spills": 0,
+            "vector_transfers": 558,
+            "working_set": 648
+          }
+        ]
+      },
+      "object": "59c6495598358174a67b561554e9d164b1979d8a5a76d3f450cb7d2266af204a",
+      "stack_bytes": 368,
+      "static_packed_multiplies": 23
+    },
+    "before": {
+      "code_bytes": 1584,
+      "group": {
+        "columns": 31,
+        "last_use": 42,
+        "mutation": 42,
+        "producer": 15,
+        "row_store_heights": [],
+        "sites": [
+          15,
+          42
+        ]
+      },
+      "object": "59c6495598358174a67b561554e9d164b1979d8a5a76d3f450cb7d2266af204a",
+      "stack_bytes": 368,
+      "static_packed_multiplies": 23
+    }
+  }
+}

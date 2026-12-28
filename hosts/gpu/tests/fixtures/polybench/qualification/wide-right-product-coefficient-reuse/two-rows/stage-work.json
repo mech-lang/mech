@@ -1,0 +1,146 @@
+{
+  "baseline": {
+    "blocks": {
+      "328": {
+        "stage": "left producer",
+        "loop_head_offset": 328,
+        "block_end_offset": 424,
+        "hits": 240,
+        "products_per_visit": 8
+      },
+      "564": {
+        "stage": "left producer",
+        "loop_head_offset": 564,
+        "block_end_offset": 696,
+        "hits": 80,
+        "products_per_visit": 12
+      },
+      "968": {
+        "stage": "final consumer",
+        "loop_head_offset": 968,
+        "block_end_offset": 1064,
+        "hits": 288,
+        "products_per_visit": 8
+      },
+      "1228": {
+        "stage": "final consumer",
+        "loop_head_offset": 1228,
+        "block_end_offset": 1360,
+        "hits": 72,
+        "products_per_visit": 12
+      },
+      "1924": {
+        "stage": "right producer",
+        "loop_head_offset": 1884,
+        "block_end_offset": 1984,
+        "hits": 264,
+        "products_per_visit": 2
+      },
+      "2264": {
+        "stage": "right producer",
+        "loop_head_offset": 2200,
+        "block_end_offset": 2356,
+        "hits": 96,
+        "products_per_visit": 4
+      },
+      "2488": {
+        "stage": "right producer",
+        "loop_head_offset": 2392,
+        "block_end_offset": 2632,
+        "hits": 480,
+        "products_per_visit": 8
+      }
+    },
+    "stage_totals": {
+      "left producer": {
+        "multiplies": 2880,
+        "visits": 320,
+        "reduction body instructions": 8400,
+        "vectors loads": 1360
+      },
+      "final consumer": {
+        "multiplies": 3168,
+        "visits": 360,
+        "reduction body instructions": 9288,
+        "vectors loads": 1512
+      },
+      "right producer": {
+        "multiplies": 4752,
+        "visits": 840,
+        "reduction body instructions": 23448,
+        "vectors loads": 1320,
+        "ld1r.2d": 912,
+        "scalars loads": 1920,
+        "dup.2d": 1920
+      }
+    }
+  },
+  "packed": {
+    "blocks": {
+      "344": {
+        "stage": "left producer",
+        "loop_head_offset": 344,
+        "block_end_offset": 440,
+        "hits": 240,
+        "products_per_visit": 8
+      },
+      "580": {
+        "stage": "left producer",
+        "loop_head_offset": 580,
+        "block_end_offset": 712,
+        "hits": 80,
+        "products_per_visit": 12
+      },
+      "1052": {
+        "stage": "right producer",
+        "loop_head_offset": 1052,
+        "block_end_offset": 1244,
+        "hits": 216,
+        "products_per_visit": 16
+      },
+      "1748": {
+        "stage": "right producer",
+        "loop_head_offset": 1748,
+        "block_end_offset": 1840,
+        "hits": 216,
+        "products_per_visit": 6
+      },
+      "2304": {
+        "stage": "final consumer",
+        "loop_head_offset": 2304,
+        "block_end_offset": 2400,
+        "hits": 288,
+        "products_per_visit": 8
+      },
+      "2564": {
+        "stage": "final consumer",
+        "loop_head_offset": 2564,
+        "block_end_offset": 2696,
+        "hits": 72,
+        "products_per_visit": 12
+      }
+    },
+    "stage_totals": {
+      "left producer": {
+        "multiplies": 2880,
+        "visits": 320,
+        "reduction body instructions": 8400,
+        "vectors loads": 1360
+      },
+      "right producer": {
+        "multiplies": 4752,
+        "visits": 432,
+        "reduction body instructions": 15336,
+        "scalars loads": 864,
+        "vectors loads": 2376,
+        "dup.2d": 864
+      },
+      "final consumer": {
+        "multiplies": 3168,
+        "visits": 360,
+        "reduction body instructions": 9288,
+        "vectors loads": 1512
+      }
+    }
+  }
+}

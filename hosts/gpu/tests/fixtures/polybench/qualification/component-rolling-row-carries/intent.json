@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "rolling-row-carries",
+  "optimization_cases": [
+    "seidel-2d"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-row-carries/intent.md",
+      "sha256": "ff488867d26eb62493d3f34ba96bda072808ca006ee88946119d867d36a68a6c"
+    }
+  ],
+  "hypothesis": "Group adjacent checked row updates to amortize carry moves and loop control. Keep the same ordered operations and matrix traffic.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

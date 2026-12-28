@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "compact-centered-broadcast",
+  "optimization_cases": [
+    "correlation"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/intent.md",
+      "sha256": "19bc9c31a9c93e62f4cae7312baa301790ad69e4c02d99e0a3137c2038e92245"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-centered-broadcast/physical.json",
+      "sha256": "64d9f8a64152df221374959daed5ff4891982413ebc153e6b0e1fe81165e019a"
+    }
+  ],
+  "hypothesis": "Reuse the ordered reduction-broadcast kernel in the compact compiler. Retain the private dividend owner for the final exact-shape normalization and verify both earlier vector allocations and the extra matrix allocation are absent.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

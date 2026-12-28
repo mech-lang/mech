@@ -1,0 +1,3 @@
+Use the initialized, disjoint F64 loans already provided by the compact caller. A separate compiler-emitted entry keeps the canonical packet format and validates logical matrix shape, dimensions, product conformance and scratch capacity inside the compiled call. It can omit checks proved by the caller's shared slices and exclusive heap. Existing raw entries keep their defensive checks. The complete-call worker binds the same packet under the timer, and both arms continue preparing their ordinary packet before the compiled-entry timer.
+
+The candidate also includes the separately qualified paired adjacent coefficient loads. Use the paired-load-only compiler as a matched comparator when isolating the admission effect.

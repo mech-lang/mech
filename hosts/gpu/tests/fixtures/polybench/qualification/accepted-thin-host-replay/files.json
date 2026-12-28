@@ -1,0 +1,10 @@
+{
+  "README.md": "34d8b8a47ac991f08d55f4f5b201a9d2bcfb8b55bce17522f3d6001ef2bfa66d",
+  "baseline-coverage.json": "6a4f2f6402aa98e61942c4f30d507323f85a46e8bc38fc82d07641f7b00bdd6b",
+  "objects.tar.gz": "c2a061af16e390b3b25751d5e1a4cf1b5de8ceff739bed31e6ac438bffbc3e77",
+  "observations.jsonl.gz": "c27b81863bdd05aed24decde3c8367c480d5ad45bbe540fc0f9d106e05436c91",
+  "plan.json": "2037b08f274e52adbbe4118e289c7d3df719112ef2d9f92d68828168019d6529",
+  "pre-switch-capabilities.json": "ba2c6f00d465f35421d47729aa6c7f30998691c44df95b3f2b05aa69759060f9",
+  "results.json": "82a1caf69142259122ec3f2e84b569b6c2f54c9865c541a5684f1c03b0709bd0",
+  "verify.py": "2278003c3cc2be66c831bb95e7c611371ccc5d3b35e37de4e76f71a78cd14a56"
+}

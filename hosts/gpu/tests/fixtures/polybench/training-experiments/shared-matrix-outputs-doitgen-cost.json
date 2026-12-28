@@ -1,0 +1,1831 @@
+{
+  "schema": "mech.polybench.doitgen-cold-call-sites.v1",
+  "created_at": "2026-12-01T04:48:59.462030+00:00",
+  "selection": "training-experiments/shared-matrix-outputs-regressions.json",
+  "compiler_fingerprint": "b957dbbc39c6b94863b7c79f5837435107769ab13f2aae84c4a4db99dd02c05c",
+  "program": "doitgen",
+  "actors": {
+    "phase169": {
+      "driver_sha256": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+      "object_sha256": "204b4768e59f7cd67d496c375039b0a2f1a4c5447c3f8a1be86b3952b2424928",
+      "jit_sha256": "9ab0a3a958a89910f018ed788bd745579e6c7390419ede5c1e6387e9da9b2f7c",
+      "reached_callbacks": [
+        {
+          "phase": "admit_0",
+          "site": 0,
+          "offset": 308,
+          "tag": null
+        },
+        {
+          "phase": "admit_1",
+          "site": 1,
+          "offset": 348,
+          "tag": null
+        },
+        {
+          "phase": "admit_2",
+          "site": 2,
+          "offset": 380,
+          "tag": null
+        },
+        {
+          "phase": "prepare",
+          "site": 2,
+          "offset": 452,
+          "tag": -55
+        },
+        {
+          "phase": "finish",
+          "site": 2,
+          "offset": 580,
+          "tag": -56
+        },
+        {
+          "phase": "admit_3",
+          "site": 3,
+          "offset": 1724,
+          "tag": null
+        },
+        {
+          "phase": "output_helper_3",
+          "site": 3,
+          "offset": 1772,
+          "tag": 3
+        }
+      ]
+    },
+    "candidate": {
+      "driver_sha256": "b5e6e6c97ce2e5732f40fe126c6d91b529bc709cbb50d01518a7882b47094973",
+      "object_sha256": "74177f0a4361cdd5d0b856582dcbd965cca7e0a56a0ee20b2e436d56593227f1",
+      "jit_sha256": "9ab0a3a958a89910f018ed788bd745579e6c7390419ede5c1e6387e9da9b2f7c",
+      "reached_callbacks": [
+        {
+          "phase": "admit_0",
+          "site": 0,
+          "offset": 308,
+          "tag": null
+        },
+        {
+          "phase": "admit_1",
+          "site": 1,
+          "offset": 348,
+          "tag": null
+        },
+        {
+          "phase": "admit_2",
+          "site": 2,
+          "offset": 380,
+          "tag": null
+        },
+        {
+          "phase": "prepare",
+          "site": 2,
+          "offset": 452,
+          "tag": -55
+        },
+        {
+          "phase": "finish",
+          "site": 2,
+          "offset": 580,
+          "tag": -56
+        },
+        {
+          "phase": "admit_3",
+          "site": 3,
+          "offset": 1724,
+          "tag": null
+        },
+        {
+          "phase": "output_helper_3",
+          "site": 3,
+          "offset": 1772,
+          "tag": 3
+        }
+      ]
+    },
+    "accepted74": {
+      "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+      "object_sha256": "204b4768e59f7cd67d496c375039b0a2f1a4c5447c3f8a1be86b3952b2424928",
+      "jit_sha256": "9ab0a3a958a89910f018ed788bd745579e6c7390419ede5c1e6387e9da9b2f7c",
+      "reached_callbacks": [
+        {
+          "phase": "admit_0",
+          "site": 0,
+          "offset": 308,
+          "tag": null
+        },
+        {
+          "phase": "admit_1",
+          "site": 1,
+          "offset": 348,
+          "tag": null
+        },
+        {
+          "phase": "admit_2",
+          "site": 2,
+          "offset": 380,
+          "tag": null
+        },
+        {
+          "phase": "prepare",
+          "site": 2,
+          "offset": 452,
+          "tag": -55
+        },
+        {
+          "phase": "finish",
+          "site": 2,
+          "offset": 580,
+          "tag": -56
+        },
+        {
+          "phase": "admit_3",
+          "site": 3,
+          "offset": 1724,
+          "tag": null
+        },
+        {
+          "phase": "output_helper_3",
+          "site": 3,
+          "offset": 1772,
+          "tag": 3
+        }
+      ]
+    }
+  },
+  "original_c": {
+    "driver": "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen",
+    "driver_sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+    "entry_file_address": 4294974864,
+    "entry_symbol": "main, non-fresh timed inline Doitgen loop",
+    "kernel_size": 436,
+    "kernel_sha256": "ce3056c9082a63bbe91b78e2add312dd1d4def7e864d6c69058ccda9e5394a25",
+    "arguments": [
+      "1"
+    ],
+    "end_file_address": 4294975300,
+    "scope": "Common non-fresh interval after first timer call, starting with loop-counter initialization, including interleaved conversion of the starting timestamp, ending before arguments for second timer call.",
+    "inline": true
+  },
+  "observations": 380,
+  "discovery_calls": 3,
+  "metrics": {
+    "C": {
+      "original_C": {
+        "observed_blocks": [
+          67682,
+          65067,
+          63925,
+          65025,
+          65167
+        ],
+        "median": 65067,
+        "nonpositive": 0
+      }
+    },
+    "accepted74": {
+      "admit_0": {
+        "observed_blocks": [
+          6117,
+          7560,
+          6169,
+          5499,
+          6193
+        ],
+        "median": 6169,
+        "nonpositive": 0
+      },
+      "admit_1": {
+        "observed_blocks": [
+          5752,
+          6388,
+          10791,
+          4082,
+          5520
+        ],
+        "median": 5752,
+        "nonpositive": 0
+      },
+      "admit_2": {
+        "observed_blocks": [
+          4715,
+          5435,
+          6319,
+          7466,
+          7331
+        ],
+        "median": 6319,
+        "nonpositive": 0
+      },
+      "admit_3": {
+        "observed_blocks": [
+          13119,
+          4830,
+          8208,
+          4344,
+          6492
+        ],
+        "median": 6492,
+        "nonpositive": 0
+      },
+      "after_output": {
+        "observed_blocks": [
+          7826,
+          9828,
+          8516,
+          11453,
+          10061
+        ],
+        "median": 9828,
+        "nonpositive": 0
+      },
+      "checked": {
+        "observed_blocks": [
+          73877,
+          91022,
+          76366,
+          77952,
+          75095
+        ],
+        "median": 76366,
+        "nonpositive": 0
+      },
+      "finish": {
+        "observed_blocks": [
+          8472,
+          8046,
+          10352,
+          8941,
+          9531
+        ],
+        "median": 8941,
+        "nonpositive": 0
+      },
+      "import": {
+        "observed_blocks": [
+          9027,
+          8238,
+          3938,
+          6128,
+          9012
+        ],
+        "median": 8238,
+        "nonpositive": 0
+      },
+      "math_site_2": {
+        "observed_blocks": [
+          43462,
+          43589,
+          43066,
+          41594,
+          43808
+        ],
+        "median": 43462,
+        "nonpositive": 0
+      },
+      "output_helper_3": {
+        "observed_blocks": [
+          7857,
+          5967,
+          5463,
+          4103,
+          5867
+        ],
+        "median": 5867,
+        "nonpositive": 0
+      },
+      "prepare": {
+        "observed_blocks": [
+          19664,
+          10062,
+          11934,
+          11217,
+          12993
+        ],
+        "median": 11934,
+        "nonpositive": 0
+      },
+      "setup": {
+        "observed_blocks": [
+          11174,
+          12677,
+          12301,
+          10891,
+          13017
+        ],
+        "median": 12301,
+        "nonpositive": 0
+      }
+    },
+    "candidate": {
+      "admit_0": {
+        "observed_blocks": [
+          7247,
+          4406,
+          7420,
+          6795,
+          7322
+        ],
+        "median": 7247,
+        "nonpositive": 0
+      },
+      "admit_1": {
+        "observed_blocks": [
+          7064,
+          5622,
+          7234,
+          4918,
+          5180
+        ],
+        "median": 5622,
+        "nonpositive": 0
+      },
+      "admit_2": {
+        "observed_blocks": [
+          8523,
+          5183,
+          5413,
+          7834,
+          9164
+        ],
+        "median": 7834,
+        "nonpositive": 0
+      },
+      "admit_3": {
+        "observed_blocks": [
+          6224,
+          7532,
+          6218,
+          6264,
+          6546
+        ],
+        "median": 6264,
+        "nonpositive": 0
+      },
+      "after_output": {
+        "observed_blocks": [
+          10644,
+          9589,
+          10403,
+          8654,
+          9004
+        ],
+        "median": 9589,
+        "nonpositive": 0
+      },
+      "checked": {
+        "observed_blocks": [
+          81645,
+          74725,
+          77360,
+          74536,
+          76064
+        ],
+        "median": 76064,
+        "nonpositive": 0
+      },
+      "finish": {
+        "observed_blocks": [
+          8205,
+          9494,
+          9276,
+          7392,
+          10384
+        ],
+        "median": 9276,
+        "nonpositive": 0
+      },
+      "import": {
+        "observed_blocks": [
+          5731,
+          6932,
+          5383,
+          6928,
+          6352
+        ],
+        "median": 6352,
+        "nonpositive": 0
+      },
+      "math_site_2": {
+        "observed_blocks": [
+          42381,
+          50209,
+          40607,
+          43934,
+          45085
+        ],
+        "median": 43934,
+        "nonpositive": 0
+      },
+      "output_helper_3": {
+        "observed_blocks": [
+          7065,
+          6760,
+          4097,
+          7275,
+          6087
+        ],
+        "median": 6760,
+        "nonpositive": 0
+      },
+      "prepare": {
+        "observed_blocks": [
+          14292,
+          12868,
+          12401,
+          14371,
+          23592
+        ],
+        "median": 14292,
+        "nonpositive": 0
+      },
+      "publish": {
+        "observed_blocks": [
+          4117,
+          5514,
+          6308,
+          8134,
+          5060
+        ],
+        "median": 5514,
+        "nonpositive": 0
+      },
+      "setup": {
+        "observed_blocks": [
+          11955,
+          12032,
+          10993,
+          10519,
+          11844
+        ],
+        "median": 11844,
+        "nonpositive": 0
+      }
+    },
+    "phase169": {
+      "admit_0": {
+        "observed_blocks": [
+          8755,
+          6073,
+          6931,
+          4978,
+          6300
+        ],
+        "median": 6300,
+        "nonpositive": 0
+      },
+      "admit_1": {
+        "observed_blocks": [
+          4641,
+          6267,
+          6534,
+          7615,
+          6923
+        ],
+        "median": 6534,
+        "nonpositive": 0
+      },
+      "admit_2": {
+        "observed_blocks": [
+          5542,
+          5296,
+          7670,
+          5323,
+          7670
+        ],
+        "median": 5542,
+        "nonpositive": 0
+      },
+      "admit_3": {
+        "observed_blocks": [
+          7118,
+          7563,
+          5243,
+          7512,
+          7644
+        ],
+        "median": 7512,
+        "nonpositive": 0
+      },
+      "after_output": {
+        "observed_blocks": [
+          10920,
+          10128,
+          8379,
+          9315,
+          9391
+        ],
+        "median": 9391,
+        "nonpositive": 0
+      },
+      "checked": {
+        "observed_blocks": [
+          90510,
+          77067,
+          76759,
+          80528,
+          78650
+        ],
+        "median": 78650,
+        "nonpositive": 0
+      },
+      "finish": {
+        "observed_blocks": [
+          9633,
+          9251,
+          8165,
+          8880,
+          8080
+        ],
+        "median": 8880,
+        "nonpositive": 0
+      },
+      "import": {
+        "observed_blocks": [
+          5767,
+          7557,
+          7863,
+          8744,
+          7101
+        ],
+        "median": 7557,
+        "nonpositive": 0
+      },
+      "math_site_2": {
+        "observed_blocks": [
+          41925,
+          41940,
+          43627,
+          42060,
+          40781
+        ],
+        "median": 41940,
+        "nonpositive": 0
+      },
+      "output_helper_3": {
+        "observed_blocks": [
+          9175,
+          7667,
+          8312,
+          6419,
+          6041
+        ],
+        "median": 7667,
+        "nonpositive": 0
+      },
+      "prepare": {
+        "observed_blocks": [
+          14586,
+          14279,
+          14150,
+          24486,
+          13311
+        ],
+        "median": 14279,
+        "nonpositive": 0
+      },
+      "setup": {
+        "observed_blocks": [
+          11976,
+          10826,
+          10711,
+          12598,
+          11494
+        ],
+        "median": 11494,
+        "nonpositive": 0
+      }
+    }
+  },
+  "whole_call_elapsed_samples": 0,
+  "holdout_observations": 0,
+  "method": "Five balanced independent call-minus-one-instruction process brackets per reached scope. Every scope uses the actual second checked call, verified generated native bytes or original timed inlined C. Individual callback estimates combine separate processes and can be below the calibration noise floor. Do not add noisy medians or use instruction counts to assign the cause of the elapsed regression.",
+  "scope_notes": {
+    "after_output": "From the successful return of the final generated output callback through the checked executor return, including publication and teardown. The current build also exposes the smaller publish_range symbol; the two earlier executables have no separate published symbol for it.",
+    "admit": "Each site bracket isolates its one observed runtime admission hook. Tag registers outside the helper ABI are ignored."
+  },
+  "training_comparison": {
+    "program": "doitgen",
+    "repeat": "slower in both",
+    "screen_against_accepted74": {
+      "program": "doitgen",
+      "previous_mech_over_c": 3.5211914418793655,
+      "new_mech_over_c": 3.7696007606857145,
+      "speedup_percent": -6.589804453487047,
+      "candidate_faster_blocks": 5,
+      "tied_blocks": 0
+    },
+    "independent_against_accepted74": {
+      "program": "doitgen",
+      "previous_mech_over_c": 3.72324965903582,
+      "new_mech_over_c": 3.7834000224594666,
+      "speedup_percent": -1.5898494229152238
+    },
+    "screen_against_previous_working173": {
+      "program": "doitgen",
+      "previous_mech_over_c": 3.6453250866116402,
+      "new_mech_over_c": 3.7696007606857145,
+      "speedup_percent": -3.296786104517546,
+      "candidate_faster_blocks": 7,
+      "tied_blocks": 0
+    }
+  },
+  "earlier_fastest_driver_remeasured": {
+    "program": "doitgen",
+    "previous_mech_over_c": 3.408704203174603,
+    "new_mech_over_c": 3.7696007606857145,
+    "speedup_percent": -9.573866847518941,
+    "candidate_faster_blocks": 3,
+    "tied_blocks": 0
+  },
+  "scoped_allocations": {
+    "accepted74": {
+      "pid": 66991,
+      "callbacks_by_phase": {
+        "0": [
+          "admit_0"
+        ],
+        "1": [
+          "admit_1",
+          "admit_2",
+          "prepare",
+          "finish",
+          "admit_3",
+          "output_helper_3"
+        ]
+      },
+      "by_scope": {
+        "after_turn": {
+          "requests": 0,
+          "bytes": 0,
+          "releases": 10,
+          "request_sizes": []
+        },
+        "before_activation": {
+          "requests": 10,
+          "bytes": 1056,
+          "releases": 0,
+          "request_sizes": [
+            24,
+            32,
+            72,
+            80,
+            80,
+            80,
+            80,
+            128,
+            224,
+            256
+          ]
+        },
+        "finish": {
+          "requests": 4,
+          "bytes": 408,
+          "releases": 1,
+          "request_sizes": [
+            32,
+            104,
+            112,
+            160
+          ]
+        },
+        "prepare": {
+          "requests": 3,
+          "bytes": 8104,
+          "releases": 0,
+          "request_sizes": [
+            16,
+            408,
+            7680
+          ]
+        }
+      },
+      "requests": 17,
+      "requested_bytes": 9568,
+      "phase_return_status": [
+        [
+          0,
+          5
+        ],
+        [
+          1,
+          0
+        ]
+      ]
+    },
+    "phase169": {
+      "pid": 67000,
+      "callbacks_by_phase": {
+        "0": [
+          "admit_0"
+        ],
+        "1": [
+          "admit_1",
+          "admit_2",
+          "prepare",
+          "finish",
+          "admit_3",
+          "output_helper_3"
+        ]
+      },
+      "by_scope": {
+        "after_turn": {
+          "requests": 0,
+          "bytes": 0,
+          "releases": 10,
+          "request_sizes": []
+        },
+        "before_activation": {
+          "requests": 10,
+          "bytes": 1056,
+          "releases": 0,
+          "request_sizes": [
+            24,
+            32,
+            72,
+            80,
+            80,
+            80,
+            80,
+            128,
+            224,
+            256
+          ]
+        },
+        "finish": {
+          "requests": 4,
+          "bytes": 408,
+          "releases": 1,
+          "request_sizes": [
+            32,
+            104,
+            112,
+            160
+          ]
+        },
+        "prepare": {
+          "requests": 4,
+          "bytes": 8120,
+          "releases": 1,
+          "request_sizes": [
+            16,
+            16,
+            408,
+            7680
+          ]
+        }
+      },
+      "requests": 18,
+      "requested_bytes": 9584,
+      "phase_return_status": [
+        [
+          0,
+          5
+        ],
+        [
+          1,
+          0
+        ]
+      ]
+    },
+    "candidate": {
+      "pid": 67003,
+      "callbacks_by_phase": {
+        "0": [
+          "admit_0"
+        ],
+        "1": [
+          "admit_1",
+          "admit_2",
+          "prepare",
+          "finish",
+          "admit_3",
+          "output_helper_3"
+        ]
+      },
+      "by_scope": {
+        "after_turn": {
+          "requests": 0,
+          "bytes": 0,
+          "releases": 10,
+          "request_sizes": []
+        },
+        "before_activation": {
+          "requests": 10,
+          "bytes": 1056,
+          "releases": 0,
+          "request_sizes": [
+            24,
+            32,
+            72,
+            80,
+            80,
+            80,
+            80,
+            128,
+            224,
+            256
+          ]
+        },
+        "finish": {
+          "requests": 4,
+          "bytes": 408,
+          "releases": 1,
+          "request_sizes": [
+            32,
+            104,
+            112,
+            160
+          ]
+        },
+        "prepare": {
+          "requests": 3,
+          "bytes": 8104,
+          "releases": 0,
+          "request_sizes": [
+            16,
+            408,
+            7680
+          ]
+        }
+      },
+      "requests": 17,
+      "requested_bytes": 9568,
+      "phase_return_status": [
+        [
+          0,
+          5
+        ],
+        [
+          1,
+          0
+        ]
+      ]
+    }
+  },
+  "exact_host_callback_counts": {
+    "accepted74": {
+      "actual_callback_instructions": 15023,
+      "actual_admission_instructions": 2411,
+      "per_site": {
+        "admit_0": {
+          "instructions": 524,
+          "most_executed_symbols": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+              204
+            ],
+            [
+              "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+              84
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              69
+            ],
+            [
+              "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+              27
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+              23
+            ]
+          ]
+        },
+        "admit_1": {
+          "instructions": 631,
+          "most_executed_symbols": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+              211
+            ],
+            [
+              "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+              95
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              69
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+              46
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+              36
+            ]
+          ]
+        },
+        "admit_2": {
+          "instructions": 631,
+          "most_executed_symbols": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+              211
+            ],
+            [
+              "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+              95
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              69
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+              46
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+              36
+            ]
+          ]
+        },
+        "prepare": {
+          "instructions": 7848,
+          "most_executed_symbols": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+              784
+            ],
+            [
+              "_xzm_segment_group_find_and_allocate_chunk",
+              628
+            ],
+            [
+              "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+              546
+            ],
+            [
+              "<mech_core::schema::SchemaBody as core::cmp::PartialEq>::eq",
+              330
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              276
+            ]
+          ]
+        },
+        "finish": {
+          "instructions": 3603,
+          "most_executed_symbols": [
+            [
+              "_xzm_xzone_malloc_tiny",
+              402
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+              259
+            ],
+            [
+              "xzm_malloc",
+              220
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+              198
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              138
+            ]
+          ]
+        },
+        "admit_3": {
+          "instructions": 625,
+          "most_executed_symbols": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+              221
+            ],
+            [
+              "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+              109
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              69
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+              38
+            ],
+            [
+              "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+              27
+            ]
+          ]
+        },
+        "output_helper_3": {
+          "instructions": 1161,
+          "most_executed_symbols": [
+            [
+              "mech_gpu::native_artifact::program::runtime::hooks::helper",
+              230
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              207
+            ],
+            [
+              "<mech_gpu::native_artifact::values::NativeValueArena>::put",
+              137
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::typed_output_helper",
+              109
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+              69
+            ]
+          ]
+        }
+      }
+    },
+    "phase169": {
+      "actual_callback_instructions": 17685,
+      "actual_admission_instructions": 2411,
+      "per_site": {
+        "admit_0": {
+          "instructions": 524,
+          "most_executed_symbols": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+              204
+            ],
+            [
+              "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+              84
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              69
+            ],
+            [
+              "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+              27
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+              23
+            ]
+          ]
+        },
+        "admit_1": {
+          "instructions": 631,
+          "most_executed_symbols": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+              211
+            ],
+            [
+              "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+              95
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              69
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+              46
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+              36
+            ]
+          ]
+        },
+        "admit_2": {
+          "instructions": 631,
+          "most_executed_symbols": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+              211
+            ],
+            [
+              "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+              95
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              69
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+              46
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+              36
+            ]
+          ]
+        },
+        "prepare": {
+          "instructions": 9329,
+          "most_executed_symbols": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+              800
+            ],
+            [
+              "mech_core::type_system::resolved_value::shape_for_resolved_extents",
+              552
+            ],
+            [
+              "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+              546
+            ],
+            [
+              "_xzm_segment_group_find_and_allocate_chunk",
+              519
+            ],
+            [
+              "mech_core::schema::shape::evaluate_body_extents",
+              400
+            ]
+          ]
+        },
+        "finish": {
+          "instructions": 4784,
+          "most_executed_symbols": [
+            [
+              "_xzm_segment_group_find_and_allocate_chunk",
+              360
+            ],
+            [
+              "_xzm_xzone_malloc_tiny",
+              325
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+              259
+            ],
+            [
+              "xzm_malloc",
+              220
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+              198
+            ]
+          ]
+        },
+        "admit_3": {
+          "instructions": 625,
+          "most_executed_symbols": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+              221
+            ],
+            [
+              "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+              109
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              69
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+              38
+            ],
+            [
+              "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+              27
+            ]
+          ]
+        },
+        "output_helper_3": {
+          "instructions": 1161,
+          "most_executed_symbols": [
+            [
+              "mech_gpu::native_artifact::program::runtime::hooks::helper",
+              230
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              207
+            ],
+            [
+              "<mech_gpu::native_artifact::values::NativeValueArena>::put",
+              137
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::typed_output_helper",
+              109
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+              69
+            ]
+          ]
+        }
+      }
+    },
+    "candidate": {
+      "actual_callback_instructions": 15449,
+      "actual_admission_instructions": 2407,
+      "per_site": {
+        "admit_0": {
+          "instructions": 523,
+          "most_executed_symbols": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+              203
+            ],
+            [
+              "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+              84
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              69
+            ],
+            [
+              "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+              27
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+              23
+            ]
+          ]
+        },
+        "admit_1": {
+          "instructions": 630,
+          "most_executed_symbols": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+              210
+            ],
+            [
+              "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+              95
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              69
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+              46
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+              36
+            ]
+          ]
+        },
+        "admit_2": {
+          "instructions": 630,
+          "most_executed_symbols": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+              210
+            ],
+            [
+              "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+              95
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              69
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+              46
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::needs_move",
+              36
+            ]
+          ]
+        },
+        "prepare": {
+          "instructions": 8126,
+          "most_executed_symbols": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+              784
+            ],
+            [
+              "_xzm_segment_group_find_and_allocate_chunk",
+              628
+            ],
+            [
+              "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+              546
+            ],
+            [
+              "<mech_core::schema::SchemaBody as core::cmp::PartialEq>::eq",
+              330
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              276
+            ]
+          ]
+        },
+        "finish": {
+          "instructions": 3749,
+          "most_executed_symbols": [
+            [
+              "_xzm_xzone_malloc_tiny",
+              402
+            ],
+            [
+              "<mech_core::snapshot::validation::Value>::into_memory_budget_inner",
+              247
+            ],
+            [
+              "xzm_malloc",
+              220
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+              198
+            ],
+            [
+              "_xzm_free",
+              182
+            ]
+          ]
+        },
+        "admit_3": {
+          "instructions": 624,
+          "most_executed_symbols": [
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+              220
+            ],
+            [
+              "<mech_gpu::native_artifact::iteration_runtime::ControlView<mech_gpu::native_artifact::program::image::NativeProgramDescriptor>>::visit_from_entry",
+              109
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              69
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::action_required",
+              38
+            ],
+            [
+              "mech_gpu::native_artifact::program::runtime::hooks::admit_current",
+              27
+            ]
+          ]
+        },
+        "output_helper_3": {
+          "instructions": 1167,
+          "most_executed_symbols": [
+            [
+              "mech_gpu::native_artifact::program::runtime::hooks::helper",
+              233
+            ],
+            [
+              "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+              207
+            ],
+            [
+              "<mech_gpu::native_artifact::values::NativeValueArena>::put",
+              138
+            ],
+            [
+              "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::typed_output_helper",
+              109
+            ],
+            [
+              "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+              69
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "whole_call_without_generated_product_or_complete_original_c": {
+    "candidate": {
+      "instructions": 26341,
+      "page_size": 16384,
+      "distinct_code_pages": 82,
+      "distinct_128_byte_code_spans": 731,
+      "counts_by_scope": {
+        "before_activation": 702,
+        "setup": 5975,
+        "activation": 92,
+        "admit_0": 524,
+        "between_phases": 993,
+        "import": 1109,
+        "turn": 141,
+        "admit_1": 631,
+        "admit_2": 631,
+        "prepare": 6375,
+        "finish": 3764,
+        "admit_3": 625,
+        "output_helper_3": 1168,
+        "after_turn": 3390,
+        "publish": 221
+      },
+      "most_executed_symbols": [
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          1587
+        ],
+        [
+          "_xzm_free",
+          1581
+        ],
+        [
+          "_xzm_xzone_malloc_tiny",
+          1546
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+          982
+        ],
+        [
+          "_platform_memmove",
+          963
+        ],
+        [
+          "xzm_malloc",
+          880
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          843
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          680
+        ],
+        [
+          "<mech_gpu::native_artifact::values::NativeValueArena>::put",
+          552
+        ],
+        [
+          "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+          546
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          529
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          504
+        ],
+        [
+          "_malloc_zone_malloc",
+          496
+        ],
+        [
+          "_xzm_xzone_malloc",
+          491
+        ],
+        [
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          490
+        ]
+      ]
+    },
+    "accepted74": {
+      "instructions": 25984,
+      "page_size": 16384,
+      "distinct_code_pages": 92,
+      "distinct_128_byte_code_spans": 715,
+      "counts_by_scope": {
+        "before_activation": 702,
+        "setup": 5904,
+        "activation": 92,
+        "admit_0": 525,
+        "between_phases": 990,
+        "import": 1103,
+        "turn": 141,
+        "admit_1": 632,
+        "admit_2": 632,
+        "prepare": 6097,
+        "finish": 3604,
+        "admit_3": 626,
+        "output_helper_3": 1162,
+        "after_turn": 3774
+      },
+      "most_executed_symbols": [
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          1587
+        ],
+        [
+          "_xzm_xzone_malloc_tiny",
+          1514
+        ],
+        [
+          "_xzm_free",
+          1424
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+          982
+        ],
+        [
+          "_platform_memmove",
+          981
+        ],
+        [
+          "xzm_malloc",
+          880
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          847
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          680
+        ],
+        [
+          "<mech_gpu::native_artifact::values::NativeValueArena>::put",
+          548
+        ],
+        [
+          "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+          546
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          529
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          504
+        ],
+        [
+          "_malloc_zone_malloc",
+          496
+        ],
+        [
+          "_xzm_xzone_malloc",
+          491
+        ],
+        [
+          "mech_gpu::native_artifact::program::runtime::hooks::helper",
+          489
+        ]
+      ]
+    },
+    "phase169": {
+      "instructions": 27527,
+      "page_size": 16384,
+      "distinct_code_pages": 88,
+      "distinct_128_byte_code_spans": 721,
+      "counts_by_scope": {
+        "before_activation": 702,
+        "setup": 6112,
+        "activation": 92,
+        "admit_0": 525,
+        "between_phases": 990,
+        "import": 1103,
+        "turn": 141,
+        "admit_1": 632,
+        "admit_2": 632,
+        "prepare": 7612,
+        "finish": 3604,
+        "admit_3": 626,
+        "output_helper_3": 1162,
+        "after_turn": 3594
+      },
+      "most_executed_symbols": [
+        [
+          "_xzm_xzone_malloc_tiny",
+          1691
+        ],
+        [
+          "_xzm_free",
+          1651
+        ],
+        [
+          "<std::thread::local::LocalKey<mech_engine::resident::budget::ControlWorkContext>>::with::<<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit::{closure#2}, core::result::Result<(), mech_core::function::resident::ResidentKernelError>>",
+          1587
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::numeric_binary_helper",
+          998
+        ],
+        [
+          "_platform_memmove",
+          981
+        ],
+        [
+          "xzm_malloc",
+          880
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::invocation::Invocation>::visit",
+          847
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::run::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>",
+          680
+        ],
+        [
+          "mech_core::type_system::resolved_value::shape_for_resolved_extents",
+          552
+        ],
+        [
+          "<mech_gpu::native_artifact::values::NativeValueArena>::put",
+          548
+        ],
+        [
+          "<mech_core::snapshot::data::F64Bits as alloc::vec::spec_from_elem::SpecFromElem>::from_elem::<alloc::alloc::Global>",
+          546
+        ],
+        [
+          "<mech_engine::resident::budget::NativeLibraryWorkBudget>::charge_compute_with_limit",
+          529
+        ],
+        [
+          "_xzm_xzone_malloc",
+          521
+        ],
+        [
+          "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+          504
+        ],
+        [
+          "mech_core::schema::shape::evaluate_body_extents",
+          500
+        ]
+      ]
+    },
+    "C": {
+      "instructions": 65096,
+      "page_size": 16384,
+      "distinct_code_pages": 1,
+      "distinct_128_byte_code_spans": 4,
+      "counts_by_scope": {
+        "inline_C": 65096
+      },
+      "most_executed_symbols": [
+        [
+          "main",
+          65096
+        ]
+      ]
+    }
+  },
+  "complete_working_compiler_call": {
+    "checked_call_instructions": 68955,
+    "generated_product_instructions": 42711,
+    "outside_generated_product_instructions": 26244,
+    "outside_generated_product_fraction": 0.38059604089623666,
+    "distinct_code_pages": 82,
+    "distinct_128_byte_code_spans": 735,
+    "counts_by_scope": {
+      "before_activation": 702,
+      "setup": 6306,
+      "activation": 92,
+      "admit_0": 524,
+      "between_phases": 999,
+      "import": 1109,
+      "turn": 141,
+      "admit_1": 631,
+      "admit_2": 631,
+      "prepare": 6065,
+      "generated_product": 42711,
+      "finish": 3634,
+      "admit_3": 625,
+      "output_helper_3": 1168,
+      "after_turn": 3396,
+      "publish": 221
+    },
+    "counts_by_module": {
+      "generated": 42951,
+      "shared-matrix-outputs-driver": 17832,
+      "libsystem_malloc.dylib": 6547,
+      "libsystem_platform.dylib": 1359,
+      "libdyld.dylib": 248,
+      "libsystem_kernel.dylib": 18
+    },
+    "jit_sha256": "9ab0a3a958a89910f018ed788bd745579e6c7390419ede5c1e6387e9da9b2f7c",
+    "page_size": 16384
+  },
+  "evidence": {
+    "path": "qualification/round-174-shared-matrix-outputs/doitgen-call-sites.tar.gz",
+    "sha256": "cf3e081bc7bed0e01b5ea6197fd40b6f780a1072898816489da33fb74d325308",
+    "bytes": 240806,
+    "files": 2393
+  },
+  "limits": [
+    "Exact counts include executed user-space instructions in callees. Independent short hardware-counter brackets have substantially greater uncertainty. Each debugger run uses separate allocator state and addresses.",
+    "The measured code footprint counts distinct executed code pages and aligned 128-byte spans. It does not measure cache misses or explain elapsed latency on its own.",
+    "The earlier fastest executable has more instructions outside the same product and one more allocation. The cost of the common path is established, while the cause of the small accepted-to-working elapsed loss remains unresolved."
+  ],
+  "findings": [
+    "The checked call reaches an activation admission and six turn callbacks. The generated kernel bytes are identical in the working compiler, the accepted compiler and the earlier fastest training executable.",
+    "The accepted and working executables make the same 17 heap requests for 9568 bytes. Ten occur before the activation entry and ten releases occur after the generated turn. The earlier faster executable makes one additional 16-byte request in product preparation.",
+    "In the complete working call, 26244 of 68955 instructions (38.1%) execute outside the ordered product. The product itself executes 42711 instructions. The original timed C region executes 65096 instructions.",
+    "The complete working call executes code on 82 pages in 735 aligned 128-byte spans. The original timed C region uses 1 page in 4 spans. Page size is 16384 bytes.",
+    "The four admission callbacks together execute 2407 of 15449 instructions in the independent callback trace. Product preparation and finish together execute 11875.",
+    "Eight setup requests come from four fixed typed banks. Each requests its payload and a separate 80-byte owner for its exclusive projection. The other two setup requests create the shared budget and the call-cache entry lane."
+  ],
+  "exact_host_callback_trace_processes": 3,
+  "exact_whole_call_trace_processes": 5,
+  "separate_allocation_processes": 3,
+  "working_setup_allocation_callers": [
+    {
+      "bytes": 224,
+      "frames": [
+        "<mech_engine::resident::budget::NativeLibraryWorkBudget>::new",
+        "<mech_gpu::native_artifact::work::NativeWorkMeter>::shared_library_budget",
+        "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+        "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>"
+      ]
+    },
+    {
+      "bytes": 72,
+      "frames": [
+        "<mech_core::memory_runtime::allocation::HostBlock>::allocate",
+        "<mech_gpu::native_artifact::memory::NativeTypedStorage<u64>>::for_slot",
+        "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+        "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>"
+      ]
+    },
+    {
+      "bytes": 80,
+      "frames": [
+        "alloc::boxed::box_new_uninit",
+        "<mech_gpu::native_artifact::memory::NativeTypedStorage<u64>>::for_slot",
+        "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+        "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>"
+      ]
+    },
+    {
+      "bytes": 256,
+      "frames": [
+        "<mech_core::memory_runtime::allocation::HostBlock>::allocate",
+        "<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>::for_slot",
+        "<mech_gpu::native_artifact::values::NativeValueArena>::new_storage",
+        "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget"
+      ]
+    },
+    {
+      "bytes": 80,
+      "frames": [
+        "alloc::boxed::box_new_uninit",
+        "<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>::for_slot",
+        "<mech_gpu::native_artifact::values::NativeValueArena>::new_storage",
+        "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget"
+      ]
+    },
+    {
+      "bytes": 32,
+      "frames": [
+        "<mech_core::memory_runtime::allocation::HostBlock>::allocate",
+        "<mech_gpu::native_artifact::memory::NativeTypedStorage<u64>>::for_slot",
+        "<mech_gpu::native_artifact::values::NativeValueArena>::new_storage",
+        "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget"
+      ]
+    },
+    {
+      "bytes": 80,
+      "frames": [
+        "alloc::boxed::box_new_uninit",
+        "<mech_gpu::native_artifact::memory::NativeTypedStorage<u64>>::for_slot",
+        "<mech_gpu::native_artifact::values::NativeValueArena>::new_storage",
+        "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget"
+      ]
+    },
+    {
+      "bytes": 128,
+      "frames": [
+        "<mech_core::memory_runtime::allocation::HostBlock>::allocate",
+        "<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>::for_slot",
+        "<mech_gpu::native_artifact::program::runtime::call_inputs::CallInputs>::new",
+        "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget"
+      ]
+    },
+    {
+      "bytes": 80,
+      "frames": [
+        "alloc::boxed::box_new_uninit",
+        "<mech_gpu::native_artifact::memory::NativeTypedStorage<core::option::Option<mech_core::snapshot::validation::Value>>>::for_slot",
+        "<mech_gpu::native_artifact::program::runtime::call_inputs::CallInputs>::new",
+        "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget"
+      ]
+    },
+    {
+      "bytes": 24,
+      "frames": [
+        "<alloc::raw_vec::RawVecInner>::finish_grow",
+        "<mech_gpu::native_artifact::program::runtime::session::CallCacheLane>::new",
+        "<mech_gpu::native_artifact::program::runtime::session::Prepared>::new_with_budget",
+        "mech_gpu::native_artifact::program::runtime::execute::<<mech_gpu::native_artifact::program::compiler::JitProgramArtifact>::evaluate_into::{closure#0}>"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,172 @@
+{
+  "optimization-whole": {
+    "programs": {
+      "2mm": {
+        "previous_ratio": 0.8448526258585143,
+        "new_ratio": 0.8446973217725903
+      },
+      "3mm": {
+        "previous_ratio": 0.759122269839387,
+        "new_ratio": 0.7665253392147569
+      },
+      "atax": {
+        "previous_ratio": 0.696729310724144,
+        "new_ratio": 0.7120078745274581
+      },
+      "bicg": {
+        "previous_ratio": 0.5548072623100437,
+        "new_ratio": 0.5696112500385326
+      },
+      "cholesky": {
+        "previous_ratio": 0.9558735037047591,
+        "new_ratio": 0.9445427901855353
+      },
+      "correlation": {
+        "previous_ratio": 0.867377553269495,
+        "new_ratio": 0.8844118748089272
+      },
+      "covariance": {
+        "previous_ratio": 0.6546876296692639,
+        "new_ratio": 0.589251928657283
+      },
+      "deriche": {
+        "previous_ratio": 0.9323940939998484,
+        "new_ratio": 0.9347874924265488
+      },
+      "doitgen": {
+        "previous_ratio": 1.109205055852541,
+        "new_ratio": 0.6774140802884231
+      },
+      "durbin": {
+        "previous_ratio": 0.9896449480492416,
+        "new_ratio": 0.983801980199079
+      },
+      "gemm": {
+        "previous_ratio": 0.663924537308797,
+        "new_ratio": 0.6739044945679239
+      },
+      "gramschmidt": {
+        "previous_ratio": 0.9649834233864294,
+        "new_ratio": 0.9585400674532799
+      },
+      "mvt": {
+        "previous_ratio": 1.0300614449501038,
+        "new_ratio": 0.9827942324453187
+      },
+      "nussinov": {
+        "previous_ratio": 0.8838116657945966,
+        "new_ratio": 0.8675507390226146
+      },
+      "seidel-2d": {
+        "previous_ratio": 0.993424638068597,
+        "new_ratio": 0.9942627658903145
+      }
+    },
+    "wins": [
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "cholesky",
+      "correlation",
+      "covariance",
+      "deriche",
+      "doitgen",
+      "durbin",
+      "gemm",
+      "gramschmidt",
+      "mvt",
+      "nussinov",
+      "seidel-2d"
+    ],
+    "aggregate": {
+      "previous_ratio": 0.8448934013042607,
+      "new_ratio": 0.8121333644418717
+    }
+  },
+  "optimization-entry": {
+    "programs": {
+      "2mm": {
+        "previous_ratio": 0.9901592515702421,
+        "new_ratio": 0.9959216622765693
+      },
+      "3mm": {
+        "previous_ratio": 0.9707054822175974,
+        "new_ratio": 0.9743837104218487
+      },
+      "atax": {
+        "previous_ratio": 0.8495534423662199,
+        "new_ratio": 0.8332018026478095
+      },
+      "bicg": {
+        "previous_ratio": 0.6172806096099341,
+        "new_ratio": 0.6137595173830763
+      },
+      "cholesky": {
+        "previous_ratio": 0.8523027256578677,
+        "new_ratio": 0.8546963539770405
+      },
+      "correlation": {
+        "previous_ratio": 0.9508283933605313,
+        "new_ratio": 0.960012230857602
+      },
+      "covariance": {
+        "previous_ratio": 1.009447897685529,
+        "new_ratio": 0.8328584290681034
+      },
+      "deriche": {
+        "previous_ratio": 0.9277178766580402,
+        "new_ratio": 0.9272209859405419
+      },
+      "doitgen": {
+        "previous_ratio": 0.7351602721949657,
+        "new_ratio": 0.6322123719231986
+      },
+      "durbin": {
+        "previous_ratio": 0.970657577764118,
+        "new_ratio": 0.9817548820002554
+      },
+      "gemm": {
+        "previous_ratio": 0.6243602905964705,
+        "new_ratio": 0.6286095008787178
+      },
+      "gramschmidt": {
+        "previous_ratio": 0.9718459858978756,
+        "new_ratio": 0.9738341272128777
+      },
+      "mvt": {
+        "previous_ratio": 0.7888786245838866,
+        "new_ratio": 0.8100697668456068
+      },
+      "nussinov": {
+        "previous_ratio": 0.8842311328774928,
+        "new_ratio": 0.8820753716306569
+      },
+      "seidel-2d": {
+        "previous_ratio": 0.9900213696832614,
+        "new_ratio": 0.9893191865058892
+      }
+    },
+    "wins": [
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "cholesky",
+      "correlation",
+      "covariance",
+      "deriche",
+      "doitgen",
+      "durbin",
+      "gemm",
+      "gramschmidt",
+      "mvt",
+      "nussinov",
+      "seidel-2d"
+    ],
+    "aggregate": {
+      "previous_ratio": 0.8654145755454938,
+      "new_ratio": 0.8480918351705937
+    }
+  }
+}

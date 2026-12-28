@@ -1,0 +1,278 @@
+{
+  "schema": "mech.polybench.repeated-build-reproduction.v1",
+  "created_at": "2026-12-01T02:21:17.372806+00:00",
+  "compiler_fingerprint": "0c8d7d63262a895397c4543265c78cd7e0666ee34e48334426ac618cfcd42953",
+  "plan_sha256": "22834102e5823082aeb988a31adc0a330b98ecba6e82ffed01d3dd9a2d3621ae",
+  "all_observations_reconciled": 864,
+  "eligible_for_selection": false,
+  "holdout_observations": 0,
+  "results": {
+    "3mm": {
+      "pairs": {
+        "accepted74_to_candidate": {
+          "previous_mech_over_c": 5.701264441619274,
+          "new_mech_over_c": 6.233284879378664,
+          "speedup_percent": -8.535153583617738,
+          "new_faster_blocks": 11,
+          "tied_blocks": 0
+        },
+        "accepted74_repeat_to_candidate_repeat": {
+          "previous_mech_over_c": 5.531072363001427,
+          "new_mech_over_c": 6.658765075923284,
+          "speedup_percent": -16.935463258785934,
+          "new_faster_blocks": 6,
+          "tied_blocks": 0
+        },
+        "working171_to_candidate": {
+          "previous_mech_over_c": 6.027692848408306,
+          "new_mech_over_c": 6.233284879378664,
+          "speedup_percent": -3.2982935153583304,
+          "new_faster_blocks": 11,
+          "tied_blocks": 0
+        },
+        "working171_to_candidate_repeat": {
+          "previous_mech_over_c": 6.027692848408306,
+          "new_mech_over_c": 6.658765075923284,
+          "speedup_percent": -9.477316293929706,
+          "new_faster_blocks": 9,
+          "tied_blocks": 0
+        },
+        "accepted74_to_accepted74_repeat": {
+          "previous_mech_over_c": 5.701264441619274,
+          "new_mech_over_c": 5.531072363001427,
+          "speedup_percent": 3.0770177543924193,
+          "new_faster_blocks": 18,
+          "tied_blocks": 0
+        },
+        "candidate_to_candidate_repeat": {
+          "previous_mech_over_c": 6.233284879378664,
+          "new_mech_over_c": 6.658765075923284,
+          "speedup_percent": -6.389776357827492,
+          "new_faster_blocks": 18,
+          "tied_blocks": 0
+        }
+      },
+      "paired_speedup_percent": -13.07497414681993,
+      "cluster_bootstrap_95_percent": [
+        -14.627519291866875,
+        -11.494319788326516
+      ],
+      "positive_blocks": 4,
+      "cycle_speedups_percent": [
+        -11.596459997873453,
+        -12.727296527291232,
+        -10.19304930090662,
+        -15.537405556985625,
+        -15.635974343765355,
+        -12.624590868290161
+      ],
+      "paired_geometric_mean_ratios": {
+        "previous_mech_over_c": 5.697012665229791,
+        "new_mech_over_c": 6.553938419129468,
+        "speedup_percent": -13.07497414681993
+      }
+    },
+    "doitgen": {
+      "pairs": {
+        "accepted74_to_candidate": {
+          "previous_mech_over_c": 3.839426994013245,
+          "new_mech_over_c": 4.14178723998234,
+          "speedup_percent": -7.300236068388289,
+          "new_faster_blocks": 13,
+          "tied_blocks": 0
+        },
+        "accepted74_repeat_to_candidate_repeat": {
+          "previous_mech_over_c": 4.00608808010596,
+          "new_mech_over_c": 4.092455558498896,
+          "speedup_percent": -2.110407239819001,
+          "new_faster_blocks": 15,
+          "tied_blocks": 0
+        },
+        "working171_to_candidate": {
+          "previous_mech_over_c": 4.172601023011038,
+          "new_mech_over_c": 4.14178723998234,
+          "speedup_percent": 0.7439731025109309,
+          "new_faster_blocks": 18,
+          "tied_blocks": 0
+        },
+        "working171_to_candidate_repeat": {
+          "previous_mech_over_c": 4.172601023011038,
+          "new_mech_over_c": 4.092455558498896,
+          "speedup_percent": 1.958371040723983,
+          "new_faster_blocks": 19,
+          "tied_blocks": 0
+        },
+        "accepted74_to_accepted74_repeat": {
+          "previous_mech_over_c": 3.839426994013245,
+          "new_mech_over_c": 4.00608808010596,
+          "speedup_percent": -4.160195251830478,
+          "new_faster_blocks": 18,
+          "tied_blocks": 0
+        },
+        "candidate_to_candidate_repeat": {
+          "previous_mech_over_c": 4.14178723998234,
+          "new_mech_over_c": 4.092455558498896,
+          "speedup_percent": 1.2054298642533823,
+          "new_faster_blocks": 17,
+          "tied_blocks": 1
+        }
+      },
+      "paired_speedup_percent": -4.915459176231276,
+      "cluster_bootstrap_95_percent": [
+        -9.518917920086018,
+        -0.31826390751491807
+      ],
+      "positive_blocks": 12,
+      "cycle_speedups_percent": [
+        -10.211369276610654,
+        -0.3588204671315163,
+        -13.180585397029068,
+        -6.551396426005879,
+        3.349049257093205,
+        -1.4848284734076098
+      ],
+      "paired_geometric_mean_ratios": {
+        "previous_mech_over_c": 3.9084594101299914,
+        "new_mech_over_c": 4.110509843418182,
+        "speedup_percent": -4.915459176231318
+      }
+    },
+    "atax": {
+      "pairs": {
+        "accepted74_to_candidate": {
+          "previous_mech_over_c": 10.816637135351007,
+          "new_mech_over_c": 10.244957920848291,
+          "speedup_percent": 5.580103099685352,
+          "new_faster_blocks": 21,
+          "tied_blocks": 0
+        },
+        "accepted74_repeat_to_candidate_repeat": {
+          "previous_mech_over_c": 10.073488450391569,
+          "new_mech_over_c": 10.45963769786011,
+          "speedup_percent": -3.6918032786885324,
+          "new_faster_blocks": 17,
+          "tied_blocks": 0
+        },
+        "working171_to_candidate": {
+          "previous_mech_over_c": 11.288521118047907,
+          "new_mech_over_c": 10.244957920848291,
+          "speedup_percent": 10.186115016402209,
+          "new_faster_blocks": 27,
+          "tied_blocks": 0
+        },
+        "working171_to_candidate_repeat": {
+          "previous_mech_over_c": 11.288521118047907,
+          "new_mech_over_c": 10.45963769786011,
+          "speedup_percent": 7.9245901639344085,
+          "new_faster_blocks": 26,
+          "tied_blocks": 0
+        },
+        "accepted74_to_accepted74_repeat": {
+          "previous_mech_over_c": 10.816637135351007,
+          "new_mech_over_c": 10.073488450391569,
+          "speedup_percent": 7.377272417784431,
+          "new_faster_blocks": 24,
+          "tied_blocks": 0
+        },
+        "candidate_to_candidate_repeat": {
+          "previous_mech_over_c": 10.244957920848291,
+          "new_mech_over_c": 10.45963769786011,
+          "speedup_percent": -2.0524590163934597,
+          "new_faster_blocks": 19,
+          "tied_blocks": 0
+        }
+      },
+      "paired_speedup_percent": -0.09761723575618884,
+      "cluster_bootstrap_95_percent": [
+        -3.0043808442025535,
+        3.297410541555021
+      ],
+      "positive_blocks": 19,
+      "cycle_speedups_percent": [
+        -0.5451251035895307,
+        -5.402825701447239,
+        -0.11672676704204843,
+        7.454901201012263,
+        -2.9789434314200034,
+        1.4765855433312671
+      ],
+      "paired_geometric_mean_ratios": {
+        "previous_mech_over_c": 10.17255249176238,
+        "new_mech_over_c": 10.182492359334645,
+        "speedup_percent": -0.09761723575617554
+      }
+    },
+    "2mm": {
+      "pairs": {
+        "accepted74_to_candidate": {
+          "previous_mech_over_c": 7.629787949428884,
+          "new_mech_over_c": 8.270929065277786,
+          "speedup_percent": -7.75174240751838,
+          "new_faster_blocks": 7,
+          "tied_blocks": 0
+        },
+        "accepted74_repeat_to_candidate_repeat": {
+          "previous_mech_over_c": 7.727080722501154,
+          "new_mech_over_c": 8.08599454488036,
+          "speedup_percent": -4.438709677419372,
+          "new_faster_blocks": 11,
+          "tied_blocks": 0
+        },
+        "working171_to_candidate": {
+          "previous_mech_over_c": 8.151204178306815,
+          "new_mech_over_c": 8.270929065277786,
+          "speedup_percent": -1.4475385537229268,
+          "new_faster_blocks": 16,
+          "tied_blocks": 0
+        },
+        "working171_to_candidate_repeat": {
+          "previous_mech_over_c": 8.151204178306815,
+          "new_mech_over_c": 8.08599454488036,
+          "speedup_percent": 0.8064516129032251,
+          "new_faster_blocks": 19,
+          "tied_blocks": 0
+        },
+        "accepted74_to_accepted74_repeat": {
+          "previous_mech_over_c": 7.629787949428884,
+          "new_mech_over_c": 7.727080722501154,
+          "speedup_percent": -1.2591142317040172,
+          "new_faster_blocks": 18,
+          "tied_blocks": 1
+        },
+        "candidate_to_candidate_repeat": {
+          "previous_mech_over_c": 8.270929065277786,
+          "new_mech_over_c": 8.08599454488036,
+          "speedup_percent": 2.287096774193542,
+          "new_faster_blocks": 19,
+          "tied_blocks": 1
+        }
+      },
+      "paired_speedup_percent": -6.182741706028659,
+      "cluster_bootstrap_95_percent": [
+        -8.397719344720485,
+        -4.102733159627746
+      ],
+      "positive_blocks": 7,
+      "cycle_speedups_percent": [
+        -7.881971179556567,
+        -2.669902644959201,
+        -4.648774121174972,
+        -10.6762396671665,
+        -7.020680633730038,
+        -3.9660069696424487
+      ],
+      "paired_geometric_mean_ratios": {
+        "previous_mech_over_c": 7.280513713890998,
+        "new_mech_over_c": 7.760313876448936,
+        "speedup_percent": -6.1827417060286605
+      }
+    }
+  },
+  "archive": {
+    "path": "qualification/round-172-streamed-coverage/repeated-build-comparisons.tar.gz",
+    "sha256": "fb93b246b357efb0f3ec9c6457730c12d2f421f403f8e9417e0ac108fdbb1faa",
+    "bytes": 452744,
+    "files": 1731
+  },
+  "paired_ratio_method": "Per block, divide the geometric mean of the two same-build observations by that block\u2019s C observation. Take the geometric mean across the 36 blocks for each build. The speedup divides those two values and reproduces the paired log-speedup estimate."
+}

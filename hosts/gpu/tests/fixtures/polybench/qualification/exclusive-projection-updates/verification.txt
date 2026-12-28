@@ -1,0 +1,1 @@
+Verified 494 files; zero successful A publication bytes, 64,960 B old-value journal stores; 8,320 B combined save/restore on late overflow. All source and decoded output words, 40 paired shape/alias/retry comparisons, 80 bounded calls and 16 arithmetic cases agreed. Native worker invocations replayed: 0.

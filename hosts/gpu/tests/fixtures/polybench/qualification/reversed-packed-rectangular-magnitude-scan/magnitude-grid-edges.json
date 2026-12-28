@@ -1,0 +1,2898 @@
+{
+  "6x8": {
+    "original": {
+      "previous": {
+        "object": "2429ea6c471930418e21da8ab40fb3c8aec5fea0f21301f1644997a132c0162b",
+        "loop_input_loads": [
+          13,
+          10,
+          13,
+          10
+        ],
+        "packed_loads": 0,
+        "high_word_gathers": 0,
+        "checks": {
+          "system": {
+            "streams_sha256": "201e4dd9b7289963c4e5e49d3dd045acd2ba45bfbaaff9a7f54eb583cad013a1",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "43164b0d4380bd3ef3f7994b67594519b16ad36020aa716c0f5c6e14f5c90f44",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "37a471ee5a5b8464840c47daccf3a4cb433dd1c4d2e2683fded2b932e53514c0",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "50e53a411caca0c0598bedca365ffe909d25808dfae15a8d41a3253b085dbc5e",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "ad1cf843e149968b43c6fa0abaa04be36e2fbab8025b40c077e692189fddb359",
+        "loop_input_loads": [
+          13,
+          10,
+          13,
+          10
+        ],
+        "packed_loads": 4,
+        "high_word_gathers": 4,
+        "checks": {
+          "system": {
+            "streams_sha256": "201e4dd9b7289963c4e5e49d3dd045acd2ba45bfbaaff9a7f54eb583cad013a1",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "43164b0d4380bd3ef3f7994b67594519b16ad36020aa716c0f5c6e14f5c90f44",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "37a471ee5a5b8464840c47daccf3a4cb433dd1c4d2e2683fded2b932e53514c0",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "50e53a411caca0c0598bedca365ffe909d25808dfae15a8d41a3253b085dbc5e",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "2429ea6c471930418e21da8ab40fb3c8aec5fea0f21301f1644997a132c0162b",
+        "loop_input_loads": [
+          13,
+          10,
+          13,
+          10
+        ],
+        "packed_loads": 0,
+        "high_word_gathers": 0,
+        "checks": {
+          "system": {
+            "streams_sha256": "201e4dd9b7289963c4e5e49d3dd045acd2ba45bfbaaff9a7f54eb583cad013a1",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "43164b0d4380bd3ef3f7994b67594519b16ad36020aa716c0f5c6e14f5c90f44",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "37a471ee5a5b8464840c47daccf3a4cb433dd1c4d2e2683fded2b932e53514c0",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "50e53a411caca0c0598bedca365ffe909d25808dfae15a8d41a3253b085dbc5e",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "ad1cf843e149968b43c6fa0abaa04be36e2fbab8025b40c077e692189fddb359",
+        "loop_input_loads": [
+          13,
+          10,
+          13,
+          10
+        ],
+        "packed_loads": 4,
+        "high_word_gathers": 4,
+        "checks": {
+          "system": {
+            "streams_sha256": "201e4dd9b7289963c4e5e49d3dd045acd2ba45bfbaaff9a7f54eb583cad013a1",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "43164b0d4380bd3ef3f7994b67594519b16ad36020aa716c0f5c6e14f5c90f44",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "37a471ee5a5b8464840c47daccf3a4cb433dd1c4d2e2683fded2b932e53514c0",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "50e53a411caca0c0598bedca365ffe909d25808dfae15a8d41a3253b085dbc5e",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "9x9": {
+    "original": {
+      "previous": {
+        "object": "8a40cf53407a4db97fe5ee9570c1f078519468ccfc6f74d239a4c39c10b78a9c",
+        "loop_input_loads": [
+          18,
+          14,
+          18,
+          14
+        ],
+        "packed_loads": 0,
+        "high_word_gathers": 0,
+        "checks": {
+          "system": {
+            "streams_sha256": "faaf4cddbd6ab1e3c6bf53588626633205293b018740578267af68574561d285",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "df3e2be0b6888c257c7c071ded9caab93ef41c0f6ebc50c989839ab2d99a3960",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "c8d84ec0a51bcc00bd0b28bf472421fbf48d5fee0d807c2af0810702118ca452",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "1362e62a2c7b3c2ac9789509be50090e29ec255f1ec605a0d6ed0935f10c17eb",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "ce617d66d623ff0394ac07653253f53199ba99539f6b327870a5cb700ecb34f8",
+        "loop_input_loads": [
+          18,
+          14,
+          18,
+          14
+        ],
+        "packed_loads": 4,
+        "high_word_gathers": 4,
+        "checks": {
+          "system": {
+            "streams_sha256": "faaf4cddbd6ab1e3c6bf53588626633205293b018740578267af68574561d285",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "df3e2be0b6888c257c7c071ded9caab93ef41c0f6ebc50c989839ab2d99a3960",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "c8d84ec0a51bcc00bd0b28bf472421fbf48d5fee0d807c2af0810702118ca452",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "1362e62a2c7b3c2ac9789509be50090e29ec255f1ec605a0d6ed0935f10c17eb",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "8a40cf53407a4db97fe5ee9570c1f078519468ccfc6f74d239a4c39c10b78a9c",
+        "loop_input_loads": [
+          18,
+          14,
+          18,
+          14
+        ],
+        "packed_loads": 0,
+        "high_word_gathers": 0,
+        "checks": {
+          "system": {
+            "streams_sha256": "faaf4cddbd6ab1e3c6bf53588626633205293b018740578267af68574561d285",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "df3e2be0b6888c257c7c071ded9caab93ef41c0f6ebc50c989839ab2d99a3960",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "c8d84ec0a51bcc00bd0b28bf472421fbf48d5fee0d807c2af0810702118ca452",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "1362e62a2c7b3c2ac9789509be50090e29ec255f1ec605a0d6ed0935f10c17eb",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "ce617d66d623ff0394ac07653253f53199ba99539f6b327870a5cb700ecb34f8",
+        "loop_input_loads": [
+          18,
+          14,
+          18,
+          14
+        ],
+        "packed_loads": 4,
+        "high_word_gathers": 4,
+        "checks": {
+          "system": {
+            "streams_sha256": "faaf4cddbd6ab1e3c6bf53588626633205293b018740578267af68574561d285",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "df3e2be0b6888c257c7c071ded9caab93ef41c0f6ebc50c989839ab2d99a3960",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "c8d84ec0a51bcc00bd0b28bf472421fbf48d5fee0d807c2af0810702118ca452",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "1362e62a2c7b3c2ac9789509be50090e29ec255f1ec605a0d6ed0935f10c17eb",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "6x7": {
+    "original": {
+      "previous": {
+        "object": "df31ef6bd1b7a3a13fff5cb91f810f640965615285e6c77d3b1250c5a0b1d334",
+        "loop_input_loads": [
+          14,
+          11,
+          14,
+          11
+        ],
+        "packed_loads": 0,
+        "high_word_gathers": 0,
+        "checks": {
+          "system": {
+            "streams_sha256": "fdde240aab96d8cecd01da3db15fe572f65dcb6a006621d35dc209fd3337c115",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "ffaa39e55fb6a78ae7091ed690b20c50b15aebc4e62ec029850a3d496d208fa1",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "e07f4a210ae231012d3cbcb90d45d84fd10d170a327ce159e5eda16e163364a9",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "5854f8fe8dfd1a6d1e9650e09e1c9319d1b08340897cab264f6e5dfdf913eb0e",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "ee89e25e7e4403db39c673a4f2f775bc81741b28a264585add1489e02c3a28ed",
+        "loop_input_loads": [
+          14,
+          11,
+          14,
+          11
+        ],
+        "packed_loads": 4,
+        "high_word_gathers": 6,
+        "checks": {
+          "system": {
+            "streams_sha256": "fdde240aab96d8cecd01da3db15fe572f65dcb6a006621d35dc209fd3337c115",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "ffaa39e55fb6a78ae7091ed690b20c50b15aebc4e62ec029850a3d496d208fa1",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "e07f4a210ae231012d3cbcb90d45d84fd10d170a327ce159e5eda16e163364a9",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "5854f8fe8dfd1a6d1e9650e09e1c9319d1b08340897cab264f6e5dfdf913eb0e",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "df31ef6bd1b7a3a13fff5cb91f810f640965615285e6c77d3b1250c5a0b1d334",
+        "loop_input_loads": [
+          14,
+          11,
+          14,
+          11
+        ],
+        "packed_loads": 0,
+        "high_word_gathers": 0,
+        "checks": {
+          "system": {
+            "streams_sha256": "fdde240aab96d8cecd01da3db15fe572f65dcb6a006621d35dc209fd3337c115",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "ffaa39e55fb6a78ae7091ed690b20c50b15aebc4e62ec029850a3d496d208fa1",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "e07f4a210ae231012d3cbcb90d45d84fd10d170a327ce159e5eda16e163364a9",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "5854f8fe8dfd1a6d1e9650e09e1c9319d1b08340897cab264f6e5dfdf913eb0e",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "ee89e25e7e4403db39c673a4f2f775bc81741b28a264585add1489e02c3a28ed",
+        "loop_input_loads": [
+          14,
+          11,
+          14,
+          11
+        ],
+        "packed_loads": 4,
+        "high_word_gathers": 6,
+        "checks": {
+          "system": {
+            "streams_sha256": "fdde240aab96d8cecd01da3db15fe572f65dcb6a006621d35dc209fd3337c115",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "ffaa39e55fb6a78ae7091ed690b20c50b15aebc4e62ec029850a3d496d208fa1",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "e07f4a210ae231012d3cbcb90d45d84fd10d170a327ce159e5eda16e163364a9",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "5854f8fe8dfd1a6d1e9650e09e1c9319d1b08340897cab264f6e5dfdf913eb0e",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "7x5": {
+    "original": {
+      "previous": {
+        "object": "62e1948c48416cc24690ed16d1ef660c245d5045ab5c93b3193f050b8e2c1acd",
+        "loop_input_loads": [
+          10,
+          8,
+          10,
+          8
+        ],
+        "packed_loads": 0,
+        "high_word_gathers": 0,
+        "checks": {
+          "system": {
+            "streams_sha256": "89cb494c95b20022ebc77ef83370e01c2a19ab21b457638118d1df455a9c78da",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "ca49857f37a08e17b1bf31943dece514c1e3d7195fd138540c57adcaa0862dcd",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "6dfd98297e74541ed285e203a800ae843185d66498134a7cfa06751e03195c5c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "99acd0df76ea681668814c8e7b1281660654794bfc18657e9c095be093aa7dc5",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "29d6358e423044eb69f229639076e1e5a6487fe207e50555c96e3a5ef7c5eb77",
+        "loop_input_loads": [
+          10,
+          8,
+          10,
+          8
+        ],
+        "packed_loads": 4,
+        "high_word_gathers": 6,
+        "checks": {
+          "system": {
+            "streams_sha256": "89cb494c95b20022ebc77ef83370e01c2a19ab21b457638118d1df455a9c78da",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "ca49857f37a08e17b1bf31943dece514c1e3d7195fd138540c57adcaa0862dcd",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "6dfd98297e74541ed285e203a800ae843185d66498134a7cfa06751e03195c5c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "99acd0df76ea681668814c8e7b1281660654794bfc18657e9c095be093aa7dc5",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "62e1948c48416cc24690ed16d1ef660c245d5045ab5c93b3193f050b8e2c1acd",
+        "loop_input_loads": [
+          10,
+          8,
+          10,
+          8
+        ],
+        "packed_loads": 0,
+        "high_word_gathers": 0,
+        "checks": {
+          "system": {
+            "streams_sha256": "89cb494c95b20022ebc77ef83370e01c2a19ab21b457638118d1df455a9c78da",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "ca49857f37a08e17b1bf31943dece514c1e3d7195fd138540c57adcaa0862dcd",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "6dfd98297e74541ed285e203a800ae843185d66498134a7cfa06751e03195c5c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "99acd0df76ea681668814c8e7b1281660654794bfc18657e9c095be093aa7dc5",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "29d6358e423044eb69f229639076e1e5a6487fe207e50555c96e3a5ef7c5eb77",
+        "loop_input_loads": [
+          10,
+          8,
+          10,
+          8
+        ],
+        "packed_loads": 4,
+        "high_word_gathers": 6,
+        "checks": {
+          "system": {
+            "streams_sha256": "89cb494c95b20022ebc77ef83370e01c2a19ab21b457638118d1df455a9c78da",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "ca49857f37a08e17b1bf31943dece514c1e3d7195fd138540c57adcaa0862dcd",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "6dfd98297e74541ed285e203a800ae843185d66498134a7cfa06751e03195c5c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "99acd0df76ea681668814c8e7b1281660654794bfc18657e9c095be093aa7dc5",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "6x10": {
+    "original": {
+      "previous": {
+        "object": "e85e50c49df9e14d1aceaba29f3b10bef45047a4f850a09ddd69099a60ef0211",
+        "loop_input_loads": [
+          17,
+          13,
+          17,
+          13
+        ],
+        "packed_loads": 0,
+        "high_word_gathers": 0,
+        "checks": {
+          "system": {
+            "streams_sha256": "0edf2109ac12fb808f5531b0466e7fed7ae8b63f388f801fb7045718e426a15d",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "e65d5e1b9b4d2ec8a5c0ef1b5327b733e04e301cf1d0336bf09e968fdf4709d2",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "2a6804de65bcb76af1fa3a4e1fd238b2e7545c7a853d3276bb631906c6ff30bd",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "47aa871901b85bfd88bb432ec94e865bf77f3936a4b1b7a823cbac9068323956",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "fd814c24258f2e417edef8224bdcba6e2efd3992d394ceece53f532b5d272995",
+        "loop_input_loads": [
+          17,
+          13,
+          17,
+          13
+        ],
+        "packed_loads": 6,
+        "high_word_gathers": 6,
+        "checks": {
+          "system": {
+            "streams_sha256": "0edf2109ac12fb808f5531b0466e7fed7ae8b63f388f801fb7045718e426a15d",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "e65d5e1b9b4d2ec8a5c0ef1b5327b733e04e301cf1d0336bf09e968fdf4709d2",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "2a6804de65bcb76af1fa3a4e1fd238b2e7545c7a853d3276bb631906c6ff30bd",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "47aa871901b85bfd88bb432ec94e865bf77f3936a4b1b7a823cbac9068323956",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "e85e50c49df9e14d1aceaba29f3b10bef45047a4f850a09ddd69099a60ef0211",
+        "loop_input_loads": [
+          17,
+          13,
+          17,
+          13
+        ],
+        "packed_loads": 0,
+        "high_word_gathers": 0,
+        "checks": {
+          "system": {
+            "streams_sha256": "0edf2109ac12fb808f5531b0466e7fed7ae8b63f388f801fb7045718e426a15d",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "e65d5e1b9b4d2ec8a5c0ef1b5327b733e04e301cf1d0336bf09e968fdf4709d2",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "2a6804de65bcb76af1fa3a4e1fd238b2e7545c7a853d3276bb631906c6ff30bd",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "47aa871901b85bfd88bb432ec94e865bf77f3936a4b1b7a823cbac9068323956",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "fd814c24258f2e417edef8224bdcba6e2efd3992d394ceece53f532b5d272995",
+        "loop_input_loads": [
+          17,
+          13,
+          17,
+          13
+        ],
+        "packed_loads": 6,
+        "high_word_gathers": 6,
+        "checks": {
+          "system": {
+            "streams_sha256": "0edf2109ac12fb808f5531b0466e7fed7ae8b63f388f801fb7045718e426a15d",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "e65d5e1b9b4d2ec8a5c0ef1b5327b733e04e301cf1d0336bf09e968fdf4709d2",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "2a6804de65bcb76af1fa3a4e1fd238b2e7545c7a853d3276bb631906c6ff30bd",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "47aa871901b85bfd88bb432ec94e865bf77f3936a4b1b7a823cbac9068323956",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "5x9": {
+    "original": {
+      "previous": {
+        "object": "94a0e9d35ea4e7a1f50dd7310a07139793682d189f38e99f8188076fc8743a54",
+        "loop_input_loads": [
+          18,
+          18,
+          18,
+          18
+        ],
+        "packed_loads": 0,
+        "high_word_gathers": 0,
+        "checks": {
+          "system": {
+            "streams_sha256": "cf1ee4dd8cdce3fa14d84c7c029b1b6711ca07aa3cf512e7f9a3cfd4949077e6",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "cee37112afab4a4dc3bcad89754023a5d1cee5a12f0a81de3de5eacb73db73dc",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "9f90df0254ea666d2b7a3fe2d0b77225e3e68dbb86ab36f95fede77c85cf86bb",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "9b99e6cd33f996a541bc7a8724945bb41a699bd82874c5ccc548dda2620f683c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "b47f53691e1e69a1d3b8ff7e821700405e6f8cd81a73c70bfe8d0af7757c1c59",
+        "loop_input_loads": [
+          18,
+          18,
+          18,
+          18
+        ],
+        "packed_loads": 6,
+        "high_word_gathers": 6,
+        "checks": {
+          "system": {
+            "streams_sha256": "cf1ee4dd8cdce3fa14d84c7c029b1b6711ca07aa3cf512e7f9a3cfd4949077e6",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "cee37112afab4a4dc3bcad89754023a5d1cee5a12f0a81de3de5eacb73db73dc",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "9f90df0254ea666d2b7a3fe2d0b77225e3e68dbb86ab36f95fede77c85cf86bb",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "9b99e6cd33f996a541bc7a8724945bb41a699bd82874c5ccc548dda2620f683c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "94a0e9d35ea4e7a1f50dd7310a07139793682d189f38e99f8188076fc8743a54",
+        "loop_input_loads": [
+          18,
+          18,
+          18,
+          18
+        ],
+        "packed_loads": 0,
+        "high_word_gathers": 0,
+        "checks": {
+          "system": {
+            "streams_sha256": "cf1ee4dd8cdce3fa14d84c7c029b1b6711ca07aa3cf512e7f9a3cfd4949077e6",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "cee37112afab4a4dc3bcad89754023a5d1cee5a12f0a81de3de5eacb73db73dc",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "9f90df0254ea666d2b7a3fe2d0b77225e3e68dbb86ab36f95fede77c85cf86bb",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "9b99e6cd33f996a541bc7a8724945bb41a699bd82874c5ccc548dda2620f683c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "b47f53691e1e69a1d3b8ff7e821700405e6f8cd81a73c70bfe8d0af7757c1c59",
+        "loop_input_loads": [
+          18,
+          18,
+          18,
+          18
+        ],
+        "packed_loads": 6,
+        "high_word_gathers": 6,
+        "checks": {
+          "system": {
+            "streams_sha256": "cf1ee4dd8cdce3fa14d84c7c029b1b6711ca07aa3cf512e7f9a3cfd4949077e6",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "cee37112afab4a4dc3bcad89754023a5d1cee5a12f0a81de3de5eacb73db73dc",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "9f90df0254ea666d2b7a3fe2d0b77225e3e68dbb86ab36f95fede77c85cf86bb",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "9b99e6cd33f996a541bc7a8724945bb41a699bd82874c5ccc548dda2620f683c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "6x9": {
+    "original": {
+      "previous": {
+        "object": "2e1386355fdf36f6c075ff1ee78523580b2cef6c4d331ab2fda4bf87529e2058",
+        "loop_input_loads": [
+          18,
+          14,
+          18,
+          14
+        ],
+        "packed_loads": 0,
+        "high_word_gathers": 0,
+        "checks": {
+          "system": {
+            "streams_sha256": "7ccde8a5441215fc6d77c8ceb352929ed41a18536ba37a695af3e1c8a32a496e",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "ec3dd21356db22498f516e7b0e3872e4017f28a9e3531b89275af9ce046e89c6",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "5aa1263f973a730b874cc123c737c1861261ba26bdc342c23a7c19228b2ea9d2",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "f869ff2ba98898b95c12678c65cc8f70085b383b2065c02dd72cb638601fa10a",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "147da7f5515646f2469f911327b5164565d206131b6152281b4881157306d700",
+        "loop_input_loads": [
+          18,
+          14,
+          18,
+          14
+        ],
+        "packed_loads": 6,
+        "high_word_gathers": 8,
+        "checks": {
+          "system": {
+            "streams_sha256": "7ccde8a5441215fc6d77c8ceb352929ed41a18536ba37a695af3e1c8a32a496e",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "ec3dd21356db22498f516e7b0e3872e4017f28a9e3531b89275af9ce046e89c6",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "5aa1263f973a730b874cc123c737c1861261ba26bdc342c23a7c19228b2ea9d2",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "f869ff2ba98898b95c12678c65cc8f70085b383b2065c02dd72cb638601fa10a",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "2e1386355fdf36f6c075ff1ee78523580b2cef6c4d331ab2fda4bf87529e2058",
+        "loop_input_loads": [
+          18,
+          14,
+          18,
+          14
+        ],
+        "packed_loads": 0,
+        "high_word_gathers": 0,
+        "checks": {
+          "system": {
+            "streams_sha256": "7ccde8a5441215fc6d77c8ceb352929ed41a18536ba37a695af3e1c8a32a496e",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "ec3dd21356db22498f516e7b0e3872e4017f28a9e3531b89275af9ce046e89c6",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "5aa1263f973a730b874cc123c737c1861261ba26bdc342c23a7c19228b2ea9d2",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "f869ff2ba98898b95c12678c65cc8f70085b383b2065c02dd72cb638601fa10a",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "147da7f5515646f2469f911327b5164565d206131b6152281b4881157306d700",
+        "loop_input_loads": [
+          18,
+          14,
+          18,
+          14
+        ],
+        "packed_loads": 6,
+        "high_word_gathers": 8,
+        "checks": {
+          "system": {
+            "streams_sha256": "7ccde8a5441215fc6d77c8ceb352929ed41a18536ba37a695af3e1c8a32a496e",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "ec3dd21356db22498f516e7b0e3872e4017f28a9e3531b89275af9ce046e89c6",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "5aa1263f973a730b874cc123c737c1861261ba26bdc342c23a7c19228b2ea9d2",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "f869ff2ba98898b95c12678c65cc8f70085b383b2065c02dd72cb638601fa10a",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "7x9": {
+    "original": {
+      "previous": {
+        "object": "4f4d677f2e2a486ad6e8d16bd169da99917e5c5149d4e673aef9a2c17464be9e",
+        "loop_input_loads": [
+          18,
+          14,
+          18,
+          14
+        ],
+        "packed_loads": 0,
+        "high_word_gathers": 0,
+        "checks": {
+          "system": {
+            "streams_sha256": "81abca9e48519d54f1088312c6fc14cbb39262dce1e3312eb1c9b83b418cff30",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "60e1d04d79b6e64b236939ef5c4e41223626bc9fcc12d8db3b0f33070e235ea6",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "484493e779de569348d1797c14115f471a894cb0f9158a9fdeedeb83bb9cfa70",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "2d3c0da9168a3ec3a22d9dd2f977fa78de67bdbae6130befefe51fa401e6c55d",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "13f7b670ede07d41c914a6dd297b25fc4b774147898b9ccefc5ebeff4040f87d",
+        "loop_input_loads": [
+          18,
+          14,
+          18,
+          14
+        ],
+        "packed_loads": 6,
+        "high_word_gathers": 8,
+        "checks": {
+          "system": {
+            "streams_sha256": "81abca9e48519d54f1088312c6fc14cbb39262dce1e3312eb1c9b83b418cff30",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "60e1d04d79b6e64b236939ef5c4e41223626bc9fcc12d8db3b0f33070e235ea6",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "484493e779de569348d1797c14115f471a894cb0f9158a9fdeedeb83bb9cfa70",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "2d3c0da9168a3ec3a22d9dd2f977fa78de67bdbae6130befefe51fa401e6c55d",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "4f4d677f2e2a486ad6e8d16bd169da99917e5c5149d4e673aef9a2c17464be9e",
+        "loop_input_loads": [
+          18,
+          14,
+          18,
+          14
+        ],
+        "packed_loads": 0,
+        "high_word_gathers": 0,
+        "checks": {
+          "system": {
+            "streams_sha256": "81abca9e48519d54f1088312c6fc14cbb39262dce1e3312eb1c9b83b418cff30",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "60e1d04d79b6e64b236939ef5c4e41223626bc9fcc12d8db3b0f33070e235ea6",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "484493e779de569348d1797c14115f471a894cb0f9158a9fdeedeb83bb9cfa70",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "2d3c0da9168a3ec3a22d9dd2f977fa78de67bdbae6130befefe51fa401e6c55d",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "13f7b670ede07d41c914a6dd297b25fc4b774147898b9ccefc5ebeff4040f87d",
+        "loop_input_loads": [
+          18,
+          14,
+          18,
+          14
+        ],
+        "packed_loads": 6,
+        "high_word_gathers": 8,
+        "checks": {
+          "system": {
+            "streams_sha256": "81abca9e48519d54f1088312c6fc14cbb39262dce1e3312eb1c9b83b418cff30",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "bounded": {
+            "streams_sha256": "60e1d04d79b6e64b236939ef5c4e41223626bc9fcc12d8db3b0f33070e235ea6",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status different-shape 0 0",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status positive-at-limit 0 0",
+              "status negative-at-limit 0 0",
+              "status positive-above-limit 0 0",
+              "status negative-above-limit 0 0",
+              "status positive-below-limit 0 0",
+              "status negative-below-limit 0 0",
+              "status low-word-all-ones 0 0"
+            ]
+          },
+          "tight": {
+            "streams_sha256": "484493e779de569348d1797c14115f471a894cb0f9158a9fdeedeb83bb9cfa70",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 138",
+              "status three 103426 138",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 138",
+              "status signed-zero 103426 138",
+              "status overflow 103426 138",
+              "status positive-at-limit 103426 138",
+              "status negative-at-limit 103426 138",
+              "status positive-above-limit 103426 138",
+              "status negative-above-limit 103426 138",
+              "status positive-below-limit 103426 138",
+              "status negative-below-limit 103426 138",
+              "status low-word-all-ones 103426 138"
+            ]
+          },
+          "denied": {
+            "streams_sha256": "2d3c0da9168a3ec3a22d9dd2f977fa78de67bdbae6130befefe51fa401e6c55d",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 64",
+              "status three 103426 64",
+              "status different-shape 103426 64",
+              "status nonfinite 103426 64",
+              "status signed-zero 103426 64",
+              "status overflow 103426 64",
+              "status positive-at-limit 103426 64",
+              "status negative-at-limit 103426 64",
+              "status positive-above-limit 103426 64",
+              "status negative-above-limit 103426 64",
+              "status positive-below-limit 103426 64",
+              "status negative-below-limit 103426 64",
+              "status low-word-all-ones 103426 64"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-streamed-producer-input-recheck",
+  "optimization_cases": [
+    "atax"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/intent.md",
+      "sha256": "569a99a1dd67e4cb2823415b46a2b7125a36dbb32a9f9e3d7aaea3a7798fc562"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/scope.json",
+      "sha256": "5ea0050668e9d7bc21dbaed789cc2b506184171960980e5b7ffa52dc87119f34"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/producer-work.json",
+      "sha256": "85b5ced5051228e83d8c8f17f15ff0c616ab89d18b92d826db7a6bf4e6231537"
+    }
+  ],
+  "hypothesis": "Measure shared right-hand operand loading across two independent ordered producer rows.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

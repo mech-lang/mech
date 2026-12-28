@@ -1,0 +1,109 @@
+{
+  "cases": [
+    "mvt"
+  ],
+  "decision": "The fixed displacement removed the 80 cursor stack accesses from the prior candidate and retained all 160 result-word traffic removals. Complete-call confirmation reached 2.050\u00d7 from 2.163\u00d7 (+5.52%). Compiled-entry confirmation reached 1.453\u00d7 from 1.406\u00d7 (\u22123.23%). Both intervals spanned zero. The forward bias still spent 40 scalar adds where the previous pass issued 20 two-lane adds. Measure the reverse fusion independently.",
+  "retained_for_suite": false,
+  "measured_source": "patch over 675eacaf8dca95bec303bb2c274c5475311d30fc",
+  "previous_source": "675eacaf8dca95bec303bb2c274c5475311d30fc",
+  "physical_compatibility": {
+    "case": "mvt",
+    "forms": {
+      "A": {
+        "original": {
+          "site_counts": {
+            "bias_add": 80,
+            "bias_input_load": 80,
+            "bias_result_load": 80,
+            "bias_result_write": 80,
+            "partial_load": 160,
+            "product_write": 240
+          },
+          "bias_add_instructions": 40,
+          "result_bank_loads": 240,
+          "result_bank_stores": 320,
+          "storage": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "object_sha256": "fdcada0553c2f529050c88796893969571b9b760ec3ee6f7de62f817a0ef0c35"
+        },
+        "decoded": {
+          "site_counts": {
+            "bias_add": 80,
+            "bias_input_load": 80,
+            "bias_result_load": 80,
+            "bias_result_write": 80,
+            "partial_load": 160,
+            "product_write": 240
+          },
+          "bias_add_instructions": 40,
+          "result_bank_loads": 240,
+          "result_bank_stores": 320,
+          "storage": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "object_sha256": "fdcada0553c2f529050c88796893969571b9b760ec3ee6f7de62f817a0ef0c35"
+        }
+      },
+      "B": {
+        "original": {
+          "site_counts": {
+            "bias_add": 80,
+            "bias_input_load": 80,
+            "bias_result_load": 0,
+            "bias_result_write": 0,
+            "partial_load": 160,
+            "product_write": 240
+          },
+          "bias_add_instructions": 60,
+          "result_bank_loads": 160,
+          "result_bank_stores": 240,
+          "storage": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "object_sha256": "58bd736e23a1c9be51358bdfc517f1455cf50d9e1b418abe4eeab3b76faa32b3"
+        },
+        "decoded": {
+          "site_counts": {
+            "bias_add": 80,
+            "bias_input_load": 80,
+            "bias_result_load": 0,
+            "bias_result_write": 0,
+            "partial_load": 160,
+            "product_write": 240
+          },
+          "bias_add_instructions": 60,
+          "result_bank_loads": 160,
+          "result_bank_stores": 240,
+          "storage": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "object_sha256": "58bd736e23a1c9be51358bdfc517f1455cf50d9e1b418abe4eeab3b76faa32b3"
+        }
+      }
+    },
+    "removed_result_word_loads": 80,
+    "removed_result_word_stores": 80,
+    "final_forward_inner_loop_stack_accesses": 0,
+    "previous_fusion_bias_cursor_reload_spill": 80,
+    "change_in_bias_add_instructions": 20
+  },
+  "matched_component_plan": "6b03d2e4a48d64a5b306ace56c2710bb04e556224e3a0c4043ff05b4dbc3f385",
+  "physical_evidence_sha256": "4ad2e3557594a555c4bdf10a011cf043ad288e9dc382b13f4c8d1bac5d8dcaf7"
+}

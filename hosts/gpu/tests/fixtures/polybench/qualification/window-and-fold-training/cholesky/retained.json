@@ -1,0 +1,86 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain ordered contiguous row-dot lowering. Both independent confirmation boundaries exceeded twice the previous speed, all 10660 products remained present, and source and decoded edge outputs passed.",
+  "scope": [
+    "cholesky"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/segmented-products/combined-compiler",
+      "sha256": "b1530502d9e22f956e1bf6a3ea8b717601535c337322afa8ee03f877350c76b3"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/compact-cell-windows/joined-compiler",
+      "sha256": "23ef7416e15a316c007ddf8430b2663d5825d66583eef7ba4a1874618a6d087c"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/cholesky-study/intent.json",
+    "sha256": "b4b7378e33a0921465a75e0df08f8ac6606183d1794d5a16c9e012d64c294dcf"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/cholesky-study/plan.json",
+    "sha256": "777e529ef7ba7ca6c3d8da6bcc5fa383f0dfd7f0b5e104a281a828c833e12f6a"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/cholesky-study/screen-whole/result.json",
+        "sha256": "3770a36bb114e04122e1f969af8808d5a7be34bba4a4f1366656e2812861b364"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/cholesky-study/screen-whole/observations.jsonl",
+        "sha256": "eeda5e9e6d4c1ed42cd7acfd750d41290e5f2158cf4196257716d137d6c86c69"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/cholesky-study/screen-entry/result.json",
+        "sha256": "f2f8e25c6900e432d186d8a41791b03537bb37035bd782691168ffdf18bf9ff1"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/cholesky-study/screen-entry/observations.jsonl",
+        "sha256": "f68cd13c0b7ab681e0b0917d9ebe03ce3c7c2767c4125fe91a859f0ccec5afac"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/cholesky-study/confirm-whole/result.json",
+        "sha256": "0c7cc4fd500a64394bae942fb85b92059a367b81a0cf03af13f5306150a54439"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/cholesky-study/confirm-whole/observations.jsonl",
+        "sha256": "5bdead72ee1f3040715144388c9a6ea1e5eaea40439be7e9d0cc07cb9c84b07d"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/cholesky-study/confirm-entry/result.json",
+        "sha256": "415f427f282ac19d09809b388b98aa07962e2b3d385dfe7574e1182256e016a6"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/cholesky-study/confirm-entry/observations.jsonl",
+        "sha256": "fbc2ae0380782bb1fc4f469a7ca466422c9241f467c1c3c78049ae4a04d17deb"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-pivot-next/qualifications/after/terms.json",
+      "sha256": "c0a4a4da57c4039dccb16eb51992d3732d21504eb839f701530d1915d9cce9f1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-pivot-next/qualifications/before/terms.json",
+      "sha256": "9ef48634c399707bab0fda5c4129c0d8c104e9e995a61881fa86319d0c4f3f71"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-pivot-next/qualifications/after/receipt.json",
+      "sha256": "d9c02f9da51b60cb1378f84b89655aa652b1373e6d51f5ec71b994b2a71c1ba2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-cell-windows/joined-scope/result.json",
+      "sha256": "b8c1b9fce009aba37e35b5a1c29c323a24c1b562c9086a7e40074a01c478a092"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

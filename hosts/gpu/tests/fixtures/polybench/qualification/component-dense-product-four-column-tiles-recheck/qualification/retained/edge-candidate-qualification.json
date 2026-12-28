@@ -1,0 +1,86 @@
+{
+  "2mm": {
+    "original": {
+      "object_sha256": "86c7b7fdcaaee6fcd77b340b32eaa24aa198635e72cbeea0dfb823816a9a729c",
+      "checks": {
+        "system": {
+          "stdout_sha256": "497d696619acf7e17e079b349edbe5d2c1fe2923ea1b51d1b967b6f311d33045",
+          "calls": 14,
+          "valid": 12
+        },
+        "bounded": {
+          "stdout_sha256": "497d696619acf7e17e079b349edbe5d2c1fe2923ea1b51d1b967b6f311d33045",
+          "calls": 14,
+          "valid": 12
+        },
+        "deny": {
+          "stdout_sha256": "1c0f79a44b6fd1b88975e9fb59c630bab1676a797a13cb6cff744d5d191da046",
+          "calls": 14,
+          "valid": 2
+        }
+      }
+    },
+    "decoded": {
+      "object_sha256": "86c7b7fdcaaee6fcd77b340b32eaa24aa198635e72cbeea0dfb823816a9a729c",
+      "checks": {
+        "system": {
+          "stdout_sha256": "497d696619acf7e17e079b349edbe5d2c1fe2923ea1b51d1b967b6f311d33045",
+          "calls": 14,
+          "valid": 12
+        },
+        "bounded": {
+          "stdout_sha256": "497d696619acf7e17e079b349edbe5d2c1fe2923ea1b51d1b967b6f311d33045",
+          "calls": 14,
+          "valid": 12
+        },
+        "deny": {
+          "stdout_sha256": "1c0f79a44b6fd1b88975e9fb59c630bab1676a797a13cb6cff744d5d191da046",
+          "calls": 14,
+          "valid": 2
+        }
+      }
+    }
+  },
+  "3mm": {
+    "original": {
+      "object_sha256": "b11fd919554fbb15d57fa8c5a3425c742bea57367e0206e940ab514a7d9b1b8c",
+      "checks": {
+        "system": {
+          "stdout_sha256": "bb7f237dbfc4c3310fbbfa347dc5eef50143f0dc5c148064339fbc9d09bd51ac",
+          "calls": 14,
+          "valid": 12
+        },
+        "bounded": {
+          "stdout_sha256": "bb7f237dbfc4c3310fbbfa347dc5eef50143f0dc5c148064339fbc9d09bd51ac",
+          "calls": 14,
+          "valid": 12
+        },
+        "deny": {
+          "stdout_sha256": "91fa339fb8dbe7cff1a0580efb3052b69c7ae966c842d58ef874594630480ad1",
+          "calls": 14,
+          "valid": 2
+        }
+      }
+    },
+    "decoded": {
+      "object_sha256": "b11fd919554fbb15d57fa8c5a3425c742bea57367e0206e940ab514a7d9b1b8c",
+      "checks": {
+        "system": {
+          "stdout_sha256": "bb7f237dbfc4c3310fbbfa347dc5eef50143f0dc5c148064339fbc9d09bd51ac",
+          "calls": 14,
+          "valid": 12
+        },
+        "bounded": {
+          "stdout_sha256": "bb7f237dbfc4c3310fbbfa347dc5eef50143f0dc5c148064339fbc9d09bd51ac",
+          "calls": 14,
+          "valid": 12
+        },
+        "deny": {
+          "stdout_sha256": "91fa339fb8dbe7cff1a0580efb3052b69c7ae966c842d58ef874594630480ad1",
+          "calls": 14,
+          "valid": 2
+        }
+      }
+    }
+  }
+}

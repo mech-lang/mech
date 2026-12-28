@@ -1,0 +1,16 @@
+{
+  "address": 4295204864,
+  "page_offset": 8192,
+  "unchanged_executable_text_outside_body": true,
+  "text_sha256": "86272012544fe0f7ac50e47ee041530c890d1b6f8ff08aaf85ab0b24d82288b1",
+  "liveout_transcript_sha256": "4dd41e010a367f6a3147967d7d8a50cb9a59ba2a536e6f80c040f30041475593",
+  "seat_role": "old",
+  "base": {
+    "path": "/private/tmp/mech-polybench-optimization/rolling-full-product-row-pairs/qualified/arm/whole/arm/2mm/original/worker",
+    "sha256": "cad1a865d1812c75fd2c9505b8ea9b3b0fa9778358b1305f3a799fdfe7cde382"
+  },
+  "alternative": {
+    "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/seats/2mm/whole/same-layout-current",
+    "sha256": "cf83e1314d83ba6999ef29fa57d24a31c1c662df57ee6b72170acb691fd4532a"
+  }
+}

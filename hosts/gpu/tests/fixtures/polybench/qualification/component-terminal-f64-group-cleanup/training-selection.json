@@ -1,0 +1,21 @@
+{
+  "directory": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup",
+  "arm": "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/full-candidate/arm/arm.json",
+  "programs": [
+    "gramschmidt"
+  ],
+  "qualification_scope": [
+    "gramschmidt"
+  ],
+  "components": {
+    "gramschmidt": [
+      "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/studies/terminal-f64-group-cleanup",
+      "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/studies/terminal-f64-group-cleanup-recheck",
+      "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/studies/terminal-f64-group-cleanup-confirm-three",
+      "/private/tmp/mech-polybench-optimization/terminal-f64-group-cleanup/studies/terminal-f64-group-cleanup-confirm-four"
+    ]
+  },
+  "description": "grouped retirement for three terminal F64 results",
+  "work": "Complete consumers retire all three checked F64 results through one heap close. This removes three explicit releases and two discard scans after the results are consumed. The executed numerical instructions and the payload reservations are identical. Retain terminal group retirement after the optimization-only comparisons. Gram\u2013Schmidt complete call moved from 1.173\u00d7 to 1.100\u00d7 C (+6.65%, 95% interval +3.10% to +10.11%). The prepared entry uses the same executable in both arms.",
+  "decision": "Retain terminal group retirement after the optimization-only comparisons. Gram\u2013Schmidt complete call moved from 1.173\u00d7 to 1.100\u00d7 C (+6.65%, 95% interval +3.10% to +10.11%). The prepared entry uses the same executable in both arms."
+}

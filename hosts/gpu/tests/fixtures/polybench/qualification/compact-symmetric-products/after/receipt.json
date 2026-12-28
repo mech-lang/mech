@@ -1,0 +1,222 @@
+{
+  "driver": "b1530502d9e22f956e1bf6a3ea8b717601535c337322afa8ee03f877350c76b3",
+  "benchmark_observations": 0,
+  "forms": {
+    "covariance": {
+      "original": {
+        "object": "6afd6b1778ce9c417da97771bfc7a419c37ede2717a42da501d9cfb5d84f2516",
+        "worker": "ebb108cb55519d0d7bfbb16c765ede8a8528540c092828b9477060525cd9eb5a",
+        "metadata": "8579696a5c10551fb36a0f31d741815a322141c37d67b974ce8172826de18b48",
+        "selected_product": {
+          "consumer": 6,
+          "producer": 5,
+          "selected": true,
+          "symmetric_product": true
+        },
+        "status": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              28,
+              28
+            ]
+          ],
+          "cells": 784,
+          "max_absolute_error": 0.0,
+          "storage": {
+            "requests": 5,
+            "requested_bytes": 20160,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 13440
+          },
+          "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8"
+        },
+        "qualification_input_sha256": "032e18e9293ec11509ffeaa48a6212747514d5e91fd1c989990709951777b60c",
+        "file": "/private/tmp/mech-polybench-optimization/compact-gram-product/qualifications/after/cases/covariance/original/worker",
+        "worker_kernel_addr": 4295196032,
+        "product_fmul_lanes": {
+          "2788": 1,
+          "3020": 1,
+          "3028": 1,
+          "3236": 2,
+          "3248": 2,
+          "3284": 1,
+          "3324": 2,
+          "3860": 1,
+          "3868": 1,
+          "3876": 1,
+          "3884": 1,
+          "4236": 2,
+          "4248": 2,
+          "4260": 2,
+          "4272": 2,
+          "4304": 1,
+          "4344": 2,
+          "4396": 2,
+          "4408": 2,
+          "4440": 1,
+          "5584": 1,
+          "5660": 2,
+          "5792": 1,
+          "5800": 1,
+          "5896": 2,
+          "5908": 2,
+          "6080": 1,
+          "6088": 1,
+          "6096": 1,
+          "6104": 1,
+          "6240": 2,
+          "6252": 2,
+          "6264": 2,
+          "6276": 2,
+          "6324": 2
+        },
+        "annotated_object": "6afd6b1778ce9c417da97771bfc7a419c37ede2717a42da501d9cfb5d84f2516",
+        "source_map_sha256": "aebb934c3d5bbb937cfd5f0bbddb41228787c5e1db32d9ce7bc1aacdfb7aea98"
+      },
+      "decoded": {
+        "object": "6afd6b1778ce9c417da97771bfc7a419c37ede2717a42da501d9cfb5d84f2516",
+        "worker": "ebb108cb55519d0d7bfbb16c765ede8a8528540c092828b9477060525cd9eb5a",
+        "metadata": "8579696a5c10551fb36a0f31d741815a322141c37d67b974ce8172826de18b48",
+        "selected_product": {
+          "consumer": 6,
+          "producer": 5,
+          "selected": true,
+          "symmetric_product": true
+        },
+        "status": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              28,
+              28
+            ]
+          ],
+          "cells": 784,
+          "max_absolute_error": 0.0,
+          "storage": {
+            "requests": 5,
+            "requested_bytes": 20160,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 13440
+          },
+          "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8"
+        },
+        "qualification_input_sha256": "032e18e9293ec11509ffeaa48a6212747514d5e91fd1c989990709951777b60c",
+        "file": "/private/tmp/mech-polybench-optimization/compact-gram-product/qualifications/after/cases/covariance/decoded/worker"
+      }
+    },
+    "correlation": {
+      "original": {
+        "object": "b56e422618d8aae68441a0c2399f4ba540ae445095eaebbbbb443b693f55f847",
+        "worker": "df734ba9e08450ade60d92700e7fce919fd3ee016e5f70891d6ccdd1e7f08f3b",
+        "metadata": "f237ca8357279d4d0bdffb7a02089b6080153920a4695cffb72b23f00ba58e68",
+        "selected_product": {
+          "consumer": 32,
+          "producer": 31,
+          "selected": true,
+          "symmetric_product": true
+        },
+        "status": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              28,
+              28
+            ]
+          ],
+          "cells": 784,
+          "max_absolute_error": 0.0,
+          "storage": {
+            "requests": 46,
+            "requested_bytes": 56928,
+            "copied_bytes_runtime_counter": 6944,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 17280
+          },
+          "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+        },
+        "qualification_input_sha256": "a7e8edbcfcf62a9bb118ee8dba59fce004552b6eaa1086bb9fbbc4a76165d245",
+        "file": "/private/tmp/mech-polybench-optimization/compact-gram-product/qualifications/after/cases/correlation/original/worker",
+        "worker_kernel_addr": 4295204224,
+        "product_fmul_lanes": {
+          "7172": 1,
+          "7440": 1,
+          "7448": 1,
+          "7680": 2,
+          "7692": 2,
+          "7728": 1,
+          "7768": 2,
+          "8400": 1,
+          "8408": 1,
+          "8416": 1,
+          "8424": 1,
+          "8832": 2,
+          "8844": 2,
+          "8856": 2,
+          "8868": 2,
+          "8908": 1,
+          "8952": 2,
+          "9012": 2,
+          "9024": 2,
+          "9060": 1,
+          "11688": 1,
+          "11764": 2,
+          "11896": 1,
+          "11904": 1,
+          "12000": 2,
+          "12012": 2,
+          "12184": 1,
+          "12192": 1,
+          "12200": 1,
+          "12208": 1,
+          "12344": 2,
+          "12356": 2,
+          "12368": 2,
+          "12380": 2,
+          "12428": 2
+        },
+        "annotated_object": "b56e422618d8aae68441a0c2399f4ba540ae445095eaebbbbb443b693f55f847",
+        "source_map_sha256": "001d7dc91d9e5c59279939254f646db6903665099e13f8b12aad8dd2ac79e75b"
+      },
+      "decoded": {
+        "object": "b56e422618d8aae68441a0c2399f4ba540ae445095eaebbbbb443b693f55f847",
+        "worker": "df734ba9e08450ade60d92700e7fce919fd3ee016e5f70891d6ccdd1e7f08f3b",
+        "metadata": "f237ca8357279d4d0bdffb7a02089b6080153920a4695cffb72b23f00ba58e68",
+        "selected_product": {
+          "consumer": 32,
+          "producer": 31,
+          "selected": true,
+          "symmetric_product": true
+        },
+        "status": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              28,
+              28
+            ]
+          ],
+          "cells": 784,
+          "max_absolute_error": 0.0,
+          "storage": {
+            "requests": 46,
+            "requested_bytes": 56928,
+            "copied_bytes_runtime_counter": 6944,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 17280
+          },
+          "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+        },
+        "qualification_input_sha256": "a7e8edbcfcf62a9bb118ee8dba59fce004552b6eaa1086bb9fbbc4a76165d245",
+        "file": "/private/tmp/mech-polybench-optimization/compact-gram-product/qualifications/after/cases/correlation/decoded/worker"
+      }
+    }
+  }
+}

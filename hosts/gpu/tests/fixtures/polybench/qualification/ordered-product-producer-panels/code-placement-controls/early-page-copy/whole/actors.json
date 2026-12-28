@@ -1,0 +1,81 @@
+{
+  "production": {
+    "A": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/full/arm/whole/arm/2mm/original/worker",
+        "whole"
+      ],
+      "sha256": "0757d2c4399adb06451254d7095725c302a80df4dcb9b174c745c00a104d912c",
+      "expected": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            24
+          ]
+        ],
+        "cells": 384,
+        "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+        "max_absolute_error": 1.4210854715202004e-14
+      }
+    },
+    "B": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/ordered-column-register-product-chain/qualified/arm/whole/arm/2mm/original/worker",
+        "whole"
+      ],
+      "sha256": "0f1f6a1955a306c14eb2f281e68babbbd4fc9102837fe19c323d81d64dddadea",
+      "expected": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            24
+          ]
+        ],
+        "cells": 384,
+        "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+        "max_absolute_error": 1.4210854715202004e-14
+      }
+    },
+    "C": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/2mm/strict-complete",
+        "whole"
+      ],
+      "sha256": "388c140b730eff7caff453bad756f0ef5b5e1b008d396c54cf31cacc667cd837",
+      "expected": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            24
+          ]
+        ],
+        "cells": 384,
+        "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+        "max_absolute_error": 0.0
+      }
+    }
+  },
+  "copies": {
+    "same_slot": {
+      "sha256": "563c99322f4417cce562fe13b8d750f6f320cf714dd10d23d1a8c607d47eaf5d",
+      "target": "0x10003e000",
+      "page_offset": 8192
+    },
+    "early_slot": {
+      "sha256": "88cc58e82aa42513ab0808a93f098cfd76f865e8b34570154d26b7010012869e",
+      "target": "0x10003c400",
+      "page_offset": 1024
+    }
+  },
+  "branch": "0x10003fed8",
+  "page_bytes": 16384,
+  "body_bytes": 6124,
+  "body_sha256": "23eedbaf1af18088e55caaf4deb4bcd70f81a6551d07f2286713a35e60c118e7",
+  "only_text_difference": "one branch to a byte-identical body"
+}

@@ -1,0 +1,128 @@
+{
+  "fdtd-2d": {
+    "previous": {
+      "code_bytes": 9288,
+      "stack_bytes": 2224,
+      "direct_private_maps": [
+        {
+          "bank": 1,
+          "cells": 600,
+          "placement": "same-cell",
+          "site": 17
+        },
+        {
+          "bank": 0,
+          "cells": 600,
+          "placement": "same-cell",
+          "site": 57
+        },
+        {
+          "bank": 2,
+          "cells": 600,
+          "placement": "same-cell",
+          "site": 121
+        }
+      ]
+    },
+    "current": {
+      "code_bytes": 2784,
+      "stack_bytes": 832,
+      "direct_private_maps": [
+        {
+          "bank": 1,
+          "cells": 600,
+          "placement": "same-cell",
+          "site": 17
+        },
+        {
+          "bank": 0,
+          "cells": 600,
+          "placement": "same-cell",
+          "site": 57
+        },
+        {
+          "bank": 2,
+          "cells": 600,
+          "placement": "same-cell",
+          "site": 121
+        }
+      ]
+    }
+  },
+  "jacobi-1d": {
+    "previous": {
+      "code_bytes": 9640,
+      "stack_bytes": 1792,
+      "direct_private_maps": [
+        {
+          "bank": 1,
+          "cells": 30,
+          "placement": "same-cell",
+          "site": 16
+        },
+        {
+          "bank": 0,
+          "cells": 30,
+          "placement": "alternating",
+          "site": 69
+        }
+      ]
+    },
+    "current": {
+      "code_bytes": 2912,
+      "stack_bytes": 176,
+      "direct_private_maps": [
+        {
+          "bank": 1,
+          "cells": 30,
+          "placement": "same-cell",
+          "site": 16
+        },
+        {
+          "bank": 0,
+          "cells": 30,
+          "placement": "same-cell",
+          "site": 69
+        }
+      ]
+    }
+  },
+  "jacobi-2d": {
+    "previous": {
+      "code_bytes": 32576,
+      "stack_bytes": 8976,
+      "direct_private_maps": [
+        {
+          "bank": 1,
+          "cells": 900,
+          "placement": "same-cell",
+          "site": 16
+        },
+        {
+          "bank": 0,
+          "cells": 900,
+          "placement": "alternating",
+          "site": 90
+        }
+      ]
+    },
+    "current": {
+      "code_bytes": 10432,
+      "stack_bytes": 272,
+      "direct_private_maps": [
+        {
+          "bank": 1,
+          "cells": 900,
+          "placement": "same-cell",
+          "site": 16
+        },
+        {
+          "bank": 0,
+          "cells": 900,
+          "placement": "same-cell",
+          "site": 90
+        }
+      ]
+    }
+  }
+}

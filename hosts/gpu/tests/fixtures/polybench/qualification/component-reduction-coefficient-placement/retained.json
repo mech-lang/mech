@@ -1,0 +1,98 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain source-proved coefficient placement. Two fresh paired confirmations establish faster Correlation at both primary boundaries. The other optimization workers match byte for byte.",
+  "scope": [
+    "correlation"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/dense-product-four-column-tiles/final-compiler",
+      "sha256": "1c5393138405ed35f86d34b1caa2e34a3609c15bcfb4d37dfff184521c7f000c"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/compiler",
+      "sha256": "485b5d9580d37afbfbe2ae872bf7aaf36d5cf01e25861693987010cb9349cfea"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/studies/reduction-coefficient-placement/intent.json",
+    "sha256": "cdd8fe4f7e4b9c5acb9f6c217b68ba4117e390d480787a115a2974b40aee7b82"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/studies/reduction-coefficient-placement/plan.json",
+    "sha256": "6c3758ace8acf2fd149916fa2dea5d81f0ff5090bba22e28d3cf02883ac454e7"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/studies/reduction-coefficient-placement/screen-whole/result.json",
+        "sha256": "3b0cd784987109b66291a280e448990a960d80d04eb4d14e67a19778be99972b"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/studies/reduction-coefficient-placement/screen-whole/observations.jsonl",
+        "sha256": "c63c704518bed554a879aeea824be9fac24bf44cc9c83f2d7388b0a2135cf7aa"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/studies/reduction-coefficient-placement/screen-entry/result.json",
+        "sha256": "893d26fbe1a522bbc5ae862e4239a1a8c38f9c0c26335f5c009accd599c85fae"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/studies/reduction-coefficient-placement/screen-entry/observations.jsonl",
+        "sha256": "58e03739d00e332fefe47a0e63bceb184c13c64396f7a1fdca2af6632be1a600"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/studies/reduction-coefficient-placement/confirm-whole/result.json",
+        "sha256": "0fd5f4b21925f8c4d1fca2add29da1439400b393b1e6878e45893ee78614d2e4"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/studies/reduction-coefficient-placement/confirm-whole/observations.jsonl",
+        "sha256": "b5f9f3f0a6d136104bf467ac9c4f1e3d8aee01e666acd3de6a4bf3652e6437ce"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/studies/reduction-coefficient-placement/confirm-entry/result.json",
+        "sha256": "b9c67997c0f23c04cd467223622b2c9ea5247382550e1939f9b2c4b3a27a00ac"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/studies/reduction-coefficient-placement/confirm-entry/observations.jsonl",
+        "sha256": "32d18facd116e5bec57242c2508d8903e976411c5a4fa5896b9ca19ae8553ce8"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/measured-source.patch",
+      "sha256": "6cfc1f0c1da83f9e3e7faaa923170690dbe2c1468ee2060a16330c4ceb8a81ae"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/physical.json",
+      "sha256": "645a43156cbbcaef6912c877ef6922daa7174c09cafa4605308df84acd92ada3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/pooled-confirmations.json",
+      "sha256": "c3649bfa790e89f07e15e1e2eb155c6a80641f9844197cd73f9a5fa2a3b06625"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/edge/candidate/receipt.json",
+      "sha256": "f102c50aa681f3c244468d3acf79455af1cc7e5f3baf75aca4fa4d197c8f421c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/placement-tests.log",
+      "sha256": "142dca3224b380c74d43b16e6d8ab222be35c4960df72688bb1a765134e1efda"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/runtime-only.log",
+      "sha256": "bc91a3ed6ff9b29145787c6d9882965f4f24899753f0d8be62d8adc772989545"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reduction-coefficient-placement/scope.json",
+      "sha256": "e36c88ff232f070f884fa812916e48e98004ecdf853ea409bc1b37ec77c9ec70"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

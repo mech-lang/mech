@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "generator-definite-initialization",
+  "optimization_cases": [
+    "deriche"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/generator-definite-initialization/intent.md",
+      "sha256": "c29d5ed1523b667ed287ea70a1c558d1b3760f0cb94187a41c325f052ac722fa"
+    }
+  ],
+  "hypothesis": "Literal fill of a unique vector disappears when the child writes the complete vector in proven unit steps before observing its payload.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

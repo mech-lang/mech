@@ -1,0 +1,31 @@
+{
+  "schema": "mech.polybench.training-selection.v4",
+  "created_at": "2026-11-30T02:20:22.753346+00:00",
+  "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+  "selected": true,
+  "summary": {
+    "count": 15,
+    "geomean_raw_speedup_vs_accepted68": 1.0322761258808713,
+    "regressions_over_five_percent": 1,
+    "all_counters_match": true,
+    "all_work_not_reduced": true,
+    "all_other_counters_match": true,
+    "chosen_case_raw_speedups": {
+      "bicg": 1.1149255646817249,
+      "atax": 1.1348179356003611
+    },
+    "all_source_visits_proved": true,
+    "selected": true
+  },
+  "observations": 210,
+  "gate_passed": true,
+  "formal_gate": {
+    "history_index": 70,
+    "observations": 900,
+    "criterion": "Freeze/push exact qualified selected source/driver before sole formal70. Strict O15 kernel Mech/C<6.551108104336314. H independently report-only;never choose/profile/diagnose/tune/select/veto/rollback/retry. Restore exactaccepted68 if unselected/unpromoted."
+  },
+  "decision": "Selected solely raw O15 aggregate>1;freeze before formal70.",
+  "accepted_round": 68,
+  "history_entries": 70
+}

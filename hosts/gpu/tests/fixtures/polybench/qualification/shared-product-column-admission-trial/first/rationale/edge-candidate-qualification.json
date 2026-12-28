@@ -1,0 +1,329 @@
+{
+  "driver": "58ea378502da5ef74d55e287cd631266ad1264322ba7002d19fa70c1f7c54d7c",
+  "forms": {
+    "mvt-original": {
+      "route": {
+        "fields": [
+          {
+            "bias": 3,
+            "output_offset": 0,
+            "product": 2
+          },
+          {
+            "bias": 6,
+            "output_offset": 6,
+            "product": 5
+          }
+        ],
+        "forward_field": 0,
+        "matrix": 0,
+        "output_backing": "one aligned backing with independent output owners and automatic inline placement when eligible",
+        "schedule": "one matrix traversal, ordered forward and transposed products, two private output banks"
+      },
+      "object": "a11913e17498e92aa48839a0236165c96ff10d2089172e74807ee0e4a74a43a1",
+      "worker": "73e729e26f4a4b5b61377cb97b4c3944c11ec8fefb7e23e47eaf70291d639363",
+      "checks": {
+        "system": {
+          "valid": 70,
+          "declined": 8,
+          "cases": 78,
+          "worker_stdout": "d82eade4774b8960a9814d5ad4a6b3cc084d1cc2a12827da378e2c139e0036e7"
+        },
+        "bounded-generous": {
+          "valid": 69,
+          "declined": 8,
+          "cases": 77,
+          "worker_stdout": "b53dbad46d2bfe73689d3a5d7757c1325ec458f9ca775508b3b67d01af247ae6"
+        },
+        "two-records": {
+          "valid": 3,
+          "declined": 74,
+          "cases": 77,
+          "worker_stdout": "04aa4a7d34b0a3cc1d64b57abdf19c4e8014aa8a5ff141eb1d4f8dd6c01e1e9d"
+        },
+        "byte-denied": {
+          "valid": 1,
+          "declined": 76,
+          "cases": 77,
+          "worker_stdout": "52377336062a53555bcf9468e663af5a209a5fd10afd3d7b596250a14199492b"
+        },
+        "no-payload": {
+          "valid": 1,
+          "declined": 76,
+          "cases": 77,
+          "worker_stdout": "47df3fe3a2bbf0f5be881868807ad69ad4cbbada713a5e67304b2fb5a94b80b0"
+        }
+      }
+    },
+    "mvt-decoded": {
+      "route": {
+        "fields": [
+          {
+            "bias": 3,
+            "output_offset": 0,
+            "product": 2
+          },
+          {
+            "bias": 6,
+            "output_offset": 6,
+            "product": 5
+          }
+        ],
+        "forward_field": 0,
+        "matrix": 0,
+        "output_backing": "one aligned backing with independent output owners and automatic inline placement when eligible",
+        "schedule": "one matrix traversal, ordered forward and transposed products, two private output banks"
+      },
+      "object": "a11913e17498e92aa48839a0236165c96ff10d2089172e74807ee0e4a74a43a1",
+      "worker": "73e729e26f4a4b5b61377cb97b4c3944c11ec8fefb7e23e47eaf70291d639363",
+      "checks": {
+        "system": {
+          "valid": 70,
+          "declined": 8,
+          "cases": 78,
+          "worker_stdout": "d82eade4774b8960a9814d5ad4a6b3cc084d1cc2a12827da378e2c139e0036e7"
+        },
+        "bounded-generous": {
+          "valid": 69,
+          "declined": 8,
+          "cases": 77,
+          "worker_stdout": "b53dbad46d2bfe73689d3a5d7757c1325ec458f9ca775508b3b67d01af247ae6"
+        },
+        "two-records": {
+          "valid": 3,
+          "declined": 74,
+          "cases": 77,
+          "worker_stdout": "04aa4a7d34b0a3cc1d64b57abdf19c4e8014aa8a5ff141eb1d4f8dd6c01e1e9d"
+        },
+        "byte-denied": {
+          "valid": 1,
+          "declined": 76,
+          "cases": 77,
+          "worker_stdout": "52377336062a53555bcf9468e663af5a209a5fd10afd3d7b596250a14199492b"
+        },
+        "no-payload": {
+          "valid": 1,
+          "declined": 76,
+          "cases": 77,
+          "worker_stdout": "47df3fe3a2bbf0f5be881868807ad69ad4cbbada713a5e67304b2fb5a94b80b0"
+        }
+      }
+    },
+    "bicg-original": {
+      "route": {
+        "fields": [
+          {
+            "bias": null,
+            "output_offset": 0,
+            "product": 3
+          },
+          {
+            "bias": null,
+            "output_offset": 6,
+            "product": 4
+          }
+        ],
+        "forward_field": 1,
+        "matrix": 0,
+        "output_backing": "one aligned backing with independent output owners and automatic inline placement when eligible",
+        "schedule": "one matrix traversal, ordered forward and transposed products, two private output banks"
+      },
+      "object": "e1f4424654162d048e77be441324720983167a670a3f4acec58faf10d34e4b07",
+      "worker": "fe39c02a0c870a2a1052d245af341e4b1523d872e325aa301b3a7f4b4db431e8",
+      "checks": {
+        "system": {
+          "valid": 70,
+          "declined": 6,
+          "cases": 76,
+          "worker_stdout": "6179c8e326bc1ab5081af430b91bae926e4fbc608405eb75b33c9189ffa302e4"
+        },
+        "bounded-generous": {
+          "valid": 69,
+          "declined": 6,
+          "cases": 75,
+          "worker_stdout": "5cfd13969db42d87b7667e2ec4383e01fdd216dbd5441999eb66a88cb195bbdd"
+        },
+        "two-records": {
+          "valid": 69,
+          "declined": 6,
+          "cases": 75,
+          "worker_stdout": "5cfd13969db42d87b7667e2ec4383e01fdd216dbd5441999eb66a88cb195bbdd"
+        },
+        "byte-denied": {
+          "valid": 3,
+          "declined": 72,
+          "cases": 75,
+          "worker_stdout": "a4fc68a1ce0026fd6a0e209b9ccf4225ee4ede6aac18e03f118db930d34114ee"
+        },
+        "no-payload": {
+          "valid": 1,
+          "declined": 74,
+          "cases": 75,
+          "worker_stdout": "b66aac9f9df9db1d34c33ae5fa478dc904a52a7adf89faa6cfa23c1cd734629f"
+        }
+      }
+    },
+    "bicg-decoded": {
+      "route": {
+        "fields": [
+          {
+            "bias": null,
+            "output_offset": 0,
+            "product": 3
+          },
+          {
+            "bias": null,
+            "output_offset": 6,
+            "product": 4
+          }
+        ],
+        "forward_field": 1,
+        "matrix": 0,
+        "output_backing": "one aligned backing with independent output owners and automatic inline placement when eligible",
+        "schedule": "one matrix traversal, ordered forward and transposed products, two private output banks"
+      },
+      "object": "e1f4424654162d048e77be441324720983167a670a3f4acec58faf10d34e4b07",
+      "worker": "fe39c02a0c870a2a1052d245af341e4b1523d872e325aa301b3a7f4b4db431e8",
+      "checks": {
+        "system": {
+          "valid": 70,
+          "declined": 6,
+          "cases": 76,
+          "worker_stdout": "6179c8e326bc1ab5081af430b91bae926e4fbc608405eb75b33c9189ffa302e4"
+        },
+        "bounded-generous": {
+          "valid": 69,
+          "declined": 6,
+          "cases": 75,
+          "worker_stdout": "5cfd13969db42d87b7667e2ec4383e01fdd216dbd5441999eb66a88cb195bbdd"
+        },
+        "two-records": {
+          "valid": 69,
+          "declined": 6,
+          "cases": 75,
+          "worker_stdout": "5cfd13969db42d87b7667e2ec4383e01fdd216dbd5441999eb66a88cb195bbdd"
+        },
+        "byte-denied": {
+          "valid": 3,
+          "declined": 72,
+          "cases": 75,
+          "worker_stdout": "a4fc68a1ce0026fd6a0e209b9ccf4225ee4ede6aac18e03f118db930d34114ee"
+        },
+        "no-payload": {
+          "valid": 1,
+          "declined": 74,
+          "cases": 75,
+          "worker_stdout": "b66aac9f9df9db1d34c33ae5fa478dc904a52a7adf89faa6cfa23c1cd734629f"
+        }
+      }
+    },
+    "swapped-original": {
+      "route": {
+        "fields": [
+          {
+            "bias": 3,
+            "output_offset": 6,
+            "product": 2
+          },
+          {
+            "bias": 6,
+            "output_offset": 0,
+            "product": 5
+          }
+        ],
+        "forward_field": 0,
+        "matrix": 0,
+        "output_backing": "one aligned backing with independent output owners and automatic inline placement when eligible",
+        "schedule": "one matrix traversal, ordered forward and transposed products, two private output banks"
+      },
+      "object": "10ca79fff3b4709dcd61879d622ec0be676e96bbd2ce2f15cb875afd35a6b3c4",
+      "worker": "7d7e60248095f3f4a2717a25f305d9ed6749dada8db25da88665c566d296f239",
+      "checks": {
+        "system": {
+          "valid": 70,
+          "declined": 8,
+          "cases": 78,
+          "worker_stdout": "21059d7e472e208dacc9b399336da9ab5478a45b38b080a145e771e9ffec37c6"
+        },
+        "bounded-generous": {
+          "valid": 69,
+          "declined": 8,
+          "cases": 77,
+          "worker_stdout": "9a767b3dc2f9a40b41e485451d6e706769ec6fabc6101febfec32cfb3e47b9b9"
+        },
+        "two-records": {
+          "valid": 3,
+          "declined": 74,
+          "cases": 77,
+          "worker_stdout": "63e048e1408ab86166360e8afa9957fb9ea1a75aee9f252861c660db81636c9a"
+        },
+        "byte-denied": {
+          "valid": 1,
+          "declined": 76,
+          "cases": 77,
+          "worker_stdout": "251c7165f78336dbb3b9198563195f52edce8cf2aecb7f3deda98b2d0214635b"
+        },
+        "no-payload": {
+          "valid": 1,
+          "declined": 76,
+          "cases": 77,
+          "worker_stdout": "b0f020844d71c669de9e097ccdfbe5bd9347e6f215bfc7b4e8cd6fdca8195c3a"
+        }
+      }
+    },
+    "swapped-decoded": {
+      "route": {
+        "fields": [
+          {
+            "bias": 3,
+            "output_offset": 6,
+            "product": 2
+          },
+          {
+            "bias": 6,
+            "output_offset": 0,
+            "product": 5
+          }
+        ],
+        "forward_field": 0,
+        "matrix": 0,
+        "output_backing": "one aligned backing with independent output owners and automatic inline placement when eligible",
+        "schedule": "one matrix traversal, ordered forward and transposed products, two private output banks"
+      },
+      "object": "10ca79fff3b4709dcd61879d622ec0be676e96bbd2ce2f15cb875afd35a6b3c4",
+      "worker": "7d7e60248095f3f4a2717a25f305d9ed6749dada8db25da88665c566d296f239",
+      "checks": {
+        "system": {
+          "valid": 70,
+          "declined": 8,
+          "cases": 78,
+          "worker_stdout": "21059d7e472e208dacc9b399336da9ab5478a45b38b080a145e771e9ffec37c6"
+        },
+        "bounded-generous": {
+          "valid": 69,
+          "declined": 8,
+          "cases": 77,
+          "worker_stdout": "9a767b3dc2f9a40b41e485451d6e706769ec6fabc6101febfec32cfb3e47b9b9"
+        },
+        "two-records": {
+          "valid": 3,
+          "declined": 74,
+          "cases": 77,
+          "worker_stdout": "63e048e1408ab86166360e8afa9957fb9ea1a75aee9f252861c660db81636c9a"
+        },
+        "byte-denied": {
+          "valid": 1,
+          "declined": 76,
+          "cases": 77,
+          "worker_stdout": "251c7165f78336dbb3b9198563195f52edce8cf2aecb7f3deda98b2d0214635b"
+        },
+        "no-payload": {
+          "valid": 1,
+          "declined": 76,
+          "cases": 77,
+          "worker_stdout": "b0f020844d71c669de9e097ccdfbe5bd9347e6f215bfc7b4e8cd6fdca8195c3a"
+        }
+      }
+    }
+  }
+}

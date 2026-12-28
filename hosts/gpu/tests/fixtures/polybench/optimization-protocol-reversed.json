@@ -1,0 +1,52 @@
+{
+  "schema": "mech.polybench.optimization-protocol.v1",
+  "suite": "PolyBench/C 4.2.1 beta",
+  "dataset": "MINI",
+  "numeric_profile": "F64",
+  "baseline": "baseline-m3-mini.json",
+  "previous_partition": "optimization-protocol.json",
+  "starting_compiler": "7080d46c13e355723d49977fe9af159bed9253a0",
+  "starting_report": "qualification/complete-and-compiled-entry-parity/README.md",
+  "optimization": [
+    "adi",
+    "fdtd-2d",
+    "floyd-warshall",
+    "gemver",
+    "gesummv",
+    "heat-3d",
+    "jacobi-1d",
+    "jacobi-2d",
+    "lu",
+    "ludcmp",
+    "symm",
+    "syr2k",
+    "syrk",
+    "trisolv",
+    "trmm"
+  ],
+  "holdout": [
+    "2mm",
+    "3mm",
+    "atax",
+    "bicg",
+    "cholesky",
+    "correlation",
+    "covariance",
+    "deriche",
+    "doitgen",
+    "durbin",
+    "gemm",
+    "gramschmidt",
+    "mvt",
+    "nussinov",
+    "seidel-2d"
+  ],
+  "objective": "Bring all fifteen optimization programs below 1.0 times strict C on both complete calls and compiled entry in a fresh matched suite.",
+  "selection": [
+    "Choose and retain compiler changes using only optimization-set timings and profiles.",
+    "Freeze the new compiler after it reaches parity on both clocks. Then remeasure the parity holdout with the starting compiler and strict C to count regressions.",
+    "Use fresh matched previous compiler and C measurements for each comparison. Count wins using unrounded Mech/C ratios.",
+    "Keep Mech source, strict C controls, timers and correctness requirements fixed. Publish to PR 1001.",
+    "Use both sets for joint optimization after the parity holdout regression report."
+  ]
+}

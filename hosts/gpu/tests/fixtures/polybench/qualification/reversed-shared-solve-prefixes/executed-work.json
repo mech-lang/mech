@@ -1,0 +1,43 @@
+{
+  "rows": 40,
+  "paired_solves": 19,
+  "ordered_dot_terms": 780,
+  "previous_solved_prefix_cells_read": 780,
+  "current_solved_prefix_cells_read": 400,
+  "previous": {
+    "storage": {
+      "requests": 1,
+      "requested_bytes": 320,
+      "copied_bytes_runtime_counter": 320,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 320
+    },
+    "phase": {
+      "code_bytes": 648,
+      "stack_bytes": 112,
+      "contiguous_row_folds": [
+        23
+      ]
+    }
+  },
+  "current": {
+    "storage": {
+      "requests": 1,
+      "requested_bytes": 320,
+      "copied_bytes_runtime_counter": 320,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 320
+    },
+    "phase": {
+      "code_bytes": 1212,
+      "stack_bytes": 160,
+      "contiguous_row_folds": [
+        23
+      ],
+      "paired_row_solves": [
+        23,
+        44
+      ]
+    }
+  }
+}

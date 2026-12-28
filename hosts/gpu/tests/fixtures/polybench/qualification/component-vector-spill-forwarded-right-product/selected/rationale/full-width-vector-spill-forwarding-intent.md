@@ -1,0 +1,1 @@
+Keep the inline full-row product that reached complete-call parity. Extend the existing AArch64 private spill forwarding proof to full SIMD registers under a separate opt-in. Replace repeated reloads with moves only when a live SIMD register is proved to hold the same complete private spill slot. Preserve the direct and ordinary host boundaries.

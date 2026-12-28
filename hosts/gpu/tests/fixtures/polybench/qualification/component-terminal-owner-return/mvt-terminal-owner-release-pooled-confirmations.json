@@ -1,0 +1,80 @@
+{
+  "whole": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 0.7465733761796879,
+        "new_ratio": 0.6799083585350668,
+        "speedup_percent": 9.805000454510914,
+        "interval95_percent": [
+          3.4919572844447577,
+          19.83392387222036
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.4233389605171547,
+        "new_ratio": 1.2185007533939014,
+        "speedup_percent": 16.81067545938857,
+        "interval95_percent": [
+          6.522857118455683,
+          26.11522054597206
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.0308379956139468,
+        "new_ratio": 0.9102026406871108,
+        "speedup_percent": 13.25368105236089,
+        "interval95_percent": [
+          7.424508967616794,
+          19.994195080932855
+        ]
+      }
+    },
+    "campaigns": [
+      "mvt-terminal-owner-release",
+      "mvt-terminal-owner-release-recheck"
+    ],
+    "observation_sha256": [
+      "769644d3f43b9a86fa3aea96ce14faf89d51d36928c58e82949f9ef2f1f61573",
+      "57472eb32dba55cf40e80f10cf368ae00b11b1b3f2605acd15b1948767524cc1"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 0.7414144509820954,
+        "new_ratio": 0.6036882255147701,
+        "speedup_percent": 22.814131474882583,
+        "interval95_percent": [
+          13.364141470875035,
+          39.11053409529601
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.0408097229954192,
+        "new_ratio": 0.8756518145276769,
+        "speedup_percent": 18.86113929391304,
+        "interval95_percent": [
+          8.86108231336089,
+          28.47567196245344
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.8784482735776055,
+        "new_ratio": 0.7270630578436796,
+        "speedup_percent": 20.821469898760014,
+        "interval95_percent": [
+          13.843848341647247,
+          30.152241040873218
+        ]
+      }
+    },
+    "campaigns": [
+      "mvt-terminal-owner-release",
+      "mvt-terminal-owner-release-recheck"
+    ],
+    "observation_sha256": [
+      "33d51c0d92106b6e1af134d297d71c5ce0376c0d50bb3cf44321ec2f9eb7c4a2",
+      "a9279ca50f7f209e3b4414fa783336c6eea9307605c02d7b8a3d348c8d75a7ee"
+    ]
+  }
+}

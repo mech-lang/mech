@@ -1,0 +1,504 @@
+{
+  "schema": "mech.polybench.unqualified-runtime-experiment.v1",
+  "created_at": "2026-11-29T07:11:02.463320+00:00",
+  "name": "inline-snapshot-registration",
+  "plan": {
+    "schema": "mech.polybench.prospective-compiler-experiment.v1",
+    "source_parent": "c38c4b1dc561290409509b3f3c3ba9fc604f239f",
+    "foundation_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+    "accepted_round": 59,
+    "accepted_scores": {
+      "optimization": 7.852513248471486,
+      "holdout": 23.989161547848273
+    },
+    "accepted_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+    "accepted_driver": "/private/tmp/mech-polybench-optimization/round-69/closed-map-result-validation/closed-map-result-validation-complete-driver",
+    "accepted_driver_sha256": "fd5cc466e803c5edcd8fa91065f39a3ad44386d8c568ffbec355568f32359c40",
+    "formal_history_index": 65,
+    "active_target": {
+      "case": "durbin",
+      "mech_over_c": 20.321357519826964,
+      "mech_median_seconds": 2.625e-05,
+      "c_median_seconds": 1.2917444109916687e-06
+    },
+    "target_policy": "optimization-target-policy-v2.json",
+    "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+    "training_probe": {
+      "actors": [
+        "accepted59",
+        "candidate"
+      ],
+      "samples_per_actor_case": 7,
+      "observations": 210,
+      "selection": "Exactly one fresh-process O15 probe per qualified materially changed FP. Select iff raw equal-weight GM accepted59/candidate median speedup>1 AND active Durbin raw speedup>1,all source counters exact andR62 native lowering preserved. H unused."
+    },
+    "reporting": "O/target raw speedups and every regression; formal O/H separately only if selected. Allocation counts/requested bytes are diagnostic not RSS or total peak memory. Native static instruction/code/stack does not claim hardware retired instructions. Accepted remains7.852513/23.989162 until strict formal promotion.",
+    "created_at": "2026-11-29T06:56:48.897776+00:00",
+    "name": "inline-snapshot-registration",
+    "foundation_commit": "695da6d5b72f9eeef8e9287b2fa389c4d698e98c",
+    "versions": {
+      "ir": 453,
+      "work": 157,
+      "abi": 48
+    },
+    "source_paths": [
+      "hosts/gpu/src/native_artifact/codegen/options.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs",
+      "hosts/gpu/src/native_artifact/program/image/identity.rs",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+      "src/core/src/memory_runtime/budget.rs",
+      "src/core/src/memory_runtime/mod.rs",
+      "src/core/src/snapshot/validation.rs",
+      "src/core/src/snapshot/private_unsigned_matrix.rs",
+      "src/core/src/snapshot/private_unsigned_append.rs",
+      "src/core/src/snapshot/owned_string.rs",
+      "src/core/src/snapshot/unique_admission_tests.rs",
+      "src/core/src/snapshot/inline_registration_tests.rs",
+      "src/engine/src/resident/numeric/mod.rs"
+    ],
+    "profiling_basis": "R101 actual byte-bound C uses prepared raw arrays. R107 matched checked-call profiles place 8.75%/8.44% total self-context samples in canonical constant imports. R105/R106 actual allocation traces locate ten independent imports with twenty allocations/2160 requested bytes. R106 reducing fixed-bank allocations failed O and Durbin selection. Its setup+cleanup fractions stayed near29%. Constant inventory is seven native scalars and three Index literals; this change preserves all ten canonical owners rather than requiring unproved scalar-only elision.",
+    "transformation": "Keep every canonical Value and full original byte/node/work obligation. Give immutable payload registry one inline weak-root slot; only further simultaneous/rebound imports use existing bounded intrusive registration nodes. Root ownership retains either inline-slot proof or original stable registration. Combine the same-account byte/node claim ownership so the smaller wrapper pays for inline registry metadata within the original complete owner envelope. Preserve registry alias reuse, latest regular entry precedence and independent imports, failed admission, no external owner/canonical read removal. No unsafe registry or variable-sized weak vector.",
+    "invariants": [
+      "Fixed30 sources,inputs,C flags/binaries,caps,tolerances,split,timer/cache/weights unchanged; slowest optimization Durbin. H report-only, never profiles/selects/vetoes/retries.",
+      "Cranelift sole Mech generator; maintain direct native scalar Bool/U64/I64/F64 and exact R62 generated numeric code/Seidel lowering. No interpreter, generic per-op dispatch/allocation, global cache or session reuse.",
+      "Canonical owners remain real Values; public budget import reuse, schema owner/shape identity, private numeric handoff, cold paths and external aliases remain supported. Inline slot only for original payload shape; rebound shapes retain regular node. No benchmark names,dimensions or value special cases.",
+      "Keep original logical owner/container/claim envelopes,source work and error hooks. Compact node+byte token retains same account and restrictive views, nodes-before-bytes claim order, transactional failure and release; no node count/byte price reduction. Complete actual metadata must fit original paired root/data allowance on supported layouts.",
+      "Inline weak slot cannot be reused until its owner unlinks, including strong-count-zero concurrent destruction. Regular nodes retain bounded neighbor removal. Lookup must never drop a possibly-last upgraded nonmatching root under the shared registry gate. No strong data/root cycle.",
+      "All physical construction completes before registry publication. Cleanup unlinks before byte/node release; no stale weak root can bind a new allocation. Private unpublished values have no weak owner until finish; append shape updates remain exact.",
+      "No edits while owned jobs run; preserve every attempt/log/source. Four scalar/program feature configurations, core alias/concurrent/poison/resource/private ownership tests, all30 original/decoded/restored checks, scalar/compression regressions, O17002 finite C values and exact accepted59 counters. Byte-exact O native code required. Actual allocation diagnostic must demonstrate the eliminated ownership allocations; no latency inference from counts.",
+      "Exactly one qualified210 O probe; select raw aggregate>1 and Durbin>1. Freeze and push before formal65 (900 observations) if selected. Strict O<7.852513248471486 promotion; H report only. No performance retries or exclusions; restore exact accepted59 then R62 after rejection."
+    ],
+    "qualification": "Before timing, measure actual core layouts and original complete logical envelope; prove compatibility formulas independently against prechange fixtures. Cover inline,regular,mixed,same/foreign/restricted budget,same/different schema owner,rebound shape, raw/admitted aliases, private matrix append/publication/string transfer, failure hook sequence,node overflow/denial, poisoned gate, concurrent matching/nonmatching lookup/destruction, weak lifetime and no residual claims. Existing broad gates plus physical one-call allocation trace. All source counters and O native code identical to comparator.",
+    "status": "Prospective unimplemented source plan; zero candidate performance observations."
+  },
+  "compiler_fingerprint": "83bf61ea24b09f67b670f4388fb593d9e09f05aa83f873440d51ce8776e72f98",
+  "versions": {
+    "ir": 453,
+    "work": 157,
+    "abi": 48
+  },
+  "qualification": {
+    "complete": false,
+    "scope": "Focused Core snapshot validation/ownership,scalar matrix/string private handoff,weak identity,node/byte failure/census and concurrent alias/registry tests. Broad native qualification and timing did not start.",
+    "core": {
+      "command": [
+        "cargo",
+        "test",
+        "--release",
+        "-p",
+        "mech-core",
+        "--no-default-features",
+        "--features",
+        "baselib,compiler,serde",
+        "--lib",
+        "--",
+        "snapshot::validation",
+        "memory_runtime::budget",
+        "--test-threads=1",
+        "--nocapture"
+      ],
+      "compiler_fingerprint": "83bf61ea24b09f67b670f4388fb593d9e09f05aa83f873440d51ce8776e72f98",
+      "exit_code": 101,
+      "source_unchanged": true,
+      "wall_seconds": 18.597299749962986,
+      "passed_tests": [],
+      "complete": false
+    },
+    "tests_passed": 107,
+    "tests_failed": 2,
+    "failed_tests": [
+      "first_admission_uses_exclusive_empty_registry_only_without_observers",
+      "registration_link_exclusivity_keeps_concurrent_imports_and_retirements_safe"
+    ],
+    "new_focused_tests_passed": 7
+  },
+  "decision": "reject_before_performance",
+  "reasons": [
+    "Inline lookup must upgrade the sole weak root before reading its budget/schema identity. Nonmatching foreign lookups temporarily retain a foreign canonical owner past that caller's final drop,violating the existing cross-account cleanup test. Deferred dropping avoids a deadlock but does not preserve prompt foreign claim release. Do not weaken the test or report this as a permanent leak.",
+    "Unique first admission now requires one shared publication gate instead of its original zero shared gates. This loses an existing maintained private-owner preparation property; no timing claim is made."
+  ],
+  "layout_prototype": {
+    "scope": "Mirror linked to frozenR106 public Core types; actual focused Core layout test subsequently confirmed.",
+    "physical_root_bytes": 72,
+    "original_logical_root_bytes": 96,
+    "payload_bytes": 144,
+    "payload_layout_unchanged": true,
+    "joint_byte_node_token_bytes": 40,
+    "original_claim_metadata_bytes": 216,
+    "weak_shell_bytes": 160
+  },
+  "not_run": [
+    "native feature/broad qualification",
+    "Object/counter gates",
+    "allocator trace",
+    "210-observation O probe",
+    "formal history65",
+    "holdout"
+  ],
+  "official_performance_observations": 0,
+  "holdout_observations": 0,
+  "accepted_index_unchanged": 59,
+  "accepted_scores_unchanged": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "history_entries_unchanged": 65,
+  "working_foundation_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "goal_turn_classification": "progress: implemented a general ownership prototype and seven focused tests; existing concurrent-cleanup qualification exposed a real mechanism failure,so source is preserved and rejected before any benchmark selection. No goal achievement claimed.",
+  "next_investigation": "Return to compiler proof of unobserved native-word constant canonical owners. Distinguish source-visible/cold/retirement/worker canonical uses from independent word uses before any elision. Keep every standalone Core canonical Value import semantics unchanged. General physical coallocation retaining the existing registration keys is an alternative if safe accounting and layout can be proved; do not repeat inline weak-only lookup.",
+  "working_source_restored": true,
+  "restored_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "archives": {
+    "attempt-1/core-result.json": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/core-result.json.gz",
+      "sha256": "431fe19293fa0785e40c741de078067404fa022d6d374be3a45ea297eb5e6edd",
+      "compressed_sha256": "fa8b80a19520c6387dfcf4a7e8c2dcdd53651fb41e5b5a351e46d565af303279"
+    },
+    "attempt-1/core.log": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/core.log.gz",
+      "sha256": "3d84aee4d0ab62976bd160b80add8aa6aa5e68f60fdf8d130c6eb52d5cfad08c",
+      "compressed_sha256": "66570daa5eee1a8e90635b8bd61fb878662a80bae3c21b6d6c3fc4a7daaebe1d"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/codegen/options.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/hosts/gpu/src/native_artifact/codegen/options.rs.gz",
+      "sha256": "70f6f73fdebf987efbb51f74406fb4244eca2d1bc70b498ca965d7f5b7eea447",
+      "compressed_sha256": "6c1adfa08379ee534fd94a386049cab18115a4df3d26bcabca7ff68bd8f98ac8"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/mod.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/mod.rs.gz",
+      "sha256": "ae368fb8b68593cf325ce512701b36d5f8837175c5404e3458f476e810e92972",
+      "compressed_sha256": "bff37103a8d1fbeaa63565ea73eb090ed831da65ab1de78eb1b6f7efdd0aed5b"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs.gz",
+      "sha256": "3d8d203e34de86957525fc26057c1bf7bad55eaf126e23b3f354811f9f75e953",
+      "compressed_sha256": "63b59090a0bdfd3f186f3a20ad69877d3d73651c786a98499349a39cc27ffebf"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs.gz",
+      "sha256": "565c5beb398ac3dbc19c56b35897873d41aaf31b0d5939cb279d7ab2ace3ae1c",
+      "compressed_sha256": "390c3baee9c6bde2c43d9dba844edd18cafde6be3ce3df6892530f85fa129e47"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs.gz",
+      "sha256": "ccc792209117ccc0ea4843bbf9930085c043a83ef566b50293b2be2e7e4742bf",
+      "compressed_sha256": "4fd64f1aa6c101f1d1a7b0728a7317b99cef0e708de2e8cdf24aa1e7ed0ec1ef"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs.gz",
+      "sha256": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+      "compressed_sha256": "000f6c27844c10008f2a01342b636316d711f40bb33a4b55ae21e12334e25502"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/image/identity.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "sha256": "28be553b80834169a39cfbb524eec333886861c79af3af5bda3e4fb31a12273a",
+      "compressed_sha256": "1af7a5e526b8ff2bb68f6f72cdb141e1199179236d256d3645ddb0f42a780fe2"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs.gz",
+      "sha256": "fcfcd2a0ddb6e3e415550dce3e0f04c273163bc07f43380c7d74a45833a2022f",
+      "compressed_sha256": "9aed8a7c5fff3c0c63d787384b92317a24a6c50937ce5b5bf8cb7c1c284d84fb"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs.gz",
+      "sha256": "b1b7cb54bb6cd343dfa9a156d685af42ce243aeaad50304ea770df467d9a7bc2",
+      "compressed_sha256": "b7ba2e7ea3b2cf82fb979cb45e96738e6d8e6f21c9ff94fb153dbce8484ad37a"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs.gz",
+      "sha256": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a",
+      "compressed_sha256": "054775687e3f220aaa448075482f512cd900a051ec5fa4771612359bfbdd9d63"
+    },
+    "attempt-1/source/src/core/src/memory_runtime/budget.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/src/core/src/memory_runtime/budget.rs.gz",
+      "sha256": "0f7c193e90896fd050e63420cba65cfced42a7bb04a80642f68778471ef921a9",
+      "compressed_sha256": "28f14dd7635a7bc183595c532b9a63a41644f7781105e29a1e9614a58a71c452"
+    },
+    "attempt-1/source/src/core/src/memory_runtime/mod.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/src/core/src/memory_runtime/mod.rs.gz",
+      "sha256": "ac0573d3e533caa2adb9186ddbd537dae0807dcef2f1c96628912992d40ca6ed",
+      "compressed_sha256": "b11ce667287a73a43479cc019131f8953f76ef21d88a0499357598d6172ff3c7"
+    },
+    "attempt-1/source/src/core/src/snapshot/inline_registration_tests.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/src/core/src/snapshot/inline_registration_tests.rs.gz",
+      "sha256": "cd05696a3d9c3d5795db220ef25ed86c8dd63c067e5de54f7c0542c6e9edbb29",
+      "compressed_sha256": "9f3b98d7dd3bf3a476e07adeef7c10420353f86046de84246a3186b8f90af450"
+    },
+    "attempt-1/source/src/core/src/snapshot/owned_string.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/src/core/src/snapshot/owned_string.rs.gz",
+      "sha256": "44d81bd460c1783367243abe83f68d8561bcba4c5194e7559a68be18ccef2899",
+      "compressed_sha256": "b858d353d4ace10659c771649551f690e6c0ca2bbf43a9415e1d94b20b5405d6"
+    },
+    "attempt-1/source/src/core/src/snapshot/private_unsigned_append.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/src/core/src/snapshot/private_unsigned_append.rs.gz",
+      "sha256": "a745888d5203fa4c0827ffef7ca3bcb2ef2c6208d825c018639809597c444775",
+      "compressed_sha256": "adcd8bf3b35f07bd5bb0218da936229ef99b27e55853b610c5bb2771aa4ccd4c"
+    },
+    "attempt-1/source/src/core/src/snapshot/private_unsigned_matrix.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/src/core/src/snapshot/private_unsigned_matrix.rs.gz",
+      "sha256": "7f4e12810dee0e05fadaf84e070287cadfec5e847d63127cfc77bec5cd8fa754",
+      "compressed_sha256": "e21c37c33017e0af5c0756c2a61995978f622db8e8bd4807c8fe08606f79306b"
+    },
+    "attempt-1/source/src/core/src/snapshot/unique_admission_tests.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/src/core/src/snapshot/unique_admission_tests.rs.gz",
+      "sha256": "f2a848d78432b9277d36bca3793ffa477ecc76d39987577df81368ef8b8538f1",
+      "compressed_sha256": "c519a605b0676acd7bf522afe37a54d7b4c0b1860cee173ccec243af881e133c"
+    },
+    "attempt-1/source/src/core/src/snapshot/validation.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/src/core/src/snapshot/validation.rs.gz",
+      "sha256": "12c232f68bbee48fa868bc71864a156e648822605ee99ad404eef9f3f9c8b821",
+      "compressed_sha256": "e18279b8ef1021ed20c21a148dabd97101a5a6add55af8329a9aabeda139d18f"
+    },
+    "attempt-1/source/src/engine/src/resident/numeric/mod.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/attempt-1/source/src/engine/src/resident/numeric/mod.rs.gz",
+      "sha256": "c2069d4d39246fe9161c77c7395eedb7b9df747be70187a8837ebbb218018e62",
+      "compressed_sha256": "d1bf3fffdec95ab14515bab4cfae0024035bed5bf348368faf14ed13741a7801"
+    },
+    "candidate-source/hosts/gpu/src/native_artifact/codegen/options.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/hosts/gpu/src/native_artifact/codegen/options.rs.gz",
+      "sha256": "70f6f73fdebf987efbb51f74406fb4244eca2d1bc70b498ca965d7f5b7eea447",
+      "compressed_sha256": "6c1adfa08379ee534fd94a386049cab18115a4df3d26bcabca7ff68bd8f98ac8"
+    },
+    "candidate-source/hosts/gpu/src/native_artifact/program/codegen/mod.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/hosts/gpu/src/native_artifact/program/codegen/mod.rs.gz",
+      "sha256": "ae368fb8b68593cf325ce512701b36d5f8837175c5404e3458f476e810e92972",
+      "compressed_sha256": "bff37103a8d1fbeaa63565ea73eb090ed831da65ab1de78eb1b6f7efdd0aed5b"
+    },
+    "candidate-source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs.gz",
+      "sha256": "3d8d203e34de86957525fc26057c1bf7bad55eaf126e23b3f354811f9f75e953",
+      "compressed_sha256": "63b59090a0bdfd3f186f3a20ad69877d3d73651c786a98499349a39cc27ffebf"
+    },
+    "candidate-source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs.gz",
+      "sha256": "565c5beb398ac3dbc19c56b35897873d41aaf31b0d5939cb279d7ab2ace3ae1c",
+      "compressed_sha256": "390c3baee9c6bde2c43d9dba844edd18cafde6be3ce3df6892530f85fa129e47"
+    },
+    "candidate-source/hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs.gz",
+      "sha256": "ccc792209117ccc0ea4843bbf9930085c043a83ef566b50293b2be2e7e4742bf",
+      "compressed_sha256": "4fd64f1aa6c101f1d1a7b0728a7317b99cef0e708de2e8cdf24aa1e7ed0ec1ef"
+    },
+    "candidate-source/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs.gz",
+      "sha256": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+      "compressed_sha256": "000f6c27844c10008f2a01342b636316d711f40bb33a4b55ae21e12334e25502"
+    },
+    "candidate-source/hosts/gpu/src/native_artifact/program/image/identity.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "sha256": "28be553b80834169a39cfbb524eec333886861c79af3af5bda3e4fb31a12273a",
+      "compressed_sha256": "1af7a5e526b8ff2bb68f6f72cdb141e1199179236d256d3645ddb0f42a780fe2"
+    },
+    "candidate-source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs.gz",
+      "sha256": "fcfcd2a0ddb6e3e415550dce3e0f04c273163bc07f43380c7d74a45833a2022f",
+      "compressed_sha256": "9aed8a7c5fff3c0c63d787384b92317a24a6c50937ce5b5bf8cb7c1c284d84fb"
+    },
+    "candidate-source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs.gz",
+      "sha256": "b1b7cb54bb6cd343dfa9a156d685af42ce243aeaad50304ea770df467d9a7bc2",
+      "compressed_sha256": "b7ba2e7ea3b2cf82fb979cb45e96738e6d8e6f21c9ff94fb153dbce8484ad37a"
+    },
+    "candidate-source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs.gz",
+      "sha256": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a",
+      "compressed_sha256": "054775687e3f220aaa448075482f512cd900a051ec5fa4771612359bfbdd9d63"
+    },
+    "candidate-source/src/core/src/memory_runtime/budget.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/src/core/src/memory_runtime/budget.rs.gz",
+      "sha256": "0f7c193e90896fd050e63420cba65cfced42a7bb04a80642f68778471ef921a9",
+      "compressed_sha256": "28f14dd7635a7bc183595c532b9a63a41644f7781105e29a1e9614a58a71c452"
+    },
+    "candidate-source/src/core/src/memory_runtime/mod.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/src/core/src/memory_runtime/mod.rs.gz",
+      "sha256": "ac0573d3e533caa2adb9186ddbd537dae0807dcef2f1c96628912992d40ca6ed",
+      "compressed_sha256": "b11ce667287a73a43479cc019131f8953f76ef21d88a0499357598d6172ff3c7"
+    },
+    "candidate-source/src/core/src/snapshot/inline_registration_tests.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/src/core/src/snapshot/inline_registration_tests.rs.gz",
+      "sha256": "cd05696a3d9c3d5795db220ef25ed86c8dd63c067e5de54f7c0542c6e9edbb29",
+      "compressed_sha256": "9f3b98d7dd3bf3a476e07adeef7c10420353f86046de84246a3186b8f90af450"
+    },
+    "candidate-source/src/core/src/snapshot/owned_string.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/src/core/src/snapshot/owned_string.rs.gz",
+      "sha256": "44d81bd460c1783367243abe83f68d8561bcba4c5194e7559a68be18ccef2899",
+      "compressed_sha256": "b858d353d4ace10659c771649551f690e6c0ca2bbf43a9415e1d94b20b5405d6"
+    },
+    "candidate-source/src/core/src/snapshot/private_unsigned_append.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/src/core/src/snapshot/private_unsigned_append.rs.gz",
+      "sha256": "a745888d5203fa4c0827ffef7ca3bcb2ef2c6208d825c018639809597c444775",
+      "compressed_sha256": "adcd8bf3b35f07bd5bb0218da936229ef99b27e55853b610c5bb2771aa4ccd4c"
+    },
+    "candidate-source/src/core/src/snapshot/private_unsigned_matrix.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/src/core/src/snapshot/private_unsigned_matrix.rs.gz",
+      "sha256": "7f4e12810dee0e05fadaf84e070287cadfec5e847d63127cfc77bec5cd8fa754",
+      "compressed_sha256": "e21c37c33017e0af5c0756c2a61995978f622db8e8bd4807c8fe08606f79306b"
+    },
+    "candidate-source/src/core/src/snapshot/unique_admission_tests.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/src/core/src/snapshot/unique_admission_tests.rs.gz",
+      "sha256": "f2a848d78432b9277d36bca3793ffa477ecc76d39987577df81368ef8b8538f1",
+      "compressed_sha256": "c519a605b0676acd7bf522afe37a54d7b4c0b1860cee173ccec243af881e133c"
+    },
+    "candidate-source/src/core/src/snapshot/validation.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/src/core/src/snapshot/validation.rs.gz",
+      "sha256": "12c232f68bbee48fa868bc71864a156e648822605ee99ad404eef9f3f9c8b821",
+      "compressed_sha256": "e18279b8ef1021ed20c21a148dabd97101a5a6add55af8329a9aabeda139d18f"
+    },
+    "candidate-source/src/engine/src/resident/numeric/mod.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/candidate-source/src/engine/src/resident/numeric/mod.rs.gz",
+      "sha256": "c2069d4d39246fe9161c77c7395eedb7b9df747be70187a8837ebbb218018e62",
+      "compressed_sha256": "d1bf3fffdec95ab14515bab4cfae0024035bed5bf348368faf14ed13741a7801"
+    },
+    "core-result.json": {
+      "path": "qualification/round-108-inline-snapshot-registration/core-result.json.gz",
+      "sha256": "431fe19293fa0785e40c741de078067404fa022d6d374be3a45ea297eb5e6edd",
+      "compressed_sha256": "fa8b80a19520c6387dfcf4a7e8c2dcdd53651fb41e5b5a351e46d565af303279"
+    },
+    "current-work.json": {
+      "path": "qualification/round-108-inline-snapshot-registration/current-work.json.gz",
+      "sha256": "42ffc63b180488fbf0fae7b67e3f9d9cd94b1fe312e0f90605caa51522fd3fdb",
+      "compressed_sha256": "2dc92fb0fd112ccfab6e4a6ede8580170e21293538bb5833279ae1142a89c05f"
+    },
+    "finish-source.py": {
+      "path": "qualification/round-108-inline-snapshot-registration/finish-source.py.gz",
+      "sha256": "2485d7c8345e1741c320c375763b5ebf9f5ec4aafc99597cc7a8c2e218b79708",
+      "compressed_sha256": "265900e20b1d3ee9bd688a981ac6b45ad37c05fa747a54ce410371ab69f5f30f"
+    },
+    "implement.py": {
+      "path": "qualification/round-108-inline-snapshot-registration/implement.py.gz",
+      "sha256": "0dee672f162ec050e166260e8419429a06fcf9133e79c817508c9349c623fc3a",
+      "compressed_sha256": "1192a73e8ecafd36f05c939e8823b5936791a5bd71d3e6eab171809c7c0fba3f"
+    },
+    "layout-build.log": {
+      "path": "qualification/round-108-inline-snapshot-registration/layout-build.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "layout-prototype.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/layout-prototype.rs.gz",
+      "sha256": "7fde7fb5093a618ebe6a9a767367a188bebf92c49962e5021fe13790577ed08c",
+      "compressed_sha256": "76cf6dcbf1dbc1b776d9104faab0c9a483fccfe11ef1284dbeed580c0697fc69"
+    },
+    "layout-prototype.stdout": {
+      "path": "qualification/round-108-inline-snapshot-registration/layout-prototype.stdout.gz",
+      "sha256": "58e277298c84f3dcf71f8c0d7ac720a2c99fef55dff2c117483d3713f8bc09c7",
+      "compressed_sha256": "41d0cbe813bde456b96ed98d9809de3b384274b3e6bc13778955d764a558e339"
+    },
+    "plan.json": {
+      "path": "qualification/round-108-inline-snapshot-registration/plan.json.gz",
+      "sha256": "b4e58a4e79a2caabfbd455e8bbd141e54ade9aa2130ce6a42e3a8c157ecce960",
+      "compressed_sha256": "60a25e36cfd9ccc15b27963171f8dcc661875777fa917b2892e567e924601a04"
+    },
+    "prechange-source/hosts/gpu/src/native_artifact/codegen/options.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/hosts/gpu/src/native_artifact/codegen/options.rs.gz",
+      "sha256": "70f6f73fdebf987efbb51f74406fb4244eca2d1bc70b498ca965d7f5b7eea447",
+      "compressed_sha256": "6c1adfa08379ee534fd94a386049cab18115a4df3d26bcabca7ff68bd8f98ac8"
+    },
+    "prechange-source/hosts/gpu/src/native_artifact/program/codegen/mod.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/hosts/gpu/src/native_artifact/program/codegen/mod.rs.gz",
+      "sha256": "e508e45403a9ad40d4ebfcf0f617fb5b9f1bd531b1effe9abfc7ae25488e9fc1",
+      "compressed_sha256": "8eb6e1a306b9a1079b9a6ebd2c73df3ca7dccd2e012179b98becc69f6f59f775"
+    },
+    "prechange-source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs.gz",
+      "sha256": "3d8d203e34de86957525fc26057c1bf7bad55eaf126e23b3f354811f9f75e953",
+      "compressed_sha256": "63b59090a0bdfd3f186f3a20ad69877d3d73651c786a98499349a39cc27ffebf"
+    },
+    "prechange-source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs.gz",
+      "sha256": "565c5beb398ac3dbc19c56b35897873d41aaf31b0d5939cb279d7ab2ace3ae1c",
+      "compressed_sha256": "390c3baee9c6bde2c43d9dba844edd18cafde6be3ce3df6892530f85fa129e47"
+    },
+    "prechange-source/hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs.gz",
+      "sha256": "ccc792209117ccc0ea4843bbf9930085c043a83ef566b50293b2be2e7e4742bf",
+      "compressed_sha256": "4fd64f1aa6c101f1d1a7b0728a7317b99cef0e708de2e8cdf24aa1e7ed0ec1ef"
+    },
+    "prechange-source/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs.gz",
+      "sha256": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+      "compressed_sha256": "000f6c27844c10008f2a01342b636316d711f40bb33a4b55ae21e12334e25502"
+    },
+    "prechange-source/hosts/gpu/src/native_artifact/program/image/identity.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "sha256": "aec43fa7bfcc14b85fba19325d3eeb8f171d40dc53d03cd01c13d1f84bd9a72f",
+      "compressed_sha256": "29d3f7c88a27794a51a7f71192d9ab0d5a11f2c4880c410107fa5f9dbfe8ab66"
+    },
+    "prechange-source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs.gz",
+      "sha256": "fcfcd2a0ddb6e3e415550dce3e0f04c273163bc07f43380c7d74a45833a2022f",
+      "compressed_sha256": "9aed8a7c5fff3c0c63d787384b92317a24a6c50937ce5b5bf8cb7c1c284d84fb"
+    },
+    "prechange-source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs.gz",
+      "sha256": "b1b7cb54bb6cd343dfa9a156d685af42ce243aeaad50304ea770df467d9a7bc2",
+      "compressed_sha256": "b7ba2e7ea3b2cf82fb979cb45e96738e6d8e6f21c9ff94fb153dbce8484ad37a"
+    },
+    "prechange-source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs.gz",
+      "sha256": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a",
+      "compressed_sha256": "054775687e3f220aaa448075482f512cd900a051ec5fa4771612359bfbdd9d63"
+    },
+    "prechange-source/src/core/src/memory_runtime/budget.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/src/core/src/memory_runtime/budget.rs.gz",
+      "sha256": "8d4a941f254ed2bd1e440908c19edf00cbd723413c74f3646ef3b73d2071a0f2",
+      "compressed_sha256": "5a59fb700c6bcf34398c55e7fd9ff8dc97a617105a8ecfd1c9aecb745a76a786"
+    },
+    "prechange-source/src/core/src/memory_runtime/mod.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/src/core/src/memory_runtime/mod.rs.gz",
+      "sha256": "8e4be26ca2ced3a3d5602c4f9430b3e60a1678e32362ae061657efda3446e9cc",
+      "compressed_sha256": "2772e96a142e4a703dfc7b7360e9df310095e443577d38cfb82146e42d076a4e"
+    },
+    "prechange-source/src/core/src/snapshot/owned_string.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/src/core/src/snapshot/owned_string.rs.gz",
+      "sha256": "29e6d6b4cb521850c97ea4bd55aa44dd21573a92b39a449a011674dd6180162b",
+      "compressed_sha256": "e5ea797fdaa887428c5e2f5af3026a3ec861b98cc5b60f8c66a1970a08225fc5"
+    },
+    "prechange-source/src/core/src/snapshot/private_unsigned_append.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/src/core/src/snapshot/private_unsigned_append.rs.gz",
+      "sha256": "ead7bff9fee9f995be4399ab379b867965a605143295ca2d2840f0f78d15a0a3",
+      "compressed_sha256": "c4d795f6f635ca84393517821a9df5bc19856436c5dd66924315f48da69fa145"
+    },
+    "prechange-source/src/core/src/snapshot/private_unsigned_matrix.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/src/core/src/snapshot/private_unsigned_matrix.rs.gz",
+      "sha256": "71c5baff818901adadf9edf97fd5eca40bba475a6aa120cb28346bcf15b9b008",
+      "compressed_sha256": "cde1e6efa4ad672e9813b291eb1808b463813963053ab05138389934a57b763e"
+    },
+    "prechange-source/src/core/src/snapshot/unique_admission_tests.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/src/core/src/snapshot/unique_admission_tests.rs.gz",
+      "sha256": "a5f2298b77e883f6a620cca90423202809c2c0a1b8d0853446144939d6dc0d6a",
+      "compressed_sha256": "d9a7e638e729bb597f65cc8b820c10e585a0c79e0b8f6c1111c244ccaaaf6022"
+    },
+    "prechange-source/src/core/src/snapshot/validation.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/src/core/src/snapshot/validation.rs.gz",
+      "sha256": "65c3c21ce2510d4d6d7f795ee0f3ed1ebbd1e30a0f3b60da2e073065eb72d842",
+      "compressed_sha256": "55311f29fd28c1c5320ea5eae5c69b5d66304326fad53538c6e15e5b7fcadceb"
+    },
+    "prechange-source/src/engine/src/resident/numeric/mod.rs": {
+      "path": "qualification/round-108-inline-snapshot-registration/prechange-source/src/engine/src/resident/numeric/mod.rs.gz",
+      "sha256": "cf665d7d1bcd628431ecc82046d805fda5e07810694c3b25326f48133233b43b",
+      "compressed_sha256": "697747bad0a964526c280cc7c794b022ae383c2ecc90bc480cd0fa217ad9181b"
+    },
+    "preserve-and-restore.py": {
+      "path": "qualification/round-108-inline-snapshot-registration/preserve-and-restore.py.gz",
+      "sha256": "b7f568bcb72a109557e66ceec4de2da68892af86785182fdc2be6cee5395f493",
+      "compressed_sha256": "d741175cafae15f28872f52146c95994571dcb2c5cfacc821e559a5e7be37318"
+    },
+    "rejection.json": {
+      "path": "qualification/round-108-inline-snapshot-registration/rejection.json.gz",
+      "sha256": "f22b9fa7b01e674ae1ae75923c7d6297bd1a67ccc968d01375a7e4f1d4d153c6",
+      "compressed_sha256": "68a9116274be3b592392c6b479d64c81cc02f674c11bb60601ec4fa547c4ddff"
+    },
+    "run-core.py": {
+      "path": "qualification/round-108-inline-snapshot-registration/run-core.py.gz",
+      "sha256": "76ce13e5f3f943ef8f872ddba86887a9ea747b32bc4818a8714c40d81aaa21e3",
+      "compressed_sha256": "7b2e480f01f9c5c5326f484b92c55f93f9b8d01acd9f5f083a8b5e018f1e03af"
+    }
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain even-column SIMD pairs on the exact address evidence and the directional complete-call gain. Eight optimization-only confirmations moved Gram\u2013Schmidt from 1.261\u00d7 to 1.238\u00d7 C on complete calls (+1.88%, 95% interval -0.43% to +3.29%). Compiled entry moved from 1.152\u00d7 to 1.146\u00d7 C (+0.47%). Both intervals include zero. The other 29 programs have byte-identical Objects and timed workers in both forms.",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-rows/compiler",
+      "sha256": "c7c9f8e7c4f9ac712401dc86c3a052b3f36fb5bbff68ffa96508048f07cef635"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/compiler",
+      "sha256": "01621992886399c948c9508a29106a88feaa182267d99ad291764d5193b56b8e"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/studies/aligned-private-projection-tiles-confirm-eight/intent.json",
+    "sha256": "0ef460aacc572c43def3d6e7eb11fa12b2483780d41b0319b9909b73fa9e58d4"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/studies/aligned-private-projection-tiles-confirm-eight/plan.json",
+    "sha256": "0d04b8f8a7728b15e60bb162e3d23b1968ad9be31ab6ba6985e3945ce81b636f"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/studies/aligned-private-projection-tiles-confirm-eight/screen-whole/result.json",
+        "sha256": "2ff4e152aef0f8951bbce7f473b99d09b89c1fef7e6c20f44558e957210f6689"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/studies/aligned-private-projection-tiles-confirm-eight/screen-whole/observations.jsonl",
+        "sha256": "7fcb3e230326763e294ee01bda651c8f78008a820faa6a44fe66640e6fc0c5d9"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/studies/aligned-private-projection-tiles-confirm-eight/screen-entry/result.json",
+        "sha256": "28fc2df1fda2a7d708285f150d393771c1c06deea08d4cf5cf938a28a8b5f290"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/studies/aligned-private-projection-tiles-confirm-eight/screen-entry/observations.jsonl",
+        "sha256": "2dad3245ae2943127acbd9811a56d4ae87618ed35ceb2984067b4bffda4b18fc"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/studies/aligned-private-projection-tiles-confirm-eight/confirm-whole/result.json",
+        "sha256": "ae59848cfb327827e076707a956196c23425ebeac5e5c8ecfe33c2814c350013"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/studies/aligned-private-projection-tiles-confirm-eight/confirm-whole/observations.jsonl",
+        "sha256": "76114c768c433cdb4b6f298edc36f7d4a1e5d4109fe19e31ad1c305e9bcfac0f"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/studies/aligned-private-projection-tiles-confirm-eight/confirm-entry/result.json",
+        "sha256": "a5c3c9fd11a822186cf5c546f90275f0309980ee97f990bdf01ca7c3f5912c34"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/studies/aligned-private-projection-tiles-confirm-eight/confirm-entry/observations.jsonl",
+        "sha256": "47f46de189740d77abf0e4f29504f300a46204019ec50714b81798e16459a066"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/selected-aligned-private-projection/full-actor-identity.json",
+      "sha256": "24bb211df766cbee9736cacd10cc9ae22523042d83f5d31a7fb136017ed766a2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/aligned-private-projection-tiles-eight-confirmations.json",
+      "sha256": "ca34892f829b801accaf5b535df40096ec511aa46c935e3e7a9fd78f2bba9b0c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/physical-work.json",
+      "sha256": "8246369892a5c8a4ba985cf303a584ada9eb9e33f5d872423ab6cd67219ef411"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/measured.patch",
+      "sha256": "bcfb7d192e6884f0e81c5102d0671aa03a3450e87d052de87998dbd04169beed"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/replay/receipt.json",
+      "sha256": "4ccd471282d322eea9ac56c628b01f4b38b90533a79ddafc778917ccdc9b22f0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/projection-7x10/receipt.json",
+      "sha256": "157e52f8caa25bad84bd837354dc8f9b604b2864eb922c88c4f978e8d28f547e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/aligned-private-projection-tiles/projection-7x11/receipt.json",
+      "sha256": "2592a4614a669e3d7be6bd385aa8d1424aa15ce92f5546a4714f17e775bbdb74"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

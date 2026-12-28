@@ -1,0 +1,1 @@
+Advance four consecutive ordered terms in the reached quartet of bounded product row bands. Materialize each source-placed broadcast as one lowering use to retain load-and-replicate instructions. The products, accumulations, epilogues and source-order results remain intact.

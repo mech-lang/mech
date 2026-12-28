@@ -1,0 +1,31 @@
+{
+  "published_plan_sha256": "560345b8af113d05cf58f53fe97c36af3a92c06595d1b4bd49c31a4c55e0c87f",
+  "published_c_kernel_original_words": 666,
+  "actors": {
+    "mech-cold": "f0a42f0d798604e22574b6d327d658e5a51b8fb651393abcd2d8644c01d86137",
+    "mech-warm": "fa08e3233844508819cc5d09e6107fad3cc8249113cc81eafac4ee49c3d6c024",
+    "marked-cold": "e81154329d3ab9a3ee9540871f1557890ae65b495f733263f3db9e940f783112",
+    "marked-warm": "cdaba56d7135f4286df9e02dab961eeb04d02aed9c79445832da792473a495f1",
+    "c-cold": "85a02071e837cabf2f4509ff12f28ae64af49f97fb26ca9a944d7ac3473bdde6",
+    "c-warm": "f59a5499a390d2ffce20cb9176134dd8d2bab449170501b8a008a69d109a2940"
+  },
+  "mech_host_flush_changes": {
+    "mech": {
+      "warm_hash": "fa08e3233844508819cc5d09e6107fad3cc8249113cc81eafac4ee49c3d6c024",
+      "cold_hash": "f0a42f0d798604e22574b6d327d658e5a51b8fb651393abcd2d8644c01d86137",
+      "symbol": "__RNvCstlmcjI6hCd_4main11flush_cache",
+      "original_word": "0xd100c3ff",
+      "change_offset": 9272
+    },
+    "marked": {
+      "warm_hash": "cdaba56d7135f4286df9e02dab961eeb04d02aed9c79445832da792473a495f1",
+      "cold_hash": "e81154329d3ab9a3ee9540871f1557890ae65b495f733263f3db9e940f783112",
+      "symbol": "__RNvCstlmcjI6hCd_4main11flush_cache",
+      "original_word": "0xd100c3ff",
+      "change_offset": 23224
+    }
+  },
+  "purpose": "diagnostic cache-sweep crossover outside the qualification campaign",
+  "c_numerical_machine_sha256": "0976a0ef7a5d78df1c36c984dbc35b1887fd8a0095adf14439268dfb399e3445",
+  "uncompressed_observations_sha256": "da01b5d27b9e5402aaaeeaa4db3d7db21b214e1c4b47455eaa42df75569eaf1a"
+}

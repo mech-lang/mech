@@ -1,0 +1,1145 @@
+{
+  "eligible_for_timing": true,
+  "old_and_candidate_forms": {
+    "A": {
+      "original": {
+        "object_sha256": "b80273f731e2a2b1572861be86bac67ee6a75a37c19c11b52f503f1e1bd9a5f3",
+        "phase_code_bytes": 2028,
+        "phase_stack_bytes": 128,
+        "counts": {
+          "term_pairs": 978,
+          "prefix_body_instructions": 20538,
+          "ldr": 4890,
+          "sub": 978,
+          "add": 1956,
+          "fmul.2d": 3912,
+          "uzp1.2d": 1956,
+          "fadd.2d": 3912,
+          "uzp2.2d": 1956,
+          "cbnz": 978
+        },
+        "bodies": [
+          {
+            "offset": 552,
+            "end": 632,
+            "executions": 978,
+            "pairs_per_execution": 1,
+            "body": [
+              {
+                "offset": 552,
+                "word": 1035993411,
+                "op": "ldr",
+                "args": "q3, [x10]"
+              },
+              {
+                "offset": 556,
+                "word": 1035993446,
+                "op": "ldr",
+                "args": "q6, [x11]"
+              },
+              {
+                "offset": 560,
+                "word": 1036013927,
+                "op": "ldr",
+                "args": "q7, [x11, #320]"
+              },
+              {
+                "offset": 564,
+                "word": 1036034404,
+                "op": "ldr",
+                "args": "q4, [x11, #640]"
+              },
+              {
+                "offset": 568,
+                "word": 1036054885,
+                "op": "ldr",
+                "args": "q5, [x11, #960]"
+              },
+              {
+                "offset": 572,
+                "word": 3506439465,
+                "op": "sub",
+                "args": "x9, x9, #1"
+              },
+              {
+                "offset": 576,
+                "word": 2432713067,
+                "op": "add",
+                "args": "x11, x11, #16"
+              },
+              {
+                "offset": 580,
+                "word": 2432713034,
+                "op": "add",
+                "args": "x10, x10, #16"
+              },
+              {
+                "offset": 584,
+                "word": 1852234854,
+                "op": "fmul.2d",
+                "args": "v6, v3, v6"
+              },
+              {
+                "offset": 588,
+                "word": 1852300391,
+                "op": "fmul.2d",
+                "args": "v7, v3, v7"
+              },
+              {
+                "offset": 592,
+                "word": 1321670864,
+                "op": "uzp1.2d",
+                "args": "v16, v6, v7"
+              },
+              {
+                "offset": 596,
+                "word": 1316017218,
+                "op": "fadd.2d",
+                "args": "v2, v2, v16"
+              },
+              {
+                "offset": 600,
+                "word": 1321687238,
+                "op": "uzp2.2d",
+                "args": "v6, v6, v7"
+              },
+              {
+                "offset": 604,
+                "word": 1315361858,
+                "op": "fadd.2d",
+                "args": "v2, v2, v6"
+              },
+              {
+                "offset": 608,
+                "word": 1852103780,
+                "op": "fmul.2d",
+                "args": "v4, v3, v4"
+              },
+              {
+                "offset": 612,
+                "word": 1852169315,
+                "op": "fmul.2d",
+                "args": "v3, v3, v5"
+              },
+              {
+                "offset": 616,
+                "word": 1321408645,
+                "op": "uzp1.2d",
+                "args": "v5, v4, v3"
+              },
+              {
+                "offset": 620,
+                "word": 1315296289,
+                "op": "fadd.2d",
+                "args": "v1, v1, v5"
+              },
+              {
+                "offset": 624,
+                "word": 1321425027,
+                "op": "uzp2.2d",
+                "args": "v3, v4, v3"
+              },
+              {
+                "offset": 628,
+                "word": 1315165217,
+                "op": "fadd.2d",
+                "args": "v1, v1, v3"
+              },
+              {
+                "offset": 632,
+                "word": 3053452681,
+                "op": "cbnz",
+                "args": "x9, 0x228 <_mech_compact_numeric_5+0x228>"
+              }
+            ]
+          }
+        ],
+        "count_receipt_sha256": "175de4574a1798ea9facdc6f34d3df63f3e21de0e34e627805ee8343263d0c9d"
+      },
+      "decoded": {
+        "object_sha256": "b80273f731e2a2b1572861be86bac67ee6a75a37c19c11b52f503f1e1bd9a5f3",
+        "phase_code_bytes": 2028,
+        "phase_stack_bytes": 128,
+        "counts": {
+          "term_pairs": 978,
+          "prefix_body_instructions": 20538,
+          "ldr": 4890,
+          "sub": 978,
+          "add": 1956,
+          "fmul.2d": 3912,
+          "uzp1.2d": 1956,
+          "fadd.2d": 3912,
+          "uzp2.2d": 1956,
+          "cbnz": 978
+        },
+        "bodies": [
+          {
+            "offset": 552,
+            "end": 632,
+            "executions": 978,
+            "pairs_per_execution": 1,
+            "body": [
+              {
+                "offset": 552,
+                "word": 1035993411,
+                "op": "ldr",
+                "args": "q3, [x10]"
+              },
+              {
+                "offset": 556,
+                "word": 1035993446,
+                "op": "ldr",
+                "args": "q6, [x11]"
+              },
+              {
+                "offset": 560,
+                "word": 1036013927,
+                "op": "ldr",
+                "args": "q7, [x11, #320]"
+              },
+              {
+                "offset": 564,
+                "word": 1036034404,
+                "op": "ldr",
+                "args": "q4, [x11, #640]"
+              },
+              {
+                "offset": 568,
+                "word": 1036054885,
+                "op": "ldr",
+                "args": "q5, [x11, #960]"
+              },
+              {
+                "offset": 572,
+                "word": 3506439465,
+                "op": "sub",
+                "args": "x9, x9, #1"
+              },
+              {
+                "offset": 576,
+                "word": 2432713067,
+                "op": "add",
+                "args": "x11, x11, #16"
+              },
+              {
+                "offset": 580,
+                "word": 2432713034,
+                "op": "add",
+                "args": "x10, x10, #16"
+              },
+              {
+                "offset": 584,
+                "word": 1852234854,
+                "op": "fmul.2d",
+                "args": "v6, v3, v6"
+              },
+              {
+                "offset": 588,
+                "word": 1852300391,
+                "op": "fmul.2d",
+                "args": "v7, v3, v7"
+              },
+              {
+                "offset": 592,
+                "word": 1321670864,
+                "op": "uzp1.2d",
+                "args": "v16, v6, v7"
+              },
+              {
+                "offset": 596,
+                "word": 1316017218,
+                "op": "fadd.2d",
+                "args": "v2, v2, v16"
+              },
+              {
+                "offset": 600,
+                "word": 1321687238,
+                "op": "uzp2.2d",
+                "args": "v6, v6, v7"
+              },
+              {
+                "offset": 604,
+                "word": 1315361858,
+                "op": "fadd.2d",
+                "args": "v2, v2, v6"
+              },
+              {
+                "offset": 608,
+                "word": 1852103780,
+                "op": "fmul.2d",
+                "args": "v4, v3, v4"
+              },
+              {
+                "offset": 612,
+                "word": 1852169315,
+                "op": "fmul.2d",
+                "args": "v3, v3, v5"
+              },
+              {
+                "offset": 616,
+                "word": 1321408645,
+                "op": "uzp1.2d",
+                "args": "v5, v4, v3"
+              },
+              {
+                "offset": 620,
+                "word": 1315296289,
+                "op": "fadd.2d",
+                "args": "v1, v1, v5"
+              },
+              {
+                "offset": 624,
+                "word": 1321425027,
+                "op": "uzp2.2d",
+                "args": "v3, v4, v3"
+              },
+              {
+                "offset": 628,
+                "word": 1315165217,
+                "op": "fadd.2d",
+                "args": "v1, v1, v3"
+              },
+              {
+                "offset": 632,
+                "word": 3053452681,
+                "op": "cbnz",
+                "args": "x9, 0x228 <_mech_compact_numeric_5+0x228>"
+              }
+            ]
+          }
+        ],
+        "count_receipt_sha256": "30a29e3dde7c84c79da54b4a9e68de650ef429d2a8c42ce39e224ee489c1e6bd"
+      }
+    },
+    "B": {
+      "original": {
+        "object_sha256": "364d0be1350624d8067e887f0a42aebbce382c56f1f38d25125a9c5d6937c49c",
+        "phase_code_bytes": 2204,
+        "phase_stack_bytes": 128,
+        "counts": {
+          "term_pairs": 978,
+          "prefix_body_instructions": 18744,
+          "ldr": 4890,
+          "sub": 570,
+          "add": 816,
+          "fmul.2d": 3912,
+          "uzp1.2d": 1956,
+          "fadd.2d": 3912,
+          "uzp2.2d": 1956,
+          "cbnz": 408,
+          "lsr": 162,
+          "tbz": 162
+        },
+        "bodies": [
+          {
+            "offset": 580,
+            "end": 728,
+            "executions": 408,
+            "pairs_per_execution": 2,
+            "body": [
+              {
+                "offset": 580,
+                "word": 1035993410,
+                "op": "ldr",
+                "args": "q2, [x10]"
+              },
+              {
+                "offset": 584,
+                "word": 1035993393,
+                "op": "ldr",
+                "args": "q17, [x9]"
+              },
+              {
+                "offset": 588,
+                "word": 1036013874,
+                "op": "ldr",
+                "args": "q18, [x9, #320]"
+              },
+              {
+                "offset": 592,
+                "word": 1036034341,
+                "op": "ldr",
+                "args": "q5, [x9, #640]"
+              },
+              {
+                "offset": 596,
+                "word": 1036054822,
+                "op": "ldr",
+                "args": "q6, [x9, #960]"
+              },
+              {
+                "offset": 600,
+                "word": 1035994463,
+                "op": "ldr",
+                "args": "q31, [x10, #16]"
+              },
+              {
+                "offset": 604,
+                "word": 1035994407,
+                "op": "ldr",
+                "args": "q7, [x9, #16]"
+              },
+              {
+                "offset": 608,
+                "word": 1036014896,
+                "op": "ldr",
+                "args": "q16, [x9, #336]"
+              },
+              {
+                "offset": 612,
+                "word": 1036035363,
+                "op": "ldr",
+                "args": "q3, [x9, #656]"
+              },
+              {
+                "offset": 616,
+                "word": 1036055844,
+                "op": "ldr",
+                "args": "q4, [x9, #976]"
+              },
+              {
+                "offset": 620,
+                "word": 3506439531,
+                "op": "sub",
+                "args": "x11, x11, #1"
+              },
+              {
+                "offset": 624,
+                "word": 2432729385,
+                "op": "add",
+                "args": "x9, x9, #32"
+              },
+              {
+                "offset": 628,
+                "word": 2432729418,
+                "op": "add",
+                "args": "x10, x10, #32"
+              },
+              {
+                "offset": 632,
+                "word": 1852955729,
+                "op": "fmul.2d",
+                "args": "v17, v2, v17"
+              },
+              {
+                "offset": 636,
+                "word": 1853021266,
+                "op": "fmul.2d",
+                "args": "v18, v2, v18"
+              },
+              {
+                "offset": 640,
+                "word": 1322392115,
+                "op": "uzp1.2d",
+                "args": "v19, v17, v18"
+              },
+              {
+                "offset": 644,
+                "word": 1316213793,
+                "op": "fadd.2d",
+                "args": "v1, v1, v19"
+              },
+              {
+                "offset": 648,
+                "word": 1322408497,
+                "op": "uzp2.2d",
+                "args": "v17, v17, v18"
+              },
+              {
+                "offset": 652,
+                "word": 1316082721,
+                "op": "fadd.2d",
+                "args": "v1, v1, v17"
+              },
+              {
+                "offset": 656,
+                "word": 1852301287,
+                "op": "fmul.2d",
+                "args": "v7, v31, v7"
+              },
+              {
+                "offset": 660,
+                "word": 1852891120,
+                "op": "fmul.2d",
+                "args": "v16, v31, v16"
+              },
+              {
+                "offset": 664,
+                "word": 1322260721,
+                "op": "uzp1.2d",
+                "args": "v17, v7, v16"
+              },
+              {
+                "offset": 668,
+                "word": 1316082721,
+                "op": "fadd.2d",
+                "args": "v1, v1, v17"
+              },
+              {
+                "offset": 672,
+                "word": 1322277095,
+                "op": "uzp2.2d",
+                "args": "v7, v7, v16"
+              },
+              {
+                "offset": 676,
+                "word": 1315427361,
+                "op": "fadd.2d",
+                "args": "v1, v1, v7"
+              },
+              {
+                "offset": 680,
+                "word": 1852169285,
+                "op": "fmul.2d",
+                "args": "v5, v2, v5"
+              },
+              {
+                "offset": 684,
+                "word": 1852234818,
+                "op": "fmul.2d",
+                "args": "v2, v2, v6"
+              },
+              {
+                "offset": 688,
+                "word": 1321343142,
+                "op": "uzp1.2d",
+                "args": "v6, v5, v2"
+              },
+              {
+                "offset": 692,
+                "word": 1315361792,
+                "op": "fadd.2d",
+                "args": "v0, v0, v6"
+              },
+              {
+                "offset": 696,
+                "word": 1321359522,
+                "op": "uzp2.2d",
+                "args": "v2, v5, v2"
+              },
+              {
+                "offset": 700,
+                "word": 1315099648,
+                "op": "fadd.2d",
+                "args": "v0, v0, v2"
+              },
+              {
+                "offset": 704,
+                "word": 1852039138,
+                "op": "fmul.2d",
+                "args": "v2, v31, v3"
+              },
+              {
+                "offset": 708,
+                "word": 1852104703,
+                "op": "fmul.2d",
+                "args": "v31, v31, v4"
+              },
+              {
+                "offset": 712,
+                "word": 1323243587,
+                "op": "uzp1.2d",
+                "args": "v3, v2, v31"
+              },
+              {
+                "offset": 716,
+                "word": 1315165184,
+                "op": "fadd.2d",
+                "args": "v0, v0, v3"
+              },
+              {
+                "offset": 720,
+                "word": 1323259999,
+                "op": "uzp2.2d",
+                "args": "v31, v2, v31"
+              },
+              {
+                "offset": 724,
+                "word": 1317000192,
+                "op": "fadd.2d",
+                "args": "v0, v0, v31"
+              },
+              {
+                "offset": 728,
+                "word": 3053452139,
+                "op": "cbnz",
+                "args": "x11, 0x244 <_mech_compact_numeric_5+0x244>"
+              }
+            ]
+          },
+          {
+            "offset": 732,
+            "end": 740,
+            "executions": 162,
+            "pairs_per_execution": 0,
+            "body": [
+              {
+                "offset": 732,
+                "word": 3506439361,
+                "op": "sub",
+                "args": "x1, x6, #1"
+              },
+              {
+                "offset": 736,
+                "word": 3544316961,
+                "op": "lsr",
+                "args": "x1, x1, #1"
+              },
+              {
+                "offset": 740,
+                "word": 905970241,
+                "op": "tbz",
+                "args": "w1, #0, 0x32c <_mech_compact_numeric_5+0x32c>"
+              }
+            ]
+          },
+          {
+            "offset": 744,
+            "end": 808,
+            "executions": 162,
+            "pairs_per_execution": 1,
+            "body": [
+              {
+                "offset": 744,
+                "word": 1035993410,
+                "op": "ldr",
+                "args": "q2, [x10]"
+              },
+              {
+                "offset": 748,
+                "word": 1035993381,
+                "op": "ldr",
+                "args": "q5, [x9]"
+              },
+              {
+                "offset": 752,
+                "word": 1036013862,
+                "op": "ldr",
+                "args": "q6, [x9, #320]"
+              },
+              {
+                "offset": 756,
+                "word": 1036034339,
+                "op": "ldr",
+                "args": "q3, [x9, #640]"
+              },
+              {
+                "offset": 760,
+                "word": 1036054820,
+                "op": "ldr",
+                "args": "q4, [x9, #960]"
+              },
+              {
+                "offset": 764,
+                "word": 1852169285,
+                "op": "fmul.2d",
+                "args": "v5, v2, v5"
+              },
+              {
+                "offset": 768,
+                "word": 1852234822,
+                "op": "fmul.2d",
+                "args": "v6, v2, v6"
+              },
+              {
+                "offset": 772,
+                "word": 1321605287,
+                "op": "uzp1.2d",
+                "args": "v7, v5, v6"
+              },
+              {
+                "offset": 776,
+                "word": 1315427361,
+                "op": "fadd.2d",
+                "args": "v1, v1, v7"
+              },
+              {
+                "offset": 780,
+                "word": 1321621669,
+                "op": "uzp2.2d",
+                "args": "v5, v5, v6"
+              },
+              {
+                "offset": 784,
+                "word": 1315296289,
+                "op": "fadd.2d",
+                "args": "v1, v1, v5"
+              },
+              {
+                "offset": 788,
+                "word": 1852038211,
+                "op": "fmul.2d",
+                "args": "v3, v2, v3"
+              },
+              {
+                "offset": 792,
+                "word": 1852103746,
+                "op": "fmul.2d",
+                "args": "v2, v2, v4"
+              },
+              {
+                "offset": 796,
+                "word": 1321343076,
+                "op": "uzp1.2d",
+                "args": "v4, v3, v2"
+              },
+              {
+                "offset": 800,
+                "word": 1315230720,
+                "op": "fadd.2d",
+                "args": "v0, v0, v4"
+              },
+              {
+                "offset": 804,
+                "word": 1321359458,
+                "op": "uzp2.2d",
+                "args": "v2, v3, v2"
+              },
+              {
+                "offset": 808,
+                "word": 1315099648,
+                "op": "fadd.2d",
+                "args": "v0, v0, v2"
+              }
+            ]
+          }
+        ],
+        "count_receipt_sha256": "8ef8b1c7deee21113739e69f74e1fd93a4bb2a6c3b844e8c916e2288eb8d6cbd"
+      },
+      "decoded": {
+        "object_sha256": "364d0be1350624d8067e887f0a42aebbce382c56f1f38d25125a9c5d6937c49c",
+        "phase_code_bytes": 2204,
+        "phase_stack_bytes": 128,
+        "counts": {
+          "term_pairs": 978,
+          "prefix_body_instructions": 18744,
+          "ldr": 4890,
+          "sub": 570,
+          "add": 816,
+          "fmul.2d": 3912,
+          "uzp1.2d": 1956,
+          "fadd.2d": 3912,
+          "uzp2.2d": 1956,
+          "cbnz": 408,
+          "lsr": 162,
+          "tbz": 162
+        },
+        "bodies": [
+          {
+            "offset": 580,
+            "end": 728,
+            "executions": 408,
+            "pairs_per_execution": 2,
+            "body": [
+              {
+                "offset": 580,
+                "word": 1035993410,
+                "op": "ldr",
+                "args": "q2, [x10]"
+              },
+              {
+                "offset": 584,
+                "word": 1035993393,
+                "op": "ldr",
+                "args": "q17, [x9]"
+              },
+              {
+                "offset": 588,
+                "word": 1036013874,
+                "op": "ldr",
+                "args": "q18, [x9, #320]"
+              },
+              {
+                "offset": 592,
+                "word": 1036034341,
+                "op": "ldr",
+                "args": "q5, [x9, #640]"
+              },
+              {
+                "offset": 596,
+                "word": 1036054822,
+                "op": "ldr",
+                "args": "q6, [x9, #960]"
+              },
+              {
+                "offset": 600,
+                "word": 1035994463,
+                "op": "ldr",
+                "args": "q31, [x10, #16]"
+              },
+              {
+                "offset": 604,
+                "word": 1035994407,
+                "op": "ldr",
+                "args": "q7, [x9, #16]"
+              },
+              {
+                "offset": 608,
+                "word": 1036014896,
+                "op": "ldr",
+                "args": "q16, [x9, #336]"
+              },
+              {
+                "offset": 612,
+                "word": 1036035363,
+                "op": "ldr",
+                "args": "q3, [x9, #656]"
+              },
+              {
+                "offset": 616,
+                "word": 1036055844,
+                "op": "ldr",
+                "args": "q4, [x9, #976]"
+              },
+              {
+                "offset": 620,
+                "word": 3506439531,
+                "op": "sub",
+                "args": "x11, x11, #1"
+              },
+              {
+                "offset": 624,
+                "word": 2432729385,
+                "op": "add",
+                "args": "x9, x9, #32"
+              },
+              {
+                "offset": 628,
+                "word": 2432729418,
+                "op": "add",
+                "args": "x10, x10, #32"
+              },
+              {
+                "offset": 632,
+                "word": 1852955729,
+                "op": "fmul.2d",
+                "args": "v17, v2, v17"
+              },
+              {
+                "offset": 636,
+                "word": 1853021266,
+                "op": "fmul.2d",
+                "args": "v18, v2, v18"
+              },
+              {
+                "offset": 640,
+                "word": 1322392115,
+                "op": "uzp1.2d",
+                "args": "v19, v17, v18"
+              },
+              {
+                "offset": 644,
+                "word": 1316213793,
+                "op": "fadd.2d",
+                "args": "v1, v1, v19"
+              },
+              {
+                "offset": 648,
+                "word": 1322408497,
+                "op": "uzp2.2d",
+                "args": "v17, v17, v18"
+              },
+              {
+                "offset": 652,
+                "word": 1316082721,
+                "op": "fadd.2d",
+                "args": "v1, v1, v17"
+              },
+              {
+                "offset": 656,
+                "word": 1852301287,
+                "op": "fmul.2d",
+                "args": "v7, v31, v7"
+              },
+              {
+                "offset": 660,
+                "word": 1852891120,
+                "op": "fmul.2d",
+                "args": "v16, v31, v16"
+              },
+              {
+                "offset": 664,
+                "word": 1322260721,
+                "op": "uzp1.2d",
+                "args": "v17, v7, v16"
+              },
+              {
+                "offset": 668,
+                "word": 1316082721,
+                "op": "fadd.2d",
+                "args": "v1, v1, v17"
+              },
+              {
+                "offset": 672,
+                "word": 1322277095,
+                "op": "uzp2.2d",
+                "args": "v7, v7, v16"
+              },
+              {
+                "offset": 676,
+                "word": 1315427361,
+                "op": "fadd.2d",
+                "args": "v1, v1, v7"
+              },
+              {
+                "offset": 680,
+                "word": 1852169285,
+                "op": "fmul.2d",
+                "args": "v5, v2, v5"
+              },
+              {
+                "offset": 684,
+                "word": 1852234818,
+                "op": "fmul.2d",
+                "args": "v2, v2, v6"
+              },
+              {
+                "offset": 688,
+                "word": 1321343142,
+                "op": "uzp1.2d",
+                "args": "v6, v5, v2"
+              },
+              {
+                "offset": 692,
+                "word": 1315361792,
+                "op": "fadd.2d",
+                "args": "v0, v0, v6"
+              },
+              {
+                "offset": 696,
+                "word": 1321359522,
+                "op": "uzp2.2d",
+                "args": "v2, v5, v2"
+              },
+              {
+                "offset": 700,
+                "word": 1315099648,
+                "op": "fadd.2d",
+                "args": "v0, v0, v2"
+              },
+              {
+                "offset": 704,
+                "word": 1852039138,
+                "op": "fmul.2d",
+                "args": "v2, v31, v3"
+              },
+              {
+                "offset": 708,
+                "word": 1852104703,
+                "op": "fmul.2d",
+                "args": "v31, v31, v4"
+              },
+              {
+                "offset": 712,
+                "word": 1323243587,
+                "op": "uzp1.2d",
+                "args": "v3, v2, v31"
+              },
+              {
+                "offset": 716,
+                "word": 1315165184,
+                "op": "fadd.2d",
+                "args": "v0, v0, v3"
+              },
+              {
+                "offset": 720,
+                "word": 1323259999,
+                "op": "uzp2.2d",
+                "args": "v31, v2, v31"
+              },
+              {
+                "offset": 724,
+                "word": 1317000192,
+                "op": "fadd.2d",
+                "args": "v0, v0, v31"
+              },
+              {
+                "offset": 728,
+                "word": 3053452139,
+                "op": "cbnz",
+                "args": "x11, 0x244 <_mech_compact_numeric_5+0x244>"
+              }
+            ]
+          },
+          {
+            "offset": 732,
+            "end": 740,
+            "executions": 162,
+            "pairs_per_execution": 0,
+            "body": [
+              {
+                "offset": 732,
+                "word": 3506439361,
+                "op": "sub",
+                "args": "x1, x6, #1"
+              },
+              {
+                "offset": 736,
+                "word": 3544316961,
+                "op": "lsr",
+                "args": "x1, x1, #1"
+              },
+              {
+                "offset": 740,
+                "word": 905970241,
+                "op": "tbz",
+                "args": "w1, #0, 0x32c <_mech_compact_numeric_5+0x32c>"
+              }
+            ]
+          },
+          {
+            "offset": 744,
+            "end": 808,
+            "executions": 162,
+            "pairs_per_execution": 1,
+            "body": [
+              {
+                "offset": 744,
+                "word": 1035993410,
+                "op": "ldr",
+                "args": "q2, [x10]"
+              },
+              {
+                "offset": 748,
+                "word": 1035993381,
+                "op": "ldr",
+                "args": "q5, [x9]"
+              },
+              {
+                "offset": 752,
+                "word": 1036013862,
+                "op": "ldr",
+                "args": "q6, [x9, #320]"
+              },
+              {
+                "offset": 756,
+                "word": 1036034339,
+                "op": "ldr",
+                "args": "q3, [x9, #640]"
+              },
+              {
+                "offset": 760,
+                "word": 1036054820,
+                "op": "ldr",
+                "args": "q4, [x9, #960]"
+              },
+              {
+                "offset": 764,
+                "word": 1852169285,
+                "op": "fmul.2d",
+                "args": "v5, v2, v5"
+              },
+              {
+                "offset": 768,
+                "word": 1852234822,
+                "op": "fmul.2d",
+                "args": "v6, v2, v6"
+              },
+              {
+                "offset": 772,
+                "word": 1321605287,
+                "op": "uzp1.2d",
+                "args": "v7, v5, v6"
+              },
+              {
+                "offset": 776,
+                "word": 1315427361,
+                "op": "fadd.2d",
+                "args": "v1, v1, v7"
+              },
+              {
+                "offset": 780,
+                "word": 1321621669,
+                "op": "uzp2.2d",
+                "args": "v5, v5, v6"
+              },
+              {
+                "offset": 784,
+                "word": 1315296289,
+                "op": "fadd.2d",
+                "args": "v1, v1, v5"
+              },
+              {
+                "offset": 788,
+                "word": 1852038211,
+                "op": "fmul.2d",
+                "args": "v3, v2, v3"
+              },
+              {
+                "offset": 792,
+                "word": 1852103746,
+                "op": "fmul.2d",
+                "args": "v2, v2, v4"
+              },
+              {
+                "offset": 796,
+                "word": 1321343076,
+                "op": "uzp1.2d",
+                "args": "v4, v3, v2"
+              },
+              {
+                "offset": 800,
+                "word": 1315230720,
+                "op": "fadd.2d",
+                "args": "v0, v0, v4"
+              },
+              {
+                "offset": 804,
+                "word": 1321359458,
+                "op": "uzp2.2d",
+                "args": "v2, v3, v2"
+              },
+              {
+                "offset": 808,
+                "word": 1315099648,
+                "op": "fadd.2d",
+                "args": "v0, v0, v2"
+              }
+            ]
+          }
+        ],
+        "count_receipt_sha256": "fa23cdca736b1124cc40a16ac20c3f771704a46c44ab2248b0442fd79f1c292f"
+      }
+    }
+  },
+  "protected_original_and_decoded_workers": {
+    "bicg": {
+      "original": [
+        "c6c8eb174c07fb66dba909c0e522cdd7d6a7c593a334d7bb38fde69bb0069204",
+        "c445e82a7d7a52ec1a342e04938da6fa5bd8c41e975cc3663062dfa98d2273e3",
+        "519a91784fff2e1d41c4621440173ea747eb62a31720cc0741fde459e17b7381"
+      ],
+      "decoded": [
+        "c6c8eb174c07fb66dba909c0e522cdd7d6a7c593a334d7bb38fde69bb0069204",
+        "c445e82a7d7a52ec1a342e04938da6fa5bd8c41e975cc3663062dfa98d2273e3",
+        "519a91784fff2e1d41c4621440173ea747eb62a31720cc0741fde459e17b7381"
+      ]
+    },
+    "mvt": {
+      "original": [
+        "4b235f753bc191305917bdeb95a0306c509313dfc6823247a126050823cc91dd",
+        "3b4b9e1a7e145f3d868f06f9a25daedbd5c3c0781569947b0d324349ee84d805",
+        "8258ac9146983263959a8e4cd91d0b17f09fcf1f25f053d23ce712e3fc9855f4"
+      ],
+      "decoded": [
+        "4b235f753bc191305917bdeb95a0306c509313dfc6823247a126050823cc91dd",
+        "3b4b9e1a7e145f3d868f06f9a25daedbd5c3c0781569947b0d324349ee84d805",
+        "8258ac9146983263959a8e4cd91d0b17f09fcf1f25f053d23ce712e3fc9855f4"
+      ]
+    },
+    "durbin": {
+      "original": [
+        "ff30ae639be884603cfcc2b7fbe2735908d5ba9764cfd67bab663c77ec0752b5",
+        "406a5b3ccc13b179347fa2cd5259e2ffb5331e77a23af2deefc7405c6bf8b573",
+        "7a25a5b612a3a99e7b529efa33b5900391866cce7f3fc8714d567c888d2c097c"
+      ],
+      "decoded": [
+        "ff30ae639be884603cfcc2b7fbe2735908d5ba9764cfd67bab663c77ec0752b5",
+        "406a5b3ccc13b179347fa2cd5259e2ffb5331e77a23af2deefc7405c6bf8b573",
+        "7a25a5b612a3a99e7b529efa33b5900391866cce7f3fc8714d567c888d2c097c"
+      ]
+    }
+  },
+  "edge_qualification_sha256": "b5350a23219ab6ab7d8f2ff29e15f6b64dd43567f655c2fef828ff85e7083fe0",
+  "source_patch_sha256": "ad161c3be0e9ad477f3e0c62532f235c26fdb9b6556dbda79f3949c6914aaf10"
+}

@@ -1,0 +1,27 @@
+{
+  "aggregate": {
+    "previous_ratio": 1.0261024384227435,
+    "new_ratio": 0.9869534753198553,
+    "speedup_percent": 3.9666472718180135,
+    "speedup_interval95": [
+      1.0286090133515131,
+      1.0615834913026825
+    ]
+  },
+  "programs": {
+    "seidel-2d": {
+      "previous_ratio": 1.0261024384227435,
+      "new_ratio": 0.9869534753198553,
+      "speedup_percent": 3.9666472718180135,
+      "speedup_interval95": [
+        1.0286090133515131,
+        1.0615834913026825
+      ]
+    }
+  },
+  "coverage": 1,
+  "population": 1,
+  "observations": 72,
+  "observations_sha256": "a4adb9526fe3586bff11fd3b549137438f101f7835a155621c5ac9d4d811f6cb",
+  "plan_sha256": "830629a7cb65caa22f89681c2edc7ce0d5cd94ab87339ef7a3e9331b80ed3e3d"
+}

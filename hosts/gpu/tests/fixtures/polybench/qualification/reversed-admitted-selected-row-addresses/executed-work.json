@@ -1,0 +1,163 @@
+{
+  "previous": {
+    "timed_object_sha256": "8442c41820587014c76cb777bf3be01b1947bca4eb8b4028835c575d6441d9fb",
+    "entry_code_bytes": 94692,
+    "entry_stack_bytes": 14816,
+    "selected_rows": [
+      {
+        "sweep": "forward",
+        "numeric_range": [
+          "0x184c",
+          "0x1aa4"
+        ],
+        "row_bounds_branches": [
+          {
+            "offset": "0x17c8",
+            "instruction": "b.hs 0x165c8"
+          },
+          {
+            "offset": "0x17d0",
+            "instruction": "b.hs 0x165d0"
+          },
+          {
+            "offset": "0x17dc",
+            "instruction": "b.hs 0x165d8"
+          }
+        ],
+        "packed_operations": 9
+      },
+      {
+        "sweep": "forward",
+        "numeric_range": [
+          "0x7964",
+          "0x7b64"
+        ],
+        "row_bounds_branches": [
+          {
+            "offset": "0x78f0",
+            "instruction": "b.hs 0x17170"
+          },
+          {
+            "offset": "0x78f8",
+            "instruction": "b.hs 0x17178"
+          },
+          {
+            "offset": "0x7904",
+            "instruction": "b.hs 0x17180"
+          }
+        ],
+        "packed_operations": 9
+      },
+      {
+        "sweep": "backward",
+        "numeric_range": [
+          "0xc8dc",
+          "0xc9fc"
+        ],
+        "row_bounds_branches": [
+          {
+            "offset": "0xc874",
+            "instruction": "b.hs 0x17b54"
+          },
+          {
+            "offset": "0xc87c",
+            "instruction": "b.hs 0x17b5c"
+          },
+          {
+            "offset": "0xc88c",
+            "instruction": "b.hs 0xe398"
+          },
+          {
+            "offset": "0xc89c",
+            "instruction": "b.hs 0x17b64"
+          },
+          {
+            "offset": "0xc8a8",
+            "instruction": "b.hs 0x17b6c"
+          }
+        ],
+        "packed_operations": 9
+      },
+      {
+        "sweep": "backward",
+        "numeric_range": [
+          "0x10b18",
+          "0x10c38"
+        ],
+        "row_bounds_branches": [
+          {
+            "offset": "0x10ab4",
+            "instruction": "b.hs 0x18490"
+          },
+          {
+            "offset": "0x10abc",
+            "instruction": "b.hs 0x18498"
+          },
+          {
+            "offset": "0x10acc",
+            "instruction": "b.hs 0x125d8"
+          },
+          {
+            "offset": "0x10adc",
+            "instruction": "b.hs 0x184a0"
+          },
+          {
+            "offset": "0x10ae4",
+            "instruction": "b.hs 0x184a8"
+          }
+        ],
+        "packed_operations": 9
+      }
+    ],
+    "entry_samples": 17092
+  },
+  "current": {
+    "timed_object_sha256": "c255894c66b0b44ba4c0153e5b04b5495eb48d4b02d432850b3a7e85267e919e",
+    "entry_code_bytes": 94628,
+    "entry_stack_bytes": 14720,
+    "selected_rows": [
+      {
+        "sweep": "forward",
+        "numeric_range": [
+          "0x1834",
+          "0x1a94"
+        ],
+        "row_bounds_branches": [],
+        "packed_operations": 9
+      },
+      {
+        "sweep": "forward",
+        "numeric_range": [
+          "0x7930",
+          "0x7b30"
+        ],
+        "row_bounds_branches": [],
+        "packed_operations": 9
+      },
+      {
+        "sweep": "backward",
+        "numeric_range": [
+          "0xc8a0",
+          "0xc9a0"
+        ],
+        "row_bounds_branches": [],
+        "packed_operations": 9
+      },
+      {
+        "sweep": "backward",
+        "numeric_range": [
+          "0x10b40",
+          "0x10c60"
+        ],
+        "row_bounds_branches": [],
+        "packed_operations": 9
+      }
+    ],
+    "entry_samples": 17590
+  },
+  "recorded_work": {
+    "selected_row_executions": 1440,
+    "neighbor_check_branches_removed": 5760,
+    "basis": "Separate upper bounds and the previous overflow edge disappear after intersecting the four selected rows' unsigned index domains. Each source site materializes 7,200 cells at width 20 under the recorded input. The admitted row interval still gates the fast path."
+  }
+}

@@ -1,0 +1,215 @@
+{
+  "schema": "mech.polybench.transaction-funding-retired.v1",
+  "complete": true,
+  "compiler_fingerprint": "ab2e11ee6a40ecfaf503a3f6ebee22cb1268d9a3b7413c5e0607ac6068f7335f",
+  "source_selection_sha256": "75d2127d64e92ec8f9f02ab33b8984a8347df25cc3beda8d865081d134dbf4ba",
+  "measured_processes": 196,
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "cases": {
+    "durbin": {
+      "C": {
+        "original_C": {
+          "matched_instructions": [
+            13952,
+            4693,
+            27008,
+            9458,
+            12840,
+            6874,
+            6211
+          ],
+          "median": 9458,
+          "nonpositive_calibrated_pairs": 0
+        }
+      },
+      "candidate": {
+        "before_first_jit": {
+          "matched_instructions": [
+            31899,
+            29103,
+            36809,
+            38225,
+            30156,
+            29326,
+            32924
+          ],
+          "median": 31899,
+          "nonpositive_calibrated_pairs": 0
+        },
+        "checked": {
+          "matched_instructions": [
+            111009,
+            137964,
+            107215,
+            101057,
+            110362,
+            113541,
+            122130
+          ],
+          "median": 111009,
+          "nonpositive_calibrated_pairs": 0
+        },
+        "jit_root": {
+          "matched_instructions": [
+            67508,
+            70486,
+            82882,
+            74866,
+            72104,
+            68110,
+            83651
+          ],
+          "median": 72104,
+          "nonpositive_calibrated_pairs": 0
+        }
+      },
+      "working195": {
+        "before_first_jit": {
+          "matched_instructions": [
+            36044,
+            28226,
+            19851,
+            58426,
+            31804,
+            27607,
+            36109
+          ],
+          "median": 31804,
+          "nonpositive_calibrated_pairs": 0
+        },
+        "checked": {
+          "matched_instructions": [
+            103700,
+            137865,
+            116825,
+            106046,
+            145808,
+            102661,
+            131910
+          ],
+          "median": 116825,
+          "nonpositive_calibrated_pairs": 0
+        },
+        "jit_root": {
+          "matched_instructions": [
+            72851,
+            72402,
+            73995,
+            76997,
+            87689,
+            73278,
+            73575
+          ],
+          "median": 73575,
+          "nonpositive_calibrated_pairs": 0
+        }
+      }
+    },
+    "gramschmidt": {
+      "C": {
+        "original_C": {
+          "matched_instructions": [
+            33973,
+            51356,
+            34499,
+            38759,
+            48943,
+            53664,
+            43634
+          ],
+          "median": 43634,
+          "nonpositive_calibrated_pairs": 0
+        }
+      },
+      "candidate": {
+        "before_first_jit": {
+          "matched_instructions": [
+            26518,
+            40352,
+            44367,
+            37670,
+            23790,
+            39459,
+            29689
+          ],
+          "median": 37670,
+          "nonpositive_calibrated_pairs": 0
+        },
+        "checked": {
+          "matched_instructions": [
+            407496,
+            405151,
+            416982,
+            416164,
+            409839,
+            415738,
+            403022
+          ],
+          "median": 409839,
+          "nonpositive_calibrated_pairs": 0
+        },
+        "jit_root": {
+          "matched_instructions": [
+            384760,
+            376635,
+            377442,
+            370874,
+            388085,
+            374361,
+            379750
+          ],
+          "median": 377442,
+          "nonpositive_calibrated_pairs": 0
+        }
+      },
+      "working195": {
+        "before_first_jit": {
+          "matched_instructions": [
+            36167,
+            28586,
+            26904,
+            36812,
+            31119,
+            42766,
+            42595
+          ],
+          "median": 36167,
+          "nonpositive_calibrated_pairs": 0
+        },
+        "checked": {
+          "matched_instructions": [
+            425692,
+            417060,
+            408601,
+            420584,
+            484178,
+            432767,
+            423188
+          ],
+          "median": 423188,
+          "nonpositive_calibrated_pairs": 0
+        },
+        "jit_root": {
+          "matched_instructions": [
+            388239,
+            378366,
+            384977,
+            393827,
+            377847,
+            389221,
+            431322
+          ],
+          "median": 388239,
+          "nonpositive_calibrated_pairs": 0
+        }
+      }
+    }
+  },
+  "method": "Seven paired whole-region/one-instruction process brackets per actor and region, verified live JIT code and original C kernel. The entire checked invocation includes its generated turn; region medians are independent.",
+  "archive": {
+    "path": "qualification/round-196-transaction-funding/retired-instructions.tar.gz",
+    "sha256": "cabc71d5cbb7f73e4d39ff322a5bd90673d0c31bcd7a145b57866c14bd5a6d4d",
+    "bytes": 3832576
+  }
+}

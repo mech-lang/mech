@@ -1,0 +1,22 @@
+{
+  "directory": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained",
+  "arm": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/full-candidate/arm/arm.json",
+  "programs": [
+    "2mm"
+  ],
+  "qualification_scope": [
+    "2mm"
+  ],
+  "components": {
+    "2mm": [
+      "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/studies/entry-fused-row-products-retained",
+      "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/studies/entry-fused-row-products-retained-recheck",
+      "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/studies/entry-fused-row-products-retained-confirm-three",
+      "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/studies/entry-fused-row-products-retained-confirm-four"
+    ]
+  },
+  "description": "direct use of admitted shape and input values in ordered product row pairs",
+  "work": "The integrated two-product row schedule uses checked input geometry directly. The ordinary entry removes its 12-word numerical packet and the call to the separate arithmetic body. Ordered arithmetic, private scratch and output ownership continue through the existing schedule. The direct-output entry keeps its callable numerical body. Retain the integrated row entry. Across eight paired confirmations, 2mm compiled entry moved from 1.226\u00d7 to 1.176\u00d7 C (+4.30%, 95% interval +1.70% to +6.53%) and complete call from 0.957\u00d7 to 0.959\u00d7 C (-0.21%, 95% interval -2.15% to +3.47%).",
+  "decision": "Retain the integrated row entry. Across eight paired confirmations, 2mm compiled entry moved from 1.226\u00d7 to 1.176\u00d7 C (+4.30%, 95% interval +1.70% to +6.53%) and complete call from 0.957\u00d7 to 0.959\u00d7 C (-0.21%, 95% interval -2.15% to +3.47%).",
+  "source": "357431cd03feb2f66ecdd71dc3afb60d277fb052"
+}

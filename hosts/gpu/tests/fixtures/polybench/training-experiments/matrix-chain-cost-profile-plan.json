@@ -1,0 +1,156 @@
+{
+  "schema": "mech.polybench.matrix-chain-cost-profile-plan.v1",
+  "created_at": "2026-11-29T23:30:24.612071+00:00",
+  "source_parent": "0b86e355414116f492191f2d1ebd6e49cd127143",
+  "compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
+  "accepted_history_index": 68,
+  "formal_history_entries": 70,
+  "cases": [
+    "atax",
+    "2mm"
+  ],
+  "partition": "optimization",
+  "target_policy": "optimization-target-policy-v7.json",
+  "previous_goal_turn": "Progress:qualified native literal claims;sole210 O probe1.0056929506401646 selected;sole900 formal69 O8.131157365718458 failed strict accepted68 O6.551108104336314 gate. All3775 archives verified;exact accepted68 restored and pushed0b86e35541. H20.633016394042862 reported independently,never used for rejection or next work.",
+  "purpose": "Locate complete checked-call preparation/helper/publication versus native arithmetic costs in O-only short multi-product matrix expressions before choosing a materially new compiler change. Current ATAX11.70xC and2mm6.86xC;no predicted speedup. Inspect actual consumer access/reduction order and C implementation,not allocation or instruction counts alone.",
+  "Mech": {
+    "method": "Reuse frozen exact accepted68 residence host and validated production build. One30s owned checked-call residence and one3s1ms CPU sample per case. Capture every named executable JIT function in same sampled PID,bind every byte to genuine accepted68 Objects including actual BL26 destinations,validate warm/final outputs and exact counters. No diagnostic latency samples or throughput score.",
+    "driver": "/private/tmp/mech-polybench-optimization/round-131/accepted68-cost-decomposition/mech/residence-driver",
+    "driver_sha256": "9b7fc3623e3d330e5b3aec2908fef9e467884f15100ae0da16f9ce81becbdb02",
+    "accepted_production_driver": "/private/tmp/mech-polybench-optimization/round-129/row-broadcast-kernels/row-broadcast-kernels-complete-driver",
+    "accepted_production_driver_sha256": "c56883c123dffb6f5a0524c18f0ba6800ae5d71f01988748c24a936f428e87f1",
+    "original_build_receipt": "/private/tmp/mech-polybench-optimization/round-131/accepted68-cost-decomposition/mech/residence-build.json",
+    "sample_seconds": 3,
+    "seconds_per_process": 30
+  },
+  "C": {
+    "kernels": {
+      "atax": {
+        "binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/atax",
+        "sha256": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092",
+        "compile_manifest": {
+          "arrays": {
+            "A": [
+              "m",
+              "n"
+            ],
+            "x": [
+              "n"
+            ],
+            "y": [
+              "n"
+            ],
+            "tmp": [
+              "m"
+            ]
+          },
+          "array_types": {
+            "A": "DATA_TYPE",
+            "x": "DATA_TYPE",
+            "y": "DATA_TYPE",
+            "tmp": "DATA_TYPE"
+          },
+          "outputs": [
+            "y"
+          ],
+          "source": "linear-algebra/kernels/atax/atax.c",
+          "source_sha256": "b3925adb41b5efb545ee1c9278ee2776e4970fdec64e72398494a336d59facbb",
+          "compile_command": [
+            "clang",
+            "-DDATA_TYPE_IS_DOUBLE",
+            "-O3",
+            "-ffp-contract=off",
+            "-fno-fast-math",
+            "-DMINI_DATASET",
+            "-DPOLYBENCH_TIME",
+            "-I",
+            "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+            "-I",
+            "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/linear-algebra/kernels/atax",
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/atax.c",
+            "-lm",
+            "-o",
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/atax"
+          ],
+          "binary_sha256": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092",
+          "validation_count": 42,
+          "status": "ok"
+        }
+      },
+      "2mm": {
+        "binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm",
+        "sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+        "compile_manifest": {
+          "arrays": {
+            "tmp": [
+              "ni",
+              "nj"
+            ],
+            "A": [
+              "ni",
+              "nk"
+            ],
+            "B": [
+              "nk",
+              "nj"
+            ],
+            "C": [
+              "nj",
+              "nl"
+            ],
+            "D": [
+              "ni",
+              "nl"
+            ]
+          },
+          "array_types": {
+            "tmp": "DATA_TYPE",
+            "A": "DATA_TYPE",
+            "B": "DATA_TYPE",
+            "C": "DATA_TYPE",
+            "D": "DATA_TYPE"
+          },
+          "outputs": [
+            "D"
+          ],
+          "source": "linear-algebra/kernels/2mm/2mm.c",
+          "source_sha256": "9e4d952429dfebe2130ce86de6c894f35f43fac899e8e65e94b413e79462e481",
+          "compile_command": [
+            "clang",
+            "-DDATA_TYPE_IS_DOUBLE",
+            "-O3",
+            "-ffp-contract=off",
+            "-fno-fast-math",
+            "-DMINI_DATASET",
+            "-DPOLYBENCH_TIME",
+            "-I",
+            "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+            "-I",
+            "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/linear-algebra/kernels/2mm",
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm.c",
+            "-lm",
+            "-o",
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm"
+          ],
+          "binary_sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+          "validation_count": 384,
+          "status": "ok"
+        }
+      }
+    },
+    "method": "One owned original-kernel diagnostic per case. Production binaries/source/flags unchanged. Before any sample,extract original kernel span,prove all native kernel bytes unchanged in a disposable copy,document any patch confined to pre-timer cache flush outside kernel and ad-hoc sign only that copy. Capture complete same-PID kernel bytes and validate finite liveouts. All diagnostic clocks discarded."
+  },
+  "prior_work_to_distinguish": [
+    "R35/R36 expression regions grouped admissions but retained one physical output/kernel per operator;do not re-propose grouping alone.",
+    "Accepted transpose views/product epilogues/ordered producer reductions/two-row tiles already present. R130 symmetric Gram removed real arithmetic but failed O;R133 removed real allocations but failed formal O. No latency inference from local counts.",
+    "R106 fixed-bank workspace and scalar-owner import variants already failed. No retime of observed compiler fingerprints."
+  ],
+  "limits": [
+    "Warm CPU samples are not cache-flushed latency shares;inclusive and exclusive counts must remain separate.",
+    "No H per-case diagnosis/profiles/choice,timing-contract or source-port changes. No Rust edits while owned processes live.",
+    "All scripts/errors/raw outputs/actual code bindings retained;no official benchmark observations or candidate selection in this diagnostic."
+  ],
+  "candidate_selected": false,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

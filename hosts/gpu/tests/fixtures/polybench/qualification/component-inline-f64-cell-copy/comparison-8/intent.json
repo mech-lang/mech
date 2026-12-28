@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "inline-f64-cell-copy-deriche-confirm-four",
+  "optimization_cases": [
+    "deriche"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/deriche-intent.md",
+      "sha256": "687e3c9892c930a92a15bf52dba3277558502c6525894c1ae8d8fd4ede85cfca"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/measured.patch",
+      "sha256": "c7e402cfdb1e2182434e66ad773df52e25972d7f0f26047b092b8a1fd20a4994"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-audit.json",
+      "sha256": "77f7d9616335fbdfeea0a73039f91b106e539638284d560458a6d6af1f48fd5d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/allocation-deriche-baseline.json",
+      "sha256": "482624a6b75777482a242e09c2c9228d0ac6956a527614f231de1c7f2ca22102"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/allocation-deriche-candidate.json",
+      "sha256": "165d269a41710235fd044da8610ac925bbee355e04e57ba5f0315358efc90f7b"
+    }
+  ],
+  "hypothesis": "Full qualification found that the same fixed F64 vector write rule changes Deriche's linked workers. Both artifact forms compute identical outputs and preserve all observed logical storage counters. Recheck its previous parity on ordinary complete calls and compiled entries using only fresh, balanced optimization-set samples, and determine whether the inline reservation changes actual physical allocation calls. If an affected parity win is reproducibly lost, isolate the code path responsible before retaining the Durbin gain.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

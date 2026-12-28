@@ -1,0 +1,96 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Both paired-vector programs improved on complete calls against the exact released workers in the independent crossover. Both compiled entries remain below C. BiCG's entry slowdown in the pooled confirmations did not reproduce in the crossover. All 60 emitted Objects and the other 28 programs' primary workers match byte for byte.",
+  "scope": [],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/compiler",
+      "sha256": "eb5e52aef0caaf705f6c6f05c613e9d84aeb2ff10665a949cc9e4921e440fc16"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/projection-residual-validation-coverage/compiler",
+      "sha256": "eb5e52aef0caaf705f6c6f05c613e9d84aeb2ff10665a949cc9e4921e440fc16"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/studies/inline-terminal-pair-runtime-scoped-recheck/intent.json",
+    "sha256": "a03fdd5d48bcd3d946369a1afa8bc1ba1cc95ffc5a1b6e67e8a61cfba8812e36"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/studies/inline-terminal-pair-runtime-scoped-recheck/plan.json",
+    "sha256": "e6e599c855f2e959a64bc4c573e8ae8d6953af6f27d8494d3ac18e6465ebff4c"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/studies/inline-terminal-pair-runtime-scoped-recheck/screen-whole/result.json",
+        "sha256": "de7de6448324504fd0796f436e503c13aa9a16500524a3395d72f81d7dc38b78"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/studies/inline-terminal-pair-runtime-scoped-recheck/screen-whole/observations.jsonl",
+        "sha256": "7e84ce5558cd3a8cb92d3db6221846a1136df1f8c10ec7c425f29a3df99017cf"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/studies/inline-terminal-pair-runtime-scoped-recheck/screen-entry/result.json",
+        "sha256": "4a2356c6ba2a0951617ade01d2cc46e84680eacd480e32b02b86266b8bc57bb4"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/studies/inline-terminal-pair-runtime-scoped-recheck/screen-entry/observations.jsonl",
+        "sha256": "eceb06e25142c032f079ece9c83039f2abe4f5fbd3c7b706ced703d7893d6c8e"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/studies/inline-terminal-pair-runtime-scoped-recheck/confirm-whole/result.json",
+        "sha256": "2ea49e34b0512db01a0c44a4c29118191f792c8e8548925207a3322e0e089075"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/studies/inline-terminal-pair-runtime-scoped-recheck/confirm-whole/observations.jsonl",
+        "sha256": "c473f822020f7c5183ebfd15a002c1fc1794dc03574f5ec1632dbc46d474c84a"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/studies/inline-terminal-pair-runtime-scoped-recheck/confirm-entry/result.json",
+        "sha256": "948abebe7c3fe4bdf7ddf0df888d34aa054dd4b5d48bed2f11d3caf6d6d963e6"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/studies/inline-terminal-pair-runtime-scoped-recheck/confirm-entry/observations.jsonl",
+        "sha256": "4686978364dbe390586e00980b0eb43873b634a1f986e19231554645ac8451bc"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/full-scope.json",
+      "sha256": "66322981a5f85c8c2aa1fbf0ad72c46dcb9043b2ec163fe020b395efee1c2bcb"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/measured.patch",
+      "sha256": "f6ab1746bf3ddafaf78bb64357fbed5d8b21ac40f9111b32ee429ab00bf72b42"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/physical.json",
+      "sha256": "5c649e07e6b48b9bf94448fe77fd95b9e38ec6c884ade7607243bd4e71a8ca36"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/release-crossover/comparison.json",
+      "sha256": "b2c6296600182d73e59c01c9f41dfe39440363cfa60675a9a59b56362d201339"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/edge-candidate/qualification.json",
+      "sha256": "97f0f18c2305d9ebe4d6d2a39979f76a68f0177ebe0e3fc9726654ab9a6aaf2d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/runtime-test.log",
+      "sha256": "ace8efc1179d947f978f74a1ec87a3070db5d92b5362e650c8db784f2f0ac05d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/runtime-test-pair.log",
+      "sha256": "ca58196b4bbd704566c08d8b4f202d24e9fbb0ce55f089378c66dd4794f8610f"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

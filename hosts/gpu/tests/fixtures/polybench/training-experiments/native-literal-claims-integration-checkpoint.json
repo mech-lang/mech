@@ -1,0 +1,2202 @@
+{
+  "schema": "mech.polybench.native-literal-claims-integration-checkpoint.v1",
+  "created_at": "2026-11-29T22:54:01.166556+00:00",
+  "compiler_fingerprint": "0bdf025246ee9be3c300504021118fd82a925a6444f26eece7408ec2bf68fd66",
+  "source_sha256": {
+    "src/core/src/memory_runtime/budget.rs": "50a38b1c766118eaa40762e6dcf1915ccd115e5bcc151f67c724ec038c6cca9a",
+    "src/core/src/memory_runtime/mod.rs": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+    "src/core/src/snapshot/mod.rs": "82f2e10e8735751236d7055dd2bfea7736b59bff74fc832677e9489f56c8c234",
+    "src/core/src/snapshot/validation.rs": "1d831f8366770ab31e190e4ec0841a09424b5d72f2eed7fdeb1989895311989c",
+    "src/core/src/snapshot/scalar_claims.rs": "03a93097fa1a5766d33e61a68652c5707eef840c4b4a7b03eba1454fd858ca98",
+    "src/core/src/snapshot/scalar_claims_tests.rs": "8627123bf01cf297839ffe103ab1b19fae1626c4bbc37a70909125d4b680ef03",
+    "src/core/src/snapshot/index_claims.rs": "42c58bcae93d4ed693077d35876f64424a126e699d64194c7659dbf54fcfd82d",
+    "src/core/src/snapshot/index_claims_tests.rs": "a073d543dd5b5bc8174014e65b1c2dd7e3f13007097958df3e53db048bf3e6a5",
+    "src/engine/src/resident/general/native_collection_frame_composition.rs": "1c7160e45ab0f0224a3beb0e1e7974c0ef1afe01682475497c0a5030ad99439a",
+    "hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs": "afb35a4a920ad6a10dbad18846ae30a364a8747e0f4a0a4d28ddb8df6e929b25",
+    "hosts/gpu/src/native_artifact/program/prepare/mod.rs": "3a345317ab0018039cde33aedba50ea609a0bd74c69a1f4a2782102dcbf6ff56",
+    "hosts/gpu/src/native_artifact/program/image/wire/mod.rs": "7c6e8f38d1ef1a04dc8a7b13c17c53320bac868133d6f557f12ab9b3d33c99b8",
+    "hosts/gpu/src/native_artifact/values/mod.rs": "c9596e83f7121831d339053f51b4ca13d25ba5b317f954bef43ba5067aca083c",
+    "hosts/gpu/src/native_artifact/program/runtime/session/mod.rs": "0bd842537427f1c7de61c1aaafeddca261141f2f4112321a4a330db416f96ddb",
+    "hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs": "0d5aeea458a00a73490967dbaea801400e842e9480d02b605ce3c8b892bf53e6",
+    "hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs": "d3d0cef5989415964f482e5e643ba849185f83dc2557c2faead43590246b6c0a",
+    "hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs": "8161805d68bc9720562a44737e3497e1c2d8879e5d0ebed7126e573496c4c6f6",
+    "hosts/gpu/src/native_artifact/program/runtime/mod.rs": "73151fd6c253f65dcfb4ee14393a222d98d1124dd0bee9e8fadae893fc232b02",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs": "83e3ecf9630e2e4c5feca744ab6512d56ea515115d4b759d433c93987b0cd826",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "0ca1b3d1642d1dfd34d5f8db02d75e9d6ed32f9764e9063c8d7c33ff6388eff7",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs": "1e55025f6a50c8bff6c9f539c8bd1fc5347fd37af00e917e1ee369c5a24a26dd",
+    "hosts/gpu/src/native_artifact/program/runtime/session/worker_constant_owners.rs": "b0985bfdf2f32fbb22c7bf7afbd14f02ccb0cea3a0b4161bdaf34a282c2cfc8c",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/caller_geometry/tests.rs": "2fa09b85bbf667d7b8fff7e927c37bad1ddcd0b375d75a7b33403a348cd2e37d"
+  },
+  "source_paths": [
+    "src/core/src/memory_runtime/budget.rs",
+    "src/core/src/memory_runtime/mod.rs",
+    "src/core/src/snapshot/mod.rs",
+    "src/core/src/snapshot/validation.rs",
+    "src/core/src/snapshot/scalar_claims.rs",
+    "src/core/src/snapshot/scalar_claims_tests.rs",
+    "src/core/src/snapshot/index_claims.rs",
+    "src/core/src/snapshot/index_claims_tests.rs",
+    "src/engine/src/resident/general/native_collection_frame_composition.rs",
+    "hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs",
+    "hosts/gpu/src/native_artifact/program/prepare/mod.rs",
+    "hosts/gpu/src/native_artifact/program/image/wire/mod.rs",
+    "hosts/gpu/src/native_artifact/values/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/session/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/session/worker_constant_owners.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/caller_geometry/tests.rs"
+  ],
+  "effective_plan": {
+    "schema": "mech.polybench.compiler-experiment-plan.v1",
+    "created_at": "2026-11-29T21:15:26.814764+00:00",
+    "name": "native-literal-claims",
+    "source_parent": "80d2be8d461aff369db62a8952c69f525c2e72ef",
+    "source_paths": [
+      "src/core/src/memory_runtime/budget.rs",
+      "src/core/src/memory_runtime/mod.rs",
+      "src/core/src/snapshot/mod.rs",
+      "src/core/src/snapshot/validation.rs",
+      "src/core/src/snapshot/scalar_claims.rs",
+      "src/core/src/snapshot/scalar_claims_tests.rs",
+      "src/core/src/snapshot/index_claims.rs",
+      "src/core/src/snapshot/index_claims_tests.rs",
+      "src/engine/src/resident/general/native_collection_frame_composition.rs",
+      "hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs",
+      "hosts/gpu/src/native_artifact/program/prepare/mod.rs",
+      "hosts/gpu/src/native_artifact/program/image/wire/mod.rs",
+      "hosts/gpu/src/native_artifact/values/mod.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/session/mod.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/mod.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs",
+      "hosts/gpu/src/native_artifact/program/image/identity.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/session/worker_constant_owners.rs",
+      "hosts/gpu/src/native_artifact/program/runtime/invocation/caller_geometry/tests.rs"
+    ],
+    "accepted_source_sha256": {
+      "src/core/src/memory_runtime/budget.rs": "8d4a941f254ed2bd1e440908c19edf00cbd723413c74f3646ef3b73d2071a0f2",
+      "src/core/src/memory_runtime/mod.rs": "8e4be26ca2ced3a3d5602c4f9430b3e60a1678e32362ae061657efda3446e9cc",
+      "src/core/src/snapshot/mod.rs": "3791dd965f5b241dfbd0498642ca98a9a174b5444ab3052acda4919ca067c329",
+      "src/core/src/snapshot/validation.rs": "65c3c21ce2510d4d6d7f795ee0f3ed1ebbd1e30a0f3b60da2e073065eb72d842",
+      "src/core/src/snapshot/scalar_claims.rs": null,
+      "src/core/src/snapshot/scalar_claims_tests.rs": null,
+      "src/core/src/snapshot/index_claims.rs": null,
+      "src/core/src/snapshot/index_claims_tests.rs": null,
+      "src/engine/src/resident/general/native_collection_frame_composition.rs": "796b432dc73c6259b0867079895b9e519be7db5e0a6edf6af7592c18024ce843",
+      "hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs": "7b24290186c12914823e337880bc59e97e407f60b92251101d2e8aef1fa03e07",
+      "hosts/gpu/src/native_artifact/program/prepare/mod.rs": "f8debc7fa743eec9faca8c89c2a3a1f9b16cca3789d65aeb7db85a141fc2e546",
+      "hosts/gpu/src/native_artifact/program/image/wire/mod.rs": "255380522b23d280bb3f221c49db96277f407e038449dc6e230ff403df95a0f3",
+      "hosts/gpu/src/native_artifact/values/mod.rs": "85df1e02abaaf006fe31e69a4fc3963e8c02d60d7aee40cef75b3d8650c2871b",
+      "hosts/gpu/src/native_artifact/program/runtime/session/mod.rs": "dafd989091e24eb5607e2b396d6dcddbc16e03a8dc8868272947c54f4e70827b",
+      "hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs": null,
+      "hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs": null,
+      "hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs": null,
+      "hosts/gpu/src/native_artifact/program/runtime/mod.rs": "eba083d39184075d73bcf8d273893322cde82d7ade469310c641c5e340d521b0",
+      "hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs": "3ea6a5ba816340266ad0be1f7e919b1976564793dc4ef4a37bade536072c92f9",
+      "hosts/gpu/src/native_artifact/program/image/identity.rs": "29d39b00191d67a0e9d811ae44863ad2876c2b72125bb6daa61c2646f209d7be",
+      "hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs": "72d55c4bc67e28d0e50d6d0b3324c84920c40d6b8fe4c76d07f155e6163b0ae3",
+      "hosts/gpu/src/native_artifact/program/runtime/session/worker_constant_owners.rs": "07b676ed3978921237aff42bcc4baf47ae3c2a40c481be5b2eb09f4828129d76",
+      "hosts/gpu/src/native_artifact/program/runtime/invocation/caller_geometry/tests.rs": "e711062d07433ab059217530b3d3025ab5fe2b041b746a7483dcb1f522215d03"
+    },
+    "accepted_history_index": 68,
+    "accepted_compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
+    "accepted_driver": "/private/tmp/mech-polybench-optimization/round-129/row-broadcast-kernels/row-broadcast-kernels-complete-driver",
+    "accepted_driver_sha256": "c56883c123dffb6f5a0524c18f0ba6800ae5d71f01988748c24a936f428e87f1",
+    "accepted_scores": {
+      "optimization": 6.551108104336314,
+      "holdout": 20.14119163922744
+    },
+    "formal_history_entries": 69,
+    "formal_history_next_index": 69,
+    "versions": {
+      "ir": 469,
+      "work": 157,
+      "abi": 48
+    },
+    "target_policy": "optimization-target-policy-v7.json",
+    "fixed_protocol_sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30",
+    "profiling_basis": [
+      "R131 current complete-byte accepted68/C profiles:Durbin canonical independent imports152/1698warm executor samples8.95percent inclusive;caller setup20.79percent. GS generated72.53percent.",
+      "R132 exact formal eviction sequence:Durbin179executor samples,setup26.82percent,imports8.38percent inclusive;GS554samples,generated65.52percent. These are sparse/warm diagnostic shares,not nanoseconds or a speedup forecast.",
+      "Current session imports live root literals independently. R111 proved seven native-word literals resource-only,but Index selector literals retain canonical owners. Current frame EnumPack already fixes the source ordinal;only its admission still reads a canonical selector.",
+      "Core PrivateNumericMatrix retains its final publication owner;do not misidentify that required owner as a discarded transient. Value.validate_against is already constant-time;no payload traversal is claimed there."
+    ],
+    "transformation": "Remove canonical materialization for all proved plain root literals,including a genuinely new source-constant Index-selector lane. Reuse R111 scoped resource-only word claims for supported scalar words. Derive a source-bound read-use proof for Index constants used ONLY as the selector of exact fixed-ordinal buffer-frame EnumPack operations. Core issues a matched scoped Index observation backed by the original independent byte/node/FI claims;the selected resident frame admission consumes that observation instead of cloning/reading a canonical selector owner. Keep ordinary canonical imports/readers for every unsupported,worker/captured or unproved use. No global per-value tag/layout change.",
+    "new_unit": "Whole eligible literal owner/import/registry/destructor unit,including previously unsupported enum selector owners and their helper argument clones. The compiler fills a representation/admission gap rather than materializing a tag it already knows. No promise every source literal qualifies.",
+    "prior_work": "R109/R111 seven-word claims are preserved historical unselected experiments. R111 rawO1.01696failed its then-active target gate;do not reclassify or retime it. This candidate must ACTUALLY remove at least one additional Index owner on O source,with Core claimed-observation and resident fixed-selector semantics new to those attempts;otherwise it is not qualified for a probe.",
+    "proof_and_invariants": [
+      "Index source must be an immutable root constant,positive canonical Index,exact same selector value as the fixed source ordinal,and ALL source/virtual/cold/ordinary read roles must be covered. No variables,equal-content/pointer coincidences or unsupported consumers inherit authority. Recompute from genuine source on every image path;never deserialize execution permission.",
+      "Core observation binds exact data/schema/shape identities,the real live scoped claim and SAME memory account. It grants a narrow read surface;the borrowed Value is never represented as an admitted canonical owner/handle. Foreign,forged,expired or mismatched observations refuse.",
+      "Retain complete original independent bytes/nodes,FI hook order,constant setup/generation/read/retirement/source fees and quota ordering. Two scoped banks must fit eliminated metadata at EVERY successfully admitted prefix and during old/new backing coexistence. No allocation for zero successful claims;unsupported host layout declines before changing source behavior.",
+      "Selected enum frame admission keeps original schema/key/shape,ordinal,seven finite limits,lookup/normalization/compute/comparison/coexistence and first-error checks. Only canonical selector materialization/read is replaced. Payloads,aliases,word bits,signedzero,NaN payloads,ordinary failures,cleanup/retry and atomic publication remain.",
+      "Ordinary NativeValueArena Option<Value> layout and physical banks remain unchanged. Add only scoped caller claim state/current observation plumbing;no runtime data cache,unadmitted placeholder Value,per-operation allocation or generic arithmetic interpreter.",
+      "Unchanged30 idiomatic programs/inputs/C flags,binaries,caps,tolerances,split,weights,timer/cache. Cranelift sole Mech generator;direct Bool/U64/I64/F64 scalar paths and shared resident/JIT machinery retained. Exact accepted68 native functions/code/stack including Seidel16392B/288B expected. All source execution counters exact accepted68;no discount or counter fiction.",
+      "No Rust edits while owned build/test/profile/timing jobs live. Preserve every attempted source/log/error/sample."
+    ],
+    "qualification": [
+      "Core resource-only scalar and matched Index observation tests versus ordinary import:all kinds,identity/account mismatch,bytes/nodes/FI/alias/retirement/failure/retry. Native all-path selector-use proofs,unknown-role decline,scalar and enum payload outputs,foreign/current context checks,original/decoded/restored images.",
+      "Before timing:full scalar/compression/numeric/matrix/30sourceC/restored and four native features;O15Objects/17002finite C values/all counters exact/all native function bytes exact accepted68.",
+      "One sample-disabled checked-call allocation/constant-import trace per accepted68/candidate actor on Durbin,complete same-PID code binding and source outputs/counters. Actual additional Index owners disappear;no new payload bank/cache. Counts/bytes are physical diagnostics,not latency or RSS."
+    ],
+    "training_probe": {
+      "comparator": "accepted68",
+      "observations": 210,
+      "samples_per_actor_case": 7,
+      "selection": "Sole prospective interleaved fresh-process O15 probe for fully qualified materially new FP. Select raw equal-weight GM accepted68/candidate medians>1;no case veto,retry,exclusion. Retain all observations/regressions.",
+      "holdout_observations": 0
+    },
+    "formal_acceptance": "If selected freeze/push exact qualified source/driver,then sole900-observation formal69. Promote iff O15 kernel Mech/C<6.551108104336314. Report H independently;never choose/profile/diagnose/tune/veto/rollback/retry from H.",
+    "performance_observations": 0,
+    "holdout_observations": 0,
+    "status": "Prospective before new source edits or timing",
+    "scope_amendment": "Before runtime edits or any performance observations:add invocation/mod.rs for the borrowed scoped claim-bank reference. Ordinary arena/state layout and charged caller envelope remain unchanged.",
+    "test_scope_amendment": "Before timing:reuse the existing outlined-worker fixture and its typed arguments;correct the caller-geometry histogram fixture to use a genuinely unconstrained input producer so all four intended builder families actually execute. The canonical-owner diagnostic reproduced the same original fixed-producer failure. No production histogram eligibility or benchmark source is changed."
+  },
+  "functional_diagnostic": {
+    "command": [
+      "cargo",
+      "test",
+      "--release",
+      "-p",
+      "mech-gpu",
+      "--no-default-features",
+      "--features",
+      "canonical-native-program",
+      "--config",
+      "profile.release.package.mech-gpu.opt-level=0",
+      "--lib",
+      "--",
+      "scalar_constant_owners",
+      "constant_selector_claims",
+      "caller_geometry",
+      "tagged_numeric_phases",
+      "native_runtime_consolidation_preserves_the_charged_layout_envelope",
+      "--test-threads=1"
+    ],
+    "exit_code": 0,
+    "compiler_fingerprint": "0bdf025246ee9be3c300504021118fd82a925a6444f26eece7408ec2bf68fd66",
+    "source_unchanged": true,
+    "host_gpu_opt_level": 0,
+    "optimized_qualification": false,
+    "wall_seconds_build_and_tests_only": 55.561227791942656,
+    "passed_tests": [
+      18
+    ],
+    "source_hashes": {
+      "src/core/src/memory_runtime/budget.rs": "50a38b1c766118eaa40762e6dcf1915ccd115e5bcc151f67c724ec038c6cca9a",
+      "src/core/src/memory_runtime/mod.rs": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+      "src/core/src/snapshot/mod.rs": "82f2e10e8735751236d7055dd2bfea7736b59bff74fc832677e9489f56c8c234",
+      "src/core/src/snapshot/validation.rs": "1d831f8366770ab31e190e4ec0841a09424b5d72f2eed7fdeb1989895311989c",
+      "src/core/src/snapshot/scalar_claims.rs": "03a93097fa1a5766d33e61a68652c5707eef840c4b4a7b03eba1454fd858ca98",
+      "src/core/src/snapshot/scalar_claims_tests.rs": "8627123bf01cf297839ffe103ab1b19fae1626c4bbc37a70909125d4b680ef03",
+      "src/core/src/snapshot/index_claims.rs": "42c58bcae93d4ed693077d35876f64424a126e699d64194c7659dbf54fcfd82d",
+      "src/core/src/snapshot/index_claims_tests.rs": "a073d543dd5b5bc8174014e65b1c2dd7e3f13007097958df3e53db048bf3e6a5",
+      "src/engine/src/resident/general/native_collection_frame_composition.rs": "1c7160e45ab0f0224a3beb0e1e7974c0ef1afe01682475497c0a5030ad99439a",
+      "hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs": "afb35a4a920ad6a10dbad18846ae30a364a8747e0f4a0a4d28ddb8df6e929b25",
+      "hosts/gpu/src/native_artifact/program/prepare/mod.rs": "3a345317ab0018039cde33aedba50ea609a0bd74c69a1f4a2782102dcbf6ff56",
+      "hosts/gpu/src/native_artifact/program/image/wire/mod.rs": "7c6e8f38d1ef1a04dc8a7b13c17c53320bac868133d6f557f12ab9b3d33c99b8",
+      "hosts/gpu/src/native_artifact/values/mod.rs": "c9596e83f7121831d339053f51b4ca13d25ba5b317f954bef43ba5067aca083c",
+      "hosts/gpu/src/native_artifact/program/runtime/session/mod.rs": "0bd842537427f1c7de61c1aaafeddca261141f2f4112321a4a330db416f96ddb",
+      "hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs": "0d5aeea458a00a73490967dbaea801400e842e9480d02b605ce3c8b892bf53e6",
+      "hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs": "d3d0cef5989415964f482e5e643ba849185f83dc2557c2faead43590246b6c0a",
+      "hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs": "8161805d68bc9720562a44737e3497e1c2d8879e5d0ebed7126e573496c4c6f6",
+      "hosts/gpu/src/native_artifact/program/runtime/mod.rs": "73151fd6c253f65dcfb4ee14393a222d98d1124dd0bee9e8fadae893fc232b02",
+      "hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs": "83e3ecf9630e2e4c5feca744ab6512d56ea515115d4b759d433c93987b0cd826",
+      "hosts/gpu/src/native_artifact/program/image/identity.rs": "0ca1b3d1642d1dfd34d5f8db02d75e9d6ed32f9764e9063c8d7c33ff6388eff7",
+      "hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs": "1e55025f6a50c8bff6c9f539c8bd1fc5347fd37af00e917e1ee369c5a24a26dd",
+      "hosts/gpu/src/native_artifact/program/runtime/session/worker_constant_owners.rs": "b0985bfdf2f32fbb22c7bf7afbd14f02ccb0cea3a0b4161bdaf34a282c2cfc8c",
+      "hosts/gpu/src/native_artifact/program/runtime/invocation/caller_geometry/tests.rs": "2fa09b85bbf667d7b8fff7e927c37bad1ddcd0b375d75a7b33403a348cd2e37d"
+    },
+    "attempt": "/private/tmp/mech-polybench-optimization/round-133/native-literal-claims/fast-focused-attempts/attempt-01",
+    "performance_observations": 0
+  },
+  "production_qualification_complete": false,
+  "optimized_tests_status": "Running;source unchanged",
+  "physical_allocation_gate_complete": false,
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "accepted_round": 68,
+  "accepted_O_over_C": 6.551108104336314,
+  "accepted_H_over_C_report_only": 20.14119163922744,
+  "verified_scope": [
+    "Scoped word and exact enum-selector claims preserve full original byte/node/FI/generation/source obligations.",
+    "Source-wide selector proofs reject unsupported readers and selectors reused as payloads. All image paths independently reconstruct capture readers;captured literals and workers retain canonical owners.",
+    "Fast functional18 passed,including real Durbin owner elision,canonical/claimed admission cap/error/account parity,capture preservation,all four builder families and fixed caller layout. This host-opt0 diagnostic is not optimized production or performance evidence."
+  ],
+  "development_history": "Every completed native attempt and edit-script failure is preserved. Initial selector fixtures did not select private frames;tests now use actual proved Durbin frames. Original caller-geometry fixture had fixed producer bounds incompatible with universal full-histogram admission;canonical-owner ablation reproduced the failure. Its corrected dynamic-input fixture retains every node/currentness/builder assertion. Test-owned work meters are released before zero-budget cleanup assertions.",
+  "archives": [
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/analyze-allocation-diagnostic.py.gz",
+      "source_sha256": "9287380a83955fb7c1f9b17b6cfa6ad49cbde90ae999105ba008aeb1a2e4dc4b",
+      "archive_sha256": "54b9db64dda8a1e2bcd9547f224935268cebcbb9824394503c4e92042c50d1cd",
+      "bytes": 6027
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/buffer-fixture-edit-preflight/edit.stderr.gz",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archive_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/buffer-fixture-edit-preflight/edit.stdout.gz",
+      "source_sha256": "86a1ef5a70a17b784383630513bf747a37b81519a854b968f77903d50dd6221f",
+      "archive_sha256": "b5aeeb0d5847dbf9ff6cf301de006630f6f304883975d1b6a6948267b8b394cb",
+      "bytes": 114
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/buffer-fixture-edit-preflight/hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs.gz",
+      "source_sha256": "9e1a4822de4c9ad55a3ba0989d3af76461c04acd4b13d094a18736f7ea00249f",
+      "archive_sha256": "b7b9a88376fbe35e4c2ddd5757a1a4d6b0a74b73b06c060fd6cb263513418da6",
+      "bytes": 14847
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/buffer-fixture-edit-preflight/result.json.gz",
+      "source_sha256": "abe1629c9e9fb336115c8c30b3de23c813379f625f95385763d04f04e685837e",
+      "archive_sha256": "be1a8732fc1e15a341d381331d8ef9e34d018dbbe69409524459d3387f1ee2c5",
+      "bytes": 93
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/canonical-owner-ablation/result.json.gz",
+      "source_sha256": "9cab410ac5878548136d6c317bf4110d985e427473a5e948ee67507a007b87bf",
+      "archive_sha256": "1d4fbfa7fd6b6e61736beaa274c87b60ec3332faea50ca0af76e2af9ab4a9755",
+      "bytes": 1093
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/canonical-owner-ablation/test.log.gz",
+      "source_sha256": "f6b5bc43d8883aef3aafe8d3f3cc4a684f87bfdd4b5cba234bb87aa8f0efdbc4",
+      "archive_sha256": "94c4aff0db122c8239ed865a54273f6954037fc2c139ae7b28969ad2617d1b6b",
+      "bytes": 2325
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-fixture-preflight/capture.mec.gz",
+      "source_sha256": "536a1f463b6f66cb8f608662925d9aba18c6734d33abc4eef856a8de72aab731",
+      "archive_sha256": "661aa8104e4427a2424691caab3a38478fb13669d4c1de818ad16ebcb1aeb342",
+      "bytes": 225
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-fixture-preflight/capture.metadata.json.gz",
+      "source_sha256": "4c0a98a9079732d3f48281a19cd5ae2abdf16278e5ab4f3599bd72514cd10344",
+      "archive_sha256": "458e890738597b7d34a21555653f8682b0b1d8bf1e621c62b432c8063b22d04f",
+      "bytes": 5412
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-fixture-preflight/capture.o.gz",
+      "source_sha256": "f06f7ecd49bb40beedbbae61b10faee9cdfd4affb54f91aa7540906967a80968",
+      "archive_sha256": "c7a645bd4c30dd06c4fd12e99e0ec85e07cf45ec27f9d00db438f8624e8420fc",
+      "bytes": 28664
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-fixture-preflight/checked.stderr.gz",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archive_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-fixture-preflight/checked.stdout.gz",
+      "source_sha256": "266639ec3ceef3c934fb0da6e3ba5fe957a21c5a623ac7fa0d19f767cecafdfc",
+      "archive_sha256": "072464953f7cee4c7eac000baa442400f5211cd54fa2b1ed07d808063dbfe601",
+      "bytes": 69
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-fixture-preflight/emit.stderr.gz",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archive_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-fixture-preflight/emit.stdout.gz",
+      "source_sha256": "08a834a83c0d8354757973294e1f13ffb9f8f76c371751689be43767e7a89d77",
+      "archive_sha256": "77624de768b38e738628ace1aec73cc2b5ac53d0e4ab5915f717df8b0730d4e1",
+      "bytes": 289
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-fixture-preflight/inputs.json.gz",
+      "source_sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "archive_sha256": "8b0b8749aba12de93f3cf5d86f9fac9d6de7cac400a17473718f182a34ebb7e9",
+      "bytes": 3
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-fixture-preflight/result.json.gz",
+      "source_sha256": "12599caf206370de2fe45b388adce96ae527015c7182f27c35f940456445488b",
+      "archive_sha256": "b9327f64b2caadfb51259f5ae0982a59907e3d06170acce3d1d64579f1486612",
+      "bytes": 1666
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-matrix-fixture-preflight/capture.mec.gz",
+      "source_sha256": "3095a28f923eb9c9f6c6cf5b7bb88ac8cc57f1b6c06e7a0f525d749875869d67",
+      "archive_sha256": "5bc2c0eaef7c7502d00defe7f08bdff7c69ae0593fa5a1b1fa9232220503cf10",
+      "bytes": 360
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-matrix-fixture-preflight/capture.metadata.json.gz",
+      "source_sha256": "37278e683d60d388bc464efb7b7541c1d0927e6182dd1fa9f4d2d62b2c5ed842",
+      "archive_sha256": "1fde00483402c6d8732e023a685504aa77fe458c7d04e109c69f9ba4fb6fb437",
+      "bytes": 5412
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-matrix-fixture-preflight/capture.o.gz",
+      "source_sha256": "bf59e457d8b69866b41fc0c6339cebdc97bfd2a272a86c1645442f60d959b6c2",
+      "archive_sha256": "5ac9e05699564c5de8eaa3fa6be2e550102e97ee9570b485682cd269d1920cb5",
+      "bytes": 32672
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-matrix-fixture-preflight/checked.stderr.gz",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archive_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-matrix-fixture-preflight/checked.stdout.gz",
+      "source_sha256": "81bcb35f72cce26761d3145bb2f51e101d6841aa1ca9489859896c3f98a9ba34",
+      "archive_sha256": "74b5cadd84f35964dfc4cc80ea0bdab795798fca5028947e1c75fcee5e070206",
+      "bytes": 69
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-matrix-fixture-preflight/emit.stderr.gz",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archive_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-matrix-fixture-preflight/emit.stdout.gz",
+      "source_sha256": "f6176f49d84d0b91170893a3d168c75a661f96933f8101af48bcd0aea08d89e4",
+      "archive_sha256": "7f3a76ee4fd2c88e0e8a4b6d4d0dcc0fb6ca6ce4419a8b32dcdfa04411d1c6dd",
+      "bytes": 303
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-matrix-fixture-preflight/inputs.json.gz",
+      "source_sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "archive_sha256": "8b0b8749aba12de93f3cf5d86f9fac9d6de7cac400a17473718f182a34ebb7e9",
+      "bytes": 3
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/capture-matrix-fixture-preflight/result.json.gz",
+      "source_sha256": "38079e4e83d530404637e38ca1d1512de971f4f72b4383f8f41c16d92cf8fae8",
+      "archive_sha256": "202356e35d530a9834c1586fff818e075bd2660205c8633ad4ce6d9353bd4af2",
+      "bytes": 1357
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/cargo.log.gz",
+      "source_sha256": "f1909f86c3e364b364127f2571f366d76a2474c029259b40015a3d295809a18f",
+      "archive_sha256": "b7a4abe2450adf537cb67a779a1c5c8859f1110a1f7d192ebba1ce010956fe1b",
+      "bytes": 3202
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/result.json.gz",
+      "source_sha256": "942f112aa0f91b5588254f4cb3afa828ce743249441f9b357da7f0fe7bc0011d",
+      "archive_sha256": "66b74855d39e43e87416a391bc8c6e96750516a376bd09d44ed551b7b85bd61c",
+      "bytes": 3968
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "source_sha256": "0ca1b3d1642d1dfd34d5f8db02d75e9d6ed32f9764e9063c8d7c33ff6388eff7",
+      "archive_sha256": "c09671595c12d688f4ee21b89120a1ef674ab4a84ae8c453282f3fc8a7184509",
+      "bytes": 95915
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/image/wire/mod.rs.gz",
+      "source_sha256": "7c6e8f38d1ef1a04dc8a7b13c17c53320bac868133d6f557f12ab9b3d33c99b8",
+      "archive_sha256": "98f669561729a5af4cf3bc4651c4978d291c8659ee403cd327130a7967169642",
+      "bytes": 40034
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs.gz",
+      "source_sha256": "afb35a4a920ad6a10dbad18846ae30a364a8747e0f4a0a4d28ddb8df6e929b25",
+      "archive_sha256": "3119fd0fdb2a6c9a7933d5b7e8bf02895b6cb55d67ce32b24000d7b3e5c95c8e",
+      "bytes": 11379
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/prepare/mod.rs.gz",
+      "source_sha256": "3a345317ab0018039cde33aedba50ea609a0bd74c69a1f4a2782102dcbf6ff56",
+      "archive_sha256": "fb2353a36de0c816e1f3e4f69a5fa59b4b5e971b06c3950e6fdc8c4346a20de0",
+      "bytes": 36079
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs.gz",
+      "source_sha256": "83e3ecf9630e2e4c5feca744ab6512d56ea515115d4b759d433c93987b0cd826",
+      "archive_sha256": "40e8eb492ea08ded4651b3122b9e5a226cd422154cedfcc45a5b946ef483b0a5",
+      "bytes": 22739
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/invocation/caller_geometry/tests.rs.gz",
+      "source_sha256": "2fa09b85bbf667d7b8fff7e927c37bad1ddcd0b375d75a7b33403a348cd2e37d",
+      "archive_sha256": "f0ef42340f8343669a9b7a951b2100e309a31af2245ae17e755485433093a422",
+      "bytes": 12991
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs.gz",
+      "source_sha256": "1e55025f6a50c8bff6c9f539c8bd1fc5347fd37af00e917e1ee369c5a24a26dd",
+      "archive_sha256": "cd21af98f0dd26a264583354ec6db902c70b4f7ffbc866c1774d10069af181a8",
+      "bytes": 63089
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/mod.rs.gz",
+      "source_sha256": "73151fd6c253f65dcfb4ee14393a222d98d1124dd0bee9e8fadae893fc232b02",
+      "archive_sha256": "d2c2714b9b8ca0396068e31848a8e40cfb0f2ab7ca11f49a1f3e45b71f1ee130",
+      "bytes": 14012
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs.gz",
+      "source_sha256": "0d5aeea458a00a73490967dbaea801400e842e9480d02b605ce3c8b892bf53e6",
+      "archive_sha256": "5b4e497e08e77bdaed90dd48d38b45e43d4f71af810334af930c3e481ea08929",
+      "bytes": 8309
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs.gz",
+      "source_sha256": "8161805d68bc9720562a44737e3497e1c2d8879e5d0ebed7126e573496c4c6f6",
+      "archive_sha256": "069aab404ff775a8ef5931a6f3c281a82522b10028425e44f5709af6d8738662",
+      "bytes": 15785
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/session/mod.rs.gz",
+      "source_sha256": "0bd842537427f1c7de61c1aaafeddca261141f2f4112321a4a330db416f96ddb",
+      "archive_sha256": "648f76418da3ba718fd547e126912e535068b11452ae2626eadf8dc8fc2254a7",
+      "bytes": 72159
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs.gz",
+      "source_sha256": "d3d0cef5989415964f482e5e643ba849185f83dc2557c2faead43590246b6c0a",
+      "archive_sha256": "93becba589d07852c06df1ff64a8c3c3de11664aade8bd5041d6089b6c172491",
+      "bytes": 12555
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/session/worker_constant_owners.rs.gz",
+      "source_sha256": "b0985bfdf2f32fbb22c7bf7afbd14f02ccb0cea3a0b4161bdaf34a282c2cfc8c",
+      "archive_sha256": "8cdbdfdc839bf883ad606847f9947608098c4e78886fda9da9fd68052eda975f",
+      "bytes": 18692
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/values/mod.rs.gz",
+      "source_sha256": "c9596e83f7121831d339053f51b4ca13d25ba5b317f954bef43ba5067aca083c",
+      "archive_sha256": "71af928b6b851cb55ea6b43e4f22577ae4e77f71936d33236d486bd43c7d461c",
+      "bytes": 37712
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/src/core/src/memory_runtime/budget.rs.gz",
+      "source_sha256": "50a38b1c766118eaa40762e6dcf1915ccd115e5bcc151f67c724ec038c6cca9a",
+      "archive_sha256": "d5c0e48978dc76600d19d714801d859d81f772f2080dc65a9c799ac8c5b1f56a",
+      "bytes": 27516
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/src/core/src/memory_runtime/mod.rs.gz",
+      "source_sha256": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+      "archive_sha256": "864e399835db2b430416409df9c3ebad998554f8d195ff3450e27ea7e9605d4b",
+      "bytes": 1048
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/src/core/src/snapshot/index_claims.rs.gz",
+      "source_sha256": "42c58bcae93d4ed693077d35876f64424a126e699d64194c7659dbf54fcfd82d",
+      "archive_sha256": "aed807f66088211ffa800d21c0122b8cd0b4f8676617aafb88d2f1ca95d6df88",
+      "bytes": 3277
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/src/core/src/snapshot/index_claims_tests.rs.gz",
+      "source_sha256": "a073d543dd5b5bc8174014e65b1c2dd7e3f13007097958df3e53db048bf3e6a5",
+      "archive_sha256": "4aa52e2b05819c44b02fc7aee85b7da9adf00097c0b711d5681f48a4f8602eec",
+      "bytes": 6530
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/src/core/src/snapshot/mod.rs.gz",
+      "source_sha256": "82f2e10e8735751236d7055dd2bfea7736b59bff74fc832677e9489f56c8c234",
+      "archive_sha256": "884528d238f5b7a84420f241ee3e8cba944967b09c5dca5683e75788729b487b",
+      "bytes": 3205
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/src/core/src/snapshot/scalar_claims.rs.gz",
+      "source_sha256": "03a93097fa1a5766d33e61a68652c5707eef840c4b4a7b03eba1454fd858ca98",
+      "archive_sha256": "4c25563be1436d0bb9f7936aad6068e890bfa5e96a899d539b4c7532d8b97362",
+      "bytes": 4235
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/src/core/src/snapshot/scalar_claims_tests.rs.gz",
+      "source_sha256": "8627123bf01cf297839ffe103ab1b19fae1626c4bbc37a70909125d4b680ef03",
+      "archive_sha256": "9cbe5df85ac1af58b1981e003c0bd09022fbe20f4720bbd0bd2b0722129a989f",
+      "bytes": 12067
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/src/core/src/snapshot/validation.rs.gz",
+      "source_sha256": "1d831f8366770ab31e190e4ec0841a09424b5d72f2eed7fdeb1989895311989c",
+      "archive_sha256": "17b8e1c60cb5b36dd57bc032321d82b5756b45441a340f4281a12509cb1ada32",
+      "bytes": 251686
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/source/src/engine/src/resident/general/native_collection_frame_composition.rs.gz",
+      "source_sha256": "1c7160e45ab0f0224a3beb0e1e7974c0ef1afe01682475497c0a5030ad99439a",
+      "archive_sha256": "64abba6084e1bf5a526b4a98e25d75101eb990973372d3a5def4fc5568916ebc",
+      "bytes": 24547
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fast-focused-attempts/attempt-01/tracked.patch.gz",
+      "source_sha256": "2fb3903d8798698ff790768560508ec1861781b20002f41e819f9a546cc8999d",
+      "archive_sha256": "ac4c6611824736796cc010da88d826ee5a1114fd2ac2a94c2029e4c12a2fdecc",
+      "bytes": 45124
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/finish-qualification.py.gz",
+      "source_sha256": "911b7ccc93f7641ee713e8246da34f1418801a136976a9c1ec8004eca2984f4a",
+      "archive_sha256": "d46fb86d44bd09307f2ca13dad1f76d914c5078aeb894fcd4850e567048e2346",
+      "bytes": 2754
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fix-buffer-fixture.py.gz",
+      "source_sha256": "94175dc5573c203a36e5199cb647cd6da0577e58dab17b17b02eb6b94b3327c0",
+      "archive_sha256": "6aefeb1c294457a21cbd0a56a27aa689fa75e42e97790ce772534cdf4b0e1f0a",
+      "bytes": 1217
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fix-capture-proof.py.gz",
+      "source_sha256": "01e2790f9a0be1311227aef54606bc747acbbb008f66f89496234ca28506593e",
+      "archive_sha256": "a6cc83ab3187a60ad8330183617ffffa7daf48b0df44c7f4a559b06b554be4ea",
+      "bytes": 5293
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fix-frame-payload-test.py.gz",
+      "source_sha256": "787f02961fa6b7de885ae02b2f8bf5acb478a3c752159f78107fa24a3c2c63ea",
+      "archive_sha256": "8c6b2394303fd6216fc616ee1764a5b7c0dcaa197a2a58e30fcbdc430ec07d2e",
+      "bytes": 3275
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fix-initial-review.py.gz",
+      "source_sha256": "0444c282a2c5322b270701034652a20e49e1670dceb33dfee9e4d99d1d88d046",
+      "archive_sha256": "0b40d1cb82e9fad8f02e40eb760eebe89cba2717289fce534a4a792dba4b385d",
+      "bytes": 2635
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/fix-real-frame-fixtures.py.gz",
+      "source_sha256": "915e1b2f5142dd9b476244a82d4aae74383a838200f45cf515bebb556b4de4b0",
+      "archive_sha256": "2dd414a6fc8df9534ef8e6f39181b5fc4a9ff6e4f1cd9a5f97c29398d7fd71cf",
+      "bytes": 8287
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempt-01-corrections.json.gz",
+      "source_sha256": "66df7cf4dfb7f635edee47c336ef4635376b29a4217520adf2403aefdb39b71f",
+      "archive_sha256": "aba771e20cfbfafea252c1ca0d86c800899764e615cd7a634bef5324a763395a",
+      "bytes": 961
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempt-02-corrections.json.gz",
+      "source_sha256": "43cc2fdc8b3896bd59fa5f1532558dcc426c48c5c5a66f564a05d4e5da5fbe6c",
+      "archive_sha256": "28feda2430c6d97b60062a2e9deade80419449cb5cfbbec3d574bec06e87d255",
+      "bytes": 576
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/cargo.log.gz",
+      "source_sha256": "ce28aae848458b038fb9620ad529f94ab3b198542aa62dd406811efc9272ab7d",
+      "archive_sha256": "eb6c85c6988947aee188df1412b27ae940cd4fe2dd7f6ea5d4db6eb924d9d39a",
+      "bytes": 5155
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/result.json.gz",
+      "source_sha256": "77d48f08621299fe617265b86341a43b5081495dfa214e36340d22245f4e1900",
+      "archive_sha256": "3613066fdf47dc605cb6bc15f3791f15bef347236377bc6a863a89a59426c7af",
+      "bytes": 3437
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "source_sha256": "0ca1b3d1642d1dfd34d5f8db02d75e9d6ed32f9764e9063c8d7c33ff6388eff7",
+      "archive_sha256": "c09671595c12d688f4ee21b89120a1ef674ab4a84ae8c453282f3fc8a7184509",
+      "bytes": 95915
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/image/wire/mod.rs.gz",
+      "source_sha256": "069df9f719577303d301487dbd9294f5f4382cca1482a5113dd6fd50ee224055",
+      "archive_sha256": "64089a18b36d067d3c2fa4228b9f448f3fa844d7348e374cbf0f1b3dc69bee48",
+      "bytes": 39511
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs.gz",
+      "source_sha256": "65a77da4028114815e08175d653f965721e8789fc72073b5ed3c51d869b09cdb",
+      "archive_sha256": "4764b5d8a3f014006eb1eece38be94f5b60017468e537914f39fa303e3f28dba",
+      "bytes": 10125
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/prepare/mod.rs.gz",
+      "source_sha256": "1d5aa78e6206611edc42e323c96876ab8e2806c8fc5692dc8c6798dd24f06484",
+      "archive_sha256": "247c30a270dc6432df2be4123b4b1b7250de006537ce79e1c810793c7274d608",
+      "bytes": 35891
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs.gz",
+      "source_sha256": "83e3ecf9630e2e4c5feca744ab6512d56ea515115d4b759d433c93987b0cd826",
+      "archive_sha256": "40e8eb492ea08ded4651b3122b9e5a226cd422154cedfcc45a5b946ef483b0a5",
+      "bytes": 22739
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs.gz",
+      "source_sha256": "1e55025f6a50c8bff6c9f539c8bd1fc5347fd37af00e917e1ee369c5a24a26dd",
+      "archive_sha256": "cd21af98f0dd26a264583354ec6db902c70b4f7ffbc866c1774d10069af181a8",
+      "bytes": 63089
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/mod.rs.gz",
+      "source_sha256": "73151fd6c253f65dcfb4ee14393a222d98d1124dd0bee9e8fadae893fc232b02",
+      "archive_sha256": "d2c2714b9b8ca0396068e31848a8e40cfb0f2ab7ca11f49a1f3e45b71f1ee130",
+      "bytes": 14012
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs.gz",
+      "source_sha256": "46e3b4fda8ad76d710bd9931c6f9cda6e66c09448d045796b31d8b4466ccac04",
+      "archive_sha256": "3f468548164732288f2eb2a8325fcc4ed9e2af64014e73c14d54709941de59f6",
+      "bytes": 7939
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs.gz",
+      "source_sha256": "f93dd362c3e00cbc94a1bc9c542ccdc1aea94d571aaa6c6f985da1dddf4031a8",
+      "archive_sha256": "e1d361db4d7eda532527f8a548f95d6b0a40b6620c7a01d51c06852d9f6820b6",
+      "bytes": 11604
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/session/mod.rs.gz",
+      "source_sha256": "b927a4475c79bf3cc58a72d57c7ad6a68dff2aeaade8a4a07a06a799579146a7",
+      "archive_sha256": "ce4a1e9a0d85167fc97a5131270f5b24a83f4eadf4e83031aef84bfc7dc2d20f",
+      "bytes": 71662
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs.gz",
+      "source_sha256": "d3d0cef5989415964f482e5e643ba849185f83dc2557c2faead43590246b6c0a",
+      "archive_sha256": "93becba589d07852c06df1ff64a8c3c3de11664aade8bd5041d6089b6c172491",
+      "bytes": 12555
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/hosts/gpu/src/native_artifact/values/mod.rs.gz",
+      "source_sha256": "c9596e83f7121831d339053f51b4ca13d25ba5b317f954bef43ba5067aca083c",
+      "archive_sha256": "71af928b6b851cb55ea6b43e4f22577ae4e77f71936d33236d486bd43c7d461c",
+      "bytes": 37712
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/src/core/src/memory_runtime/budget.rs.gz",
+      "source_sha256": "50a38b1c766118eaa40762e6dcf1915ccd115e5bcc151f67c724ec038c6cca9a",
+      "archive_sha256": "d5c0e48978dc76600d19d714801d859d81f772f2080dc65a9c799ac8c5b1f56a",
+      "bytes": 27516
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/src/core/src/memory_runtime/mod.rs.gz",
+      "source_sha256": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+      "archive_sha256": "864e399835db2b430416409df9c3ebad998554f8d195ff3450e27ea7e9605d4b",
+      "bytes": 1048
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/src/core/src/snapshot/index_claims.rs.gz",
+      "source_sha256": "42c58bcae93d4ed693077d35876f64424a126e699d64194c7659dbf54fcfd82d",
+      "archive_sha256": "aed807f66088211ffa800d21c0122b8cd0b4f8676617aafb88d2f1ca95d6df88",
+      "bytes": 3277
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/src/core/src/snapshot/index_claims_tests.rs.gz",
+      "source_sha256": "a073d543dd5b5bc8174014e65b1c2dd7e3f13007097958df3e53db048bf3e6a5",
+      "archive_sha256": "4aa52e2b05819c44b02fc7aee85b7da9adf00097c0b711d5681f48a4f8602eec",
+      "bytes": 6530
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/src/core/src/snapshot/mod.rs.gz",
+      "source_sha256": "82f2e10e8735751236d7055dd2bfea7736b59bff74fc832677e9489f56c8c234",
+      "archive_sha256": "884528d238f5b7a84420f241ee3e8cba944967b09c5dca5683e75788729b487b",
+      "bytes": 3205
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/src/core/src/snapshot/scalar_claims.rs.gz",
+      "source_sha256": "03a93097fa1a5766d33e61a68652c5707eef840c4b4a7b03eba1454fd858ca98",
+      "archive_sha256": "4c25563be1436d0bb9f7936aad6068e890bfa5e96a899d539b4c7532d8b97362",
+      "bytes": 4235
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/src/core/src/snapshot/scalar_claims_tests.rs.gz",
+      "source_sha256": "8627123bf01cf297839ffe103ab1b19fae1626c4bbc37a70909125d4b680ef03",
+      "archive_sha256": "9cbe5df85ac1af58b1981e003c0bd09022fbe20f4720bbd0bd2b0722129a989f",
+      "bytes": 12067
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/src/core/src/snapshot/validation.rs.gz",
+      "source_sha256": "1d831f8366770ab31e190e4ec0841a09424b5d72f2eed7fdeb1989895311989c",
+      "archive_sha256": "17b8e1c60cb5b36dd57bc032321d82b5756b45441a340f4281a12509cb1ada32",
+      "bytes": 251686
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/source/src/engine/src/resident/general/native_collection_frame_composition.rs.gz",
+      "source_sha256": "e91d02db1c051d3e596c13d7f797617bf6f6173307d6d9c3f940ed13bea8f75f",
+      "archive_sha256": "911c16ea26159b7050e3ec70278e96158782fc6ae270939f2636e4bf6c760a67",
+      "bytes": 24483
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-01/tracked.patch.gz",
+      "source_sha256": "c86fb6b28c67be0ca68a33bdb15b7abf35f83da3cb7aa3234844198535601f53",
+      "archive_sha256": "3466817cf7a2df971c60ec57a9509426dfc01f9c4dd91ecec7a670f69044712a",
+      "bytes": 43871
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/cargo.log.gz",
+      "source_sha256": "262110586dd840e518006d473034c69e8281524992503c63adc35ae0c2494e8a",
+      "archive_sha256": "605abaeac6d592a5ea58ca3140a6ebe188abd3cd58e0ee3287a8dddad3ba9c89",
+      "bytes": 7822
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/result.json.gz",
+      "source_sha256": "48afc5d851477f355907621d8bcf43ce6ddf349e6b7d64409fe74b933e286156",
+      "archive_sha256": "feecc8cb22543a105eb4f75b87176242dcc94beeb8f44183b1cb08e6a0fa7322",
+      "bytes": 3436
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "source_sha256": "0ca1b3d1642d1dfd34d5f8db02d75e9d6ed32f9764e9063c8d7c33ff6388eff7",
+      "archive_sha256": "c09671595c12d688f4ee21b89120a1ef674ab4a84ae8c453282f3fc8a7184509",
+      "bytes": 95915
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/hosts/gpu/src/native_artifact/program/image/wire/mod.rs.gz",
+      "source_sha256": "7c6e8f38d1ef1a04dc8a7b13c17c53320bac868133d6f557f12ab9b3d33c99b8",
+      "archive_sha256": "98f669561729a5af4cf3bc4651c4978d291c8659ee403cd327130a7967169642",
+      "bytes": 40034
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs.gz",
+      "source_sha256": "afb35a4a920ad6a10dbad18846ae30a364a8747e0f4a0a4d28ddb8df6e929b25",
+      "archive_sha256": "3119fd0fdb2a6c9a7933d5b7e8bf02895b6cb55d67ce32b24000d7b3e5c95c8e",
+      "bytes": 11379
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/hosts/gpu/src/native_artifact/program/prepare/mod.rs.gz",
+      "source_sha256": "3a345317ab0018039cde33aedba50ea609a0bd74c69a1f4a2782102dcbf6ff56",
+      "archive_sha256": "fb2353a36de0c816e1f3e4f69a5fa59b4b5e971b06c3950e6fdc8c4346a20de0",
+      "bytes": 36079
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs.gz",
+      "source_sha256": "83e3ecf9630e2e4c5feca744ab6512d56ea515115d4b759d433c93987b0cd826",
+      "archive_sha256": "40e8eb492ea08ded4651b3122b9e5a226cd422154cedfcc45a5b946ef483b0a5",
+      "bytes": 22739
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs.gz",
+      "source_sha256": "1e55025f6a50c8bff6c9f539c8bd1fc5347fd37af00e917e1ee369c5a24a26dd",
+      "archive_sha256": "cd21af98f0dd26a264583354ec6db902c70b4f7ffbc866c1774d10069af181a8",
+      "bytes": 63089
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/hosts/gpu/src/native_artifact/program/runtime/mod.rs.gz",
+      "source_sha256": "73151fd6c253f65dcfb4ee14393a222d98d1124dd0bee9e8fadae893fc232b02",
+      "archive_sha256": "d2c2714b9b8ca0396068e31848a8e40cfb0f2ab7ca11f49a1f3e45b71f1ee130",
+      "bytes": 14012
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs.gz",
+      "source_sha256": "0d5aeea458a00a73490967dbaea801400e842e9480d02b605ce3c8b892bf53e6",
+      "archive_sha256": "5b4e497e08e77bdaed90dd48d38b45e43d4f71af810334af930c3e481ea08929",
+      "bytes": 8309
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs.gz",
+      "source_sha256": "7ba51cd4d0937a9a6d5b8882ece82e871205376aee7d0b8c88192f502eac39fa",
+      "archive_sha256": "83aad17febab2d6337707d8e2d0152f7e56562e0c3c1db54ed190c136b39efb7",
+      "bytes": 14658
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/hosts/gpu/src/native_artifact/program/runtime/session/mod.rs.gz",
+      "source_sha256": "952d2deb8d0cc9cb375769ce2b968b5c1d6142985c65643bf6f09e99e3508028",
+      "archive_sha256": "600f73fc3f0e3d7875c2152b3c00c4ddcfe91ae3b622a20db71af4facf7c1ff4",
+      "bytes": 71735
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs.gz",
+      "source_sha256": "d3d0cef5989415964f482e5e643ba849185f83dc2557c2faead43590246b6c0a",
+      "archive_sha256": "93becba589d07852c06df1ff64a8c3c3de11664aade8bd5041d6089b6c172491",
+      "bytes": 12555
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/hosts/gpu/src/native_artifact/values/mod.rs.gz",
+      "source_sha256": "c9596e83f7121831d339053f51b4ca13d25ba5b317f954bef43ba5067aca083c",
+      "archive_sha256": "71af928b6b851cb55ea6b43e4f22577ae4e77f71936d33236d486bd43c7d461c",
+      "bytes": 37712
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/src/core/src/memory_runtime/budget.rs.gz",
+      "source_sha256": "50a38b1c766118eaa40762e6dcf1915ccd115e5bcc151f67c724ec038c6cca9a",
+      "archive_sha256": "d5c0e48978dc76600d19d714801d859d81f772f2080dc65a9c799ac8c5b1f56a",
+      "bytes": 27516
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/src/core/src/memory_runtime/mod.rs.gz",
+      "source_sha256": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+      "archive_sha256": "864e399835db2b430416409df9c3ebad998554f8d195ff3450e27ea7e9605d4b",
+      "bytes": 1048
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/src/core/src/snapshot/index_claims.rs.gz",
+      "source_sha256": "42c58bcae93d4ed693077d35876f64424a126e699d64194c7659dbf54fcfd82d",
+      "archive_sha256": "aed807f66088211ffa800d21c0122b8cd0b4f8676617aafb88d2f1ca95d6df88",
+      "bytes": 3277
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/src/core/src/snapshot/index_claims_tests.rs.gz",
+      "source_sha256": "a073d543dd5b5bc8174014e65b1c2dd7e3f13007097958df3e53db048bf3e6a5",
+      "archive_sha256": "4aa52e2b05819c44b02fc7aee85b7da9adf00097c0b711d5681f48a4f8602eec",
+      "bytes": 6530
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/src/core/src/snapshot/mod.rs.gz",
+      "source_sha256": "82f2e10e8735751236d7055dd2bfea7736b59bff74fc832677e9489f56c8c234",
+      "archive_sha256": "884528d238f5b7a84420f241ee3e8cba944967b09c5dca5683e75788729b487b",
+      "bytes": 3205
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/src/core/src/snapshot/scalar_claims.rs.gz",
+      "source_sha256": "03a93097fa1a5766d33e61a68652c5707eef840c4b4a7b03eba1454fd858ca98",
+      "archive_sha256": "4c25563be1436d0bb9f7936aad6068e890bfa5e96a899d539b4c7532d8b97362",
+      "bytes": 4235
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/src/core/src/snapshot/scalar_claims_tests.rs.gz",
+      "source_sha256": "8627123bf01cf297839ffe103ab1b19fae1626c4bbc37a70909125d4b680ef03",
+      "archive_sha256": "9cbe5df85ac1af58b1981e003c0bd09022fbe20f4720bbd0bd2b0722129a989f",
+      "bytes": 12067
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/src/core/src/snapshot/validation.rs.gz",
+      "source_sha256": "1d831f8366770ab31e190e4ec0841a09424b5d72f2eed7fdeb1989895311989c",
+      "archive_sha256": "17b8e1c60cb5b36dd57bc032321d82b5756b45441a340f4281a12509cb1ada32",
+      "bytes": 251686
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/source/src/engine/src/resident/general/native_collection_frame_composition.rs.gz",
+      "source_sha256": "1c7160e45ab0f0224a3beb0e1e7974c0ef1afe01682475497c0a5030ad99439a",
+      "archive_sha256": "64abba6084e1bf5a526b4a98e25d75101eb990973372d3a5def4fc5568916ebc",
+      "bytes": 24547
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-02/tracked.patch.gz",
+      "source_sha256": "22ada6b9efaadb3e044bf3b39798da89e89cd5c83c8dd83f1868d6f1a911e1b8",
+      "archive_sha256": "d4acc26d28432e484ef4e59b9b76680fd611061ba34f39c88216e36e76f8e23e",
+      "bytes": 37163
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/cargo.log.gz",
+      "source_sha256": "abacc9334840c28f474207e46c62e54061aa8ca511aa4d55d067e63b1ab36205",
+      "archive_sha256": "4db9dd7fa669a459c5361b1b651e34ab02e54c5e649652f9f7f57824907d4770",
+      "bytes": 7443
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/result.json.gz",
+      "source_sha256": "8d20cd0f2fa43ac0b5e0b65c71428f8e32bce18d8b3bdeb3d476194a49e324be",
+      "archive_sha256": "9b72f49be9ba3494b7417ddac9c0ec73106a9208066f187fc87979c80c92dc5f",
+      "bytes": 3512
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "source_sha256": "0ca1b3d1642d1dfd34d5f8db02d75e9d6ed32f9764e9063c8d7c33ff6388eff7",
+      "archive_sha256": "c09671595c12d688f4ee21b89120a1ef674ab4a84ae8c453282f3fc8a7184509",
+      "bytes": 95915
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/hosts/gpu/src/native_artifact/program/image/wire/mod.rs.gz",
+      "source_sha256": "7c6e8f38d1ef1a04dc8a7b13c17c53320bac868133d6f557f12ab9b3d33c99b8",
+      "archive_sha256": "98f669561729a5af4cf3bc4651c4978d291c8659ee403cd327130a7967169642",
+      "bytes": 40034
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs.gz",
+      "source_sha256": "afb35a4a920ad6a10dbad18846ae30a364a8747e0f4a0a4d28ddb8df6e929b25",
+      "archive_sha256": "3119fd0fdb2a6c9a7933d5b7e8bf02895b6cb55d67ce32b24000d7b3e5c95c8e",
+      "bytes": 11379
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/hosts/gpu/src/native_artifact/program/prepare/mod.rs.gz",
+      "source_sha256": "3a345317ab0018039cde33aedba50ea609a0bd74c69a1f4a2782102dcbf6ff56",
+      "archive_sha256": "fb2353a36de0c816e1f3e4f69a5fa59b4b5e971b06c3950e6fdc8c4346a20de0",
+      "bytes": 36079
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs.gz",
+      "source_sha256": "83e3ecf9630e2e4c5feca744ab6512d56ea515115d4b759d433c93987b0cd826",
+      "archive_sha256": "40e8eb492ea08ded4651b3122b9e5a226cd422154cedfcc45a5b946ef483b0a5",
+      "bytes": 22739
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs.gz",
+      "source_sha256": "1e55025f6a50c8bff6c9f539c8bd1fc5347fd37af00e917e1ee369c5a24a26dd",
+      "archive_sha256": "cd21af98f0dd26a264583354ec6db902c70b4f7ffbc866c1774d10069af181a8",
+      "bytes": 63089
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/hosts/gpu/src/native_artifact/program/runtime/mod.rs.gz",
+      "source_sha256": "73151fd6c253f65dcfb4ee14393a222d98d1124dd0bee9e8fadae893fc232b02",
+      "archive_sha256": "d2c2714b9b8ca0396068e31848a8e40cfb0f2ab7ca11f49a1f3e45b71f1ee130",
+      "bytes": 14012
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs.gz",
+      "source_sha256": "0d5aeea458a00a73490967dbaea801400e842e9480d02b605ce3c8b892bf53e6",
+      "archive_sha256": "5b4e497e08e77bdaed90dd48d38b45e43d4f71af810334af930c3e481ea08929",
+      "bytes": 8309
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs.gz",
+      "source_sha256": "68534c4ef85ce2d548574a04ab61dc6892617d97bba574eb3e736fa3bca6c63e",
+      "archive_sha256": "829a584c5b34201ff07c143a2342b4313d89f2c8801f8ba99cd267e06b6927fa",
+      "bytes": 15144
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/hosts/gpu/src/native_artifact/program/runtime/session/mod.rs.gz",
+      "source_sha256": "0bd842537427f1c7de61c1aaafeddca261141f2f4112321a4a330db416f96ddb",
+      "archive_sha256": "648f76418da3ba718fd547e126912e535068b11452ae2626eadf8dc8fc2254a7",
+      "bytes": 72159
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs.gz",
+      "source_sha256": "d3d0cef5989415964f482e5e643ba849185f83dc2557c2faead43590246b6c0a",
+      "archive_sha256": "93becba589d07852c06df1ff64a8c3c3de11664aade8bd5041d6089b6c172491",
+      "bytes": 12555
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/hosts/gpu/src/native_artifact/values/mod.rs.gz",
+      "source_sha256": "c9596e83f7121831d339053f51b4ca13d25ba5b317f954bef43ba5067aca083c",
+      "archive_sha256": "71af928b6b851cb55ea6b43e4f22577ae4e77f71936d33236d486bd43c7d461c",
+      "bytes": 37712
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/src/core/src/memory_runtime/budget.rs.gz",
+      "source_sha256": "50a38b1c766118eaa40762e6dcf1915ccd115e5bcc151f67c724ec038c6cca9a",
+      "archive_sha256": "d5c0e48978dc76600d19d714801d859d81f772f2080dc65a9c799ac8c5b1f56a",
+      "bytes": 27516
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/src/core/src/memory_runtime/mod.rs.gz",
+      "source_sha256": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+      "archive_sha256": "864e399835db2b430416409df9c3ebad998554f8d195ff3450e27ea7e9605d4b",
+      "bytes": 1048
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/src/core/src/snapshot/index_claims.rs.gz",
+      "source_sha256": "42c58bcae93d4ed693077d35876f64424a126e699d64194c7659dbf54fcfd82d",
+      "archive_sha256": "aed807f66088211ffa800d21c0122b8cd0b4f8676617aafb88d2f1ca95d6df88",
+      "bytes": 3277
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/src/core/src/snapshot/index_claims_tests.rs.gz",
+      "source_sha256": "a073d543dd5b5bc8174014e65b1c2dd7e3f13007097958df3e53db048bf3e6a5",
+      "archive_sha256": "4aa52e2b05819c44b02fc7aee85b7da9adf00097c0b711d5681f48a4f8602eec",
+      "bytes": 6530
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/src/core/src/snapshot/mod.rs.gz",
+      "source_sha256": "82f2e10e8735751236d7055dd2bfea7736b59bff74fc832677e9489f56c8c234",
+      "archive_sha256": "884528d238f5b7a84420f241ee3e8cba944967b09c5dca5683e75788729b487b",
+      "bytes": 3205
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/src/core/src/snapshot/scalar_claims.rs.gz",
+      "source_sha256": "03a93097fa1a5766d33e61a68652c5707eef840c4b4a7b03eba1454fd858ca98",
+      "archive_sha256": "4c25563be1436d0bb9f7936aad6068e890bfa5e96a899d539b4c7532d8b97362",
+      "bytes": 4235
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/src/core/src/snapshot/scalar_claims_tests.rs.gz",
+      "source_sha256": "8627123bf01cf297839ffe103ab1b19fae1626c4bbc37a70909125d4b680ef03",
+      "archive_sha256": "9cbe5df85ac1af58b1981e003c0bd09022fbe20f4720bbd0bd2b0722129a989f",
+      "bytes": 12067
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/src/core/src/snapshot/validation.rs.gz",
+      "source_sha256": "1d831f8366770ab31e190e4ec0841a09424b5d72f2eed7fdeb1989895311989c",
+      "archive_sha256": "17b8e1c60cb5b36dd57bc032321d82b5756b45441a340f4281a12509cb1ada32",
+      "bytes": 251686
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/source/src/engine/src/resident/general/native_collection_frame_composition.rs.gz",
+      "source_sha256": "1c7160e45ab0f0224a3beb0e1e7974c0ef1afe01682475497c0a5030ad99439a",
+      "archive_sha256": "64abba6084e1bf5a526b4a98e25d75101eb990973372d3a5def4fc5568916ebc",
+      "bytes": 24547
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-03/tracked.patch.gz",
+      "source_sha256": "507ad9b0bba42c35f8c1d1c24a84098cd6de7fde9ebe611b4641b4738db5ffcf",
+      "archive_sha256": "b604fd6eb4bc2b4ad27c7b73bf67b4c88b5418863316b5d08b648cd6bfbfde8c",
+      "bytes": 37600
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/cargo.log.gz",
+      "source_sha256": "1d93f185c067e0d45fe6030e674f76ed47f5148b5b7240850c82f0cc84d5e4c3",
+      "archive_sha256": "d248f59a307e28c882866595599455edc220b76a9eeadb020ddfca146726e6ff",
+      "bytes": 4019
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/result.json.gz",
+      "source_sha256": "13549a66dfc699c65b57424c91aa9094552eaef081ad87bd57bd8e5818420da4",
+      "archive_sha256": "1f8d262c456228123efeecc198b6d8ea96a5d1321bd447a49e49e010906a0977",
+      "bytes": 3824
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "source_sha256": "0ca1b3d1642d1dfd34d5f8db02d75e9d6ed32f9764e9063c8d7c33ff6388eff7",
+      "archive_sha256": "c09671595c12d688f4ee21b89120a1ef674ab4a84ae8c453282f3fc8a7184509",
+      "bytes": 95915
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/hosts/gpu/src/native_artifact/program/image/wire/mod.rs.gz",
+      "source_sha256": "7c6e8f38d1ef1a04dc8a7b13c17c53320bac868133d6f557f12ab9b3d33c99b8",
+      "archive_sha256": "98f669561729a5af4cf3bc4651c4978d291c8659ee403cd327130a7967169642",
+      "bytes": 40034
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs.gz",
+      "source_sha256": "afb35a4a920ad6a10dbad18846ae30a364a8747e0f4a0a4d28ddb8df6e929b25",
+      "archive_sha256": "3119fd0fdb2a6c9a7933d5b7e8bf02895b6cb55d67ce32b24000d7b3e5c95c8e",
+      "bytes": 11379
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/hosts/gpu/src/native_artifact/program/prepare/mod.rs.gz",
+      "source_sha256": "3a345317ab0018039cde33aedba50ea609a0bd74c69a1f4a2782102dcbf6ff56",
+      "archive_sha256": "fb2353a36de0c816e1f3e4f69a5fa59b4b5e971b06c3950e6fdc8c4346a20de0",
+      "bytes": 36079
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs.gz",
+      "source_sha256": "83e3ecf9630e2e4c5feca744ab6512d56ea515115d4b759d433c93987b0cd826",
+      "archive_sha256": "40e8eb492ea08ded4651b3122b9e5a226cd422154cedfcc45a5b946ef483b0a5",
+      "bytes": 22739
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/hosts/gpu/src/native_artifact/program/runtime/invocation/caller_geometry/tests.rs.gz",
+      "source_sha256": "2fa09b85bbf667d7b8fff7e927c37bad1ddcd0b375d75a7b33403a348cd2e37d",
+      "archive_sha256": "f0ef42340f8343669a9b7a951b2100e309a31af2245ae17e755485433093a422",
+      "bytes": 12991
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs.gz",
+      "source_sha256": "1e55025f6a50c8bff6c9f539c8bd1fc5347fd37af00e917e1ee369c5a24a26dd",
+      "archive_sha256": "cd21af98f0dd26a264583354ec6db902c70b4f7ffbc866c1774d10069af181a8",
+      "bytes": 63089
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/hosts/gpu/src/native_artifact/program/runtime/mod.rs.gz",
+      "source_sha256": "73151fd6c253f65dcfb4ee14393a222d98d1124dd0bee9e8fadae893fc232b02",
+      "archive_sha256": "d2c2714b9b8ca0396068e31848a8e40cfb0f2ab7ca11f49a1f3e45b71f1ee130",
+      "bytes": 14012
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs.gz",
+      "source_sha256": "0d5aeea458a00a73490967dbaea801400e842e9480d02b605ce3c8b892bf53e6",
+      "archive_sha256": "5b4e497e08e77bdaed90dd48d38b45e43d4f71af810334af930c3e481ea08929",
+      "bytes": 8309
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs.gz",
+      "source_sha256": "2eb343a84c7ddf93ec733aa797a96f9fa4b2cfe29c91d2036c9fce6a40f116c0",
+      "archive_sha256": "cc0c27d9d70b998de8f3fe0248c100402844c10fb37b683f7812ff4b03dd464e",
+      "bytes": 15455
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/hosts/gpu/src/native_artifact/program/runtime/session/mod.rs.gz",
+      "source_sha256": "0bd842537427f1c7de61c1aaafeddca261141f2f4112321a4a330db416f96ddb",
+      "archive_sha256": "648f76418da3ba718fd547e126912e535068b11452ae2626eadf8dc8fc2254a7",
+      "bytes": 72159
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs.gz",
+      "source_sha256": "d3d0cef5989415964f482e5e643ba849185f83dc2557c2faead43590246b6c0a",
+      "archive_sha256": "93becba589d07852c06df1ff64a8c3c3de11664aade8bd5041d6089b6c172491",
+      "bytes": 12555
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/hosts/gpu/src/native_artifact/program/runtime/session/worker_constant_owners.rs.gz",
+      "source_sha256": "b0985bfdf2f32fbb22c7bf7afbd14f02ccb0cea3a0b4161bdaf34a282c2cfc8c",
+      "archive_sha256": "8cdbdfdc839bf883ad606847f9947608098c4e78886fda9da9fd68052eda975f",
+      "bytes": 18692
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/hosts/gpu/src/native_artifact/values/mod.rs.gz",
+      "source_sha256": "c9596e83f7121831d339053f51b4ca13d25ba5b317f954bef43ba5067aca083c",
+      "archive_sha256": "71af928b6b851cb55ea6b43e4f22577ae4e77f71936d33236d486bd43c7d461c",
+      "bytes": 37712
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/src/core/src/memory_runtime/budget.rs.gz",
+      "source_sha256": "50a38b1c766118eaa40762e6dcf1915ccd115e5bcc151f67c724ec038c6cca9a",
+      "archive_sha256": "d5c0e48978dc76600d19d714801d859d81f772f2080dc65a9c799ac8c5b1f56a",
+      "bytes": 27516
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/src/core/src/memory_runtime/mod.rs.gz",
+      "source_sha256": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+      "archive_sha256": "864e399835db2b430416409df9c3ebad998554f8d195ff3450e27ea7e9605d4b",
+      "bytes": 1048
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/src/core/src/snapshot/index_claims.rs.gz",
+      "source_sha256": "42c58bcae93d4ed693077d35876f64424a126e699d64194c7659dbf54fcfd82d",
+      "archive_sha256": "aed807f66088211ffa800d21c0122b8cd0b4f8676617aafb88d2f1ca95d6df88",
+      "bytes": 3277
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/src/core/src/snapshot/index_claims_tests.rs.gz",
+      "source_sha256": "a073d543dd5b5bc8174014e65b1c2dd7e3f13007097958df3e53db048bf3e6a5",
+      "archive_sha256": "4aa52e2b05819c44b02fc7aee85b7da9adf00097c0b711d5681f48a4f8602eec",
+      "bytes": 6530
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/src/core/src/snapshot/mod.rs.gz",
+      "source_sha256": "82f2e10e8735751236d7055dd2bfea7736b59bff74fc832677e9489f56c8c234",
+      "archive_sha256": "884528d238f5b7a84420f241ee3e8cba944967b09c5dca5683e75788729b487b",
+      "bytes": 3205
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/src/core/src/snapshot/scalar_claims.rs.gz",
+      "source_sha256": "03a93097fa1a5766d33e61a68652c5707eef840c4b4a7b03eba1454fd858ca98",
+      "archive_sha256": "4c25563be1436d0bb9f7936aad6068e890bfa5e96a899d539b4c7532d8b97362",
+      "bytes": 4235
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/src/core/src/snapshot/scalar_claims_tests.rs.gz",
+      "source_sha256": "8627123bf01cf297839ffe103ab1b19fae1626c4bbc37a70909125d4b680ef03",
+      "archive_sha256": "9cbe5df85ac1af58b1981e003c0bd09022fbe20f4720bbd0bd2b0722129a989f",
+      "bytes": 12067
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/src/core/src/snapshot/validation.rs.gz",
+      "source_sha256": "1d831f8366770ab31e190e4ec0841a09424b5d72f2eed7fdeb1989895311989c",
+      "archive_sha256": "17b8e1c60cb5b36dd57bc032321d82b5756b45441a340f4281a12509cb1ada32",
+      "bytes": 251686
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/source/src/engine/src/resident/general/native_collection_frame_composition.rs.gz",
+      "source_sha256": "1c7160e45ab0f0224a3beb0e1e7974c0ef1afe01682475497c0a5030ad99439a",
+      "archive_sha256": "64abba6084e1bf5a526b4a98e25d75101eb990973372d3a5def4fc5568916ebc",
+      "bytes": 24547
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-04/tracked.patch.gz",
+      "source_sha256": "2fb3903d8798698ff790768560508ec1861781b20002f41e819f9a546cc8999d",
+      "archive_sha256": "ac4c6611824736796cc010da88d826ee5a1114fd2ac2a94c2029e4c12a2fdecc",
+      "bytes": 45124
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/cargo.log.gz",
+      "source_sha256": "aa5b4cddc823fd42763c100df89e367e8d082c27b4999b12a32a3ddde6f8e56e",
+      "archive_sha256": "59299d1ef0b78b5f3daf430df94d05974dc96e987fba54c3b6e68f8ef44c41ec",
+      "bytes": 4059
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/result.json.gz",
+      "source_sha256": "62719f3647658f7c52f8c10f1a1e84435495f55c26eb266f4529a8dd604e9bee",
+      "archive_sha256": "7769e56a30f310e36d0077ea462bc47f6da733fc49a61d411666a06e0a01cb96",
+      "bytes": 3823
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "source_sha256": "0ca1b3d1642d1dfd34d5f8db02d75e9d6ed32f9764e9063c8d7c33ff6388eff7",
+      "archive_sha256": "c09671595c12d688f4ee21b89120a1ef674ab4a84ae8c453282f3fc8a7184509",
+      "bytes": 95915
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/hosts/gpu/src/native_artifact/program/image/wire/mod.rs.gz",
+      "source_sha256": "7c6e8f38d1ef1a04dc8a7b13c17c53320bac868133d6f557f12ab9b3d33c99b8",
+      "archive_sha256": "98f669561729a5af4cf3bc4651c4978d291c8659ee403cd327130a7967169642",
+      "bytes": 40034
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs.gz",
+      "source_sha256": "afb35a4a920ad6a10dbad18846ae30a364a8747e0f4a0a4d28ddb8df6e929b25",
+      "archive_sha256": "3119fd0fdb2a6c9a7933d5b7e8bf02895b6cb55d67ce32b24000d7b3e5c95c8e",
+      "bytes": 11379
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/hosts/gpu/src/native_artifact/program/prepare/mod.rs.gz",
+      "source_sha256": "3a345317ab0018039cde33aedba50ea609a0bd74c69a1f4a2782102dcbf6ff56",
+      "archive_sha256": "fb2353a36de0c816e1f3e4f69a5fa59b4b5e971b06c3950e6fdc8c4346a20de0",
+      "bytes": 36079
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs.gz",
+      "source_sha256": "83e3ecf9630e2e4c5feca744ab6512d56ea515115d4b759d433c93987b0cd826",
+      "archive_sha256": "40e8eb492ea08ded4651b3122b9e5a226cd422154cedfcc45a5b946ef483b0a5",
+      "bytes": 22739
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/hosts/gpu/src/native_artifact/program/runtime/invocation/caller_geometry/tests.rs.gz",
+      "source_sha256": "2fa09b85bbf667d7b8fff7e927c37bad1ddcd0b375d75a7b33403a348cd2e37d",
+      "archive_sha256": "f0ef42340f8343669a9b7a951b2100e309a31af2245ae17e755485433093a422",
+      "bytes": 12991
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs.gz",
+      "source_sha256": "1e55025f6a50c8bff6c9f539c8bd1fc5347fd37af00e917e1ee369c5a24a26dd",
+      "archive_sha256": "cd21af98f0dd26a264583354ec6db902c70b4f7ffbc866c1774d10069af181a8",
+      "bytes": 63089
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/hosts/gpu/src/native_artifact/program/runtime/mod.rs.gz",
+      "source_sha256": "73151fd6c253f65dcfb4ee14393a222d98d1124dd0bee9e8fadae893fc232b02",
+      "archive_sha256": "d2c2714b9b8ca0396068e31848a8e40cfb0f2ab7ca11f49a1f3e45b71f1ee130",
+      "bytes": 14012
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs.gz",
+      "source_sha256": "0d5aeea458a00a73490967dbaea801400e842e9480d02b605ce3c8b892bf53e6",
+      "archive_sha256": "5b4e497e08e77bdaed90dd48d38b45e43d4f71af810334af930c3e481ea08929",
+      "bytes": 8309
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs.gz",
+      "source_sha256": "5ed3b3109bba1bfc21097b81919af33112c71c64fb6e5f08fd83b57f0564074e",
+      "archive_sha256": "3a22d8f30afc52861690ef220ee469c575f2347f70cbe7c725ca106c869950e2",
+      "bytes": 15739
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/hosts/gpu/src/native_artifact/program/runtime/session/mod.rs.gz",
+      "source_sha256": "0bd842537427f1c7de61c1aaafeddca261141f2f4112321a4a330db416f96ddb",
+      "archive_sha256": "648f76418da3ba718fd547e126912e535068b11452ae2626eadf8dc8fc2254a7",
+      "bytes": 72159
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs.gz",
+      "source_sha256": "d3d0cef5989415964f482e5e643ba849185f83dc2557c2faead43590246b6c0a",
+      "archive_sha256": "93becba589d07852c06df1ff64a8c3c3de11664aade8bd5041d6089b6c172491",
+      "bytes": 12555
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/hosts/gpu/src/native_artifact/program/runtime/session/worker_constant_owners.rs.gz",
+      "source_sha256": "b0985bfdf2f32fbb22c7bf7afbd14f02ccb0cea3a0b4161bdaf34a282c2cfc8c",
+      "archive_sha256": "8cdbdfdc839bf883ad606847f9947608098c4e78886fda9da9fd68052eda975f",
+      "bytes": 18692
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/hosts/gpu/src/native_artifact/values/mod.rs.gz",
+      "source_sha256": "c9596e83f7121831d339053f51b4ca13d25ba5b317f954bef43ba5067aca083c",
+      "archive_sha256": "71af928b6b851cb55ea6b43e4f22577ae4e77f71936d33236d486bd43c7d461c",
+      "bytes": 37712
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/src/core/src/memory_runtime/budget.rs.gz",
+      "source_sha256": "50a38b1c766118eaa40762e6dcf1915ccd115e5bcc151f67c724ec038c6cca9a",
+      "archive_sha256": "d5c0e48978dc76600d19d714801d859d81f772f2080dc65a9c799ac8c5b1f56a",
+      "bytes": 27516
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/src/core/src/memory_runtime/mod.rs.gz",
+      "source_sha256": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+      "archive_sha256": "864e399835db2b430416409df9c3ebad998554f8d195ff3450e27ea7e9605d4b",
+      "bytes": 1048
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/src/core/src/snapshot/index_claims.rs.gz",
+      "source_sha256": "42c58bcae93d4ed693077d35876f64424a126e699d64194c7659dbf54fcfd82d",
+      "archive_sha256": "aed807f66088211ffa800d21c0122b8cd0b4f8676617aafb88d2f1ca95d6df88",
+      "bytes": 3277
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/src/core/src/snapshot/index_claims_tests.rs.gz",
+      "source_sha256": "a073d543dd5b5bc8174014e65b1c2dd7e3f13007097958df3e53db048bf3e6a5",
+      "archive_sha256": "4aa52e2b05819c44b02fc7aee85b7da9adf00097c0b711d5681f48a4f8602eec",
+      "bytes": 6530
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/src/core/src/snapshot/mod.rs.gz",
+      "source_sha256": "82f2e10e8735751236d7055dd2bfea7736b59bff74fc832677e9489f56c8c234",
+      "archive_sha256": "884528d238f5b7a84420f241ee3e8cba944967b09c5dca5683e75788729b487b",
+      "bytes": 3205
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/src/core/src/snapshot/scalar_claims.rs.gz",
+      "source_sha256": "03a93097fa1a5766d33e61a68652c5707eef840c4b4a7b03eba1454fd858ca98",
+      "archive_sha256": "4c25563be1436d0bb9f7936aad6068e890bfa5e96a899d539b4c7532d8b97362",
+      "bytes": 4235
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/src/core/src/snapshot/scalar_claims_tests.rs.gz",
+      "source_sha256": "8627123bf01cf297839ffe103ab1b19fae1626c4bbc37a70909125d4b680ef03",
+      "archive_sha256": "9cbe5df85ac1af58b1981e003c0bd09022fbe20f4720bbd0bd2b0722129a989f",
+      "bytes": 12067
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/src/core/src/snapshot/validation.rs.gz",
+      "source_sha256": "1d831f8366770ab31e190e4ec0841a09424b5d72f2eed7fdeb1989895311989c",
+      "archive_sha256": "17b8e1c60cb5b36dd57bc032321d82b5756b45441a340f4281a12509cb1ada32",
+      "bytes": 251686
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/source/src/engine/src/resident/general/native_collection_frame_composition.rs.gz",
+      "source_sha256": "1c7160e45ab0f0224a3beb0e1e7974c0ef1afe01682475497c0a5030ad99439a",
+      "archive_sha256": "64abba6084e1bf5a526b4a98e25d75101eb990973372d3a5def4fc5568916ebc",
+      "bytes": 24547
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/focused-attempts/attempt-05/tracked.patch.gz",
+      "source_sha256": "2fb3903d8798698ff790768560508ec1861781b20002f41e819f9a546cc8999d",
+      "archive_sha256": "ac4c6611824736796cc010da88d826ee5a1114fd2ac2a94c2029e4c12a2fdecc",
+      "bytes": 45124
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implement-core.py.gz",
+      "source_sha256": "bff0d1f33393983979bdb6cab69d14df9977c9803b9be779991d9e4f086831e2",
+      "archive_sha256": "a630b19f79c91c898ea851de2164c72f8fd7599556ecd935cde11008042ca1a5",
+      "bytes": 2145
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implement-runtime-remainder.py.gz",
+      "source_sha256": "a6f8a4cedbac8d0655a13c3abb5da1081eca6caa3739aed66633191ede58e104",
+      "archive_sha256": "6dfd5b7e44f094c1ef1872d2f90ed0e946ce9fa9564a49136cc44ca6c2ddc700",
+      "bytes": 13567
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implement-runtime.py.gz",
+      "source_sha256": "efa3d48b4a6f970c2ec5533ff45625f38f0c5973ce0b3e023c0635b97dc2ec76",
+      "archive_sha256": "50b3046f4b039263ce8fc7df4052d7382bbf8f28c50dff6be1f943f38108045e",
+      "bytes": 19137
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implement-selector-admission.py.gz",
+      "source_sha256": "0a6ef29d49e6eb10a7f0cb9d38eb18d85294d54163737d3dbc94b0c7926aab29",
+      "archive_sha256": "9ebe0b7ec6c4b0a40041b3dafd38a5ccf3b9440f0abcac8ffaba129a8fed4e6c",
+      "bytes": 6986
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implement-selector-remainder.py.gz",
+      "source_sha256": "694978f2f3450c1b6a29a06f8a86edf5302b7c6ebb42dd194d4fc3e25843976a",
+      "archive_sha256": "71d81aa6d77482edcb11db38d20886671d94745743d996522e8ad39fc86b5f5e",
+      "bytes": 3176
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implement-tests.py.gz",
+      "source_sha256": "e76d11d3bbea8f5325f8a568c562c9e3146f6d5449d1de44349fa7c880256361",
+      "archive_sha256": "ef16ad509e009499ae6056475ee352628aaedb92f4d1e4b8769caf6cdddce87d",
+      "bytes": 10216
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-attempt-01-error.txt.gz",
+      "source_sha256": "980193770a4b2577a0f4ce7333e43773a0f2f9777c811d50da25040b06b164da",
+      "archive_sha256": "5297569c90531c0cddef09d89773e5c9616c5ad0364933433d7995b0d513fc6b",
+      "bytes": 215
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-attempt-02-error.txt.gz",
+      "source_sha256": "3abec7a3338752083f02f81dcedaaf35acc641df543a9b4a5e70400b355cb0f6",
+      "archive_sha256": "06e5dd004eedbcf3755f091ecf095c2b4ebd16747f08a17220b691f6694a6b96",
+      "bytes": 185
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "source_sha256": "014b52368b547fb76513f09a0e9e7ee62a56533c1347079bb5a6952c6d156e41",
+      "archive_sha256": "53d1ce2b2f7632465ded37d2087939893e0912c9fe210f4b2e14c18649492e95",
+      "bytes": 95836
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/hosts/gpu/src/native_artifact/program/image/wire/mod.rs.gz",
+      "source_sha256": "9eb1d96428dd384feb6f0d8df8bae7df59ad57fbcc86690fd3c818f6c0c951e9",
+      "archive_sha256": "f37ac562fe6f43bc4d4ec6da4374da45316f587abeb4e0b23e0076064288747c",
+      "bytes": 39464
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs.gz",
+      "source_sha256": "72d6e01708a8499ee9d41a0600e8f22df085289b2cbc0a422576958dbd1aa2e6",
+      "archive_sha256": "2c1e68c15c63fad181841d1b76345089cba5b13029d34b1ed9ca16050ee8b9e6",
+      "bytes": 9387
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/hosts/gpu/src/native_artifact/program/prepare/mod.rs.gz",
+      "source_sha256": "1aebc5b26751d878bb7adeedc04af7dc24412b26019d5058fd73d9ca6964726b",
+      "archive_sha256": "12f40f765a111aee4ffe5cdd3350285d5ffb5585994caf79e4beb6229b859a10",
+      "bytes": 35879
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs.gz",
+      "source_sha256": "3ea6a5ba816340266ad0be1f7e919b1976564793dc4ef4a37bade536072c92f9",
+      "archive_sha256": "dfb3d1306fba930e7bcce1e60c0289e8f1340a849763b5fb0c85a03d04f1f53a",
+      "bytes": 21547
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs.gz",
+      "source_sha256": "1663f804650091ae351560b62c49a54c92f200449c25178f482665a5180fec03",
+      "archive_sha256": "590d72f85c3506d47b4b87a67897d4a93192e314fbc33e383ea8c62db9d32a80",
+      "bytes": 63081
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/hosts/gpu/src/native_artifact/program/runtime/mod.rs.gz",
+      "source_sha256": "73151fd6c253f65dcfb4ee14393a222d98d1124dd0bee9e8fadae893fc232b02",
+      "archive_sha256": "d2c2714b9b8ca0396068e31848a8e40cfb0f2ab7ca11f49a1f3e45b71f1ee130",
+      "bytes": 14012
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs.gz",
+      "source_sha256": "14316d8b6f56d0423ee71923b73d91e7c80b8219d4056a32839e543df6258128",
+      "archive_sha256": "8d3acabaacf56b97c911ed795beea13c4b84d9585cb7347aa8ac0873bd26fcb8",
+      "bytes": 6515
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs.gz",
+      "source_sha256": "4bbb25c853999c6b3250da622b0ca1a7a14b2d237ae6806c7772e3bc42338271",
+      "archive_sha256": "1cfd3cf7e40c17fe693f42cde25306e8ab6ef952a522083bb02e2fce70812815",
+      "bytes": 62
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/hosts/gpu/src/native_artifact/program/runtime/session/mod.rs.gz",
+      "source_sha256": "fc4c994905cff46931cdf1060ae32d5329619a7995ba2c5de273c45d702691a6",
+      "archive_sha256": "20a30180dea89dd35eade222f4076925a031c81b3dedf08cbfc06e9702d5419b",
+      "bytes": 71069
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs.gz",
+      "source_sha256": "66fa0e2aed778652487d3429aa891961e22d6b0c5f1c54648c4ac5fa5cc54f2a",
+      "archive_sha256": "db36eba7cc7a7d9c5277c2047173c6d9f1fc19b279e03a7eab2014f35c8c5066",
+      "bytes": 12023
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/hosts/gpu/src/native_artifact/values/mod.rs.gz",
+      "source_sha256": "c68204cac51000a0c75b283048d7c21fff8c7d81567e62c88b10c99313efe96d",
+      "archive_sha256": "59195836947a8c9b17fa88aad1c0ea92cb2bdc2a697d7e51d4bde4b4883aad7d",
+      "bytes": 37704
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/hosts/gpu/tests/fixtures/polybench/training-experiments/native-literal-claims-plan.json.gz",
+      "source_sha256": "7fbb383c72ccf96c89c8a8ee57725c4d144a51e35160ff3894f61294a6b95115",
+      "archive_sha256": "2faf49e81f126c5c707092dc8562f4ced2788362ca343b29e157d698b4ca8bb3",
+      "bytes": 10971
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/src/core/src/memory_runtime/budget.rs.gz",
+      "source_sha256": "50a38b1c766118eaa40762e6dcf1915ccd115e5bcc151f67c724ec038c6cca9a",
+      "archive_sha256": "d5c0e48978dc76600d19d714801d859d81f772f2080dc65a9c799ac8c5b1f56a",
+      "bytes": 27516
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/src/core/src/memory_runtime/mod.rs.gz",
+      "source_sha256": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+      "archive_sha256": "864e399835db2b430416409df9c3ebad998554f8d195ff3450e27ea7e9605d4b",
+      "bytes": 1048
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/src/core/src/snapshot/index_claims.rs.gz",
+      "source_sha256": "42c58bcae93d4ed693077d35876f64424a126e699d64194c7659dbf54fcfd82d",
+      "archive_sha256": "aed807f66088211ffa800d21c0122b8cd0b4f8676617aafb88d2f1ca95d6df88",
+      "bytes": 3277
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/src/core/src/snapshot/index_claims_tests.rs.gz",
+      "source_sha256": "a073d543dd5b5bc8174014e65b1c2dd7e3f13007097958df3e53db048bf3e6a5",
+      "archive_sha256": "4aa52e2b05819c44b02fc7aee85b7da9adf00097c0b711d5681f48a4f8602eec",
+      "bytes": 6530
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/src/core/src/snapshot/mod.rs.gz",
+      "source_sha256": "82f2e10e8735751236d7055dd2bfea7736b59bff74fc832677e9489f56c8c234",
+      "archive_sha256": "884528d238f5b7a84420f241ee3e8cba944967b09c5dca5683e75788729b487b",
+      "bytes": 3205
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/src/core/src/snapshot/scalar_claims.rs.gz",
+      "source_sha256": "03a93097fa1a5766d33e61a68652c5707eef840c4b4a7b03eba1454fd858ca98",
+      "archive_sha256": "4c25563be1436d0bb9f7936aad6068e890bfa5e96a899d539b4c7532d8b97362",
+      "bytes": 4235
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/src/core/src/snapshot/scalar_claims_tests.rs.gz",
+      "source_sha256": "8627123bf01cf297839ffe103ab1b19fae1626c4bbc37a70909125d4b680ef03",
+      "archive_sha256": "9cbe5df85ac1af58b1981e003c0bd09022fbe20f4720bbd0bd2b0722129a989f",
+      "bytes": 12067
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/src/core/src/snapshot/validation.rs.gz",
+      "source_sha256": "1d831f8366770ab31e190e4ec0841a09424b5d72f2eed7fdeb1989895311989c",
+      "archive_sha256": "17b8e1c60cb5b36dd57bc032321d82b5756b45441a340f4281a12509cb1ada32",
+      "bytes": 251686
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/disposable-source/src/engine/src/resident/general/native_collection_frame_composition.rs.gz",
+      "source_sha256": "277b4434cd0d21402d733007462ee4c8d37173bf62b5117c032688b4199a7970",
+      "archive_sha256": "dbc613a13542ca2d2358027e72eb113bf857af9279325411e374dc9dfb97fa2d",
+      "bytes": 24208
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/reconstruction-result.json.gz",
+      "source_sha256": "b093270aa0bcdd155a5d743f104d4d091142c79743cab71372c1ad05e8da480a",
+      "archive_sha256": "fedaeb1c74bc293f678c44984e4af3f4155ea00fa7f7e6d12e889b8a18eccb5a",
+      "bytes": 9568
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/scripts/implement-runtime-remainder.py.gz",
+      "source_sha256": "a6f8a4cedbac8d0655a13c3abb5da1081eca6caa3739aed66633191ede58e104",
+      "archive_sha256": "6dfd5b7e44f094c1ef1872d2f90ed0e946ce9fa9564a49136cc44ca6c2ddc700",
+      "bytes": 13567
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/scripts/implement-runtime.py.gz",
+      "source_sha256": "efa3d48b4a6f970c2ec5533ff45625f38f0c5973ce0b3e023c0635b97dc2ec76",
+      "archive_sha256": "50b3046f4b039263ce8fc7df4052d7382bbf8f28c50dff6be1f943f38108045e",
+      "bytes": 19137
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/scripts/implement-selector-admission.py.gz",
+      "source_sha256": "0a6ef29d49e6eb10a7f0cb9d38eb18d85294d54163737d3dbc94b0c7926aab29",
+      "archive_sha256": "9ebe0b7ec6c4b0a40041b3dafd38a5ccf3b9440f0abcac8ffaba129a8fed4e6c",
+      "bytes": 6986
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/scripts/plan-before-invocation-plumbing.json.gz",
+      "source_sha256": "2c97bf354519adbff13092fca7a33090f40939df2c41221a1c6c7646e0290840",
+      "archive_sha256": "eb170db204d2cbdbd2a8bb567f1adb7a277a3fc39a635b3289f8a40e33defe54",
+      "bytes": 10542
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/scripts/plan.json.gz",
+      "source_sha256": "7fbb383c72ccf96c89c8a8ee57725c4d144a51e35160ff3894f61294a6b95115",
+      "archive_sha256": "2faf49e81f126c5c707092dc8562f4ced2788362ca343b29e157d698b4ca8bb3",
+      "bytes": 10971
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/result.json.gz",
+      "source_sha256": "da2181ee5bc2b7fda23ffe102c944cb2ad4a254caaaf163f2fad2ed7e2bc96f5",
+      "archive_sha256": "e0c40d4a8e00c703e4e7960386b8359b744ac56ee4a59457da0f678ce0d0042c",
+      "bytes": 2589
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "source_sha256": "29d39b00191d67a0e9d811ae44863ad2876c2b72125bb6daa61c2646f209d7be",
+      "archive_sha256": "795d82e2f480abfef1177ae2a0b247acd219120b9414c477efc4e97f12c6d785",
+      "bytes": 95836
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/hosts/gpu/src/native_artifact/program/image/wire/mod.rs.gz",
+      "source_sha256": "9eb1d96428dd384feb6f0d8df8bae7df59ad57fbcc86690fd3c818f6c0c951e9",
+      "archive_sha256": "f37ac562fe6f43bc4d4ec6da4374da45316f587abeb4e0b23e0076064288747c",
+      "bytes": 39464
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs.gz",
+      "source_sha256": "72d6e01708a8499ee9d41a0600e8f22df085289b2cbc0a422576958dbd1aa2e6",
+      "archive_sha256": "2c1e68c15c63fad181841d1b76345089cba5b13029d34b1ed9ca16050ee8b9e6",
+      "bytes": 9387
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/hosts/gpu/src/native_artifact/program/prepare/mod.rs.gz",
+      "source_sha256": "1aebc5b26751d878bb7adeedc04af7dc24412b26019d5058fd73d9ca6964726b",
+      "archive_sha256": "12f40f765a111aee4ffe5cdd3350285d5ffb5585994caf79e4beb6229b859a10",
+      "bytes": 35879
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs.gz",
+      "source_sha256": "3ea6a5ba816340266ad0be1f7e919b1976564793dc4ef4a37bade536072c92f9",
+      "archive_sha256": "dfb3d1306fba930e7bcce1e60c0289e8f1340a849763b5fb0c85a03d04f1f53a",
+      "bytes": 21547
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs.gz",
+      "source_sha256": "72d55c4bc67e28d0e50d6d0b3324c84920c40d6b8fe4c76d07f155e6163b0ae3",
+      "archive_sha256": "41b61e46abb5f52cb3dc24eda5511a871b6acda9accadc27fc67b6d517fccca4",
+      "bytes": 62946
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/hosts/gpu/src/native_artifact/program/runtime/mod.rs.gz",
+      "source_sha256": "eba083d39184075d73bcf8d273893322cde82d7ade469310c641c5e340d521b0",
+      "archive_sha256": "dc323c114ffed74ab31ff37f0ba59a8c42f2c1692b816fd0f6bf0fffc1c8e109",
+      "bytes": 14003
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/hosts/gpu/src/native_artifact/program/runtime/session/mod.rs.gz",
+      "source_sha256": "dafd989091e24eb5607e2b396d6dcddbc16e03a8dc8868272947c54f4e70827b",
+      "archive_sha256": "f79c1003b9cdc5e3997f5e2d7d6af77d6f90042c1ff0fa963d10575b60ffd3e3",
+      "bytes": 68553
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/hosts/gpu/src/native_artifact/values/mod.rs.gz",
+      "source_sha256": "85df1e02abaaf006fe31e69a4fc3963e8c02d60d7aee40cef75b3d8650c2871b",
+      "archive_sha256": "f77a251f8a5d3678528cbeab67446c342f3a31f3b39a81accfb2daf7b0e5b589",
+      "bytes": 34886
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/src/core/src/memory_runtime/budget.rs.gz",
+      "source_sha256": "50a38b1c766118eaa40762e6dcf1915ccd115e5bcc151f67c724ec038c6cca9a",
+      "archive_sha256": "d5c0e48978dc76600d19d714801d859d81f772f2080dc65a9c799ac8c5b1f56a",
+      "bytes": 27516
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/src/core/src/memory_runtime/mod.rs.gz",
+      "source_sha256": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+      "archive_sha256": "864e399835db2b430416409df9c3ebad998554f8d195ff3450e27ea7e9605d4b",
+      "bytes": 1048
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/src/core/src/snapshot/index_claims.rs.gz",
+      "source_sha256": "42c58bcae93d4ed693077d35876f64424a126e699d64194c7659dbf54fcfd82d",
+      "archive_sha256": "aed807f66088211ffa800d21c0122b8cd0b4f8676617aafb88d2f1ca95d6df88",
+      "bytes": 3277
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/src/core/src/snapshot/index_claims_tests.rs.gz",
+      "source_sha256": "a073d543dd5b5bc8174014e65b1c2dd7e3f13007097958df3e53db048bf3e6a5",
+      "archive_sha256": "4aa52e2b05819c44b02fc7aee85b7da9adf00097c0b711d5681f48a4f8602eec",
+      "bytes": 6530
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/src/core/src/snapshot/mod.rs.gz",
+      "source_sha256": "82f2e10e8735751236d7055dd2bfea7736b59bff74fc832677e9489f56c8c234",
+      "archive_sha256": "884528d238f5b7a84420f241ee3e8cba944967b09c5dca5683e75788729b487b",
+      "bytes": 3205
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/src/core/src/snapshot/scalar_claims.rs.gz",
+      "source_sha256": "03a93097fa1a5766d33e61a68652c5707eef840c4b4a7b03eba1454fd858ca98",
+      "archive_sha256": "4c25563be1436d0bb9f7936aad6068e890bfa5e96a899d539b4c7532d8b97362",
+      "bytes": 4235
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/src/core/src/snapshot/scalar_claims_tests.rs.gz",
+      "source_sha256": "8627123bf01cf297839ffe103ab1b19fae1626c4bbc37a70909125d4b680ef03",
+      "archive_sha256": "9cbe5df85ac1af58b1981e003c0bd09022fbe20f4720bbd0bd2b0722129a989f",
+      "bytes": 12067
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/src/core/src/snapshot/validation.rs.gz",
+      "source_sha256": "1d831f8366770ab31e190e4ec0841a09424b5d72f2eed7fdeb1989895311989c",
+      "archive_sha256": "17b8e1c60cb5b36dd57bc032321d82b5756b45441a340f4281a12509cb1ada32",
+      "bytes": 251686
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/source/src/engine/src/resident/general/native_collection_frame_composition.rs.gz",
+      "source_sha256": "796b432dc73c6259b0867079895b9e519be7db5e0a6edf6af7592c18024ce843",
+      "archive_sha256": "8c7c3332a9fddddd5a2ffa53f83b1f276bbd94d41a566c5fdc93653cd0cae4ef",
+      "bytes": 21901
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/stderr.gz",
+      "source_sha256": "e9b6167176bc5536ddc4fe875caaf3f8c947d28fd6d36aba93bdf888d1a44b0e",
+      "archive_sha256": "d02a7e40f51b476c010df1bc4dd829e97330784298f3c5672e44b102bf580191",
+      "bytes": 676
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-01/stdout.gz",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archive_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/result.json.gz",
+      "source_sha256": "4a90458cdf2800410769fcb9863e22ad0150c9781bb53e97d53d354f62759f89",
+      "archive_sha256": "ec8ba7c09066f8c4f34e2c435ecee7f8e4a4fcacccab97d5567a8246d106c426",
+      "bytes": 3029
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "source_sha256": "014b52368b547fb76513f09a0e9e7ee62a56533c1347079bb5a6952c6d156e41",
+      "archive_sha256": "53d1ce2b2f7632465ded37d2087939893e0912c9fe210f4b2e14c18649492e95",
+      "bytes": 95836
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/hosts/gpu/src/native_artifact/program/image/wire/mod.rs.gz",
+      "source_sha256": "9eb1d96428dd384feb6f0d8df8bae7df59ad57fbcc86690fd3c818f6c0c951e9",
+      "archive_sha256": "f37ac562fe6f43bc4d4ec6da4374da45316f587abeb4e0b23e0076064288747c",
+      "bytes": 39464
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs.gz",
+      "source_sha256": "72d6e01708a8499ee9d41a0600e8f22df085289b2cbc0a422576958dbd1aa2e6",
+      "archive_sha256": "2c1e68c15c63fad181841d1b76345089cba5b13029d34b1ed9ca16050ee8b9e6",
+      "bytes": 9387
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/hosts/gpu/src/native_artifact/program/prepare/mod.rs.gz",
+      "source_sha256": "1aebc5b26751d878bb7adeedc04af7dc24412b26019d5058fd73d9ca6964726b",
+      "archive_sha256": "12f40f765a111aee4ffe5cdd3350285d5ffb5585994caf79e4beb6229b859a10",
+      "bytes": 35879
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs.gz",
+      "source_sha256": "3ea6a5ba816340266ad0be1f7e919b1976564793dc4ef4a37bade536072c92f9",
+      "archive_sha256": "dfb3d1306fba930e7bcce1e60c0289e8f1340a849763b5fb0c85a03d04f1f53a",
+      "bytes": 21547
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs.gz",
+      "source_sha256": "1663f804650091ae351560b62c49a54c92f200449c25178f482665a5180fec03",
+      "archive_sha256": "590d72f85c3506d47b4b87a67897d4a93192e314fbc33e383ea8c62db9d32a80",
+      "bytes": 63081
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/hosts/gpu/src/native_artifact/program/runtime/mod.rs.gz",
+      "source_sha256": "73151fd6c253f65dcfb4ee14393a222d98d1124dd0bee9e8fadae893fc232b02",
+      "archive_sha256": "d2c2714b9b8ca0396068e31848a8e40cfb0f2ab7ca11f49a1f3e45b71f1ee130",
+      "bytes": 14012
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs.gz",
+      "source_sha256": "14316d8b6f56d0423ee71923b73d91e7c80b8219d4056a32839e543df6258128",
+      "archive_sha256": "8d3acabaacf56b97c911ed795beea13c4b84d9585cb7347aa8ac0873bd26fcb8",
+      "bytes": 6515
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs.gz",
+      "source_sha256": "4bbb25c853999c6b3250da622b0ca1a7a14b2d237ae6806c7772e3bc42338271",
+      "archive_sha256": "1cfd3cf7e40c17fe693f42cde25306e8ab6ef952a522083bb02e2fce70812815",
+      "bytes": 62
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/hosts/gpu/src/native_artifact/program/runtime/session/mod.rs.gz",
+      "source_sha256": "fc4c994905cff46931cdf1060ae32d5329619a7995ba2c5de273c45d702691a6",
+      "archive_sha256": "20a30180dea89dd35eade222f4076925a031c81b3dedf08cbfc06e9702d5419b",
+      "bytes": 71069
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs.gz",
+      "source_sha256": "66fa0e2aed778652487d3429aa891961e22d6b0c5f1c54648c4ac5fa5cc54f2a",
+      "archive_sha256": "db36eba7cc7a7d9c5277c2047173c6d9f1fc19b279e03a7eab2014f35c8c5066",
+      "bytes": 12023
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/hosts/gpu/src/native_artifact/values/mod.rs.gz",
+      "source_sha256": "c68204cac51000a0c75b283048d7c21fff8c7d81567e62c88b10c99313efe96d",
+      "archive_sha256": "59195836947a8c9b17fa88aad1c0ea92cb2bdc2a697d7e51d4bde4b4883aad7d",
+      "bytes": 37704
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/src/core/src/memory_runtime/budget.rs.gz",
+      "source_sha256": "50a38b1c766118eaa40762e6dcf1915ccd115e5bcc151f67c724ec038c6cca9a",
+      "archive_sha256": "d5c0e48978dc76600d19d714801d859d81f772f2080dc65a9c799ac8c5b1f56a",
+      "bytes": 27516
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/src/core/src/memory_runtime/mod.rs.gz",
+      "source_sha256": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+      "archive_sha256": "864e399835db2b430416409df9c3ebad998554f8d195ff3450e27ea7e9605d4b",
+      "bytes": 1048
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/src/core/src/snapshot/index_claims.rs.gz",
+      "source_sha256": "42c58bcae93d4ed693077d35876f64424a126e699d64194c7659dbf54fcfd82d",
+      "archive_sha256": "aed807f66088211ffa800d21c0122b8cd0b4f8676617aafb88d2f1ca95d6df88",
+      "bytes": 3277
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/src/core/src/snapshot/index_claims_tests.rs.gz",
+      "source_sha256": "a073d543dd5b5bc8174014e65b1c2dd7e3f13007097958df3e53db048bf3e6a5",
+      "archive_sha256": "4aa52e2b05819c44b02fc7aee85b7da9adf00097c0b711d5681f48a4f8602eec",
+      "bytes": 6530
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/src/core/src/snapshot/mod.rs.gz",
+      "source_sha256": "82f2e10e8735751236d7055dd2bfea7736b59bff74fc832677e9489f56c8c234",
+      "archive_sha256": "884528d238f5b7a84420f241ee3e8cba944967b09c5dca5683e75788729b487b",
+      "bytes": 3205
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/src/core/src/snapshot/scalar_claims.rs.gz",
+      "source_sha256": "03a93097fa1a5766d33e61a68652c5707eef840c4b4a7b03eba1454fd858ca98",
+      "archive_sha256": "4c25563be1436d0bb9f7936aad6068e890bfa5e96a899d539b4c7532d8b97362",
+      "bytes": 4235
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/src/core/src/snapshot/scalar_claims_tests.rs.gz",
+      "source_sha256": "8627123bf01cf297839ffe103ab1b19fae1626c4bbc37a70909125d4b680ef03",
+      "archive_sha256": "9cbe5df85ac1af58b1981e003c0bd09022fbe20f4720bbd0bd2b0722129a989f",
+      "bytes": 12067
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/src/core/src/snapshot/validation.rs.gz",
+      "source_sha256": "1d831f8366770ab31e190e4ec0841a09424b5d72f2eed7fdeb1989895311989c",
+      "archive_sha256": "17b8e1c60cb5b36dd57bc032321d82b5756b45441a340f4281a12509cb1ada32",
+      "bytes": 251686
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/source/src/engine/src/resident/general/native_collection_frame_composition.rs.gz",
+      "source_sha256": "796b432dc73c6259b0867079895b9e519be7db5e0a6edf6af7592c18024ce843",
+      "archive_sha256": "8c7c3332a9fddddd5a2ffa53f83b1f276bbd94d41a566c5fdc93653cd0cae4ef",
+      "bytes": 21901
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/stderr.gz",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archive_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-02/stdout.gz",
+      "source_sha256": "021318a278a6390b6700ec7184c4366a4bc2857ee58f3499c629ec6c1aa2d353",
+      "archive_sha256": "e99c3afa0a71966dc88f612987473a9453610a50b5a30e6421189e04d182c4de",
+      "bytes": 119
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/result.json.gz",
+      "source_sha256": "01e13a302ccad8aaabc70a25128e41ba4784db562000def4752d209d548e819f",
+      "archive_sha256": "91ad4b979cdb447fb14c4e9bff9fb5627ff7f1fc125d78990e88481c863a0a12",
+      "bytes": 3043
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "source_sha256": "014b52368b547fb76513f09a0e9e7ee62a56533c1347079bb5a6952c6d156e41",
+      "archive_sha256": "53d1ce2b2f7632465ded37d2087939893e0912c9fe210f4b2e14c18649492e95",
+      "bytes": 95836
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/hosts/gpu/src/native_artifact/program/image/wire/mod.rs.gz",
+      "source_sha256": "9eb1d96428dd384feb6f0d8df8bae7df59ad57fbcc86690fd3c818f6c0c951e9",
+      "archive_sha256": "f37ac562fe6f43bc4d4ec6da4374da45316f587abeb4e0b23e0076064288747c",
+      "bytes": 39464
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs.gz",
+      "source_sha256": "72d6e01708a8499ee9d41a0600e8f22df085289b2cbc0a422576958dbd1aa2e6",
+      "archive_sha256": "2c1e68c15c63fad181841d1b76345089cba5b13029d34b1ed9ca16050ee8b9e6",
+      "bytes": 9387
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/hosts/gpu/src/native_artifact/program/prepare/mod.rs.gz",
+      "source_sha256": "1aebc5b26751d878bb7adeedc04af7dc24412b26019d5058fd73d9ca6964726b",
+      "archive_sha256": "12f40f765a111aee4ffe5cdd3350285d5ffb5585994caf79e4beb6229b859a10",
+      "bytes": 35879
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs.gz",
+      "source_sha256": "3ea6a5ba816340266ad0be1f7e919b1976564793dc4ef4a37bade536072c92f9",
+      "archive_sha256": "dfb3d1306fba930e7bcce1e60c0289e8f1340a849763b5fb0c85a03d04f1f53a",
+      "bytes": 21547
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs.gz",
+      "source_sha256": "1663f804650091ae351560b62c49a54c92f200449c25178f482665a5180fec03",
+      "archive_sha256": "590d72f85c3506d47b4b87a67897d4a93192e314fbc33e383ea8c62db9d32a80",
+      "bytes": 63081
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/hosts/gpu/src/native_artifact/program/runtime/mod.rs.gz",
+      "source_sha256": "73151fd6c253f65dcfb4ee14393a222d98d1124dd0bee9e8fadae893fc232b02",
+      "archive_sha256": "d2c2714b9b8ca0396068e31848a8e40cfb0f2ab7ca11f49a1f3e45b71f1ee130",
+      "bytes": 14012
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs.gz",
+      "source_sha256": "14316d8b6f56d0423ee71923b73d91e7c80b8219d4056a32839e543df6258128",
+      "archive_sha256": "8d3acabaacf56b97c911ed795beea13c4b84d9585cb7347aa8ac0873bd26fcb8",
+      "bytes": 6515
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs.gz",
+      "source_sha256": "4bbb25c853999c6b3250da622b0ca1a7a14b2d237ae6806c7772e3bc42338271",
+      "archive_sha256": "1cfd3cf7e40c17fe693f42cde25306e8ab6ef952a522083bb02e2fce70812815",
+      "bytes": 62
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/hosts/gpu/src/native_artifact/program/runtime/session/mod.rs.gz",
+      "source_sha256": "fc4c994905cff46931cdf1060ae32d5329619a7995ba2c5de273c45d702691a6",
+      "archive_sha256": "20a30180dea89dd35eade222f4076925a031c81b3dedf08cbfc06e9702d5419b",
+      "bytes": 71069
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs.gz",
+      "source_sha256": "66fa0e2aed778652487d3429aa891961e22d6b0c5f1c54648c4ac5fa5cc54f2a",
+      "archive_sha256": "db36eba7cc7a7d9c5277c2047173c6d9f1fc19b279e03a7eab2014f35c8c5066",
+      "bytes": 12023
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/hosts/gpu/src/native_artifact/values/mod.rs.gz",
+      "source_sha256": "c68204cac51000a0c75b283048d7c21fff8c7d81567e62c88b10c99313efe96d",
+      "archive_sha256": "59195836947a8c9b17fa88aad1c0ea92cb2bdc2a697d7e51d4bde4b4883aad7d",
+      "bytes": 37704
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/src/core/src/memory_runtime/budget.rs.gz",
+      "source_sha256": "50a38b1c766118eaa40762e6dcf1915ccd115e5bcc151f67c724ec038c6cca9a",
+      "archive_sha256": "d5c0e48978dc76600d19d714801d859d81f772f2080dc65a9c799ac8c5b1f56a",
+      "bytes": 27516
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/src/core/src/memory_runtime/mod.rs.gz",
+      "source_sha256": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+      "archive_sha256": "864e399835db2b430416409df9c3ebad998554f8d195ff3450e27ea7e9605d4b",
+      "bytes": 1048
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/src/core/src/snapshot/index_claims.rs.gz",
+      "source_sha256": "42c58bcae93d4ed693077d35876f64424a126e699d64194c7659dbf54fcfd82d",
+      "archive_sha256": "aed807f66088211ffa800d21c0122b8cd0b4f8676617aafb88d2f1ca95d6df88",
+      "bytes": 3277
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/src/core/src/snapshot/index_claims_tests.rs.gz",
+      "source_sha256": "a073d543dd5b5bc8174014e65b1c2dd7e3f13007097958df3e53db048bf3e6a5",
+      "archive_sha256": "4aa52e2b05819c44b02fc7aee85b7da9adf00097c0b711d5681f48a4f8602eec",
+      "bytes": 6530
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/src/core/src/snapshot/mod.rs.gz",
+      "source_sha256": "82f2e10e8735751236d7055dd2bfea7736b59bff74fc832677e9489f56c8c234",
+      "archive_sha256": "884528d238f5b7a84420f241ee3e8cba944967b09c5dca5683e75788729b487b",
+      "bytes": 3205
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/src/core/src/snapshot/scalar_claims.rs.gz",
+      "source_sha256": "03a93097fa1a5766d33e61a68652c5707eef840c4b4a7b03eba1454fd858ca98",
+      "archive_sha256": "4c25563be1436d0bb9f7936aad6068e890bfa5e96a899d539b4c7532d8b97362",
+      "bytes": 4235
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/src/core/src/snapshot/scalar_claims_tests.rs.gz",
+      "source_sha256": "8627123bf01cf297839ffe103ab1b19fae1626c4bbc37a70909125d4b680ef03",
+      "archive_sha256": "9cbe5df85ac1af58b1981e003c0bd09022fbe20f4720bbd0bd2b0722129a989f",
+      "bytes": 12067
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/src/core/src/snapshot/validation.rs.gz",
+      "source_sha256": "1d831f8366770ab31e190e4ec0841a09424b5d72f2eed7fdeb1989895311989c",
+      "archive_sha256": "17b8e1c60cb5b36dd57bc032321d82b5756b45441a340f4281a12509cb1ada32",
+      "bytes": 251686
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/source/src/engine/src/resident/general/native_collection_frame_composition.rs.gz",
+      "source_sha256": "277b4434cd0d21402d733007462ee4c8d37173bf62b5117c032688b4199a7970",
+      "archive_sha256": "dbc613a13542ca2d2358027e72eb113bf857af9279325411e374dc9dfb97fa2d",
+      "bytes": 24208
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/stderr.gz",
+      "source_sha256": "710c50d84e14456751d0447d15eaf5e2c4aeb9371c9ca135ad7830fcb3630718",
+      "archive_sha256": "2ad911ea31b4dae985fd9e6d30ff4add1e90e8ad703388422d48779db766c68c",
+      "bytes": 1438
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/implementation-failure-reconstructions/stage-03/stdout.gz",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archive_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "source_sha256": "0ca1b3d1642d1dfd34d5f8db02d75e9d6ed32f9764e9063c8d7c33ff6388eff7",
+      "archive_sha256": "c09671595c12d688f4ee21b89120a1ef674ab4a84ae8c453282f3fc8a7184509",
+      "bytes": 95915
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/hosts/gpu/src/native_artifact/program/image/wire/mod.rs.gz",
+      "source_sha256": "7c6e8f38d1ef1a04dc8a7b13c17c53320bac868133d6f557f12ab9b3d33c99b8",
+      "archive_sha256": "98f669561729a5af4cf3bc4651c4978d291c8659ee403cd327130a7967169642",
+      "bytes": 40034
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs.gz",
+      "source_sha256": "afb35a4a920ad6a10dbad18846ae30a364a8747e0f4a0a4d28ddb8df6e929b25",
+      "archive_sha256": "3119fd0fdb2a6c9a7933d5b7e8bf02895b6cb55d67ce32b24000d7b3e5c95c8e",
+      "bytes": 11379
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/hosts/gpu/src/native_artifact/program/prepare/mod.rs.gz",
+      "source_sha256": "3a345317ab0018039cde33aedba50ea609a0bd74c69a1f4a2782102dcbf6ff56",
+      "archive_sha256": "fb2353a36de0c816e1f3e4f69a5fa59b4b5e971b06c3950e6fdc8c4346a20de0",
+      "bytes": 36079
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/hosts/gpu/src/native_artifact/program/runtime/invocation/buffer_frames.rs.gz",
+      "source_sha256": "83e3ecf9630e2e4c5feca744ab6512d56ea515115d4b759d433c93987b0cd826",
+      "archive_sha256": "40e8eb492ea08ded4651b3122b9e5a226cd422154cedfcc45a5b946ef483b0a5",
+      "bytes": 22739
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/hosts/gpu/src/native_artifact/program/runtime/invocation/caller_geometry/tests.rs.gz",
+      "source_sha256": "2fa09b85bbf667d7b8fff7e927c37bad1ddcd0b375d75a7b33403a348cd2e37d",
+      "archive_sha256": "f0ef42340f8343669a9b7a951b2100e309a31af2245ae17e755485433093a422",
+      "bytes": 12991
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/hosts/gpu/src/native_artifact/program/runtime/invocation/mod.rs.gz",
+      "source_sha256": "1e55025f6a50c8bff6c9f539c8bd1fc5347fd37af00e917e1ee369c5a24a26dd",
+      "archive_sha256": "cd21af98f0dd26a264583354ec6db902c70b4f7ffbc866c1774d10069af181a8",
+      "bytes": 63089
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/hosts/gpu/src/native_artifact/program/runtime/mod.rs.gz",
+      "source_sha256": "73151fd6c253f65dcfb4ee14393a222d98d1124dd0bee9e8fadae893fc232b02",
+      "archive_sha256": "d2c2714b9b8ca0396068e31848a8e40cfb0f2ab7ca11f49a1f3e45b71f1ee130",
+      "bytes": 14012
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs.gz",
+      "source_sha256": "0d5aeea458a00a73490967dbaea801400e842e9480d02b605ce3c8b892bf53e6",
+      "archive_sha256": "5b4e497e08e77bdaed90dd48d38b45e43d4f71af810334af930c3e481ea08929",
+      "bytes": 8309
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/hosts/gpu/src/native_artifact/program/runtime/session/constant_selector_tests.rs.gz",
+      "source_sha256": "8161805d68bc9720562a44737e3497e1c2d8879e5d0ebed7126e573496c4c6f6",
+      "archive_sha256": "069aab404ff775a8ef5931a6f3c281a82522b10028425e44f5709af6d8738662",
+      "bytes": 15785
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/hosts/gpu/src/native_artifact/program/runtime/session/mod.rs.gz",
+      "source_sha256": "0bd842537427f1c7de61c1aaafeddca261141f2f4112321a4a330db416f96ddb",
+      "archive_sha256": "648f76418da3ba718fd547e126912e535068b11452ae2626eadf8dc8fc2254a7",
+      "bytes": 72159
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs.gz",
+      "source_sha256": "d3d0cef5989415964f482e5e643ba849185f83dc2557c2faead43590246b6c0a",
+      "archive_sha256": "93becba589d07852c06df1ff64a8c3c3de11664aade8bd5041d6089b6c172491",
+      "bytes": 12555
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/hosts/gpu/src/native_artifact/program/runtime/session/worker_constant_owners.rs.gz",
+      "source_sha256": "b0985bfdf2f32fbb22c7bf7afbd14f02ccb0cea3a0b4161bdaf34a282c2cfc8c",
+      "archive_sha256": "8cdbdfdc839bf883ad606847f9947608098c4e78886fda9da9fd68052eda975f",
+      "bytes": 18692
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/hosts/gpu/src/native_artifact/values/mod.rs.gz",
+      "source_sha256": "c9596e83f7121831d339053f51b4ca13d25ba5b317f954bef43ba5067aca083c",
+      "archive_sha256": "71af928b6b851cb55ea6b43e4f22577ae4e77f71936d33236d486bd43c7d461c",
+      "bytes": 37712
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/src/core/src/memory_runtime/budget.rs.gz",
+      "source_sha256": "50a38b1c766118eaa40762e6dcf1915ccd115e5bcc151f67c724ec038c6cca9a",
+      "archive_sha256": "d5c0e48978dc76600d19d714801d859d81f772f2080dc65a9c799ac8c5b1f56a",
+      "bytes": 27516
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/src/core/src/memory_runtime/mod.rs.gz",
+      "source_sha256": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+      "archive_sha256": "864e399835db2b430416409df9c3ebad998554f8d195ff3450e27ea7e9605d4b",
+      "bytes": 1048
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/src/core/src/snapshot/index_claims.rs.gz",
+      "source_sha256": "42c58bcae93d4ed693077d35876f64424a126e699d64194c7659dbf54fcfd82d",
+      "archive_sha256": "aed807f66088211ffa800d21c0122b8cd0b4f8676617aafb88d2f1ca95d6df88",
+      "bytes": 3277
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/src/core/src/snapshot/index_claims_tests.rs.gz",
+      "source_sha256": "a073d543dd5b5bc8174014e65b1c2dd7e3f13007097958df3e53db048bf3e6a5",
+      "archive_sha256": "4aa52e2b05819c44b02fc7aee85b7da9adf00097c0b711d5681f48a4f8602eec",
+      "bytes": 6530
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/src/core/src/snapshot/mod.rs.gz",
+      "source_sha256": "82f2e10e8735751236d7055dd2bfea7736b59bff74fc832677e9489f56c8c234",
+      "archive_sha256": "884528d238f5b7a84420f241ee3e8cba944967b09c5dca5683e75788729b487b",
+      "bytes": 3205
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/src/core/src/snapshot/scalar_claims.rs.gz",
+      "source_sha256": "03a93097fa1a5766d33e61a68652c5707eef840c4b4a7b03eba1454fd858ca98",
+      "archive_sha256": "4c25563be1436d0bb9f7936aad6068e890bfa5e96a899d539b4c7532d8b97362",
+      "bytes": 4235
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/src/core/src/snapshot/scalar_claims_tests.rs.gz",
+      "source_sha256": "8627123bf01cf297839ffe103ab1b19fae1626c4bbc37a70909125d4b680ef03",
+      "archive_sha256": "9cbe5df85ac1af58b1981e003c0bd09022fbe20f4720bbd0bd2b0722129a989f",
+      "bytes": 12067
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/src/core/src/snapshot/validation.rs.gz",
+      "source_sha256": "1d831f8366770ab31e190e4ec0841a09424b5d72f2eed7fdeb1989895311989c",
+      "archive_sha256": "17b8e1c60cb5b36dd57bc032321d82b5756b45441a340f4281a12509cb1ada32",
+      "bytes": 251686
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/integration-checkpoint-source/src/engine/src/resident/general/native_collection_frame_composition.rs.gz",
+      "source_sha256": "1c7160e45ab0f0224a3beb0e1e7974c0ef1afe01682475497c0a5030ad99439a",
+      "archive_sha256": "64abba6084e1bf5a526b4a98e25d75101eb990973372d3a5def4fc5568916ebc",
+      "bytes": 24547
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/prepare-allocation-diagnostic.py.gz",
+      "source_sha256": "0a147c2f873e49f8997f978db23e120e84e70d81d9da6fa2c139c89da9b6028a",
+      "archive_sha256": "172154c7359c7463497214be59c7e24306c5f9700c71db4f6b8427b4df270bfc",
+      "bytes": 5068
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/preregister.py.gz",
+      "source_sha256": "92c0f270f01f50dd9ee2ed4129ff7cfb027b7082c9a35010c333e1909bee6a93",
+      "archive_sha256": "cf7910e55afe8b519e14c9ce8b3bc5e7b71f24c4bbd512bb233f0535f9f95757",
+      "bytes": 9732
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/preserve-probe.py.gz",
+      "source_sha256": "a4226e365a0867379dfe37350d39899d441205e824015fa9239003fca184965b",
+      "archive_sha256": "0923621d56bef29d5641a6de7fc92c61939068be1a13ad58cdbbc102de758b5f",
+      "bytes": 10076
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/preserve-qualification.py.gz",
+      "source_sha256": "9e053d74184130c3755fca7a8814781b0a1e523d22821454fef1a39404af1ff4",
+      "archive_sha256": "cf0336ed9c47259af5fc617dd436bb33687e7ec2e3b47a9d3af2455baff164ee",
+      "bytes": 6684
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/reconstruct-edit-failures.py.gz",
+      "source_sha256": "058c320d32128e1475f620e0a944cc924e2105497d5354585f4d33d2469775ad",
+      "archive_sha256": "3b318482de2f51ef367f61a412d3f7b4f4164b0bc2a3ee189805cf43abdf0920",
+      "bytes": 2898
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/run-canonical-ablation.py.gz",
+      "source_sha256": "dfa1d3dfeed54f624e3fa3e524e161eb6e660c25e354f9587d4f4d07e5eff9a0",
+      "archive_sha256": "a2c23474de69dc569545a13f1ca0df199005803a0166603e65f51195c6aa3d49",
+      "bytes": 1802
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/run-core.py.gz",
+      "source_sha256": "a2fc037274fc3389350f314b66dbf4298bbd5784b6ed540282274c0363d5f471",
+      "archive_sha256": "72f3cac544a6fe8f54ce459fc2315f0309ad3a7475182f31f3e64c30b641eb03",
+      "bytes": 2085
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/run-fast-focused.py.gz",
+      "source_sha256": "ce7fe5202488039d40bd9a5d8fec32522541db0be69ba12a0763fb3a3c8a54ca",
+      "archive_sha256": "f86c0131bf930e94d2c363c5bfbe18ca324ce8028942d3cf29c6090fef7381b3",
+      "bytes": 2540
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/run-focused.py.gz",
+      "source_sha256": "cfe71120e783f664f29d663b9e370730197b51e1827a737f3cd3b9afaf9009e8",
+      "archive_sha256": "12e6d53336e2636c3d56fb4580b457c7f45018c776bd8d743511ea84ae16a8cd",
+      "bytes": 2389
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/run-optimized-prototype.py.gz",
+      "source_sha256": "81978ab437c1ea05ad5da7a9e439042bc75ca021671b4b2b9f0b32915d1a3258",
+      "archive_sha256": "6250afaeedf693540a6418f91875be96bc78651e3dddd61a855cc6649343bc61",
+      "bytes": 1030
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/run-prototype.py.gz",
+      "source_sha256": "f1c92f5e9eac199a756da32913f975f106c26509e289d254a09527cdfe5eb249",
+      "archive_sha256": "d10d85e272504d3049049c78e8584a3621c3beacebf72bff09e40325e37b4e24",
+      "bytes": 7042
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/run-qualification.py.gz",
+      "source_sha256": "08ae16377084e0f0551973119aa93f7461ec2d0fb03c798eb3fca52925c60d24",
+      "archive_sha256": "1e8063b2db91d38fa3247d099e92037e27d529ed2121f54aaa2b1101944f5051",
+      "bytes": 7424
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/run-training-probe.py.gz",
+      "source_sha256": "68ae41a077ffcf979ce5669ed2f260901c12ef837653d51aa10fd2d2df41776a",
+      "archive_sha256": "13219c3163478937284618a3e0bd270a74060a8e61f007ad3814fc347d7893e2",
+      "bytes": 980
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/save-core-foundation.py.gz",
+      "source_sha256": "87f45c0f7f3bd92e6644c2ddfda331fc0aba6093e248efa08bc2d7e46fe82edf",
+      "archive_sha256": "68016708da940c19d2fb3cb2656bfe35e5833f48dd93be4a41babf20ac31259a",
+      "bytes": 3303
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/save-integration-checkpoint.py.gz",
+      "source_sha256": "090968bf52adf81e04657e48c88389b25cb3be11eacae6fd7a2dc6351b1ad0ec",
+      "archive_sha256": "288e6024e4d51ee4d8c89af01a1f38833314dc99c8a24b89a317b5933ee7dec2",
+      "bytes": 4853
+    },
+    {
+      "path": "qualification/round-133-native-literal-claims/integration-checkpoint/training-probe.py.gz",
+      "source_sha256": "e6f0f6137b73e3e4933382c009553571d0b3748cd9111d527318f6ab082bc4b0",
+      "archive_sha256": "43e675963161b12e3682db3777c2b2f688e6946ba29bea9aff4363282bf01de1",
+      "bytes": 8117
+    }
+  ],
+  "archives_verified": 327,
+  "goal_complete": false
+}

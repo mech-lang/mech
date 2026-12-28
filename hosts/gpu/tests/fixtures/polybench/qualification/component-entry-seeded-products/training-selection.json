@@ -1,0 +1,31 @@
+{
+  "directory": "/private/tmp/mech-polybench-optimization/entry-producer-epilogue-bias",
+  "arm": "/private/tmp/mech-polybench-optimization/entry-producer-epilogue-bias/full-candidate/arm/arm.json",
+  "programs": [
+    "2mm",
+    "gemm"
+  ],
+  "qualification_scope": [
+    "2mm",
+    "gemm"
+  ],
+  "components": {
+    "2mm": [
+      "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/studies/entry-first-term-product-pair",
+      "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/studies/entry-first-term-product-pair-recheck",
+      "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/studies/entry-first-term-product-pair-confirm-three",
+      "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/studies/entry-first-term-product-pair-confirm-four"
+    ],
+    "gemm": [
+      "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/studies/entry-borrowed-terminal-epilogue",
+      "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/studies/entry-borrowed-terminal-epilogue-recheck",
+      "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/studies/entry-borrowed-terminal-epilogue-confirm-three",
+      "/private/tmp/mech-polybench-optimization/entry-borrowed-terminal-epilogue/studies/entry-borrowed-terminal-epilogue-confirm-four"
+    ]
+  },
+  "description": "ordered first-term initialization and borrowed terminal products",
+  "work": "The two-row kernel computes its first ordered term before entering the steady loop. Each accumulator starts with the original addition to +0. The generated compiled entry has no copies from the shared zero vector into the initial accumulators. The compiler routes a terminal product with a complete pointwise epilogue through the existing borrowed F64 ABI. The exclusive heap reuses its inline result backing when it fits. The original numerical body and checked compact replay are retained. A separate product-chain witness adds a matrix to the producer epilogue at a different shape. The preceding fixed-layout entry read bias rows from the first band on later bands. The correction rebases the producer's matrix leaves at each band. The witness goes from 80 different output words to zero in both source forms. The two benchmark timing actors are byte-identical before and after the correction. 2mm compiled entry moved from 1.024\u00d7 to 0.988\u00d7 C (+3.67%, 95% interval -0.54% to +7.18%). Complete calls moved from 0.831\u00d7 to 0.803\u00d7 C (+3.43%, 95% interval -1.15% to +6.62%). gemm compiled entry moved from 0.976\u00d7 to 0.627\u00d7 C (+55.71%, 95% interval +50.00% to +61.83%). Complete calls moved from 0.796\u00d7 to 0.681\u00d7 C (+16.91%, 95% interval +13.85% to +21.97%).",
+  "decision": "Retain the ordered first-term initialization and borrowed terminal product entry. 2mm compiled entry moved from 1.024\u00d7 to 0.988\u00d7 C (+3.67%, 95% interval -0.54% to +7.18%). Complete calls moved from 0.831\u00d7 to 0.803\u00d7 C (+3.43%, 95% interval -1.15% to +6.62%). gemm compiled entry moved from 0.976\u00d7 to 0.627\u00d7 C (+55.71%, 95% interval +50.00% to +61.83%). Complete calls moved from 0.796\u00d7 to 0.681\u00d7 C (+16.91%, 95% interval +13.85% to +21.97%).",
+  "source": "2160a20b261509a7066fe7c321e8901f378259e5",
+  "prior_host_relinks": {}
+}

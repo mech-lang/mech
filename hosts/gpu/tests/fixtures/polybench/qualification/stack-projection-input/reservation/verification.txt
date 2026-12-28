@@ -1,0 +1,1 @@
+Verified both builds, 60 matching native Objects and 60 prepared workers, both complete Gram score workers and allocation probes, original and decoded outputs, and focused reservation tests. No timing observations.

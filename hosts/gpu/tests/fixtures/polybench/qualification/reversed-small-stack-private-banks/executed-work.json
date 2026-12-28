@@ -1,0 +1,28 @@
+{
+  "maximum_combined_caller_scratch_bytes": 1024,
+  "recorded_stack_payload_bytes": 240,
+  "previous": {
+    "storage": {
+      "requests": 2,
+      "requested_bytes": 480,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 480
+    },
+    "entry_frame_bytes": 608,
+    "phase_code_bytes": 3256,
+    "phase_code_sha256": "a64ff6a3df10d2850ceb81f7d36bfce9b20ecedb3ea0a11bdde4a7daab4e4f21"
+  },
+  "current": {
+    "storage": {
+      "requests": 1,
+      "requested_bytes": 240,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 240
+    },
+    "entry_frame_bytes": 880,
+    "phase_code_bytes": 3256,
+    "phase_code_sha256": "a64ff6a3df10d2850ceb81f7d36bfce9b20ecedb3ea0a11bdde4a7daab4e4f21"
+  }
+}

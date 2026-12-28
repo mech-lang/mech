@@ -1,0 +1,182 @@
+{
+  "previous": {
+    "object_sha256": "58b3787a085a01aa213d92a09e313bebb83d521608b6a5492f7bafd487aad84a",
+    "worker_sha256": "05e303a3d82c23e7fb1d6b4faaa08b6fa363b71ec8bdfe36965e1e671b1860e6",
+    "entry_code_bytes": 6040,
+    "entry_stack_bytes": 864,
+    "periods": {
+      "101": {
+        "invocation": {
+          "total": 1338,
+          "symbols": {
+            "mech_compact_numeric_5": 1170,
+            "generated entry": 99,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 28,
+            "xzm_malloc": 13,
+            "_malloc_zone_malloc": 11,
+            "_xzm_xzone_malloc": 4,
+            "_RNvCsfBzVIH1HIC6_7___rustc11___rdl_alloc": 3,
+            "unknown": 3,
+            "_RNvCsfBzVIH1HIC6_7___rustc35___rust_no_alloc_shim_is_unstable_v2": 2,
+            "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_": 2,
+            "mech_compact_allocate": 1,
+            "malloc": 1,
+            "_xzm_xzone_malloc_tiny": 1
+          }
+        },
+        "reclamation": {
+          "total": 114,
+          "symbols": {
+            "_xzm_free": 27,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap7release": 26,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap15discard_private": 20,
+            "_free": 13,
+            "_platform_memset": 8,
+            "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_": 8,
+            "mach_absolute_time": 4,
+            "__bzero": 3,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap11remove_slot": 3,
+            "mech_compact_free": 1,
+            "unknown": 1
+          }
+        },
+        "binding": {
+          "total": 22,
+          "symbols": {
+            "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_": 21,
+            "profile_stage": 1
+          }
+        }
+      },
+      "173": {
+        "invocation": {
+          "total": 669,
+          "symbols": {
+            "mech_compact_numeric_5": 599,
+            "generated entry": 46,
+            "_malloc_zone_malloc": 8,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 6,
+            "xzm_malloc": 4,
+            "_xzm_xzone_malloc": 3,
+            "mech_compact_allocate": 1,
+            "_RNvCsfBzVIH1HIC6_7___rustc11___rdl_alloc": 1,
+            "_RNvCsfBzVIH1HIC6_7___rustc35___rust_no_alloc_shim_is_unstable_v2": 1
+          }
+        },
+        "reclamation": {
+          "total": 58,
+          "symbols": {
+            "_xzm_free": 14,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap15discard_private": 9,
+            "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_": 8,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap7release": 8,
+            "_free": 7,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap11remove_slot": 5,
+            "_platform_memset": 5,
+            "mech_compact_free": 1,
+            "__bzero": 1
+          }
+        },
+        "binding": {
+          "total": 21,
+          "symbols": {
+            "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_": 20,
+            "profile_stage": 1
+          }
+        }
+      }
+    }
+  },
+  "current": {
+    "object_sha256": "e0621e4650e43843a91fc47e7d1761aefaab47955e6ac6ebee1896f2b0491827",
+    "worker_sha256": "114d66093f57a3eed8b7fa97f9792359db9dd8bbc4b6ea7f5526b08b9076a565",
+    "entry_code_bytes": 6040,
+    "entry_stack_bytes": 864,
+    "periods": {
+      "101": {
+        "invocation": {
+          "total": 1284,
+          "symbols": {
+            "mech_compact_numeric_5": 1091,
+            "generated entry": 120,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 21,
+            "xzm_malloc": 14,
+            "_malloc_zone_malloc": 11,
+            "_xzm_xzone_malloc": 8,
+            "mech_compact_allocate": 6,
+            "_RNvCsfBzVIH1HIC6_7___rustc35___rust_no_alloc_shim_is_unstable_v2": 3,
+            "unknown": 2,
+            "profile_stage": 2,
+            "_xzm_xzone_malloc_tiny": 2,
+            "mech_compact_requires_source_allocations": 2,
+            "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_": 1,
+            "_RNvCsfBzVIH1HIC6_7___rustc11___rdl_alloc": 1
+          }
+        },
+        "reclamation": {
+          "total": 114,
+          "symbols": {
+            "_xzm_free": 32,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap15discard_private": 17,
+            "_free": 14,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap7release": 13,
+            "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_": 11,
+            "__bzero": 9,
+            "unknown": 6,
+            "_platform_memset": 5,
+            "mach_absolute_time": 4,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap11remove_slot": 2,
+            "mech_compact_free": 1
+          }
+        },
+        "binding": {
+          "total": 29,
+          "symbols": {
+            "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_": 27,
+            "profile_stage": 2
+          }
+        }
+      },
+      "173": {
+        "invocation": {
+          "total": 638,
+          "symbols": {
+            "mech_compact_numeric_5": 549,
+            "generated entry": 45,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 17,
+            "_malloc_zone_malloc": 7,
+            "xzm_malloc": 6,
+            "_xzm_xzone_malloc": 4,
+            "_RNvCsfBzVIH1HIC6_7___rustc11___rdl_alloc": 4,
+            "mech_compact_allocate": 3,
+            "_RNvCsfBzVIH1HIC6_7___rustc35___rust_no_alloc_shim_is_unstable_v2": 1,
+            "mech_compact_requires_source_allocations": 1,
+            "profile_stage": 1
+          }
+        },
+        "reclamation": {
+          "total": 57,
+          "symbols": {
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap15discard_private": 15,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap7release": 12,
+            "_xzm_free": 9,
+            "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_": 6,
+            "mech_compact_free": 5,
+            "_platform_memset": 3,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap11remove_slot": 2,
+            "_free": 2,
+            "mach_absolute_time": 1,
+            "__bzero": 1,
+            "unknown": 1
+          }
+        },
+        "binding": {
+          "total": 16,
+          "symbols": {
+            "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_": 16
+          }
+        }
+      }
+    }
+  }
+}

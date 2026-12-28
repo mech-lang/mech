@@ -1,0 +1,37 @@
+{
+  "A": {
+    "mvt": {
+      "physical_allocation_bytes": [
+        752,
+        272
+      ],
+      "physical_release_bytes": [
+        752,
+        272
+      ],
+      "logical": [
+        2,
+        640,
+        640
+      ],
+      "object_sha256": "4b235f753bc191305917bdeb95a0306c509313dfc6823247a126050823cc91dd"
+    }
+  },
+  "B": {
+    "mvt": {
+      "physical_allocation_bytes": [
+        752
+      ],
+      "physical_release_bytes": [
+        752
+      ],
+      "logical": [
+        2,
+        640,
+        640
+      ],
+      "object_sha256": "4b235f753bc191305917bdeb95a0306c509313dfc6823247a126050823cc91dd"
+    }
+  },
+  "eligible_for_timing": true
+}

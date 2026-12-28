@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "projection",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-carry/intent.json",
+      "sha256": "aa7a2e32f2429b3b0a4db1728c104db36f525a85102bf8f03aa7e262a0d9a1f4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/baseline/gramschmidt/attribution.json",
+      "sha256": "946212f95b02397541a4c2d3f72c3b11c137bf26f9b0942120e06dc718296755"
+    }
+  ],
+  "hypothesis": "Use the source-declared optimization for the Gram projection while maintaining the measured source order, required fallback, and rollback semantics.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

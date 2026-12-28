@@ -1,0 +1,82 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain projection journaling at e337173703. Both confirmations improved; the source-order first failure and exact late restore checks passed.",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/gram-next/reserve-compiler",
+      "sha256": "dd61796ce1b2dcde0dbcdb26a73203208d01927a47865e3f905a011d210c244e"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/segmented-products/combined-compiler",
+      "sha256": "b1530502d9e22f956e1bf6a3ea8b717601535c337322afa8ee03f877350c76b3"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/projection-scored/intent.json",
+    "sha256": "72abb15158f94956e7145d4528a443336376309b15177b73b3d02247c8553195"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/projection-scored/plan.json",
+    "sha256": "742dd723d1141768a4113680f30ccd577bfc49d8dfbd5c1d5fe7e6c1d11c216f"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/projection-scored/screen-whole/result.json",
+        "sha256": "5bfe84e764830372b34c272775a7437a515554166e71b6679212ed88840d69a1"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/projection-scored/screen-whole/observations.jsonl",
+        "sha256": "110d2b90222ea2f6f5142423bb1d4779e5555ee74efca47338742ec5158bdec4"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/projection-scored/screen-entry/result.json",
+        "sha256": "67f9730dfdfe464fbc12f0066b68361a0d0e9c6957805a1380a633134f56f856"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/projection-scored/screen-entry/observations.jsonl",
+        "sha256": "5315cae33dead2849070dcd3d023f4c0ee9977ed1907a029ecd758cffee3d52d"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/projection-scored/confirm-whole/result.json",
+        "sha256": "9af69220aae7c495ec423da164de4116c97deb568e48a04152102c1dfaad0d35"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/projection-scored/confirm-whole/observations.jsonl",
+        "sha256": "3933c79675b09365faa4555234b9384989ea113e656ff9e98537868f4db7c303"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/projection-scored/confirm-entry/result.json",
+        "sha256": "5f38cf85bd41a3ccfd689fdac34d104330e3a1d8ff70fc73f15f9ba945059641"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/projection-scored/confirm-entry/observations.jsonl",
+        "sha256": "e2654327eb0a5f9f90ba8c8f6be9eb6793ce57ba5f853104a1b50a273571a1a8"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-next-suite/projection-source.json",
+      "sha256": "ab194fe33b254cb3297668b339c482056caa8bfd699aefbfc5e23a2dc470866c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-next/qualification.json",
+      "sha256": "aeb99c429508e49e0e25565e0a4c762190cb91dce9d8517858641bb150dafe60"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-next/arithmetic-rollback/receipt.json",
+      "sha256": "c0d39ffb40a7f9688ad22ea2412f429931d57a193d2570ab771ab44feae426c6"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

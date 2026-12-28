@@ -1,0 +1,2 @@
+1
+powermetrics must be invoked as the superuser

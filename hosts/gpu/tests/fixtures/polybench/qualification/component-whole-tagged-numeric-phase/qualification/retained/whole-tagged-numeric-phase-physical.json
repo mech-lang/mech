@@ -1,0 +1,351 @@
+{
+  "previous": {
+    "forms": {
+      "original": {
+        "objects": {
+          "observed": "8935c89bbb1a5b44e1a3a767a8cae92096229ebe0ffa0339dbbad840ea0b574a",
+          "scored": "d9e6a22a34d8b95ed81ff92efb8bf3587deb512b43f97d3f5d21a9544166b917"
+        },
+        "source_events": {
+          "34": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 600,
+            "phase_calls": 30,
+            "live_on_last_exit": 16800,
+            "peak_while_active": 16800
+          },
+          "48": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 64960,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 29,
+            "live_on_last_exit": 16800,
+            "peak_while_active": 16800
+          },
+          "82": {
+            "payload_requests": 1,
+            "requested_bytes": 256,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 256,
+            "peak_while_active": 256
+          },
+          "84": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 4640,
+            "zeroed_bytes": 0,
+            "materialized_cells": 580,
+            "phase_calls": 0,
+            "live_on_last_exit": 16800,
+            "peak_while_active": 16800
+          },
+          "89": {
+            "payload_requests": 1,
+            "requested_bytes": 4800,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 4800,
+            "zeroed_bytes": 0,
+            "materialized_cells": 20,
+            "phase_calls": 0,
+            "live_on_last_exit": 5056,
+            "peak_while_active": 5056
+          },
+          "118": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 3480,
+            "zeroed_bytes": 0,
+            "materialized_cells": 435,
+            "phase_calls": 0,
+            "live_on_last_exit": 16800,
+            "peak_while_active": 16800
+          },
+          "123": {
+            "payload_requests": 1,
+            "requested_bytes": 7200,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 7200,
+            "zeroed_bytes": 0,
+            "materialized_cells": 30,
+            "phase_calls": 0,
+            "live_on_last_exit": 12256,
+            "peak_while_active": 12256
+          },
+          "171": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 8120,
+            "phase_calls": 0,
+            "live_on_last_exit": 16800,
+            "peak_while_active": 16800
+          },
+          "176": {
+            "payload_requests": 1,
+            "requested_bytes": 4800,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 4800,
+            "zeroed_bytes": 0,
+            "materialized_cells": 580,
+            "phase_calls": 0,
+            "live_on_last_exit": 16800,
+            "peak_while_active": 17056
+          }
+        },
+        "storage": [
+          4,
+          17056,
+          0,
+          0,
+          17056
+        ],
+        "matched_liveout": true
+      },
+      "decoded": {
+        "objects": {
+          "observed": "8935c89bbb1a5b44e1a3a767a8cae92096229ebe0ffa0339dbbad840ea0b574a",
+          "scored": "d9e6a22a34d8b95ed81ff92efb8bf3587deb512b43f97d3f5d21a9544166b917"
+        },
+        "source_events": {
+          "34": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 600,
+            "phase_calls": 30,
+            "live_on_last_exit": 16800,
+            "peak_while_active": 16800
+          },
+          "48": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 64960,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 29,
+            "live_on_last_exit": 16800,
+            "peak_while_active": 16800
+          },
+          "82": {
+            "payload_requests": 1,
+            "requested_bytes": 256,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 256,
+            "peak_while_active": 256
+          },
+          "84": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 4640,
+            "zeroed_bytes": 0,
+            "materialized_cells": 580,
+            "phase_calls": 0,
+            "live_on_last_exit": 16800,
+            "peak_while_active": 16800
+          },
+          "89": {
+            "payload_requests": 1,
+            "requested_bytes": 4800,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 4800,
+            "zeroed_bytes": 0,
+            "materialized_cells": 20,
+            "phase_calls": 0,
+            "live_on_last_exit": 5056,
+            "peak_while_active": 5056
+          },
+          "118": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 3480,
+            "zeroed_bytes": 0,
+            "materialized_cells": 435,
+            "phase_calls": 0,
+            "live_on_last_exit": 16800,
+            "peak_while_active": 16800
+          },
+          "123": {
+            "payload_requests": 1,
+            "requested_bytes": 7200,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 7200,
+            "zeroed_bytes": 0,
+            "materialized_cells": 30,
+            "phase_calls": 0,
+            "live_on_last_exit": 12256,
+            "peak_while_active": 12256
+          },
+          "171": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 8120,
+            "phase_calls": 0,
+            "live_on_last_exit": 16800,
+            "peak_while_active": 16800
+          },
+          "176": {
+            "payload_requests": 1,
+            "requested_bytes": 4800,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 4800,
+            "zeroed_bytes": 0,
+            "materialized_cells": 580,
+            "phase_calls": 0,
+            "live_on_last_exit": 16800,
+            "peak_while_active": 17056
+          }
+        },
+        "storage": [
+          4,
+          17056,
+          0,
+          0,
+          17056
+        ],
+        "matched_liveout": true
+      }
+    },
+    "counted_specialized_calls": 59,
+    "counted_copy_bytes": 89880
+  },
+  "current": {
+    "forms": {
+      "original": {
+        "objects": {
+          "observed": "3332feb8fd5b58194382eb00da00cbcbbca697e2c59d69f670ea0c20f15dc9e7",
+          "scored": "0f5b32b43de53525a542e739e2a2ab502e9f4f649e5b062df2fb3168d22183a1"
+        },
+        "source_events": {
+          "84": {
+            "payload_requests": 1,
+            "requested_bytes": 4800,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 4800,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 1,
+            "live_on_last_exit": 16800,
+            "peak_while_active": 16800
+          },
+          "118": {
+            "payload_requests": 1,
+            "requested_bytes": 7200,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 7200,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 12000,
+            "peak_while_active": 12000
+          },
+          "171": {
+            "payload_requests": 1,
+            "requested_bytes": 4800,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 4800,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 4800,
+            "peak_while_active": 4800
+          }
+        },
+        "storage": [
+          3,
+          16800,
+          0,
+          0,
+          16800
+        ],
+        "matched_liveout": true
+      },
+      "decoded": {
+        "objects": {
+          "observed": "3332feb8fd5b58194382eb00da00cbcbbca697e2c59d69f670ea0c20f15dc9e7",
+          "scored": "0f5b32b43de53525a542e739e2a2ab502e9f4f649e5b062df2fb3168d22183a1"
+        },
+        "source_events": {
+          "84": {
+            "payload_requests": 1,
+            "requested_bytes": 4800,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 4800,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 1,
+            "live_on_last_exit": 16800,
+            "peak_while_active": 16800
+          },
+          "118": {
+            "payload_requests": 1,
+            "requested_bytes": 7200,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 7200,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 12000,
+            "peak_while_active": 12000
+          },
+          "171": {
+            "payload_requests": 1,
+            "requested_bytes": 4800,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 4800,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 4800,
+            "peak_while_active": 4800
+          }
+        },
+        "storage": [
+          3,
+          16800,
+          0,
+          0,
+          16800
+        ],
+        "matched_liveout": true
+      }
+    },
+    "counted_specialized_calls": 1,
+    "counted_copy_bytes": 16800
+  },
+  "removed_previous_projection_journal_bytes": 64960,
+  "qualified_positive_optimizations": [
+    "covariance",
+    "doitgen",
+    "gemm",
+    "nussinov",
+    "seidel-2d"
+  ],
+  "timing_observations": 0
+}

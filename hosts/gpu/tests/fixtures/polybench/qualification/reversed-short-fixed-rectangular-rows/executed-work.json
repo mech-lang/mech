@@ -1,0 +1,151 @@
+{
+  "jacobi-2d": {
+    "object_sha256": "ce965b8d83e8e03e2cbfb42ea1fde65c475b7dbd5239fa304e8a457ffb4b9ddd",
+    "previous_object_sha256": "611a232e5cd2d2daf11dd0b07a92535c7f1eb23207dfe1122ebe14df57ee11c2",
+    "phase_code_bytes": [
+      880,
+      2372
+    ],
+    "phase_stack_bytes": [
+      112,
+      112
+    ],
+    "steps": 20,
+    "emitted_rows": [
+      {
+        "head": "0x8c",
+        "backedge": "0x498",
+        "instructions": 260,
+        "packed_input_loads": 57,
+        "packed_output_stores": 14,
+        "scalar_stores": 0,
+        "branches": 1,
+        "instruction_counts": {
+          "mov": 1,
+          "mul": 1,
+          "add": 73,
+          "ldr": 57,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "and.16b": 14,
+          "cmeq.2d": 14,
+          "orr.16b": 14,
+          "cmp": 1
+        }
+      },
+      {
+        "head": "0x4d8",
+        "backedge": "0x8e0",
+        "instructions": 259,
+        "packed_input_loads": 57,
+        "packed_output_stores": 14,
+        "scalar_stores": 0,
+        "branches": 1,
+        "instruction_counts": {
+          "mul": 1,
+          "add": 73,
+          "ldr": 57,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "and.16b": 14,
+          "cmeq.2d": 14,
+          "orr.16b": 14,
+          "cmp": 1
+        }
+      }
+    ],
+    "reached_rows": 1120,
+    "packed_loads_per_row": [
+      70,
+      57
+    ]
+  },
+  "fdtd-2d": {
+    "object_sha256": "0840315ae48de673d7de2ac0b87ae7c193d4e6548bf6a460ce00cab7150c13b4",
+    "previous_object_sha256": "dc9a1f8e99d3bb6debf3fe955c730dd54383d075e4d7103a37a71bf50cbbbe4a",
+    "phase_code_bytes": [
+      2352,
+      4008
+    ],
+    "phase_stack_bytes": [
+      832,
+      832
+    ],
+    "steps": 20,
+    "emitted_rows": [
+      {
+        "head": "0x548",
+        "backedge": "0x8a0",
+        "instructions": 215,
+        "packed_input_loads": 42,
+        "packed_output_stores": 14,
+        "scalar_stores": 1,
+        "branches": 1,
+        "instruction_counts": {
+          "mul": 1,
+          "add": 59,
+          "ldr": 45,
+          "fsub.2d": 28,
+          "fmul.2d": 14,
+          "str": 15,
+          "fsub": 2,
+          "fmul": 1,
+          "and.16b": 14,
+          "cmeq.2d": 14,
+          "orr.16b": 14,
+          "mov.d": 1,
+          "and": 1,
+          "mov": 1,
+          "cmp": 2,
+          "cset": 1,
+          "orr": 1
+        }
+      },
+      {
+        "head": "0x8ec",
+        "backedge": "0xda8",
+        "instructions": 304,
+        "packed_input_loads": 70,
+        "packed_output_stores": 14,
+        "scalar_stores": 1,
+        "branches": 1,
+        "instruction_counts": {
+          "mul": 1,
+          "ldr": 76,
+          "add": 87,
+          "fsub.2d": 42,
+          "fadd.2d": 14,
+          "fmul.2d": 14,
+          "str": 15,
+          "fsub": 3,
+          "fadd": 1,
+          "fmul": 1,
+          "and.16b": 14,
+          "cmeq.2d": 14,
+          "orr.16b": 14,
+          "mov.d": 1,
+          "and": 1,
+          "mov": 1,
+          "cmp": 2,
+          "cset": 1,
+          "orr": 1
+        }
+      }
+    ],
+    "reached_rows": 780
+  },
+  "heat-3d": {
+    "object_sha256": "6ad7b5953e398e95cfdda9f61f98912c3be555df01a55dbe6fdaa3b85597e4d5",
+    "previous_object_sha256": "eae27cc55d1c05620108327e776e5cce4aee5fd46aa072fe713b5da2b2301edc",
+    "phase_code_bytes": [
+      9960,
+      10308
+    ],
+    "phase_stack_bytes": [
+      17504,
+      17504
+    ]
+  }
+}

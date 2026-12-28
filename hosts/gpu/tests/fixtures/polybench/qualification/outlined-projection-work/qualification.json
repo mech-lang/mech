@@ -1,0 +1,8 @@
+{
+  "timing_samples": 0,
+  "comparisons": 42,
+  "bank_reports": {
+    "previous": "3d285d68104c16f29ca490c4b55847278320949bde589e2a071400a3a61ce2a0",
+    "candidate": "450230d90cc0d9640d5bcb5083f2a0929fb2b6627a1b3b020c180ecb8914625c"
+  }
+}

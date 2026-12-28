@@ -1,0 +1,78 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Deriche was the only changed optimization executable. Fresh confirmation improved both boundaries, and linked witnesses preserved partial writes, shared seeds, replay, and both source forms.",
+  "scope": [
+    "deriche"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/compiler",
+      "sha256": "7774706dad1385df8fddcf5ee31081778b7e1871403fb90892f9ff278459c274"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/generator-seed-bank-lending/compiler-map-alias",
+      "sha256": "59d6956aed716acf6f97016d33806706a30cd08f020d5ebea2e74844ad40c9d7"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/generator-seed-bank-lending/studies/generator-seed-bank-lending/intent.json",
+    "sha256": "c1b1bce3bd74a2f3fb8319124f46c536e0a06ec503bbcf986571b7f96fcfcc8a"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/generator-seed-bank-lending/studies/generator-seed-bank-lending/plan.json",
+    "sha256": "7546cf63c862d89b21157390001180e03b7fdb139d2330756ab57a4f20f700ee"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/generator-seed-bank-lending/studies/generator-seed-bank-lending/screen-whole/result.json",
+        "sha256": "67dfe6f484e9eef1f7be63645076a7d0b14d9983c9b3f29c08bf6bbc56492c6e"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/generator-seed-bank-lending/studies/generator-seed-bank-lending/screen-whole/observations.jsonl",
+        "sha256": "b6ffc00b86239641ca214d5841e79190edced7b5f64f89b2d11d606620efc084"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/generator-seed-bank-lending/studies/generator-seed-bank-lending/screen-entry/result.json",
+        "sha256": "da89f3da6b3eeed8c84806ee564a45715a952addfa2f6019e9fda79ed798b39b"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/generator-seed-bank-lending/studies/generator-seed-bank-lending/screen-entry/observations.jsonl",
+        "sha256": "a6cc29daa7244afacdda316721ea0da6db2906c7bae7997fd1dd651ef619dd51"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/generator-seed-bank-lending/studies/generator-seed-bank-lending/confirm-whole/result.json",
+        "sha256": "ac7b8136467766419ffb8c3a37f47ea6e110d9ea70ac4264b6da359705110303"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/generator-seed-bank-lending/studies/generator-seed-bank-lending/confirm-whole/observations.jsonl",
+        "sha256": "bda8be227394987d0512045abcc890dd9a35615c875fc1642e676c5e285fda1d"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/generator-seed-bank-lending/studies/generator-seed-bank-lending/confirm-entry/result.json",
+        "sha256": "6f14c9148b465d8b40aecb565f5d124e387faccc54e06339a22e4335b5d7e682"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/generator-seed-bank-lending/studies/generator-seed-bank-lending/confirm-entry/observations.jsonl",
+        "sha256": "d1723905a0de185d29c85719d5ae3ca0ad5ed4077810efa0752a3e8a26ae51d6"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/generator-seed-bank-lending/physical.json",
+      "sha256": "51a67a4db26a6595f59f4fd09cc9d3a79116d053ab021326c15cebff5289789b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/generator-seed-bank-lending/scope.json",
+      "sha256": "ea1249df92f32f8032de56e60b5f84052c44e8292c3e9889f7f4699c318e4e75"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

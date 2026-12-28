@@ -1,0 +1,2237 @@
+{
+  "source_parent": "5a5952910059da6e0b889106a171766159609031",
+  "patch_sha256": "6231627d219880aef1f6009a487dc02b1a0826350d69b604dc4102a6f068b9ac",
+  "changed_source_files": {
+    "hosts/gpu/src/native_artifact/program/codegen/minimal_liveness.rs": {
+      "parent": "5d620a7f0f3e4913e2cc6f65f4b98e7c4ac6071a58d655c53df66c6d0eec5523",
+      "candidate": "5e62b74aea89a1e2314839f9724318468598aaca4ba3e5fbbf56987199a39ffb"
+    },
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_compact.rs": {
+      "parent": "0ff4475733824ba70ebb1bb67e1d45073507191cbf980f9dc3187b355c677897",
+      "candidate": "6f80902e2f460cc0a3551856fdd9e12a38137813f0405f2f5c46bee5981366f7"
+    },
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_minimal.rs": {
+      "parent": "6f4bf28d281fe74ba7ae3a644f355ea832ba047bde53a339957d781932b7e78d",
+      "candidate": "b22ec315f1fd3e0e3316350d0ab708205da09818dd5d1221c0f6e6a654061cf2"
+    },
+    "hosts/gpu/src/native_artifact/program/compact/phase_function.rs": {
+      "parent": "58f93b4f0d5f4f200c3afebea6cf5ab9fa1878090bc9405032abcc12ec2f8f7c",
+      "candidate": "d0d9a95fe0704bd4d0d17ee3f65c4afe62cc6c0b155433241ec607906fb857ab"
+    },
+    "hosts/gpu/src/native_artifact/program/compact/phases.rs": {
+      "parent": "71ba106b667e5f6fcd3aa024e213b9b7e9fcd398dcc41b7a88592740671589cd",
+      "candidate": "bd1a3ad07cc55df31ab0e38cdd70a72225b1ab545513079621b4f6c0290d032f"
+    },
+    "hosts/gpu/src/native_artifact/program/compact/private_phase.rs": {
+      "parent": "63cda6dc449d86918060005b99548c8a7e3f1ca4fcc26650343af422ebb7c28d",
+      "candidate": "47239d613c90bae9c548895b251a826f5323b8db4300c1daae9a6d0845ec9c36"
+    },
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/compact_ordered_phases.rs": {
+      "parent": null,
+      "candidate": "4e88be30439e6173f97c765724a7fe218d4b3672cd08d754175cd16027e4e18a"
+    },
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": {
+      "parent": "f97c5b5fabc07954a493be1a80bad70a7f0e92a7e6c45966c38a7015f860e357",
+      "candidate": "514c772cc936f367bb734daf88df05a05d712ed48ca535b7fc8cefa2c1b029d4"
+    },
+    "hosts/gpu/tests/fixtures/native/compact-periodic-fold.mec": {
+      "parent": null,
+      "candidate": "d232fec932a7b175d051825c3f5af38e9e175034f67170809774f6af8d4e233b"
+    }
+  },
+  "drivers": {
+    "baseline_sha256": "65cc8f89b80f497fe7fa63d831992b65a10452ccc7002d4a741c21500b3bf443",
+    "candidate_sha256": "5b9cb21e14cba6e579c5078dae42c0a0d140fda220b3d9062dc9fa93e3965ef2"
+  },
+  "configuration": "release, --no-default-features --features canonical-native-program; thin compact entry",
+  "linked_evaluations": 96,
+  "forms": [
+    "original",
+    "decoded"
+  ],
+  "diagnostic_objects": true,
+  "full_cholesky_cells": 1600,
+  "source_sha256": "5c11d488f791bfd3da69a37b9dfc3ff4eec4d7fd64b54d5f823adf9b9ac452fa",
+  "reference_c_sha256": "94b3838ec1e63da2dde8e2eff4c08e15f075796c8546bf1a4864667de840d429",
+  "runtime_feature_check": "passed canonical-native-program-runtime",
+  "focused_tests": {
+    "passed": 33,
+    "failed": 0
+  },
+  "witnesses": {
+    "refine/baseline/original": {
+      "source_sha256": "6195b8e7ca2a09100209cb46237d1fc004baeec2e6f5c7307716e8daa00cddef",
+      "object_sha256": "eb33ba3e3568325ea59a3196af1de788eb0baaafea2478d3f489bb9bc290b2f9",
+      "worker_sha256": "6a09b9825484a4a6c27c053ab0d91ae789b879a05f11f322d7d68e76c27c49ef",
+      "results": {
+        "zero": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7bdc19c97bd892611141eef5ee881a713f191f059c2cb4e6396cc7f72900a874"
+        },
+        "one": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "a2945c4d57b999bee3c51c85e78c54d3ac8e9ea107a15b3fc3fd99883ebd8ca6"
+        },
+        "normal": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7904cb37c9db030e5ddb039e76ef5ed6da83819117d69e0f04889988650dae91"
+        },
+        "valid-prefix": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "49a03bd50984fe4bf8dcf2e6647e12050dc71974c7a669108a56fd66a59df666"
+        },
+        "late-bounds": {
+          "calls": [],
+          "events": [],
+          "status": [
+            103425,
+            34
+          ]
+        },
+        "retry": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7904cb37c9db030e5ddb039e76ef5ed6da83819117d69e0f04889988650dae91"
+        }
+      }
+    },
+    "refine/baseline/decoded": {
+      "source_sha256": "6195b8e7ca2a09100209cb46237d1fc004baeec2e6f5c7307716e8daa00cddef",
+      "object_sha256": "eb33ba3e3568325ea59a3196af1de788eb0baaafea2478d3f489bb9bc290b2f9",
+      "worker_sha256": "6a09b9825484a4a6c27c053ab0d91ae789b879a05f11f322d7d68e76c27c49ef",
+      "results": {
+        "zero": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7bdc19c97bd892611141eef5ee881a713f191f059c2cb4e6396cc7f72900a874"
+        },
+        "one": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "a2945c4d57b999bee3c51c85e78c54d3ac8e9ea107a15b3fc3fd99883ebd8ca6"
+        },
+        "normal": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7904cb37c9db030e5ddb039e76ef5ed6da83819117d69e0f04889988650dae91"
+        },
+        "valid-prefix": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "49a03bd50984fe4bf8dcf2e6647e12050dc71974c7a669108a56fd66a59df666"
+        },
+        "late-bounds": {
+          "calls": [],
+          "events": [],
+          "status": [
+            103425,
+            34
+          ]
+        },
+        "retry": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7904cb37c9db030e5ddb039e76ef5ed6da83819117d69e0f04889988650dae91"
+        }
+      }
+    },
+    "refine/candidate/original": {
+      "source_sha256": "6195b8e7ca2a09100209cb46237d1fc004baeec2e6f5c7307716e8daa00cddef",
+      "object_sha256": "711de74217cb9a92c41ec94f632621fa7150bc0a1032a7fe589843faa98c291c",
+      "worker_sha256": "ec81ac7245066e823b8e6d81234da5d114e2de796df772a84041fe0da54b784c",
+      "results": {
+        "zero": {
+          "calls": [],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7bdc19c97bd892611141eef5ee881a713f191f059c2cb4e6396cc7f72900a874"
+        },
+        "one": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "a2945c4d57b999bee3c51c85e78c54d3ac8e9ea107a15b3fc3fd99883ebd8ca6"
+        },
+        "normal": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7904cb37c9db030e5ddb039e76ef5ed6da83819117d69e0f04889988650dae91"
+        },
+        "valid-prefix": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "49a03bd50984fe4bf8dcf2e6647e12050dc71974c7a669108a56fd66a59df666"
+        },
+        "late-bounds": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              23,
+              1
+            ]
+          ],
+          "status": [
+            103425,
+            34
+          ]
+        },
+        "retry": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7904cb37c9db030e5ddb039e76ef5ed6da83819117d69e0f04889988650dae91"
+        }
+      }
+    },
+    "refine/candidate/decoded": {
+      "source_sha256": "6195b8e7ca2a09100209cb46237d1fc004baeec2e6f5c7307716e8daa00cddef",
+      "object_sha256": "711de74217cb9a92c41ec94f632621fa7150bc0a1032a7fe589843faa98c291c",
+      "worker_sha256": "ec81ac7245066e823b8e6d81234da5d114e2de796df772a84041fe0da54b784c",
+      "results": {
+        "zero": {
+          "calls": [],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7bdc19c97bd892611141eef5ee881a713f191f059c2cb4e6396cc7f72900a874"
+        },
+        "one": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "a2945c4d57b999bee3c51c85e78c54d3ac8e9ea107a15b3fc3fd99883ebd8ca6"
+        },
+        "normal": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7904cb37c9db030e5ddb039e76ef5ed6da83819117d69e0f04889988650dae91"
+        },
+        "valid-prefix": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "49a03bd50984fe4bf8dcf2e6647e12050dc71974c7a669108a56fd66a59df666"
+        },
+        "late-bounds": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              23,
+              1
+            ]
+          ],
+          "status": [
+            103425,
+            34
+          ]
+        },
+        "retry": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7904cb37c9db030e5ddb039e76ef5ed6da83819117d69e0f04889988650dae91"
+        }
+      }
+    },
+    "refine-owned/baseline/original": {
+      "source_sha256": "baec3f9ffaba39cca036befaca4db89f8bc05dd9e4d41a1587ba3277683d0af3",
+      "object_sha256": "5d5b21bf53df293f782a281f1bb2cc192a5cc0079477348242f4a974ce61ab2d",
+      "worker_sha256": "3f111a09c3e2aa62222872409ad9e7a1e21c5e44783d4386e9c84956e26c9266",
+      "results": {
+        "zero": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7bdc19c97bd892611141eef5ee881a713f191f059c2cb4e6396cc7f72900a874"
+        },
+        "one": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "a2945c4d57b999bee3c51c85e78c54d3ac8e9ea107a15b3fc3fd99883ebd8ca6"
+        },
+        "normal": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7904cb37c9db030e5ddb039e76ef5ed6da83819117d69e0f04889988650dae91"
+        },
+        "valid-prefix": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "49a03bd50984fe4bf8dcf2e6647e12050dc71974c7a669108a56fd66a59df666"
+        },
+        "late-bounds": {
+          "calls": [],
+          "events": [],
+          "status": [
+            103425,
+            58
+          ]
+        },
+        "retry": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7904cb37c9db030e5ddb039e76ef5ed6da83819117d69e0f04889988650dae91"
+        }
+      }
+    },
+    "refine-owned/baseline/decoded": {
+      "source_sha256": "baec3f9ffaba39cca036befaca4db89f8bc05dd9e4d41a1587ba3277683d0af3",
+      "object_sha256": "5d5b21bf53df293f782a281f1bb2cc192a5cc0079477348242f4a974ce61ab2d",
+      "worker_sha256": "3f111a09c3e2aa62222872409ad9e7a1e21c5e44783d4386e9c84956e26c9266",
+      "results": {
+        "zero": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7bdc19c97bd892611141eef5ee881a713f191f059c2cb4e6396cc7f72900a874"
+        },
+        "one": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "a2945c4d57b999bee3c51c85e78c54d3ac8e9ea107a15b3fc3fd99883ebd8ca6"
+        },
+        "normal": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7904cb37c9db030e5ddb039e76ef5ed6da83819117d69e0f04889988650dae91"
+        },
+        "valid-prefix": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "49a03bd50984fe4bf8dcf2e6647e12050dc71974c7a669108a56fd66a59df666"
+        },
+        "late-bounds": {
+          "calls": [],
+          "events": [],
+          "status": [
+            103425,
+            58
+          ]
+        },
+        "retry": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7904cb37c9db030e5ddb039e76ef5ed6da83819117d69e0f04889988650dae91"
+        }
+      }
+    },
+    "refine-owned/candidate/original": {
+      "source_sha256": "baec3f9ffaba39cca036befaca4db89f8bc05dd9e4d41a1587ba3277683d0af3",
+      "object_sha256": "ca280fbaed3e736c79f7c057f18944587d98e96239bb87bc7e5e8103da9e65ef",
+      "worker_sha256": "bb49b40e644397940fa808e686ce9c1b06581c498f7540dc9583991331f46f2d",
+      "results": {
+        "zero": {
+          "calls": [],
+          "events": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              0
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7bdc19c97bd892611141eef5ee881a713f191f059c2cb4e6396cc7f72900a874"
+        },
+        "one": {
+          "calls": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "events": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "a2945c4d57b999bee3c51c85e78c54d3ac8e9ea107a15b3fc3fd99883ebd8ca6"
+        },
+        "normal": {
+          "calls": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "events": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7904cb37c9db030e5ddb039e76ef5ed6da83819117d69e0f04889988650dae91"
+        },
+        "valid-prefix": {
+          "calls": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "events": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "49a03bd50984fe4bf8dcf2e6647e12050dc71974c7a669108a56fd66a59df666"
+        },
+        "late-bounds": {
+          "calls": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "events": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ],
+            [
+              47,
+              1
+            ]
+          ],
+          "status": [
+            103425,
+            58
+          ]
+        },
+        "retry": {
+          "calls": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "events": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7904cb37c9db030e5ddb039e76ef5ed6da83819117d69e0f04889988650dae91"
+        }
+      }
+    },
+    "refine-owned/candidate/decoded": {
+      "source_sha256": "baec3f9ffaba39cca036befaca4db89f8bc05dd9e4d41a1587ba3277683d0af3",
+      "object_sha256": "ca280fbaed3e736c79f7c057f18944587d98e96239bb87bc7e5e8103da9e65ef",
+      "worker_sha256": "bb49b40e644397940fa808e686ce9c1b06581c498f7540dc9583991331f46f2d",
+      "results": {
+        "zero": {
+          "calls": [],
+          "events": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              0
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7bdc19c97bd892611141eef5ee881a713f191f059c2cb4e6396cc7f72900a874"
+        },
+        "one": {
+          "calls": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "events": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "a2945c4d57b999bee3c51c85e78c54d3ac8e9ea107a15b3fc3fd99883ebd8ca6"
+        },
+        "normal": {
+          "calls": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "events": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7904cb37c9db030e5ddb039e76ef5ed6da83819117d69e0f04889988650dae91"
+        },
+        "valid-prefix": {
+          "calls": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "events": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "49a03bd50984fe4bf8dcf2e6647e12050dc71974c7a669108a56fd66a59df666"
+        },
+        "late-bounds": {
+          "calls": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "events": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ],
+            [
+              47,
+              1
+            ]
+          ],
+          "status": [
+            103425,
+            58
+          ]
+        },
+        "retry": {
+          "calls": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "events": [
+            [
+              29,
+              0
+            ],
+            [
+              29,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "7904cb37c9db030e5ddb039e76ef5ed6da83819117d69e0f04889988650dae91"
+        }
+      }
+    },
+    "bounded-fold/baseline/original": {
+      "source_sha256": "d232fec932a7b175d051825c3f5af38e9e175034f67170809774f6af8d4e233b",
+      "object_sha256": "c5d7c792eb308a5502ac48c7afbdb0da2cdee7320214db65ceb04c70d8d3e3bf",
+      "worker_sha256": "9182f3acec26ef2bf9fae6fcfc9fa854fd3153d634ab7a39028a12213952cb24",
+      "results": {
+        "zero": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "950a96497cfbe57a0b5e98c59ae8dce9ed22208f6fdf34ed532f9d87e26dee10"
+        },
+        "one": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "8d7f5601c3fac4e1c7b0e5bc5a27928402e1e51d7a8686c39d6a863a2d50b41e"
+        },
+        "normal": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "4b02873a7f8d0f0376f092f2dfbb42a09f85cce53ccc5302c9d708d77efe10ae"
+        },
+        "recover": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "b74ac6277f782381f3a9f595487915902d8bba418963976e16b9157bc20e88f1"
+        },
+        "continued": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "bff1a53387943801a7271babf55de2519fa15b954ada87fe0b50de534ad09321"
+        },
+        "retry": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "4b02873a7f8d0f0376f092f2dfbb42a09f85cce53ccc5302c9d708d77efe10ae"
+        }
+      }
+    },
+    "bounded-fold/baseline/decoded": {
+      "source_sha256": "d232fec932a7b175d051825c3f5af38e9e175034f67170809774f6af8d4e233b",
+      "object_sha256": "c5d7c792eb308a5502ac48c7afbdb0da2cdee7320214db65ceb04c70d8d3e3bf",
+      "worker_sha256": "9182f3acec26ef2bf9fae6fcfc9fa854fd3153d634ab7a39028a12213952cb24",
+      "results": {
+        "zero": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "950a96497cfbe57a0b5e98c59ae8dce9ed22208f6fdf34ed532f9d87e26dee10"
+        },
+        "one": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "8d7f5601c3fac4e1c7b0e5bc5a27928402e1e51d7a8686c39d6a863a2d50b41e"
+        },
+        "normal": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "4b02873a7f8d0f0376f092f2dfbb42a09f85cce53ccc5302c9d708d77efe10ae"
+        },
+        "recover": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "b74ac6277f782381f3a9f595487915902d8bba418963976e16b9157bc20e88f1"
+        },
+        "continued": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "bff1a53387943801a7271babf55de2519fa15b954ada87fe0b50de534ad09321"
+        },
+        "retry": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "4b02873a7f8d0f0376f092f2dfbb42a09f85cce53ccc5302c9d708d77efe10ae"
+        }
+      }
+    },
+    "bounded-fold/candidate/original": {
+      "source_sha256": "d232fec932a7b175d051825c3f5af38e9e175034f67170809774f6af8d4e233b",
+      "object_sha256": "ac1a7773fd1944209cdf74af3f18ffdfdafe8f514c1d3ddd5ff40ed2e06fa055",
+      "worker_sha256": "86f5f3e21f0454157d129c85031d3096c8a72454ff73d551752f86e8c4a27cb4",
+      "results": {
+        "zero": {
+          "calls": [],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "950a96497cfbe57a0b5e98c59ae8dce9ed22208f6fdf34ed532f9d87e26dee10"
+        },
+        "one": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "8d7f5601c3fac4e1c7b0e5bc5a27928402e1e51d7a8686c39d6a863a2d50b41e"
+        },
+        "normal": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "4b02873a7f8d0f0376f092f2dfbb42a09f85cce53ccc5302c9d708d77efe10ae"
+        },
+        "recover": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              23,
+              1
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "b74ac6277f782381f3a9f595487915902d8bba418963976e16b9157bc20e88f1"
+        },
+        "continued": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              23,
+              1
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              23,
+              1
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "bff1a53387943801a7271babf55de2519fa15b954ada87fe0b50de534ad09321"
+        },
+        "retry": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "4b02873a7f8d0f0376f092f2dfbb42a09f85cce53ccc5302c9d708d77efe10ae"
+        }
+      }
+    },
+    "bounded-fold/candidate/decoded": {
+      "source_sha256": "d232fec932a7b175d051825c3f5af38e9e175034f67170809774f6af8d4e233b",
+      "object_sha256": "ac1a7773fd1944209cdf74af3f18ffdfdafe8f514c1d3ddd5ff40ed2e06fa055",
+      "worker_sha256": "86f5f3e21f0454157d129c85031d3096c8a72454ff73d551752f86e8c4a27cb4",
+      "results": {
+        "zero": {
+          "calls": [],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "950a96497cfbe57a0b5e98c59ae8dce9ed22208f6fdf34ed532f9d87e26dee10"
+        },
+        "one": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "8d7f5601c3fac4e1c7b0e5bc5a27928402e1e51d7a8686c39d6a863a2d50b41e"
+        },
+        "normal": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "4b02873a7f8d0f0376f092f2dfbb42a09f85cce53ccc5302c9d708d77efe10ae"
+        },
+        "recover": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              23,
+              1
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "b74ac6277f782381f3a9f595487915902d8bba418963976e16b9157bc20e88f1"
+        },
+        "continued": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              23,
+              1
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              23,
+              1
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "bff1a53387943801a7271babf55de2519fa15b954ada87fe0b50de534ad09321"
+        },
+        "retry": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "4b02873a7f8d0f0376f092f2dfbb42a09f85cce53ccc5302c9d708d77efe10ae"
+        }
+      }
+    },
+    "cholesky/baseline/original": {
+      "source_sha256": "5c11d488f791bfd3da69a37b9dfc3ff4eec4d7fd64b54d5f823adf9b9ac452fa",
+      "object_sha256": "f197abf9f16d3a62d9380fbae7a2745c6283b1a9fc93bde24644f25530b8fa13",
+      "worker_sha256": "30a2b34b83c8cf61d619e0289964135a6b4d435bf931fe27e151f4a82d20677c",
+      "results": {
+        "zero": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "bfb08d22d338969c094e343b696b297155eabe069fc68ad44c2de2f856ea21c3"
+        },
+        "one": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "bfb08d22d338969c094e343b696b297155eabe069fc68ad44c2de2f856ea21c3"
+        },
+        "normal": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+        },
+        "changed": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "c056c5b4813ef2120c618745dc674849ef0bb82fc4fb42ecda53ff25a66beecb"
+        },
+        "late-bounds": {
+          "calls": [],
+          "events": [],
+          "status": [
+            103425,
+            52
+          ]
+        },
+        "retry": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+        }
+      }
+    },
+    "cholesky/baseline/decoded": {
+      "source_sha256": "5c11d488f791bfd3da69a37b9dfc3ff4eec4d7fd64b54d5f823adf9b9ac452fa",
+      "object_sha256": "f197abf9f16d3a62d9380fbae7a2745c6283b1a9fc93bde24644f25530b8fa13",
+      "worker_sha256": "30a2b34b83c8cf61d619e0289964135a6b4d435bf931fe27e151f4a82d20677c",
+      "results": {
+        "zero": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "bfb08d22d338969c094e343b696b297155eabe069fc68ad44c2de2f856ea21c3"
+        },
+        "one": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "bfb08d22d338969c094e343b696b297155eabe069fc68ad44c2de2f856ea21c3"
+        },
+        "normal": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+        },
+        "changed": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "c056c5b4813ef2120c618745dc674849ef0bb82fc4fb42ecda53ff25a66beecb"
+        },
+        "late-bounds": {
+          "calls": [],
+          "events": [],
+          "status": [
+            103425,
+            52
+          ]
+        },
+        "retry": {
+          "calls": [],
+          "events": [],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+        }
+      }
+    },
+    "cholesky/candidate/original": {
+      "source_sha256": "5c11d488f791bfd3da69a37b9dfc3ff4eec4d7fd64b54d5f823adf9b9ac452fa",
+      "object_sha256": "30238e5c1f64d66cb9db968e465397ba610dbc8104701817038b7b45feda8ecd",
+      "worker_sha256": "bc5cb956a0250b16111206ebf8ce74aec89a85888e9b959e29a15fccf9303669",
+      "results": {
+        "zero": {
+          "calls": [],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "bfb08d22d338969c094e343b696b297155eabe069fc68ad44c2de2f856ea21c3"
+        },
+        "one": {
+          "calls": [],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "bfb08d22d338969c094e343b696b297155eabe069fc68ad44c2de2f856ea21c3"
+        },
+        "normal": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+        },
+        "changed": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "c056c5b4813ef2120c618745dc674849ef0bb82fc4fb42ecda53ff25a66beecb"
+        },
+        "late-bounds": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            103425,
+            52
+          ]
+        },
+        "retry": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+        }
+      }
+    },
+    "cholesky/candidate/decoded": {
+      "source_sha256": "5c11d488f791bfd3da69a37b9dfc3ff4eec4d7fd64b54d5f823adf9b9ac452fa",
+      "object_sha256": "30238e5c1f64d66cb9db968e465397ba610dbc8104701817038b7b45feda8ecd",
+      "worker_sha256": "bc5cb956a0250b16111206ebf8ce74aec89a85888e9b959e29a15fccf9303669",
+      "results": {
+        "zero": {
+          "calls": [],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "bfb08d22d338969c094e343b696b297155eabe069fc68ad44c2de2f856ea21c3"
+        },
+        "one": {
+          "calls": [],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "bfb08d22d338969c094e343b696b297155eabe069fc68ad44c2de2f856ea21c3"
+        },
+        "normal": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+        },
+        "changed": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "c056c5b4813ef2120c618745dc674849ef0bb82fc4fb42ecda53ff25a66beecb"
+        },
+        "late-bounds": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            103425,
+            52
+          ]
+        },
+        "retry": {
+          "calls": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "events": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              1
+            ]
+          ],
+          "status": [
+            0,
+            0
+          ],
+          "cells_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+        }
+      }
+    }
+  },
+  "source_recovery": {
+    "original": {
+      "fold_site": 23,
+      "maximum_terms": 4,
+      "five_iterations": {
+        "calls": [
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        "events": [
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        "status": [
+          0,
+          0
+        ],
+        "cells_sha256": "4b02873a7f8d0f0376f092f2dfbb42a09f85cce53ccc5302c9d708d77efe10ae"
+      },
+      "six_iterations": {
+        "calls": [
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ],
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        "events": [
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ],
+          [
+            23,
+            1
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        "status": [
+          0,
+          0
+        ],
+        "cells_sha256": "b74ac6277f782381f3a9f595487915902d8bba418963976e16b9157bc20e88f1"
+      },
+      "seven_iterations": {
+        "calls": [
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ],
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ],
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        "events": [
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ],
+          [
+            23,
+            1
+          ],
+          [
+            5,
+            1
+          ],
+          [
+            23,
+            1
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        "status": [
+          0,
+          0
+        ],
+        "cells_sha256": "bff1a53387943801a7271babf55de2519fa15b954ada87fe0b50de534ad09321"
+      }
+    },
+    "decoded": {
+      "fold_site": 23,
+      "maximum_terms": 4,
+      "five_iterations": {
+        "calls": [
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        "events": [
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        "status": [
+          0,
+          0
+        ],
+        "cells_sha256": "4b02873a7f8d0f0376f092f2dfbb42a09f85cce53ccc5302c9d708d77efe10ae"
+      },
+      "six_iterations": {
+        "calls": [
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ],
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        "events": [
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ],
+          [
+            23,
+            1
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        "status": [
+          0,
+          0
+        ],
+        "cells_sha256": "b74ac6277f782381f3a9f595487915902d8bba418963976e16b9157bc20e88f1"
+      },
+      "seven_iterations": {
+        "calls": [
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ],
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ],
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        "events": [
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ],
+          [
+            23,
+            1
+          ],
+          [
+            5,
+            1
+          ],
+          [
+            23,
+            1
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        "status": [
+          0,
+          0
+        ],
+        "cells_sha256": "bff1a53387943801a7271babf55de2519fa15b954ada87fe0b50de534ad09321"
+      }
+    }
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the compact entry after the optimization-only comparisons. Gram\u2013Schmidt's compiled entry moved from 1.024\u00d7 to 0.960\u00d7 C (+6.62%, 95% interval +3.94% to +9.42%). The complete-call estimate moved from 1.068\u00d7 to 1.031\u00d7 C (+3.56%, with the interval touching zero).",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/compiler",
+      "sha256": "6bd4b1b9e46645e00247037a7dc1711a0aba17b23919d4f75b3343a46038fd7f"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/compiler",
+      "sha256": "42dba2f0609567248c0184cc6895f8edf9a161995d053285a5b64b25dfcfe9c2"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/studies/compact-shadow-entry-confirm-three/intent.json",
+    "sha256": "b19be2f05c64f0f997fed65639291033b34ade4a50289a99e302520c8cbb5b1f"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/studies/compact-shadow-entry-confirm-three/plan.json",
+    "sha256": "57f067d3dd37e7741dee25276ae64adac14322564ad80177ee1d9aa78c39e7d1"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/studies/compact-shadow-entry-confirm-three/screen-whole/result.json",
+        "sha256": "ef2d2d9fdea27973ee552d92c8e588fd3a1533f024cbad4b03bf641886b2e85b"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/studies/compact-shadow-entry-confirm-three/screen-whole/observations.jsonl",
+        "sha256": "67fe2155d10441d238a18a2c065cc8f386ff49203ad3ea9254fbed65895f35d3"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/studies/compact-shadow-entry-confirm-three/screen-entry/result.json",
+        "sha256": "eb0b59b9307500d4b7cfda2350d41220f2e5e6ae28ad4eadbf98a2e0e0e2c925"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/studies/compact-shadow-entry-confirm-three/screen-entry/observations.jsonl",
+        "sha256": "516058e8a91ff2bb8abe270b980d9cfcaad7141fba3343d86ec35483b858b1ff"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/studies/compact-shadow-entry-confirm-three/confirm-whole/result.json",
+        "sha256": "a99f481e2355516d814fa070ac309571edddf85562ac0c3920cff32c27bda395"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/studies/compact-shadow-entry-confirm-three/confirm-whole/observations.jsonl",
+        "sha256": "e9ead98d392149df35b1078708cfeab28129764ddfe4a0a9be66005429b5d52b"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/studies/compact-shadow-entry-confirm-three/confirm-entry/result.json",
+        "sha256": "38edf9663c0c8eb0a936dc5e92382f49bae5eabfbf02581412704ebd844b59f7"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/studies/compact-shadow-entry-confirm-three/confirm-entry/observations.jsonl",
+        "sha256": "6bd32d6ad6e7dd0bb3be7d674c25a50a3968f6d68a9712db15cabaea71a82546"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/measured.patch",
+      "sha256": "f4ebdab15bf1f884c5e057cb53b189dec854103e233de82896824e45d30e3a82"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/focused-scope.json",
+      "sha256": "a4ec146f11230476f746e6465f3443ac5c7bf7c645d431293df93c4ac9226e30"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/physical-work.json",
+      "sha256": "4d07bb33a8b26882285dbcbb6a7f7c3f0f874525350577dd57e0aac6918839e5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/gram-replay/receipt.json",
+      "sha256": "18048400a54a6ee4ef023079671320cc1a9e782e681c97202a51589d2fdbd3d5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/projection-7x10-reordered/receipt.json",
+      "sha256": "2866e688a3eb93ac3ba7af255923fc24ed5d01e0781d8841f7da7861c9f1dae8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/projection-7x11/receipt.json",
+      "sha256": "1818d564f7186cc2a9ae7a8568bf54480ff89c05d531775201c98b4ad8937b91"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/projection-6x8-alias/receipt.json",
+      "sha256": "38757462ca287d9ec9f5c867b8f0115bb3986cddf9313a1c115085e6a41d3c70"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-shadow-entry/compact-shadow-entry-four-confirmations.json",
+      "sha256": "88ecadc6cc8e98f0c5fe26bb8fb1d2454bc98f74ea660d9d31e627a0a05082d7"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

@@ -1,0 +1,63 @@
+{
+  "object_sha256": "eddb2bbc724b1d45ef388c03e789e6735caf53fcb1aebbc22eb74ff5982d50de",
+  "previous_object_sha256": "3a7192a1b95c02211baa3cdd677d31d733e6dfca4be9b9cd136addff1e1041e8",
+  "phase_code_bytes": [
+    3256,
+    3808
+  ],
+  "phase_stack_bytes": [
+    160,
+    160
+  ],
+  "half_steps": 40,
+  "packed_input_loads": [
+    1680,
+    1160
+  ],
+  "packed_output_stores": 560,
+  "dynamic_bytes_read_avoided": 8320,
+  "straight_line_bodies": [
+    {
+      "first_pc": "0x568",
+      "validation_branch_pc": "0x78c",
+      "instructions": 137,
+      "counts": {
+        "ldr": 15,
+        "ldur": 14,
+        "mov": 2,
+        "movk": 3,
+        "dup.2d": 2,
+        "fadd.2d": 28,
+        "fmul.2d": 14,
+        "stur": 14,
+        "movi.16b": 1,
+        "and.16b": 14,
+        "cmeq.2d": 14,
+        "orr.16b": 14,
+        "umaxp.4s": 1,
+        "mov.d": 1
+      }
+    },
+    {
+      "first_pc": "0xc4c",
+      "validation_branch_pc": "0xe70",
+      "instructions": 137,
+      "counts": {
+        "ldr": 15,
+        "ldur": 14,
+        "mov": 2,
+        "movk": 3,
+        "dup.2d": 2,
+        "fadd.2d": 28,
+        "fmul.2d": 14,
+        "stur": 14,
+        "movi.16b": 1,
+        "and.16b": 14,
+        "cmeq.2d": 14,
+        "orr.16b": 14,
+        "umaxp.4s": 1,
+        "mov.d": 1
+      }
+    }
+  ]
+}

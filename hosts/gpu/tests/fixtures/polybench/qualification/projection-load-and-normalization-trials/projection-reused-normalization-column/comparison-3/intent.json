@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "projection-reused-normalization-column-confirm-three",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/physical-work.json",
+      "sha256": "600c1dd5f3688fe236be9d2a7cfa95b23bafabf393c8acd5a1ba517f6858217b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/replay/receipt.json",
+      "sha256": "0636d9665cb0ac05d7e6211b98d2a62558610ee30f2ec18694780f8af21528ec"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/intent.md",
+      "sha256": "c9969027bb245f2e93109e5c8ea1389d7959b0364196b561e3f9864c92764181"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/measured.patch",
+      "sha256": "0eaf2c0a1c2d94fc7ed044f59209bea8e2592877f0b132ddd25cc303345fb60d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/full-scope.json",
+      "sha256": "534ba52633c09815131b97c06318b2f26957930d895659bd0a7b5bdf717b18b1"
+    }
+  ],
+  "hypothesis": "Prove that a private column is divided by the square root of its own ordered sum of squares. A successful fold admits finite inputs. If the nonzero norm is at least one, division cannot overflow. If it is below one, every absolute input is below one and a nonzero square-root result is at least the square root of the smallest subnormal. Replace the ten per-vector finite-result checks with one zero-norm test under that proof. Keep the original division, private publication, source charges and replay.\nThe same proof lets the ordered square fold hand its input values directly to the division. Reuse all values from the original column reads across the square root and normalization. The reached phase should eliminate 600 scalar bank loads without changing any arithmetic.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

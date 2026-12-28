@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "entry-checked-static-product-layout-recheck",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/intent.md",
+      "sha256": "7d3387dcbde1f397b6141cce4a8b4d31aa7eef0ba2e7a16d94cb064f3e3c4fc4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/candidate.patch",
+      "sha256": "64568c3ba4ba39eebb2f76ada939fff7a2303651f01509f290c45d606e2064a2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/edge-2mm/qualification.json",
+      "sha256": "8c1c83116ff942abf0fbe7d6a8df83ea75c90e6bba00d42270da7c08bcad29ad"
+    }
+  ],
+  "hypothesis": "Prove the fixed product geometry once during compilation and check the actual borrowed descriptors inside the entry. Emit the same strict ordered microkernel with fixed pitches and a two-row scratch slot. Remove the repeated source geometry decisions, generic kernel selection and excess stack capacity from the matching path. A changed descriptor still enters the generic compact product path.\n",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

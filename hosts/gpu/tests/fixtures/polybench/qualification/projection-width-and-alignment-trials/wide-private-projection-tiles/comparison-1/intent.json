@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "wide-private-projection-tiles",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/wide-private-projection-tiles/physical-work.json",
+      "sha256": "7af5b0ca5bd17153ac30907efe26d3748cb4af3bd22e4503afb2dda500aaa1ff"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/wide-private-projection-tiles/replay/receipt.json",
+      "sha256": "79048285f8b2bfea16b95d9ac309610de038bb7ff54271bb3a5d626bc0250888"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/wide-private-projection-tiles/intent.md",
+      "sha256": "d4ecbddd3fbc6d12485fd65a7b81b043cd040db5349931a1d22513019ecb013e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/wide-private-projection-tiles/measured.patch",
+      "sha256": "c8fc35f4f857ba13de29e464f2f3d5e0aff5fc7d019ec1e46d34b9c455fe50f0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/wide-private-projection-tiles/full-scope.json",
+      "sha256": "c8c1246c811d0d2e454efd79f011e41a26c059b0e314e5a6d78b1512f8ce7c6a"
+    }
+  ],
+  "hypothesis": "Process four independent ordered SIMD sums per tile in a private projection with packed factors and encodable AArch64 row offsets. Reuse the existing four-, two-, and one-column tails. Fewer full tiles share the same row factors and address setup, with more independent sums between successive terms of each dot. Check reached arithmetic, bank traffic, spills, exact source replay, and both measured call boundaries.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

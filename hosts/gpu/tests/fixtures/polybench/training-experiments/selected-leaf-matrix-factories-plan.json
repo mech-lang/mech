@@ -1,0 +1,304 @@
+{
+  "schema": "mech.polybench.selected-leaf-matrix-factories.plan.v1",
+  "created_at": "2026-12-01T15:23:43.157197+00:00",
+  "source_commit": "be46b568e6c2ec65a03a9ce405f4a65c70e89b71",
+  "selection_partition": "optimization",
+  "holdout_timing_observations": 0,
+  "opening_working": "010ca2f275de0e9274378ed46f886cd5466b815f128149b344025213d03c315c",
+  "accepted": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
+  "seidel_generated_text": {
+    "working171": {
+      "object_sha256": "66572524dab1b30a6ae1c38d0f0ad8d73cd28dbf87302b9d8a561c0b520de1e9",
+      "text_sha256": "5d4e262f4e43b021a59ae1fb8f38303671689a762935e1ba19c47fcee49e4ebe",
+      "text_bytes": 16396
+    },
+    "accepted79": {
+      "object_sha256": "07799c4e326800eb08c0832824cafcbf81ed145b257c37edfcbad78ffebf7d5e",
+      "text_sha256": "5d4e262f4e43b021a59ae1fb8f38303671689a762935e1ba19c47fcee49e4ebe",
+      "text_bytes": 16396
+    },
+    "working189": {
+      "object_sha256": "63bf8039596ec997c3ab8321a7eefe4e35f47856804261119bc886f910f8253b",
+      "text_sha256": "5d4e262f4e43b021a59ae1fb8f38303671689a762935e1ba19c47fcee49e4ebe",
+      "text_bytes": 16396
+    }
+  },
+  "seidel_finding": "The complete code section is byte-identical in the retained working171, accepted79 and working189 executables' emitted Objects. The recent small runtime differences are unresolved; there is no changed stencil instruction to revert.",
+  "prior_reached_geometry": {
+    "2mm": {
+      "geometry_visits": 2,
+      "all_geometry_executable_instructions": 6219,
+      "factory_classification_self_instructions": 1185,
+      "schema_body_equality_self_instructions": 1170
+    },
+    "3mm": {
+      "geometry_visits": 1,
+      "all_geometry_executable_instructions": 3039,
+      "factory_classification_self_instructions": 378,
+      "schema_body_equality_self_instructions": 540
+    },
+    "atax": {
+      "geometry_visits": 1,
+      "all_geometry_executable_instructions": 3033,
+      "factory_classification_self_instructions": 350,
+      "schema_body_equality_self_instructions": 544
+    },
+    "bicg": {
+      "geometry_visits": 2,
+      "all_geometry_executable_instructions": 3557,
+      "factory_classification_self_instructions": 350,
+      "schema_body_equality_self_instructions": 544
+    },
+    "correlation": {
+      "geometry_visits": 4,
+      "all_geometry_executable_instructions": 15585,
+      "factory_classification_self_instructions": 1923,
+      "schema_body_equality_self_instructions": 2104
+    },
+    "covariance": {
+      "geometry_visits": 2,
+      "all_geometry_executable_instructions": 7505,
+      "factory_classification_self_instructions": 851,
+      "schema_body_equality_self_instructions": 994
+    },
+    "gemm": {
+      "geometry_visits": 1,
+      "all_geometry_executable_instructions": 4848,
+      "factory_classification_self_instructions": 1059,
+      "schema_body_equality_self_instructions": 990
+    },
+    "mvt": {
+      "geometry_visits": 2,
+      "all_geometry_executable_instructions": 6069,
+      "factory_classification_self_instructions": 942,
+      "schema_body_equality_self_instructions": 1264
+    }
+  },
+  "prior_trace_sha256": "579ac36cc1bbf28b5981d19e055fb9a118ddefb94f897fb7536d57d594db856c",
+  "hypothesis": "Bind the same F64 operation identity to the existing selected collection leaf beside its implementation-memory class. Original selection and checked object reconstruction use the actual verified primitive and port schemas. Preserve the retained footprint of both the leaf and ordinary program templates on unrelated source paths.",
+  "admission": [
+    "Current and restored root and lexical templates derive from the same validated constructor. Serialized images contain only existing source fields.",
+    "Differentially check scalar, matrix and unsupported factory schemas and both reduction axes. Verify original and decoded programs, source fees and finite C outputs.",
+    "Count actual reached immutable classifier and schema equality work with current releases on the optimization sources. Compare with fresh C and historical program winners in balanced optimization blocks.",
+    "Keep the working lineage for measured local wins, investigate regressions. Formal confirmation times both fixed partitions after freezing. Holdout observations report generalization.",
+    "Check the leaf's layout against its previous fields; repeat the eight original native diagnostic cases on this candidate and require identical historical reports. Rerun the release, physical traces and fresh control schedule for this specific compiler."
+  ],
+  "corrects_initial_plan": "training-experiments/prepared-matrix-factories-plan.json",
+  "initial_layout_audit": {
+    "schema": "mech.polybench.selected-f64-leaf-accounting.v1",
+    "created_at": "2026-12-01T15:23:43.156278+00:00",
+    "known_native_failures": [
+      "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+      "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+      "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+      "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+      "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+      "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+      "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+      "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+    ],
+    "seven_exactly_match": true,
+    "one_existing_failure_has_changed_retained_byte_counts": [
+      "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families"
+    ],
+    "each_changed_observation": [
+      [
+        4,
+        4248118,
+        4248126
+      ],
+      [
+        5,
+        4248377,
+        4248385
+      ],
+      [
+        6,
+        4246842,
+        4246850
+      ],
+      [
+        7,
+        4248381,
+        4248389
+      ],
+      [
+        8,
+        4248386,
+        4248394
+      ],
+      [
+        9,
+        4246845,
+        4246853
+      ],
+      [
+        10,
+        4248382,
+        4248390
+      ],
+      [
+        11,
+        4245312,
+        4245320
+      ]
+    ],
+    "reason": "The first design enlarges the outer native program library template. The same caller reports eight additional retained bytes for eight observations in a histogram diagnostic. The optimized benchmark output and source counters alone did not expose this change.",
+    "predecessor_compiler_source": "69f985adce4e534e7cd5b2bd977e7b69dda3623c",
+    "first_compiler_fingerprint": "4d60fb679e462d2af952a266c8ea866868ef93f8d92aa27aa9337dbd1904684a",
+    "first_candidate_optimization_timing_observations": 0,
+    "holdout_observations": 0,
+    "raw": {
+      "working189": {
+        "test_driver_sha256": "39a3f428abc00440ab03bde53209ce6ee67aca5d07408eceb41c0148a1778a63",
+        "log_sha256": "8563c7e8e1ea54c585f83f7dd8eefd7157dd5cd1ae81a188a97cfafb7f46b921",
+        "signatures": {
+          "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement": {
+            "source": "src/native_artifact/program/runtime/composition_tests/virtual_retirement.rs",
+            "line": 78,
+            "column": 21,
+            "message": "assertion `left == right` failed: policy115 keeps exact work for each publication state and retained fallback inventory\n  left: 3921914248\n right: 197475444",
+            "signature_sha256": "c2eb41017d63278cc5881b28475c1aa5486e7e67650cbb800e949bcc5cf75fd6"
+          },
+          "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures": {
+            "source": "src/native_artifact/program/runtime/composition_tests/word_collection_vectors.rs",
+            "line": 111,
+            "column": 29,
+            "message": "assertion `left == right` failed: u8/1/128\n  left: 545776\n right: 716104",
+            "signature_sha256": "e26c6eed99055267f385d8d798fa57651314ab028e5057416b8281bb9034f1a9"
+          },
+          "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution": {
+            "source": "src/native_artifact/program/runtime/composition_tests/word_collections.rs",
+            "line": 188,
+            "column": 25,
+            "message": "assertion `left == right` failed: u8, 1, restored=false\n  left: 554992\n right: 726472",
+            "signature_sha256": "caed474a6326db4dd79609d53e42b4c06b2191a46a01cf4bdf8331489985ef0c"
+          },
+          "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover": {
+            "source": "src/native_artifact/program/runtime/histogram_observation_tests.rs",
+            "line": 247,
+            "column": 5,
+            "message": "assertion `left == right` failed\n  left: 0\n right: 1",
+            "signature_sha256": "270238619be65d68fcf15bf56482db613680da6c4dd86032f639392f483f192f"
+          },
+          "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover": {
+            "source": "src/native_artifact/program/runtime/histogram_observation_tests.rs",
+            "line": 247,
+            "column": 5,
+            "message": "assertion `left == right` failed\n  left: 0\n right: 1",
+            "signature_sha256": "270238619be65d68fcf15bf56482db613680da6c4dd86032f639392f483f192f"
+          },
+          "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families": {
+            "source": "src/native_artifact/program/runtime/invocation/caller_geometry/tests.rs",
+            "line": 255,
+            "column": 13,
+            "message": "missing builder 4 for map/histogram([word + \"!\" | word <- words]): [Row { snapshot_nodes: 8, nodes: 4392, bytes: 6093, work: 2048, activation: true, builders: 0, wrong_site_denied: true }, Row { snapshot_nodes: 8, nodes: 4394, bytes: 6093, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 8, nodes: 4394, bytes: 6093, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 10, nodes: 4396, bytes: 7629, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 12, nodes: 4405, bytes: 4248118, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 12, nodes: 4406, bytes: 4248377, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 10, nodes: 4404, bytes: 4246842, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 12, nodes: 4406, bytes: 4248381, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 12, nodes: 4407, bytes: 4248386, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 10, nodes: 4405, bytes: 4246845, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 12, nodes: 4407, bytes: 4248382, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 8, nodes: 4404, bytes: 4245312, work: 2048, activation: true, builders: 1, wrong_site_denied: true }]",
+            "signature_sha256": "24fdad12ffd60df7806a89d9c515d9f8845bad69ca53ad4c6a39b4bff46eb657"
+          },
+          "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors": {
+            "source": "src/native_artifact/program/runtime/lines/tests.rs",
+            "line": 73,
+            "column": 13,
+            "message": "assertion `left == right` failed\n  left: 48\n right: 42",
+            "signature_sha256": "eb513bb41cff7e08f40115b203f79960aeaffac7c5c96ff931a846f5264db1c4"
+          },
+          "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths": {
+            "source": "src/native_artifact/program/runtime/structural_projection_tests.rs",
+            "line": 110,
+            "column": 9,
+            "message": "assertion `left == right` failed\n  left: 48\n right: 42",
+            "signature_sha256": "eb513bb41cff7e08f40115b203f79960aeaffac7c5c96ff931a846f5264db1c4"
+          }
+        },
+        "command": [
+          "/private/tmp/mech-polybench-optimization/round-189/paired-affine-rows/paired-rows-tests",
+          "--test-threads=1",
+          "--exact",
+          "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+          "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+          "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+          "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+          "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+          "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+          "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+          "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+        ]
+      },
+      "first_candidate": {
+        "test_driver_sha256": "360a8d5440cd99dbc5020127afe8138c95afd8e99e9f0d578c46ab96f6e8358b",
+        "log_sha256": "c8373827225ed8a76bf916154732af276de0de4b7e028305c1ca019967c9f506",
+        "signatures": {
+          "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement": {
+            "source": "src/native_artifact/program/runtime/composition_tests/virtual_retirement.rs",
+            "line": 78,
+            "column": 21,
+            "message": "assertion `left == right` failed: policy115 keeps exact work for each publication state and retained fallback inventory\n  left: 3921914248\n right: 197475444",
+            "signature_sha256": "c2eb41017d63278cc5881b28475c1aa5486e7e67650cbb800e949bcc5cf75fd6"
+          },
+          "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures": {
+            "source": "src/native_artifact/program/runtime/composition_tests/word_collection_vectors.rs",
+            "line": 111,
+            "column": 29,
+            "message": "assertion `left == right` failed: u8/1/128\n  left: 545776\n right: 716104",
+            "signature_sha256": "e26c6eed99055267f385d8d798fa57651314ab028e5057416b8281bb9034f1a9"
+          },
+          "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution": {
+            "source": "src/native_artifact/program/runtime/composition_tests/word_collections.rs",
+            "line": 188,
+            "column": 25,
+            "message": "assertion `left == right` failed: u8, 1, restored=false\n  left: 554992\n right: 726472",
+            "signature_sha256": "caed474a6326db4dd79609d53e42b4c06b2191a46a01cf4bdf8331489985ef0c"
+          },
+          "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover": {
+            "source": "src/native_artifact/program/runtime/histogram_observation_tests.rs",
+            "line": 247,
+            "column": 5,
+            "message": "assertion `left == right` failed\n  left: 0\n right: 1",
+            "signature_sha256": "270238619be65d68fcf15bf56482db613680da6c4dd86032f639392f483f192f"
+          },
+          "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover": {
+            "source": "src/native_artifact/program/runtime/histogram_observation_tests.rs",
+            "line": 247,
+            "column": 5,
+            "message": "assertion `left == right` failed\n  left: 0\n right: 1",
+            "signature_sha256": "270238619be65d68fcf15bf56482db613680da6c4dd86032f639392f483f192f"
+          },
+          "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families": {
+            "source": "src/native_artifact/program/runtime/invocation/caller_geometry/tests.rs",
+            "line": 255,
+            "column": 13,
+            "message": "missing builder 4 for map/histogram([word + \"!\" | word <- words]): [Row { snapshot_nodes: 8, nodes: 4392, bytes: 6093, work: 2048, activation: true, builders: 0, wrong_site_denied: true }, Row { snapshot_nodes: 8, nodes: 4394, bytes: 6093, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 8, nodes: 4394, bytes: 6093, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 10, nodes: 4396, bytes: 7629, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 12, nodes: 4405, bytes: 4248126, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 12, nodes: 4406, bytes: 4248385, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 10, nodes: 4404, bytes: 4246850, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 12, nodes: 4406, bytes: 4248389, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 12, nodes: 4407, bytes: 4248394, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 10, nodes: 4405, bytes: 4246853, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 12, nodes: 4407, bytes: 4248390, work: 2048, activation: true, builders: 1, wrong_site_denied: true }, Row { snapshot_nodes: 8, nodes: 4404, bytes: 4245320, work: 2048, activation: true, builders: 1, wrong_site_denied: true }]",
+            "signature_sha256": "67233e94c538cead430f06f97738423acee3faa4fe5de665fa8e267e86ce21de"
+          },
+          "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors": {
+            "source": "src/native_artifact/program/runtime/lines/tests.rs",
+            "line": 73,
+            "column": 13,
+            "message": "assertion `left == right` failed\n  left: 48\n right: 42",
+            "signature_sha256": "eb513bb41cff7e08f40115b203f79960aeaffac7c5c96ff931a846f5264db1c4"
+          },
+          "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths": {
+            "source": "src/native_artifact/program/runtime/structural_projection_tests.rs",
+            "line": 110,
+            "column": 9,
+            "message": "assertion `left == right` failed\n  left: 48\n right: 42",
+            "signature_sha256": "eb513bb41cff7e08f40115b203f79960aeaffac7c5c96ff931a846f5264db1c4"
+          }
+        },
+        "command": [
+          "/private/tmp/mech-polybench-optimization/round-190/prepared-matrix-factories/prepared-factory-tests",
+          "--test-threads=1",
+          "--exact",
+          "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+          "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+          "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+          "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+          "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+          "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+          "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+          "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+        ]
+      }
+    }
+  }
+}

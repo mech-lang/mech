@@ -1,0 +1,307 @@
+{
+  "schema": "mech.polybench.c-comparison-diagnostic.v1",
+  "created_at": "2026-11-29T03:33:36.636747+00:00",
+  "complete": true,
+  "case": "durbin",
+  "accepted_ratios_unchanged": {
+    "optimization_over_C": 7.852513248471486,
+    "holdout_over_C": 23.989161547848273,
+    "durbin_over_C": 20.321357519826964
+  },
+  "C_plan": {
+    "schema": "mech.polybench.c-comparison-diagnostic.v1",
+    "created_at": "2026-11-29T03:30:47.169464+00:00",
+    "case": "durbin",
+    "target_policy": "optimization-target-policy-v2.json",
+    "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+    "source_commit": "db8242f643577b5e6483d3cf38272707d6f4d89d",
+    "c_binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/durbin",
+    "c_binary_sha256": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+    "c_compile_manifest": {
+      "arrays": {
+        "r": [
+          "n"
+        ],
+        "y": [
+          "n"
+        ]
+      },
+      "array_types": {
+        "r": "DATA_TYPE",
+        "y": "DATA_TYPE"
+      },
+      "outputs": [
+        "y"
+      ],
+      "source": "linear-algebra/solvers/durbin/durbin.c",
+      "source_sha256": "d9fc23c870a83e8dc1baf02cd22d1172df460636893a64604e5f229e774bfabc",
+      "compile_command": [
+        "clang",
+        "-DDATA_TYPE_IS_DOUBLE",
+        "-O3",
+        "-ffp-contract=off",
+        "-fno-fast-math",
+        "-DMINI_DATASET",
+        "-DPOLYBENCH_TIME",
+        "-I",
+        "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+        "-I",
+        "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/linear-algebra/solvers/durbin",
+        "/private/tmp/mech-polybench-optimization/rebuilt-c/durbin.c",
+        "-lm",
+        "-o",
+        "/private/tmp/mech-polybench-optimization/rebuilt-c/durbin"
+      ],
+      "binary_sha256": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+      "validation_count": 40,
+      "status": "ok"
+    },
+    "c_residence_copy": "/private/tmp/mech-polybench-optimization/round-101/c-versus-mech/durbin-c-residence",
+    "c_residence_sha256": "385c98607246d7c0c765608ab0920d1e74b404afd2c452fb13d2be4e9084ae9c",
+    "patch": {
+      "virtual_address": "0x1000034e0",
+      "bytes": 8,
+      "original_bytes": "002080520008a072",
+      "replacement_bytes": "f41f00f90e000014",
+      "purpose": "Replace the start of the inlined cache-flush code OUTSIDE the C timer with its required loop-index spill plus a branch to the original clock call. Every kernel instruction remains byte-exact; no recompile, arithmetic change or official benchmark binary mutation. Ad-hoc re-sign diagnostic copy only."
+    },
+    "byte_exact_kernel": {
+      "start": "0x100003590",
+      "end_exclusive": "0x100003738",
+      "bytes": 424,
+      "sha256": "efe8636795d367fc47fcd4f584ed3e60a106f42434c05e0e8efbb82326ca07fd"
+    },
+    "instruction_section_differences_confined_to_patch": true,
+    "code_signature_metadata_changed": true,
+    "method": "One owned diagnostic copy,12000000 existing outer iterations,one3s/1ms sample after readiness. Preserve and classify only sampled kernel PCs, do not use resident wall time/clock samples as benchmark results. Original cold-cache timing, C binary, flags, outputs and histories unchanged. Capture actual running kernel bytes in LLDB same PID. Warm diagnostic C loops are for mechanisms, not new Mech/C speed estimates. Existing caller restores r/y and checks time per loop; final live-outs validated. Large diagnostic-only timing array is not C kernel memory telemetry.",
+    "mech_comparison": "Already frozen R100 same-PID R99 profile and R92 exactR62 profile; original scalar ordered-dot core is identical, R99 only independent-cell reverse SIMD differs. Compare source/actual machine code, checked-call overhead, loop and copy shapes. No H profiling or tuning.",
+    "official_performance_observations": 0,
+    "holdout_observations": 0,
+    "formal_history_entries": 65,
+    "accepted_round": 59
+  },
+  "C_process": {
+    "pid": 46306,
+    "complete": true,
+    "sample_command": [
+      "/usr/bin/sample",
+      "46306",
+      "3",
+      "1",
+      "-file",
+      "/private/tmp/mech-polybench-optimization/round-101/c-versus-mech/c.sample.txt"
+    ],
+    "sample_exit_code": 0,
+    "kernel_address": 4337677712,
+    "kernel_bytes": 424,
+    "kernel_sha256": "efe8636795d367fc47fcd4f584ed3e60a106f42434c05e0e8efbb82326ca07fd",
+    "same_pid_code_exact_original_C": true,
+    "exit_code": 0
+  },
+  "C_final_validation": {
+    "final_values": [
+      0.3146541388894406,
+      0.2495529302655432,
+      0.17227840797016106,
+      0.08660006089574199,
+      -0.0033026793931012627,
+      -0.09304431337008676,
+      -0.17824720035340963,
+      -0.2547551019536393,
+      -0.3188359254097889,
+      -0.36736377689472904,
+      -0.3979714441408977,
+      -0.409165870209464,
+      -0.4004009855361057,
+      -0.3721043454707405,
+      -0.3256562739190087,
+      -0.2633225304687886,
+      -0.18814378553228772,
+      -0.10378729496006613,
+      -0.014368009511743197,
+      0.07575215444934655,
+      0.16217709136412722,
+      0.24069095065139084,
+      0.30746378795566087,
+      0.3592383917011198,
+      0.39348917146116136,
+      0.40854535749139165,
+      0.40367250169278,
+      0.37910830434817644,
+      0.33605101898658973,
+      0.2766010009915132,
+      0.20365825124074027,
+      0.12078095264896369,
+      0.03201190026943128,
+      -0.058318708220804254,
+      -0.14580450167587888,
+      -0.22617788041505713,
+      -0.2955181918169161,
+      -0.35044298166672905,
+      -0.3882729919230456,
+      -0.4071628562318964
+    ],
+    "validation": {
+      "count": 40,
+      "finite": true,
+      "max_absolute_error": 0.0
+    },
+    "stdout_bytes": 271274625,
+    "stdout_sha256": "c55af07429d24b0c5b034d68177907131aa9bb2c683faa9399ac11fd2e8944c1",
+    "diagnostic_clock_observations_discarded": true
+  },
+  "C_sample_summary": {
+    "C_residence_samples": 2341,
+    "C_inlined_main_self_samples": 1645,
+    "C_inlined_main_self_percent": 70.26911576249466,
+    "C_kernel_prefix_copy_samples": 545,
+    "C_kernel_prefix_copy_percent_of_residence": 23.280649295173003,
+    "C_other_caller_clock_and_input_copy_samples": 151,
+    "limits": "macOS sample collapses all inlined main PCs into one leaf.1645 main self samples include kernel arithmetic and outer caller instructions; do not claim an exact SIMD/dot proportion. Kernel-prefix memcpy is uniquely attributed by its caller return PC. All percentages describe warm diagnostic residence, not cold-cache latency. Do not compare C and Mech sample counts as runtime ratios."
+  },
+  "Mech_profile": "training-experiments/reverse-simd-profile.json",
+  "Mech_fingerprint_profiled": "c4d13ab2870dd1ed3e975caca112479e7d0febb6a1f2a61b010d0ac37303db04",
+  "findings": [
+    {
+      "mechanism": "SIMD products with original ordered reduction",
+      "C": "Actual frozen timed kernel at0x10000363c..0x10000365c loads two consecutive terms from each stream,swaps reversed stream lanes with EXT,multipliesF64x2,extracts product1,and adds product0 then product1 to the original scalar sum. Nine instructions per two-term loop body. No fast math/FMA: -fno-fast-math,-ffp-contract=off.",
+      "Mech": "Shared core still emits one scalar multiply/add per term with repeated stride multiplications and address reconstruction. Same core in retainedR62 and frozenR99. R100 scalar-dot header108/1771 samples6.10percent; PCs are diagnostic stall locations,not exclusive instruction cost.",
+      "next": "Implement source- and geometry-proved packed independent term products in shared Cranelift ordered-dot core,with exact scalar accumulation order,empty/odd/strided fallback and unchanged output-column SIMD."
+    },
+    {
+      "mechanism": "Changed-prefix update and publication",
+      "C": "Uses stack z and retains old-y reads throughout prefix update. Reverse streams packed with EXT; library memcpy publishes the changed prefix,then y[k]=alpha. 545/2341 samples occur in that prefix memcpy; so copy is a real C cost too.",
+      "Mech": "Also keeps immutable old views and checked private scratch,then publishes819 selected cells over39 pivots. R99 packed independent output cells but did not improve aggregate enough. Selected-copy header116/1771 samples6.55percent. Rejected55 packed publication and rejected94 coordinate cleanup already tried; do not blindly repeat.",
+      "next": "Keep prior rejection constraints. Larger buffer/ownership changes would need a distinct general proof and measured trial."
+    },
+    {
+      "mechanism": "Checked-call host work",
+      "C": "Kernel operates on already prepared raw arrays and scalar registers. No Mech resource/schema/owner runtime inside timed region.",
+      "Mech": "Generated code34.78percent self; resource bookkeeping13.27percent,self planning/schema11.52percent,allocation/deallocation6.44percent. Prepared setup20.33percent inclusive and destructor8.98percent inclusive overlap other categories.",
+      "next": "Retain all checked source contracts; eventually amortize/remove proved redundant host work. Do not claim arithmetic SIMD can remove these costs."
+    },
+    {
+      "mechanism": "Code and scratch footprint",
+      "C": "Bound inlined numeric region424B,106 ARM64 instructions; contains a few clock conversions because kernel is inlined. Source temporary z40F64=320B; caller whole frame also holds timers and spills.",
+      "Mech": "FrozenR99 numeric function8676B,2169instructions,stack1936B; retainedR62 numeric8688B. These functions include guards,preflight,phase control and copy code beyond C arithmetic. Whole Mech caller is excluded from this comparison.",
+      "next": "Track code and stack changes,without equating static instructions or diagnosticRSS with retired instructions/peak benchmark memory."
+    }
+  ],
+  "history_constraints": "R61 paired scalar terms andR93 pointer induction were scalar multiplications,not SIMD term products. R99 independent output-cell SIMD remained unselected and is not combined by default. No changes to benchmarks/inputs/C flags/binaries/timing/split or holdout tuning.",
+  "official_performance_observations": 0,
+  "holdout_observations": 0,
+  "formal_history_entries_unchanged": 65,
+  "accepted_round_unchanged": 59,
+  "archives": {
+    "c.sample.txt": {
+      "path": "qualification/round-101-c-versus-mech/c.sample.txt.gz",
+      "sha256": "5cfe426baaefc11e658fca059c5e2c02db3e82d5ca73d67b9c044ae63edc6915",
+      "compressed_sha256": "a02b31c954fe17126e647c4914d95dc33212245a15433bc3f37c8f5abeaecfeb"
+    },
+    "c.stderr": {
+      "path": "qualification/round-101-c-versus-mech/c.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "codesign.log": {
+      "path": "qualification/round-101-c-versus-mech/codesign.log.gz",
+      "sha256": "e0c19678b91ae15a0215ae4fdb927a875ca76394c45db0ec59fc915a6dc7191f",
+      "compressed_sha256": "2b08e0b1f677bf316791ac777a15d6fa2c9d4ee2c06ab0897b227226f6c42361"
+    },
+    "collect.py": {
+      "path": "qualification/round-101-c-versus-mech/collect.py.gz",
+      "sha256": "eb2579ca83878d97ddd44a6ee76f620dc9da5407b6501eabd6ecc216fb22d611",
+      "compressed_sha256": "c4a042c37539a2686613abc5669959e21ce8244ce73feace44e14ece04dc68af"
+    },
+    "collection-exit.json": {
+      "path": "qualification/round-101-c-versus-mech/collection-exit.json.gz",
+      "sha256": "76f223fa23fa75858e59ac05c15226846fc1d777de9d2c69d5e7a2cba79ae3d5",
+      "compressed_sha256": "00e9368cd933ffdd2d780c5d23e708b7cabac8d40f613bfccdaa91363a453610"
+    },
+    "comparison.json": {
+      "path": "qualification/round-101-c-versus-mech/comparison.json.gz",
+      "sha256": "5cdb96edee79155a87f1c1b02086469f22fdda7f80861f51db77aee92daaad01",
+      "compressed_sha256": "ae4ce363df99f0cae98af52a7ca4b8f2637e6f4abbcd8184ac862e9948a475fc"
+    },
+    "frozen-wrapper.c": {
+      "path": "qualification/round-101-c-versus-mech/frozen-wrapper.c.gz",
+      "sha256": "728b3ca44b0df1b3b788e913ff4d4d421a2bbf873cc640dd762aee65fd9491c6",
+      "compressed_sha256": "7c528b16e32d9d74eabbf359f57b603de8559f5be92a94a9b52957899e9ac3b0"
+    },
+    "live-kernel.bin": {
+      "path": "qualification/round-101-c-versus-mech/live-kernel.bin.gz",
+      "sha256": "efe8636795d367fc47fcd4f584ed3e60a106f42434c05e0e8efbb82326ca07fd",
+      "compressed_sha256": "87288ee734aa79165863be095ea8cb0069b72e5202e9616a029792b81f34f502"
+    },
+    "live-outs.json": {
+      "path": "qualification/round-101-c-versus-mech/live-outs.json.gz",
+      "sha256": "6a3c55ff7ae15f02e2900dc15cc31504c3ed98767035cdfcfb6040749d4d9e28",
+      "compressed_sha256": "a40276381b51b871b40ca537b7d20d4c51f9f1a6371f69a88032070c577b1dc2"
+    },
+    "lldb.log": {
+      "path": "qualification/round-101-c-versus-mech/lldb.log.gz",
+      "sha256": "9f209a58e7d6b2fe293d13d363bd8b3bd3e1e43be61a5c85b91394bed3246128",
+      "compressed_sha256": "f54082a177609a6520d26b54427043961a2f291f1fc1445563e7b14a97b39fe8"
+    },
+    "original.disasm.txt": {
+      "path": "qualification/round-101-c-versus-mech/original.disasm.txt.gz",
+      "sha256": "9b845a4869ceef52e4ecdeab3cd3811a4500bb9e589af22c7ec22a972df30aeb",
+      "compressed_sha256": "22f3bc4ae41d6b84fd7a0284044b97f94cebfdd2be46fc273d1490c123e00787"
+    },
+    "plan.json": {
+      "path": "qualification/round-101-c-versus-mech/plan.json.gz",
+      "sha256": "c2c235c6b0fc339197fda52ce8b0f08b13fccfbf8c5d61e4ad8cad9af6dd1436",
+      "compressed_sha256": "b78d2085d5bf1cb0f0a01d85c2f0a6a85f540a181ab863cb2c67f3c03f0bdd0f"
+    },
+    "prepare.attempt1.failure.json": {
+      "path": "qualification/round-101-c-versus-mech/prepare.attempt1.failure.json.gz",
+      "sha256": "65e2389eaa92bf86dc48994881aebf6c053e45f959fae54b75e3852b37f34923",
+      "compressed_sha256": "17eaaea6a8e5875dbe895fb79264b63f2c2817b9b8c04667c2a2eb9e0c1aedc3"
+    },
+    "prepare.attempt1.py": {
+      "path": "qualification/round-101-c-versus-mech/prepare.attempt1.py.gz",
+      "sha256": "5076c1647b7620dbc0e52865bf8c7662348887e02cfb21198261640cc712f4bf",
+      "compressed_sha256": "f27ba27d47e5feece72cc14bc5cc6a0e517fd87433a5eb99a75516ceb0067c56"
+    },
+    "prepare.py": {
+      "path": "qualification/round-101-c-versus-mech/prepare.py.gz",
+      "sha256": "a99c48c78aa67036d9365360903b3f7999fb3c5849bbbed8d304e2b84542de83",
+      "compressed_sha256": "bc358a43d22af8c64500cd690d21586ac96a4dc3cca092f8cff001e061641ee9"
+    },
+    "preserve.py": {
+      "path": "qualification/round-101-c-versus-mech/preserve.py.gz",
+      "sha256": "070016ca0c442060de93585330848b91f6d618cbf66f8fdf46d182ce8c4f51e6",
+      "compressed_sha256": "ef7261573820e76b71a7749c7eecf72cf0544f15b92e2a188e3cd42c6bb5a07d"
+    },
+    "process.json": {
+      "path": "qualification/round-101-c-versus-mech/process.json.gz",
+      "sha256": "8fa5f17c25208f75041fb86038db35e9cbc6b0cba8fd26ee9bc01e6d40779368",
+      "compressed_sha256": "391b8fefe10a0b3462a7d91b633fc194709ae9751d27a67ce424e1e8ba930c7e"
+    },
+    "profile_owned.py": {
+      "path": "qualification/round-101-c-versus-mech/profile_owned.py.gz",
+      "sha256": "6b4db9c70636f1e166690fd72a58734741780ed12f5669c356602ada3df1cefa",
+      "compressed_sha256": "03863501a40cf22fa7f24e67bc961959e97589f7c278e239cb6daa3acf61c137"
+    },
+    "residence.disasm.txt": {
+      "path": "qualification/round-101-c-versus-mech/residence.disasm.txt.gz",
+      "sha256": "391fca1eccd46315a9db714afb44e3ce7563b2b49909ee3cf81a90c2708c1e0f",
+      "compressed_sha256": "5a4b95da416a86fd528895a9097dba19af4aaf76af431e5aa5d8c75d1d49feb6"
+    },
+    "sample.log": {
+      "path": "qualification/round-101-c-versus-mech/sample.log.gz",
+      "sha256": "0825673bfc54bd912b617218e1d131368c7472e944a965656487c269f9b231d9",
+      "compressed_sha256": "de17a171b8138b2c9659873dbfce3ba67428fb56a1aba4dae2f6d8c3a34922b3"
+    },
+    "upstream-durbin.c": {
+      "path": "qualification/round-101-c-versus-mech/upstream-durbin.c.gz",
+      "sha256": "d9fc23c870a83e8dc1baf02cd22d1172df460636893a64604e5f229e774bfabc",
+      "compressed_sha256": "a180c4beaef2d163bad88cb9f4133bcf333d00644f826679127e32f515b1601e"
+    },
+    "upstream-durbin.h": {
+      "path": "qualification/round-101-c-versus-mech/upstream-durbin.h.gz",
+      "sha256": "fa4fb13ad8dbf44edf1136ecdc9356bcb4ee62c1486432ef40b7dc1397a7f99c",
+      "compressed_sha256": "c17b4e85429b078ec9974ac9f2847942e69a02eabbd3261ab4bd493171722caa"
+    }
+  }
+}

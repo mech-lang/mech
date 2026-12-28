@@ -1,0 +1,86 @@
+{
+  "driver": "23ef7416e15a316c007ddf8430b2663d5825d66583eef7ba4a1874618a6d087c",
+  "numeric_observations": 0,
+  "forms": {
+    "cholesky": {
+      "original": {
+        "file": "/private/tmp/mech-polybench-optimization/compact-pivot-next/qualifications/after/normal/cholesky/original/worker",
+        "object": "f03e45f86a84d09dadbe6bbfbe91ffed18af4b3f9b66a9d24c7a819af195898e",
+        "worker": "a2355b927b3c91378a6be0c237985a98a27dbc9fa1aaa76db3c9c2b42a37cf91",
+        "symbol": "mech_compact_numeric_5",
+        "helper_from_global": -1152,
+        "code_bytes": 1088,
+        "stack_bytes": 112,
+        "selected_folds": [
+          35,
+          78
+        ],
+        "product_fmul_lanes": {
+          "288": 2,
+          "332": 1,
+          "652": 2,
+          "696": 1
+        },
+        "call": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              40
+            ]
+          ],
+          "cells": 1600,
+          "max_absolute_error": 1.887379141862766e-15,
+          "storage": {
+            "requests": 1,
+            "requested_bytes": 12800,
+            "copied_bytes_runtime_counter": 12800,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 12800
+          },
+          "liveout_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+        }
+      },
+      "decoded": {
+        "file": "/private/tmp/mech-polybench-optimization/compact-pivot-next/qualifications/after/normal/cholesky/decoded/worker",
+        "object": "f03e45f86a84d09dadbe6bbfbe91ffed18af4b3f9b66a9d24c7a819af195898e",
+        "worker": "a2355b927b3c91378a6be0c237985a98a27dbc9fa1aaa76db3c9c2b42a37cf91",
+        "symbol": "mech_compact_numeric_5",
+        "helper_from_global": -1152,
+        "code_bytes": 1088,
+        "stack_bytes": 112,
+        "selected_folds": [
+          35,
+          78
+        ],
+        "product_fmul_lanes": {
+          "288": 2,
+          "332": 1,
+          "652": 2,
+          "696": 1
+        },
+        "call": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              40
+            ]
+          ],
+          "cells": 1600,
+          "max_absolute_error": 1.887379141862766e-15,
+          "storage": {
+            "requests": 1,
+            "requested_bytes": 12800,
+            "copied_bytes_runtime_counter": 12800,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 12800
+          },
+          "liveout_sha256": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,553 @@
+{
+  "driver": "37277beff524a0f99523625e596481641741b9230eb4b2374e2624638be75bda",
+  "sources": {
+    "column-means": {
+      "original": {
+        "reuse_selected": true,
+        "object": "09150e9ca88b60db8e16d82e6a4fdffd647fd33a2220e7799f403738b73a26c2",
+        "checks": {
+          "system": {
+            "cases": 14,
+            "declined": 1,
+            "reused": [
+              "odd-rectangle",
+              "tall",
+              "four-by-four",
+              "one-cell",
+              "one-column",
+              "one-row",
+              "zero-rows",
+              "signed-zero",
+              "nonfinite",
+              "cancellation",
+              "owned-input",
+              "late-retry"
+            ],
+            "output_sha256": "44ce3b85335e5b90a720115e2fe842f4718de34e3f6903b54bf3c64701f66e59"
+          },
+          "bounded": {
+            "cases": 13,
+            "declined": 1,
+            "reused": [],
+            "output_sha256": "49f265bdd75a4f53c6e8c2b1006e0d8a16555ee848706daad816a08839f98225"
+          },
+          "record-denied": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "59ee19266eb22cb57a7d8ecf038d69b59f006f14c91af885fe8f934252371157"
+          },
+          "byte-denied": {
+            "cases": 13,
+            "declined": 7,
+            "reused": [],
+            "output_sha256": "317c96c60603a9b759e8939548f01fc6f260e3fad396bf49ee64caaf92d0e0af"
+          },
+          "empty-heap": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "fbc1ef81d37f3444d89e8a888a4e5aff966ca76445a5afc50589ad313df0a9da"
+          }
+        }
+      },
+      "decoded": {
+        "reuse_selected": true,
+        "object": "09150e9ca88b60db8e16d82e6a4fdffd647fd33a2220e7799f403738b73a26c2",
+        "checks": {
+          "system": {
+            "cases": 14,
+            "declined": 1,
+            "reused": [
+              "odd-rectangle",
+              "tall",
+              "four-by-four",
+              "one-cell",
+              "one-column",
+              "one-row",
+              "zero-rows",
+              "signed-zero",
+              "nonfinite",
+              "cancellation",
+              "owned-input",
+              "late-retry"
+            ],
+            "output_sha256": "44ce3b85335e5b90a720115e2fe842f4718de34e3f6903b54bf3c64701f66e59"
+          },
+          "bounded": {
+            "cases": 13,
+            "declined": 1,
+            "reused": [],
+            "output_sha256": "49f265bdd75a4f53c6e8c2b1006e0d8a16555ee848706daad816a08839f98225"
+          },
+          "record-denied": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "59ee19266eb22cb57a7d8ecf038d69b59f006f14c91af885fe8f934252371157"
+          },
+          "byte-denied": {
+            "cases": 13,
+            "declined": 7,
+            "reused": [],
+            "output_sha256": "317c96c60603a9b759e8939548f01fc6f260e3fad396bf49ee64caaf92d0e0af"
+          },
+          "empty-heap": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "fbc1ef81d37f3444d89e8a888a4e5aff966ca76445a5afc50589ad313df0a9da"
+          }
+        }
+      }
+    },
+    "row-means": {
+      "original": {
+        "reuse_selected": true,
+        "object": "b36f4c316c320e6e5b983fdf37739544945228e3305b47b1da4e9377fde02a3d",
+        "checks": {
+          "system": {
+            "cases": 14,
+            "declined": 1,
+            "reused": [
+              "odd-rectangle",
+              "tall",
+              "four-by-four",
+              "one-cell",
+              "one-column",
+              "one-row",
+              "zero-columns",
+              "signed-zero",
+              "nonfinite",
+              "cancellation",
+              "owned-input",
+              "late-retry"
+            ],
+            "output_sha256": "8b5e1496b145c9f2c30b863db9f127648308cfa6d8a325e8497475dc9f541e7f"
+          },
+          "bounded": {
+            "cases": 13,
+            "declined": 1,
+            "reused": [],
+            "output_sha256": "2c2964876eff304a9d09f1259cdc04e5c96fed7c4a66082e89cd6663c3ce36e3"
+          },
+          "record-denied": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "fc410ab28577ab48e7df9fdbd0a3609c3ba58e17eca67b7e78ce47db1a149c26"
+          },
+          "byte-denied": {
+            "cases": 13,
+            "declined": 7,
+            "reused": [],
+            "output_sha256": "e08e5081db0d54f4af599a6100079301cf091e058a4d41409307c4861613fa50"
+          },
+          "empty-heap": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "e3b118fd1a5eaf98bdd8f951c35731029328653877aec6b422a5d4d5c742b45c"
+          }
+        }
+      },
+      "decoded": {
+        "reuse_selected": true,
+        "object": "b36f4c316c320e6e5b983fdf37739544945228e3305b47b1da4e9377fde02a3d",
+        "checks": {
+          "system": {
+            "cases": 14,
+            "declined": 1,
+            "reused": [
+              "odd-rectangle",
+              "tall",
+              "four-by-four",
+              "one-cell",
+              "one-column",
+              "one-row",
+              "zero-columns",
+              "signed-zero",
+              "nonfinite",
+              "cancellation",
+              "owned-input",
+              "late-retry"
+            ],
+            "output_sha256": "8b5e1496b145c9f2c30b863db9f127648308cfa6d8a325e8497475dc9f541e7f"
+          },
+          "bounded": {
+            "cases": 13,
+            "declined": 1,
+            "reused": [],
+            "output_sha256": "2c2964876eff304a9d09f1259cdc04e5c96fed7c4a66082e89cd6663c3ce36e3"
+          },
+          "record-denied": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "fc410ab28577ab48e7df9fdbd0a3609c3ba58e17eca67b7e78ce47db1a149c26"
+          },
+          "byte-denied": {
+            "cases": 13,
+            "declined": 7,
+            "reused": [],
+            "output_sha256": "e08e5081db0d54f4af599a6100079301cf091e058a4d41409307c4861613fa50"
+          },
+          "empty-heap": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "e3b118fd1a5eaf98bdd8f951c35731029328653877aec6b422a5d4d5c742b45c"
+          }
+        }
+      }
+    },
+    "reversed": {
+      "original": {
+        "reuse_selected": true,
+        "object": "33667afd61d3673af0c1cbd26c815958685c019b03ef8a97ecacfcbe3c84b4cc",
+        "checks": {
+          "system": {
+            "cases": 14,
+            "declined": 1,
+            "reused": [
+              "odd-rectangle",
+              "tall",
+              "four-by-four",
+              "one-cell",
+              "one-column",
+              "one-row",
+              "zero-rows",
+              "signed-zero",
+              "nonfinite",
+              "cancellation",
+              "owned-input",
+              "late-retry"
+            ],
+            "output_sha256": "6d5e9277f4b50fec12bc7f12b59ede69cb2d942ffa4fd10141dfd692e01c0e40"
+          },
+          "bounded": {
+            "cases": 13,
+            "declined": 1,
+            "reused": [],
+            "output_sha256": "e3749769e6434edad6a0a234ba3eb1be66e2a0e67c6033c920993df193f9ba25"
+          },
+          "record-denied": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "59ee19266eb22cb57a7d8ecf038d69b59f006f14c91af885fe8f934252371157"
+          },
+          "byte-denied": {
+            "cases": 13,
+            "declined": 7,
+            "reused": [],
+            "output_sha256": "2db2a2dd7998b02175c83b71105b781d16118a206e3390883444002e87db67bb"
+          },
+          "empty-heap": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "fbc1ef81d37f3444d89e8a888a4e5aff966ca76445a5afc50589ad313df0a9da"
+          }
+        }
+      },
+      "decoded": {
+        "reuse_selected": true,
+        "object": "33667afd61d3673af0c1cbd26c815958685c019b03ef8a97ecacfcbe3c84b4cc",
+        "checks": {
+          "system": {
+            "cases": 14,
+            "declined": 1,
+            "reused": [
+              "odd-rectangle",
+              "tall",
+              "four-by-four",
+              "one-cell",
+              "one-column",
+              "one-row",
+              "zero-rows",
+              "signed-zero",
+              "nonfinite",
+              "cancellation",
+              "owned-input",
+              "late-retry"
+            ],
+            "output_sha256": "6d5e9277f4b50fec12bc7f12b59ede69cb2d942ffa4fd10141dfd692e01c0e40"
+          },
+          "bounded": {
+            "cases": 13,
+            "declined": 1,
+            "reused": [],
+            "output_sha256": "e3749769e6434edad6a0a234ba3eb1be66e2a0e67c6033c920993df193f9ba25"
+          },
+          "record-denied": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "59ee19266eb22cb57a7d8ecf038d69b59f006f14c91af885fe8f934252371157"
+          },
+          "byte-denied": {
+            "cases": 13,
+            "declined": 7,
+            "reused": [],
+            "output_sha256": "2db2a2dd7998b02175c83b71105b781d16118a206e3390883444002e87db67bb"
+          },
+          "empty-heap": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "fbc1ef81d37f3444d89e8a888a4e5aff966ca76445a5afc50589ad313df0a9da"
+          }
+        }
+      }
+    },
+    "without-scale": {
+      "original": {
+        "reuse_selected": true,
+        "object": "e53f535cbcb8d15d3268766ff28276531b44cda0fb62d87bc686f1b6d6e499bb",
+        "checks": {
+          "system": {
+            "cases": 14,
+            "declined": 1,
+            "reused": [
+              "odd-rectangle",
+              "tall",
+              "four-by-four",
+              "one-cell",
+              "one-column",
+              "one-row",
+              "zero-rows",
+              "signed-zero",
+              "nonfinite",
+              "cancellation",
+              "owned-input",
+              "late-retry"
+            ],
+            "output_sha256": "a4c8e27922a1eef5b8034016ec20edf7dafa4427d655deccad138ba08a3c0623"
+          },
+          "bounded": {
+            "cases": 13,
+            "declined": 1,
+            "reused": [],
+            "output_sha256": "0bc69129a32fa201e0af4a309299a2776aaf294183a16788b5fb2cbc9d5ec589"
+          },
+          "record-denied": {
+            "cases": 13,
+            "declined": 11,
+            "reused": [],
+            "output_sha256": "1f33756597854860051924b8582c5181b5425d5a954a7ae65f91b7c1f4965505"
+          },
+          "byte-denied": {
+            "cases": 13,
+            "declined": 7,
+            "reused": [],
+            "output_sha256": "887df6252352e42d94902f18a07a67dfe38f25f559c13e77699199550ad4b239"
+          },
+          "empty-heap": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "fbc1ef81d37f3444d89e8a888a4e5aff966ca76445a5afc50589ad313df0a9da"
+          }
+        }
+      },
+      "decoded": {
+        "reuse_selected": true,
+        "object": "e53f535cbcb8d15d3268766ff28276531b44cda0fb62d87bc686f1b6d6e499bb",
+        "checks": {
+          "system": {
+            "cases": 14,
+            "declined": 1,
+            "reused": [
+              "odd-rectangle",
+              "tall",
+              "four-by-four",
+              "one-cell",
+              "one-column",
+              "one-row",
+              "zero-rows",
+              "signed-zero",
+              "nonfinite",
+              "cancellation",
+              "owned-input",
+              "late-retry"
+            ],
+            "output_sha256": "a4c8e27922a1eef5b8034016ec20edf7dafa4427d655deccad138ba08a3c0623"
+          },
+          "bounded": {
+            "cases": 13,
+            "declined": 1,
+            "reused": [],
+            "output_sha256": "0bc69129a32fa201e0af4a309299a2776aaf294183a16788b5fb2cbc9d5ec589"
+          },
+          "record-denied": {
+            "cases": 13,
+            "declined": 11,
+            "reused": [],
+            "output_sha256": "1f33756597854860051924b8582c5181b5425d5a954a7ae65f91b7c1f4965505"
+          },
+          "byte-denied": {
+            "cases": 13,
+            "declined": 7,
+            "reused": [],
+            "output_sha256": "887df6252352e42d94902f18a07a67dfe38f25f559c13e77699199550ad4b239"
+          },
+          "empty-heap": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "fbc1ef81d37f3444d89e8a888a4e5aff966ca76445a5afc50589ad313df0a9da"
+          }
+        }
+      }
+    },
+    "distinct": {
+      "original": {
+        "reuse_selected": false,
+        "object": "49e5c9083e4b81d42d672815a8849354a4d971dca3a4d73053457fb184c80d6a",
+        "checks": {
+          "system": {
+            "cases": 15,
+            "declined": 2,
+            "reused": [],
+            "output_sha256": "f8db990bddd7d524f197cf5ce2060670d1addb5b8e771a8ccacf3ff1f637fec9"
+          },
+          "bounded": {
+            "cases": 14,
+            "declined": 2,
+            "reused": [],
+            "output_sha256": "45344a96d7c48e01f91c05e6f210c24668dc9fd4ef7a88541c8deb4d3644dc07"
+          },
+          "record-denied": {
+            "cases": 14,
+            "declined": 13,
+            "reused": [],
+            "output_sha256": "bb38ceb7978011a44a678b71def22d7c0a8a3892eafa73aaa1434f0e2cc827ca"
+          },
+          "byte-denied": {
+            "cases": 14,
+            "declined": 8,
+            "reused": [],
+            "output_sha256": "5142b551a4861c4ad0c86500e5b8976f609b23238b9a17c69178823daf651e44"
+          },
+          "empty-heap": {
+            "cases": 14,
+            "declined": 13,
+            "reused": [],
+            "output_sha256": "b90b76413a6b17d1051a1e37541d4f48bd6e7c5c469da2768e8ee6ad26ae7eda"
+          }
+        }
+      },
+      "decoded": {
+        "reuse_selected": false,
+        "object": "49e5c9083e4b81d42d672815a8849354a4d971dca3a4d73053457fb184c80d6a",
+        "checks": {
+          "system": {
+            "cases": 15,
+            "declined": 2,
+            "reused": [],
+            "output_sha256": "f8db990bddd7d524f197cf5ce2060670d1addb5b8e771a8ccacf3ff1f637fec9"
+          },
+          "bounded": {
+            "cases": 14,
+            "declined": 2,
+            "reused": [],
+            "output_sha256": "45344a96d7c48e01f91c05e6f210c24668dc9fd4ef7a88541c8deb4d3644dc07"
+          },
+          "record-denied": {
+            "cases": 14,
+            "declined": 13,
+            "reused": [],
+            "output_sha256": "bb38ceb7978011a44a678b71def22d7c0a8a3892eafa73aaa1434f0e2cc827ca"
+          },
+          "byte-denied": {
+            "cases": 14,
+            "declined": 8,
+            "reused": [],
+            "output_sha256": "5142b551a4861c4ad0c86500e5b8976f609b23238b9a17c69178823daf651e44"
+          },
+          "empty-heap": {
+            "cases": 14,
+            "declined": 13,
+            "reused": [],
+            "output_sha256": "b90b76413a6b17d1051a1e37541d4f48bd6e7c5c469da2768e8ee6ad26ae7eda"
+          }
+        }
+      }
+    },
+    "escaping": {
+      "original": {
+        "reuse_selected": false,
+        "object": "bfa7a0b012dfaf98c2c1d82c6516c8dea6b9b5ffbaf234cc2eca8079901064a1",
+        "checks": {
+          "system": {
+            "cases": 14,
+            "declined": 1,
+            "reused": [],
+            "output_sha256": "3815abe0adfbf872cd097f2172417999ef24791e094954412c3998c7c60866f0"
+          },
+          "bounded": {
+            "cases": 13,
+            "declined": 1,
+            "reused": [],
+            "output_sha256": "813293e3a6e53b7857f79222d6dccf0ce8da498b0215bb718084fdb609ff1dcf"
+          },
+          "record-denied": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "0cdbad93a0743838b7362bc2961680fae9667ae6e92dbded04bb7e935853c525"
+          },
+          "byte-denied": {
+            "cases": 13,
+            "declined": 7,
+            "reused": [],
+            "output_sha256": "e551115f1470f87004bd155a10a06a7345e82d062cc0a772b36ca877feedb807"
+          },
+          "empty-heap": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "0cd882a051ca0a17e173b04d5dfd7ddb99ed8868abcad1b78965f11396478b82"
+          }
+        }
+      },
+      "decoded": {
+        "reuse_selected": false,
+        "object": "bfa7a0b012dfaf98c2c1d82c6516c8dea6b9b5ffbaf234cc2eca8079901064a1",
+        "checks": {
+          "system": {
+            "cases": 14,
+            "declined": 1,
+            "reused": [],
+            "output_sha256": "3815abe0adfbf872cd097f2172417999ef24791e094954412c3998c7c60866f0"
+          },
+          "bounded": {
+            "cases": 13,
+            "declined": 1,
+            "reused": [],
+            "output_sha256": "813293e3a6e53b7857f79222d6dccf0ce8da498b0215bb718084fdb609ff1dcf"
+          },
+          "record-denied": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "0cdbad93a0743838b7362bc2961680fae9667ae6e92dbded04bb7e935853c525"
+          },
+          "byte-denied": {
+            "cases": 13,
+            "declined": 7,
+            "reused": [],
+            "output_sha256": "e551115f1470f87004bd155a10a06a7345e82d062cc0a772b36ca877feedb807"
+          },
+          "empty-heap": {
+            "cases": 13,
+            "declined": 12,
+            "reused": [],
+            "output_sha256": "0cd882a051ca0a17e173b04d5dfd7ddb99ed8868abcad1b78965f11396478b82"
+          }
+        }
+      }
+    }
+  }
+}

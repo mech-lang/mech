@@ -1,0 +1,65 @@
+{
+  "complete": true,
+  "schema": "mech.polybench.compact-workspace-timing.v1",
+  "case": "gemm",
+  "phase": "confirm",
+  "lane": "compact-system-entry versus caller-workspace-entry, normalized to pinned strict C",
+  "plan_sha256": "95cca910867287bbfec26a687822c5c1af343604209fa81256f17fd7b8d1a0e1",
+  "observations_sha256": "b10b882e129e072df6e0e9477b74989fa0f58245fe0ebe41072830b2beb766cd",
+  "samples": 72,
+  "observations": {
+    "system": 24,
+    "workspace": 24,
+    "strict-c": 24
+  },
+  "hashes": {
+    "qualification_sha256": "ce8f6abc3a9b0d63978d40b82f5f05a08991c861301f1a8a252ef9a5cc3c6925",
+    "compiler_sha256": "327638a038f880d91f6c23bb63c4c282f3b0f87b26d84e536a07d71b1939cc80",
+    "source_sha256": "3f738611433fdade00258c76485f6c63634268fc95bf4f9e74b9a685ad178111",
+    "object_sha256": "ee34fab2b7eb7656f62f99e8b24cddd3566bfd362ebe2c7475a19139a642f5ac",
+    "worker_sha256": "27ee29897e3cec280fd36615305139a03dad8ddd2d8652ed9b797a8a41540494",
+    "c_sha256": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+    "harness_sha256": "aa721969a1eec960ae4e9fc383cb0ac71ee2c2f927f44ae591179b6536ed7f4a",
+    "validation_sha256": "b3e23a2e61b3f442b3d4f5c4d754d20807e3b46a0ff67e247ae51b8b85bd6eca"
+  },
+  "previous_ratio": 1.1025084418425104,
+  "new_ratio": 0.8245370904251036,
+  "speedup": 1.337124132613724,
+  "speedup_percent": 33.7124132613724,
+  "speedup_interval95": [
+    1.05990208313334,
+    1.4186666666666667
+  ],
+  "assessment": "speedup",
+  "validation": {
+    "status": 0,
+    "origin": 0,
+    "shapes": [
+      [
+        20,
+        25
+      ]
+    ],
+    "cells": 500,
+    "max_absolute_error": 7.105427357601002e-15,
+    "storage": {
+      "requests": 4,
+      "requested_bytes": 16000,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 12000
+    },
+    "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+  },
+  "system_and_workspace_share_object_and_executable": true,
+  "global_allocation_counts_diagnostic_only": {
+    "system": 7,
+    "workspace": 0
+  },
+  "holdout_observations": 0,
+  "evidence": {
+    "path": "evidence.tar.gz",
+    "sha256": "91f421602048abb7aa60330c1699e3c1bb85d9b929751bd11258e9f700e98d2b",
+    "bytes": 204360
+  }
+}

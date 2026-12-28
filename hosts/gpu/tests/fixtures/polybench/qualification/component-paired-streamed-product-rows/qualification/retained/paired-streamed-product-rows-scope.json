@@ -1,0 +1,22 @@
+{
+  "changed": [
+    "atax"
+  ],
+  "identical": [
+    "2mm",
+    "3mm",
+    "bicg",
+    "cholesky",
+    "correlation",
+    "covariance",
+    "deriche",
+    "doitgen",
+    "durbin",
+    "gemm",
+    "gramschmidt",
+    "mvt",
+    "nussinov",
+    "seidel-2d"
+  ],
+  "exact_outputs_qualified_in_both_forms": 30
+}

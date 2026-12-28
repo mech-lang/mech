@@ -1,0 +1,80 @@
+{
+  "production": {
+    "A": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/qualified/arm/whole/arm/2mm/original/worker",
+        "whole"
+      ],
+      "sha256": "0757d2c4399adb06451254d7095725c302a80df4dcb9b174c745c00a104d912c",
+      "expected": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            24
+          ]
+        ],
+        "cells": 384,
+        "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+        "max_absolute_error": 1.4210854715202004e-14
+      }
+    },
+    "B": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/outlined-packed-epilogue-chain/qualified/arm/whole/arm/2mm/original/worker",
+        "whole"
+      ],
+      "sha256": "6a27ce39b6c4651d78cc78b89c6551db36b5bd7812323d6673f35199781605cd",
+      "expected": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            24
+          ]
+        ],
+        "cells": 384,
+        "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+        "max_absolute_error": 1.4210854715202004e-14
+      }
+    },
+    "C": {
+      "argv": [
+        "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/2mm/strict-complete",
+        "whole"
+      ],
+      "sha256": "388c140b730eff7caff453bad756f0ef5b5e1b008d396c54cf31cacc667cd837",
+      "expected": {
+        "status": 0,
+        "origin": 0,
+        "shapes": [
+          [
+            16,
+            24
+          ]
+        ],
+        "cells": 384,
+        "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+        "max_absolute_error": 0.0
+      }
+    }
+  },
+  "relinked": {
+    "linked_A": {
+      "seat": "A",
+      "body": "A",
+      "address": "0x10003cd80",
+      "worker_sha256": "0757d2c4399adb06451254d7095725c302a80df4dcb9b174c745c00a104d912c",
+      "object_sha256": "1d2489679553cadfc0becc071f64d34de9edc4fabbe6a2bc3197cad62a73c5a3"
+    },
+    "linked_B": {
+      "seat": "A",
+      "body": "B",
+      "address": "0x10003cd80",
+      "worker_sha256": "9b8ee96c5a87250300b0884978f906d54c2508aab18dd2c3af43437a4e622488",
+      "object_sha256": "6160d0a94deb8b0f81ba548c18beb1dfc12731c82649198fc18c870cc69a95f9"
+    }
+  }
+}

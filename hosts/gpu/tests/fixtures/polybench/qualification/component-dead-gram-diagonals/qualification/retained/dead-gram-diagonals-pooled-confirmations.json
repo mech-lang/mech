@@ -1,0 +1,38 @@
+{
+  "whole": {
+    "previous_ratio": 1.1076224881676748,
+    "new_ratio": 1.0451760013806155,
+    "speedup_percent": 5.974734083500888,
+    "interval_95_percent": [
+      0.024338961550918192,
+      9.753193197733534
+    ],
+    "campaigns": [
+      "dead-gram-diagonals",
+      "dead-gram-diagonals-recheck"
+    ],
+    "observation_sha256": [
+      "ad52c20aded2e4b890e2a23e86ba777d8c73b816c2fc482ef2db8178efd8ff22",
+      "d312cdda2859c28509e9d446e7824af4787730b14caa08bf93dba1ff34301b8a"
+    ],
+    "paired_triples_in_each_campaign": 24
+  },
+  "entry": {
+    "previous_ratio": 1.1368200835082072,
+    "new_ratio": 1.0950938990088188,
+    "speedup_percent": 3.8102837151366753,
+    "interval_95_percent": [
+      -0.6676872452590632,
+      6.665880488980047
+    ],
+    "campaigns": [
+      "dead-gram-diagonals",
+      "dead-gram-diagonals-recheck"
+    ],
+    "observation_sha256": [
+      "381809ebfc7419e8494ed798aebd1339365f44359ffa1520d6f265f241e2adfd",
+      "a2cc86a28da846767f1ba6facae2b0faa3610762824935a6bf4f7a06b24dba87"
+    ],
+    "paired_triples_in_each_campaign": 24
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the independently registered inline output backing. Both complete-call gains reproduce against the released executables. BiCG's entry improves against the rebound control. MVT's entry remains inconclusive.",
+  "scope": [
+    "bicg",
+    "mvt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/packed-product-continuation/outlined-compiler",
+      "sha256": "74f9138ada8d688c9a85249d37db56c0c64cec2d3bbaf1cdccfc3be3b5f43364"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/compiler",
+      "sha256": "615dd29b77ee290e88e29727984a8bd276fbe1586591cb88d88939f97d3b9477"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/studies/inline-terminal-f64-pair/intent.json",
+    "sha256": "d84367d834ad1fa8eab634d9036110229feae984fdd51939aea1054fea3678d3"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/studies/inline-terminal-f64-pair/plan.json",
+    "sha256": "8bff87a7ad104be248f76503eeae758a4daf3ca5a0d602b217731091ed39ac7d"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/studies/inline-terminal-f64-pair/screen-whole/result.json",
+        "sha256": "0eb089547c7d0803481a4361c3292c9b8e01442355533ab900dcd8e4893d29c8"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/studies/inline-terminal-f64-pair/screen-whole/observations.jsonl",
+        "sha256": "d105d5b62be86a6c667d064fb9d3707db0e638762ec03e90c91392e4c901b72e"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/studies/inline-terminal-f64-pair/screen-entry/result.json",
+        "sha256": "8656dfc068b17bb6de63c1db29be0b043f52eb662a30c1efa1ee15f7ab553576"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/studies/inline-terminal-f64-pair/screen-entry/observations.jsonl",
+        "sha256": "d419b94d68f3d48c5e348ce29300ebb21cddf7a0879fcac67c6972889b2b4a0b"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/studies/inline-terminal-f64-pair/confirm-whole/result.json",
+        "sha256": "1922d16dbfb7a2edae5811d21964033093064a0aaf4e2a07601ca4781a3bb058"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/studies/inline-terminal-f64-pair/confirm-whole/observations.jsonl",
+        "sha256": "7b86f2f3750c65211430a8c09d5ad398f823522f0d394a3f9337c9b6406cfec5"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/studies/inline-terminal-f64-pair/confirm-entry/result.json",
+        "sha256": "6134270744d90c1b743b5657a931df3cf6087ee3010039037b0d34ddfc65bb8d"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/studies/inline-terminal-f64-pair/confirm-entry/observations.jsonl",
+        "sha256": "bb2f3f1cb79455a1273d72bbe6252dccd36934e6c6e8cdc4698cd018274ab95c"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/physical.json",
+      "sha256": "0649689c35774fd03e79ade4d9e24fe3673a27f481014017d70b4c01d0a8d9ad"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/scope.json",
+      "sha256": "e32f732ddb16bbf0de47925d3d882be80da145af22d7739c6dadbe5b8e7f8595"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/edge-candidate/qualification.json",
+      "sha256": "fa170bc546ab7da0d1d66491a954b84a247f0ba4494c0fb58c67f80f429271fd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/release-crossover/comparison.json",
+      "sha256": "0a735cc27948e0bcc88a1ca9745d62790b4ac6afe4f4d47ff7299eaafa69d061"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

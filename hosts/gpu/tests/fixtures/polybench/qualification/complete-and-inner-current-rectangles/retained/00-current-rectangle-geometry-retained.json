@@ -1,0 +1,86 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Select from optimization-side evidence. The Correlation-derived current-shape witness removes eleven allocation requests and 384 copied bytes with exact results. The nominal Correlation program keeps the existing diagonal update and identical storage work, with no clear change at either timing boundary in confirmation.",
+  "scope": [
+    "correlation"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/symmetric/compiler",
+      "sha256": "097540ab8e6e518f04c32a769fd4863dd05417ac48aa0beaca450d5b4f784bd2"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/compiler",
+      "sha256": "7b02dc5549ea7ca85a74e097095b67e1c2b689e6aad2134191d7a779e8a7ac37"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/studies/current-rectangle-geometry/intent.json",
+    "sha256": "a3bf5ea18573d683e4b46460f038441b191119298dfe576a930fa4ce505c5489"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/studies/current-rectangle-geometry/plan.json",
+    "sha256": "5496e3c0d62ad800713cfb8ac6b308adfcf72f958e310e75ac06c3aacc317979"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/studies/current-rectangle-geometry/screen-whole/result.json",
+        "sha256": "951034be494eb7539586290b20dfe0a9c9993abd00e540e300976b648d10c0fe"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/studies/current-rectangle-geometry/screen-whole/observations.jsonl",
+        "sha256": "d03de235988b457ff5ceda42eee58bbeb1ac7cd979e5cbf2a72319a8f97f2f4f"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/studies/current-rectangle-geometry/screen-entry/result.json",
+        "sha256": "df107f2cc31485405a6eed2914a8778aee5cac8c7713dce6742f72d22f59de18"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/studies/current-rectangle-geometry/screen-entry/observations.jsonl",
+        "sha256": "d43b8986c73a915b9747e6d2892a423467731a106f28fe0bb14a16b37e717d8f"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/studies/current-rectangle-geometry/confirm-whole/result.json",
+        "sha256": "4e956a2f39c59dba4eb5ac1ecd3937a945c9f0a2572f139c7e5b7b77e2fb3b4d"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/studies/current-rectangle-geometry/confirm-whole/observations.jsonl",
+        "sha256": "c62a1cbe1eb22f271c974d602813632ba456b02e6234b87b06d6d414afe6cd0a"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/studies/current-rectangle-geometry/confirm-entry/result.json",
+        "sha256": "1616064fceda140dfdf7ff10f60c1f3e0ecbea6e22ce66fdce75b5a744290f9c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/studies/current-rectangle-geometry/confirm-entry/observations.jsonl",
+        "sha256": "0cbdebd948fd17394d19167d2e49ba04600df7e812e9709c70d272b63ac23512"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/candidate-qualification.json",
+      "sha256": "21a5d624e0688d8ac813794a768c2b694735c5b9f76202d000558fbc39500c3a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/work-evidence.json",
+      "sha256": "e9f773ac9e3c60a16506cc592ce9123af2d235a502f086d4a98e53c39ae8d377"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/nominal-source-work.json",
+      "sha256": "53867de569589c417d1d896f225df3c851cd80c46f1680c5f87b0cbfa14155a8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/current-rectangle-geometry/scope.json",
+      "sha256": "fbfce60de34dcc27377ccf1f9693f45ce33653bbafc5346aecbfcc3d3167524c"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

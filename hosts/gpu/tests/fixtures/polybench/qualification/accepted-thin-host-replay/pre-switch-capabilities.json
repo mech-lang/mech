@@ -1,0 +1,850 @@
+{
+  "published_history_sha256": "d341287ffa476ec4c6de04b1947b20fd31e22dcc9c4bb4bae9261f7a5c00ea10",
+  "pre_switch_count": 104,
+  "first_full_thin_host_source": "5dbbe82d34",
+  "first_full_thin_host_blobs": {
+    "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+    "recipes": "c63fdebbf72476da4aa56526e8a8094ac7d04fce",
+    "compact_emitter": "ec613e8fa54e542332ab0f7d9ac0b2d0a06be178",
+    "matrix_lowering": "6669a9694d5a6ef6a6b4d08490af1671d1b065ee"
+  },
+  "pre_switch_recipe_blobs": {
+    "7951453d82e6e5e24300655c2148baf714a9a1fe": 28,
+    "ce858eeab56efa37d4ecc61aff89b000e42dcd7e": 76
+  },
+  "recipe_changes_before_switch": "Visibility only",
+  "records": [
+    {
+      "label": "baseline",
+      "source_commit": "58c085a5e508b21766482d5c12c45009d53871f3",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-01-native-matrix-frames",
+      "source_commit": "b791cd541ce2a39d46e3ea1236523fc111019b78",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-02-native-scalar-matrix-updates",
+      "source_commit": "ea3977e8f1cf3aa085424b854816bbb6e81d85db",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-03-native-maps",
+      "source_commit": "e68d404257b794b4daaea33c4dd7b6310b3896d3",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-04-conditional-maps",
+      "source_commit": "19cd8a6bcb5ba504b6ac22c059c3e33a66d6ee5c",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-05-guarded-tagged-numeric",
+      "source_commit": "6887ed78c8741a311c7648d050b773897ec420f0",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-06-numeric-call-cache",
+      "source_commit": "fe60ce70f840357c9eaee32dc751f0e96213b17f",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-07-captured-numeric-phases",
+      "source_commit": "0c37ee2e170769c3c187bda09deab98326722e8b",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-08-packed-numeric-output",
+      "source_commit": "cec3d5d8eb386be4d91d7daf251b0249bf10ec48",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-09-rectangular-maps",
+      "source_commit": "24135d2a5aef38c56ebc651d91d8a851b0442fde",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round10-prefix-fsms",
+      "source_commit": "b08f2ff9cf543fd63e10e0b2c6c05970b13dd9b9",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round11-map-reductions",
+      "source_commit": "c72146bbcb1d86c71dd72e27e6efca759a5c2b6d",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round12-map-transposes",
+      "source_commit": "b7a3610472f83f4ccda82d193235f71bf167bb97",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round13-direct-rectangles",
+      "source_commit": "5cbf06b8000f37a10cabf1aa74a752cf29216ff3",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round14-phase-reductions",
+      "source_commit": "e065bf86a67ad7c74c40d3264ef5940de74fb9db",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-15-block-range-cursors",
+      "source_commit": "6b84591c2f3e435552af969fe435f3c1937a3d35",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-16-typed-numeric-operands",
+      "source_commit": "52a80673f627d6bfff778382203dc8db2b98bd59",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-17-nested-ordered-reductions",
+      "source_commit": "8974a661a4e0987cfd6ae24bb572dc4284bd478e",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-18-direct-typed-f64-broadcast",
+      "source_commit": "ec96f1d0ec97a8554c07b30c7b7bda94d98c3a16",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-19-inline-current-shape-leaves",
+      "source_commit": "3294d36340510bdbd0c7ec071ef78ce96468389f",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-20-phase-maps",
+      "source_commit": "9f6ed6c5e789f363a5194b604f95db4ad4fe6ad8",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-21-owned-maps",
+      "source_commit": "3789f44d051a5749daf5c5cfb2e8cd3b81bdbf88",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-22-owned-maps",
+      "source_commit": "6a6b5f47078edd5f67b5857fed70655f9f21326c",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-23-shared-bounds",
+      "source_commit": "68ccea3f81bd2aebcaa88231253bb523784e241e",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-24-typed-reductions",
+      "source_commit": "f1f701bcb14b7c4d76737177cd2dec46d68bb2ae",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-25-numeric-composition",
+      "source_commit": "083d27e6ccbeff5edc36c699cbf89daa09244522",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-26-matrix-product",
+      "source_commit": "cb4e8f923e04d9079a90f091bf740e1f1de20e02",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-27-numeric-closure",
+      "source_commit": "087987c8d10b305e09efec20612a06b4155c228e",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "7951453d82e6e5e24300655c2148baf714a9a1fe",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-28-generators",
+      "source_commit": "adf18d96b336a13f0c78063590db93bc769d8014",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-29-transpose",
+      "source_commit": "8e761004ffc518460060202363fa681f14fc4a9a",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-30-sums",
+      "source_commit": "9e3bf20f99ffaa594230331e0f33bfecc99c301e",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-31-inverse-bitcasts",
+      "source_commit": "8ee7fe59ab97562f269317b1fe772fb907cfb966",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-32-bit-copy",
+      "source_commit": "a7ab551a61739461642339997812e53f339cfcdf",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-33-rectangles",
+      "source_commit": "2067d00b53b4d7ffeb97ba1164ae9ff0c232a150",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-34-native-type-keys",
+      "source_commit": "c82333fc2bb7e7fcab23ce6a64768435fe3cb40f",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-35-matrix-expression-regions",
+      "source_commit": "54990a49aca3be73a44c10cdb753b8f810f06c22",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-36-native-finite-guards",
+      "source_commit": "a6ae11915f114a7c53b3ee94493dc3402b0c598f",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-37-rectangular-map-induction",
+      "source_commit": "19d478691e6eb5f62d6938a434ab3c4a1b6b0484",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-38-versioned-map-bounds",
+      "source_commit": "c1f782cf3a79de0561d01333bf890affdab02936",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-39-numeric-composite",
+      "source_commit": "cc9283737f86d0332505e258ac2fe81fd9fb3619",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-40-native-map-memory",
+      "source_commit": "b30c003638df3e28e0dfd90481462f4772a72114",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-41-native-map-ssa",
+      "source_commit": "1f75711d3b8ca715abf0b9e74738a061c20110f3",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-42-total-private-maps",
+      "source_commit": "a1a29a7d8d81f0d9daa86e33be1cb4ffc20beb23",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-43-guarded-map-domains",
+      "source_commit": "4d95bf34fcd32d63bfaf9bf65f0c78a194bc46e3",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-44-prepared-composite-binding",
+      "source_commit": "9bb8ada636a494ae45aae80b7b6b4e83aad9fcf2",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-45-current-bound-rectangles",
+      "source_commit": "48df1f857e78ba6bbbd82339f0c2abd82b7659e1",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-46-prepared-type-slots",
+      "source_commit": "ebbc4a8c17dfb0ded3665baf4c7388a78d4eff68",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-47-masked-matrix-maps",
+      "source_commit": "44236f0be9ab3713b8b577927ddc172427fb10de",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-48-ordered-product-epilogues",
+      "source_commit": "cc89f77879dfadb22a7643dc0400522d7ff537b8",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-49-selected-scratch-initialization",
+      "source_commit": "8c2e856d8375b57b4f710fe5db719fadcda31f9a",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-50-compound-conditional-domains",
+      "source_commit": "7f66135795a7cdc54e3f5f1fc55e7ede1b587254",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-51-ordered-product-row-pairs",
+      "source_commit": "b707a3f0bb8547b48c7f10fb3ea1e2f5fe8f7c39",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-52-ordered-reduction-producers",
+      "source_commit": "5b9cdba96b55da4a50657d83aeacca8bc6c3c561",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-53-ordered-product-four-rows",
+      "source_commit": "2c9adcc963d004da49bdad64856f8f1f319a7757",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-54-typed-map-folds",
+      "source_commit": "4f13eba2848408c7841dd5db6c49ea45419d93e5",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-55-selected-map-spans",
+      "source_commit": "1f3e81a6fb30d5b5a2ad2f4c5d925966d1cb9105",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-56-ordered-map-dots",
+      "source_commit": "7297ae3a6906b719538d021f7ddc1f27128c413f",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-57-transpose-tiles",
+      "source_commit": "990f859182c78a0af98e7fac8b2dbe39b0c5bbbd",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-58-transpose-epilogue-views",
+      "source_commit": "47a9e1c5be7d45404cbf923b91765defceca7ba2",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-59-closed-map-result-validation",
+      "source_commit": "1fc9f28e254cf688fc5cbec8b926f5c0f568c0ea",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-60-source-closed-cell-prefix",
+      "source_commit": "5014983b6b0a54529f296c8991e31bc4996596ef",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-61-ordered-dot-regression-recovery",
+      "source_commit": "dbc84c2e495fed3e488882cd16b63a4792cc1fd5",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-62-single-pass-matrix-preflight",
+      "source_commit": "705d1cc791148e496e11076d9ec348d450442853",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-63-contiguous-map-coordinates",
+      "source_commit": "c0ef657d862019eaf66ae1bf838c3bd0db805636",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-64-closed-constant-imports",
+      "source_commit": "7f772bfc8574da9ec36d1660c66598238c3ef2cc",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-65-native-unary-expressions",
+      "source_commit": "595de696ee320bf626f274faab26946ecdfd5a09",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-66-canonical-schema-identity",
+      "source_commit": "608130fb82d45b0e1960d24309e992776be80d67",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-67-consumed-input-validation",
+      "source_commit": "0a904830f4cb4421d30d0559324e6ab196c265cf",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-68-row-broadcast-kernels",
+      "source_commit": "92a7610d28649bcdeb4875a41a8eebfecc314f54",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-69-native-literal-claims",
+      "source_commit": "32f97e0ee375c9da857d1f16e11c1f78ae0a2011",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-70-ordinary-product-input-coverage",
+      "source_commit": "ba2cd69f96b8e3be3dabd07cda5cf133ee399fd2",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-71-ordered-product-four-columns",
+      "source_commit": "7bf63fe359f906de67b1a6cd17d967d0976b54a8",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-72-scalar-power-words",
+      "source_commit": "d866d54f190180ad653cfe36db63e7e3ee3824e1",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-73-relative-tile-rows",
+      "source_commit": "5f01a8042878bca02fcfa632b64a4b3303ac0337",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-74-shared-shape-resolution",
+      "source_commit": "43d3901531fbdd3e6b7585cee04ead84a4229ebf",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-75-shared-matrix-outputs",
+      "source_commit": "d9013b1a8c6f5ed0c8c9f99fed238a97c0bb4e52",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-76-division-placement",
+      "source_commit": "371f3a2b352506f14d5d5461bb10937735496bbf",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-77-immutable-reduction-views",
+      "source_commit": "46b03ce1f85ca0bc204934294786ccda81303d99",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-78-shared-matrix-register-tile",
+      "source_commit": "4ae1161c0e5461fc7bd901221dece91bb350b703",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-79-whole-private-product-schedule",
+      "source_commit": "2b2d87a7fc81aaf0b15806b26eb53a0eb95af70d",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-80-private-product-stage-liveness",
+      "source_commit": "2acc64b51004d56ee633c40d409a34b303ffa26f",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-81-product-fallback-capacity",
+      "source_commit": "0868bdb5abf7cc185af5eb84fd06cea174a3edcf",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-82-reduction-broadcasts",
+      "source_commit": "39cddb9b3f104b78e8fa445588301637714630c5",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-83-pooled-literal-owners",
+      "source_commit": "fcc941fe33d066a2e65e5649effe17187bdf1897",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-84-source-axis-witnesses",
+      "source_commit": "2b8777eddc1980562110f03a7c1ec7173705ec28",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-85-paired-affine-rows",
+      "source_commit": "d9ed5b9bff7681fb99b9eace87504bff41a9b086",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-86-selected-leaf-matrix-factories",
+      "source_commit": "64b5d610b65d47009b0b0371a6a802fc3c3973cb",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-87-borrowed-generator-rows",
+      "source_commit": "60f852636d281e5e516c58bce9d180ccb65bcafc",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-88-repeated-call-storage",
+      "source_commit": "4933b0033d95a43483184ce5d29f243708777a41",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-89-matrix-result-shapes",
+      "source_commit": "7362fc2d7e17390b44dd7505568e4ea4a875a657",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-90-product-scalar-operands",
+      "source_commit": "7a9e3ec0ab4b20127e50b59c82837bb807444d2b",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-91-transaction-funding",
+      "source_commit": "01c12f82db208c7f635c766ece641c039bcb2974",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-92-matrix-product-cost",
+      "source_commit": "c0592df362b57d221d573e39d187dd859419ebeb",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-93-prepared-invocation-setup",
+      "source_commit": "4a44e1ed06348f31b4ac3594a38f240a5a4da159",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-94-register-product-tiles",
+      "source_commit": "83c67d65ae3f4806cff9f67d5b8cd68bed6ac3d9",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-95-numeric-output-handoff",
+      "source_commit": "b4ee51597b0a84fbe51febae396a0a4955356d7e",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-96-standalone-matrix-publication",
+      "source_commit": "e76576fd023e8451303ef0f7befb381713bfe1c0",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-97-borrowed-product-pack",
+      "source_commit": "26c25e22f46e5b5242e2f028d27c955969c0f2d3",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-98-constant-installation",
+      "source_commit": "fba8dd6af3be411dd719b5218cb6cf91b7ac4fc5",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-99-closed-scalar-setup",
+      "source_commit": "1e84156c7046f08c7298e6e09d255c89807ed2fc",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-100-adjacent-fixed-arena-owner",
+      "source_commit": "6a2cd9c674dc3ede03ea56e884a23867a23289e1",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-101-reduction-epilogues",
+      "source_commit": "c2885dfb936da47fb1113823ea82225f324d5bd2",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-102-product-registry-layout",
+      "source_commit": "e2b15bde6231536821e57a84211f26fc84f21592",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    },
+    {
+      "label": "round-103-invocation-matrix-loan",
+      "source_commit": "5884703e2967b00e80fac77ef6d106f63a849c75",
+      "witness_source": "3e06d16aa9221b40c70a29206a69733b46f3ec27",
+      "recipes": "ce858eeab56efa37d4ecc61aff89b000e42dcd7e",
+      "compact_emitter": "f9211ef88edacac90d595df36ec15324739db44f",
+      "matrix_lowering": null
+    }
+  ]
+}

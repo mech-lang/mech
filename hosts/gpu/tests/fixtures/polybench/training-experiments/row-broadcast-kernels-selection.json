@@ -1,0 +1,26 @@
+{
+  "schema": "mech.polybench.training-selection.v4",
+  "created_at": "2026-11-29T19:30:55.861965+00:00",
+  "compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
+  "driver_sha256": "c56883c123dffb6f5a0524c18f0ba6800ae5d71f01988748c24a936f428e87f1",
+  "selected": true,
+  "summary": {
+    "count": 15,
+    "geomean_raw_speedup_vs_accepted67": 1.0093316934761927,
+    "regressions_over_five_percent": 2,
+    "all_counters_match": true,
+    "all_work_not_reduced": true,
+    "all_other_counters_match": true,
+    "chosen_case_raw_speedups": {
+      "covariance": 1.0982155740464623,
+      "correlation": 1.0881604164878858
+    },
+    "selected": true
+  },
+  "observations": 210,
+  "gate_passed": true,
+  "formal_gate": "If selected freeze/push exact qualified source/driver,then sole900-observation formal68. Promote iff O15Mech/C<6.653658612162879. Both O/H complete ratios reported;H cannot select,veto,diagnose,tune,rollback or retry.",
+  "decision": "Selected solely raw O15 aggregate>1;freeze before formal68.",
+  "accepted_round": 67,
+  "history_entries": 68
+}

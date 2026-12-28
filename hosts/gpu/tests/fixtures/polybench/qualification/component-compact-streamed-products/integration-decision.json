@@ -1,0 +1,131 @@
+{
+  "cases": [
+    "atax"
+  ],
+  "decision": "Retained on matched ATAX complete-call confirmation and 0.963 times C in the assembled optimization set. Entry confirmation favored streaming with an interval including zero; the assembled entry comparison also improved. The observation trace confirms removal of the producer bank.",
+  "retained_for_suite": true,
+  "measured_source": "5b5b5a43899eb5fa3fe887b9be9b74cc9264b636",
+  "previous_source": "50dba1f95eaea6bb77f15fe8dd11312a91352c85",
+  "physical_compatibility": {
+    "forms": {
+      "A": {
+        "original": {
+          "object_sha256": "b922a133bff5b965b9b379e493d50fbfc9b625a154e0778468391913b7b76c11",
+          "object_bytes": 8096,
+          "stages": {
+            "3": 38,
+            "4": 42
+          },
+          "arithmetic": {
+            "code_bytes": 1780,
+            "stack_bytes": 8224,
+            "symbol": "mech_compact_f64_products"
+          },
+          "streamed_arithmetic": null,
+          "storage": {
+            "requests": 1,
+            "requested_bytes": 336,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 336
+          },
+          "observer_object": "2101fbdc470bab5e80173abddda063f51ee5545056fbb9abce96f8ca3c4ee2a9"
+        },
+        "decoded": {
+          "object_sha256": "b922a133bff5b965b9b379e493d50fbfc9b625a154e0778468391913b7b76c11",
+          "object_bytes": 8096,
+          "stages": {
+            "3": 38,
+            "4": 42
+          },
+          "arithmetic": {
+            "code_bytes": 1780,
+            "stack_bytes": 8224,
+            "symbol": "mech_compact_f64_products"
+          },
+          "streamed_arithmetic": null,
+          "storage": {
+            "requests": 1,
+            "requested_bytes": 336,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 336
+          },
+          "observer_object": "2101fbdc470bab5e80173abddda063f51ee5545056fbb9abce96f8ca3c4ee2a9"
+        }
+      },
+      "B": {
+        "original": {
+          "object_sha256": "862cc92949608122e582024769fb5f4c891299277982b0e982c3186a2c5bf654",
+          "object_bytes": 8688,
+          "stages": {
+            "3": 0,
+            "4": 42
+          },
+          "arithmetic": {
+            "code_bytes": 1780,
+            "stack_bytes": 8224,
+            "symbol": "mech_compact_f64_products"
+          },
+          "streamed_arithmetic": {
+            "admission": "proved sole-use product, transposed left consumer, one result column",
+            "arithmetic": {
+              "code_bytes": 444,
+              "stack_bytes": 16,
+              "symbol": "mech_compact_f64_streamed_product_column"
+            },
+            "reached_scratch_slots": 0
+          },
+          "storage": {
+            "requests": 1,
+            "requested_bytes": 336,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 336
+          },
+          "observer_object": "0e82e07a3845da4a5543648bbafe2ca50d37a02ab6960adb9e9c36a05a097363"
+        },
+        "decoded": {
+          "object_sha256": "862cc92949608122e582024769fb5f4c891299277982b0e982c3186a2c5bf654",
+          "object_bytes": 8688,
+          "stages": {
+            "3": 0,
+            "4": 42
+          },
+          "arithmetic": {
+            "code_bytes": 1780,
+            "stack_bytes": 8224,
+            "symbol": "mech_compact_f64_products"
+          },
+          "streamed_arithmetic": {
+            "admission": "proved sole-use product, transposed left consumer, one result column",
+            "arithmetic": {
+              "code_bytes": 444,
+              "stack_bytes": 16,
+              "symbol": "mech_compact_f64_streamed_product_column"
+            },
+            "reached_scratch_slots": 0
+          },
+          "storage": {
+            "requests": 1,
+            "requested_bytes": 336,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 336
+          },
+          "observer_object": "0e82e07a3845da4a5543648bbafe2ca50d37a02ab6960adb9e9c36a05a097363"
+        }
+      }
+    },
+    "removed_intermediate_stores": 38,
+    "removed_intermediate_bytes": 304,
+    "producer_dots_before": 38,
+    "producer_dots_after": 38,
+    "checked_calls_per_compiler": 1050,
+    "edges_sha256": "6cca0b4b90ebd133606ce4c791c5afd963bcdf2773a8ef310854f03f7cb24f38",
+    "direct_sha256": "8100c9ae44ca3525d31274d239fdd07405a70269680c456b4e6e4409c9e9c857",
+    "output_updates": "Each completed dot updates the final output in ascending shared-axis order. This dispatch changes final output loads and stores."
+  },
+  "matched_component_plan": "2252bd1cb8f204d693140f0efefdf56e15bb3bc861203fa3ea20f484b95ff232",
+  "physical_evidence_sha256": "4b8629b64e1968a9125f2f6a022ed32680348ea5a72ddfed64f47f1ca0908cd4"
+}

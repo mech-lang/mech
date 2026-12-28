@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "preselected-product-row-widths-confirm-four",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/preselected-product-row-widths/intent.md",
+      "sha256": "940b67e33ff5437e261aea037c142518dfa2039d4f941665f064c2d398501f66"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/preselected-product-row-widths/measured.patch",
+      "sha256": "e0c2a8e5e8e63ee57c37ea83c4aa98ca5601d463dc6a465de123baf10f9ed74b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/preselected-product-row-widths/focused-scope.json",
+      "sha256": "16335ff729880344add796442e20c010619fc849e756a5c3a69def0fee6b916c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/preselected-product-row-widths/physical-work.json",
+      "sha256": "4a74839fc6abb2596ec0ad7cd4f75bbc0b97f855ada432484211a3deeaaf3432"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/preselected-product-row-widths/edge-baseline/qualification.json",
+      "sha256": "bd4e3fbf29215d35bc855aa4bfaef62897ddb4cb2fe4831c49e3a1fcf22e1953"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/preselected-product-row-widths/edge-candidate/qualification.json",
+      "sha256": "ad26faea587366be43dee265d8f5e0962c06dee83d3b8744e0654e0ccf50d4fb"
+    }
+  ],
+  "hypothesis": "Select the producer and consumer SIMD widths once for an admitted pair of dense ordered products with supported epilogues. The same two-row arithmetic body is used for each width, and the shape proof and fallbacks remain unchanged. The existing worker executes two width jump tables per band. For a sixteen-row input this is sixteen width table visits. The proposed schedule executes two width selections per call, traverses the same two-row producer and consumer kernels, and adds one short indirect call to each tile. Measure the exact work and both timing boundaries against fresh strict C, the previous compiler, and the archived simpler row-pair schedule.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

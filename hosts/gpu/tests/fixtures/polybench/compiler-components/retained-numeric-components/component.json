@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.compiler-component-source.v1",
+  "source_attempt": "01",
+  "compiler_fingerprint": "0bad8138da7573ff649b4f197a8be535f04d508fa428958b1458858681b2d94b",
+  "qualified": true,
+  "production_promoted": false,
+  "source_base_commit": "e2370d5cee02a839d084009ae39ce1c670da700d",
+  "qualification": "training-experiments/retained-numeric-components-development.json",
+  "qualification_sha256": "6e591ce6468b5ecae5a05863834e292fa9b7e94aa06f5201e025a5c658d635e0",
+  "source_component": "compiler-components/retained-numeric-components",
+  "source_patch_sha256": "e4602edb5ab7a561daee884ebe3159b7c1bd9e193d533a3162b289e43197791f",
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "name": "retained-numeric-components",
+  "source_patch": "source.patch",
+  "apply_command": [
+    "git",
+    "apply",
+    "--unidiff-zero",
+    "source.patch"
+  ],
+  "capabilities_retained": true,
+  "performance_measured": false
+}
