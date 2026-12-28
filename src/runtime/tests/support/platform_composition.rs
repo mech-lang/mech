@@ -240,6 +240,10 @@ pass(s<scan!>) => <scan> := s.
         ),
         (format!("{source}\nbad := first(xs)"), "private constructor"),
         (
+            format!("{source}\nplain<[mm_u16:0..=30000]:1,1080> := b"),
+            "cannot unwrap scans/scan",
+        ),
+        (
             source.replace("1,1080", "1,1079").replacen("[2 ", "[", 1),
             "shape mismatch",
         ),

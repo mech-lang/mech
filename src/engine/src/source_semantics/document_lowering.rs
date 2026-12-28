@@ -80,15 +80,14 @@ impl CanonicalSourceFrontend {
     pub fn needs_type_environment(&self, document: &DocumentSyntax) -> bool {
         use mech_syntax::document::{AstNode, KindDefineSyntax, KindScalarSyntax};
         use std::collections::BTreeSet;
-        if mech_syntax::draft16::uses_extensions(document) {
-            return true;
-        }
         // Collect both sides before resolving a bare name. Local aliases
         // such as <A> shadow built-in units regardless of declaration order.
         let mut declared = BTreeSet::new();
         let mut external_kinds = BTreeSet::new();
-        let mut pending = vec![document.syntax().clone()];
-        while let Some(node) = pending.pop() {
+        for node in document.root_scope_nodes() {
+            if mech_syntax::draft16::retained::is_extension(&node) {
+                return true;
+            }
             if let Some(name) = KindDefineSyntax::cast(node.clone()).and_then(|k| k.name())
                 && let Ok(name) = name.syntax().text()
             {
@@ -104,7 +103,6 @@ impl CanonicalSourceFrontend {
             {
                 external_kinds.insert(name);
             }
-            pending.extend(node.children());
         }
         !external_kinds.is_subset(&declared)
     }
@@ -1049,10 +1047,7 @@ fn collect_document_units(
         return Ok(());
     }
     if let Some(fence) = CodeBlockSyntax::cast(node.clone()) {
-        let Some(info) = fence.info() else {
-            return Ok(());
-        };
-        if !matches!(info.scope, CodeFenceScope::Root) {
+        if !fence.participates_in_root() {
             return Ok(());
         }
         let presentation = fence_presentation(&fence)?;

@@ -314,6 +314,34 @@ impl EnumVariantSyntax {
 }
 
 impl DocumentSyntax {
+    /// Visit the retained nodes that can contribute to the root environment.
+    /// Hidden root fences participate. Named and disabled fences, literal
+    /// inline code and Mika bodies do not declare names in that environment.
+    pub fn root_scope_nodes(&self) -> impl Iterator<Item = SyntaxNode> {
+        let mut pending = alloc::vec![self.syntax().clone()];
+        core::iter::from_fn(move || {
+            loop {
+                let node = pending.pop()?;
+                if matches!(
+                    node.kind(),
+                    SyntaxKind::InlineMechCode | SyntaxKind::MikaSection
+                ) {
+                    continue;
+                }
+                if let Some(fence) = CodeBlockSyntax::cast(node.clone()) {
+                    if fence.participates_in_root()
+                        && let Some(body) = fence.mech_code()
+                    {
+                        pending.push(body.syntax().clone());
+                    }
+                    continue;
+                }
+                pending.extend(node.children());
+                return Some(node);
+            }
+        })
+    }
+
     pub fn title(&self) -> Option<TitleSyntax> {
         self.syntax().children().find_map(TitleSyntax::cast)
     }
@@ -526,6 +554,11 @@ impl ParagraphSyntax {
 }
 
 impl CodeBlockSyntax {
+    pub fn participates_in_root(&self) -> bool {
+        self.info()
+            .is_some_and(|info| matches!(info.scope, crate::document::CodeFenceScope::Root))
+    }
+
     /// The fence's delimiters and contents, excluding neighboring whitespace.
     pub fn delimiter_range(&self) -> Option<TextRange> {
         let delimiters = self.delimiters();

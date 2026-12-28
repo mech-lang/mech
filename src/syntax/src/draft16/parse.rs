@@ -35,30 +35,21 @@ fn has_token(n: &Node, kind: K) -> bool {
 }
 
 pub fn uses_extensions(document: &DocumentSyntax) -> bool {
-    let mut pending = vec![document.syntax().clone()];
-    while let Some(n) = pending.pop() {
-        match n.kind() {
-            K::ExtendedKind | K::ContextValue | K::LambdaExpression => return true,
-            K::KindDefine
-                if d::KindDefineSyntax::cast(n.clone()).is_some_and(|k| k.is_nominal()) =>
-            {
-                return true;
-            }
-            K::FunctionArg if has_token(&n, K::At) => return true,
-            K::ExportDeclaration | K::ContextCapabilityDeclaration
-                if n.children().any(|c| c.kind() == K::KindAnnotation) =>
-            {
-                return true;
-            }
-            K::ModuleImportNameSegment | K::ModuleImportAliasSegment
-                if has_token(&n, K::LeftAngle) =>
-            {
-                return true;
-            }
-            _ => pending.extend(n.children()),
+    document.root_scope_nodes().any(|node| is_extension(&node))
+}
+
+/// Test a retained node without starting a second tree traversal.
+pub fn is_extension(node: &Node) -> bool {
+    match node.kind() {
+        K::ExtendedKind | K::ContextValue | K::LambdaExpression => true,
+        K::KindDefine => d::KindDefineSyntax::cast(node.clone()).is_some_and(|k| k.is_nominal()),
+        K::FunctionArg => has_token(node, K::At),
+        K::ExportDeclaration | K::ContextCapabilityDeclaration => {
+            node.children().any(|c| c.kind() == K::KindAnnotation)
         }
+        K::ModuleImportNameSegment | K::ModuleImportAliasSegment => has_token(node, K::LeftAngle),
+        _ => false,
     }
-    false
 }
 
 pub fn lower_document(document: &DocumentSyntax) -> Result<Vec<Statement>> {

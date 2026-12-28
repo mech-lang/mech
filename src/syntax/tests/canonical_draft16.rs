@@ -294,3 +294,16 @@ fn underscore_declaration_diagnostics_cover_value_and_kind_names() {
         }
     }
 }
+
+#[test]
+fn only_participating_fences_contribute_to_root_extension_discovery() {
+    for (lang, participates) in [
+        ("mech:child", false),
+        ("mech:disabled", false),
+        ("mech:hidden", true),
+        ("mech", true),
+    ] {
+        let text = format!("x := 1\n\n```{lang}\n<month> ::= <u8>\n```\n");
+        assert_eq!(uses_extensions(&retained(&text)), participates, "{lang}");
+    }
+}

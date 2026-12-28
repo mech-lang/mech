@@ -161,6 +161,7 @@ fn constructor_collisions_name_both_sites_in_either_order() {
                         "line 1",
                         "line 2",
                         "rename",
+                        "Use +> imported-month := calendar/month",
                     ],
                 );
             }
@@ -262,6 +263,140 @@ pub fn source_names(ex: &GraphNumericBackend, opt: Optimizations) {
             on_resolver(ex, opt, &source, Default::default(), sources, None, |rt| {
                 assert_eq!(output(rt), Data::U8(6))
             });
+        }
+    }
+}
+
+#[test]
+fn child_declarations_do_not_shadow_the_active_unit() {
+    cpu(scopes)
+}
+
+pub fn scopes(ex: &GraphNumericBackend, opt: Optimizations) {
+    for scope in ["disabled", "child"] {
+        for src in [
+            format!("```mech:{scope}\n<m> := <u8>\n```\n\nout<m> := 1.5\nout"),
+            format!("out<m> := 1.5\n\n```mech:{scope}\n<m> := <u8>\n```\n\nout"),
+        ] {
+            on_routes(ex, opt, &src, |rt| {
+                assert_eq!(output(rt), Data::F64(F64Bits::from_f64(1.5)));
+            });
+        }
+    }
+    check(ex, opt, "<m> := <u8>\nout<m> := 7\nout", 7);
+}
+
+#[test]
+fn private_results_can_be_forwarded_without_naming_the_hidden_kind() {
+    cpu(private_results)
+}
+
+pub fn private_results(ex: &GraphNumericBackend, opt: Optimizations) {
+    let private = CALENDAR.replace("<+ month\n<+ day\n", "");
+    let modules = &[("calendar", private.as_str())];
+    let import = "+> calendar/{six, take}";
+    on_modules(
+        ex,
+        opt,
+        &format!("{import}\nx := six()\ntake(x)"),
+        Default::default(),
+        modules,
+        |rt| {
+            assert_eq!(output(rt), Data::U8(6));
+        },
+    );
+    for (body, reason) in [
+        ("x<month> := six()", "unknown kind 'month'"),
+        ("month(6)", "inaccessible constructor month"),
+        ("+> calendar/month\nmonth(6)", "missing export month"),
+        (
+            "+> calendar/<month>\nx<month> := six()",
+            "missing export <month>",
+        ),
+        ("x<u8:1..=12> := six()", "cannot unwrap calendar/month"),
+    ] {
+        reject_module(opt, &format!("{import}\n{body}"), modules, reason);
+    }
+}
+
+#[test]
+fn navigation_requires_exact_unwrapping_in_the_defining_module() {
+    cpu(navigation)
+}
+
+pub fn navigation(ex: &GraphNumericBackend, opt: Optimizations) {
+    let nav = r#"<heading> ::= <u64:0..360>
+from-degrees(x<u64>) => (h<heading>) :=
+  wrapped<u64:0..360> := x % 360
+  h := heading(wrapped).
+degrees(h<heading>) => (d<u64>) :=
+  raw<u64:0..360> := h
+  d := raw.
+<+ <heading>
+<+ from-degrees
+<+ degrees"#;
+    let client = "+> navigation/*\ndegrees(from-degrees(450))";
+    let modules = &[("navigation", nav)];
+    on_modules(ex, opt, client, Default::default(), modules, |rt| {
+        assert_eq!(output(rt), Data::U64(90));
+    });
+    for (expr, reason) in [
+        ("heading(90)", "inaccessible constructor heading"),
+        ("90<heading>", "private constructor navigation/heading"),
+        ("h<heading> := 90", "private constructor navigation/heading"),
+        (
+            "r<u64:0..360> := from-degrees(90)",
+            "cannot unwrap navigation/heading",
+        ),
+    ] {
+        reject_module(opt, &format!("+> navigation/*\n{expr}"), modules, reason);
+    }
+    let wrong = nav.replace("raw<u64:0..360>", "raw<u64>");
+    reject_module(
+        opt,
+        client,
+        &[("navigation", &wrong)],
+        "cannot unwrap navigation/heading",
+    );
+}
+
+#[test]
+fn parameterized_families_preserve_their_origin_and_arguments() {
+    cpu(families)
+}
+
+pub fn families(ex: &GraphNumericBackend, opt: Optimizations) {
+    let geo = r#"<vector3(*T)> := <matrix(T, 3, 1)>
+<point(*T)> ::= <vector3(T)>
+<direction(*T)> ::= <vector3(T)>
+<location(*T)> := <point(T)>
+first(p<point(f64)>) => <f64> := p[1].
+<+ point
+<+ direction
+<+ <location>
+<+ first"#;
+    let bridge = "+> geo/*\n<+ point\n<+ direction\n<+ <location>\n<+ first";
+    let modules = &[("geo", geo), ("bridge", bridge), ("other", geo)];
+    for module in ["geo", "bridge"] {
+        let head = format!("+> {module}/{{point,direction,<location>,first}}");
+        let source = format!("{head}\np<location(f64)> := point([1; 2; 3])\nfirst(p)");
+        on_modules(ex, opt, &source, Default::default(), modules, |rt| {
+            assert_eq!(output(rt), Data::F64(F64Bits::from_f64(1.)));
+        });
+        for (expr, reason) in [
+            (
+                "first(direction([1; 2; 3]))",
+                "expected geo/point, found geo/direction",
+            ),
+            (
+                "+> foreign := other/point\nfirst(foreign([1; 2; 3]))",
+                "expected geo/point, found other/point",
+            ),
+            ("first(point([1u8; 2u8; 3u8]))", "geo/point"),
+            ("first([1; 2; 3])", "explicit constructor geo/point"),
+            ("location([1; 2; 3])", "inaccessible constructor location"),
+        ] {
+            reject_module(opt, &format!("{head}\n{expr}"), modules, reason);
         }
     }
 }
