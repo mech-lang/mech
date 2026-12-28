@@ -430,3 +430,76 @@ pub fn check_revised_baseline(ex: &GraphNumericBackend, opt: Optimizations) {
         }
     }
 }
+
+/// Decimal inputs round to the exact encodings in the second column.
+/// The third column is the required encoding after a live division by two.
+/// None requests a live overflow instead, with the input retained on retry.
+pub fn check_float_edges(ex: &GraphNumericBackend, opt: Optimizations) {
+    use mech_core::snapshot::F32Bits;
+    let single = |bits| Data::F32(F32Bits::from_bits(bits));
+    let double = |bits| Data::F64(F64Bits::from_bits(bits));
+    for (kind, literal, initial, result) in [
+        (
+            "f32",
+            "1.1754943508222875e-38",
+            single(0x0080_0000),
+            Some(single(0x0040_0000)),
+        ),
+        ("f32", "1.401298464324817e-45", single(1), Some(single(0))),
+        (
+            "f32",
+            "-1.401298464324817e-45",
+            single(0x8000_0001),
+            Some(single(0x8000_0000)),
+        ),
+        ("f32", "4.203895392974451e-45", single(3), Some(single(2))),
+        ("f32", "3.4028234663852886e38", single(0x7f7f_ffff), None),
+        (
+            "f64",
+            "2.2250738585072014e-308",
+            double(0x0010_0000_0000_0000),
+            Some(double(0x0008_0000_0000_0000)),
+        ),
+        ("f64", "4.9406564584124654e-324", double(1), Some(double(0))),
+        (
+            "f64",
+            "-4.9406564584124654e-324",
+            double(0x8000_0000_0000_0001),
+            Some(double(0x8000_0000_0000_0000)),
+        ),
+        ("f64", "1.4821969375237396e-323", double(3), Some(double(2))),
+        (
+            "f64",
+            "1.7976931348623157e308",
+            double(0x7fef_ffff_ffff_ffff),
+            None,
+        ),
+    ] {
+        let op = if result.is_some() { "/=" } else { "*=" };
+        for prefix in ["", "distance<m> := 1\n"] {
+            let source = format!("{prefix}~x<{kind}> := {literal}\n~> tick {{ x {op} 2 }}\nx");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), initial, "{source}");
+                if let Some(expected) = &result {
+                    rt.step_active_program()
+                        .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+                    assert_eq!(&output(rt), expected, "{source}");
+                } else {
+                    for _ in 0..2 {
+                        let error = rt.step_active_program().err().expect("live overflow");
+                        assert!(
+                            format!("{error:?}").contains("Arithmetic"),
+                            "{source}: {error:?}"
+                        );
+                        assert_eq!(output(rt), initial, "{source}");
+                    }
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn live_float_edges() {
+    cpu(check_float_edges);
+}

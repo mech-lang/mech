@@ -68,26 +68,11 @@ fn gpu_source_and_bytecode() {
     }
 }
 
-#[test]
-fn checked_call_boundaries() {
-    use parity::review_composition::*;
+fn each_numeric_executor(probe: impl Fn(&str, &GraphNumericBackend, Optimizations)) {
     let run = |name: &str, backend: Option<Box<dyn NumericBackend>>, opt: Optimizations| {
         let executor = GraphNumericBackend::new(backend, opt.lanes, opt.lanes);
         assert_eq!(executor.name(), name);
-        parity::platform_composition::check(&executor, opt);
-        check_revised_baseline(&executor, opt);
-        check_fixed_receiver(&executor, opt);
-        check_wildcard_axis(&executor, opt);
-        check_dependent_result(&executor, opt);
-        check_scalar_witness(&executor, opt);
-        check_exact_scaling(&executor, opt);
-        check_callback_in_selector(&executor, opt);
-        check_boolean_table_cell(&executor, opt);
-        eprintln!(
-            "checked call boundaries {name} optimized={} passed, final table division {:?}",
-            opt.lanes,
-            executor.stats()
-        );
+        probe(name, &executor, opt);
     };
     for opt in [Optimizations::NONE, Optimizations::ALL] {
         run("interpreter", None, opt);
@@ -105,6 +90,35 @@ fn checked_call_boundaries() {
             run("gpu", Some(gpu), opt);
         }
     }
+}
+
+#[test]
+fn live_float_edges_all_executors() {
+    each_numeric_executor(|name, executor, opt| {
+        parity::review_composition::check_float_edges(executor, opt);
+        eprintln!("float boundaries {name} optimized={} passed", opt.lanes);
+    });
+}
+
+#[test]
+fn checked_call_boundaries() {
+    use parity::review_composition::*;
+    each_numeric_executor(|name, executor, opt| {
+        parity::platform_composition::check(executor, opt);
+        check_revised_baseline(executor, opt);
+        check_fixed_receiver(executor, opt);
+        check_wildcard_axis(executor, opt);
+        check_dependent_result(executor, opt);
+        check_scalar_witness(executor, opt);
+        check_exact_scaling(executor, opt);
+        check_callback_in_selector(executor, opt);
+        check_boolean_table_cell(executor, opt);
+        eprintln!(
+            "checked call boundaries {name} optimized={} passed, final table division {:?}",
+            opt.lanes,
+            executor.stats()
+        );
+    });
 }
 
 fn full_trace(backend: impl Fn() -> Option<Box<dyn NumericBackend>>) {
