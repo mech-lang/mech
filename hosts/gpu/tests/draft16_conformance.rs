@@ -113,6 +113,7 @@ fn checked_call_boundaries() {
     use parity::review_composition::*;
     each_numeric_executor(|name, executor, opt| {
         parity::platform_composition::check(executor, opt);
+        catalog_parity::calls(executor, opt);
         check_revised_baseline(executor, opt);
         check_tick_result(executor, opt);
         check_opaque_results(executor, opt);

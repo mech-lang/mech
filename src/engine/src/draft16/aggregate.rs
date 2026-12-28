@@ -844,21 +844,53 @@ impl Frame<'_> {
                 choices.insert(f.origin.clone(), key.clone());
             }
         }
-        for (local, &path) in &self.module.builtins {
-            if matches!(
-                (path, member, &receiver.kind),
-                ("map/keys", "keys", Kind::Map(..))
-                    | ("sequence/length", "length", Kind::Set(_) | Kind::Matrix(..))
+        // Project by the exported member, independently of the spelling
+        // installed for explicit calls. Retain the selected conversions.
+        let scope = &self.module.catalog;
+        let mut selected = BTreeMap::new();
+        if let Some(catalog) = &scope.distribution
+            && let Ok(actual) = super::catalog::argument(&receiver)
+        {
+            for candidate in scope.names.receiver_members(
+                catalog,
+                Some(&actual),
+                crate::ReceiverMemberQuery {
+                    exact_name: Some(member),
+                    ..Default::default()
+                },
             ) {
-                choices.insert(path.into(), local.clone());
+                let Some(local) = candidate.visible_names.iter().find(|key| {
+                    !self.module.symbols.contains_key(key.as_str())
+                        && !self.locals.bindings.contains_key(key.as_str())
+                        && !self.captures.contains_key(key.as_str())
+                }) else {
+                    continue;
+                };
+                match candidate.compatibility {
+                    crate::ReceiverMemberCompatibility::Available {
+                        resolution, rule, ..
+                    } => {
+                        selected.insert(candidate.canonical_name.clone(), (resolution, rule));
+                        choices.insert(candidate.canonical_name, local.clone());
+                    }
+                    crate::ReceiverMemberCompatibility::Ambiguous(e) => return Err(e.to_string()),
+                    _ => {}
+                }
             }
         }
-        // sequence/length is a prelude candidate. An import alias must
-        // neither remove this projection nor add a second operation.
-        if member == "length" && matches!(receiver.kind, Kind::Set(_) | Kind::Matrix(..)) {
-            choices
-                .entry("sequence/length".into())
-                .or_insert_with(|| "sequence/length".into());
+        for (local, path) in &self.module.builtins {
+            if matches!(
+                (path.canonical_name.as_str(), member, &receiver.kind),
+                ("map/keys", "keys", Kind::Map(..))
+            ) {
+                choices.insert(path.canonical_name.clone(), local.clone());
+            }
+        }
+        if member == "length"
+            && matches!(receiver.kind, Kind::Set(_) | Kind::Matrix(..))
+            && scope.prelude("sequence/length").is_some()
+        {
+            choices.insert("sequence/length".into(), "sequence/length".into());
         }
         if choices.len() != 1 {
             return Err(if choices.is_empty() {
@@ -873,7 +905,9 @@ impl Frame<'_> {
         let (origin, local) = choices.into_iter().next().unwrap();
         let args = [Expr::Name(name.into())];
         if origin == "sequence/length" {
-            self.intrinsic(Dispatch::Catalog("sequence/length"), &args, Some(site))
+            self.intrinsic(Dispatch::Intrinsic("sequence/length"), &args, Some(site))
+        } else if let Some(resolved) = selected.remove(&origin) {
+            self.call_with_receiver(&local, &args, Some(site), Some((receiver, resolved)))
         } else {
             self.checked_call(&local, &args, Some(site))
         }

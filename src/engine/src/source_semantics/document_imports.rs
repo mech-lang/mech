@@ -29,25 +29,18 @@ impl SemanticBuilder {
     ) -> Result<(), SourceSemanticError> {
         let syntax = import.syntax();
         let body = self.required(import.body(), syntax, "a module import body")?;
+        let Some(module) = catalog_module(&body, syntax)? else {
+            return Ok(());
+        };
         #[cfg(feature = "dynamic-modules")]
         {
             // Resolve ABI imports at the shared canonical import boundary,
             // before namespace/glob exports are enumerated. Source modules and
             // context imports retain their resolver-owned authority.
-            let context_import = matches!(&body,
-                CanonicalModuleImportBodySyntax::AliasedItem(body)
-                    if body.alias().is_some_and(|alias| alias.context().is_some()));
-            if !context_import {
-                let module = match &body {
-                    CanonicalModuleImportBodySyntax::Module(body) => body.module(),
-                    CanonicalModuleImportBodySyntax::AliasedItem(body) => body.module(),
-                    CanonicalModuleImportBodySyntax::Suffix(body) => body.module(),
-                };
-                let module = node_text(self.required(module, syntax, "a module name")?.syntax())?;
-                if !resolved_source_modules.contains(&module)
-                    && let Some(catalog) = self.function_catalog.as_ref()
-                    && !catalog.has_module(&module)
-                {
+            if !resolved_source_modules.contains(&module)
+                && let Some(catalog) = self.function_catalog.as_ref()
+                && !catalog.has_module(&module)
+            {
                     let mut builder = mech_core::FunctionCatalogBuilder::from_catalog(catalog);
                     crate::install_dynamic_source_module(&mut builder, &module).map_err(
                         |error| SourceSemanticError {
@@ -62,80 +55,8 @@ impl SemanticBuilder {
                             error.display_message(),
                         )
                     })?));
-                }
             }
         }
-        let (module, items) = match body {
-            CanonicalModuleImportBodySyntax::Module(body) => {
-                let module = self.required(body.module(), syntax, "a module name")?;
-                let module = node_text(module.syntax())?;
-                let items =
-                    self.function_catalog
-                        .as_ref()
-                        .map(|catalog| {
-                            catalog
-                                .module_exports(&module)
-                                .filter_map(|export| {
-                                    export.item.as_ref().map(|item| {
-                                        (item.clone(), Some(format!("{module}/{item}")))
-                                    })
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                (module, items)
-            }
-            CanonicalModuleImportBodySyntax::AliasedItem(body) => {
-                let alias = self.required(body.alias(), syntax, "a module item alias")?;
-                if alias.context().is_some() {
-                    return Ok(());
-                }
-                let alias = self.required(
-                    alias.value().and_then(|alias| alias.path()),
-                    syntax,
-                    "a value alias",
-                )?;
-                let module = self.required(body.module(), syntax, "a module name")?;
-                let item = self.required(body.item(), syntax, "a module item")?;
-                (
-                    node_text(module.syntax())?,
-                    vec![(node_text(item.syntax())?, Some(node_text(alias.syntax())?))],
-                )
-            }
-            CanonicalModuleImportBodySyntax::Suffix(body) => {
-                let module = node_text(
-                    self.required(body.module(), syntax, "a module name")?
-                        .syntax(),
-                )?;
-                if body.is_glob() {
-                    let items = self
-                        .function_catalog
-                        .as_ref()
-                        .map(|catalog| {
-                            catalog
-                                .module_exports(&module)
-                                .filter_map(|export| {
-                                    export.item.as_ref().map(|item| (item.clone(), None))
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    (module, items)
-                } else if let Some(group) = body.group() {
-                    let items = group
-                        .items()
-                        .map(|item| {
-                            let path = self.required(item.path(), syntax, "a module item")?;
-                            Ok((node_text(path.syntax())?, None))
-                        })
-                        .collect::<Result<_, SourceSemanticError>>()?;
-                    (module, items)
-                } else {
-                    let item = self.required(body.item(), syntax, "a module item")?;
-                    (module, vec![(node_text(item.syntax())?, None)])
-                }
-            }
-        };
         if resolved_source_modules.contains(&module) {
             return Ok(());
         }
@@ -153,18 +74,12 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             });
         }
+        let items = catalog_items(&module, &body, syntax, catalog.module_exports(&module))?;
         let imports_sort_order = matches!(module.as_str(), "table" | "sequence")
-            && items.iter().any(|(item, _)| item == "sort-indices");
-        for (item, alias) in items {
-            let export =
-                catalog
-                    .module_export(&module, &item)
-                    .ok_or_else(|| SourceSemanticError {
-                        code: "source-semantics/unknown-function-import",
-                        message: format!("module {module} has no function {item}"),
-                        anchor: SourceSemanticAnchor::for_node(syntax),
-                    })?;
-            let name = alias.unwrap_or_else(|| item.rsplit('/').next().unwrap_or(&item).to_owned());
+            && items
+                .iter()
+                .any(|(_, item)| item.item.as_deref() == Some("sort-indices"));
+        for (name, export) in items {
             let document_callable = self.has_document_callable(&name);
             let environment = self
                 .function_environment
@@ -213,5 +128,98 @@ impl SemanticBuilder {
                 .insert("sequence/sort-order".into(), schema);
         }
         Ok(())
+    }
+}
+
+/// Use the retained module/item nodes in either declaration collector. A
+/// context alias belongs to the provider resolver, even for a catalog name.
+pub(crate) fn catalog_module(
+    body: &CanonicalModuleImportBodySyntax,
+    syntax: &SyntaxNode,
+) -> Result<Option<String>, SourceSemanticError> {
+    use CanonicalModuleImportBodySyntax as Import;
+    let root = match body {
+        Import::Module(m) => m.module(),
+        Import::Suffix(m) => m.module(),
+        Import::AliasedItem(m) => {
+            if m.alias().is_some_and(|alias| alias.context().is_some()) {
+                return Ok(None);
+            }
+            m.module()
+        }
+    }
+    .ok_or_else(|| {
+        internal(
+            SourceSemanticAnchor::for_node(syntax),
+            "missing module name".into(),
+        )
+    })?;
+    node_text(root.syntax()).map(Some)
+}
+
+/// Select the whole import before installing names. Keep the canonical
+/// export for projection lookup even when the call spelling is renamed.
+pub(crate) fn catalog_items<'a>(
+    module: &str,
+    body: &CanonicalModuleImportBodySyntax,
+    syntax: &SyntaxNode,
+    exports: impl Iterator<Item = &'a mech_core::FunctionExport>,
+) -> Result<Vec<(String, &'a mech_core::FunctionExport)>, SourceSemanticError> {
+    use CanonicalModuleImportBodySyntax as Import;
+    let visible = exports
+        .filter_map(|export| Some((export.item.as_deref()?, export)))
+        .collect::<BTreeMap<_, _>>();
+    let leaf = |item: &str| item.rsplit('/').next().unwrap_or(item).to_owned();
+    let select = |item: String, alias: Option<String>| {
+        let export = visible
+            .get(item.as_str())
+            .copied()
+            .ok_or_else(|| SourceSemanticError {
+                code: "source-semantics/unknown-function-import",
+                message: format!("module {module} has no function {item}"),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            })?;
+        Ok((alias.unwrap_or_else(|| leaf(&item)), export))
+    };
+    let missing = || {
+        internal(
+            SourceSemanticAnchor::for_node(syntax),
+            "missing module item or alias".into(),
+        )
+    };
+    match body {
+        Import::Module(_) => Ok(visible
+            .into_iter()
+            .map(|(name, export)| (format!("{module}/{name}"), export))
+            .collect()),
+        Import::AliasedItem(m) => {
+            let alias = m
+                .alias()
+                .and_then(|a| a.value())
+                .and_then(|a| a.path())
+                .ok_or_else(missing)?;
+            let item = m.item().ok_or_else(missing)?;
+            Ok(vec![select(
+                node_text(item.syntax())?,
+                Some(node_text(alias.syntax())?),
+            )?])
+        }
+        Import::Suffix(m) if m.is_glob() => Ok(visible
+            .into_iter()
+            .map(|(name, export)| (leaf(name), export))
+            .collect()),
+        Import::Suffix(m) => {
+            if let Some(group) = m.group() {
+                group
+                    .items()
+                    .map(|item| select(node_text(item.path().ok_or_else(missing)?.syntax())?, None))
+                    .collect()
+            } else {
+                Ok(vec![select(
+                    node_text(m.item().ok_or_else(missing)?.syntax())?,
+                    None,
+                )?])
+            }
+        }
     }
 }

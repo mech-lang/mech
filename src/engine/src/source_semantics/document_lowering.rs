@@ -22,7 +22,7 @@ pub(super) mod linked_source_functions;
 use linked_source_functions::{LinkedSourceFunction, LinkedSourceScope};
 
 #[path = "document_imports.rs"]
-mod document_imports;
+pub(super) mod document_imports;
 #[path = "document_types.rs"]
 mod document_types;
 

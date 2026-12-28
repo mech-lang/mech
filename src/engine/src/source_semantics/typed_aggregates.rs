@@ -591,19 +591,17 @@ impl Scalars<'_> {
             }
             (
                 Expr::Call(name, args, site),
-                Kind::Nominal { .. } | Kind::Record(_) | Kind::Table(..) | Kind::Tuple(_),
+                Kind::Nominal { .. }
+                | Kind::Record(_)
+                | Kind::Table(..)
+                | Kind::Tuple(_)
+                | Kind::Matrix(..),
             ) => {
                 let call = site
                     .get()
                     .ok_or_else(|| self.error("missing checked aggregate call"))?;
                 let edge = self.checked_call(module, name, args, call, locals, slots)?;
                 self.store_member(edge, &call.signature.result, kind)
-            }
-            (Expr::Call(name, args, checked), Kind::Matrix(..)) => {
-                let plan = checked
-                    .get()
-                    .ok_or_else(|| self.error("an unchecked aggregate call"))?;
-                self.matrix_call(module, locals, name, args, plan, kind, slots)
             }
             (_, Kind::Option(_)) => {
                 self.optional_store(module, locals, expr, kind, Destination::Initializer, slots)
@@ -874,71 +872,6 @@ impl Scalars<'_> {
             };
             Ok((test, result))
         })
-    }
-
-    fn matrix_call(
-        &mut self,
-        module: &Module,
-        locals: &Locals<'_>,
-        name: &str,
-        args: &[Expr],
-        plan: &crate::draft16::CheckedCall,
-        target: &Kind,
-        slots: &super::tick::Slots<'_>,
-    ) -> Result<PendingValue> {
-        if let (
-            Dispatch::Catalog(op @ "combinatorics/n-choose-k"),
-            [arg, count],
-            [param, k],
-            [input, _],
-            matrix @ Kind::Matrix(..),
-        ) = (
-            plan.target.clone(),
-            args,
-            plan.signature.inputs.as_slice(),
-            plan.inputs.as_slice(),
-            plan.signature.result.as_ref(),
-        ) {
-            self.verify_catalog(op)?;
-            let value = self.aggregate(module, locals, arg, input, slots)?;
-            let value = self.store_matrix(value, input, &param.kind)?;
-            let count = self.cell(module, locals, count, &k.kind, Destination::Argument, slots)?;
-            let schema = self.cell_schema(matrix)?;
-            let result = self.builder.emit_checked_operation(
-                op,
-                vec![value, count],
-                schema,
-                self.syntax,
-                "call",
-                None,
-            )?;
-            return self.store_matrix(result, &plan.signature.result, target);
-        }
-        if let (Dispatch::Catalog(op), [arg], [param], [input]) = (
-            plan.target.clone(),
-            args,
-            plan.signature.inputs.as_slice(),
-            plan.inputs.as_slice(),
-        ) {
-            self.verify_catalog(op)?;
-            let value = self.aggregate(module, locals, arg, input, slots)?;
-            let value = self.store_matrix(value, input, &param.kind)?;
-            if param.kind != *plan.signature.result {
-                return Err(self.error("a shape-changing unary operation"));
-            }
-            let schema = self.builder.schema_draft_of(value)?;
-            let result = self.builder.emit_checked_operation(
-                op,
-                vec![value],
-                schema,
-                self.syntax,
-                "call",
-                None,
-            )?;
-            return self.store_matrix(result, &plan.signature.result, target);
-        }
-        let edge = self.checked_call(module, name, args, plan, locals, slots)?;
-        self.store_matrix(edge, &plan.signature.result, target)
     }
 }
 
@@ -1517,7 +1450,7 @@ impl<'g> Scalars<'g> {
             .push_selected(false, inputs, captures, arms, output, syntax))
     }
 
-    fn cell_schema(&self, k: &Kind) -> Result<SchemaDraft> {
+    pub(super) fn cell_schema(&self, k: &Kind) -> Result<SchemaDraft> {
         let schema = match k {
             Kind::Option(payload) => {
                 let mut schema = self.cell_schema(payload)?;

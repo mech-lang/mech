@@ -19,6 +19,7 @@ mod replacement;
 pub use replacement::SendIntent;
 mod aggregate;
 mod call;
+mod catalog;
 mod eval;
 #[cfg(test)]
 pub use eval::schema as provider_schema;
@@ -138,7 +139,8 @@ pub struct Module {
     exports: Interface,
     selections: Vec<String>,
     locations: BTreeMap<String, usize>,
-    builtins: BTreeMap<String, &'static str>,
+    catalog: crate::source_semantics::CatalogScope,
+    builtins: BTreeMap<String, mech_core::FunctionExport>,
     symbols: BTreeMap<String, Export>,
     functions: BTreeMap<String, Function>,
     // A template is never annotated in place. Only a symbolic check of a
@@ -413,10 +415,34 @@ impl Module {
     /// Resolve and check without granting access or loading a provider.
     #[cfg(feature = "compiler")]
     pub fn compile(name: &str, source: &str, imports: &[Interface]) -> Result<Self> {
+        Self::compile_source(name, source, imports, None)
+    }
+
+    /// Check a source module against the exact exports selected by the host.
+    #[cfg(feature = "compiler")]
+    pub fn compile_with_catalog(
+        name: &str,
+        source: &str,
+        imports: &[Interface],
+        catalog: Arc<mech_core::FunctionCatalog>,
+    ) -> Result<Self> {
+        Self::compile_source(name, source, imports, Some(catalog))
+    }
+
+    #[cfg(feature = "compiler")]
+    fn compile_source(
+        name: &str,
+        source: &str,
+        imports: &[Interface],
+        catalog: Option<Arc<mech_core::FunctionCatalog>>,
+    ) -> Result<Self> {
         let document = syntax::parse_document(source).map_err(|e| format!("{name}: {e}"))?;
-        crate::CanonicalSourceFrontend::default()
-            .lower_typed_module(&document)?
-            .check(name, imports)
+        let module = crate::CanonicalSourceFrontend::default().lower_typed_module(&document)?;
+        match catalog {
+            Some(catalog) => module.with_function_catalog(catalog),
+            None => module,
+        }
+        .check(name, imports)
     }
 
     #[cfg(feature = "compiler")]
@@ -424,8 +450,9 @@ impl Module {
         name: &str,
         statements: Vec<syntax::Statement>,
         imports: &[Interface],
+        catalog: crate::source_semantics::CatalogScope,
     ) -> Result<Self> {
-        let mut module = Self::collect(name, statements, imports)?;
+        let mut module = Self::collect(name, statements, imports, catalog)?;
         module.check().map_err(|e| format!("{name}: {e}"))?;
         Ok(module)
     }

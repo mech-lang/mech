@@ -69,6 +69,29 @@ impl CheckedCall {
         {
             return Err("incomplete ordered argument list".into());
         }
+        if let Dispatch::Catalog(call) = &self.target {
+            let selected = &call.overload;
+            let [output] = selected.outputs.as_ref() else {
+                return Err("incomplete catalog output".into());
+            };
+            if selected.candidate_ids.is_empty()
+                || selected.conversions.len() != count
+                || call.export.exposure == mech_core::FunctionExposure::Internal
+                || call.contract.interaction != mech_core::ExternalInteraction::Pure
+                || self.signature.writes != Some(0)
+                || self.summary.writes != Bound::ZERO
+                || !self.summary.requires.is_empty()
+                || catalog::platform_kind(output.kind())? != *self.signature.result
+            {
+                return Err("inconsistent catalog selection".into());
+            }
+            for (input, conversion) in params.iter().zip(&selected.conversions) {
+                if input.consume || catalog::platform_kind(conversion.target.kind())? != input.kind
+                {
+                    return Err("inconsistent catalog conversion".into());
+                }
+            }
+        }
         if let Dispatch::Constructor = self.target
             && (count != 1
                 || !matches!(&*self.signature.result,Kind::Nominal{repr,..} if **repr==params[0].kind))
@@ -416,6 +439,33 @@ impl Program {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn catalog_call_requires_selected_conversion_and_overload() {
+        let module = Module::compile("app", "+> math\nx := math/sqrt(4.0)", &[]).unwrap();
+        let Form::Define {
+            value: Expr::Call(_, _, site),
+            ..
+        } = &module.globals.last().unwrap().form
+        else {
+            panic!()
+        };
+        let original = site.get().unwrap();
+        original.verify(1).unwrap();
+        for missing in ["overload", "conversion", "output"] {
+            let mut call = original.clone();
+            let Dispatch::Catalog(target) = &mut call.target else {
+                panic!()
+            };
+            let selection = &mut Arc::make_mut(target).overload;
+            match missing {
+                "overload" => selection.candidate_ids = Box::default(),
+                "conversion" => selection.conversions = Box::default(),
+                _ => selection.outputs = Box::default(),
+            }
+            assert!(call.verify(1).unwrap_err().contains("catalog"), "{missing}");
+        }
+    }
+
     fn incomplete_call(drop: impl FnOnce(&mut CheckedCall), expected: &str) {
         let mut module = Module::compile(
             "rows",

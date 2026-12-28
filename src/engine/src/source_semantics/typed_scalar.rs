@@ -211,6 +211,7 @@ impl Scalars<'_> {
                 self.aggregate(module, locals, expr, kind, slots)
             }
             Kind::Bool => self.boolean(module, locals, expr, self.depth, slots),
+            Kind::String => self.text(module, locals, expr, slots),
             Kind::Option(_) => self.optional_store(module, locals, expr, kind, site, slots),
             Kind::Matrix(..) | Kind::Table(..) | Kind::Record(_) | Kind::Tuple(_) => {
                 self.aggregate(module, locals, expr, kind, slots)
@@ -220,6 +221,38 @@ impl Scalars<'_> {
                 Ok(self.convert_kind(module, raw, kind, site)?.edge())
             }
         }
+    }
+
+    fn text(
+        &mut self,
+        module: &Module,
+        locals: &Locals<'_>,
+        expr: &Expr,
+        slots: &super::tick::Slots<'_>,
+    ) -> Result<PendingValue> {
+        let text = match expr {
+            Expr::Text(text) => text.as_str(),
+            Expr::Name(key) => match self.aggregates.and_then(|scope| scope.get(key.as_str())) {
+                Some(Operand::Value(edge) | Operand::Numeric(edge, Kind::String)) => {
+                    return Ok(*edge);
+                }
+                _ => module
+                    .capture(key)
+                    .and_then(|v| v.text())
+                    .ok_or_else(|| self.error(format!("unknown text value {key}")))?,
+            },
+            Expr::Call(name, args, site) => {
+                let plan = site
+                    .get()
+                    .ok_or_else(|| self.error("missing text call plan"))?;
+                return self.checked_call(module, name, args, plan, locals, slots);
+            }
+            _ => return Err(self.error("unavailable text input")),
+        };
+        Ok(self.builder.constant(
+            BuiltinSchema::String,
+            ValueDataDraft::String(text.to_owned()),
+        ))
     }
 
     pub(super) fn boolean(
@@ -271,17 +304,7 @@ impl Scalars<'_> {
         if let Some(CheckedOperation::Equality(op)) = &checked.operation {
             let mut operand = |value: &Expr| match &checked.left {
                 Kind::Bool => self.boolean(module, locals, value, depth, slots),
-                _ => match value {
-                    Expr::Text(s) => Ok(self
-                        .builder
-                        .constant(BuiltinSchema::String, ValueDataDraft::String(s.clone()))),
-                    Expr::Name(key) if let Some(s) = module.capture(key).and_then(|v| v.text()) => {
-                        Ok(self
-                            .builder
-                            .constant(BuiltinSchema::String, ValueDataDraft::String(s.into())))
-                    }
-                    _ => Err(self.error("unavailable text comparison input")),
-                },
+                _ => self.text(module, locals, value, slots),
             };
             let a = operand(lhs)?;
             let b = operand(rhs)?;
@@ -299,12 +322,6 @@ impl Scalars<'_> {
         };
         self.builder
             .numeric_comparison(*op, [left.edge, right.edge], comparison, self.syntax)
-    }
-
-    pub(super) fn verify_catalog(&self, op: &str) -> Result<()> {
-        let declared = self.builder.export_declaration(op, self.syntax)?;
-        self.builder
-            .verify_checked_declaration(op, &declared, self.syntax)
     }
 
     /// Traverse either one magnitude or a whole edge with the conversions
@@ -547,7 +564,10 @@ impl Scalars<'_> {
             };
             values.push(Operand::Numeric(edge, param));
         }
-        if matches!(plan.target, Dispatch::Catalog(_) | Dispatch::Component(_)) {
+        if matches!(
+            plan.target,
+            Dispatch::Catalog(_) | Dispatch::Intrinsic(_) | Dispatch::Component(_)
+        ) {
             let inputs = values
                 .iter()
                 .map(|value| match value {
@@ -555,33 +575,59 @@ impl Scalars<'_> {
                     _ => Err(self.error("invalid catalog argument")),
                 })
                 .collect::<Result<Vec<_>>>()?;
-            if let (Dispatch::Catalog("sequence/length"), [row]) = (&plan.target, inputs.as_slice())
-            {
-                return self.builder.sequence_length(*row, self.syntax);
-            }
-            let result = self.numeric(&plan.signature.result)?;
-            let output = self.scalar_schema(result.repr);
-            let op = match plan.target {
+            match &plan.target {
+                Dispatch::Intrinsic("sequence/length") if inputs.len() == 1 => {
+                    return self.builder.sequence_length(inputs[0], self.syntax);
+                }
                 Dispatch::Component(operation) => {
                     return self.builder.emit_component(
-                        operation,
+                        *operation,
                         inputs,
-                        Some(output.into()),
+                        Some(self.cell_schema(&plan.signature.result)?.into()),
                         self.syntax,
                     );
                 }
-                Dispatch::Catalog(op) => op,
-                _ => unreachable!(),
-            };
-            self.verify_catalog(op)?;
-            return self.builder.emit_checked_operation(
-                op,
-                inputs,
-                output,
-                self.syntax,
-                "call",
-                None,
-            );
+                Dispatch::Catalog(call) => {
+                    let name = call.export.canonical_name.as_str();
+                    let catalog = self
+                        .builder
+                        .function_catalog
+                        .as_ref()
+                        .filter(|c| {
+                            c.exports_for_operation(call.export.operation)
+                                .contains(&call.export)
+                        })
+                        .ok_or_else(|| SemanticBuilder::missing_export(name, self.syntax))?;
+                    let output = self.builder.checked_call_schema(
+                        name,
+                        &inputs,
+                        &call.overload,
+                        &call.rule,
+                        None,
+                        self.syntax,
+                    )?;
+                    if catalog.source_type_declaration(name) != Some(&call.declaration)
+                        || catalog.source_operation_contract(
+                            name,
+                            inputs.len(),
+                            matches!(output.body, SchemaBody::Matrix { .. }),
+                        ) != Some(&call.contract)
+                    {
+                        return Err(self.error(format!(
+                            "incompatible catalog declaration or contract for {name}"
+                        )));
+                    }
+                    return self.builder.emit_checked_operation(
+                        name,
+                        inputs,
+                        output,
+                        self.syntax,
+                        "call",
+                        None,
+                    );
+                }
+                _ => return Err(self.error("unsupported collection intrinsic")),
+            }
         }
         if plan.target == Dispatch::Constructor {
             let [Operand::Numeric(edge, _)] = values.as_slice() else {

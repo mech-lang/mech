@@ -42,15 +42,21 @@ fn retained_root(root: &ResolvedSource) -> MResult<&SourceDocument> {
 
 impl ProgramCompilerView<'_> {
     #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    fn collect_source_module(&self, document: &SourceDocument) -> MResult<CanonicalTypedModule> {
+        Ok(canonical_frontend(document)
+            .lower_typed_module(&document.document())
+            .map_err(canonical_compilation_error)?
+            .with_function_catalog(Arc::clone(&self.function_catalog)))
+    }
+
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     fn link_typed_modules(
         &self,
         document: &SourceDocument,
         root: Option<&ResolvedSource>,
         mut graph: TypedModuleLinker,
     ) -> MResult<(TypedModuleLinker, String)> {
-        let module = canonical_frontend(document)
-            .lower_typed_module(&document.document())
-            .map_err(canonical_compilation_error)?;
+        let module = self.collect_source_module(document)?;
         let name = root
             .and_then(|r| std::path::Path::new(&r.name).file_stem()?.to_str())
             .filter(|n| identifier(n).is_ok())
@@ -269,9 +275,7 @@ impl TypedModuleLinker {
                     resolved.canonical_uri.clone(),
                     canonical_document_dependency_hash(document)?,
                 );
-                let dependency = canonical_frontend(document)
-                    .lower_typed_module(&document.document())
-                    .map_err(canonical_compilation_error)?;
+                let dependency = compiler.collect_source_module(document)?;
                 self.link(compiler, dep, Some(&resolved.canonical_uri), dependency)?;
                 self.origins.insert(dep.into(), resolved.canonical_uri);
             }

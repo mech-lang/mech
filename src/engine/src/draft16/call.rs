@@ -3,141 +3,6 @@ use super::eval::schema;
 use super::module::Closed;
 use super::*;
 
-/// These source names have the same floating overloads as ordinary calls.
-/// Require explicit normalization to a dimensionless quantity before
-/// exposing its representation to the storage-only catalog.
-fn catalog_signature(op: &str, args: &[Value]) -> Result<Signature> {
-    use mech_core::{
-        BuiltinScalarKind, KindExpr, ResolvedType, TypeConstraintOrigin, TypeOverloadCandidate,
-    };
-    if op == "combinatorics/n-choose-k"
-        && let [
-            Value {
-                kind: Kind::Matrix(element, axes),
-                ..
-            },
-            count,
-        ] = args
-    {
-        let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice() else {
-            return Err("combinations need a statically witnessed input extent".into());
-        };
-        let n = h
-            .checked_mul(*w)
-            .and_then(|n| usize::try_from(n).ok())
-            .ok_or("input extent overflow")?;
-        let k = count
-            .number()
-            .and_then(Number::as_u64)
-            .and_then(|k| usize::try_from(k).ok())
-            .filter(|k| *k > 0 && *k <= n)
-            .ok_or("expected a fixed positive selection no larger than the input")?;
-        let width = crate::combinations::checked_combination_count(n, k)
-            .filter(|w| w.checked_mul(k).is_some())
-            .ok_or("combination extent overflow")?;
-        // Both catalog overloads use the same numeric promotion. Preserve
-        // the matrix argument and bind the two new result axes once.
-        let mut sig = catalog_signature(op, &[Value::unknown(element), count.clone()])?;
-        sig.inputs[0].kind = Kind::Matrix(Box::new(sig.inputs[0].kind.clone()), axes.clone());
-        sig.result = Box::new(Kind::Matrix(
-            sig.result,
-            vec![Size::Fixed(k as u64), Size::Fixed(width as u64)],
-        ));
-        return Ok(sig);
-    }
-    // The catalog's shape-preserving unary family applies the same
-    // overload to each lane. Keep the actual axes on both sides.
-    if let [
-        Value {
-            kind: Kind::Matrix(element, axes),
-            ..
-        },
-    ] = args
-        && matches!(
-            mech_core::maintained_math_operation(op),
-            Some(
-                mech_core::MaintainedMathOperation::FloatingUnary
-                    | mech_core::MaintainedMathOperation::AbsoluteValue
-            )
-        )
-    {
-        if !matches!(element.as_ref(), Kind::Numeric(_)) {
-            return Err("a math matrix requires numeric elements".into());
-        }
-        let mut signature = catalog_signature(op, &[Value::unknown(element)])?;
-        signature.inputs[0].kind =
-            Kind::Matrix(Box::new(signature.inputs[0].kind.clone()), axes.clone());
-        signature.result = Box::new(Kind::Matrix(signature.result, axes.clone()));
-        return Ok(signature);
-    }
-    let declaration = mech_core::maintained_source_type_declaration(op)
-        .map_err(|_| format!("missing type declaration for {op}"))?;
-    let candidates = declaration
-        .overloads
-        .iter()
-        .map(|candidate| TypeOverloadCandidate {
-            id: u64::from(candidate.id),
-            scheme: &candidate.scheme,
-        })
-        .collect::<Vec<_>>();
-    let mut inputs = Vec::with_capacity(args.len());
-    for (i, arg) in args.iter().enumerate() {
-        let numeric = match &arg.kind {
-            Kind::Numeric(k) => k.clone(),
-            Kind::Any => arg
-                .number()
-                .ok_or("expected a numeric literal")?
-                .resolved_kind(None)?,
-            _ => return Err(format!("argument {} of {op} must be numeric", i + 1)),
-        };
-        if !numeric.unit.is_scalar() {
-            return Err(format!(
-                "argument {} of {op}: incompatible dimensions",
-                i + 1
-            ));
-        }
-        let repr = numeric.repr.builtin().ok_or("expected a built-in scalar")?;
-        inputs
-            .push(ResolvedType::new(repr.kind_expr(), Box::default()).map_err(|e| e.to_string())?);
-    }
-    let selected = mech_core::resolve_type_overloads(
-        TypeConstraintOrigin::new(op.to_owned(), None),
-        &candidates,
-        &inputs,
-        None,
-    )
-    .map_err(|e| format!("incompatible-call-kind: {e}"))?;
-    let kind = |resolved: &ResolvedType| -> Result<Kind> {
-        let KindExpr::Named(id) = resolved.kind() else {
-            return Err(format!(
-                "expected a scalar in the selected overload for {op}"
-            ));
-        };
-        let repr = BuiltinScalarKind::from_kind_id(*id)
-            .and_then(Repr::from_builtin)
-            .ok_or("expected a numeric scalar")?;
-        Ok(Kind::Numeric(NumericKind::scalar(repr)))
-    };
-    let [result] = selected.outputs.as_ref() else {
-        return Err(format!("expected one result from {op}"));
-    };
-    Ok(Signature {
-        inputs: selected
-            .conversions
-            .iter()
-            .map(|c| {
-                Ok(Param {
-                    name: None,
-                    kind: kind(&c.target)?,
-                    consume: false,
-                })
-            })
-            .collect::<Result<Vec<_>>>()?,
-        result: Box::new(kind(result)?),
-        writes: Some(0),
-    })
-}
-
 impl Frame<'_> {
     pub fn parameters(&mut self, sig: &Signature, values: Option<&[Value]>) -> Result<()> {
         for (i, p) in sig.inputs.iter().enumerate() {
@@ -531,36 +396,51 @@ impl Frame<'_> {
         args: &[Expr],
         site: Option<&std::sync::OnceLock<Box<CheckedCall>>>,
     ) -> Result<Value> {
+        self.call_with_receiver(name, args, site, None)
+    }
+
+    pub(super) fn call_with_receiver(
+        &mut self,
+        name: &str,
+        args: &[Expr],
+        site: Option<&std::sync::OnceLock<Box<CheckedCall>>>,
+        receiver: Option<(Value, super::catalog::Selection)>,
+    ) -> Result<Value> {
         if let Some(Export::Constructor(decl)) = self.module.symbols.get(name) {
             return self.construct(decl, args, site);
         }
-        let catalog = if !self.module.symbols.contains_key(name)
+        let operation = if !self.module.symbols.contains_key(name)
             && !self.locals.bindings.contains_key(name)
             && !self.captures.contains_key(name)
         {
-            match self.module.builtins.get(name).copied() {
-                Some(op) if op.starts_with("math/") || op == "combinatorics/n-choose-k" => Some(op),
-                None if matches!(name, "map/keys" | "sequence/length") => {
-                    return Err(format!("missing import for {name}"));
+            let export = self
+                .module
+                .builtins
+                .get(name)
+                .or_else(|| self.module.catalog.prelude(name));
+            match export.map(|e| e.canonical_name.as_str()) {
+                // The intrinsic collection operations retain the semantic
+                // key or measure shape without unwrapping element values.
+                Some("map/keys") => {
+                    return self.intrinsic(Dispatch::Intrinsic("map/keys"), args, site);
                 }
-                Some(op) => return self.intrinsic(Dispatch::Catalog(op), args, site),
+                Some("sequence/length") => {
+                    return self.intrinsic(Dispatch::Intrinsic("sequence/length"), args, site);
+                }
+                Some("set/proper-subset") => {
+                    return self.intrinsic(Dispatch::Intrinsic("set/proper-subset"), args, site);
+                }
+                Some("set/not-equals") => {
+                    return self.intrinsic(Dispatch::Intrinsic("set/not-equals"), args, site);
+                }
+                Some(_) => export,
                 None => {
-                    let target = if let Some((_, operation)) =
-                        crate::numeric_storage::Component::resolve(name)
-                    {
-                        Dispatch::Component(operation)
-                    } else {
-                        // Appendix A retains the set relations in the prelude.
-                        let op = Module::catalog_exports("set")
-                            .iter()
-                            .copied()
-                            .find(|&op| op == name)
-                            .ok_or_else(|| {
-                                format!("unknown function or inaccessible constructor {name}")
-                            })?;
-                        Dispatch::Catalog(op)
-                    };
-                    return self.intrinsic(target, args, site);
+                    if let Some((_, component)) = crate::numeric_storage::Component::resolve(name) {
+                        return self.intrinsic(Dispatch::Component(component), args, site);
+                    }
+                    return Err(format!(
+                        "source-semantics/unknown-function: unknown function or inaccessible constructor {name}"
+                    ));
                 }
             }
         } else {
@@ -569,11 +449,19 @@ impl Frame<'_> {
         // Source functions supply declared formals. Catalog overloads first
         // need the argument kinds. In either case visit each argument once.
         let mut raw = Vec::with_capacity(args.len());
-        let target = if let Some(op) = catalog {
-            for arg in args {
-                raw.push(self.expr(arg, None, Destination::Argument)?);
-            }
-            let signature = catalog_signature(op, &raw)?;
+        let mut catalog = None;
+        let target = if let Some(op) = operation {
+            let selected = if let Some((value, resolved)) = receiver {
+                raw.push(value);
+                Some(resolved)
+            } else {
+                for arg in args {
+                    raw.push(self.expr(arg, None, Destination::Argument)?);
+                }
+                None
+            };
+            let (signature, checked) = self.module.select_call(&op, &raw, selected)?;
+            catalog = Some(checked);
             Value::unknown(&Kind::Function(signature))
         } else {
             let target = self.read(name)?;
@@ -738,8 +626,8 @@ impl Frame<'_> {
                 _ => None,
             };
             let checked = CheckedCall {
-                target: match catalog {
-                    Some(operation) => Dispatch::Catalog(operation),
+                target: match &catalog {
+                    Some(operation) => Dispatch::Catalog(Arc::clone(operation)),
                     // A current slot value can be known after an assignment.
                     // Its selector and guard still belong to this invocation.
                     None => closed.map_or(Dispatch::Slot, |f| Dispatch::Linked(f.origin.clone())),
@@ -859,7 +747,7 @@ impl Frame<'_> {
             .collect::<Result<Vec<_>>>()?;
         let inputs = values.iter().map(|v| v.kind.clone()).collect::<Vec<_>>();
         let result = match target {
-            Dispatch::Catalog(name) => self.apply_intrinsic(name, &values)?,
+            Dispatch::Intrinsic(name) => self.apply_intrinsic(name, &values)?,
             Dispatch::Component(op) => {
                 let [value] = values.as_slice() else {
                     return Err(format!("{} requires one numeric value", op.operation()));

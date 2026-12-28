@@ -33,13 +33,18 @@ pub struct FunctionEnvironment {
 
 impl FunctionEnvironment {
     pub fn from_catalog_defaults(catalog: &FunctionCatalog) -> MResult<Self> {
-        let mut environment = Self::default();
-
+        let mut environment = Self::from_exports(catalog.all_exports())?;
         for entry in catalog.intrinsic_specializer_entries() {
             environment.enabled_operations.insert(entry.operation.id);
         }
+        Ok(environment)
+    }
 
-        for export in catalog.all_exports() {
+    pub(crate) fn from_exports<'a>(
+        exports: impl Iterator<Item = &'a FunctionExport>,
+    ) -> MResult<Self> {
+        let mut environment = Self::default();
+        for export in exports {
             match export.exposure {
                 FunctionExposure::Internal => {
                     environment.enabled_operations.insert(export.operation);

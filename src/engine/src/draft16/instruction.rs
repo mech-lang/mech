@@ -88,11 +88,23 @@ pub(crate) struct CheckedBinary {
     pub operation: Option<CheckedOperation>,
 }
 
+/// Distribution evidence accompanies a selected call through specialization.
+/// A linker may supply a different catalog, but may not change these ports.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedCatalog {
+    pub export: mech_core::FunctionExport,
+    pub rule: mech_core::ResolvedOutputSchemaRule,
+    pub declaration: mech_core::FunctionTypeDeclaration,
+    pub contract: mech_core::OperationContractDeclaration,
+    pub overload: mech_core::ResolvedOverload,
+}
+
 /// Lexically selected target. Only a slot requires a binding at invocation.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Dispatch {
     Constructor,
-    Catalog(&'static str),
+    Catalog(Arc<CheckedCatalog>),
+    Intrinsic(&'static str),
     Component(crate::numeric_storage::Component),
     Linked(String),
     Slot,

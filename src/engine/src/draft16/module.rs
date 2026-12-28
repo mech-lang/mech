@@ -5,20 +5,10 @@ fn bracketed(text: &str) -> Option<&str> {
 }
 
 impl Module {
-    // Import discovery and binding must agree on which canonical paths
-    // come from the host catalog rather than another source module.
-    pub(crate) fn catalog_exports(module: &str) -> &'static [&'static str] {
-        match module {
-            "map" => &["map/keys"],
-            "sequence" => &["sequence/length"],
-            "set" => &["set/proper-subset", "set/not-equals"],
-            "math" => mech_core::DIMENSIONLESS_MATH_FUNCTIONS,
-            "combinatorics" => &["combinatorics/n-choose-k"],
-            _ => &[],
-        }
-    }
-
-    pub(super) fn empty(name: &str) -> Result<Self> {
+    pub(super) fn empty(
+        name: &str,
+        catalog: crate::source_semantics::CatalogScope,
+    ) -> Result<Self> {
         identifier(name)?;
         Ok(Self {
             name: name.into(),
@@ -36,6 +26,7 @@ impl Module {
             specializations: vec![],
             selections: vec![],
             locations: BTreeMap::new(),
+            catalog,
             builtins: BTreeMap::new(),
             handlers: BTreeMap::new(),
             handler_positions: BTreeMap::new(),
@@ -57,9 +48,10 @@ impl Module {
         name: &str,
         statements: Vec<syntax::Statement>,
         imports: &[Interface],
+        catalog: crate::source_semantics::CatalogScope,
     ) -> Result<Self> {
         use syntax::Form;
-        let mut m = Self::empty(name)?;
+        let mut m = Self::empty(name, catalog)?;
         let mut kinds = vec![];
         let mut declarations = BTreeMap::new();
         let mut contexts = vec![];
@@ -70,7 +62,7 @@ impl Module {
             let line = stmt.line;
             match stmt.form {
                 Form::Import { selector, alias } => m
-                    .import(&selector, alias.as_deref(), imports, line)
+                    .import(&stmt.node, &selector, alias.as_deref(), imports, line)
                     .map_err(|e| format!("{name}:{line}: {e}"))?,
                 Form::Export(s) => m.selections.push(s),
                 Form::Handler { event, statements } => {
@@ -210,7 +202,8 @@ impl Module {
 
     fn add_symbol(&mut self, name: &str, item: Export, line: usize) -> Result<()> {
         identifier(name)?;
-        if let Some(origin) = self.builtins.get(name) {
+        if let Some(export) = self.builtins.get(name) {
+            let origin = &export.canonical_name;
             return Err(format!(
                 "{}:{line}: {name} conflicts with {origin} on line {}",
                 self.name, self.locations[name]
@@ -347,6 +340,7 @@ impl Module {
 
     pub(super) fn import(
         &mut self,
+        node: &mech_syntax::document::SyntaxNode,
         selector: &str,
         alias: Option<&str>,
         imports: &[Interface],
@@ -366,51 +360,27 @@ impl Module {
             };
             return self.bind_view(name, selector, view);
         }
-        // A local call alias changes only the call spelling. Projection
-        // resolution still uses the member of the canonical export.
-        let (module, selection) = selector.split_once('/').unwrap_or((selector, ""));
-        let catalog = Self::catalog_exports(module);
-        if !catalog.is_empty() {
-            let group = selection
-                .strip_prefix('{')
-                .and_then(|x| x.strip_suffix('}'));
-            if alias.is_some() && (group.is_some() || matches!(selection, "" | "*")) {
-                return Err("rename one selected item at a time".into());
-            }
-            let exports = if matches!(selection, "" | "*") {
-                catalog.to_vec()
-            } else {
-                group
-                    .unwrap_or(selection)
-                    .split(',')
-                    .map(|key| {
-                        catalog
-                            .iter()
-                            .copied()
-                            .find(|path| path.rsplit('/').next() == Some(key))
-                            .ok_or_else(|| format!("missing export {module}/{key}"))
-                    })
-                    .collect::<Result<Vec<_>>>()?
-            };
-            for path in exports {
-                let local = alias.unwrap_or_else(|| {
-                    if selection.is_empty() {
-                        path
-                    } else {
-                        path.rsplit('/').next().unwrap()
-                    }
-                });
-                identifier(local)?;
-                if self.symbols.contains_key(local)
-                    || self.builtins.get(local).is_some_and(|old| *old != path)
+        if let Some(items) = self.catalog.select(node)? {
+            for (local, export) in items {
+                identifier(&local)?;
+                let path = &export.canonical_name;
+                if self.symbols.contains_key(&local)
+                    || self
+                        .builtins
+                        .get(&local)
+                        .is_some_and(|old| old.operation != export.operation)
                 {
                     return Err(format!(
-                        "{}:{line}: {path} conflicts with {local} on line {}",
-                        self.name, self.locations[local]
+                        "source-semantics/conflicting-function-import: {}:{line}: {path} conflicts with {local} on line {}",
+                        self.name, self.locations[&local]
                     ));
                 }
-                self.builtins.insert(local.into(), path);
-                self.locations.entry(local.into()).or_insert(line);
+                self.catalog
+                    .names
+                    .bind_catalog_export(&export, &local)
+                    .map_err(|e| e.display_message())?;
+                self.builtins.insert(local.clone(), export);
+                self.locations.entry(local).or_insert(line);
             }
             return Ok(());
         }

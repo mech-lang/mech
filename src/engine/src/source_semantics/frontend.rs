@@ -4,6 +4,8 @@ mod typed_module;
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 pub use typed_module::CanonicalTypedModule;
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub(crate) use typed_module::CatalogScope;
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
 #[path = "typed_calls.rs"]
 mod typed_calls;
 
@@ -91,9 +93,9 @@ use mech_core::{
     DimensionParameterOrigin, FloatWidth, InputKindScheme, IntegerInterval, IntegerWidth, KindExpr,
     KindField, KindId, NamedKindPathResolver, NodeId, NominalKey, NominalKind,
     OperationContractDeclaration, ResolvedOutputSchemaRule, ResolvedType, Schema, SchemaBody,
-    SchemaDraft, SchemaField, SchemaId, SchemaTable, SchemaTableBuilder, SourceInputKind,
-    TypeConstraintOrigin, TypeOverloadCandidate, Value, ValueDataDraft, ValueDraft,
-    execute_conversion_draft, plan_explicit_cast, plan_numeric_promotion,
+    SchemaDraft, SchemaField, SchemaId, SchemaTable, SchemaTableBuilder, TypeConstraintOrigin,
+    Value, ValueDataDraft, ValueDraft, execute_conversion_draft, plan_explicit_cast,
+    plan_numeric_promotion,
 };
 use mech_syntax::document::{
     AnyCallArgumentSyntax, ArgumentListSyntax, AstNode, CanonicalOperator, ComprehensionQualifierValueSyntax,
@@ -2244,22 +2246,6 @@ fn literal_numeric_context(expected: Option<ExpectedSchema<'_>>) -> Option<Built
     numeric_boundaries::representation(body)
 }
 
-fn value_overload_accepts_arity(overload: &mech_core::FunctionTypeOverload, arity: usize) -> bool {
-    let accepts_arity = match overload.scheme.inputs() {
-        InputKindScheme::Fixed(inputs) => inputs.len() == arity,
-        InputKindScheme::Variadic {
-            prefix,
-            min_repetitions,
-            ..
-        } => arity >= prefix.len().saturating_add(*min_repetitions as usize),
-    };
-    accepts_arity
-        && overload
-            .input_layout
-            .iter()
-            .all(|kind| *kind == SourceInputKind::Value)
-}
-
 fn concrete_call_context_kind(kind: &KindExpr) -> bool {
     match kind {
         KindExpr::Wildcard | KindExpr::Never | KindExpr::Hole | KindExpr::Parameter(_) => false,
@@ -2343,11 +2329,9 @@ fn declared_call_argument_contexts(
                 return None;
             }
             let mut common = None;
-            for overload in declaration
-                .overloads
-                .iter()
-                .filter(|overload| value_overload_accepts_arity(overload, names.len()))
-            {
+            for overload in declaration.overloads.iter().filter(|overload| {
+                crate::function::value_overload_accepts_arity(overload, names.len())
+            }) {
                 let kind = match overload.scheme.inputs() {
                     InputKindScheme::Fixed(inputs) => inputs.get(ordinal)?,
                     InputKindScheme::Variadic {
@@ -5570,7 +5554,7 @@ impl SemanticBuilder {
         name: &str,
         mut inputs: Vec<PendingValue>,
         syntax: &SyntaxNode,
-        mut declaration: mech_core::FunctionTypeDeclaration,
+        declaration: mech_core::FunctionTypeDeclaration,
         destination: Option<SchemaDraft>,
         expected_output: Option<SchemaDraft>,
     ) -> Result<(Vec<PendingValue>, SchemaDraft), SourceSemanticError> {
@@ -5683,35 +5667,6 @@ impl SemanticBuilder {
                 )
             })
             .collect::<Result<Vec<_>, _>>()?;
-        if let Some(template) = declaration.template {
-            let schemes = mech_core::instantiate_source_scheme_template(template, &input_types)
-                .map_err(|error| {
-                    internal(
-                        SourceSemanticAnchor::for_node(syntax),
-                        format!("unable to instantiate maintained call template: {error:?}"),
-                    )
-                })?;
-            declaration = mech_core::FunctionTypeDeclaration::from_schemes(schemes);
-        }
-        let overloads = declaration
-            .overloads
-            .iter()
-            .filter(|overload| value_overload_accepts_arity(overload, inputs.len()))
-            .collect::<Vec<_>>();
-        if overloads.is_empty() {
-            return Err(SourceSemanticError {
-                code: "source-semantics/incompatible-call-arity",
-                message: format!("maintained function {name} does not accept this argument layout"),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        }
-        let candidates = overloads
-            .iter()
-            .map(|overload| TypeOverloadCandidate {
-                id: u64::from(overload.id),
-                scheme: &overload.scheme,
-            })
-            .collect::<Vec<_>>();
         let expected_outputs = expected_output
             .as_ref()
             .map(|schema| {
@@ -5725,15 +5680,15 @@ impl SemanticBuilder {
                     })
             })
             .transpose()?;
-        let resolved = mech_core::resolve_type_overloads(
-            TypeConstraintOrigin::new(name.to_owned(), None),
-            &candidates,
+        let (resolved, rule) = crate::function::resolve_value_call(
+            name,
+            &declaration,
             &input_types,
             expected_outputs.as_deref(),
         )
         .map_err(|error| SourceSemanticError {
-            code: "source-semantics/incompatible-call-kind",
-            message: error.to_string(),
+            code: error.code(),
+            message: error.message(name),
             anchor: SourceSemanticAnchor::for_node(syntax),
         })?;
         for (index, ((input, actual), conversion)) in inputs
@@ -5748,43 +5703,8 @@ impl SemanticBuilder {
             *input =
                 self.apply_resolved_conversion(*input, conversion, None, syntax)?;
         }
-        let [output] = resolved.outputs.as_ref() else {
-            return Err(SourceSemanticError {
-                code: "source-semantics/unsupported-call-output-layout",
-                message: format!("maintained function {name} must have one value output"),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            });
-        };
-        let first_rule =
-            crate::function::select_resolved_output_schema_rule(&declaration, &resolved).map_err(
-                |error| {
-                    let reason = match error {
-                    crate::function::ResolvedOutputSchemaRuleSelectionError::UnknownRule =>
-                        "selected an unknown output-schema rule",
-                    crate::function::ResolvedOutputSchemaRuleSelectionError::NoSelection =>
-                        "selected no overload",
-                    crate::function::ResolvedOutputSchemaRuleSelectionError::ConflictingRules =>
-                        "selected conflicting output-schema rules",
-                };
-                    internal(
-                        SourceSemanticAnchor::for_node(syntax),
-                        format!("maintained function {name} {reason}"),
-                    )
-                },
-            )?;
-        let mut input_schemas = inputs
-            .iter()
-            .map(|input| self.schema_draft_of(*input))
-            .collect::<Result<Vec<_>, _>>()?;
-        if let Some(destination) = destination {
-            input_schemas[0] = destination.into();
-        }
-        let output = materialize_source_output_draft(
-            output,
-            first_rule,
-            &input_schemas,
-            SourceSemanticAnchor::for_node(syntax),
-        )?;
+        let output =
+            self.checked_call_schema(name, &inputs, &resolved, &rule, destination, syntax)?;
         #[cfg(feature = "semantic-compiler")]
         let output = if let Some(bounds) = refinements {
             bounds.result(output, syntax)?
@@ -5792,6 +5712,37 @@ impl SemanticBuilder {
             output
         };
         Ok((inputs, output))
+    }
+
+    fn checked_call_schema(
+        &self,
+        name: &str,
+        inputs: &[PendingValue],
+        resolved: &mech_core::ResolvedOverload,
+        rule: &ResolvedOutputSchemaRule,
+        destination: Option<SchemaDraft>,
+        syntax: &SyntaxNode,
+    ) -> Result<SchemaDraft, SourceSemanticError> {
+        let [output] = resolved.outputs.as_ref() else {
+            return Err(SourceSemanticError {
+                code: "source-semantics/unsupported-call-output-layout",
+                message: format!("maintained function {name} must have one value output"),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        };
+        let mut input_schemas = inputs
+            .iter()
+            .map(|input| self.schema_draft_of(*input))
+            .collect::<Result<Vec<_>, _>>()?;
+        if let Some(destination) = destination {
+            input_schemas[0] = destination.into();
+        }
+        materialize_source_output_draft(
+            output,
+            rule,
+            &input_schemas,
+            SourceSemanticAnchor::for_node(syntax),
+        )
     }
 
     fn range(

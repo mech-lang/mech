@@ -3,6 +3,9 @@ use super::*;
 use mech_core::{ValueDataDraft as Data, snapshot::F64Bits};
 use mech_engine::resident::ResidentBackend;
 
+#[path = "catalog_parity.rs"]
+pub mod catalog_parity;
+
 #[path = "literal_units.rs"]
 pub mod literal_units;
 

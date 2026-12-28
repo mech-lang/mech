@@ -48,6 +48,7 @@ pub struct ReceiverMemberQuery<'a> {
 pub enum ReceiverMemberCompatibility {
     Available {
         resolution: ResolvedOverload,
+        rule: ResolvedOutputSchemaRule,
         contract: OperationContractDeclaration,
     },
     /// Only the supplied receiver prefix was checked by the ordinary core
@@ -88,20 +89,27 @@ fn excluded(name: &str, roots: &[&str]) -> bool {
     })
 }
 
-fn value_unary(overload: &mech_core::FunctionTypeOverload) -> bool {
-    overload.scheme.outputs().len() == 1
+pub(crate) fn value_overload_accepts_arity(
+    overload: &mech_core::FunctionTypeOverload,
+    arity: usize,
+) -> bool {
+    let accepts_arity = match overload.scheme.inputs() {
+        InputKindScheme::Fixed(inputs) => inputs.len() == arity,
+        InputKindScheme::Variadic {
+            prefix,
+            min_repetitions,
+            ..
+        } => arity >= prefix.len().saturating_add(*min_repetitions as usize),
+    };
+    accepts_arity
         && overload
             .input_layout
             .iter()
             .all(|kind| *kind == SourceInputKind::Value)
-        && match overload.scheme.inputs() {
-            InputKindScheme::Fixed(inputs) => inputs.len() == 1,
-            InputKindScheme::Variadic {
-                prefix,
-                min_repetitions,
-                ..
-            } => prefix.len().saturating_add(*min_repetitions as usize) <= 1,
-        }
+}
+
+fn value_unary(overload: &mech_core::FunctionTypeOverload) -> bool {
+    overload.scheme.outputs().len() == 1 && value_overload_accepts_arity(overload, 1)
 }
 
 /// A shared post-overload check, used by ordinary calls and member queries.
@@ -184,6 +192,83 @@ fn completion_compatibility(
     }
 }
 
+/// The call sites have already resolved visibility and supplied value kinds.
+/// Control arguments belong to the invocation resolver, never to these ports.
+pub(crate) enum ValueCallError {
+    Arity,
+    Incompatible(TypeResolutionError),
+    Template,
+    Output(ResolvedOutputSchemaRuleSelectionError),
+}
+
+#[cfg(any(feature = "semantic-compiler", feature = "source"))]
+impl ValueCallError {
+    pub(crate) fn code(&self) -> &'static str {
+        match self {
+            Self::Arity => "source-semantics/incompatible-call-arity",
+            Self::Incompatible(_) => "source-semantics/incompatible-call-kind",
+            _ => "source-semantics/invalid-call-declaration",
+        }
+    }
+
+    pub(crate) fn message(&self, name: &str) -> String {
+        format!("{name}: {self}")
+    }
+}
+
+impl core::fmt::Display for ValueCallError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Arity => f.write_str("function does not accept this argument layout"),
+            Self::Incompatible(error) => write!(f, "{error}"),
+            Self::Template => f.write_str("unable to instantiate call template"),
+            Self::Output(error) => write!(f, "invalid output rule: {error:?}"),
+        }
+    }
+}
+
+/// Select conversions and the output rule once for ordinary calls, receiver
+/// projections and concrete specializations. The catalog owns the schemes.
+pub(crate) fn resolve_value_call(
+    name: &str,
+    declaration: &FunctionTypeDeclaration,
+    inputs: &[ResolvedType],
+    expected: Option<&[ResolvedType]>,
+) -> Result<(ResolvedOverload, ResolvedOutputSchemaRule), ValueCallError> {
+    let instantiated;
+    let declaration = if let Some(template) = declaration.template {
+        let schemes = mech_core::instantiate_source_scheme_template(template, inputs)
+            .map_err(|_| ValueCallError::Template)?;
+        instantiated = FunctionTypeDeclaration::from_schemes(schemes);
+        &instantiated
+    } else {
+        declaration
+    };
+    let candidates = declaration
+        .overloads
+        .iter()
+        .filter(|overload| value_overload_accepts_arity(overload, inputs.len()))
+        .map(|overload| TypeOverloadCandidate {
+            id: u64::from(overload.id),
+            scheme: &overload.scheme,
+        })
+        .collect::<Vec<_>>();
+    if candidates.is_empty() {
+        return Err(ValueCallError::Arity);
+    }
+    let resolved = mech_core::resolve_type_overloads(
+        TypeConstraintOrigin::new(String::from(name), None),
+        &candidates,
+        inputs,
+        expected,
+    )
+    .map_err(ValueCallError::Incompatible)?;
+    let rule = select_resolved_output_schema_rule(declaration, &resolved)
+        .map_err(ValueCallError::Output)?
+        .clone();
+    Ok((resolved, rule))
+}
+
 fn compatibility(
     catalog: &FunctionCatalog,
     name: &str,
@@ -196,45 +281,17 @@ fn compatibility(
     if matches!(receiver.kind(), KindExpr::Wildcard | KindExpr::Hole) {
         return ReceiverMemberCompatibility::UnresolvedReceiver;
     }
-    let mut declaration = declaration.clone();
-    if let Some(template) = declaration.template {
-        let Ok(schemes) = mech_core::instantiate_source_scheme_template(
-            template,
-            core::slice::from_ref(receiver),
-        ) else {
-            return ReceiverMemberCompatibility::Incompatible;
+    let (resolved, rule) =
+        match resolve_value_call(name, declaration, core::slice::from_ref(receiver), None) {
+            Ok(selection) => selection,
+            Err(ValueCallError::Incompatible(error @ TypeResolutionError::Ambiguous { .. })) => {
+                return ReceiverMemberCompatibility::Ambiguous(error);
+            }
+            Err(_) => return ReceiverMemberCompatibility::Incompatible,
         };
-        declaration = FunctionTypeDeclaration::from_schemes(schemes);
-    }
-    let candidates = declaration
-        .overloads
-        .iter()
-        .filter(|overload| value_unary(overload))
-        .map(|overload| TypeOverloadCandidate {
-            id: u64::from(overload.id),
-            scheme: &overload.scheme,
-        })
-        .collect::<Vec<_>>();
-    let resolved = match mech_core::resolve_type_overloads(
-        TypeConstraintOrigin::new(String::from(name), None),
-        &candidates,
-        core::slice::from_ref(receiver),
-        None,
-    ) {
-        Ok(resolved) => resolved,
-        Err(error @ TypeResolutionError::Ambiguous { .. }) => {
-            return ReceiverMemberCompatibility::Ambiguous(error);
-        }
-        Err(TypeResolutionError::Incompatible { .. }) => {
-            return ReceiverMemberCompatibility::Incompatible;
-        }
-    };
     let [output] = resolved.outputs.as_ref() else {
         return ReceiverMemberCompatibility::Incompatible;
     };
-    if select_resolved_output_schema_rule(&declaration, &resolved).is_err() {
-        return ReceiverMemberCompatibility::Incompatible;
-    }
     let Some(contract) = catalog
         .source_operation_contract(name, 1, matches!(output.kind(), KindExpr::Matrix { .. }))
         .filter(|contract| contract.interaction == ExternalInteraction::Pure)
@@ -244,6 +301,7 @@ fn compatibility(
     };
     ReceiverMemberCompatibility::Available {
         resolution: resolved,
+        rule,
         contract,
     }
 }

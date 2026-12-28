@@ -1,0 +1,195 @@
+//! Translate concrete Platform arguments to the existing catalog solver.
+//! Only dimensionless ordinary values cross a storage-only signature. A
+//! nominal payload, owner or quantity cannot be exposed by erasing its kind.
+use super::instruction::CheckedCatalog;
+use super::*;
+use mech_core::{
+    BuiltinScalarKind, DimensionExpr, DimensionLifetime, DimensionParameterDeclaration,
+    DimensionParameterId, DimensionParameterOrigin, ExternalInteraction, KindExpr,
+    ResolvedOutputSchemaRule, ResolvedOverload, ResolvedType,
+};
+
+pub(super) type Selection = (ResolvedOverload, ResolvedOutputSchemaRule);
+
+pub(super) fn argument(value: &Value) -> Result<ResolvedType> {
+    fn lower(k: &Kind, dims: &mut Vec<DimensionParameterDeclaration>) -> Result<KindExpr> {
+        match k {
+            Kind::String => Ok(BuiltinScalarKind::String.kind_expr()),
+            Kind::Bool => Ok(BuiltinScalarKind::Bool.kind_expr()),
+            Kind::Numeric(n) if !n.unit.is_scalar() => Err("incompatible dimensions".into()),
+            Kind::Numeric(n) => n
+                .repr
+                .builtin()
+                .map(|b| b.kind_expr())
+                .ok_or_else(|| "expected a built-in scalar".into()),
+            Kind::Matrix(cell, axes) => {
+                let element = Box::new(lower(cell, dims)?);
+                let mut dimensions = Vec::new();
+                for extent in axes {
+                    match extent {
+                        Size::Fixed(n) => dimensions.push(DimensionExpr::Constant(*n)),
+                        _ => {
+                            let id = DimensionParameterId::new(
+                                u32::try_from(dims.len()).map_err(|_| "too many open axes")?,
+                            );
+                            dims.push(DimensionParameterDeclaration {
+                                id,
+                                origin: DimensionParameterOrigin::Inferred,
+                                lifetime: DimensionLifetime::Turn,
+                                lower_bound: DimensionExpr::Constant(0),
+                                upper_bound: None,
+                            });
+                            dimensions.push(DimensionExpr::Parameter(id));
+                        }
+                    }
+                }
+                Ok(KindExpr::Matrix {
+                    element,
+                    dimensions: dimensions.into_boxed_slice(),
+                })
+            }
+            Kind::Option(cell) => Ok(KindExpr::Option(Box::new(lower(cell, dims)?))),
+            _ => Err(format!("incompatible catalog argument {k:?}")),
+        }
+    }
+    let mut dims = Vec::new();
+    let kind = match &value.kind {
+        Kind::Any => Kind::Numeric(
+            value
+                .number()
+                .ok_or("unresolved catalog argument")?
+                .resolved_kind(None)?,
+        ),
+        k => k.clone(),
+    };
+    let expr = lower(&kind, &mut dims)?;
+    ResolvedType::new(expr, dims.into_boxed_slice()).map_err(|e| e.to_string())
+}
+
+pub(super) fn platform_kind(expr: &KindExpr) -> Result<Kind> {
+    match expr {
+        KindExpr::Named(id) => {
+            let scalar = BuiltinScalarKind::from_kind_id(*id).ok_or("unknown catalog scalar")?;
+            Ok(match scalar {
+                BuiltinScalarKind::Bool => Kind::Bool,
+                BuiltinScalarKind::String => Kind::String,
+                s => Kind::Numeric(NumericKind::scalar(
+                    Repr::from_builtin(s).ok_or("unavailable scalar representation")?,
+                )),
+            })
+        }
+        KindExpr::Matrix {
+            element,
+            dimensions,
+        } => {
+            let axes = dimensions
+                .iter()
+                .map(|axis| match axis {
+                    DimensionExpr::Constant(n) => Ok(Size::Fixed(*n)),
+                    DimensionExpr::Parameter(_) => Ok(Size::Any),
+                    _ => Err("unresolved catalog axis expression"),
+                })
+                .collect::<std::result::Result<_, _>>()?;
+            Ok(Kind::Matrix(Box::new(platform_kind(element)?), axes))
+        }
+        KindExpr::Option(inner) => Ok(Kind::Option(Box::new(platform_kind(inner)?))),
+        _ => Err(format!("unavailable catalog representation for {expr:?}")),
+    }
+}
+
+impl Module {
+    pub(super) fn select_call(
+        &self,
+        export: &mech_core::FunctionExport,
+        args: &[Value],
+        projection: Option<Selection>,
+    ) -> Result<(Signature, Arc<CheckedCatalog>)> {
+        let name = export.canonical_name.as_str();
+        let host = self.catalog.distribution.as_deref();
+        let declaration = match host {
+            Some(catalog) => catalog.source_type_declaration(name).cloned(),
+            None => mech_core::maintained_source_type_declaration(name).ok(),
+        }
+        .ok_or_else(|| format!("missing type declaration for {name}"))?;
+        let (mut overload, rule) = if let Some(resolved) = projection {
+            resolved
+        } else {
+            let inputs = args
+                .iter()
+                .enumerate()
+                .map(|(i, arg)| {
+                    argument(arg).map_err(|e| format!("argument {} of {name}: {e}", i + 1))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            crate::function::resolve_value_call(name, &declaration, &inputs, None)
+                .map_err(|e| format!("{}: {}", e.code(), e.message(name)))?
+        };
+        let [result] = overload.outputs.as_ref() else {
+            return Err(format!("expected one result from {name}"));
+        };
+        let matrix = matches!(result.kind(), KindExpr::Matrix { .. });
+        let contract = match host {
+            Some(catalog) => catalog
+                .source_operation_contract(name, args.len(), matrix)
+                .cloned(),
+            None => mech_core::maintained_operation_contract(name, args.len(), matrix),
+        }
+        .ok_or_else(|| format!("missing operation contract for {name}"))?;
+        if contract.interaction != ExternalInteraction::Pure {
+            return Err(format!(
+                "catalog call {name} needs explicit provider authority"
+            ));
+        }
+        let mut result = platform_kind(result.kind())?;
+        // The type scheme determines the representation. Only the value
+        // witness for the output axes depends on the selected count.
+        if name == "combinatorics/n-choose-k"
+            && let (Kind::Matrix(_, result_axes), [source, count]) = (&mut result, args)
+            && let Kind::Matrix(_, axes) = &source.kind
+        {
+            let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice() else {
+                return Err("combinations need a statically witnessed input extent".into());
+            };
+            let n = h
+                .checked_mul(*w)
+                .and_then(|n| usize::try_from(n).ok())
+                .ok_or("input extent overflow")?;
+            let k = count
+                .number()
+                .and_then(Number::as_u64)
+                .and_then(|k| usize::try_from(k).ok())
+                .filter(|k| *k > 0 && *k <= n)
+                .ok_or("expected a fixed positive selection no larger than the input")?;
+            let width = crate::combinations::checked_combination_count(n, k)
+                .filter(|w| w.checked_mul(k).is_some())
+                .ok_or("combination extent overflow")?;
+            *result_axes = vec![Size::Fixed(k as u64), Size::Fixed(width as u64)];
+            overload.outputs[0] = argument(&Value::unknown(&result))?;
+        }
+        let signature = Signature {
+            inputs: overload
+                .conversions
+                .iter()
+                .map(|c| {
+                    Ok(Param {
+                        name: None,
+                        kind: platform_kind(c.target.kind())?,
+                        consume: false,
+                    })
+                })
+                .collect::<Result<Vec<_>>>()?,
+            result: Box::new(result),
+            writes: Some(0),
+        };
+        Ok((
+            signature,
+            Arc::new(CheckedCatalog {
+                export: export.clone(),
+                rule,
+                declaration,
+                contract,
+                overload,
+            }),
+        ))
+    }
+}
