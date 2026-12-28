@@ -1523,6 +1523,15 @@ impl Inst {
                 let immr = size.bits().wrapping_sub(lsb) & (size.bits() - 1);
                 sink.put4(enc_bfm(1, size, rd, rn, immr, width - 1));
             }
+            &Inst::Ubfx { size, rd, rn, lsb, width } => {
+                assert!(width != 0 && lsb < size.bits() && width <= size.bits() - lsb);
+                sink.put4(enc_bfm(2, size, rd, rn, lsb, lsb + width - 1));
+            }
+            &Inst::Ubfiz { size, rd, rn, lsb, width } => {
+                assert!(width != 0 && lsb < size.bits() && width <= size.bits() - lsb);
+                let rotate = size.bits().wrapping_sub(lsb) & (size.bits() - 1);
+                sink.put4(enc_bfm(2, size, rd, rn, rotate, width - 1));
+            }
             &Inst::CSel { rd, rn, rm, cond } => {
                 sink.put4(enc_csel(rd, rn, rm, cond, 0, 0));
             }
@@ -2183,6 +2192,7 @@ impl Inst {
                 let (u, opcode) = match op {
                     VecLanesOp::Uminv => (0b1, 0b11010),
                     VecLanesOp::Addv => (0b0, 0b11011),
+                    VecLanesOp::Uaddlv => (0b1, 0b00011),
                 };
                 sink.put4(enc_vec_lanes(q, u, size, opcode, rd, rn));
             }
