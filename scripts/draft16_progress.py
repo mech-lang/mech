@@ -11,6 +11,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER = Path("docs/design/measurements/draft16-platform.csv")
+ISSUE_BASE = "https://github.com/mech-lang/mech/issues/"
 PLAN = ROOT / "docs/design/draft16-implementation-plan.md"
 # SHA-256 of the sorted, LF-separated original locator IDs at 7e6bf7f6fa.
 # Changes to the scope need an explicit rebaseline, even at the same count.
@@ -109,18 +110,46 @@ def breakdown(rows, groups):
     return counts
 
 
-def section_table(rows, groups):
+def coverage_table(title, totals):
     lines = [
-        "| Scope | Verified | Complete | Partial | Unverified |",
+        f"| {title} | Verified | Complete | Partial | Unverified |",
         "| --- | ---: | ---: | ---: | ---: |",
     ]
-    for label, counts in breakdown(rows, groups).items():
+    for label, counts in totals:
         total = sum(counts.values())
         done = counts["complete"]
         if total:
             lines.append(f"| {label} | {done / total:.1%} | {done}/{total} "
                          f"| {counts['partial']} | {counts['unverified']} |")
     return "\n".join(lines)
+
+
+def section_table(rows, groups):
+    return coverage_table("Scope", breakdown(rows, groups).items())
+
+
+def issue_table(rows, groups):
+    """Rank remaining groups by the issue on the assertion, never on its setup."""
+    issues = {}
+    for row in rows:
+        name = row["locator"]
+        if name not in groups:
+            continue
+        issue = re.fullmatch(re.escape(ISSUE_BASE) + r"([1-9][0-9]*)", row["issue"])
+        if not issue:
+            raise ValueError(f"{name} needs a public Mech issue")
+        issues.setdefault(int(issue[1]), Counter())[groups[name]] += 1
+
+    remaining = []
+    for number, counts in issues.items():
+        left = counts["unverified"] + counts["partial"]
+        if left:
+            remaining.append((left, number))
+    remaining.sort(key=lambda pair: (-pair[0], pair[1]))
+    return coverage_table("Issue", (
+        (f"[#{number}]({ISSUE_BASE}{number}) · {left} left", issues[number])
+        for left, number in remaining
+    ))
 
 
 def at_revision(revision):
@@ -168,6 +197,7 @@ def main():
     parser.add_argument("--since", metavar="REV", help="compare with an earlier ledger")
     parser.add_argument("--history", action="store_true", help="show coverage at each ledger revision")
     parser.add_argument("--by-section", action="store_true", help="show the work list by area")
+    parser.add_argument("--by-issue", action="store_true", help="rank issues by groups remaining")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="update the work list")
     mode.add_argument("--check", action="store_true", help="fail if the work list is stale")
@@ -179,6 +209,8 @@ def main():
     print(score(current))
     if args.by_section:
         print(table)
+    if args.by_issue:
+        print(issue_table(rows, current))
     if args.history:
         try:
             print(history_table(ledger_history(), current))
@@ -199,12 +231,13 @@ def main():
         )
         if matches != 1:
             parser.error("Expected exactly one work list progress marker")
-        updated, matches = re.subn(
-            r"(?s)(?<=<!-- draft16-sections -->\n).*?(?=\n<!-- /draft16-sections -->)",
-            table, updated,
-        )
-        if matches != 1:
-            parser.error("Expected exactly one work list section table")
+        for marker, content in (("sections", table), ("issues", issue_table(rows, current))):
+            updated, matches = re.subn(
+                rf"(?s)(?<=<!-- draft16-{marker} -->\n).*?(?=\n<!-- /draft16-{marker} -->)",
+                content, updated,
+            )
+            if matches != 1:
+                parser.error(f"Expected exactly one work list {marker} table")
         if plan != updated:
             if args.check:
                 parser.error("Refresh with python3 scripts/draft16_progress.py --write")

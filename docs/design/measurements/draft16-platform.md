@@ -8,6 +8,9 @@ requirements. This comparison starts at `ce6b77b561` on
 `codex/clbg-native-unification`. Both matched the reviewed revisions when
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
+See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030) and the
+[declaration checks](#declarations-and-decoded-interfaces) for the latest results.
+
 ## What changed in the compiler
 
 The retained Platform document supplies source nodes. Declaration resolution
@@ -68,10 +71,10 @@ listed separately below. Reproduce with
 
 ### Where the frontend still splits
 
-* The runtime still invokes `requires_environment` and `lower_linked_types`.
-  Reachable typed imports participate in discovery. There are still separate
-  ordinary and linked semantic entry points. The full frontend migration
-  remains open in [#1034](https://github.com/mech-lang/mech/issues/1034).
+* The public checker and runtime share the canonical root collector and
+  dependency resolver. `needs_type_environment` and `lower_linked_types`
+  still select the semantic path for the closure. The remaining differences
+  include documents with enums and units. See [#1034](https://github.com/mech-lang/mech/issues/1034).
 * Ordinary declarations still use `DocumentFunctionPlan`,
   `function_kinds.rs`, `emit_catalog_operator` and
   `resolve_declared_call_context` for some choices also made by the linked
@@ -1527,6 +1530,191 @@ python3 -B scripts/draft16_progress.py --history --check --since 1456026ebe
 
 </details>
 
+## Declarations and decoded interfaces
+
+**56.9% verified** through `fb9ee7cfad`. The [case ledger](draft16-platform.csv)
+adds evidence for 23 groups since `9443d6d586`, from 138 to 161 of 283.
+Twenty groups are partial and 102 remain unverified. Some new tests
+confirm behavior that already worked. Five additional probes (P-166 to
+P-170) record narrower checks and have zero weight in the percentage.
+The [work list](../draft16-implementation-plan.md#work-list-for-pr-1030)
+describes the calculation. The release issue count and CI are separate.
+
+### Observations from the public compiler
+
+[55 paired CLI programs](draft16-module-pairs.csv) record both the output and
+the first compiler diagnostic on `9443d6d586` and `51b1692057`. Execute each
+program twice with `mech run`, once as written and once with
+`d<m> := 1` on its own line first. The CSV escapes line breaks as `\n`.
+The next two commits change only tests. The final compiler change shares root
+node extraction between the full and smaller compiler profiles. Repeating
+all 110 invocations at `4baebbb4a7` reproduced every outcome and diagnostic
+in the last two columns.
+
+| Default CLI outcome | Before | After |
+| --- | ---: | ---: |
+| Both versions execute with equal output | 17 | 24 |
+| Both versions execute with different output | 0 | 0 |
+| One version executes and the other fails | 5 | 3 |
+| Both versions fail | 33 | 28 |
+
+Across 110 individual runs, 14 refusals changed to successful execution.
+Two invalid successes became compile errors. Both involved a function and a
+binding claiming the same name. An unrelated unit now leaves those decisions
+unchanged. No program that succeeded in both builds changed its printed value.
+A pair of refusals can still have different diagnostics. For example, a
+cycle of transparent aliases is diagnosed as a cycle in the document checker
+and as unresolved local kinds by the linked checker.
+
+All three remaining acceptance differences contain the declaration below.
+The other two also contain disabled code. The plain program prints `:0`.
+Adding an active unit still fails at `unsupported Platform node EnumDefine`.
+This is an integration gap in [#1034](https://github.com/mech-lang/mech/issues/1034).
+It does not count as an expected type rejection.
+
+```mech
+<signal> := :idle | :busy
+out<signal> := :idle
+out
+```
+
+The [module cases](../../../src/runtime/tests/support/namespace_parity.rs)
+use fresh source, compiled-artifact and decoded-bytecode loaders with
+optimizations disabled and enabled. Graph loading of the latter two uses
+no producer files. A successful type-only check uses
+[the interface suite](../../../src/engine/tests/draft16/kind_interfaces.rs).
+Its consumers see decoded contracts without implementation bodies.
+
+| Boundary | Initial observation | Required outcome observed after the change |
+| --- | --- | --- |
+| Name collisions | At `9443d6d586` both orders of a local function and variable could compile. Other duplicates could mention just one site. | Both orders identify the two lines and byte ranges. Constructor conflicts identify the originating declaration and suggest an explicit alias. A function and a kind alone can coexist. |
+| Code blocks and virtual imports | At `b7da5ecb09`, an executable fence failed with `SectionElement`. A resolver exposing just `calendar` failed with `unknown-function-import`. | Root and hidden code publish 8. A module split across fences gives 7. Both the exact name and the sibling file resolver independently give 6. |
+| Scope | At `30585bb470` an alias in a disabled fence hid `m` and produced `unknown scalar or declared kind`. | Named and disabled aliases before and after a declaration leave 1.5 m intact. An active alias for u8 publishes 7. |
+| Dependency ambiguity | At `30585bb470` two decoded interfaces under the same module name were accepted with different kinds. | Conflicting u8 and u16 contracts fail before selection in either order. Equal duplicates check successfully. |
+| Opaque identities | Forwarding, re-export and distinct declaration checks passed before the import rewrite. | The alias of a private result is forwardable. Only its defining module can unwrap the exact representation. The navigation example returns 90. A tag with identical physical u8 storage has a different public key when its defining module, first argument, second argument or size changes. |
+| Family diagnostics | At `3021962409` a wrong type argument printed the internal nominal representation. A size in a kind position was an unknown name. | The message compares visible `tag(f64, u8, 3)` with `tag(f64, u16, 3)`. The wrong role reports `expected a kind, found size '3'`. A valid 3 by 3 alias uses the producer's f64 and its second linear element is 4. |
+| Context and function contracts | Earlier checks already covered the two spellings and the nested effect limit. | Decoded read and write atoms preserve scope, path and payload. Removing either colon fails. The two zero-limit forms agree across aliases and decoded imports. A nonfunction operand fails at checking. |
+
+### Changing widths on recursive entry
+
+For C-0463 in §11.8, the following program must publish `7f64`. Run
+`mech check` and `mech run` on the source with and without `--no-opt`.
+
+```mech
+step(v<[*T]:1,*n>, done<bool>) => <f64>
+  ├ (*, true) => 7.0
+  └ (*, *) => step([1 2], true).
+out := step([4 5 6], false)
+out
+```
+
+The direct call reaches `unsupported scalar expression or recursive call`.
+For mutual recursion, copy the declaration under `back`, leaving its call
+to `step` intact. Have `step` call `back([1 2], false)` in its second arm.
+Graph emission fails with `missing checked
+specialization of main/step`. No artifact is available in either case.
+These are open compiler gaps in [#1035](https://github.com/mech-lang/mech/issues/1035).
+Neither refusal counts as a correct result.
+
+The [CLI regression](../../../tests/draft16_run.rs) isolates the other
+half of the rule. With width fixed at three, changing the kind from f64
+to bool or the length unit from meters to feet fails on recursive entry.
+The diagnostic identifies the call on line 4 or 7. Both nonrecursive
+controls publish `7f64`. The negative tests add evidence to one partial
+group and earn no additional percentage points.
+
+### Removal of duplicate work
+
+| Commit | All additions / deletions | Production additions / deletions | Decision retained and prior code removed |
+| --- | ---: | ---: | --- |
+| `b7da5ecb09` | 497 / 157 | 267 / 157 | One declaration check records namespaces, role, origin and locations. It replaces the late duplicate-binding check, the linked symbol insertion check and the document function-import map. |
+| `30585bb470` | 469 / 458 | 401 / 439 | `CanonicalSourceFrontend::check_module` uses the existing document collector. Removed `CanonicalTypedModule`, `lower_typed_module`, `Module::from_statements` and the parallel runtime dependency walker. Import requests retain referrer and intent. The sibling file is tried only on absence. |
+| `b7bd8be90d` | 209 / 33 | 53 / 33 | One root traversal checks extension syntax and local shadowing. Removed the second descent through all fences. |
+| `3021962409` | 176 / 141 | 138 / 136 | Source and catalog selectors use the original module, alias and path nodes. Removed the reconstruction of group strings and their later split on commas. |
+| `51b1692057` | 188 / 8 | 30 / 6 | Reused scoped kind formatting at scalar and aggregate failures. Core kind application reports reversed argument roles. |
+| `73515fe90c` | 65 / 0 | 0 / 0 | Compare the same retained subtrees before and after adding imports or aliases. Check both bracket styles and the initializer boundary. |
+| `7e1e3967ac` | 1 / 1 | 0 / 0 | Assert both reported kind values at a rejected store. Removed the assertion on an internal Rust variant name. |
+| `4baebbb4a7` | 26 / 26 | 26 / 26 | Extract source nodes during the shared root traversal. The smaller source profile and full compiler select from the same nodes. Removed the second match in the module checker. |
+| `fb9ee7cfad` | 49 / 0 | 0 / 0 | Check recursive substitutions through both CLI commands. No change to production dispatch. |
+
+The combined nine-commit diff covers 31 files (+1,624/−768). Production
+changes cover 19 files (+860/−742). The totals exclude later ledger and
+documentation changes. `typed_module.rs` is gone. Six `typed_*.rs` files
+remain. The retirement audit still requests review. Its 28 matches fell
+to 23, including environment selection, graph entry points, text and writer
+handling and artifact guards. No new executable representation, backend
+rules or wire revision were introduced. Remaining independent decisions
+are listed [above](#where-the-frontend-still-splits).
+
+### Verification of the declaration changes
+
+Counts below refer to separate invocations, with overlapping tests. The
+[reproduction commands](#reproduction) use the locked, offline profiles.
+The backend rerun uses the full command below. Its six ignored cases
+are the four long synchronous EKF traces, a latency run and the separate
+hardware replay.
+
+| Suite | Passed | Ignored | Evidence |
+| --- | ---: | ---: | --- |
+| Syntax | 608 | 0 | Six targets including the retained syntax and isolation cases |
+| Core | 482 | 0 | The separate `no_std` check also passed |
+| Smaller source compiler | 92 | 0 | Five call tests and 87 source tests. The `source_default` runtime and standalone `resident-artifact` engine checks passed. |
+| Standard library | 18 | 0 | Managed functions and profile contracts |
+| Compiler only | 533 | 0 | Library, memory and canonical source |
+| Full engine | 1,220 | 0 | Library, source, structures and resident EKF artifact closure |
+| Runtime | 1,111 | 1 | 897 library, 52 constant binding, 93 graph, 69 source acceptance. The manual admission profiler was ignored. |
+| CLI and host | 209 | 0 | 158 library, 20 Platform CLI including standalone compilation and 31 host |
+| GPS/IMU at the previous full compiler build | 77 | 0 | Existing graph, source and decoded controls with the hardware adapter required |
+
+The two source profiles, compiler, runtime and CLI counts include the
+shared extraction at `4baebbb4a7`. The CLI count includes `fb9ee7cfad`.
+The 77 GPS/IMU tests ran before the final extraction change. Its repeat
+and the long backend suite were still in progress at this checkpoint.
+Neither is counted as a completed repeat.
+
+The added cases in `checked_call_boundaries` reached the graph for
+source, artifacts and decoded bytecode with optimizations off and on.
+The recorded final table division took one interpreter host lane. Resident
+CPU, native JIT and Apple M3 Metal dispatched one lane each. Metal recorded
+one readback. The separate live journey adds 100 feet before dividing.
+It executed **two** arithmetic lanes per tick, including one division.
+Its Metal runs recorded two dispatches and two readbacks. The host
+performed table conversion and publication. These observations describe
+placement and provide no latency comparison.
+
+```sh
+MECH_REQUIRE_GPU=1 cargo test --locked --offline -p mech-gpu -p mech-stdlib --no-default-features \
+  --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu \
+  --test canonical_artifact_f64 --test native_artifact_f64_lowering --test draft16_conformance \
+  --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1
+```
+
+At `7e1e3967ac` the smaller source profile refused an unused field on
+`ResolverDeclaration`. Sharing the extraction of retained nodes fixed both
+builds without changing warning policy. The runtime suite had one transient
+failure at `b7da5ecb09`. The workspace poll expected no events. The same
+binary passed ten isolated repeats and later library runs passed.
+At `51b1692057` the runtime graph and three backend tests still expected
+`expected Meta`. All reached the intended rejection before activation.
+The shared assertion now requires `expected <<u8>>, found <<string>>`.
+
+The [previous CI run](https://github.com/mech-lang/mech/actions/runs/52371873266)
+at `9443d6d586` reported 18 successes, 11 failures and one cancellation.
+The ten [same-binary failures](https://github.com/mech-lang/mech/actions/runs/52371873266/job/161990274761)
+matched the names and leading diagnostics in [#1055](https://github.com/mech-lang/mech/issues/1055)
+after removing timestamps and normalizing whitespace and Markdown quoting.
+Each remains open. This comparison covers only that job. Browser and Wasm
+qualification, a fresh stack rehearsal and CI on the integration candidate
+are outstanding.
+
+`python3 -B scripts/draft16_progress.py --history --by-section --by-issue --check`
+reproduces the work list. The issue table assigns the vote to the primary
+assertion when its setup or subcases link elsewhere. The 161 completed
+groups have 224 evidence rows at 24 revisions. All 24 resolve to commits
+in this branch's history. The seven counter tests include a reopened group
+and a setup attached to a different issue. Run them with
+`python3 -B -m unittest scripts.tests.test_draft16_progress`.
+
 ## Test evidence for this series
 
 The counts are per invocation, including overlapping controls. Do not sum
@@ -1743,7 +1931,7 @@ cargo test --locked -p mech-runtime --test draft16_graph --no-default-features \
   --target-dir target/graph-tests -- proven_integer_receivers revised_compiler_baseline
 ```
 
-The ledger has 608 rows, including 216 marked unverified. It keeps all
+The ledger has 613 rows, including 181 marked unverified. It keeps all
 307 source locators, including context, examples and
 deferred experiments. Suffixes split compound requirements. Rows beginning
 with `P-` record narrower executable probes. Counts of rows cannot be read

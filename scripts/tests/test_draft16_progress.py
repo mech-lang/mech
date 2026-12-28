@@ -5,7 +5,8 @@ import csv
 import unittest
 
 from scripts.draft16_progress import (
-    LEDGER, PLAN, ROOT, SETUP, breakdown, history_table, progress, score, section_table,
+    LEDGER, PLAN, ROOT, SETUP, breakdown, history_table, issue_table, progress, score,
+    section_table,
 )
 
 
@@ -30,6 +31,28 @@ class ProgressTests(unittest.TestCase):
         self.rows[name]["section"] = "11.99"
         with self.assertRaisesRegex(ValueError, name):
             breakdown(rows, groups)
+
+    def test_issue_totals_use_the_assertion_and_rank_remaining_work(self):
+        groups = progress(self.rows.values())
+        table = issue_table(self.rows.values(), groups)
+        self.assertIn(table, PLAN.read_text(encoding="utf-8"))
+        # Separate a setup, a child and a probe from the assertion's issue.
+        url = "https://github.com/mech-lang/mech/issues/"
+        rows = [
+            {"locator": name, "issue": url + str(issue)}
+            for name, issue in [("S-0041", 1), ("C-0201", 2), ("C-0195", 1),
+                                ("C-0201.1", 1), ("P-1", 1), ("S-0052", 2),
+                                ("S-0080", 2), ("S-0084", 3)]
+        ]
+        table = issue_table(rows, {"S-0041": "partial", "C-0201": "partial",
+                                   "S-0052": "unverified", "S-0080": "complete",
+                                   "S-0084": "complete"})
+        self.assertIn("2 left | 33.3% | 1/3 | 1 | 1 |", table)
+        self.assertLess(table.index("[#2]"), table.index("[#1]"))
+        self.assertNotIn("[#3]", table)
+        rows[0]["issue"] = ""
+        with self.assertRaisesRegex(ValueError, "S-0041"):
+            issue_table(rows, groups)
 
     def test_history_uses_full_counts_and_includes_reopened_groups(self):
         groups = progress(self.rows.values())

@@ -8,6 +8,21 @@ and lowers operations, checks, state and provider requirements to a
 `ProgramArtifact`. The resident coordinator activates that graph from
 source or bytecode. Unsupported programs fail during compilation.
 
+See the [verification percentage and work list](draft16-implementation-plan.md#work-list-for-pr-1030).
+The [declaration migration](measurements/draft16-platform.md#declarations-and-decoded-interfaces)
+removes `CanonicalTypedModule` and `lower_typed_module`. Embedders with a
+retained document now call `CanonicalSourceFrontend::check_module` with
+the module name, dependency interfaces and optional catalog. The string
+entry points `Module::compile` and `Module::compile_with_catalog` still work.
+The syntax adapter's `Form::Import` now carries the canonical import body
+with its original nodes. Use its module, alias and item accessors.
+
+Recompile sources to get the new diagnostics. A value and a function in
+the same value namespace cannot share a name. Import a constructor under
+a new name, for example `+> birth-month := calendar/month`. The artifact
+and interface wire formats are unchanged. An enum in a document that
+requires linked checking is still an open case in [#1034](https://github.com/mech-lang/mech/issues/1034).
+
 Recompile modules using [stored generic functions and named arguments](measurements/draft16-platform.md#stored-functions-and-argument-order)
 to pick up the corrected bindings. An immutable alias keeps the concrete
 implementation. A mutable selector retains its contract across replacements.
