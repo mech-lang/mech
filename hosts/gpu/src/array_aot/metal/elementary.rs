@@ -102,6 +102,7 @@ pub(super) fn lower(nodes: &[Node], result: usize) -> Result<Schedule> {
         };
         let name = format!("mech_array_{output}");
         let count = node.args.len();
+        let flag = count + 1;
         let second = if count == 2 {
             "device const float* b [[buffer(1)]], "
         } else {
@@ -109,9 +110,12 @@ pub(super) fn lower(nodes: &[Node], result: usize) -> Result<Schedule> {
         };
         source.push_str(&format!(
             "\nkernel void {name}(device const float* a [[buffer(0)]], {second}
-    device float* dst [[buffer({count})]], uint i [[thread_position_in_grid]]) {{
+    device float* dst [[buffer({count})]], device atomic_uint* fault [[buffer({flag})]],
+    uint i [[thread_position_in_grid]]) {{
     if (i >= {cells}u) return;
     {body}
+    if ((as_type<uint>(dst[i]) & 0x7f800000u) == 0x7f800000u)
+        atomic_store_explicit(fault, 1u, memory_order_relaxed);
 }}\n"
         ));
         kernels.push(Kernel {

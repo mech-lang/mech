@@ -3,8 +3,8 @@
 use super::*;
 use crate::batched::{jit::rows::RowProgram, product::emit_product};
 use mech_compute::{
-    BinaryOperation as B, ElementwiseOperation as E, ScalarComputation as S, ScalarInstruction,
-    ScalarOperand::Register as R, UnaryOperation as U,
+    BinaryOperation as B, ComparisonOperation as C, ElementwiseOperation as E,
+    ScalarComputation as S, ScalarInstruction, ScalarOperand::Register as R, UnaryOperation as U,
 };
 
 use rows::{Fold, Operation};
@@ -13,7 +13,8 @@ use rows::{Fold, Operation};
 // that row in place. A broadcast must finish its fold before any writes.
 pub(super) enum Step {
     Map(String),
-    Broadcast(Fold, B),
+    Broadcast(Fold, B, bool),
+    Check,
 }
 
 pub(super) struct Products {
@@ -56,31 +57,79 @@ fn map(objects: &mut BTreeMap<String, Vec<u8>>, name: &str, ops: &[U]) -> Result
     Ok(())
 }
 
-// Collapse adjacent unary maps into one row entry without crossing a
-// reduction. Both scalar and SIMD schedules consume this same sequence.
+// Each step must either discharge its finite-result obligation from the
+// preceding row facts or test it before an operation can mask a failure.
+// A selected extremum is an actual element. Subtracting it produces a zero
+// and orders the entire row with respect to that zero.
+#[derive(Clone, Copy, PartialEq)]
+enum Range {
+    Finite,
+    NonPositiveWithZero,
+    NonNegativeWithZero,
+    UnitIntervalWithOne,
+}
+
 fn steps(ops: &[Operation], objects: &mut BTreeMap<String, Vec<u8>>) -> Result<Vec<Step>> {
-    let mut steps = vec![];
-    let mut ops = ops.iter().peekable();
+    use Range::*;
+    let mut steps = vec![Step::Check];
     let mut next_map = 0;
-    while let Some(&op) = ops.next() {
-        match op {
+    let mut range = Finite;
+    for &op in ops {
+        let fact = match op {
             Operation::Map(u) => {
-                let mut maps = vec![u];
-                while let Some(&&Operation::Map(v)) = ops.peek() {
-                    maps.push(v);
-                    ops.next();
-                }
                 let symbol = if next_map == 0 {
                     "mech_transform".to_owned()
                 } else {
                     format!("mech_transform_{next_map}")
                 };
-                map(objects, &symbol, &maps)?;
+                map(objects, &symbol, &[u])?;
                 steps.push(Step::Map(symbol));
                 next_map += 1;
+                match (u, range) {
+                    (U::Exp, NonPositiveWithZero) => Some(UnitIntervalWithOne),
+                    (U::Sqrt, UnitIntervalWithOne) => Some(UnitIntervalWithOne),
+                    (U::Sqrt, NonNegativeWithZero) => Some(NonNegativeWithZero),
+                    (U::Sin | U::Cos, _) => Some(Finite),
+                    _ => None,
+                }
             }
-            Operation::Broadcast(fold, op) => steps.push(Step::Broadcast(fold, op)),
-        }
+            Operation::Broadcast(fold, op) => {
+                // For add/sub/mul a nonfinite left operand always produces
+                // a nonfinite result. Delay a pending check until that result
+                // when the reduction only selects an operand.
+                if matches!(fold, Fold::Select(_))
+                    && matches!(op, B::Add | B::Subtract | B::Multiply)
+                    && matches!(steps.last(), Some(Step::Check))
+                {
+                    steps.pop();
+                }
+                // At most 2^20 nonnegative terms bounded by one, one
+                // of them exactly one. The ordered FP32 sum is finite
+                // and at least one, so division cannot overflow.
+                let bounded = range == UnitIntervalWithOne;
+                steps.push(Step::Broadcast(
+                    fold,
+                    op,
+                    matches!(fold, Fold::Sum) && !bounded,
+                ));
+                match (fold, op) {
+                    (Fold::Select(cmp), B::Subtract) => {
+                        steps.push(Step::Check);
+                        Some(if matches!(cmp, C::Greater | C::GreaterEqual) {
+                            NonPositiveWithZero
+                        } else {
+                            NonNegativeWithZero
+                        })
+                    }
+                    (Fold::Sum, B::Divide) if bounded => Some(Finite),
+                    _ => None,
+                }
+            }
+        };
+        range = fact.unwrap_or_else(|| {
+            steps.push(Step::Check);
+            Finite
+        });
     }
     Ok(steps)
 }

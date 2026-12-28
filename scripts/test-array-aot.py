@@ -227,6 +227,16 @@ def main(driver):
                 if predicate == ">" and size == 24:
                     invoke(layout, dict(data, rows=[23]), reject=True)
                     invoke(layout, data, reject=True, truncate=True)
+                if predicate == ">":
+                    # All inputs are finite. A negative infinite logit would
+                    # disappear under exp. Also check a finite product whose
+                    # subtraction overflows, and the final contraction.
+                    first = [1., 0., 0., 0., 0.] * size
+                    for x, y in ((2., 0.), (1., 3e38)):
+                        second = [-3e38] + [0.] * 4 + [y] + [0.] * 74
+                        invoke(layout, dict(data, first=[x] + first[1:], second=second), reject=True)
+                    invoke(layout, dict(data, first=first, second=[0.] * 80,
+                                        third=[float("inf")] * 176), reject=True)
             assert outputs[0] == outputs[1], predicate
         # There is no fixed number, kind or order of intermediate stages.
         # Check a bare product chain, unary composition, a sum on its own

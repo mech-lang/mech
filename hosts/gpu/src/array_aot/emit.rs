@@ -532,6 +532,11 @@ impl Code<'_> {
                 tile,
                 result,
             );
+            let start = c.constant(0);
+            c.range(start, active, |c, r| {
+                let row = c.at(result, r, 4 * p.columns);
+                c.check_words(row, p.columns);
+            });
         });
     }
 }

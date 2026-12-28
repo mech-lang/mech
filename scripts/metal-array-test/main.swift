@@ -31,14 +31,20 @@ func check(_ directory: URL, _ rows: UInt64, _ cells: Int) throws {
     let program = try prepare(rows)
     guard (try? prepare(rows - 1)) == nil else { throw TestFailure.countAccepted }
     guard let command = queue.makeCommandBuffer() else { throw TestFailure.unavailable }
-    try program.encode(command)
+    let validate = try program.encodeChecked(command)
     command.commit()
     command.waitUntilCompleted()
     if let error = command.error { throw error }
     guard command.status == .completed else { throw TestFailure.incomplete }
+    try validate()
     try Data(bytes: output.contents(), count: length)
         .write(to: directory.appendingPathComponent("result.bin"))
 }
 
 let args = CommandLine.arguments
-try check(URL(fileURLWithPath: args[1]), UInt64(args[2])!, Int(args[3])!)
+do {
+    try check(URL(fileURLWithPath: args[1]), UInt64(args[2])!, Int(args[3])!)
+} catch {
+    FileHandle.standardError.write(Data("\(error)\n".utf8))
+    exit(1)
+}

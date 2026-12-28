@@ -43,7 +43,7 @@ def main(driver):
         subprocess.run(["swiftc", HOST, SCRIPTS / "metal-array-test/main.swift", "-o", host],
                        check=True)
 
-        def check(code, inputs, expected=None, *, schedule=None):
+        def check(code, inputs, expected=None, *, schedule=None, fault=False):
             with tempfile.TemporaryDirectory(dir=tmp) as directory:
                 folder = Path(directory)
                 source = folder / "unnamed.mec"
@@ -66,7 +66,13 @@ def main(driver):
                 assert meta["layout"]["output_shape"] == [rows, columns]
                 data = {k: [x for row in v for x in row] for k, v in inputs.items()}
                 (folder / "inputs.json").write_text(json.dumps(data, allow_nan=False))
-                subprocess.run([host, folder, str(rows), str(rows * columns)], timeout=60, check=True)
+                run = subprocess.run([host, folder, str(rows), str(rows * columns)],
+                                     timeout=60, capture_output=True)
+                if fault:
+                    assert run.returncode == 1 and b"nonfinite" in run.stderr, run
+                    assert not (folder / "result.bin").exists()
+                    return
+                assert run.returncode == 0, run.stderr
                 output = struct.unpack(f"<{rows * columns}f", (folder / "result.bin").read_bytes())
                 for i, actual in enumerate(output):
                     reference = expected[i // columns][i % columns]
@@ -140,6 +146,16 @@ def main(driver):
         expected = [(v + ratio * u) / (1 + ratio) for u, v in zip(last[3], last[48])]
         check(NORMALIZE, dict(first=left, second=right, third=last),
               [expected] * 96, schedule="stream")
+
+        # Exp can hide -infinity. Exercise both a failed product and a
+        # failed shift with otherwise finite inputs on both schedules.
+        for n, schedule in [(96, "stream"), (95, "elementary")]:
+            for scale, peak in [(2., 0.), (1., 3e38)]:
+                first = [[scale] + [0.] * 15] + left[1:n]
+                second = [row[:] for row in right]
+                second[0][0], second[63][0] = -3e38, peak
+                check(NORMALIZE, dict(first=first, second=second, third=last),
+                      [expected] * n, schedule=schedule, fault=True)
 
         # A common row factor can multiply the result too. Exercise this
         # independently of the exponential shift and max-fold proof.

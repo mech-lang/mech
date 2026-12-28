@@ -68,6 +68,59 @@ impl Code<'_> {
         result
     }
 
+    fn nonfinite(&mut self, ty: Type, v: Value) -> Value {
+        let mask = self.f.ins().iconst(I32, 0x7f80_0000);
+        let (bits, mask) = if ty == F32 {
+            (self.f.ins().bitcast(I32, MemFlags::new(), v), mask)
+        } else {
+            (
+                self.f.ins().bitcast(I32X4, MemFlags::new(), v),
+                self.f.ins().splat(I32X4, mask),
+            )
+        };
+        let exponent = self.f.ins().band(bits, mask);
+        self.f.ins().icmp(IntCC::Equal, exponent, mask)
+    }
+
+    fn check_value(&mut self, ty: Type, v: Value) {
+        let bad = self.nonfinite(ty, v);
+        let bad = if ty == F32 {
+            bad
+        } else {
+            self.f.ins().vany_true(bad)
+        };
+        self.guard(bad, IntCC::Equal, 0);
+    }
+
+    // All numeric exits occur after the final worker barrier.
+    pub(super) fn check_words(&mut self, base: Value, n: usize) {
+        // Combine eight independent exception masks before branching.
+        // Integer comparisons detect all NaN payloads as well as infinities.
+        let blocks = n / 32;
+        if blocks > 0 {
+            self.repeat(blocks, |c, i| {
+                let p = c.at(base, i, 128);
+                let bits = (0..8)
+                    .map(|j| {
+                        let v = c.load(F32X4, p, 16 * j);
+                        c.nonfinite(F32X4, v)
+                    })
+                    .collect::<Vec<_>>();
+                let bad = bits.into_iter().reduce(|x, y| c.f.ins().bor(x, y)).unwrap();
+                let any = c.f.ins().vany_true(bad);
+                c.guard(any, IntCC::Equal, 0);
+            });
+        }
+        for j in blocks * 8..n / 4 {
+            let v = self.load(F32X4, base, 16 * j);
+            self.check_value(F32X4, v);
+        }
+        for j in n / 4 * 4..n {
+            let v = self.load(F32, base, 4 * j);
+            self.check_value(F32, v);
+        }
+    }
+
     pub(super) fn transform<const N: usize>(&mut self, p: &Products, panel: Value, ty: Type) {
         let width = ty.bytes() as usize;
         for step in &p.steps {
@@ -78,8 +131,14 @@ impl Code<'_> {
                     let unused = self.f.ins().f32const(0.0);
                     self.call(symbol, &[panel, n, unused, panel]);
                 }
-                Step::Broadcast(fold, op) => {
+                Step::Check => self.check_words(panel, p.depth * N * width / 4),
+                Step::Broadcast(fold, op, check_sum) => {
                     let scalars = self.panel_fold::<N>(panel, p.depth, *fold, ty);
+                    if *check_sum {
+                        for v in scalars {
+                            self.check_value(ty, v);
+                        }
+                    }
                     self.repeat(p.depth, |c, i| {
                         let base = c.at(panel, i, N * width);
                         for (j, scalar) in scalars.into_iter().enumerate() {

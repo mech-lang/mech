@@ -196,7 +196,13 @@ final class MetalArray {
         dispatches = steps
     }
 
-    func encode(_ cb: MTLCommandBuffer) throws {
+    // A failure is per submission, even on concurrent buffers that use the same program.
+    // The caller must validate completion before publishing any output.
+    func encodeChecked(_ cb: MTLCommandBuffer) throws -> () throws -> Void {
+        guard let fault = cb.device.makeBuffer(length: 4, options: .storageModeShared) else {
+            throw ArrayFailure("cannot allocate numerical status")
+        }
+        fault.contents().storeBytes(of: UInt32(0), as: UInt32.self)
         guard let encoder = cb.makeComputeCommandEncoder(dispatchType: .serial) else {
             throw ArrayFailure("cannot create Metal compute encoder")
         }
@@ -205,8 +211,14 @@ final class MetalArray {
             for (index, buffer) in step.buffers.enumerated() {
                 encoder.setBuffer(buffer, offset: 0, index: index)
             }
+            encoder.setBuffer(fault, offset: 0, index: step.buffers.count)
             encoder.dispatchThreadgroups(step.groups, threadsPerThreadgroup: step.threads)
         }
         encoder.endEncoding()
+        return {
+            guard cb.status == .completed, fault.contents().load(as: UInt32.self) == 0 else {
+                throw ArrayFailure("incomplete or nonfinite Metal array result")
+            }
+        }
     }
 }

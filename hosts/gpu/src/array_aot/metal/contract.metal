@@ -17,20 +17,32 @@ inline float2 pair(Fragment f) {
     return float2(f.thread_elements()[0], f.thread_elements()[1]);
 }
 
+inline void validate(float2 x, device atomic_uint* fault) {
+    if (any((as_type<uint2>(x) & 0x7f800000u) == 0x7f800000u))
+        atomic_store_explicit(fault, 1u, memory_order_relaxed);
+}
+
+inline float2 checked(float2 x, device atomic_uint* fault) {
+    validate(x, fault);
+    return x;
+}
+
 // Each SIMD group owns M blocks of 8 independent output rows. The reduction
 // axis advances in stripes of 32. No intermediate crosses a threadgroup.
 kernel void contract(device const float* left [[buffer(0)]],
                      device const float* right [[buffer(1)]],
                      device const float* last [[buffer(2)]],
                      device float* dst [[buffer(3)]],
+                     device atomic_uint* fault [[buffer(4)]],
                      uint block [[threadgroup_position_in_grid]],
                      ushort lane [[thread_index_in_simdgroup]],
                      ushort sg [[simdgroup_index_in_threadgroup]]) {
     uint begin = (block * 4 + sg) * M * 8;
     Fragment x[M][K/8], y[M][D/8];
-    float high[M], sum[M];
+    float high[M], low[M], sum[M];
     EACH(i,M) {
         high[i] = -INFINITY;
+        low[i] = INFINITY;
         sum[i] = 0;
         EACH(j,K/8) simdgroup_load(x[i][j], left+(begin+i*8)*K+j*8, K);
         EACH(j,D/8) y[i][j] = make_filled_simdgroup_matrix<float,8,8>(0.f);
@@ -62,7 +74,11 @@ kernel void contract(device const float* left [[buffer(0)]],
         EACH(i,M) {
 #if SHIFT
             float2 h = high[i];
-            EACH(j,4) h = max(h, @OBSERVE@);
+            EACH(j,4) {
+                float2 t = @OBSERVE@;
+                low[i] = min(low[i], min(t.x, t.y));
+                h = max(h, t);
+            }
             float m = max(h.x, h.y);
             m = max(m, simd_shuffle_xor(m, 1));
             m = max(m, simd_shuffle_xor(m, 8));
@@ -75,6 +91,7 @@ kernel void contract(device const float* left [[buffer(0)]],
             float2 s = 0;
             EACH(j,4) {
                 float2 v = pair(z[i][j]);
+                validate(v, fault);
                 v = TRANSFORM(v);
                 z[i][j].thread_elements()[0] = v.x;
                 z[i][j].thread_elements()[1] = v.y;
@@ -97,10 +114,19 @@ kernel void contract(device const float* left [[buffer(0)]],
             EACH(i,M) simdgroup_multiply_accumulate(y[i][k], z[i][j], c, y[i][k]);
         }
     }
+#if SHIFT
+    // Negative overflow in a maximum shift can be masked by exp.
+    // Compare each lane's smallest term with the final row maximum.
+    EACH(i,M) validate(float2(low[i] - high[i]), fault);
+#endif
+#if FACTOR
+    EACH(i,M) validate(float2(sum[i]), fault);
+#endif
     EACH(i,M) EACH(k,D/8) {
 #if FACTOR
         EACH(e,2) y[i][k].thread_elements()[e] COMBINE sum[i];
 #endif
+        validate(pair(y[i][k]), fault);
         simdgroup_store(y[i][k], dst+(begin+i*8)*D+k*8, D);
     }
 }

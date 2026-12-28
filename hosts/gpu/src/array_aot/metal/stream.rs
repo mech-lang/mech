@@ -28,6 +28,7 @@ fn prove(ops: &[Operation]) -> Option<Merge> {
     let mut observe = "pair(z[i][j])".to_owned();
     let mut change = Change::Stable;
     let mut combine = None;
+    let mut bounded = false;
     for (i, &op) in ops.iter().enumerate() {
         match op {
             Operation::Map(u) => {
@@ -48,7 +49,15 @@ fn prove(ops: &[Operation]) -> Option<Merge> {
                     (Change::Scale(r), U::Sqrt) => Change::Scale(format!("fast::sqrt({r})")),
                     _ => return None,
                 };
+                // A subsequent map can hide a nonfinite input, e.g.
+                // exp(-inf) is zero. Check each unproved inner map.
+                bounded = matches!(u, U::Sin | U::Cos)
+                    || matches!(change, Change::Scale(_))
+                    || (bounded && u == U::Sqrt);
                 expression = format!("fast::{name}({expression})");
+                if !matches!(change, Change::Scale(_)) {
+                    expression = format!("checked({expression}, fault)");
+                }
             }
             Operation::Broadcast(Fold::Select(C::Greater | C::GreaterEqual), B::Subtract)
                 if matches!(change, Change::Stable) =>
@@ -63,7 +72,9 @@ fn prove(ops: &[Operation]) -> Option<Merge> {
                 // Only a final row factor can move across the consumer.
                 // The row graph already proved the sum's exact operand.
                 combine = Some(match op {
-                    B::Multiply => "*=",
+                    // With |x| <= 1 the row sum and the original
+                    // pointwise product fit even before factoring.
+                    B::Multiply if bounded => "*=",
                     // Starting with exp of a max-shifted row gives
                     // nonnegative terms including one exp(0) = 1.
                     // Square roots preserve this positive-sum witness.
