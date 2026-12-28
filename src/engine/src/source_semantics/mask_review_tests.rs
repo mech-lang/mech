@@ -93,6 +93,32 @@ fn literal_masks_execute_true_cardinality_in_linear_and_rectangle_selection() {
 }
 
 #[test]
+fn a_constant_mask_proves_the_population_in_the_graph_schema() {
+    let expression: ExpressionSyntax = parse("a");
+    let mut builder = SemanticBuilder::new(SourceSemanticAnchor::for_node(expression.syntax()));
+    let schema = SchemaBody::Matrix {
+        element: Box::new(SchemaBody::Bool),
+        dimensions: Box::new([DimensionExpr::Constant(1), DimensionExpr::Constant(2)]),
+    };
+    for (flag, width) in [(false, 0), (true, 1)] {
+        let mask = builder.constant_exact(
+            schema.clone(),
+            ValueDataDraft::Matrix(vec![
+                ValueDataDraft::Bool(false),
+                ValueDataDraft::Bool(flag),
+            ]),
+        );
+        let edge = builder
+            .select_values(mask, vec![None, Some(mask)], expression.syntax())
+            .unwrap();
+        let output = builder.schema_draft_of(edge).unwrap();
+        assert!(output.dimension_parameters.is_empty());
+        assert!(matches!(&output.body, SchemaBody::Matrix { dimensions, .. }
+            if dimensions.as_ref() == [DimensionExpr::Constant(1), DimensionExpr::Constant(width)]));
+    }
+}
+
+#[test]
 fn logical_selection_schema_tracks_population_instead_of_mask_length() {
     let compiled = selected("a := [1 2]", "a[[true false]]");
     let schema = compiled

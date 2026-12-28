@@ -1,5 +1,6 @@
 #[cfg(test)]
 use super::eval::schema;
+use super::module::Closed;
 use super::*;
 
 /// These source names have the same floating overloads as ordinary calls.
@@ -172,6 +173,20 @@ impl Frame<'_> {
     pub(super) fn check_instance(&mut self, template: &Function, sig: &Signature) -> Result<()> {
         let mut instance = template.clone();
         instance.signature = sig.clone();
+        // Local annotations refer to the declared witnesses. Substitution
+        // may have replaced their names with the caller's fresh extents.
+        self.size_axes.clear();
+        for param in &template.signature.inputs {
+            if let (Some(input), Kind::Matrix(_, axes)) = (&param.name, &param.kind) {
+                for (axis, size) in axes.iter().enumerate() {
+                    if let Size::Bind(name) = size {
+                        self.size_axes
+                            .entry(name.clone())
+                            .or_insert_with(|| (input.clone(), axis));
+                    }
+                }
+            }
+        }
         self.recording = true;
         self.body(&instance, sig)?;
         self.recording = false;
@@ -528,49 +543,23 @@ impl Frame<'_> {
                 "a context requires an explicit context parameter and cannot escape a call".into(),
             );
         }
-        let conversions: Vec<_> = specialized
-            .inputs
-            .iter()
-            .zip(&raw)
-            .zip(args)
-            .map(|((p, v), expr)| self.facts.argument_site(expr, &v.kind, &p.kind))
-            .collect();
-        if self.recording
-            && self.checking()
-            && let Some(record) = site
-        {
-            let mut equal_widths = Vec::new();
-            let mut witnesses = BTreeMap::new();
-            for (i, (param, concrete)) in
-                signature.inputs.iter().zip(&specialized.inputs).enumerate()
-            {
-                if let Kind::Matrix(_, axes) = &param.kind
-                    && let [Size::Fixed(1), Size::Bind(n) | Size::Name(n)] = axes.as_slice()
-                    && let Kind::Matrix(_, actual) = &concrete.kind
-                    && !matches!(actual.get(1), Some(Size::Fixed(_)))
-                    && let Some(previous) = witnesses.insert(n, i)
-                {
-                    equal_widths.push((previous, i));
-                }
-            }
-            let checked = CheckedCall {
-                equal_widths,
-                catalog,
-                signature: specialized.clone(),
-                inputs: kinds,
-                conversions: conversions.clone(),
-            };
-            if let Err(attempt) = record.set(Box::new(checked))
-                && record.get() != Some(&attempt)
-            {
-                return Err("conflicting monomorphic call specializations".into());
-            }
-        }
-        let mut values = vec![];
-        for ((p, v), site) in specialized.inputs.iter().zip(raw).zip(conversions) {
+        let mut conversions = Vec::with_capacity(args.len());
+        let mut values = Vec::with_capacity(args.len());
+        for ((p, v), expr) in specialized.inputs.iter().zip(raw).zip(args) {
+            let site = self.facts.argument_site(expr, &v.kind, &p.kind);
+            let exact = matches!((&v.kind, &p.kind), (Kind::Numeric(from), Kind::Numeric(to))
+                if (from.unit != to.unit || to.interval.is_some())
+                && (to.repr.is_integer() || to.repr == Repr::R64)
+                && v.number().is_some_and(Number::is_known)
+                && expr.constant(self));
             let value = self
                 .convert(v, &p.kind, site)
                 .map_err(|why| format!("argument {} of {name}: {why}", values.len() + 1))?;
+            // A closed magnitude just passed the actual argument checks,
+            // including lossless representation and exact scaling. A named
+            // edge no longer carries that magnitude. As for a guard proof,
+            // keep the checked store without requiring a second proof.
+            conversions.push(if exact { Destination::Assignment } else { site });
             #[cfg(test)]
             if let (Kind::Context(view), Data::Context(id), Some(tx)) =
                 (&value.kind, &value.data, self.tx.as_mut())
@@ -592,6 +581,25 @@ impl Frame<'_> {
                 }
             }
             values.push(value);
+        }
+        if self.recording
+            && self.checking()
+            && let Some(record) = site
+        {
+            let sizes = instruction::CallSizes::collect(signature, &specialized, &sizes)?;
+            self.flow.may_fail |= !sizes.inputs.is_empty() || !sizes.returns.is_empty();
+            let checked = CheckedCall {
+                sizes,
+                catalog,
+                signature: specialized.clone(),
+                inputs: kinds,
+                conversions,
+            };
+            if let Err(attempt) = record.set(Box::new(checked))
+                && record.get() != Some(&attempt)
+            {
+                return Err("conflicting monomorphic call specializations".into());
+            }
         }
         if catalog.is_some() {
             // The catalog owns evaluation. The graph builder must resolve

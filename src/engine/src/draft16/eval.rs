@@ -80,6 +80,7 @@ impl<'a> Frame<'a> {
             depth,
             selecting: false,
             recording: depth == 0,
+            size_axes: BTreeMap::new(),
             #[cfg(test)]
             optimized: false,
             line: 0,
@@ -214,9 +215,47 @@ impl<'a> Frame<'a> {
                 Box::new(instruction::CheckedValue {
                     kind: kind.clone(),
                     site,
+                    witnesses: Default::default(),
                 })
             });
         }
+    }
+
+    fn receiver_sizes(&self, axes: &mut [Size]) -> Result<instruction::ReceiverSizes> {
+        let mut plan = instruction::ReceiverSizes::default();
+        for (axis, size) in axes.iter_mut().enumerate() {
+            if matches!(size, Size::Any | Size::Fixed(_) | Size::Bind(_)) {
+                continue;
+            }
+            let expected = Extent::resolve(size, &mut |key| {
+                let i = plan.sources.len();
+                if let Some(binding) = self.locals.bindings.get(key) {
+                    if !matches!(&binding.value.kind, Kind::Numeric(k)
+                        if k.repr == Repr::U64 && k.unit.is_scalar())
+                    {
+                        return Err(format!("expected a u64 size witness '{key}'"));
+                    }
+                    if binding.constant
+                        && let Some(n) = binding.value.number().and_then(Number::as_u64)
+                    {
+                        return Ok(Extent::Constant(n));
+                    }
+                    plan.sources.push(key.clone());
+                    Ok(Extent::Scalar(i))
+                } else if let Some((input, axis)) = self.size_axes.get(key) {
+                    plan.sources.push(input.clone());
+                    Ok(Extent::InputAxis(i, *axis))
+                } else {
+                    Err(format!("missing size witness '{key}'"))
+                }
+            })?;
+            if let Extent::Constant(n) = expected {
+                *size = Size::Fixed(n);
+            } else {
+                plan.checks.push((expected, Extent::ResultAxis(axis)));
+            }
+        }
+        Ok(plan)
     }
 
     pub fn statement(&mut self, stmt: &Statement, output: Option<(&str, &Kind)>) -> Result<()> {
@@ -256,16 +295,35 @@ impl<'a> Frame<'a> {
                     return Err(format!("missing specialization for {name}"));
                 }
                 self.transfer(value, &v, name)?;
-                // The producer can have a live axis even when the receiver
-                // requires a fixed width. Keep the receiving obligation.
-                let receiver = match dest {
-                    Some(Kind::Matrix(_, axes)) if axes.is_empty() || axes.contains(&Size::Any) => {
-                        &v.kind
+                if self.recording && self.checking() {
+                    let mut kind = dest.unwrap_or(&v.kind).clone();
+                    let mut witnesses = instruction::ReceiverSizes::default();
+                    if let (Kind::Matrix(_, expected), Kind::Matrix(_, actual)) =
+                        (&mut kind, &v.kind)
+                    {
+                        // A name inherited from the producer is not a reference
+                        // into the caller. Only resolve explicitly declared axes.
+                        if annotated.is_some() && declared.is_none() {
+                            witnesses = self.receiver_sizes(expected)?;
+                        }
+                        if expected.is_empty() {
+                            expected.clone_from(actual);
+                        } else {
+                            for (to, from) in expected.iter_mut().zip(actual) {
+                                if *to == Size::Any {
+                                    to.clone_from(from);
+                                }
+                            }
+                        }
                     }
-                    Some(k) => k,
-                    None => &v.kind,
-                };
-                self.record_value(stmt, receiver, site);
+                    stmt.checked.get_or_init(|| {
+                        Box::new(instruction::CheckedValue {
+                            kind,
+                            site,
+                            witnesses,
+                        })
+                    });
+                }
                 let constant =
                     !*mutable && !v.kind.affine() && v.materialized() && value.constant(self);
                 #[cfg(test)]

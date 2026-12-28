@@ -307,18 +307,17 @@ impl<'a> Inliner<'a, '_> {
                     continue;
                 }
                 let numeric = match &statement.form {
-                    Form::Define { name, value, .. } => statement
-                        .checked
-                        .get()
-                        .map(|v| (Some(name), value, &v.kind)),
+                    Form::Define { name, value, .. } => {
+                        statement.checked.get().map(|v| (Some(name), value, v))
+                    }
                     Form::Evaluate(value) if i + 1 == statements.len() => {
-                        statement.checked.get().map(|v| (None, value, &v.kind))
+                        statement.checked.get().map(|v| (None, value, v))
                     }
                     _ => None,
                 };
                 if let Some((name, expr, checked)) = numeric
                     && matches!(
-                        checked,
+                        &checked.kind,
                         Kind::Numeric(_)
                             | Kind::Bool
                             | Kind::Matrix(..)
@@ -327,8 +326,15 @@ impl<'a> Inliner<'a, '_> {
                             | Kind::Nominal { .. }
                     )
                 {
-                    let kind = checked;
-                    let mut edge = self.initial_value(module, scope, &locals, expr, kind)?;
+                    let kind = &checked.kind;
+                    let mut edge = self.initial_value(
+                        module,
+                        scope,
+                        &locals,
+                        expr,
+                        checked,
+                        &BTreeMap::new(),
+                    )?;
                     if let Form::Define {
                         name,
                         mutable: true,

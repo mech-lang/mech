@@ -20,6 +20,8 @@ const RATE: &str = "rate(d<quantity(*L<unit(length)>, r64)>, t<s_r64>) => <(L / 
 mod composable_options;
 #[path = "composable_rows.rs"]
 mod composable_rows;
+#[path = "review_composition.rs"]
+pub mod review_composition;
 
 pub fn quantities(executor: &GraphNumericBackend, options: Optimizations) {
     composable_options::check(executor, options);
@@ -1103,7 +1105,12 @@ fn filter_returns(executor: &GraphNumericBackend, options: Optimizations) {
                                     });
                                     let why = format!("{e:?}");
                                     assert!(
-                                        why.contains("InvalidShape") || why.contains("Constraint"),
+                                        if linked {
+                                            why.contains("LexicalIntegrity")
+                                        } else {
+                                            why.contains("InvalidShape")
+                                                || why.contains("Constraint")
+                                        },
                                         "{source}: {why}"
                                     );
                                     assert_row(&rt, full);

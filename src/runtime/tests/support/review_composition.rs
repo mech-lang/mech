@@ -1,0 +1,311 @@
+//! Refactorings and live evidence at the checked call boundary.
+use super::*;
+use mech_core::{ValueDataDraft as Data, snapshot::F64Bits};
+use mech_engine::resident::ResidentBackend;
+
+type Probe = fn(&GraphNumericBackend, Optimizations);
+fn cpu(probe: Probe) {
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        let executor = GraphNumericBackend::new(
+            Some(Box::new(ResidentBackend::default())),
+            opt.lanes,
+            opt.lanes,
+        );
+        probe(&executor, opt);
+    }
+}
+
+const KEEP: &str = r#"+> sequence
+keep(x<[f64]:1,3>, mask<[bool]:1,3>) => <[f64]:1,*k> :=
+  [x[j] | j <- 1..=x_length, mask[j]]."#;
+const MASK: &str = "~q<[bool]:1,3> := [true true true]\n~> tick { q[2] = false }";
+
+fn row(ex: &GraphNumericBackend, opt: Optimizations, source: &str, shrink: bool) {
+    on_routes(ex, opt, source, |rt| {
+        assert_row(rt, &[1., 2., 3.]);
+        if shrink {
+            rt.step_active_program().unwrap();
+            assert_row(rt, &[1., 3.]);
+        } else {
+            for _ in 0..2 {
+                let error = rt
+                    .step_active_program()
+                    .err()
+                    .unwrap_or_else(|| panic!("invalid publication {:?}", output(rt)));
+                assert!(
+                    format!("{error:?}").contains("LexicalIntegrity"),
+                    "{error:?}"
+                );
+                assert_row(rt, &[1., 2., 3.]);
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+            }
+        }
+    });
+}
+fn receiver(ex: &GraphNumericBackend, opt: Optimizations, ty: &str, shrink: bool) {
+    row(
+        ex,
+        opt,
+        &format!("{KEEP}\n{MASK}\nout{ty} := keep([1 2 3], q)\nout"),
+        shrink,
+    );
+}
+#[test]
+fn fixed_receiver() {
+    cpu(check_fixed_receiver)
+}
+pub fn check_fixed_receiver(ex: &GraphNumericBackend, opt: Optimizations) {
+    receiver(ex, opt, "", true);
+    let above = format!(
+        "{KEEP}\n~q<[bool]:1,3> := [true true true]\nout := keep([1 2 3], q)\n~> tick {{ q[2] = false }}\nout"
+    );
+    on_routes(ex, opt, &above, |rt| {
+        rt.step_active_program().unwrap();
+        assert_row(rt, &[1., 2., 3.]);
+        rt.step_active_program().unwrap();
+        assert_row(rt, &[1., 3.]);
+    });
+    receiver(ex, opt, "<[f64]:1,3>", false);
+    for (n, size) in [("~n<u64> := 3", "n"), ("~n<u64> := 2", "n + 1")] {
+        row(
+            ex,
+            opt,
+            &format!("{KEEP}\n{n}\n{MASK}\nout<[f64]:1,{size}> := keep([1 2 3],q)\nout"),
+            false,
+        );
+    }
+    row(
+        ex,
+        opt,
+        &format!("{KEEP}\nn<u64> := 3\n{MASK}\nout<[f64]:1,n> := keep([1 2 3],q)\nout"),
+        false,
+    );
+}
+#[test]
+fn wildcard_axis() {
+    cpu(check_wildcard_axis)
+}
+pub fn check_wildcard_axis(ex: &GraphNumericBackend, opt: Optimizations) {
+    receiver(ex, opt, "<[f64]:1,*>", true);
+    receiver(ex, opt, "<[f64]:*,3>", false);
+}
+#[test]
+fn dependent_result() {
+    cpu(check_dependent_result)
+}
+pub fn check_dependent_result(ex: &GraphNumericBackend, opt: Optimizations) {
+    for (axis, shrink) in [("other", true), ("n", false)] {
+        let src = format!(
+            "{KEEP}\nsecond(a<[*T]:1,*n>, b<[T]:1,*other>) => <[T]:1,{axis}> := b.\n~p<[bool]:1,3> := [true true true]\n{MASK}\na := keep([1 2 3], p)\nb := keep([1 2 3], q)\nout := second(a,b)\nout"
+        );
+        row(ex, opt, &src, shrink);
+        if !shrink {
+            // A short result is the first fault, before a caller indexes lane 3.
+            let named = src.replace(
+                "=> <[T]:1,n> := b.",
+                "=> (result<[T]:1,n>) :=\n  result := b\n  read := result[3u64].",
+            );
+            row(ex, opt, &named, false);
+            let local = src.replace(
+                "=> <[T]:1,n> := b.",
+                "=> <[T]:1,other> :=\n  mid<[f64]:1,n> := b\n  mid.",
+            );
+            row(ex, opt, &local, false);
+            let read = format!("{src}[3u64]");
+            on_routes(ex, opt, &read, |rt| {
+                assert_eq!(output(rt), bits(3.));
+                for _ in 0..2 {
+                    let e = rt.step_active_program().expect_err("mismatched return");
+                    assert!(format!("{e:?}").contains("LexicalIntegrity"), "{e:?}");
+                    assert_eq!(output(rt), bits(3.));
+                }
+            });
+        }
+    }
+}
+#[test]
+fn scalar_witness() {
+    cpu(check_scalar_witness)
+}
+pub fn check_scalar_witness(ex: &GraphNumericBackend, opt: Optimizations) {
+    let pass = "pass(n<u64>, x<[f64]:1,n>) => <[f64]:1,n> := x.";
+    on_routes(
+        ex,
+        opt,
+        &format!("{pass}\nout := pass(3u64,[1 2 3])"),
+        |rt| assert_row(rt, &[1., 2., 3.]),
+    );
+    rejects(
+        opt,
+        &format!("{pass}\nout := pass(2u64,[1 2 3])"),
+        "shape mismatch",
+    );
+    let src = format!("{pass}\n~n<u64> := 3\n~> tick {{ n = 2u64 }}\nout := pass(n, [1 2 3])\nout");
+    row(ex, opt, &src, false);
+    // A live scalar can constrain an independently live row, in either
+    // parameter order. A size check cannot be deferred past the first use.
+    for (params, args) in [
+        ("n<u64>, x<[f64]:1,n>", "n, xs"),
+        ("x<[f64]:1,n>, n<u64>", "xs, n"),
+    ] {
+        let src = format!(
+            "{KEEP}\npass({params}) => <[f64]:1,n> := x.\n~n<u64> := 3\n{MASK}\nxs := keep([1 2 3], q)\nout := pass({args})\nout"
+        );
+        row(ex, opt, &src, false);
+    }
+    // A declaration above the handler may also observe later versions.
+    let above =
+        format!("{pass}\n~n<u64> := 3\nout := pass(n, [1 2 3])\n~> tick {{ n = 2u64 }}\nout");
+    on_routes(ex, opt, &above, |rt| {
+        rt.step_active_program().unwrap();
+        for _ in 0..2 {
+            let e = rt
+                .step_active_program()
+                .expect_err("previous n now differs");
+            assert!(format!("{e:?}").contains("LexicalIntegrity"), "{e:?}");
+            assert_row(rt, &[1., 2., 3.]);
+        }
+    });
+    // Composite axes still depend on their named scalar inputs after
+    // specialization. A known physical row cannot fix a changing scalar.
+    for (expression, initial) in [("n + 1", 2), ("3 * n", 1)] {
+        let src = format!(
+            "sized(n<u64>, x<[f64]:1,{expression}>) => <[f64]:1,3> := x.\n~n<u64> := {initial}\n~> tick {{ n = 0u64 }}\nout := sized(n, [1 2 3])\nout"
+        );
+        row(ex, opt, &src, false);
+    }
+    let wildcard = KEEP.replace("1,*k", "1,*");
+    row(
+        ex,
+        opt,
+        &format!(
+            "{wildcard}\npass(x<[f64]:1,*n>) => <[f64]:1,n> := x.\n{MASK}\nout := pass(keep([1 2 3], q))\nout"
+        ),
+        true,
+    );
+    let fails_before_division = r#"first(n<u64>, x<[f64]:1,n>, d<m>, divisor<f64>) => <m> := d / divisor.
+~n<u64> := 3
+~z<f64> := 1
+~> tick {
+  n = 2u64
+  z = 0
+}
+out := first(n, [1 2 3], 1<m>, z)
+out"#;
+    on_routes(ex, opt, fails_before_division, |rt| {
+        assert_eq!(output(rt), bits(1.));
+        ex.reset_stats();
+        for _ in 0..2 {
+            let error = rt.step_active_program().expect_err("bad input width");
+            assert!(
+                format!("{error:?}").contains("LexicalIntegrity"),
+                "{error:?}"
+            );
+            assert_eq!(ex.stats().calls[3], 0);
+            assert_eq!(output(rt), bits(1.));
+        }
+    });
+}
+#[test]
+fn exact_scaling() {
+    cpu(check_exact_scaling)
+}
+pub fn check_exact_scaling(ex: &GraphNumericBackend, opt: Optimizations) {
+    let whole = "whole(x<m_u32>) => <m_u32> := x.";
+    for value in [
+        "out := whole(100<cm_u32>)",
+        "c<cm_u32> := 100\nout := whole(c)",
+    ] {
+        on_routes(ex, opt, &format!("{whole}\n{value}"), |rt| {
+            assert_eq!(output(rt), Data::U32(1))
+        });
+    }
+    let indirect = format!(
+        "{whole}\n~pick<m_u32 => m_u32> := whole\nc<cm_u32> := 100\n~out<m_u32> := 0\n~> tick {{ out = pick(c) }}\nout"
+    );
+    on_routes(ex, opt, &indirect, |rt| {
+        rt.step_active_program().unwrap();
+        assert_eq!(output(rt), Data::U32(1));
+    });
+    rejects(
+        opt,
+        &format!("{whole}\nc<cm_u32> := 101\nout := whole(c)"),
+        "fractional",
+    );
+    rejects(
+        opt,
+        &format!("{whole}\nrelay(c<cm_u32>) => <m_u32> := whole(c)."),
+        "unproved scaling or refinement",
+    );
+}
+fn bits(value: f64) -> Data {
+    Data::F64(F64Bits::from_f64(value))
+}
+#[test]
+fn callback_in_selector() {
+    cpu(check_callback_in_selector)
+}
+pub fn check_callback_in_selector(ex: &GraphNumericBackend, opt: Optimizations) {
+    for (binding, body, result) in [
+        ("x", "i := pick(0u64)\n  out = x[i]", "out"),
+        ("x", "out = x[pick(0u64)]", "out"),
+        ("x", "out = x[pick(0u64)] + 0<m>", "out"),
+        ("~x", "x[pick(0u64)] = 7<m>\n  out = x[2]", "out"),
+        ("x", "out = 1<m>", "x[pick(0u64)]"),
+    ] {
+        let src = format!(
+            r#"inside(n<u64>) => <u64> := 2u64.
+outside(n<u64>) => <u64> := 4u64.
+<+ inside
+<+ outside
+~pick<u64 => u64> := inside
+{binding}<[m]:1,3> := [5 7 8]
+~out<m> := 0
+~> tick {{
+  {body}
+}}
+{result}"#
+        );
+        on_routes(ex, opt, &src, |rt| {
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), bits(7.));
+            rt.select_callback("pick", "main", "outside").unwrap();
+            for _ in 0..2 {
+                let e = rt.step_active_program().expect_err("invalid selector");
+                assert!(
+                    format!("{e:?}").contains("IndexOutOfRange { index: 4, upper_bound: 3 }"),
+                    "{e:?}"
+                );
+                assert_eq!(output(rt), bits(7.));
+            }
+            rt.select_callback("pick", "main", "inside").unwrap();
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), bits(7.));
+        });
+    }
+}
+#[test]
+fn boolean_table_cell() {
+    cpu(check_boolean_table_cell)
+}
+pub fn check_boolean_table_cell(ex: &GraphNumericBackend, opt: Optimizations) {
+    for cell in ["t.ok[i]", "t[i].ok"] {
+        let src = format!(
+            "t := | ok<bool> | true | false |\n~i<u64> := 1\n~d<m> := 10\n~> tick {{\n  permitted! := {cell}\n  d /= 2\n  i = 2u64\n}}\nd"
+        );
+        on_routes(ex, opt, &src, |rt| {
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), bits(5.));
+            assert_eq!(ex.stats().calls[3], 1);
+            assert_float_dispatch(ex);
+            let successful = ex.stats().calls;
+            for _ in 0..2 {
+                let e = rt.step_active_program().expect_err("row 2");
+                assert!(format!("{e:?}").contains("LexicalIntegrity"), "{e:?}");
+                assert_eq!(output(rt), bits(5.));
+                assert_eq!(ex.stats().calls, successful);
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+            }
+        });
+    }
+}

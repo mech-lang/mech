@@ -8293,10 +8293,11 @@ impl SemanticBuilder {
                         }
                         _ => (DimensionExpr::Constant(1), !logical),
                     };
-                    // A mask addresses the full source axis, but its result
-                    // only witnesses how many elements passed. Keep a closed
-                    // bound and let the access kernel check the live geometry.
-                    let count = if logical {
+                    // The mask's length must still match the source axis.
+                    // Only an immutable mask proves its result population.
+                    let count = if logical && let Some(population) = self.mask_population(*value) {
+                        DimensionExpr::Constant(population)
+                    } else if logical {
                         let upper_bound = match &body {
                             SchemaBody::Matrix { dimensions, .. } if dimensions.len() == 2 => {
                                 if selectors.len() == 1 {

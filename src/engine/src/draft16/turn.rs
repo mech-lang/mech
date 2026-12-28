@@ -40,23 +40,22 @@ impl Module {
     }
 }
 
+impl Binding {
+    /// Preserve the activation seed separately. A reactive reader can see
+    /// different values on later turns even if it precedes the handler.
+    pub(super) fn new_version(&mut self) {
+        let next = Value::unknown(self.dynamic_matrix.as_ref().unwrap_or(&self.value.kind));
+        let previous = std::mem::replace(&mut self.value, next);
+        self.initial.get_or_insert_with(|| Box::new(previous));
+    }
+}
+
 impl Frame<'_> {
-    /// A retained initializer is not evidence about a future version.
-    /// The handler and the expressions it feeds share this boundary.
     pub(super) fn enter_turn(&mut self) {
         for (name, binding) in &mut self.locals.bindings {
             if binding.mutable {
                 self.facts.update(name);
-                let next = Value::unknown(
-                    binding
-                        .dynamic_matrix
-                        .as_ref()
-                        .unwrap_or(&binding.value.kind),
-                );
-                let previous = std::mem::replace(&mut binding.value, next);
-                // Move, never duplicate, the activation evidence. Normal
-                // expression lookup sees only the new symbolic version.
-                binding.initial.get_or_insert_with(|| Box::new(previous));
+                binding.new_version();
             }
         }
     }

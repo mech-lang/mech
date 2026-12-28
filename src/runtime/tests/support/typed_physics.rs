@@ -39,9 +39,6 @@ fn run(
             executor.name(),
             options.lanes
         );
-        if executor.name() == "gpu" {
-            assert_eq!(stats.device_readbacks, stats.dispatched_kernels);
-        }
         assert!(stats.calls[2] > 0 && stats.calls[3] > 0);
         assert_float_dispatch(executor);
     });

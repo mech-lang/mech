@@ -540,16 +540,29 @@ impl Module {
             return Err("unable to establish recursive function effects".into());
         }
         let mut frame = Frame::new(self, 0);
-        // A dependent declaration after a handler can observe its successor.
-        // Never fold such a call against the retained initializer or retain
-        // its first result shape as a permanent type.
-        let mut start = 0;
-        for &end in self.handler_positions.values().collect::<BTreeSet<_>>() {
-            frame.block(&self.globals[start..end], None)?;
-            frame.enter_turn();
-            start = end;
+        // A global expression above a handler observes the previous
+        // committed state, and one below it can observe the successor.
+        // Neither is fixed at the value used to initialize the state.
+        let boundaries = self
+            .handler_positions
+            .values()
+            .copied()
+            .collect::<BTreeSet<_>>();
+        for (i, stmt) in self.globals.iter().enumerate() {
+            if boundaries.contains(&i) {
+                frame.enter_turn();
+            }
+            frame.block(std::slice::from_ref(stmt), None)?;
+            if !boundaries.is_empty()
+                && let Form::Define {
+                    name,
+                    mutable: true,
+                    ..
+                } = &stmt.form
+            {
+                frame.locals.bindings.get_mut(name).unwrap().new_version();
+            }
         }
-        frame.block(&self.globals[start..], None)?;
         let writes = frame.flow.writes();
         let mut requirements = frame.flow.actions.clone();
         requests.append(&mut frame.specializations);

@@ -31,7 +31,8 @@ pub use effects::{Bound, ProviderAccess, Recovery, Requirement, Summary};
 #[cfg(test)]
 pub use host::{Capability, Delivery, Host, Operation};
 pub(crate) use instruction::{
-    Arm, Body, CheckedBinary, CheckedCall, CheckedOperation, Expr, Form, Function, Statement,
+    Arm, Body, CheckedBinary, CheckedCall, CheckedOperation, CheckedValue, Expr, Extent, Form,
+    Function, Statement,
 };
 use mech_core::type_system::kind::identifier;
 pub use mech_core::type_system::kind::{
@@ -509,6 +510,7 @@ struct Frame<'a> {
     depth: usize,
     selecting: bool,
     recording: bool,
+    size_axes: BTreeMap<String, (String, usize)>,
     #[cfg(test)]
     optimized: bool,
     active: BTreeMap<String, Vec<Kind>>,

@@ -2,6 +2,7 @@
 //! addressing and publication. Only the semantic kind of each cell is
 //! needed here to select its numeric conversion.
 use super::*;
+use crate::draft16::Extent;
 use sha2::{Digest, Sha256};
 
 type Result<T> = std::result::Result<T, SourceSemanticError>;
@@ -39,9 +40,11 @@ impl<'a> Inliner<'a, '_> {
         scope: &Scope<'a>,
         locals: &Locals<'a>,
         expr: &'a Expr,
-        kind: &'a Kind,
+        checked: &'a crate::draft16::CheckedValue,
+        slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
-        if let Kind::Nominal { repr, .. } = kind
+        let kind = &checked.kind;
+        let constructor = if let Kind::Nominal { repr, .. } = kind
             && matches!(repr.as_ref(), Kind::Matrix(..) | Kind::Table(..))
         {
             match expr {
@@ -49,7 +52,7 @@ impl<'a> Inliner<'a, '_> {
                     let [raw] = args.as_slice() else {
                         return Err(self.unsupported("invalid aggregate constructor arity"));
                     };
-                    return self.aggregate(module, scope, locals, raw, repr);
+                    Some((raw, repr.as_ref()))
                 }
                 _ => {
                     return forwarded_place(self.modules, module, scope, expr, kind).ok_or_else(
@@ -61,7 +64,9 @@ impl<'a> Inliner<'a, '_> {
                     );
                 }
             }
-        }
+        } else {
+            None
+        };
         let mut graph = Scalars {
             depth: 0,
             builder: &mut self.builder,
@@ -70,33 +75,11 @@ impl<'a> Inliner<'a, '_> {
             syntax: self.source,
             remaining: &mut self.remaining,
         };
-        graph.value(
-            module,
-            locals,
-            expr,
-            kind,
-            Destination::Initializer,
-            &BTreeMap::new(),
-        )
-    }
-
-    pub(super) fn aggregate(
-        &mut self,
-        module: &Module,
-        scope: &Scope<'a>,
-        locals: &Locals<'_>,
-        expr: &Expr,
-        kind: &Kind,
-    ) -> Result<PendingValue> {
-        Scalars {
-            depth: 0,
-            builder: &mut self.builder,
-            program: self.modules,
-            syntax: self.source,
-            aggregates: Some(scope),
-            remaining: &mut self.remaining,
+        if let Some((raw, repr)) = constructor {
+            graph.aggregate(module, locals, raw, repr, slots)
+        } else {
+            graph.checked_value(module, locals, expr, checked, slots)
         }
-        .aggregate(module, scope, locals, expr, kind)
     }
 }
 
@@ -115,23 +98,15 @@ impl Scalars<'_> {
         let (Kind::Matrix(a, actual), Kind::Matrix(b, axes)) = (source, target) else {
             return Err(self.error("expected a checked matrix"));
         };
-        // An unranked parameter can hide an already known shape. Recover
-        // only constant axes from its producer, never from the receiver.
+        // A symbolic or unranked source may already have constant axes
+        // on this edge. Only producer metadata can discharge a live check.
         let physical;
-        let actual = if actual.is_empty() && !axes.is_empty() {
-            let schema = self.builder.schema_draft_of(edge)?;
-            let SchemaBody::Matrix { dimensions, .. } = &schema.body else {
-                return Err(self.error("expected a matrix operand"));
-            };
-            physical = dimensions
-                .iter()
-                .map(|d| {
-                    match mech_core::normalize_dimension(d, schema.dimension_parameters.len()) {
-                        Ok(DimensionExpr::Constant(n)) => Size::Fixed(n),
-                        _ => Size::Any,
-                    }
-                })
-                .collect::<Vec<_>>();
+        let actual = if !axes.is_empty()
+            && (actual.is_empty()
+                || actual.iter().zip(axes).any(|(from, to)| {
+                    matches!(to, Size::Fixed(_)) && !matches!(from, Size::Fixed(_))
+                })) {
+            physical = self.matrix_axes(edge)?;
             &physical
         } else {
             actual
@@ -149,18 +124,19 @@ impl Scalars<'_> {
                 anchor: SourceSemanticAnchor::for_node(self.syntax),
             });
         }
+        let mut edge = edge;
         for (axis, (from, to)) in actual.iter().zip(axes).enumerate() {
             if let Size::Fixed(width) = to
                 && !matches!(from, Size::Fixed(_))
             {
-                if axis != 1 || !matches!(actual.as_slice(), [Size::Fixed(1), _]) {
-                    return Err(self.error("a live matrix axis without a checked extent"));
-                }
-                let measured = self.row_width(edge)?;
-                let expected = self
-                    .builder
-                    .constant(BuiltinSchema::U64, ValueDataDraft::U64(*width));
-                self.require_width(measured, expected)?;
+                edge = self.ordered_value(|frame| {
+                    frame.check_extents(
+                        &[(Extent::InputAxis(0, axis), Extent::Constant(*width))],
+                        &[edge],
+                        None,
+                    )?;
+                    Ok(edge)
+                })?;
             }
         }
         if a == b {
@@ -190,7 +166,41 @@ impl Scalars<'_> {
         Ok(result)
     }
 
-    pub(super) fn row_width(&mut self, row: PendingValue) -> Result<PendingValue> {
+    fn matrix_axes(&self, edge: PendingValue) -> Result<Vec<Size>> {
+        let schema = self.builder.schema_draft_of(edge)?;
+        let SchemaBody::Matrix { dimensions, .. } = &schema.body else {
+            return Err(self.error("missing matrix extent"));
+        };
+        Ok(dimensions
+            .iter()
+            .map(
+                |d| match mech_core::normalize_dimension(d, schema.dimension_parameters.len()) {
+                    Ok(DimensionExpr::Constant(n)) => Size::Fixed(n),
+                    _ => Size::Any,
+                },
+            )
+            .collect())
+    }
+
+    /// Read an axis from its producer. A sequence length is an axis only
+    /// when every other dimension is one.
+    fn axis_extent(&mut self, row: PendingValue, axis: usize) -> Result<PendingValue> {
+        let axes = self.matrix_axes(row)?;
+        let n = axes
+            .get(axis)
+            .ok_or_else(|| self.error("missing matrix axis"))?;
+        if let Size::Fixed(n) = n {
+            return Ok(self
+                .builder
+                .constant(BuiltinSchema::U64, ValueDataDraft::U64(*n)));
+        }
+        if axes
+            .iter()
+            .enumerate()
+            .any(|(i, n)| i != axis && *n != Size::Fixed(1))
+        {
+            return Err(self.error("a live matrix axis without a checked extent"));
+        }
         let (args, schema) = self
             .builder
             .resolve_maintained_call("sequence/length", vec![row], self.syntax)?
@@ -205,53 +215,86 @@ impl Scalars<'_> {
         ))
     }
 
-    pub(super) fn require_width(
+    fn extent_value(
         &mut self,
-        measured: PendingValue,
-        expected: PendingValue,
-    ) -> Result<()> {
-        let value = self.builder.emit_operator(
-            CanonicalOperator::EqualTo,
-            measured,
-            expected,
-            self.syntax,
-        )?;
-        if self.builder.control_depth != 0 {
-            return self
+        extent: &Extent,
+        inputs: &[PendingValue],
+        result: Option<PendingValue>,
+    ) -> Result<PendingValue> {
+        match extent {
+            Extent::Scalar(i) => Ok(inputs[*i]),
+            Extent::InputAxis(i, axis) => self.axis_extent(inputs[*i], *axis),
+            Extent::ResultAxis(axis) => self.axis_extent(
+                result.ok_or_else(|| self.error("missing result extent"))?,
+                *axis,
+            ),
+            Extent::Constant(n) => Ok(self
                 .builder
-                .lexical_assertion(value, "row-width".to_owned(), self.syntax);
+                .constant(BuiltinSchema::U64, ValueDataDraft::U64(*n))),
+            Extent::Computed(operation, terms) => {
+                let left = self.extent_value(&terms[0], inputs, result)?;
+                let right = self.extent_value(&terms[1], inputs, result)?;
+                let (args, schema) = self
+                    .builder
+                    .resolve_maintained_call(operation, vec![left, right], self.syntax)?
+                    .ok_or_else(|| self.error(format!("missing extent operation {operation}")))?;
+                self.builder.emit_checked_operation(
+                    operation,
+                    args,
+                    schema,
+                    self.syntax,
+                    "extent",
+                    None,
+                )
+            }
         }
-        self.builder.constraints.push(PendingConstraint {
-            name: format!("row-width-{}", self.builder.constraints.len()),
-            value,
-        });
+    }
+
+    pub(super) fn check_extents(
+        &mut self,
+        checks: &[(Extent, Extent)],
+        inputs: &[PendingValue],
+        result: Option<PendingValue>,
+    ) -> Result<()> {
+        for (a, b) in checks {
+            let left = self.extent_value(a, inputs, result)?;
+            let right = self.extent_value(b, inputs, result)?;
+            if left != right {
+                let value = self.builder.emit_operator(
+                    CanonicalOperator::EqualTo,
+                    left,
+                    right,
+                    self.syntax,
+                )?;
+                self.builder
+                    .lexical_assertion(value, "row-width".to_owned(), self.syntax)?;
+            }
+        }
         Ok(())
     }
 
     pub(super) fn aggregate(
         &mut self,
         module: &Module,
-        scope: &Scope<'_>,
         locals: &Locals<'_>,
         expr: &Expr,
         kind: &Kind,
+        slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
+        let scope = self
+            .aggregates
+            .ok_or_else(|| self.error("missing aggregate scope"))?;
         match (expr, kind) {
-            (_, Kind::Bool) => self.boolean(module, locals, expr, self.depth, &BTreeMap::new()),
+            (_, Kind::Bool) => self.boolean(module, locals, expr, self.depth, slots),
             (Expr::Call(name, args, checked), Kind::Matrix(..)) => {
                 let plan = checked
                     .get()
                     .ok_or_else(|| self.error("an unchecked aggregate call"))?;
-                self.matrix_call(module, scope, locals, name, args, plan, kind)
+                self.matrix_call(module, locals, name, args, plan, kind, slots)
             }
-            (_, Kind::Option(_)) => self.optional_store(
-                module,
-                locals,
-                expr,
-                kind,
-                Destination::Initializer,
-                &BTreeMap::new(),
-            ),
+            (_, Kind::Option(_)) => {
+                self.optional_store(module, locals, expr, kind, Destination::Initializer, slots)
+            }
             (Expr::Name(name), _) => match scope.get(name.as_str()) {
                 Some(Operand::Numeric(edge, actual)) if *actual == kind => Ok(*edge),
                 Some(Operand::Numeric(edge, Kind::Table(source, Size::Fixed(rows))))
@@ -315,8 +358,8 @@ impl Scalars<'_> {
                 let plan = site
                     .get()
                     .ok_or_else(|| self.error("unchecked matrix axis"))?;
-                let data = self.aggregate(module, scope, locals, base, &plan.base)?;
-                let i = self.index_ordinal(module, locals, index)?;
+                let data = self.aggregate(module, locals, base, &plan.base, slots)?;
+                let i = self.index_ordinal(module, locals, index, slots)?;
                 let mut selectors = vec![None; 2];
                 selectors[*axis] = Some(i);
                 let result = self.builder.select_values(data, selectors, self.syntax)?;
@@ -333,7 +376,7 @@ impl Scalars<'_> {
                 };
                 let bounds = [start, end]
                     .into_iter()
-                    .map(|x| self.cell(module, locals, x, element, Destination::Initializer))
+                    .map(|x| self.cell(module, locals, x, element, Destination::Initializer, slots))
                     .collect::<Result<Vec<_>>>()?;
                 let terminal = if op == "..=" {
                     CanonicalOperator::RangeInclusive
@@ -351,8 +394,8 @@ impl Scalars<'_> {
                     .indices
                     .as_ref()
                     .ok_or_else(|| self.error("missing gather indices"))?;
-                let data = self.aggregate(module, scope, locals, base, &plan.base)?;
-                let indices = self.aggregate(module, scope, locals, idx, index_kind)?;
+                let data = self.aggregate(module, locals, base, &plan.base, slots)?;
+                let indices = self.aggregate(module, locals, idx, index_kind, slots)?;
                 // Flat access produces a column. Preserve the index axes on
                 // the resulting edge, including when it enters retained state.
                 let row = |k: &Kind| matches!(k, Kind::Matrix(_, axes) if matches!(axes.as_slice(), [Size::Fixed(1), _]));
@@ -399,9 +442,9 @@ impl Scalars<'_> {
                         return Err(self.error("mixed-scale matrix arithmetic"));
                     }
                     if matches!(source, Kind::Matrix(..)) {
-                        self.aggregate(module, scope, locals, expr, source)
+                        self.aggregate(module, locals, expr, source, slots)
                     } else {
-                        let scalar = self.expression(module, locals, expr, 0)?;
+                        let scalar = self.expression_in(module, locals, expr, self.depth, slots)?;
                         Ok(self.convert(scalar, expected, Destination::Operand)?.edge())
                     }
                 };
@@ -514,6 +557,7 @@ impl Scalars<'_> {
                             cell,
                             element,
                             Destination::Initializer,
+                            slots,
                         )?));
                     }
                     cells.push(values);
@@ -535,7 +579,14 @@ impl Scalars<'_> {
                     }
                     let mut cells = Vec::new();
                     for (cell, (_, kind)) in row.iter().zip(source) {
-                        cells.push(self.cell(module, locals, cell, kind, Destination::Column)?);
+                        cells.push(self.cell(
+                            module,
+                            locals,
+                            cell,
+                            kind,
+                            Destination::Column,
+                            slots,
+                        )?);
                     }
                     values.push(cells);
                 }
@@ -552,12 +603,12 @@ impl Scalars<'_> {
     fn matrix_call(
         &mut self,
         module: &Module,
-        scope: &Scope<'_>,
         locals: &Locals<'_>,
         name: &str,
         args: &[Expr],
         plan: &crate::draft16::CheckedCall,
         target: &Kind,
+        slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
         if let (
             Some(op @ "combinatorics/n-choose-k"),
@@ -573,9 +624,9 @@ impl Scalars<'_> {
             plan.signature.result.as_ref(),
         ) {
             self.verify_catalog(op)?;
-            let value = self.aggregate(module, scope, locals, arg, input)?;
+            let value = self.aggregate(module, locals, arg, input, slots)?;
             let value = self.store_matrix(value, input, &param.kind)?;
-            let count = self.cell(module, locals, count, &k.kind, Destination::Argument)?;
+            let count = self.cell(module, locals, count, &k.kind, Destination::Argument, slots)?;
             let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice() else {
                 return Err(self.error("missing combination result axes"));
             };
@@ -606,7 +657,7 @@ impl Scalars<'_> {
             plan.inputs.as_slice(),
         ) {
             self.verify_catalog(op)?;
-            let value = self.aggregate(module, scope, locals, arg, input)?;
+            let value = self.aggregate(module, locals, arg, input, slots)?;
             let value = self.store_matrix(value, input, &param.kind)?;
             if param.kind != *plan.signature.result {
                 return Err(self.error("a shape-changing unary operation"));
@@ -622,7 +673,7 @@ impl Scalars<'_> {
             )?;
             return self.store_matrix(result, &plan.signature.result, target);
         }
-        let edge = self.checked_call(module, name, args, plan, locals, &BTreeMap::new())?;
+        let edge = self.checked_call(module, name, args, plan, locals, slots)?;
         self.store_matrix(edge, &plan.signature.result, target)
     }
 }
@@ -732,12 +783,13 @@ fn forwarded_place(
     }
 }
 
-/// A projection is evaluated once, then rebuilt from the inside out. The
-/// selector edges used by the read are also the ones used by the write.
-pub(super) struct Place<'a> {
-    pub(super) kind: &'a NumericKind,
-    pub(super) cell: PendingValue,
-    layers: Vec<(PendingValue, Vec<PendingValue>, &'static str)>,
+/// Matrix cells and both table cell spellings share a single ordinal edge.
+/// A table update also needs its parent to write the changed column back.
+struct CellAddress<'a> {
+    kind: &'a Kind,
+    column: PendingValue,
+    ordinal: PendingValue,
+    parent: Option<(PendingValue, &'a str)>,
 }
 
 pub(super) fn address(expr: &Expr) -> Option<(&str, Option<&str>, &Expr)> {
@@ -769,21 +821,19 @@ impl<'g> Scalars<'g> {
         rhs: &Expr,
         current: PendingValue,
         kind: &Kind,
+        slots: &super::tick::Slots<'_>,
         checked: Option<&crate::draft16::CheckedBinary>,
     ) -> Result<Option<PendingValue>> {
         let Kind::Matrix(element, _) = kind else {
             return Ok(None);
         };
-        let scope = self
-            .aggregates
-            .ok_or_else(|| self.error("missing matrix scope"))?;
         let (selector, target_kind) = match target {
             Expr::Name(_) => (None, kind),
             Expr::Index(_, key, site)
                 if let Some(plan) = site.get()
                     && let Some(indices) = plan.indices.as_ref() =>
             {
-                let edge = self.aggregate(module, scope, locals, key, indices)?;
+                let edge = self.aggregate(module, locals, key, indices, slots)?;
                 (Some(edge), &plan.result)
             }
             _ => return Ok(None),
@@ -803,7 +853,7 @@ impl<'g> Scalars<'g> {
             }
         }
         let Some(index) = selector else {
-            let replacement = self.aggregate(module, scope, locals, rhs, target_kind)?;
+            let replacement = self.aggregate(module, locals, rhs, target_kind, slots)?;
             if op == "=" {
                 return Ok(Some(replacement));
             }
@@ -819,7 +869,7 @@ impl<'g> Scalars<'g> {
             self.syntax,
             false,
         )?;
-        let replacement = self.aggregate(module, scope, locals, rhs, target_kind)?;
+        let replacement = self.aggregate(module, locals, rhs, target_kind, slots)?;
         if op == "=" {
             let output = self.builder.schema_draft_of(current)?;
             return Ok(Some(self.builder.emit_addressed_update(
@@ -857,13 +907,10 @@ impl<'g> Scalars<'g> {
         slots: &super::tick::Slots<'_>,
         checked: Option<&crate::draft16::CheckedBinary>,
     ) -> Result<PendingValue> {
-        if let Some(next) =
-            self.matrix_update(module, locals, target, op, rhs, current, kind, checked)?
-        {
+        if let Some(next) = self.matrix_update(
+            module, locals, target, op, rhs, current, kind, slots, checked,
+        )? {
             return Ok(next);
-        }
-        if *kind == Kind::Bool && op == "=" && matches!(target, Expr::Name(_)) {
-            return self.boolean(module, locals, rhs, self.depth, slots);
         }
         if matches!(kind, Kind::Option(_)) && op == "=" && matches!(target, Expr::Name(_)) {
             return self.optional_store(module, locals, rhs, kind, Destination::Assignment, slots);
@@ -882,42 +929,38 @@ impl<'g> Scalars<'g> {
                 .convert_kind(module, next, kind, Destination::Assignment)?
                 .edge());
         }
-        if let Kind::Matrix(element, _) = kind
-            && **element == Kind::Bool
-            && let Expr::Index(_, index, _) = target
-            && op == "="
-        {
-            let ordinal = self.index_ordinal(module, locals, index)?;
-            let (_, _, selectors, operation) = self.builder.document_assignment_selection(
-                current,
-                vec![Some(ordinal)],
-                self.syntax,
-                false,
-            )?;
-            let value = self.cell(module, locals, rhs, element, Destination::Assignment)?;
-            let schema = self.builder.schema_draft_of(current)?;
-            return Ok(self.builder.emit_addressed_update(
-                current,
-                value,
-                selectors,
-                operation,
-                schema,
-                self.syntax,
-            ));
-        }
-        let place = if let Kind::Numeric(k) = kind {
-            Place {
-                kind: k,
-                cell: current,
-                layers: Vec::new(),
+        let mut layers = Vec::new();
+        let (old, destination) = if matches!(kind, Kind::Numeric(_) | Kind::Bool) {
+            (Some(current), kind)
+        } else {
+            let cell = self.cell_address(module, locals, target, slots)?;
+            if let Some((table, key)) = cell.parent {
+                let field = self
+                    .builder
+                    .constant_exact(SchemaBody::Id, ValueDataDraft::Id(mech_core::hash_str(key)));
+                layers.push((table, vec![field], "core/assign/collection-entry"));
             }
-        } else {
-            self.selected_place(module, locals, target)?
+            let (old, _, selectors, operation) = self.builder.document_assignment_selection(
+                cell.column,
+                vec![Some(cell.ordinal)],
+                self.syntax,
+                op != "=",
+            )?;
+            layers.push((cell.column, selectors, operation));
+            (old, cell.kind)
         };
-        let k = place.kind;
-        let result = if op == "=" {
-            self.expression_in(module, locals, rhs, 0, slots)?
+        let mut value = if op == "=" {
+            self.cell(
+                module,
+                locals,
+                rhs,
+                destination,
+                Destination::Assignment,
+                slots,
+            )?
         } else {
+            let k = self.numeric(destination)?;
+            let old = old.ok_or_else(|| self.error("missing compound update operand"))?;
             let operand = self.expression_in(module, locals, rhs, 0, slots)?;
             let binary = op
                 .strip_suffix('=')
@@ -927,10 +970,10 @@ impl<'g> Scalars<'g> {
             else {
                 return Err(self.error("missing checked compound operation"));
             };
-            self.lower_binary(Scalar::stored(place.cell, k), binary, operand, plan)?
+            let result = self.lower_binary(Scalar::stored(old, k), binary, operand, plan)?;
+            self.convert(result, k, Destination::Assignment)?.edge()
         };
-        let mut value = self.convert(result, k, Destination::Assignment)?.edge();
-        for (base, selectors, operation) in place.layers.into_iter().rev() {
+        for (base, selectors, operation) in layers.into_iter().rev() {
             let schema = self.builder.schema_draft_of(base)?;
             value = self.builder.emit_addressed_update(
                 base,
@@ -1162,75 +1205,92 @@ impl<'g> Scalars<'g> {
         expr: &Expr,
         k: &Kind,
         site: Destination,
+        slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
         match (expr, k) {
             (Expr::Text(s), Kind::String) => Ok(self
                 .builder
                 .constant(BuiltinSchema::String, ValueDataDraft::String(s.clone()))),
-            (_, Kind::Bool) => self.boolean(module, locals, expr, self.depth, &BTreeMap::new()),
+            (_, Kind::Bool) => self.boolean(module, locals, expr, self.depth, slots),
             _ => {
                 let k = self.numeric(k)?;
-                let raw = self.expression(module, locals, expr, 0)?;
+                let raw = self.expression_in(module, locals, expr, self.depth, slots)?;
                 Ok(self.convert(raw, k, site)?.edge())
             }
         }
     }
 
-    pub(super) fn index_ordinal(
+    fn index_ordinal(
         &mut self,
         module: &Module,
         locals: &Locals<'_>,
         index: &Expr,
+        slots: &super::tick::Slots<'_>,
     ) -> Result<PendingValue> {
         let selector = NumericKind::scalar(Repr::U64);
-        let ordinal = self.expression(module, locals, index, 0)?;
+        let ordinal = self.expression_in(module, locals, index, self.depth, slots)?;
         Ok(self
             .convert(ordinal, &selector, Destination::Operand)?
             .edge())
     }
 
-    pub(super) fn selected_place(
+    pub(super) fn select_cell<'a>(
         &mut self,
         module: &Module,
         locals: &Locals<'_>,
-        expr: &Expr,
-    ) -> Result<Place<'g>> {
-        let (name, field, index) =
-            address(expr).ok_or_else(|| self.error("unsupported cell selection"))?;
-        let Some(Operand::Numeric(base, kind)) =
-            self.aggregates.and_then(|values| values.get(name)).copied()
-        else {
-            return Err(self.error("unresolved aggregate"));
+        expr: &'a Expr,
+        slots: &super::tick::Slots<'_>,
+    ) -> Result<(PendingValue, &'a Kind)>
+    where
+        'g: 'a,
+    {
+        let cell = self.cell_address(module, locals, expr, slots)?;
+        let value =
+            self.builder
+                .select_values(cell.column, vec![Some(cell.ordinal)], self.syntax)?;
+        Ok((value, cell.kind))
+    }
+
+    fn cell_address<'a>(
+        &mut self,
+        module: &Module,
+        locals: &Locals<'_>,
+        expr: &'a Expr,
+        slots: &super::tick::Slots<'_>,
+    ) -> Result<CellAddress<'a>>
+    where
+        'g: 'a,
+    {
+        // Select the physical column directly for t.key[i] and t[i].key.
+        // Only a whole-column expression needs the logical row transpose.
+        let (column, kind, index, parent) = if let Some((name, Some(key), index)) = address(expr) {
+            let Some(Operand::Numeric(table, Kind::Table(fields, _))) =
+                self.aggregates.and_then(|scope| scope.get(name)).copied()
+            else {
+                return Err(self.error("unresolved table"));
+            };
+            let (_, element) = fields
+                .iter()
+                .find(|(field, _)| field == key)
+                .ok_or_else(|| self.error("unknown column"))?;
+            let column = self.builder.select_field(table, key, self.syntax)?;
+            (column, element, index, Some((table, key)))
+        } else if let Expr::Index(base, index, site) = expr
+            && let Some(plan) = site.get()
+            && matches!(plan.base, Kind::Matrix(..))
+            && plan.indices.is_none()
+        {
+            let data = self.aggregate(module, locals, base, &plan.base, slots)?;
+            (data, &plan.result, index.as_ref(), None)
+        } else {
+            return Err(self.error("unsupported cell selection"));
         };
-        let mut layers = Vec::new();
-        let (column, element) = match (kind, field) {
-            (Kind::Table(fields, _), Some(key)) => {
-                let (_, element) = fields
-                    .iter()
-                    .find(|(name, _)| name == key)
-                    .ok_or_else(|| self.error("unknown column"))?;
-                let column = self.builder.select_field(base, key, self.syntax)?;
-                let selector = self
-                    .builder
-                    .constant_exact(SchemaBody::Id, ValueDataDraft::Id(mech_core::hash_str(key)));
-                layers.push((base, vec![selector], "core/assign/collection-entry"));
-                (column, element)
-            }
-            (Kind::Matrix(element, _), None) => (base, element.as_ref()),
-            _ => return Err(self.error("expected a table column or matrix")),
-        };
-        let ordinal = self.index_ordinal(module, locals, index)?;
-        let (selected, _, selectors, operation) = self.builder.document_assignment_selection(
+        let ordinal = self.index_ordinal(module, locals, index, slots)?;
+        Ok(CellAddress {
+            kind,
             column,
-            vec![Some(ordinal)],
-            self.syntax,
-            true,
-        )?;
-        layers.push((column, selectors, operation));
-        Ok(Place {
-            cell: selected.ok_or_else(|| self.error("missing cell"))?,
-            kind: self.numeric(element)?,
-            layers,
+            ordinal,
+            parent,
         })
     }
 }

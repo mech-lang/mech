@@ -237,6 +237,41 @@ impl Scalars<'_> {
 
     /// A binding, result, or parameter consumes its checked destination. The
     /// shape of the expression only determines which graph nodes to emit.
+    pub(super) fn checked_value(
+        &mut self,
+        module: &Module,
+        locals: &Locals<'_>,
+        expr: &Expr,
+        checked: &crate::draft16::CheckedValue,
+        slots: &super::tick::Slots<'_>,
+    ) -> Result<PendingValue> {
+        let edge = self.value(module, locals, expr, &checked.kind, checked.site, slots)?;
+        let plan = &checked.witnesses;
+        if plan.checks.is_empty() {
+            return Ok(edge);
+        }
+        let inputs = plan
+            .sources
+            .iter()
+            .map(|name| {
+                if let Some(Operand::Numeric(edge, _)) =
+                    self.aggregates.and_then(|scope| scope.get(name.as_str()))
+                {
+                    Ok(*edge)
+                } else {
+                    locals
+                        .get(name.as_str())
+                        .map(|v| v.edge())
+                        .ok_or_else(|| self.error("missing checked size witness"))
+                }
+            })
+            .collect::<Result<Vec<_>>>()?;
+        self.ordered_value(|frame| {
+            frame.check_extents(&plan.checks, &inputs, Some(edge))?;
+            Ok(edge)
+        })
+    }
+
     pub(super) fn value(
         &mut self,
         module: &Module,
@@ -249,36 +284,12 @@ impl Scalars<'_> {
         match kind {
             Kind::Bool => self.boolean(module, locals, expr, self.depth, slots),
             Kind::Option(_) => self.optional_store(module, locals, expr, kind, site, slots),
-            Kind::Matrix(..) | Kind::Table(..) => {
-                let scope = self
-                    .aggregates
-                    .ok_or_else(|| self.error("missing aggregate scope"))?;
-                self.aggregate(module, scope, locals, expr, kind)
-            }
+            Kind::Matrix(..) | Kind::Table(..) => self.aggregate(module, locals, expr, kind, slots),
             _ => {
                 let raw = self.expression_in(module, locals, expr, self.depth, slots)?;
                 Ok(self.convert_kind(module, raw, kind, site)?.edge())
             }
         }
-    }
-
-    // A read accepts any producer. Only a write needs to reconstruct
-    // an addressable place and the chain of containing aggregate updates.
-    fn select_cell(
-        &mut self,
-        module: &Module,
-        locals: &Locals<'_>,
-        base: &Expr,
-        index: &Expr,
-        kind: &Kind,
-    ) -> Result<PendingValue> {
-        let scope = self
-            .aggregates
-            .ok_or_else(|| self.error("missing selection scope"))?;
-        let data = self.aggregate(module, scope, locals, base, kind)?;
-        let ordinal = self.index_ordinal(module, locals, index)?;
-        self.builder
-            .select_values(data, vec![Some(ordinal)], self.syntax)
     }
 
     pub(super) fn boolean(
@@ -314,11 +325,12 @@ impl Scalars<'_> {
                     .ok_or_else(|| self.error("missing Boolean call plan"))?;
                 return self.checked_call(module, name, args, plan, locals, slots);
             }
-            Expr::Index(base, index, site)
-                if let Some(plan) = site.get()
-                    && matches!(plan.base, Kind::Matrix(..)) =>
-            {
-                return self.select_cell(module, locals, base, index, &plan.base);
+            Expr::Index(..) | Expr::Field(..) => {
+                let (edge, kind) = self.select_cell(module, locals, expr, slots)?;
+                if *kind != Kind::Bool {
+                    return Err(self.error("expected a Boolean cell"));
+                }
+                return Ok(edge);
             }
             Expr::Binary(lhs, op, rhs, site) => (lhs, op, rhs, site),
             _ => return Err(self.error("unsupported Boolean expression")),
@@ -477,16 +489,6 @@ impl Scalars<'_> {
         Ok(Scalar::stored(edge, k))
     }
 
-    pub(super) fn expression(
-        &mut self,
-        module: &Module,
-        locals: &Locals<'_>,
-        expr: &Expr,
-        depth: usize,
-    ) -> Result<Scalar> {
-        self.expression_in(module, locals, expr, depth, &BTreeMap::new())
-    }
-
     pub(super) fn expression_in(
         &mut self,
         module: &Module,
@@ -516,17 +518,9 @@ impl Scalars<'_> {
                 };
                 self.convert_kind(module, raw, suffix, Destination::Initializer)
             }
-            Expr::Index(base, index, site)
-                if let Some(plan) = site.get()
-                    && matches!(plan.base, Kind::Matrix(..)) =>
-            {
-                let cell = self.select_cell(module, locals, base, index, &plan.base)?;
-                Scalar::declared(cell, &plan.result)
-                    .ok_or_else(|| self.error("a nonnumeric matrix cell"))
-            }
             Expr::Index(..) | Expr::Field(..) => {
-                let place = self.selected_place(module, locals, expr)?;
-                Ok(Scalar::stored(place.cell, place.kind))
+                let (cell, kind) = self.select_cell(module, locals, expr, slots)?;
+                Scalar::declared(cell, kind).ok_or_else(|| self.error("a nonnumeric cell"))
             }
             Expr::Name(name) => {
                 if let Some(value) = locals.get(name.as_str()) {
@@ -564,7 +558,10 @@ impl Scalars<'_> {
             }
             Expr::Call(name, args, plan) if depth < 32 => {
                 if let Some(slot) = slots.get(name.as_str()) {
-                    return slot.call(self, module, locals, args, depth + 1, slots);
+                    let call = plan
+                        .get()
+                        .ok_or_else(|| self.error("an unchecked callback"))?;
+                    return slot.call(self, module, locals, args, depth + 1, slots, call);
                 }
                 if let Some(kind @ Kind::Nominal { repr, .. }) = module.constructor(name) {
                     let [arg] = args.as_slice() else {
@@ -643,7 +640,7 @@ impl Scalars<'_> {
                     .edge(),
             );
         }
-        let edge = self.inline_body(module, &f, values, depth)?;
+        let edge = self.inline_body(module, &f, &values, depth, &[])?;
         Scalar::declared(edge, &f.signature.result)
             .ok_or_else(|| self.error("non-numeric callback result"))
     }
@@ -683,69 +680,73 @@ impl Scalars<'_> {
             };
             values.push(edge);
         }
-        for &(i, j) in &plan.equal_widths {
-            if values[i] != values[j] {
-                let left = self.row_width(values[i])?;
-                let right = self.row_width(values[j])?;
-                self.require_width(left, right)?;
-            }
-        }
-        // An invocation containing assertions must own a lexical block.
-        // In a tick or match the enclosing control block already orders the
-        // inlined operations. At document scope use a single total arm.
-        if self.builder.control_depth == 0
-            && matches!(&body.body, Body::Block(stmts) if stmts.iter().any(|s|matches!(s.form,Form::Assert(..))))
+        let invoke = |frame: &mut Scalars<'_>| {
+            frame.check_extents(&plan.sizes.inputs, &values, None)?;
+            frame.inline_body(home, &body, &values, frame.depth + 1, &plan.sizes.returns)
+        };
+        if !plan.sizes.inputs.is_empty()
+            || !plan.sizes.returns.is_empty()
+            || matches!(&body.body, Body::Block(stmts) if stmts.iter().any(|s|matches!(s.form,Form::Assert(..))))
         {
-            let pattern = crate::MatchPattern::Wildcard;
-            let trigger = self
-                .builder
-                .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true));
-            let mut inputs = vec![trigger];
-            let mut captures = Vec::new();
-            let syntax = self.syntax;
-            self.builder.next_control_block = 0;
-            let (block, schema) = self.builder.control_block_with(
-                syntax,
-                &pattern,
-                &BTreeMap::new(),
-                trigger,
-                &mut inputs,
-                &mut captures,
-                |builder| {
-                    let mut frame = Scalars {
-                        builder,
-                        depth: self.depth,
-                        syntax,
-                        program: self.program,
-                        remaining: self.remaining,
-                        aggregates: None,
-                    };
-                    frame.inline_body(home, &body, values, self.depth + 1)
-                },
-            )?;
-            let arm = PendingMatchArm {
-                pattern,
-                guard: None,
-                body: block,
-            };
-            return Ok(self.builder.push_selected(
-                false,
-                inputs,
-                captures,
-                vec![arm],
-                schema,
-                syntax,
-            ));
+            self.ordered_value(invoke)
+        } else {
+            invoke(self)
         }
-        self.inline_body(home, &body, values, self.depth + 1)
+    }
+
+    /// An invocation or store with assertions must yield its value only
+    /// after those checks. Reuse a surrounding tick or match block where
+    /// possible. A root publication constraint would run too late.
+    pub(super) fn ordered_value(
+        &mut self,
+        build: impl FnOnce(&mut Scalars<'_>) -> Result<PendingValue>,
+    ) -> Result<PendingValue> {
+        if self.builder.control_depth != 0 {
+            return build(self);
+        }
+        let pattern = crate::MatchPattern::Wildcard;
+        let trigger = self
+            .builder
+            .constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true));
+        let mut inputs = vec![trigger];
+        let mut captures = Vec::new();
+        let syntax = self.syntax;
+        self.builder.next_control_block = 0;
+        let (block, schema) = self.builder.control_block_with(
+            syntax,
+            &pattern,
+            &BTreeMap::new(),
+            trigger,
+            &mut inputs,
+            &mut captures,
+            |builder| {
+                build(&mut Scalars {
+                    builder,
+                    depth: self.depth,
+                    syntax,
+                    program: self.program,
+                    remaining: self.remaining,
+                    aggregates: None,
+                })
+            },
+        )?;
+        let arm = PendingMatchArm {
+            pattern,
+            guard: None,
+            body: block,
+        };
+        Ok(self
+            .builder
+            .push_selected(false, inputs, captures, vec![arm], schema, syntax))
     }
 
     fn inline_body(
         &mut self,
         module: &Module,
         f: &crate::draft16::Function,
-        args: Vec<PendingValue>,
+        args: &[PendingValue],
         depth: usize,
+        returns: &[(crate::draft16::Extent, crate::draft16::Extent)],
     ) -> Result<PendingValue> {
         if depth > 32 {
             return Err(self.error("excessive function specialization depth"));
@@ -756,7 +757,7 @@ impl Scalars<'_> {
             .ok_or_else(|| self.error("excessive call specialization"))?;
         let mut scope = Scope::new();
         let mut locals = Locals::new();
-        for (param, edge) in f.signature.inputs.iter().zip(args) {
+        for (param, &edge) in f.signature.inputs.iter().zip(args) {
             let key = param
                 .name
                 .as_deref()
@@ -771,10 +772,13 @@ impl Scalars<'_> {
         let statements = match &f.body {
             Body::Block(statements) => statements,
             Body::Match(arms) => {
-                return self.match_result(module, &f.signature, &locals, &scope, arms, depth);
+                let result =
+                    self.match_result(module, &f.signature, &locals, &scope, arms, depth)?;
+                self.check_extents(returns, args, Some(result))?;
+                return Ok(result);
             }
         };
-        for stmt in statements {
+        for (ordinal, stmt) in statements.iter().enumerate() {
             let mut callee = Scalars {
                 depth,
                 builder: self.builder,
@@ -804,15 +808,19 @@ impl Scalars<'_> {
                 .checked
                 .get()
                 .ok_or_else(|| callee.error("missing checked function value"))?;
-            let edge = callee.value(module, &locals, expr, &checked.kind, checked.site, &slots)?;
+            let edge = callee.checked_value(module, &locals, expr, checked, &slots)?;
+            if f.output.as_deref() == binding
+                && (binding.is_some() || ordinal + 1 == statements.len())
+            {
+                // A named result can be consumed by a subsequent statement.
+                callee.check_extents(returns, args, Some(edge))?;
+                last = Some(edge);
+            }
             if let Some(name) = binding {
                 scope.insert(name, Operand::Numeric(edge, &checked.kind));
                 if let Some(value) = Scalar::declared(edge, &checked.kind) {
                     locals.insert(name, value);
                 }
-            }
-            if f.output.as_deref() == binding {
-                last = Some(edge);
             }
         }
         last.ok_or_else(|| self.error("missing checked function result"))

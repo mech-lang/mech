@@ -15,6 +15,13 @@ pub(crate) struct Statement {
 pub(crate) struct CheckedValue {
     pub kind: Kind,
     pub site: Destination,
+    pub witnesses: ReceiverSizes,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct ReceiverSizes {
+    pub sources: Vec<String>,
+    pub checks: Vec<(Extent, Extent)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -85,9 +92,133 @@ pub(crate) struct CheckedCall {
     pub signature: Signature,
     pub inputs: Vec<Kind>,
     pub conversions: Vec<Destination>,
-    /// Repeated input width binders whose equality depends on the actual
-    /// call. The same symbolic width on two producers is not a witness.
-    pub equal_widths: Vec<(usize, usize)>,
+    pub sizes: CallSizes,
+}
+
+/// Identities belong to one invocation. A result-only binder has no
+/// relationship to an identically spelled binder at another call site.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Extent {
+    Constant(u64),
+    Scalar(usize),
+    InputAxis(usize, usize),
+    ResultAxis(usize),
+    Computed(&'static str, Box<[Extent; 2]>),
+}
+
+impl Extent {
+    pub(super) fn resolve(
+        term: &Size,
+        lookup: &mut impl FnMut(&String) -> Result<Self>,
+    ) -> Result<Self> {
+        let mut pair = |op, a, b| -> Result<Self> {
+            Ok(Self::Computed(
+                op,
+                Box::new([Self::resolve(a, lookup)?, Self::resolve(b, lookup)?]),
+            ))
+        };
+        match term {
+            Size::Fixed(n) => Ok(Self::Constant(*n)),
+            Size::Bind(name) | Size::Name(name) => lookup(name),
+            Size::Add(a, b) => pair("math/add", a, b),
+            Size::Mul(a, b) => pair("math/mul", a, b),
+            Size::Min(a, b) => pair("compare/min", a, b),
+            Size::Max(a, b) => pair("compare/max", a, b),
+            _ => Err("invalid live size expression".into()),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct CallSizes {
+    pub inputs: Vec<(Extent, Extent)>,
+    pub returns: Vec<(Extent, Extent)>,
+}
+
+impl CallSizes {
+    /// Substitution chooses kinds. It cannot replace an obligation to
+    /// compare the actual values, even if it chose a fixed representative.
+    pub fn collect(
+        declared: &Signature,
+        specialized: &Signature,
+        constants: &BTreeMap<String, u64>,
+    ) -> Result<Self> {
+        let mut witnesses = BTreeMap::new();
+        let mut computed = Vec::new();
+        for (i, p) in declared.inputs.iter().enumerate() {
+            if let Some(name) = &p.name
+                && matches!(&p.kind, Kind::Numeric(k) if k.repr == Repr::U64 && k.unit.is_scalar())
+            {
+                let value = constants
+                    .get(name)
+                    .copied()
+                    .map_or(Extent::Scalar(i), Extent::Constant);
+                witnesses.insert(name, value);
+            }
+        }
+        let mut checks = Self::default();
+        let inputs = declared
+            .inputs
+            .iter()
+            .zip(&specialized.inputs)
+            .enumerate()
+            .map(|(i, (a, b))| (Some(i), &a.kind, &b.kind));
+        let output = (None, declared.result.as_ref(), specialized.result.as_ref());
+        for (input, formal, resolved) in inputs.chain([output]) {
+            let (Kind::Matrix(_, axes), Kind::Matrix(_, concrete)) = (formal, resolved) else {
+                continue;
+            };
+            for (axis, (size, extent)) in axes.iter().zip(concrete).enumerate() {
+                // The argument or return store enforces each fixed axis.
+                // It can witness a live scalar without measuring the row.
+                let actual = match (input, extent) {
+                    (_, Size::Fixed(n)) => Extent::Constant(*n),
+                    (Some(i), _) => Extent::InputAxis(i, axis),
+                    (None, _) => Extent::ResultAxis(axis),
+                };
+                let name = match size {
+                    Size::Bind(name) | Size::Name(name) => name,
+                    Size::Any | Size::Fixed(_) => continue,
+                    _ if matches!(extent, Size::Fixed(_)) => continue,
+                    _ => {
+                        computed.push((input, actual, size));
+                        continue;
+                    }
+                };
+                let witness = witnesses.entry(name).or_insert_with(|| actual.clone());
+                if *witness != actual {
+                    let list = if input.is_some() {
+                        &mut checks.inputs
+                    } else {
+                        &mut checks.returns
+                    };
+                    list.push((witness.clone(), actual.clone()));
+                    if matches!(actual, Extent::Constant(_)) {
+                        *witness = actual;
+                    }
+                }
+            }
+        }
+        // Resolve after collecting every direct witness, independent of
+        // parameter order. Never invert a live computed dimension.
+        for (input, actual, term) in computed {
+            let list = if input.is_some() {
+                &mut checks.inputs
+            } else {
+                &mut checks.returns
+            };
+            list.push((
+                Extent::resolve(term, &mut |name| {
+                    witnesses
+                        .get(name)
+                        .cloned()
+                        .ok_or_else(|| format!("missing live size witness for '{name}'"))
+                })?,
+                actual,
+            ));
+        }
+        Ok(checks)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

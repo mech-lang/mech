@@ -14181,7 +14181,9 @@ fn build_plan(
                     } else {
                         sampled_nodes.get(consumer).is_some_and(|owners| {
                             !owners.is_empty()
-                                && owners.iter().all(|owner| triggers.get(owner) == Some(trigger))
+                                && owners
+                                    .iter()
+                                    .all(|owner| triggers.get(owner) == Some(trigger))
                         })
                     }
                 })

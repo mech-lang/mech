@@ -43,21 +43,66 @@ fn native_source_and_bytecode() {
 }
 
 #[cfg(feature = "draft16-gpu")]
-#[test]
-fn gpu_source_and_bytecode() {
-    use mech_gpu::draft16_gpu::GpuBackend;
-    match GpuBackend::new() {
-        Ok(gpu) => eprintln!("Testing {}", gpu.adapter_name()),
+fn hardware() -> Option<Box<dyn NumericBackend>> {
+    match mech_gpu::draft16_gpu::GpuBackend::new() {
+        Ok(gpu) => {
+            eprintln!("Testing {}", gpu.adapter_name());
+            Some(Box::new(gpu))
+        }
         Err(reason)
             if reason.contains("no hardware wgpu adapter")
                 && std::env::var("MECH_REQUIRE_GPU").as_deref() != Ok("1") =>
         {
             eprintln!("Skipping optional hardware test. {reason}");
-            return;
+            None
         }
         Err(reason) => panic!("{reason}"),
     }
-    verify("gpu", || Some(Box::new(GpuBackend::new().unwrap())));
+}
+
+#[cfg(feature = "draft16-gpu")]
+#[test]
+fn gpu_source_and_bytecode() {
+    if hardware().is_some() {
+        verify("gpu", hardware);
+    }
+}
+
+#[test]
+fn checked_call_boundaries() {
+    use parity::review_composition::*;
+    let run = |name: &str, backend: Option<Box<dyn NumericBackend>>, opt: Optimizations| {
+        let executor = GraphNumericBackend::new(backend, opt.lanes, opt.lanes);
+        assert_eq!(executor.name(), name);
+        check_fixed_receiver(&executor, opt);
+        check_wildcard_axis(&executor, opt);
+        check_dependent_result(&executor, opt);
+        check_scalar_witness(&executor, opt);
+        check_exact_scaling(&executor, opt);
+        check_callback_in_selector(&executor, opt);
+        check_boolean_table_cell(&executor, opt);
+        eprintln!(
+            "checked call boundaries {name} optimized={} passed, final table division {:?}",
+            opt.lanes,
+            executor.stats()
+        );
+    };
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        run("interpreter", None, opt);
+        run("resident", Some(Box::new(ResidentBackend::default())), opt);
+        #[cfg(feature = "draft16-native")]
+        run(
+            "native",
+            Some(Box::new(
+                mech_gpu::draft16_native::NativeBackend::new().unwrap(),
+            )),
+            opt,
+        );
+        #[cfg(feature = "draft16-gpu")]
+        if let Some(gpu) = hardware() {
+            run("gpu", Some(gpu), opt);
+        }
+    }
 }
 
 fn full_trace(backend: impl Fn() -> Option<Box<dyn NumericBackend>>) {

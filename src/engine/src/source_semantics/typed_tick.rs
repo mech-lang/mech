@@ -176,6 +176,7 @@ impl<'a> Inliner<'a, '_> {
         for i in 0..=module.globals.len() {
             if i == module.handler_positions["tick"] {
                 let mut values = values.clone();
+                let mut slots = slots.clone();
                 let mut locals = locals.clone();
                 for (name, (value, _, _)) in &observations {
                     locals.insert(name, value.clone());
@@ -229,7 +230,7 @@ impl<'a> Inliner<'a, '_> {
             if let Form::Evaluate(expr) = &stmt.form
                 && i + 1 == module.globals.len()
             {
-                result_expr = Some(expr);
+                result_expr = Some((expr, stmt));
                 continue;
             }
             let Form::Define {
@@ -265,8 +266,18 @@ impl<'a> Inliner<'a, '_> {
                 text.insert(name.as_str(), v);
                 continue;
             }
-            let kind = checked.kind();
-            let mut edge = self.initial_value(module, &values, &locals, value, kind)?;
+            // Initialization must satisfy the declaration. The live kind
+            // of a mutable slot can subsequently lose its initial extents.
+            let receiver = stmt
+                .checked
+                .get()
+                .ok_or_else(|| self.unsupported("an unchecked tick initializer"))?;
+            let mut edge = self.initial_value(module, &values, &locals, value, receiver, &slots)?;
+            let kind = if *mutable {
+                checked.kind()
+            } else {
+                &receiver.kind
+            };
             let identity = aggregates::storage_key(kind);
             let opaque = matches!(kind, Kind::Nominal { .. });
             if *mutable {
@@ -298,16 +309,16 @@ impl<'a> Inliner<'a, '_> {
             last = Some(edge);
         }
 
-        if let Some(expr) = result_expr {
-            let kind = module
-                .checked()
-                .last()
-                .ok_or_else(|| self.unsupported("an unresolved tick output"))?
-                .kind();
+        if let Some((expr, stmt)) = result_expr {
+            let result = stmt
+                .checked
+                .get()
+                .ok_or_else(|| self.unsupported("an unresolved tick output"))?;
+            let kind = &result.kind;
             if matches!(kind, Kind::Nominal { .. }) || kind.affine() {
                 return Err(self.unsupported("publication of a private representation"));
             }
-            let value = self.initial_value(module, &values, &locals, expr, kind)?;
+            let value = self.initial_value(module, &values, &locals, expr, result, &slots)?;
             if let Some(key) = aggregates::storage_key(kind) {
                 output_keys.insert(self.builder.outputs.len() as u32, key);
             }
@@ -458,8 +469,7 @@ impl<'a> Inliner<'a, '_> {
                         .checked
                         .get()
                         .ok_or_else(|| graph.error("missing checked tick binding"))?;
-                    let edge =
-                        graph.value(module, locals, expr, &binding.kind, binding.site, slots)?;
+                    let edge = graph.checked_value(module, locals, expr, binding, slots)?;
                     if let Some(name) = target {
                         outputs.insert(name, edge);
                         values.insert(name, Operand::Numeric(edge, &binding.kind));
@@ -516,18 +526,28 @@ impl Slot<'_> {
         args: &[Expr],
         depth: usize,
         slots: &Slots<'_>,
+        plan: &crate::draft16::CheckedCall,
     ) -> Result<Scalar> {
-        if self.signature.inputs.len() != args.len() {
+        if self.signature.inputs.len() != args.len() || plan.conversions.len() != args.len() {
             return Err(graph.error("callback arity mismatch"));
         }
         // Arguments belong to the caller and are evaluated exactly once.
         let mut values = Vec::new();
-        for (p, arg) in self.signature.inputs.iter().zip(args) {
+        for ((p, arg), site) in self
+            .signature
+            .inputs
+            .iter()
+            .zip(args)
+            .zip(&plan.conversions)
+        {
             let k = graph.numeric(&p.kind)?;
             let raw = graph.expression_in(module, locals, arg, depth, slots)?;
-            values.push(graph.convert(raw, k, Destination::Argument)?);
+            values.push(graph.convert(raw, k, *site)?);
         }
         let result = graph.numeric(&self.signature.result)?;
+        if graph.builder.control_depth == 0 {
+            graph.builder.next_control_block = 0;
+        }
         let mut inputs = vec![self.selected];
         let mut captures = Vec::new();
         let mut arms = Vec::new();

@@ -439,6 +439,17 @@ impl Signature {
                 }
             }
         }
+        // A wildcard on a ranked matrix has an observable axis. Keep it
+        // live, independently of other actuals with the same spelling.
+        for (param, input) in self.inputs.iter().zip(actual) {
+            if let (Kind::Matrix(_, axes), Kind::Matrix(_, extents)) = (&param.kind, input) {
+                for (axis, extent) in axes.iter().zip(extents) {
+                    if let (Size::Bind(name) | Size::Name(name), Size::Any) = (axis, extent) {
+                        evidence.sizes.entry(name.clone()).or_insert(Size::Any);
+                    }
+                }
+            }
+        }
         size::solve(&equations, &mut evidence.sizes)?;
         let specialized = evidence.signature(self)?;
         if specialized.inputs.iter().any(|p| p.kind.has_parameters())
