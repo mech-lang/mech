@@ -28093,7 +28093,7 @@ mod tests {
 
     #[cfg(feature = "quantity-arithmetic")]
     #[test]
-    fn rational_matrix_product_preserves_full_u64_denominators() {
+    fn rational_matrix_product_accepts_wide_inputs_but_checks_the_reduced_result() {
         let matrix_body = SchemaBody::Matrix {
             element: Box::new(SchemaBody::Rational64),
             dimensions: vec![
@@ -28146,7 +28146,21 @@ mod tests {
             ResidentValueRef::Snapshot(&left),
             ResidentValueRef::Snapshot(&right),
         ];
+        // The wire format admits this input. Multiplication by one
+        // leaves its denominator out of range for a Draft 16 result.
         let mut output = [None];
+        assert_eq!(
+            kernel.execute(&Inputs(&inputs), ResidentValueMut::Snapshot(&mut output)),
+            Err(ResidentKernelError::Arithmetic),
+        );
+        assert!(output[0].is_none());
+
+        // Cancellation must precede the bound check.
+        let twice = [Some(matrix(2, 1))];
+        let inputs = [
+            ResidentValueRef::Snapshot(&left),
+            ResidentValueRef::Snapshot(&twice),
+        ];
         assert_eq!(
             kernel.execute(&Inputs(&inputs), ResidentValueMut::Snapshot(&mut output)),
             Ok(true),
@@ -28156,7 +28170,7 @@ mod tests {
             ValueDataDraft::Matrix(
                 vec![ValueDataDraft::Rational64 {
                     numerator: 1,
-                    denominator: 1_u64 << 63,
+                    denominator: 1_u64 << 62,
                 }]
                 .into_boxed_slice(),
             ),
