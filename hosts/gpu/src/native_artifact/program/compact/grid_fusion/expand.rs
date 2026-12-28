@@ -146,6 +146,11 @@ impl Expanded {
         {
             return None;
         }
+        let metal = prepared
+            .compiler_inputs()
+            .var("MECH_COMPACT_METAL_GRIDS")
+            .as_deref()
+            == Ok("transfers");
         let mut grid = Fusion::derive(
             prepared,
             collections,
@@ -155,7 +160,7 @@ impl Expanded {
             input.owners,
             input.flow,
             input.initial,
-            false,
+            metal,
             available,
             resume,
         )?;
@@ -217,17 +222,21 @@ impl Expanded {
             .retire_bypass(entry, grid.resume_site, &[output]);
         grid.ignore_fill_sign =
             sign::unobserved(plan, input.actions, input.layout, input.flow, grid.result);
-        let stream = stream::Stream::derive(
-            prepared,
-            collections,
-            input,
-            &grid,
-            source,
-            entry,
-            &sites,
-            available,
-            resume,
-        );
+        let stream = if metal {
+            None
+        } else {
+            stream::Stream::derive(
+                prepared,
+                collections,
+                input,
+                &grid,
+                source,
+                entry,
+                &sites,
+                available,
+                resume,
+            )
+        };
         Some(Self {
             stream,
             grid,
@@ -267,7 +276,11 @@ impl Expanded {
         }
         let n = words.read(b, layout.slot(self.grid.side));
         let min = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, n, 4);
-        let max = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, n, 1 << 18);
+        let max = b.ins().icmp_imm(
+            IntCC::UnsignedLessThanOrEqual,
+            n,
+            if self.grid.metal { 1024 } else { 1 << 18 },
+        );
         let fits = b.ins().band(min, max);
         guard(b, fits, miss, INVALID);
         let plane = b.ins().imul(n, n);
@@ -344,8 +357,23 @@ impl Expanded {
             false,
             miss,
         )?;
-        self.grid
-            .emit_expanded(b, &loaded, n, plane, self.phase, dst[0]);
+        if self.grid.metal {
+            // The full coarse view was bounded before allocating a private output.
+            self.grid.offload(
+                module,
+                b,
+                &self.grid.graph,
+                &loaded,
+                n,
+                dst[0],
+                metal::Domain::Expand(self.phase),
+                error,
+                error,
+            )?;
+        } else {
+            self.grid
+                .emit_expanded(b, &loaded, n, plane, self.phase, dst[0]);
+        }
         let output = [dst[0], count, dst[2], one, count, dst[5]];
         arrays.retain(b, output[ARRAY_OWNER]);
         arrays::write(words, b, self.grid.output, &output);

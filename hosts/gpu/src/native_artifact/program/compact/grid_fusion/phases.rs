@@ -204,6 +204,7 @@ impl Fusion {
         phase: Option<Offset>,
         positions: Option<indexed::positions::Positions>,
         output: Value,
+        range: Option<team::Range>,
     ) {
         let emit_cell = |b: &mut FunctionBuilder<'_>, x, y, z, ordinal| {
             let offsets = row_offsets(b, n, plane, y, z, 1);
@@ -241,7 +242,13 @@ impl Fusion {
             // The selected positions enumerate every other column,
             // row and plane in order. Keep all row bases outside x.
             let [_, py, pz] = phase.unwrap();
-            let (planes, z0) = start(b);
+            let ((planes, z0), stop) = if let Some(r) = range {
+                let lo = b.ins().ishl_imm(r.begin, 1);
+                let hi = b.ins().ishl_imm(r.end, 1);
+                (from(b, lo), hi)
+            } else {
+                (start(b), n)
+            };
             let z = b.ins().iadd_imm(z0, i64::from(pz));
             let (rows, y0) = start(b);
             let y = b.ins().iadd_imm(y0, i64::from(py));
@@ -256,7 +263,7 @@ impl Fusion {
             emit_cell(b, x0, y, z, ordinal);
             end(b, columns, x0, 4, n);
             end(b, rows, y0, 2, n);
-            end(b, planes, z0, 2, n);
+            end(b, planes, z0, 2, stop);
         }
     }
 }

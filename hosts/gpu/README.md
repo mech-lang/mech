@@ -539,6 +539,39 @@ IEEE exception handling are outside this finite profile.
   This synchronous qualification bridge copies buffers, records dispatches
   and reports device failures. An arithmetic failure requests source replay.
 
+For a CPU team, set `MECH_COMPACT_GRID_WORKERS` to an integer from 2 to 8
+when compiling and link the matching compact runtime. The default is one
+worker. On even cubes of side 64 or larger, eligible Cranelift functions
+partition selected planes, complete rows or bands of the three-stage
+stream. Every worker gets private scratch. Only an exclusive pointwise
+input can be overwritten in parallel. Shifted reuse keeps its serial
+window. A synchronous join combines exponent bounds and propagates a
+failure from any partition. Smaller cubes use a single interval. The
+heap records the peak team size and number of parallel visits.
+
+The alternative `MECH_COMPACT_METAL_GRIDS=transfers` also moves proven
+power-of-two filters and zero-filled expansions onto Metal. Each thread
+writes one selected output or the eight phases of an expanded cube.
+For regular stencils a thread processes up to 16 consecutive planes,
+carrying common subexpressions across planes when the root check covers
+all intermediate results. A separate status bit certifies when the
+absolute values of every output are below 2³². Larger values retain the
+ordinary bound scan. A pointwise update requires exclusive ownership,
+disjoint peers and a complete bound proof before any write. The kernel
+uses the destination binding for that read. Arithmetic replay is reserved
+for untouched sources. Device failures propagate in every mode.
+
+On macOS, a host may register `mech_metal_grid_allocate` and
+`mech_metal_grid_release` with `Heap::share_grid_pages` for the lifetime
+of its private scratch. The bridge binds a live subrange at its byte
+offset, borrows whole aligned pages for the duration of a synchronous
+command or stages a copy. The host still executes the source control
+flow, the smallest grids, and ordered scalar reductions. The bridge
+reports each dispatch as `metal-grid` with its side and device time and
+each transfer-mode binding as `metal-domain` with its side and tag.
+Tags 2, 3, 4 and 5 indicate a regular stencil, selection, expansion and
+pointwise update respectively. Rebuild the compiler and bridge together.
+
 The [stream emitter](src/fused_f64/tile/metal.rs) normally assigns a
 destination to one thread and carries its ordered sum across bounded
 stripes. If the [exchange proof](src/fused_f64/tile/pairs.rs) succeeds,

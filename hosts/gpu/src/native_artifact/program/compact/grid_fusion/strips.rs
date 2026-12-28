@@ -87,6 +87,7 @@ impl Fusion {
         side: Value,
         output: Value,
         peer: Option<(usize, cranelift_codegen::ir::StackSlot)>,
+        heap: Value,
     ) -> Result<Option<(usize, u32, usize, Option<Value>)>, NativeCompileError> {
         let mut all = BTreeSet::new();
         // Keep the argument packet small and require at least six
@@ -115,6 +116,19 @@ impl Fusion {
         }
         // A separate leaf lets all grid sites use the same bounded stack
         // space. Pass only the proved pointers and original scalar bits.
+        let team = (self.workers > 1).then_some((heap, self.workers, side));
+        // Build the immutable prefix directory before sharing it. The
+        // workers see a fully initialized directory for this extent.
+        if team.is_some()
+            && let Some((i, slot)) = peer
+        {
+            let directory = parent.ins().stack_addr(types::I64, slot, 0);
+            let plane = parent.ins().imul(side, side);
+            let count = parent.ins().imul(plane, side);
+            crate::native_artifact::program::codegen::Repeated::prepare(
+                parent, directory, inputs[&i], count,
+            );
+        }
         let leaf = leaf::outline(
             module,
             parent,
@@ -123,18 +137,20 @@ impl Fusion {
             vec![side, output],
             peer.map(|(_, slot)| slot),
             true,
-            |b, params, loaded| {
+            team,
+            |b, params, loaded, range| {
                 let n = params[0];
                 let output = params[1];
                 let plane = b.ins().imul(n, n);
                 let count = b.ins().imul(n, plane);
                 let repeated = peer.map(|(i, _)| {
-                    let tbl = crate::native_artifact::program::codegen::Repeated::prepare(
-                        b,
-                        *params.last().unwrap(),
-                        loaded[&i],
-                        count,
-                    );
+                    use crate::native_artifact::program::codegen::Repeated;
+                    let table = *params.last().unwrap();
+                    let tbl = if range.is_some() {
+                        Repeated::prepared(b, table, count)
+                    } else {
+                        Repeated::prepare(b, table, loaded[&i], count)
+                    };
                     (i, tbl)
                 });
                 let bytes = b.ins().ishl_imm(n, 3);
@@ -142,13 +158,21 @@ impl Fusion {
                 let span = b.ins().ishl_imm(plane, 3);
                 let volume = b.ins().ishl_imm(count, 3);
 
+                let window = range.map(|r| {
+                    [
+                        b.ins().imul(r.begin, n),
+                        b.ins().imul(r.end, n),
+                        b.ins().iconst(types::I64, 0),
+                        count,
+                    ]
+                });
                 bands::emit(
                     b,
                     Some((shared.as_slice(), shared.len())),
                     n,
                     plane,
                     count,
-                    None,
+                    window,
                     |b, y, z, band| {
                         let steady = band.as_ref().is_some_and(|cache| cache.steady);
                         let live = if steady { &hot } else { &all };

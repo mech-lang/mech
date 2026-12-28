@@ -68,6 +68,7 @@ const CACHE_WORDS: usize = 1_500_513;
 
 mod fixed_transform;
 mod gap_kernel;
+mod grid;
 mod owner_registry;
 mod owner_storage;
 mod small_scratch;

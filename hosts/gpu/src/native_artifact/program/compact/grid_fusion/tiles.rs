@@ -191,10 +191,77 @@ pub(in super::super) fn emit<M: cranelift_module::Module>(
     output: Value,
     scratch: Value,
     width: i64,
+    heap: Value,
+    capacity: Value,
+) -> Result<Vec<serde_json::Value>, NativeCompileError> {
+    let workers = stages[0].workers;
+    if workers == 1 {
+        return bands_loop(
+            module, parent, stages, values, phase, n, output, scratch, width, None,
+        );
+    }
+    let units = parent.ins().ushr_imm(n, width.trailing_zeros() as i64);
+    let mut args = vec![n, output, scratch, capacity];
+    for map in values {
+        args.extend(map.values().copied());
+    }
+    let mut sizes = vec![];
+    let outer = team::join(
+        module,
+        parent,
+        heap,
+        workers,
+        units,
+        &args,
+        |module, b, params, r| {
+            let mut captured = params[4..].iter().copied();
+            let inputs: [BTreeMap<_, _>; 3] =
+                values.map(|map| map.keys().copied().zip(captured.by_ref()).collect());
+            let offset = b.ins().imul(params[3], r.lane);
+            let bytes = b.ins().ishl_imm(offset, 3);
+            let scratch = b.ins().iadd(params[2], bytes);
+            sizes = bands_loop(
+                module,
+                b,
+                stages,
+                inputs.each_ref(),
+                phase,
+                params[0],
+                params[1],
+                scratch,
+                width,
+                Some(r),
+            )?;
+            Ok(None)
+        },
+    )?;
+    sizes.push(
+        serde_json::json!({"band_loop":true,"code_bytes":outer.code,"stack_bytes":outer.stack}),
+    );
+    Ok(sizes)
+}
+
+fn bands_loop<M: cranelift_module::Module>(
+    module: &mut M,
+    parent: &mut FunctionBuilder<'_>,
+    stages: [&Fusion; 3],
+    values: [&BTreeMap<usize, Value>; 3],
+    phase: Offset,
+    n: Value,
+    output: Value,
+    scratch: Value,
+    width: i64,
+    range: Option<team::Range>,
 ) -> Result<Vec<serde_json::Value>, NativeCompileError> {
     let mut sizes = vec![];
     let stop = parent.ins().iadd_imm(n, 4);
-    let (bands, y0) = start(parent);
+    let ((bands, y0), until) = if let Some(r) = range {
+        let lo = parent.ins().imul_imm(r.begin, width);
+        let hi = parent.ins().imul_imm(r.end, width);
+        (from(parent, lo), hi)
+    } else {
+        (start(parent), n)
+    };
     let (ticks, t) = start(parent);
     for (k, (&f, &inputs)) in stages.iter().zip(&values).enumerate() {
         let next = parent.create_block();
@@ -212,7 +279,8 @@ pub(in super::super) fn emit<M: cranelift_module::Module>(
             vec![n, output, scratch, y0, t],
             None,
             false,
-            |b, params, loaded| {
+            None,
+            |b, params, loaded, _| {
                 let n = params[0];
                 let live = b.ins().imul_imm(n, width + 4);
                 let tile = Tile {
@@ -245,6 +313,6 @@ pub(in super::super) fn emit<M: cranelift_module::Module>(
         parent.switch_to_block(next);
     }
     end(parent, ticks, t, 2, stop);
-    end(parent, bands, y0, width, n);
+    end(parent, bands, y0, width, until);
     Ok(sizes)
 }

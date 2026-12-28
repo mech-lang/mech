@@ -472,8 +472,15 @@ impl Stream {
         let power = b.ins().umax(needed, external);
         let capacity = b.ins().imul_imm(n, PLANES * (WIDTH + 4));
         let capacity = b.ins().iadd_imm(capacity, PADDING * PLANES);
-        let scratch =
-            arrays.allocate(b, capacity, layout.ty(source.get()).element()?, false, miss)?;
+        let total = if first.workers > 1 {
+            let bands = b.ins().ushr_imm(n, WIDTH.trailing_zeros() as i64);
+            let limit = b.ins().iconst(types::I64, i64::from(first.workers));
+            let lanes = b.ins().umin(bands, limit);
+            b.ins().imul(capacity, lanes)
+        } else {
+            capacity
+        };
+        let scratch = arrays.allocate(b, total, layout.ty(source.get()).element()?, false, miss)?;
         let stages = emit::emit_stream(
             module,
             b,
@@ -484,6 +491,8 @@ impl Stream {
             view[0],
             scratch[0],
             WIDTH,
+            arrays.heap,
+            capacity,
         )?;
         arrays.free_private(b, scratch[ARRAY_OWNER], error);
         arrays.retain(b, view[ARRAY_OWNER]);
@@ -493,7 +502,7 @@ impl Stream {
         b.ins().jump(last.after, &[]);
         b.switch_to_block(miss);
         Ok(
-            serde_json::json!({"band_rows":WIDTH,"halo_rows":4,"scratch_planes":PLANES,"padding_words":PADDING,"stages":stages}),
+            serde_json::json!({"worker_limit":first.workers,"band_rows":WIDTH,"halo_rows":4,"scratch_planes":PLANES,"padding_words":PADDING,"stages":stages}),
         )
     }
 }

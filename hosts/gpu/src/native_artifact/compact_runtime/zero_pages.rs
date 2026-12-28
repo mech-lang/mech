@@ -102,11 +102,36 @@ pub(super) const LARGE_BYTES: usize = 16 * 1024 * 1024;
 
 #[cfg(target_os = "macos")]
 #[derive(Default)]
-pub(super) struct LargeScratch(Vec<Mapping>);
+pub(super) struct LargeScratch(Vec<Mapping>, Option<SharedPages>);
+
+#[cfg(target_os = "macos")]
+#[derive(Clone, Copy)]
+pub(super) struct SharedPages {
+    pub allocate: unsafe extern "C" fn(usize) -> *mut u8,
+    pub release: unsafe extern "C" fn(*mut u8),
+}
+
+#[cfg(target_os = "macos")]
+impl super::Heap<'_> {
+    /// Use device-visible, host-writable backing for retained scratch.
+    ///
+    /// # Safety
+    /// Allocation must return null or a fresh disjoint, word-aligned span
+    /// valid for CPU writes and reads until release. The callbacks must
+    /// stay live until this heap has discarded all private allocations.
+    pub unsafe fn share_grid_pages(
+        &mut self,
+        allocate: unsafe extern "C" fn(usize) -> *mut u8,
+        release: unsafe extern "C" fn(*mut u8),
+    ) {
+        self.registry().large_scratch.1 = Some(SharedPages { allocate, release });
+    }
+}
 
 #[cfg(target_os = "macos")]
 struct Mapping {
     base: NonNull<u8>,
+    shared: Option<SharedPages>,
     bytes: usize,
     live: Vec<std::ops::Range<usize>>,
 }
@@ -137,6 +162,11 @@ impl Mapping {
 impl Drop for Mapping {
     fn drop(&mut self) {
         debug_assert!(self.live.is_empty());
+        if let Some(shared) = self.shared {
+            // SAFETY: this exact allocation was made by the paired callback.
+            unsafe { (shared.release)(self.base.as_ptr()) };
+            return;
+        }
         // SAFETY: only this owner releases the original complete mapping.
         unsafe { release(self.base.as_ptr(), self.bytes) }.expect("live scratch mapping");
     }
@@ -173,12 +203,26 @@ impl LargeScratch {
         // Drop unused pages before increasing the working set. Additional
         // live arrays beyond this bound get standalone mappings.
         self.0.retain(|m| !m.live.is_empty());
-        let Some(base) = reserve(layout)? else {
+        // Only retained mappings have a descriptor to carry the release
+        // function. Standalone spans must keep their ordinary backing.
+        let loan = self
+            .1
+            .filter(|_| self.0.len() < MAX_MAPPINGS)
+            .and_then(|pages| {
+                // SAFETY: the caller installed these paired callbacks for the heap.
+                NonNull::new(unsafe { (pages.allocate)(bytes) }).map(|p| (p, pages))
+            });
+        let (base, shared) = if let Some((p, pages)) = loan {
+            (p, Some(pages))
+        } else if let Some(p) = reserve(layout)? {
+            (p, None)
+        } else {
             return Ok(None);
         };
         if self.0.len() < MAX_MAPPINGS {
             self.0.push(Mapping {
                 base,
+                shared,
                 bytes,
                 live: std::iter::once(0..bytes).collect(),
             });
@@ -311,5 +355,46 @@ mod scratch_tests {
         drop(worker);
         retire(&mut heap, view);
         assert_eq!(heap.counters.live_payload_bytes, 0);
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod shared_tests {
+    use super::super::{Heap, OwnerStorage};
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static LIVE: AtomicUsize = AtomicUsize::new(0);
+
+    unsafe extern "C" fn allocate(bytes: usize) -> *mut u8 {
+        let p = unsafe { std::alloc::alloc(Layout::from_size_align(bytes, 8).unwrap()) };
+        if !p.is_null() {
+            LIVE.fetch_add(1, Ordering::Relaxed);
+        }
+        p
+    }
+
+    unsafe extern "C" fn release_shared(p: *mut u8) {
+        let layout = Layout::from_size_align(LARGE_BYTES * 2, 8).unwrap();
+        unsafe { std::alloc::dealloc(p, layout) };
+        LIVE.fetch_sub(1, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn shared_backing_outlives_reused_subranges() {
+        let mut storage = OwnerStorage::default();
+        let mut heap = Heap::with_owner_storage(&mut storage);
+        // SAFETY: all callback allocations here have the same 2-block size.
+        unsafe { heap.share_grid_pages(allocate, release_shared) };
+        let n = LARGE_BYTES / 8;
+        let whole = heap.allocate(2 * n, 8, 8, false).unwrap();
+        unsafe { heap.release(whole[5] as *mut _) }.unwrap();
+        let a = heap.allocate(n, 8, 8, false).unwrap();
+        let b = heap.allocate(n, 8, 8, false).unwrap();
+        assert_eq!(a[0], whole[0]);
+        assert_eq!(b[0] - a[0], LARGE_BYTES as u64);
+        assert_eq!(LIVE.load(Ordering::Relaxed), 1);
+        heap.discard_private();
+        assert_eq!(LIVE.load(Ordering::Relaxed), 0);
     }
 }

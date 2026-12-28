@@ -245,6 +245,8 @@ impl Graph {
 
 pub(in crate::native_artifact::program::compact) struct Fusion {
     metal: bool,
+    transfers: bool,
+    workers: u8,
     cut: Option<sign::Cut>,
     ignore_fill_sign: bool,
     graph: Graph,
@@ -273,6 +275,12 @@ impl Fusion {
         available: impl Fn(usize) -> bool,
         resume: impl Fn(usize) -> Option<Block>,
     ) -> Option<Self> {
+        let transfers = metal
+            && prepared
+                .compiler_inputs()
+                .var("MECH_COMPACT_METAL_GRIDS")
+                .as_deref()
+                == Ok("transfers");
         let plan = prepared.plan();
         let entry = first.header as usize;
         let facts = plan.facts();
@@ -345,7 +353,7 @@ impl Fusion {
                         // The same proven range may filter the last grid directly.
                         // Extend the candidate with all filter sites so the normal
                         // escape, owner and activation checks cover both loops.
-                        if !metal
+                        if (!metal || transfers)
                             && let Some((id, root, begin)) = producer
                             && begin == site
                             && let Some(transfer) = Transfer::compression(
@@ -362,6 +370,7 @@ impl Fusion {
                                 side,
                                 &mut graph.sites,
                             )
+                            && (!metal || transfer.phase().is_some())
                         {
                             let def = &plan.collections()[*collection as usize];
                             let finish = def.finish();
@@ -592,18 +601,31 @@ impl Fusion {
                 break;
             }
             producer = Some((result, root, site));
-            let reuse = if metal {
+            let reuse = if metal && !transfers {
                 None
             } else {
                 reuse::Reuse::derive(&graph, root, |id| {
                     let slot = layout.slot(id) + ARRAY_OWNER;
                     retire.contains(&slot) && owners.can_finish_consumed_source(entry, slot)
                 })
+                .filter(|r| !metal || !r.window)
             };
             best = Some(Self {
                 cut: None,
                 ignore_fill_sign: false,
                 metal,
+                transfers,
+                workers: if metal {
+                    1
+                } else {
+                    prepared
+                        .compiler_inputs()
+                        .var("MECH_COMPACT_GRID_WORKERS")
+                        .ok()
+                        .and_then(|s| s.parse().ok())
+                        .filter(|v| (1..=8).contains(v))
+                        .unwrap_or(1)
+                },
                 graph: graph.clone(),
                 checks: checks::required(&graph.nodes),
                 side,
@@ -618,7 +640,7 @@ impl Fusion {
             });
         }
         if let Some(f) = &mut best
-            && !metal
+            && (!metal || transfers)
             && f.compression.is_none()
         {
             f.cut = sign::Cut::derive(f, plan, actions, layout, flow);

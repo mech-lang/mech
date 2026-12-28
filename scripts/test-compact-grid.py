@@ -52,6 +52,7 @@ fn main() {
     let status=unsafe {mech_compact_closed_v2((&mut heap as *mut Heap).cast(),input.as_ptr(),out.as_mut_ptr())};
     assert!(data.iter().flat_map(|x|x.to_le_bytes()).eq(bytes.iter().copied()));
     eprintln!("peak {}",heap.counters.peak_payload_bytes);
+    eprintln!("team {} {}",heap.parallel_peak_workers,heap.parallel_batches);
     if args.len()==3 {
         assert_ne!(status.status,0);
         assert_eq!(out,[0;6]);
@@ -69,10 +70,12 @@ fn main() {
 """
 
 
-def build(driver, tmp, source, eligible, metal=False, positions=None, compressed=None, repeated=False, banded=False):
+def build(driver, tmp, source, eligible, metal=False, positions=None, compressed=None, repeated=False, banded=False, workers=1):
     env = {k: v for k, v in os.environ.items() if not k.startswith("MECH_")}
+    if workers > 1:
+        env["MECH_COMPACT_GRID_WORKERS"] = str(workers)
     if metal:
-        env["MECH_COMPACT_METAL_GRIDS"] = "1"
+        env["MECH_COMPACT_METAL_GRIDS"] = "transfers" if metal == "transfers" else "1"
     src, cfg = tmp / "spec.mec", tmp / "input.json"
     src.write_text(source)
     cfg.write_text(json.dumps(dict(Data=dict(shape=[1, 64], values=[1.]*64), side=dict(u64=4))))
@@ -87,7 +90,10 @@ def build(driver, tmp, source, eligible, metal=False, positions=None, compressed
             assert any(p.get("compression_bound") is not None for p in plans) == compressed, plans
             for plan in plans:
                 if plan.get("compression_phase") is not None:
-                    assert plan["selected"]["code_bytes"] > 0 and plan["selected"]["stack_bytes"] >= 0
+                    if metal:
+                        assert plan["selected"]["metal"]
+                    else:
+                        assert plan["selected"]["code_bytes"] > 0 and plan["selected"]["stack_bytes"] >= 0
         elif positions == "stream":
             assert any(s.get("stream") for s in meta.get("indexed_scans", [])) == eligible
         elif positions == "grid-cut":
@@ -102,7 +108,7 @@ def build(driver, tmp, source, eligible, metal=False, positions=None, compressed
         elif repeated:
             assert any(p.get("repeated_input") is not None for p in plans), plans
         elif eligible and not positions and compressed is None:
-            assert all(p["metal"] == metal for p in plans), plans
+            assert all(p["metal"] == bool(metal) for p in plans), plans
             assert metal or any(p["saved_vector_ops"] for p in plans), plans
             assert metal or any((p.get("reuse") or {}).get("planes") == 4 for p in plans), plans
             assert any(0 < p["required_checks"] < p["checked_nodes"] for p in plans), plans
@@ -244,7 +250,7 @@ def positions(driver):
                     build(driver, tmp, source.replace("t + 1u64", "t + 2u64"), False, positions=mode)
 
 
-def expanded_grid(driver):
+def expanded_grid(driver, metal=False, workers=1):
     # A mixed parity selection, noncommutative taps and a zero fill.
     # A position on the opposite side of any seam may carry negative zero.
     for phase in ((0, 1, 0), (1, 0, 1)):
@@ -268,12 +274,12 @@ def expanded_grid(driver):
             tmp = Path(folder)
             compute = SOURCE.replace("input * 2.0", "input").replace("a * 0.5", "f := a * 0.5")
             gather = f"[f[t + 1u64] | t <- 0u64..(width * width * width), {pred}]"
-            build(driver, tmp, compute + gather + "\n", True, compressed=True)
-            for n in (4, 6, 8, 16):
-                compare(tmp / "worker", n, compressed=True, phase=phase)
+            build(driver, tmp, compute + gather + "\n", True, compressed=True, metal=metal, workers=workers)
+            for n in (4, 6, 8, 16, 64) if workers > 1 else (4, 6, 8, 16):
+                compare(tmp / "worker", n, compressed=True, phase=phase, metal=metal)
         with tempfile.TemporaryDirectory() as folder:
             tmp = Path(folder)
-            build(driver, tmp, source, True, positions="expanded-grid")
+            build(driver, tmp, source, True, positions="expanded-grid", metal=metal)
             for n in (4, 6, 8, 16):
                 h = n // 2
                 rng = random.Random(n)
@@ -284,6 +290,8 @@ def expanded_grid(driver):
                     frame = struct.pack(f"<{len(xs)}d", *xs)
                     run = subprocess.run([tmp / "worker", str(n), *extra],
                                          input=frame, capture_output=True, check=True)
+                    if metal and not extra and xs is values and n != 6 and max(map(abs,xs)) <= 1:
+                        assert f"metal-domain {n} 4".encode() in run.stderr, run.stderr
                     peak = int(run.stderr.split(b"peak ")[1].split()[0])
                     return run.stdout, peak
 
@@ -325,7 +333,7 @@ def difference(n, values, stride):
     return [at(i, 1) - at(i, -1) for i in range(len(values))]
 
 
-def streamed_grids(driver):
+def streamed_grids(driver, workers=1):
     # A different expansion phase on each side of the addition. Move
     # through three different noncommutative graphs and two scalar prefixes.
     def expand(x, y, z, fill):
@@ -356,13 +364,13 @@ result := past + (first - (q * x + y - z))
         with tempfile.TemporaryDirectory() as folder:
             tmp = Path(folder)
             build(driver, tmp, source + ("result * result\n" if square else "result\n"),
-                  True, positions="expanded-grid")
+                  True, positions="expanded-grid", workers=workers)
             meta = json.loads((tmp / "emit-compact.metadata.json").read_text())
             expansion, = [s for s in meta["indexed_scans"] if s.get("stream")]
             assert expansion["unobserved_fill_sign"] == square
             stream = expansion["stream"]
             stages = stream["stages"]
-            assert len(stages) == 3 and all(s["code_bytes"] > 0 and s["stack_bytes"] >= 0 for s in stages)
+            assert len(stages) == 3 + (workers > 1) and all(s["code_bytes"] > 0 and s["stack_bytes"] >= 0 for s in stages)
             assert stages[1]["zero_terms"] == square, stages
             for n in (8, 32, 64, 128) if square else (64,):
                 h = n//2
@@ -395,13 +403,16 @@ result := past + (first - (q * x + y - z))
                     frame = struct.pack(f"<{len(values)}d", *values)
                     proc = subprocess.run([tmp / "worker", str(n), *extra], input=frame,
                                           capture_output=True, check=True)
+                    if not extra and workers > 1 and n >= 128:
+                        assert b"team 2 " in proc.stderr, proc.stderr
                     return proc.stdout, int(proc.stderr.split(b"peak ")[1].split()[0])
 
                 actual, peak = run(data)
                 assert actual == reference(data), (n, square)
                 if n >= stream["band_rows"]:
                     rows = stream["band_rows"] + stream["halo_rows"]
-                    assert peak == 8*(n**3 + (n*rows + stream["padding_words"])*stream["scratch_planes"]), peak
+                    lanes = min(workers, n // stream["band_rows"])
+                    assert peak == 8*(n**3 + lanes*(n*rows + stream["padding_words"])*stream["scratch_planes"]), peak
                 if n == 64:
                     assert run(data[:-1], "short")[0] == b""
                     data[:2] = [sys.float_info.max, -sys.float_info.max]
@@ -579,7 +590,7 @@ def repeated_peer(driver):
             assert actual == struct.pack(fmt, *result), n
 
 
-def banded_grid(driver):
+def banded_grid(driver, workers=1, metal=False):
     source = SOURCE.split("samples :=")[0] + """width := side<u64>
 x := transform(input, width, 1u64)
 xy := transform(x, width, width)
@@ -590,7 +601,7 @@ x - (below + above)
 """
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
-        build(driver, tmp, source, True, banded=True)
+        build(driver, tmp, source, True, banded=not metal, workers=workers, metal=metal)
         for n in (4, 6, 14, 34, 66):
             rng = random.Random(n)
             xs = [rng.uniform(-20, 20) for _ in range(n**3)]
@@ -603,10 +614,40 @@ x - (below + above)
             result = [a - (b + c) for a, b, c in
                       zip(x, difference(n, xy, n*n), difference(n, plane, n*n), strict=True)]
             exe = [tmp / "worker", str(n)]
-            actual = subprocess.check_output(exe, input=struct.pack(fmt, *xs))
-            assert actual == struct.pack(fmt, *result), n
+            proc = subprocess.run(exe, input=struct.pack(fmt, *xs), capture_output=True, check=True)
+            assert proc.stdout == struct.pack(fmt, *result), n
+            if workers > 1 and n >= 64:
+                assert f"team {workers} ".encode() in proc.stderr, proc.stderr
+            if metal:
+                assert f"metal-domain {n} 2".encode() in proc.stderr, proc.stderr
             xs[-4], xs[-2] = sys.float_info.max, -sys.float_info.max
             assert subprocess.check_output([*exe, "overflow"], input=struct.pack(fmt, *xs)) == b""
+
+
+
+def metal_update(driver):
+    # A last-use pointwise addend is safe to update, but the shifted
+    # operand still needs its entire original backing. Test both the
+    # bound hit and the large-value fallback on non-power-of-two sides.
+    source = SOURCE.replace("samples := input * 2.0", "previous := input * 2.0\nsamples := input")
+    source = source.replace("a * 0.5 - b + c", "previous + (a * 0.5 - b + c)")
+    with tempfile.TemporaryDirectory() as folder:
+        tmp = Path(folder)
+        build(driver, tmp, source, True, metal="transfers")
+        for n in (4, 18, 32):
+            fmt = f"<{n**3}d"
+            for exponent in (-1000, 0, 32, 700):
+                rng = random.Random(n)
+                xs = [rng.uniform(-1., 1.) * 2.**exponent for _ in range(n**3)]
+                xs[-3:] = [-0., 5e-324, -5e-324]
+                a = difference(n, xs, 1)
+                result = [2*v + (x*0.5-y+z) for v, x, y, z in
+                          zip(xs, a, difference(n, a, n), difference(n, a, n*n), strict=True)]
+                run = subprocess.run([tmp/"worker", str(n)], input=struct.pack(fmt, *xs),
+                                     capture_output=True, check=True)
+                assert run.stdout == struct.pack(fmt, *result), (n, exponent)
+                tag = 5 if exponent < 500 else 2
+                assert f"metal-domain {n} {tag}".encode() in run.stderr, run.stderr
 
 
 if __name__ == "__main__":
@@ -623,6 +664,9 @@ if __name__ == "__main__":
     through_states(program)
     repeated_peer(program)
     banded_grid(program)
+    banded_grid(program, workers=4)
+    expanded_grid(program, workers=3)
+    streamed_grids(program, workers=4)
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
         expression = SOURCE.replace("input * 2.0", "input").replace("a * 0.5", "f := a * 0.5")
@@ -640,6 +684,9 @@ if __name__ == "__main__":
         build(program, tmp, SOURCE.replace("pitch * ((1u64", "1u64 * ((1u64"), False)
         build(program, tmp, SOURCE.replace("digit + width - 1u64", "digit - 1u64"), False)
     if args.metal:
+        metal_update(program)
+        expanded_grid(program, metal="transfers")
+        banded_grid(program, metal="transfers")
         with tempfile.TemporaryDirectory() as folder:
             tmp = Path(folder)
             build(program, tmp, SOURCE, True, metal=True)

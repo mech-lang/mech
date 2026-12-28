@@ -20,9 +20,39 @@ pub(super) fn outline<M: cranelift_module::Module>(
     mut args: Vec<Value>,
     directory: Option<StackSlot>,
     returns_bound: bool,
-    emit: impl FnOnce(&mut FunctionBuilder<'_>, &[Value], &BTreeMap<usize, Value>) -> Option<Value>,
+    team: Option<(Value, u8, Value)>,
+    emit: impl FnOnce(
+        &mut FunctionBuilder<'_>,
+        &[Value],
+        &BTreeMap<usize, Value>,
+        Option<team::Range>,
+    ) -> Option<Value>,
 ) -> Result<Leaf, NativeCompileError> {
     let prefix = args.len();
+    if let Some((heap, workers, units)) = team {
+        args.extend(inputs.values().copied());
+        if let Some(slot) = directory {
+            args.push(parent.ins().stack_addr(types::I64, slot, 0));
+        }
+        return team::join(
+            module,
+            parent,
+            heap,
+            workers,
+            units,
+            &args,
+            |_, b, params, range| {
+                let loaded = inputs
+                    .keys()
+                    .copied()
+                    .zip(params[prefix..].iter().copied())
+                    .collect();
+                let bound = emit(b, params, &loaded, Some(range));
+                assert_eq!(bound.is_some(), returns_bound);
+                Ok(bound)
+            },
+        );
+    }
     for (&i, &v) in inputs {
         args.push(if matches!(graph.nodes[i], Node::Grid(_)) {
             v
@@ -59,7 +89,7 @@ pub(super) fn outline<M: cranelift_module::Module>(
         };
         loaded.insert(i, word);
     }
-    let bound = emit(b, &params, &loaded);
+    let bound = emit(b, &params, &loaded, None);
     assert_eq!(bound.is_some(), returns_bound);
     b.ins().return_(bound.as_slice());
     b.seal_all_blocks();

@@ -16,6 +16,19 @@ const BYTES: i64 = 1 << SHIFT;
 pub(super) const LIMIT: i64 = 8192;
 
 impl Repeated {
+    // A synchronous parent has already called prepare for the same extent.
+    pub(in crate::native_artifact::program) fn prepared(
+        b: &mut FunctionBuilder<'_>,
+        table: Value,
+        cells: Value,
+    ) -> Self {
+        let flags = b.ins().iadd_imm(table, 8);
+        let limit = b.ins().iconst(types::I64, LIMIT);
+        let groups = b.ins().ushr_imm(cells, SHIFT - 3);
+        let groups = b.ins().umin(groups, limit);
+        Self { flags, groups }
+    }
+
     pub(in crate::native_artifact::program) fn prepare(
         b: &mut FunctionBuilder<'_>,
         table: Value,

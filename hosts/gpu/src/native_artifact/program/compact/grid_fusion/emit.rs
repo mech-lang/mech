@@ -41,9 +41,20 @@ mod leaf;
 mod phases;
 #[path = "strips.rs"]
 mod strips;
+#[path = "team.rs"]
+mod team;
 #[path = "tiles.rs"]
 mod tiles;
 pub(super) use tiles::emit as emit_stream;
+
+pub(super) fn shared_planes(graph: &Graph, root: usize) -> Vec<usize> {
+    let mut all = BTreeSet::new();
+    if visit(graph, (root, [0; 3]), &mut all) {
+        strips::select(graph, root, &all)
+    } else {
+        vec![]
+    }
+}
 
 // Tuning limit for the vector register file. Wider neighborhoods keep
 // their ordinary loads. Eligibility never depends on a particular shape.
@@ -231,8 +242,11 @@ impl Row<'_> {
 }
 
 pub(super) fn start(b: &mut FunctionBuilder<'_>) -> (Block, Value) {
-    let body = b.create_block();
     let zero = b.ins().iconst(types::I64, 0);
+    from(b, zero)
+}
+fn from(b: &mut FunctionBuilder<'_>, zero: Value) -> (Block, Value) {
+    let body = b.create_block();
     b.append_block_param(body, types::I64);
     b.ins().jump(body, &[zero.into()]);
     b.switch_to_block(body);
@@ -433,7 +447,22 @@ impl Fusion {
             let dst = arrays.allocate(b, len, layout.ty(c.result).element()?, false, decline)?;
             // A full even/odd selection has a tight inner loop. Move
             // its proven inputs out of the large source frame once.
-            let leaf = if phase.is_some() && loaded.len() <= 14 {
+            let leaf = if self.metal {
+                self.offload(
+                    module,
+                    b,
+                    &self.graph,
+                    &loaded,
+                    n,
+                    dst[0],
+                    metal::Domain::Select(phase.expect("proved phase")),
+                    error,
+                    error,
+                )?;
+                serde_json::json!({"selected":{"metal":true}})
+            } else if phase.is_some() && loaded.len() <= 14 {
+                let team =
+                    (self.workers > 1).then(|| (arrays.heap, self.workers, b.ins().ushr_imm(n, 1)));
                 let code = leaf::outline(
                     module,
                     b,
@@ -442,16 +471,17 @@ impl Fusion {
                     vec![n, dst[0]],
                     None,
                     false,
-                    |b, params, values| {
+                    team,
+                    |b, params, values, range| {
                         let side = params[0];
                         let plane = b.ins().imul(side, side);
-                        self.emit_selected(b, values, side, plane, phase, None, params[1]);
+                        self.emit_selected(b, values, side, plane, phase, None, params[1], range);
                         None
                     },
                 )?;
                 serde_json::json!({"selected":{"code_bytes":code.code,"stack_bytes":code.stack}})
             } else {
-                self.emit_selected(b, &loaded, n, plane, phase, positions, dst[0]);
+                self.emit_selected(b, &loaded, n, plane, phase, positions, dst[0], None);
                 serde_json::Value::Null
             };
             let output = [dst[0], len, dst[2], one, len, dst[5]];
@@ -506,13 +536,39 @@ impl Fusion {
         };
         let peer = directory.and_then(|(id, slot)| self.center(id).map(|index| (index, slot)));
         let mut leaf = None;
-        let mut measured = None;
+        let measured;
         let saved = if self.metal {
-            self.offload(module, b, &loaded, n, result[0], decline, error)?;
+            let domain = if certified.is_some() {
+                metal::Domain::Update(self.reuse.unwrap().id)
+            } else if self.transfers {
+                metal::Domain::Planes
+            } else {
+                metal::Domain::Full
+            };
+            measured = self.offload(
+                module,
+                b,
+                graph,
+                &loaded,
+                n,
+                result[0],
+                domain,
+                if certified.is_some() { error } else { decline },
+                error,
+            )?;
             0
         } else if window.is_none()
-            && let Some((saved, code, stack, exponent)) =
-                self.strips(graph, module, b, &loaded, checks, n, result[0], peer)?
+            && let Some((saved, code, stack, exponent)) = self.strips(
+                graph,
+                module,
+                b,
+                &loaded,
+                checks,
+                n,
+                result[0],
+                peer,
+                arrays.heap,
+            )?
         {
             measured = exponent;
             leaf = Some(serde_json::json!({"code_bytes":code,"stack_bytes":stack}));
@@ -593,13 +649,13 @@ impl Fusion {
         let output = [result[0], count, result[2], one, count, result[5]];
         arrays.retain(b, output[ARRAY_OWNER]);
         arrays::write(words, b, self.output, &output);
-        if let Some(bound) = certified {
-            self.certify(b, words, bound);
-        } else if let Some(e) = measured
-            && checks.contains(&self.root)
+        if let Some(e) = measured
+            && self.checks.contains(&self.root)
             && let Some(bound) = words.view_bound(self.output)
         {
             b.def_var(bound, e);
+        } else if let Some(bound) = certified {
+            self.certify(b, words, bound);
         }
         arrays.retire(b, words, &self.retire, error);
         b.ins().jump(self.after, &[]);
@@ -608,9 +664,9 @@ impl Fusion {
             matches!(node, Node::Grid(id) if words.view_bound(layout.slot(*id)).is_some())
         }).count();
         Ok(
-            serde_json::json!({"metal":self.metal,"maps":self.graph.maps,"nodes":self.graph.nodes.len(),
+            serde_json::json!({"metal":self.metal,"worker_limit":self.workers,"maps":self.graph.maps,"nodes":self.graph.nodes.len(),
             "strips":leaf,"zero_terms":pruning.is_some(),
-            "measured_bound_output": measured.is_some() && checks.contains(&self.root)
+            "measured_bound_output": measured.is_some() && self.checks.contains(&self.root)
                 && words.view_bound(self.output).is_some(),
             "tracked_bound_inputs":bounded_inputs,
             "tracked_bound_output": self.reuse.is_some() && words.view_bound(self.output).is_some()
