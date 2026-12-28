@@ -132,6 +132,7 @@ fn checked_call_boundaries() {
         check_proven_ranges(executor, opt);
         check_scalar_witness(executor, opt);
         check_computed_witnesses(executor, opt);
+        check_result_equations(executor, opt);
         check_exact_scaling(executor, opt);
         check_callback_in_selector(executor, opt);
         check_boolean_table_cell(executor, opt);

@@ -417,6 +417,63 @@ pub fn check_computed_witnesses(ex: &GraphNumericBackend, opt: Optimizations) {
 }
 
 #[test]
+fn result_equations_keep_the_input_witnesses() {
+    cpu(check_result_equations);
+}
+
+pub fn check_result_equations(ex: &GraphNumericBackend, opt: Optimizations) {
+    let half = "half(x<[f64]:1,2 * *n>) => <[f64]:1,n> := [x[1] x[2] x[3]].";
+    on_routes(ex, opt, &format!("{half}\nhalf([1 2 3 4 5 6])"), |rt| {
+        assert_row(rt, &[1., 2., 3.]);
+    });
+    rejects(
+        opt,
+        &format!("{half}\nhalf([1 2 3 4 5])"),
+        "no integral size witness",
+    );
+    for axis in ["*n * *m", "min(*n, 4)"] {
+        let data = if axis.starts_with("min") {
+            "1 2 3"
+        } else {
+            "1 2 3 4 5 6 7 8 9 10 11 12"
+        };
+        let src = format!("f(x<[f64]:1,{axis}>) => <f64> := x[1].\nf([{data}])");
+        rejects(opt, &src, "missing a direct size witness");
+    }
+    let missing = format!(
+        "{KEEP}\nconsume(x<[f64]:1,2 * *k + 1>) => <[f64]:1,k> := [x[1]].\n{MASK}\nout<[f64]:1,1> := consume(keep([1 2 3], q))"
+    );
+    rejects(opt, &missing, "missing a direct size witness");
+    let product = "shape(x<[f64]:1,*n * *m>, y<[f64]:1,m>) => <[f64]:1,n> := [x[1] x[2] x[3] x[4]].\nshape([1 2 3 4 5 6 7 8 9 10 11 12], [1 2 3])";
+    on_routes(ex, opt, product, |rt| assert_row(rt, &[1., 2., 3., 4.]));
+    for (params, args) in [
+        ("n<u64>, x<[f64]:1,2 * n>", "n, [1 2 3 4 5 6]"),
+        ("x<[f64]:1,2 * n>, n<u64>", "[1 2 3 4 5 6], n"),
+    ] {
+        let src = format!(
+            "pair-up({params}) => <[f64]:1,2 * n> := x.\n~n<u64> := 3\n~> tick {{ n = 2u64 }}\nout := pair-up({args})\nout"
+        );
+        on_routes(ex, opt, &src, |rt| {
+            let original = &[1., 2., 3., 4., 5., 6.];
+            assert_row(rt, original);
+            for _ in 0..2 {
+                let err = rt
+                    .step_active_program()
+                    .expect_err("the live width must change");
+                assert!(format!("{err:?}").contains("LexicalIntegrity"), "{err:?}");
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+                assert_row(rt, original);
+            }
+        });
+    }
+    // The sum is a result constraint, never an equation to solve backwards
+    // for m or n. Use known cell values independently of the return width.
+    let join = "join(x<[f64]:1,*n>, y<[f64]:1,*m>) => <[f64]:1,n + m> := [x[1] x[2] y[1] y[2] y[3]].\nout := join([1 2],[3 4 5])\nout";
+    on_routes(ex, opt, join, |rt| assert_row(rt, &[1., 2., 3., 4., 5.]));
+    rejects(opt, &join.replace(" y[3]", ""), "shape mismatch");
+}
+
+#[test]
 fn exact_scaling() {
     cpu(check_exact_scaling)
 }

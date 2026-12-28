@@ -447,6 +447,21 @@ impl Signature {
             .collect())
     }
 
+    fn collect_scalar_sizes(
+        &self,
+        evidence: &mut Substitution,
+        lookup: impl Fn(&str) -> Option<u64>,
+    ) {
+        for param in &self.inputs {
+            if let Some(name) = &param.name
+                && matches!(&param.kind, Kind::Numeric(n) if n.repr == Repr::U64 && n.unit.is_scalar())
+            {
+                let witness = lookup(name).map_or_else(|| Size::Name(name.clone()), Size::Fixed);
+                evidence.sizes.insert(name.clone(), witness);
+            }
+        }
+    }
+
     pub fn specialize(
         &self,
         actual: &[Kind],
@@ -461,16 +476,7 @@ impl Signature {
         }
         let mut evidence = Substitution::default();
         let mut equations = vec![];
-        for param in &self.inputs {
-            if let Some(name) = &param.name
-                && matches!(&param.kind,Kind::Numeric(n) if n.repr==Repr::U64&&n.unit.is_scalar())
-            {
-                let witness = sizes
-                    .get(name)
-                    .map_or_else(|| Size::Name(name.clone()), |v| Size::Fixed(*v));
-                evidence.sizes.insert(name.clone(), witness);
-            }
-        }
+        self.collect_scalar_sizes(&mut evidence, |name| sizes.get(name).copied());
         // Typed non-callback arguments can specialize a callback independently
         // of argument ordering, as in map(same, xs).
         for callbacks in [false, true] {
@@ -497,6 +503,17 @@ impl Signature {
     pub fn result_for(&self, actual: &Kind) -> Result<Kind, String> {
         let mut evidence = Substitution::default();
         let mut equations = vec![];
+        // Inputs are already witnessed in this invocation. Only output
+        // binders may be inferred here. Keep symbolic operands in compound
+        // results so the call plan checks them against the selected axes.
+        self.collect_scalar_sizes(&mut evidence, |_| None);
+        for param in &self.inputs {
+            param.kind.visit_sizes(&mut |name, _| {
+                evidence
+                    .sizes
+                    .insert(name.to_owned(), Size::Name(name.to_owned()));
+            });
+        }
         evidence.collect(&self.result, actual, &mut equations)?;
         evidence.observe_axes(&self.result, actual);
         size::solve(&equations, &mut evidence.sizes)?;

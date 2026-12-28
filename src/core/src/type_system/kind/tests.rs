@@ -229,6 +229,29 @@ fn exact_direct_and_repeated_witnesses() {
 }
 
 #[test]
+fn result_equations_retain_live_input_operands() {
+    let k = Kinds::new("main");
+    let join = signature(&k, "<(a<[f64]:1,*n>, b<[f64]:1,*m>) => [f64]:1,n + m>");
+    let pair = signature(&k, "<(n<u64>, x<[f64]:1,2 * n>) => [f64]:1,2 * n>");
+    let closed = k.resolve("<[f64]:1,6>").unwrap();
+    for sig in [&join, &pair] {
+        assert_eq!(sig.result_for(&closed).unwrap(), *sig.result);
+    }
+    let known = pair
+        .specialize(
+            &[k.resolve("<u64>").unwrap(), closed.clone()],
+            &BTreeMap::from([("n".to_owned(), 3)]),
+        )
+        .unwrap();
+    assert_eq!(known.result_for(&closed).unwrap(), closed);
+    assert!(
+        known
+            .result_for(&k.resolve("<[f64]:1,5>").unwrap())
+            .is_err()
+    );
+}
+
+#[test]
 fn result_axes_are_bound_only_on_return() {
     let k = Kinds::new("main");
     let filter = signature(
