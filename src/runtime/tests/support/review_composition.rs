@@ -353,3 +353,80 @@ fn specified_rounding_points_survive_decoding() {
         }
     });
 }
+
+/// Revised §11.1 outcomes, independently of the historical observations.
+/// Every case runs alone and with a declaration that introduces a unit.
+#[test]
+fn revised_compiler_baseline() {
+    cpu(check_revised_baseline);
+}
+
+pub fn check_revised_baseline(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prefix in ["", "distance<m> := 1\n"] {
+        for (program, expected) in [
+            ("same(x<*T>) => <T> := x.\nsame(7u8)", Data::U8(7)),
+            ("x<u8:1..10> := 2\nx", Data::U8(2)),
+            ("i⟨u8:1..10⟩ := 2\nx<u8> := i\nx", Data::U8(2)),
+            ("i⟨u8:1..5⟩ := 2\nx<u8:1..10> := i\nx", Data::U8(2)),
+            (
+                "heading(x<u64>) => <u64:0..=359> := x % 360.\nheading(450u64)",
+                Data::U64(90),
+            ),
+            (
+                "h(x<u64>) => <f64> := x.\nh(9007199254740993u64)",
+                bits(9007199254740992.0),
+            ),
+            ("~n<u32> := 5\nn /= 2\nn", Data::U32(2)),
+            (
+                "choose(k<u8>, x<u64>) => <f64>\n  ├ (0u8, *) => x\n  └ (*, *) => 0.\nchoose(0u8, 3u64)",
+                bits(3.0),
+            ),
+            ("<logger> := <@{:write(line)}>\n1", bits(1.0)),
+            (
+                "apply(f<f64 => f64>, x<f64>) => <f64> := f(x).\ndouble(x<f64>) => <f64> := x * 2.\napply(double, 3)",
+                bits(6.0),
+            ),
+            ("x⟨u8:1..10⟩ := 2\nx", Data::U8(2)),
+        ] {
+            let source = format!("{prefix}{program}");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), expected, "{source}");
+            });
+        }
+        for (program, plain, linked) in [
+            (
+                "take(x<[f64]:1,3>) => <[f64]:1,3> := x.\ntake([1 2])",
+                "incompatible-function-argument",
+                "shape mismatch",
+            ),
+            (
+                "dot(a<[f64]:1,*n>, b<[f64]:1,n>) => <f64> := a[1] * b[1].\ndot([1 2 3], [1 2])",
+                "shape mismatch",
+                "shape mismatch",
+            ),
+            (
+                "x<[u8:1..10]> := [2 3 12]\nx",
+                "integer-interval-violation",
+                "outside interval",
+            ),
+            (
+                "choose(k<u8>, x<u64>) => <f64>\n  ├ 0u8 => x\n  └ * => 0.\nchoose(0u8, 3u64)",
+                "incompatible-match-pattern",
+                "match all inputs together in a tuple",
+            ),
+            (
+                "<logger> := <@{:write(line<string>)}>\n+> @out := cli/stdout\nlog(@o<logger>, x<string>) => (y<string>) :=\n  @o/line <- x\n  y := x.\nanswers := [log(@out, item) | item <- [\"one\" \"two\"]]\nanswers",
+                "external writes forbidden in a comprehension",
+                "external writes forbidden in a comprehension",
+            ),
+            (
+                "x<string!> := \"a\"\nx",
+                "transfer marker",
+                "transfer marker",
+            ),
+        ] {
+            let source = format!("{prefix}{program}");
+            rejects(opt, &source, if prefix.is_empty() { plain } else { linked });
+        }
+    }
+}

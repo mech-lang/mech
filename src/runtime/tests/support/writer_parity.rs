@@ -78,6 +78,24 @@ fn builder(sink: Sink, sources: bool) -> RuntimeBuilder {
 const CLIENT: &str = include_str!("../../../../examples/draft16/replaceable.mec");
 
 pub fn writers(executor: &GraphNumericBackend, options: Optimizations) {
+    for neighbor in ["", "d<m> := 1\n"] {
+        let program = format!(
+            r#"+> @out := cli/stdout
+{neighbor}<logger> := <@{{:write(line<string>)}}>
+log(@o<logger>, s<string>) => (result<string>) :=
+  @o/line <- s
+  result := s.
+log(@out, "hi")"#
+        );
+        writer_routes(executor, options, &program, true, |rt, sink, _| {
+            assert_eq!(sink.0.lock().unwrap().concat(), "hi\n");
+            let result = rt.program_output_value().unwrap().unwrap();
+            assert_eq!(
+                result.value().canonical_data_draft().unwrap(),
+                mech_core::ValueDataDraft::String("hi".into())
+            );
+        });
+    }
     guarded_delivery(executor, options);
     rollback(executor, options);
     independent_arguments(executor, options);
