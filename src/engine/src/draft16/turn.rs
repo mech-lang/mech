@@ -3,6 +3,57 @@
 use super::*;
 
 impl Module {
+    /// Compare handler declarations in the same lexical environment before
+    /// assigning fresh witnesses. Two copies of the same generator have
+    /// distinct output IDs, even when their declarations are identical.
+    pub(super) fn resolve_schedule(&self) -> Option<Vec<String>> {
+        let handlers: Vec<_> = self
+            .handlers
+            .iter()
+            .map(|(name, body)| (name.as_str(), body.as_slice()))
+            .collect();
+        // Two independent clocks require no synthetic combined handler.
+        // The access walk below still rejects overlapping observations and writers.
+        if handlers.len() <= 2 {
+            return Some(
+                handlers
+                    .into_iter()
+                    .map(|(name, _)| name.to_owned())
+                    .collect(),
+            );
+        }
+        if handlers.len() != 3 {
+            return None;
+        }
+        for (first, a) in &handlers {
+            for (second, b) in &handlers {
+                if first == second || a.is_empty() || b.is_empty() {
+                    continue;
+                }
+                let (_, both) = handlers
+                    .iter()
+                    .find(|(name, _)| name != first && name != second)?;
+                if a.iter()
+                    .chain(*b)
+                    .map(|s| &s.form)
+                    .eq(both.iter().map(|s| &s.form))
+                {
+                    return Some(vec![first.to_string(), second.to_string()]);
+                }
+            }
+        }
+        None
+    }
+
+    pub(crate) fn scheduled_handlers(&self) -> Option<impl Iterator<Item = (&str, &[Statement])>> {
+        Some(
+            self.schedule
+                .as_ref()?
+                .iter()
+                .map(|key| (key.as_str(), self.handlers[key].as_slice())),
+        )
+    }
+
     pub(super) fn check_handlers(
         &self,
         requests: &mut Vec<(String, Signature)>,
@@ -52,6 +103,7 @@ impl Module {
                 event.clone(),
                 HandlerContract {
                     entry,
+                    observations: frame.flow.observations.clone(),
                     writes: frame.flow.writes(),
                     required: std::mem::take(&mut frame.flow.actions),
                 },

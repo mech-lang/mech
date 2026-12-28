@@ -214,6 +214,9 @@ pub struct ProviderAccess {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Flow {
     pub actions: Vec<ProviderAccess>,
+    /// Names of lexical observations in first-use order. The capability
+    /// manifest is deduplicated by provider and cannot recover aliases.
+    pub observations: Vec<String>,
     pub bound: Option<Bound>,
     pub calls: BTreeSet<String>,
     pub may_fail: bool,
@@ -235,7 +238,15 @@ impl Flow {
             self.actions.push(action);
         }
     }
+    pub fn observe(&mut self, name: &str) {
+        if !self.observations.iter().any(|p| p == name) {
+            self.observations.push(name.to_owned());
+        }
+    }
     pub fn join(&mut self, other: Self) {
+        for name in &other.observations {
+            self.observe(name);
+        }
         self.bound = Some(self.writes().max(other.writes()));
         self.calls.extend(other.calls);
         for action in other.actions {

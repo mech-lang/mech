@@ -3768,6 +3768,8 @@ struct PendingNominalDeclaration {
 }
 
 struct SemanticBuilder {
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+    collection_identities: bool,
     function_catalog: Option<Arc<mech_core::FunctionCatalog>>,
     function_environment: Option<crate::FunctionEnvironment>,
     input_schema_overrides: BTreeMap<String, SchemaDraft>,
@@ -4001,6 +4003,8 @@ impl SemanticBuilder {
             nodes: Vec::new(),
             states: Vec::new(),
             outputs: Vec::new(),
+            #[cfg(all(feature = "compiler", not(feature = "no_std")))]
+            collection_identities: false,
             constraints: Vec::new(),
             bindings: BTreeMap::new(),
             document_bindings: BTreeMap::new(),

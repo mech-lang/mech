@@ -536,6 +536,9 @@ impl<'a> Frame<'a> {
                     return Err(format!("no schema for {path}"));
                 }
                 effects::check_protocol(&resource, assignment)?;
+                if op == ":read" {
+                    self.flow.observe(path);
+                }
                 self.flow.access(&resource, actual.clone(), assignment);
                 self.flow.may_fail = true;
                 return Ok((resource, actual));

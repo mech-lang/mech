@@ -125,6 +125,7 @@ impl Interface {
 #[derive(Clone, Debug)]
 struct HandlerContract {
     entry: usize,
+    observations: Vec<String>,
     writes: Bound,
     required: Vec<ProviderAccess>,
 }
@@ -150,6 +151,7 @@ pub struct Module {
     pub(crate) handlers: BTreeMap<String, Vec<Statement>>,
     pub(crate) handler_positions: BTreeMap<String, usize>,
     handler_contracts: BTreeMap<String, HandlerContract>,
+    schedule: Option<Vec<String>>,
     #[cfg(test)]
     instance: Arc<()>,
     constants: BTreeMap<String, Value>,
@@ -387,6 +389,12 @@ impl Module {
     pub fn handler_writes(&self, event: &str) -> Option<Bound> {
         self.handler_contracts.get(event).map(|c| c.writes)
     }
+    pub(crate) fn handler_observations(&self, event: &str) -> &[String] {
+        self.handler_contracts
+            .get(event)
+            .map_or(&[], |c| c.observations.as_slice())
+    }
+
     pub(crate) fn handler_requirements(&self, event: &str) -> Option<&[ProviderAccess]> {
         self.handler_contracts
             .get(event)

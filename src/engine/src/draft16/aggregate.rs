@@ -614,7 +614,12 @@ impl Frame<'_> {
                 self.flow.join(body.flow);
                 // A guarded result has an observable width on each return,
                 // independent of any fixed upper bound of its source.
-                let mut width = Size::Name(format!("#result-{}", self.line));
+                let mut width = Size::Name(format!(
+                    "#result-{}-{}-{}",
+                    self.line,
+                    site.source.as_ref().map_or(0, |s| s.range().start.0),
+                    site.source.as_ref().map_or(0, |s| s.range().end.0)
+                ));
                 if let Some(xs) = collection.items() {
                     // Matrix comprehensions produce exactly one element per
                     // selected input. No assumption about the eventual result

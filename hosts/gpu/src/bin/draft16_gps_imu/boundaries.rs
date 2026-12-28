@@ -30,6 +30,34 @@ fn packet(readings: Vec<u16>, elapsed: f64) -> Rc<Frame> {
     Frame::new("edge", "gps", readings, [0.; 3], elapsed)
 }
 
+/// Calls inside events must use the same specialization and activation
+/// scope as a direct operation, including a failure after a staged write.
+#[test]
+fn checked_packet_helper_preserves_failure_and_retry() {
+    let source = SOURCE
+        .replace(
+            "echo(@dest",
+            "inverse(t<f64>) => <f64> := 1.0 / t.\n\necho(@dest",
+        )
+        .replace("1.0 / @feed/elapsed", "inverse(@feed/elapsed)");
+    installed(&source, |runtime, feed| {
+        let mut expected = Expected::default();
+        for elapsed in [0.5, 0.0, 0.0, 0.125] {
+            let frame = packet(vec![2, 30001, 3], elapsed);
+            let success = elapsed != 0.0;
+            let result = graph_sensor::turn(runtime, feed, &frame);
+            assert_eq!(result.is_ok(), success, "{result:?}");
+            if success {
+                expected.commit(&frame);
+            } else {
+                assert_eq!(runtime.resident_staged_effect_count(), Some(1));
+            }
+            feed.verify(&frame, success);
+            expected.verify(runtime);
+        }
+    });
+}
+
 fn event_integer_peer() {
     // A fresh result width is a live u64 witness. Its peer must be
     // resolved before division, even with a floating handler alongside it.

@@ -628,3 +628,31 @@ xl := x[left]"#;
         });
     }
 }
+
+/// A combined activation is checked before physical edge selection. Fresh
+/// witnesses at two distinct occurrences must stay distinct even when a
+/// combined handler repeats the same declarations.
+#[test]
+fn checked_packet_collections_use_ordinary_graph_operations() {
+    use mech_engine::{
+        CanonicalSourceFrontend,
+        draft16::{Module, Optimizations, Program},
+    };
+    let source = include_str!("../../../examples/draft16/gps-imu.mec");
+    let relay = Module::compile(
+        "relay",
+        include_str!("../../../examples/draft16/relay.mec"),
+        &[],
+    )
+    .unwrap();
+    let mut program = Program::default();
+    let main = Module::compile("main", source, &[relay.interface().clone()]).unwrap();
+    program.link(relay).unwrap();
+    program.link(main).unwrap();
+    let doc = mech_syntax::draft16::parse_document(source).unwrap();
+    for opt in [Optimizations::NONE, Optimizations::ALL] {
+        CanonicalSourceFrontend::default()
+            .compile_checked_graph(&doc, &program, "main", mech_stdlib::source_catalog(), opt)
+            .unwrap();
+    }
+}

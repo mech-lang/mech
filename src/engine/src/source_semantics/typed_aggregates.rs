@@ -168,6 +168,31 @@ impl Scalars<'_> {
         if from.repr == Repr::F64 && to.repr == Repr::F64 && to.interval.is_none() {
             return Ok(self.convert(Scalar::stored(edge, from), to, site)?.edge());
         }
+        if from.repr == Repr::U16
+            && to.repr == Repr::U16
+            && from.unit.same_dimension(&to.unit)
+            && to.interval.is_none()
+        {
+            let ratio = from.unit.scale() / to.unit.scale();
+            let mut args = vec![edge];
+            for n in [ratio.numer(), ratio.denom()] {
+                let n = u64::try_from(n)
+                    .map_err(|_| self.error("unit scale outside the u64 ratio domain"))?;
+                args.push(
+                    self.builder
+                        .constant(BuiltinSchema::U64, ValueDataDraft::U64(n)),
+                );
+            }
+            let schema = self.builder.schema_draft_of(edge)?.as_ref().clone();
+            return Ok(self.builder.emit_with_schema_draft(
+                "core/rescale-u16",
+                args,
+                schema,
+                self.syntax,
+                "conversion",
+                None,
+            ));
+        }
         let axes = self.matrix_axes(edge)?;
         self.map_fixed(&axes, to.repr, |frame, i| {
             let value = frame.lane(edge, i, from)?;
@@ -586,7 +611,7 @@ impl Scalars<'_> {
                     name,
                     guard.as_deref(),
                     value,
-                    false,
+                    self.builder.collection_identities,
                 )?;
                 // A filter's physical yield count, not the generator's
                 // capacity, must satisfy the receiving declaration.

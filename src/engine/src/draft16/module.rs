@@ -40,6 +40,7 @@ impl Module {
             handlers: BTreeMap::new(),
             handler_positions: BTreeMap::new(),
             handler_contracts: BTreeMap::new(),
+            schedule: None,
             #[cfg(test)]
             instance: Arc::new(()),
             contexts: BTreeMap::new(),
@@ -469,6 +470,7 @@ impl Module {
     }
 
     pub(super) fn check(&mut self) -> Result<()> {
+        self.schedule = self.resolve_schedule();
         // Only immutable, closed initializers can enter the lexical environment
         // of a named function. Never capture a context or a sampled value.
         let mut frame = Frame::new(self, 0);

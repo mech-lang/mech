@@ -2,68 +2,9 @@
 //! only when its body is the same ordered concatenation of those handlers.
 //! All clocks, samples and state writers are ordinary artifact dependencies.
 use super::*;
-use crate::draft16::{Number, Optimizations, ProviderAccess, Value};
+use crate::draft16::{Optimizations, ProviderAccess, Value};
 
 type Result<T> = std::result::Result<T, SourceSemanticError>;
-/// The physical snapshot schema carries u16 magnitudes. Keep the checked
-/// unit on every edge, including an alias or a producer from this packet.
-#[derive(Clone, Copy)]
-struct EventValue<'a> {
-    edge: PendingValue,
-    row: Option<&'a NumericKind>,
-}
-
-impl<'a> EventValue<'a> {
-    fn new(edge: PendingValue, kind: &'a Kind) -> Self {
-        let row = match kind {
-            Kind::Matrix(element, _) => match element.as_ref() {
-                Kind::Numeric(k) if k.repr == Repr::U16 => Some(k),
-                _ => None,
-            },
-            _ => None,
-        };
-        Self { edge, row }
-    }
-    fn plain(edge: PendingValue) -> Self {
-        Self { edge, row: None }
-    }
-}
-
-type Bindings<'a> = BTreeMap<&'a str, EventValue<'a>>;
-
-fn schedule(module: &Module) -> Option<Vec<(&str, &[Statement])>> {
-    let handlers: Vec<_> = module
-        .handlers
-        .iter()
-        .map(|(name, body)| (name.as_str(), body.as_slice()))
-        .collect();
-    // Two independent clocks require no synthetic combined handler.
-    // The access walk below still rejects overlapping observations and writers.
-    if handlers.len() <= 2 {
-        return Some(handlers);
-    }
-    if handlers.len() != 3 {
-        return None;
-    }
-    for (first, a) in &handlers {
-        for (second, b) in &handlers {
-            if first == second || a.is_empty() || b.is_empty() {
-                continue;
-            }
-            let (_, both) = handlers
-                .iter()
-                .find(|(name, _)| name != first && name != second)?;
-            if a.iter()
-                .chain(*b)
-                .map(|s| &s.form)
-                .eq(both.iter().map(|s| &s.form))
-            {
-                return Some(vec![(*first, *a), (*second, *b)]);
-            }
-        }
-    }
-    None
-}
 
 impl SemanticBuilder {
     /// Each terminal branch has a real activation dependency. The control
@@ -280,56 +221,18 @@ impl<'a> Inliner<'a, '_> {
         Ok(self.builder.constant_draft(schema, data))
     }
 
-    fn convert_event_store(
-        &mut self,
-        value: EventValue<'_>,
-        target: &Kind,
-    ) -> Result<PendingValue> {
-        let destination = EventValue::new(value.edge, target);
-        match (value.row, destination.row) {
-            (a, b) if a == b => Ok(value.edge),
-            (Some(a), Some(b))
-                if a.unit.same_dimension(&b.unit)
-                    && a.interval.is_none()
-                    && b.interval.is_none() =>
-            {
-                // Reduce at compile time. The resident operation checks the
-                // exact quotient at the receiving boundary on every lane.
-                let ratio = a.unit.scale() / b.unit.scale();
-                let invalid = || self.unsupported("a unit scale outside the u64 ratio domain");
-                let numerator = u64::try_from(ratio.numer()).map_err(|_| invalid())?;
-                let denominator = u64::try_from(ratio.denom()).map_err(|_| invalid())?;
-                let numerator = self
-                    .builder
-                    .constant(BuiltinSchema::U64, ValueDataDraft::U64(numerator));
-                let denominator = self
-                    .builder
-                    .constant(BuiltinSchema::U64, ValueDataDraft::U64(denominator));
-                let schema = self.event_schema(target)?;
-                Ok(self.builder.emit_with_schema_draft(
-                    "core/rescale-u16",
-                    vec![value.edge, numerator, denominator],
-                    schema,
-                    self.source,
-                    "conversion",
-                    None,
-                ))
-            }
-            _ => Err(self.unsupported("an incompatible row unit or representation")),
-        }
-    }
-
     pub(super) fn events(
         mut self,
         document: &DocumentSyntax,
         module: &'a Module,
         opts: Optimizations,
     ) -> Result<CanonicalSourceProgram> {
-        let handlers = schedule(module)
+        let handlers = module
+            .scheduled_handlers()
             .ok_or_else(|| self.unsupported("overlapping or non-compositional handlers"))?;
         let mut slots = BTreeMap::new();
         let mut selectors = BTreeMap::new();
-        let mut globals = Bindings::new();
+        let mut globals = Scope::new();
         let mut state_units = BTreeMap::new();
         let mut kinds = BTreeMap::new();
         for statement in &module.globals {
@@ -365,14 +268,14 @@ impl<'a> Inliner<'a, '_> {
             let mut storage = self.initializer(value, kind, checked, opts.folding)?;
             if *mutable {
                 storage = self.builder.event_state(name, storage, self.source)?;
-                if let Some(k) = EventValue::new(storage, kind).row {
-                    state_units.insert(name.clone(), unit_key(k));
+                if let Some(key) = aggregates::storage_key(kind) {
+                    state_units.insert(name.clone(), key);
                 }
                 self.builder
                     .publish_interactive_binding(name, storage, self.source);
             }
             kinds.insert(name.as_str(), kind.as_ref());
-            globals.insert(name, EventValue::new(storage, kind));
+            globals.insert(name, Operand::Numeric(storage, kind));
         }
         let mut observed = Vec::new();
         let mut writers = BTreeSet::new();
@@ -380,22 +283,32 @@ impl<'a> Inliner<'a, '_> {
 
         for (event, body) in handlers {
             let mut context = Handler {
-                event,
-                trigger: None,
-                values: globals.clone(),
-                read: BTreeMap::new(),
-                module,
                 required: module
                     .handler_requirements(event)
                     .ok_or_else(|| self.unsupported("missing handler grant evidence"))?,
                 emitted: Vec::new(),
-                opts,
             };
-            // A later handler cannot read a previous handler's writes. On a
-            // combined packet it would otherwise see stale committed state.
-            context
-                .values
-                .retain(|_, v| !matches!(v.edge, PendingValue::State(s) if writers.contains(&s)));
+            let mut scope = globals.clone();
+            // Overlapping state writers cannot be combined independently.
+            scope.retain(|_,v|!matches!(v,Operand::Numeric(PendingValue::State(s),_) if writers.contains(s)));
+            let mut trigger = None;
+            for name in module.handler_observations(event) {
+                let (ctx, path) = name
+                    .split_once('/')
+                    .ok_or_else(|| self.unsupported("missing provider path"))?;
+                let provider = module
+                    .context_provider(ctx)
+                    .ok_or_else(|| self.unsupported("unknown observation context"))?;
+                let kind = context.access(&self, provider, ":read", path)?;
+                let schema = self.event_schema(kind)?;
+                let (edge, request) = self.observation(name, provider, path, ctx, schema)?;
+                trigger.get_or_insert(edge);
+                scope.insert(name, Operand::Numeric(edge, kind));
+                observed.push((kind, request));
+            }
+            let trigger =
+                trigger.ok_or_else(|| self.unsupported("missing or overlapping event sources"))?;
+            self.builder.collection_identities = opts.tagging;
             let before = self.writes;
             self.required.clear();
             self.emitted.clear();
@@ -409,15 +322,39 @@ impl<'a> Inliner<'a, '_> {
                 }
             }
             for statement in body {
+                // The same checked operations and stores supply ordinary,
+                // tick and packet expressions. Only publication is gated.
+                let locals: Locals<'_> = scope
+                    .iter()
+                    .filter_map(|(&name, operand)| match operand {
+                        Operand::Numeric(edge, k) => Scalar::declared(*edge, k).map(|v| (name, v)),
+                        _ => None,
+                    })
+                    .collect();
+                let lower = |graph: &mut Self, expr: &Expr, kind: &Kind, site: Destination| {
+                    Scalars {
+                        depth: 0,
+                        aggregates: Some(&scope),
+                        builder: &mut graph.builder,
+                        syntax: statement.checked.source.as_ref().unwrap_or(graph.source),
+                        remaining: &mut graph.remaining,
+                        program: graph.modules,
+                    }
+                    .value(module, &locals, expr, kind, site, &slots)
+                };
                 match &statement.form {
                     Form::Define {
                         name,
                         value,
                         mutable: false,
-                        annotation: None,
+                        ..
                     } => {
-                        let input = context.expr(&mut self, value)?;
-                        context.values.insert(name, input);
+                        let receiver = statement
+                            .checked
+                            .get()
+                            .ok_or_else(|| self.unsupported("missing event receiver"))?;
+                        let edge = lower(&mut self, value, &receiver.kind, receiver.site)?;
+                        scope.insert(name, Operand::Numeric(edge, &receiver.kind));
                     }
                     Form::Update {
                         target: Expr::Name(name),
@@ -425,10 +362,8 @@ impl<'a> Inliner<'a, '_> {
                         value,
                         ..
                     } if operator == "=" => {
-                        let Some(&EventValue {
-                            edge: PendingValue::State(state),
-                            ..
-                        }) = globals.get(name.as_str())
+                        let Some(&Operand::Numeric(PendingValue::State(state), _)) =
+                            globals.get(name.as_str())
                         else {
                             return Err(self.unsupported("a callback or non-state update"));
                         };
@@ -436,12 +371,7 @@ impl<'a> Inliner<'a, '_> {
                             return Err(self.unsupported("multiple writers to one slot"));
                         }
                         let target_kind = kinds[name.as_str()];
-                        let expected = match target_kind {
-                            Kind::Numeric(k) => Some(k),
-                            _ => None,
-                        };
-                        let rhs = context.expression(&mut self, value, expected)?;
-                        let next = self.convert_event_store(rhs, target_kind)?;
+                        let next = lower(&mut self, value, target_kind, Destination::Assignment)?;
                         let writer = self.builder.states[state as usize].producer_node as usize;
                         if self.builder.schema_draft_of(next)?.as_ref()
                             != self.builder.nodes[writer].schema.as_ref()
@@ -450,9 +380,6 @@ impl<'a> Inliner<'a, '_> {
                                 self.unsupported(&format!("a representation change at {name}"))
                             );
                         }
-                        let trigger = context.trigger.ok_or_else(|| {
-                            self.unsupported("an update before the event observation")
-                        })?;
                         let shift = matches!(next, PendingValue::State(_));
                         // The existing scheduler runs pure producers used only as
                         // activation captures only when their trigger is present.
@@ -466,9 +393,7 @@ impl<'a> Inliner<'a, '_> {
                         self.builder.nodes[writer].inputs[0] = candidate;
                         // A subsequent read in this body sees the new value.
                         // Forward the prior state edge for a direct history shift.
-                        context
-                            .values
-                            .insert(name, EventValue::new(next, target_kind));
+                        scope.insert(name, Operand::Numeric(next, target_kind));
                     }
                     Form::Update {
                         target: Expr::Name(target),
@@ -484,20 +409,12 @@ impl<'a> Inliner<'a, '_> {
                             .ok_or_else(|| self.unsupported("a send without a checked provider"))?;
                         let kind = context.access(&self, provider, ":write", path)?;
                         let expected = self.event_schema(kind)?;
-                        let hint = match kind {
-                            Kind::Numeric(k) => Some(k),
-                            _ => None,
-                        };
-                        let value = context.expression(&mut self, value, hint)?;
-                        let payload = self.convert_event_store(value, kind)?;
+                        let payload = lower(&mut self, value, kind, Destination::Argument)?;
                         if self.builder.schema_draft_of(payload)?.as_ref() != &expected {
                             return Err(
                                 self.unsupported("a send with an incompatible payload schema")
                             );
                         }
-                        let trigger = context.trigger.ok_or_else(|| {
-                            self.unsupported("a send before its triggering observation")
-                        })?;
                         let payload = self.builder.event_value(
                             event,
                             trigger,
@@ -523,9 +440,6 @@ impl<'a> Inliner<'a, '_> {
                         self.writes = self.writes.sequence(Bound::Finite(1));
                     }
                     Form::Evaluate(Expr::Call(key, args, _)) => {
-                        let trigger = context
-                            .trigger
-                            .ok_or_else(|| self.unsupported("an unconditional callback"))?;
                         let slot = slots
                             .get(key.as_str())
                             .ok_or_else(|| self.unsupported("an unknown callback"))?;
@@ -548,9 +462,6 @@ impl<'a> Inliner<'a, '_> {
                     _ => return Err(self.unsupported("an unsupported event statement")),
                 }
             }
-            if context.trigger.is_none() {
-                return Err(self.unsupported("missing or overlapping event sources"));
-            }
             self.retain_writer_view(module)?;
             for &(provider, path) in &self.emitted {
                 context.access(&self, provider, ":write", path)?;
@@ -570,19 +481,16 @@ impl<'a> Inliner<'a, '_> {
             {
                 return Err(self.unsupported("an event exceeding its checked send contract"));
             }
-            observed.extend(context.read.into_values());
         }
         if module.requirements().iter().any(|r| !covered.contains(&r)) {
             return Err(self.unsupported("unaccounted provider access"));
         }
         self.builder.order_document_state_writers();
         let mut graph = self.builder.finish()?;
-        for (value, request) in observed {
+        for (kind, request) in observed {
             let name = format!("@{}/{}", request.context_name, request.path);
-            if let Some(element) = value.row {
-                graph
-                    .observation_units
-                    .insert(name.clone(), unit_key(element));
+            if let Some(key) = aggregates::storage_key(kind) {
+                graph.observation_units.insert(name.clone(), key);
             }
             graph = graph.bind_resource_input(&name, request)?;
         }
@@ -623,14 +531,8 @@ pub(super) fn unit_key(kind: &NumericKind) -> [u8; 32] {
 }
 
 struct Handler<'a> {
-    event: &'a str,
-    trigger: Option<PendingValue>,
-    values: Bindings<'a>,
-    read: BTreeMap<&'a str, (EventValue<'a>, ExecutionResourceRequest)>,
-    module: &'a Module,
     required: &'a [ProviderAccess],
     emitted: Vec<&'a ProviderAccess>,
-    opts: Optimizations,
 }
 impl<'a> Handler<'a> {
     fn access(
@@ -656,167 +558,5 @@ impl<'a> Handler<'a> {
             .payload
             .as_ref()
             .ok_or_else(|| graph.unsupported("an untyped provider operation"))
-    }
-
-    fn expr(&mut self, graph: &mut Inliner<'a, '_>, e: &'a Expr) -> Result<EventValue<'a>> {
-        self.expression(graph, e, None)
-    }
-
-    fn literal_edge(graph: &mut Inliner<'a, '_>, number: &Number) -> Result<EventValue<'a>> {
-        let schema = number
-            .kind()
-            .filter(|k| k.unit.is_scalar() && k.interval.is_none())
-            .and_then(|k| k.repr.builtin())
-            .and_then(builtin_schema)
-            .ok_or_else(|| graph.unsupported("an unsupported event operand"))?;
-        let data = numeric_boundaries::magnitude(schema, number)
-            .ok_or_else(|| graph.unsupported("a literal outside the numeric representation"))?;
-        Ok(EventValue::plain(graph.builder.constant(schema, data)))
-    }
-
-    fn expression(
-        &mut self,
-        graph: &mut Inliner<'a, '_>,
-        e: &'a Expr,
-        expected: Option<&NumericKind>,
-    ) -> Result<EventValue<'a>> {
-        let syntax = graph.source;
-        if let Some(number) = e.numeric_literal().map_err(|e| graph.unsupported(&e))? {
-            let number = number
-                .resolve(expected)
-                .map_err(|e| graph.unsupported(&e))?;
-            return Self::literal_edge(graph, &number);
-        }
-        match e {
-            Expr::Name(name) if name.starts_with('@') => {
-                if let Some((v, _)) = self.read.get(name.as_str()) {
-                    return Ok(*v);
-                }
-                let (ctx, path) = name
-                    .split_once('/')
-                    .ok_or_else(|| graph.unsupported("a context without a typed path"))?;
-                let provider = self
-                    .module
-                    .context_provider(ctx)
-                    .ok_or_else(|| graph.unsupported("an unknown provider"))?;
-                let kind = self.access(graph, provider, ":read", path)?;
-                let schema = graph.event_schema(kind)?;
-                let (edge, request) = graph.observation(name, provider, path, ctx, schema)?;
-                self.trigger.get_or_insert(edge);
-                let value = EventValue::new(edge, kind);
-                self.read.insert(name, (value, request));
-                Ok(value)
-            }
-            Expr::Name(name) => self
-                .values
-                .get(name.as_str())
-                .copied()
-                .ok_or_else(|| graph.unsupported("an unbound event operand")),
-            Expr::Binary(x, op, y, checked) => {
-                // Both matrix lanes and scalar operands have already been
-                // resolved by the checker. Keep the order of the live edges.
-                let Some(CheckedOperation::Arithmetic(plan)) =
-                    checked.get().and_then(|s| s.operation.as_ref())
-                else {
-                    return Err(graph.unsupported("an unchecked event operation"));
-                };
-                let mut operand = |e: &'a Expr, literal: &Number| {
-                    if matches!(e, Expr::Number(..))
-                        || matches!(e,Expr::Negate(x) if matches!(x.as_ref(),Expr::Number(..)))
-                    {
-                        Self::literal_edge(graph, literal)
-                    } else {
-                        self.expr(graph, e)
-                    }
-                };
-                let lhs = operand(x, &plan.left)?;
-                let rhs = operand(y, &plan.right)?;
-                let right = rhs.edge;
-                let mut frame = Scalars {
-                    depth: 0,
-                    builder: &mut graph.builder,
-                    program: graph.modules,
-                    syntax,
-                    remaining: &mut graph.remaining,
-                    aggregates: None,
-                };
-                let result = frame
-                    .lower_binary(
-                        Scalar::stored(lhs.edge, plan.left.kind().unwrap()),
-                        op,
-                        Scalar::stored(right, plan.right.kind().unwrap()),
-                        plan,
-                    )?
-                    .edge();
-                if op == "/" {
-                    let zero = Number::literal("0", None)
-                        .and_then(|n| n.resolve(plan.right.kind()))
-                        .map_err(|e| graph.unsupported(&e))?;
-                    let zero = Self::literal_edge(graph, &zero)?.edge;
-                    let valid = graph.builder.emit_operator(
-                        CanonicalOperator::NotEqual,
-                        right,
-                        zero,
-                        syntax,
-                    )?;
-                    let trigger = self.trigger.ok_or_else(|| {
-                        graph.unsupported("division before the event observation")
-                    })?;
-                    let valid = graph
-                        .builder
-                        .event_value(self.event, trigger, valid, false, syntax)?;
-                    graph.builder.constraints.push(PendingConstraint {
-                        name: format!("{}-nonzero-{}", self.event, graph.builder.constraints.len()),
-                        value: valid,
-                    });
-                }
-                Ok(EventValue::new(result, &checked.get().unwrap().result))
-            }
-            Expr::Project(receiver, _, site)
-                if site.get().is_some_and(|k| k.as_str() == "sequence/length") =>
-            {
-                let r = self
-                    .values
-                    .get(receiver.as_str())
-                    .copied()
-                    .ok_or_else(|| graph.unsupported("an unbound length receiver"))?;
-                Ok(EventValue::plain(
-                    graph.builder.sequence_length(r.edge, syntax)?,
-                ))
-            }
-            Expr::Comprehension {
-                value,
-                name,
-                source,
-                guard,
-                checked,
-            } => {
-                let plan = checked
-                    .get()
-                    .ok_or_else(|| graph.unsupported("missing checked iteration"))?;
-                let raw = self.expr(graph, source)?;
-                let mut frame = Scalars {
-                    depth: 0,
-                    builder: &mut graph.builder,
-                    program: graph.modules,
-                    syntax,
-                    remaining: &mut graph.remaining,
-                    aggregates: None,
-                };
-                let edge = frame.iteration(
-                    self.module,
-                    &Locals::new(),
-                    &BTreeMap::new(),
-                    plan,
-                    raw.edge,
-                    name,
-                    guard.as_deref(),
-                    value,
-                    self.opts.tagging,
-                )?;
-                Ok(EventValue::new(edge, &plan.result))
-            }
-            _ => Err(graph.unsupported("an unsupported event expression")),
-        }
     }
 }
