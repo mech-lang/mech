@@ -116,7 +116,7 @@ def build(driver, tmp, source, eligible, metal=False, positions=None, compressed
     subprocess.run(API["compact_runtime_link"](cmd, obj), cwd=tmp, check=True)
 
 
-def compare(worker, n, metal=False, compressed=False):
+def compare(worker, n, metal=False, compressed=False, phase=None):
     rng = random.Random(n)
     data = [rng.uniform(-10, 10) for _ in range(n**3)]
     fmt = f"<{len(data)}d"
@@ -131,7 +131,10 @@ def compare(worker, n, metal=False, compressed=False):
         a = difference(xs if compressed else [2*x for x in xs], 1)
         values = [0.5*x - y + z for x, y, z in
                   zip(a, difference(a, n), difference(a, n*n), strict=True)]
-        if compressed:
+        if phase:
+            values = [v for i, v in enumerate(values)
+                      if tuple(i // step % n % 2 for step in (1, n, n*n)) == phase]
+        elif compressed:
             values = values[1::4]
         return struct.pack(f"<{len(values)}d", *values)
 
@@ -144,7 +147,7 @@ def compare(worker, n, metal=False, compressed=False):
         if compressed and not extra and (n & (n-1)) == 0:
             heap = int(result.stderr.split(b"peak ")[1].split()[0])
             if data == frame:
-                assert heap == 8*(n**3//4), (n, heap)
+                assert heap == 8*(n**3//(8 if phase else 4)), (n, heap)
             else:
                 assert heap >= 8*n**3, (n, heap)
         elif not compressed and not extra and not metal and n >= 6 and n % 2 == 0:
@@ -169,6 +172,12 @@ def compare(worker, n, metal=False, compressed=False):
     data[1], data[n-1] = limit, -limit
     for reason, bad in [("short", frame[:-8]), ("overflow", struct.pack(fmt, *data))]:
         assert invoke(bad, reason) == b""
+    if n >= 8:
+        # Put the overflowing pair at x=2, followed by finite pairs.
+        # An accumulated SIMD flag must survive until the end of the row.
+        interior = [0.] * n**3
+        interior[3], interior[1] = limit, -limit
+        assert invoke(struct.pack(fmt, *interior), "overflow") == b""
     assert invoke(frame) == output
 
 
@@ -224,6 +233,80 @@ def positions(driver):
                     build(driver, tmp, source.replace("t + 1u64", "t + 2u64"), False, positions=mode)
 
 
+def expanded_grid(driver):
+    # A mixed parity selection, noncommutative taps and a zero fill.
+    # A position on the opposite side of any seam may carry negative zero.
+    for phase in ((0, 1, 0), (1, 0, 1)):
+        pred = (f"t % 2u64 == {phase[0]}u64 && (t / width) % 2u64 == {phase[1]}u64"
+                f" && (t / (width * width)) % 2u64 == {phase[2]}u64")
+        index = ("(t % width) / 2u64 + (width / 2u64) * (((t / width) % width) / 2u64"
+                 " + (width / 2u64) * (t / (width * width * 2u64)))")
+        expand = (f"[( {pred}? | true => input[({index}) + 1u64] | false => 0.0)"
+                  " | t <- 0u64..(width * width * width)]")
+        source = SOURCE.replace("samples := input * 2.0\nwidth := side<u64>",
+                                "width := side<u64>\nsamples := " + expand)
+        if phase[0]:
+            # This projection crosses a locally constructed product with
+            # permuted fields. The layout decides which scalar to read.
+            source = ("<factors> ::= <{gain<f64>, spare<f64>}>\n" +
+                      source.replace("a := transform(samples, width, 1u64)",
+                                     "parameters<factors> := {spare: 3.0, gain: 0.5}\n"
+                                     "k := parameters.gain\n"
+                                     "a := transform(samples, width, 1u64)").replace("a * 0.5", "a * k"))
+        with tempfile.TemporaryDirectory() as folder:
+            tmp = Path(folder)
+            compute = SOURCE.replace("input * 2.0", "input").replace("a * 0.5", "f := a * 0.5")
+            gather = f"[f[t + 1u64] | t <- 0u64..(width * width * width), {pred}]"
+            build(driver, tmp, compute + gather + "\n", True, compressed=True)
+            for n in (4, 6, 8, 16):
+                compare(tmp / "worker", n, compressed=True, phase=phase)
+        with tempfile.TemporaryDirectory() as folder:
+            tmp = Path(folder)
+            build(driver, tmp, source, True, positions="expanded-grid")
+            for n in (4, 6, 8, 16):
+                h = n // 2
+                rng = random.Random(n)
+                values = [rng.random() - 0.5 for _ in range(h**3)]
+                values[:3] = [-0., -5e-324, 5e-324]
+
+                def invoke(xs, *extra):
+                    frame = struct.pack(f"<{len(xs)}d", *xs)
+                    run = subprocess.run([tmp / "worker", str(n), *extra],
+                                         input=frame, capture_output=True, check=True)
+                    peak = int(run.stderr.split(b"peak ")[1].split()[0])
+                    return run.stdout, peak
+
+                def reference(xs):
+                    g = [0.] * n**3
+                    for i, v in enumerate(xs):
+                        x, y, z = (2 * (i // stride % h) + p
+                                   for stride, p in zip((1, h, h*h), phase, strict=True))
+                        g[x+n*(y+n*z)] = v
+
+                    def diff(grid, stride):
+                        def at(i, d):
+                            k = i // stride % n
+                            return grid[i + ((k+d) % n - k) * stride]
+                        return [at(i, 1) - at(i, -1) for i in range(n**3)]
+                    a = diff(g, 1)
+                    result = [0.5*x-y+z for x, y, z in zip(a, diff(a, n), diff(a, n*n), strict=True)]
+                    return struct.pack(f"<{n**3}d", *result)
+
+                actual, peak = invoke(values)
+                assert actual == reference(values), (n, phase)
+                if n != 6:
+                    assert peak == 8*n**3, (n, phase, peak)
+                assert invoke(values[:-1], "short")[0] == b""
+                values[0] = 2.0**900
+                actual, peak = invoke(values)
+                assert actual == reference(values) and peak > 8*n**3
+                values[:2] = [sys.float_info.max, -sys.float_info.max]
+                assert invoke(values, "overflow")[0] == b""
+            # A second use makes the intermediate observable.
+            escaped = source.replace("\na * ", "\nresult := a * ") + "[result, samples]\n"
+            build(driver, tmp, escaped, False, positions="expanded-grid")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("driver", type=Path)
@@ -231,6 +314,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     program = args.driver.resolve()
     positions(program)
+    expanded_grid(program)
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
         expression = SOURCE.replace("input * 2.0", "input").replace("a * 0.5", "f := a * 0.5")

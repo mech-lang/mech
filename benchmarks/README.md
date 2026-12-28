@@ -103,6 +103,27 @@ ordinary periodic loop. The `shared_expressions`, `saved_vector_ops` and
 are per steady-state SIMD pair. The map's `code_bytes` and `stack_bytes`
 include the generated paths and the complete frame respectively.
 
+A fused chain of periodic maps can carry pairs in registers. With a
+two-column step, the previous right pair supplies the next left pair.
+The inner lanes of those two pairs supply the current pair. The emitter
+caps this at twelve carried pairs to limit register pressure. Private
+outputs accumulate failure flags across a row before publishing any
+results. Reuse and filtering first scan every input exponent, including
+cells a filter would omit. The scan conservatively declines at the
+magnitude limit and leaves the original checked computation available.
+
+When a proved position mask selects one parity on each of three axes,
+the CPU can compute two selected outputs together. The mask and selected
+values must agree with the runtime side and cover complete periods.
+The `compression_phase` metadata records the three residues. In the other
+direction, an `expanded-grid` plan traces each of the eight output
+coordinates to a compact input or a positive-zero fill. It can follow
+named fields through a private, owner-free pack and exact scalar
+projections using their typed offsets. It checks the signs and magnitudes
+of scalar inputs before folding products with positive zero. It retains
+additions involving a possible negative zero and the original operand
+order. Only the output needs full-size storage.
+
 When multiple periodic maps read the same unmodified input at the current
 cell, they can share an 8,200-byte directory for the duration of the call.
 The generated loop compares each newly reached 128 KiB block with the

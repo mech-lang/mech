@@ -5,6 +5,30 @@ use super::*;
 use crate::native_artifact::abi::STATUS_ARITHMETIC;
 use crate::native_artifact::compiler::f64_arithmetic;
 
+// Select one complete FP64 word from each pair. The byte shuffle
+// preserves signed zeros and subnormals, including at a periodic seam.
+fn gather(b: &mut FunctionBuilder<'_>, left: Value, right: Value, indices: [u8; 2]) -> Value {
+    use cranelift_codegen::ir::{ConstantData, Endianness};
+    let flags = MemFlags::new().with_endianness(Endianness::Little);
+    let a = b.ins().bitcast(types::I8X16, flags, left);
+    let d = b.ins().bitcast(types::I8X16, flags, right);
+    let lanes: [u8; 16] = std::array::from_fn(|byte| 8 * indices[byte / 8] + (byte % 8) as u8);
+    let mask = b
+        .func
+        .dfg
+        .immediates
+        .push(ConstantData::from(lanes.as_slice()));
+    let mixed = b.ins().shuffle(a, d, mask);
+    b.ins().bitcast(types::F64X2, flags, mixed)
+}
+
+#[path = "phases.rs"]
+mod phases;
+
+// Tuning limit for the vector register file. Wider neighborhoods keep
+// their ordinary loads. Eligibility never depends on a particular shape.
+const MAX_CARRIED_PAIRS: usize = 12;
+
 type Offset = [i8; 3];
 type Key = (usize, Offset);
 
@@ -53,6 +77,7 @@ enum Access {
     Interior,
     Seam,
     Single,
+    EveryOther(i8),
 }
 
 struct Row<'a> {
@@ -62,6 +87,7 @@ struct Row<'a> {
     loaded: &'a BTreeMap<usize, Value>,
     rows: &'a BTreeMap<[i8; 2], Value>,
     x: Value,
+    x_bytes: BTreeMap<i8, Value>,
     n: Value,
     access: Access,
     bad: Option<Value>,
@@ -86,15 +112,41 @@ impl Row<'_> {
                 let row = self.rows[&[d[1], d[2]]];
                 let base = b.ins().iadd(self.loaded[&i], row);
                 if self.access == Access::Single {
-                    let index = wrap(b, self.x, d[0], self.n);
-                    let bytes = b.ins().ishl_imm(index, 3);
+                    let bytes = *self.x_bytes.entry(d[0]).or_insert_with(|| {
+                        let index = wrap(b, self.x, d[0], self.n);
+                        let bytes = b.ins().ishl_imm(index, 3);
+                        b.func.preserve_value_placement(bytes);
+                        bytes
+                    });
                     let ptr = b.ins().iadd(base, bytes);
                     b.ins().load(types::F64, MemFlags::new(), ptr, 0)
+                } else if let Access::EveryOther(phase) = self.access {
+                    // The outputs belong to x+phase and x+phase+2.
+                    // Round both reads down to an even coordinate, wrap
+                    // the pair as a whole and take the same lane of each.
+                    let delta = phase + d[0];
+                    let start = 2 * delta.div_euclid(2);
+                    let lane = delta.rem_euclid(2) as u8;
+                    let [left, right] = [start, start + 2].map(|dx| {
+                        let bytes = *self.x_bytes.entry(dx).or_insert_with(|| {
+                            let offset = wrap(b, self.x, dx, self.n);
+                            let value = b.ins().ishl_imm(offset, 3);
+                            b.func.preserve_value_placement(value);
+                            value
+                        });
+                        let ptr = b.ins().iadd(base, bytes);
+                        b.ins().load(types::F64X2, MemFlags::new(), ptr, 0)
+                    });
+                    gather(b, left, right, [lane, lane + 2])
                 } else if d[0] == 0 || self.access == Access::Interior {
-                    let bytes = b.ins().ishl_imm(self.x, 3);
+                    let bytes = *self.x_bytes.entry(d[0]).or_insert_with(|| {
+                        let index = b.ins().iadd_imm(self.x, i64::from(d[0]));
+                        let offset = b.ins().ishl_imm(index, 3);
+                        b.func.preserve_value_placement(offset);
+                        offset
+                    });
                     let ptr = b.ins().iadd(base, bytes);
-                    b.ins()
-                        .load(types::F64X2, MemFlags::new(), ptr, i32::from(d[0]) * 8)
+                    b.ins().load(types::F64X2, MemFlags::new(), ptr, 0)
                 } else {
                     // The first and last pairs can straddle a row boundary.
                     let [l, r] = [d[0], d[0] + 1].map(|dx| {
@@ -180,6 +232,65 @@ fn row_offsets(
 }
 
 impl Fusion {
+    pub(super) fn load_inputs(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        layout: &Layout,
+        count: Value,
+        compact: Option<Value>,
+        decline: Block,
+    ) -> (BTreeMap<usize, Value>, BTreeMap<u32, View>) {
+        let one = b.ins().iconst(types::I64, 1);
+        let mut loaded = BTreeMap::new();
+        let mut views = BTreeMap::new();
+        for (i, node) in self.graph.nodes.iter().enumerate() {
+            let lanes = |b: &mut FunctionBuilder<'_>, id| {
+                let base = layout.slot(id);
+                let lanes = std::array::from_fn(|j| words.read(b, base + j));
+                View::from_lanes(b, lanes, decline)
+            };
+            let value = match *node {
+                Node::Grid(id) => {
+                    if let Some(data) = compact {
+                        loaded.insert(i, data);
+                        continue;
+                    }
+                    let v = lanes(b, id);
+                    let row = b.ins().icmp(IntCC::Equal, v.rows, one);
+                    let full = b.ins().icmp(IntCC::Equal, v.columns, count);
+                    let ok = b.ins().band(row, full);
+                    guard(b, ok, decline, INVALID);
+                    let data = v.data;
+                    views.insert(id, v);
+                    data
+                }
+                Node::Weight(id, k) => {
+                    let v = lanes(b, id);
+                    let fits = b
+                        .ins()
+                        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, v.len, k as i64);
+                    let row = b.ins().icmp(IntCC::Equal, v.rows, one);
+                    let ok = b.ins().band(row, fits);
+                    guard(b, ok, decline, INVALID);
+                    let x = b
+                        .ins()
+                        .load(types::F64, MemFlags::new(), v.data, ((k - 1) * 8) as i32);
+                    views.insert(id, v);
+                    b.ins().splat(types::F64X2, x)
+                }
+                Node::Constant(id) => {
+                    let v = words.read(b, layout.slot(id));
+                    let x = b.ins().bitcast(types::F64, MemFlags::new(), v);
+                    b.ins().splat(types::F64X2, x)
+                }
+                _ => continue,
+            };
+            loaded.insert(i, value);
+        }
+        (loaded, views)
+    }
+
     pub(in crate::native_artifact::program::compact) fn emit<M: cranelift_module::Module>(
         &self,
         module: &mut M,
@@ -223,48 +334,7 @@ impl Fusion {
         for op in &self.graph.shapes {
             op.check_shape(b, [one, count], decline);
         }
-        let mut loaded = BTreeMap::new();
-        let mut views = BTreeMap::new();
-        for (i, node) in self.graph.nodes.iter().enumerate() {
-            let lanes = |b: &mut FunctionBuilder<'_>, id| {
-                let base = layout.slot(id);
-                let lanes = std::array::from_fn(|j| words.read(b, base + j));
-                View::from_lanes(b, lanes, decline)
-            };
-            let value = match *node {
-                Node::Grid(id) => {
-                    let v = lanes(b, id);
-                    let row = b.ins().icmp(IntCC::Equal, v.rows, one);
-                    let full = b.ins().icmp(IntCC::Equal, v.columns, count);
-                    let ok = b.ins().band(row, full);
-                    guard(b, ok, decline, INVALID);
-                    let data = v.data;
-                    views.insert(id, v);
-                    data
-                }
-                Node::Weight(id, k) => {
-                    let v = lanes(b, id);
-                    let fits = b
-                        .ins()
-                        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, v.len, k as i64);
-                    let row = b.ins().icmp(IntCC::Equal, v.rows, one);
-                    let ok = b.ins().band(row, fits);
-                    guard(b, ok, decline, INVALID);
-                    let x = b
-                        .ins()
-                        .load(types::F64, MemFlags::new(), v.data, ((k - 1) * 8) as i32);
-                    views.insert(id, v);
-                    b.ins().splat(types::F64X2, x)
-                }
-                Node::Constant(id) => {
-                    let v = words.read(b, layout.slot(id));
-                    let x = b.ins().bitcast(types::F64, MemFlags::new(), v);
-                    b.ins().splat(types::F64X2, x)
-                }
-                _ => continue,
-            };
-            loaded.insert(i, value);
-        }
+        let (loaded, views) = self.load_inputs(b, words, layout, count, None, decline);
         if result.is_none()
             && let Some(c) = &self.compression
         {
@@ -274,43 +344,72 @@ impl Fusion {
             let rest = b.ins().band(n, digit);
             let power = b.ins().icmp_imm(IntCC::Equal, rest, 0);
             guard(b, power, decline, INVALID);
-            let positions = c
-                .transfer
-                .positions(module, b, words, layout, count, decline)?;
-            reuse::check_bounds(b, &self.graph.nodes, &loaded, count, c.exponent, decline);
-            let dst = arrays.allocate(
-                b,
-                positions.len,
-                layout.ty(c.result).element()?,
-                false,
-                decline,
-            )?;
-            let width = b.ins().ctz(n);
-            let cursor = positions.start(b);
-            let x = b.ins().band(cursor.pos, digit);
-            let yz = b.ins().ushr(cursor.pos, width);
-            let y = b.ins().band(yz, digit);
-            let z = b.ins().ushr(yz, width);
-            let offsets = row_offsets(b, n, plane, y, z, 1);
-            let empty = BTreeSet::new();
-            let mut cell = Row {
-                nodes: &self.graph.nodes,
-                checks: &empty,
-                values: BTreeMap::new(),
-                loaded: &loaded,
-                rows: &offsets,
-                x,
-                n,
-                access: Access::Single,
-                bad: None,
-                ops: 0,
+            let phase = c.transfer.phase();
+            let (positions, len) = if let Some(phase) = phase {
+                c.transfer
+                    .require_phase(module, b, words, layout, n, plane, phase, decline)?;
+                (None, b.ins().ushr_imm(count, 3))
+            } else {
+                let positions = c
+                    .transfer
+                    .positions(module, b, words, layout, count, decline)?;
+                (Some(positions), positions.len)
             };
-            let v = cell.eval(b, self.root, [0; 3]);
-            let bytes = b.ins().ishl_imm(cursor.ordinal, 3);
-            let ptr = b.ins().iadd(dst[0], bytes);
-            b.ins().store(MemFlags::new(), v, ptr, 0);
-            cursor.finish(b);
-            let output = [dst[0], positions.len, dst[2], one, positions.len, dst[5]];
+            reuse::check_bounds(b, &self.graph.nodes, &loaded, count, c.exponent, decline);
+            let dst = arrays.allocate(b, len, layout.ty(c.result).element()?, false, decline)?;
+            let emit_cell = |b: &mut FunctionBuilder<'_>, x, y, z, ordinal| {
+                let offsets = row_offsets(b, n, plane, y, z, 1);
+                let empty = BTreeSet::new();
+                let mut cell = Row {
+                    nodes: &self.graph.nodes,
+                    checks: &empty,
+                    values: BTreeMap::new(),
+                    loaded: &loaded,
+                    rows: &offsets,
+                    x,
+                    x_bytes: BTreeMap::new(),
+                    n,
+                    access: phase.map_or(Access::Single, |p| Access::EveryOther(p[0])),
+                    bad: None,
+                    ops: 0,
+                };
+                let v = cell.eval(b, self.root, [0; 3]);
+                let bytes = b.ins().ishl_imm(ordinal, 3);
+                let ptr = b.ins().iadd(dst[0], bytes);
+                b.ins().store(MemFlags::new(), v, ptr, 0);
+            };
+            if let Some(positions) = positions {
+                let width = b.ins().ctz(n);
+                let cursor = positions.start(b);
+                let x = b.ins().band(cursor.pos, digit);
+                let yz = b.ins().ushr(cursor.pos, width);
+                let y = b.ins().band(yz, digit);
+                let z = b.ins().ushr(yz, width);
+                emit_cell(b, x, y, z, cursor.ordinal);
+                cursor.finish(b);
+            } else {
+                // The selected positions enumerate every other column,
+                // row and plane in order. Keep all row bases outside x.
+                let [_, py, pz] = phase.unwrap();
+                let (planes, z0) = start(b);
+                let z = b.ins().iadd_imm(z0, i64::from(pz));
+                let (rows, y0) = start(b);
+                let y = b.ins().iadd_imm(y0, i64::from(py));
+                let level = b.ins().imul(z0, plane);
+                let row = b.ins().imul(y0, n);
+                let i = b.ins().ushr_imm(level, 3);
+                let j = b.ins().ushr_imm(row, 2);
+                let base = b.ins().iadd(i, j);
+                let (columns, x0) = start(b);
+                let col = b.ins().ushr_imm(x0, 1);
+                let ordinal = b.ins().iadd(base, col);
+                emit_cell(b, x0, y, z, ordinal);
+                end(b, columns, x0, 4, n);
+                end(b, rows, y0, 2, n);
+                end(b, planes, z0, 2, n);
+            }
+
+            let output = [dst[0], len, dst[2], one, len, dst[5]];
             arrays.retain(b, output[ARRAY_OWNER]);
             arrays::write(words, b, layout.slot(c.result), &output);
             arrays.retire(b, words, &c.retire, error);
@@ -361,6 +460,23 @@ impl Fusion {
                 .iter()
                 .any(|v| matches!(v, Node::Shift(_, 0, -1 | 1)));
             let last = b.ins().iadd_imm(n, -2);
+            let mut taps = BTreeSet::new();
+            visit(&self.graph, (self.root, [0; 3]), &mut taps);
+            let reads = taps
+                .into_iter()
+                .filter(|&(i, _)| matches!(self.graph.nodes[i], Node::Grid(_)))
+                .flat_map(|(i, [x, y, z])| [(i, [x, y, z]), (i, [x, y, z + 1])])
+                .collect::<BTreeSet<_>>();
+            // In a step of two columns, the right pair becomes exactly
+            // the next left pair. If both are already available their
+            // inner lanes give the center without another memory read.
+            let overlap = reads
+                .iter()
+                .filter_map(|&(i, [x, y, z])| {
+                    (x == -1 && reads.contains(&(i, [1, y, z]))).then_some((i, y, z))
+                })
+                .collect::<Vec<_>>();
+            let carry = overlap.len() <= MAX_CARRIED_PAIRS;
             let mut saved = 0;
             for edge in [false, true] {
                 if edge && !split {
@@ -374,24 +490,61 @@ impl Fusion {
                     .iconst(types::I64, if split && !edge { 2 } else { 0 });
                 let bound = if split { last } else { n };
                 let nonempty = b.ins().icmp(IntCC::UnsignedLessThan, first, bound);
-                b.ins().brif(nonempty, pairs, &[first.into()], done, &[]);
+                let mut initial = vec![first.into()];
+                let mut values = BTreeMap::new();
+                if !edge && carry {
+                    for &(i, y, z) in &overlap {
+                        let base = b.ins().iadd(loaded[&i], offsets[&[y, z]]);
+                        let seed = b.ins().load(types::F64X2, MemFlags::new(), base, 8);
+                        initial.push(seed.into());
+                        let value = b.append_block_param(pairs, types::F64X2);
+                        values.insert((i, [-1, y, z]), value);
+                    }
+                }
+                // A fresh result remains private until the entire loop
+                // succeeds. An OR keeps every earlier failure visible.
+                let mut skipped = vec![];
+                let error_mask = if !checks.is_empty() && !edge {
+                    let zero = b.ins().iconst(types::I64, 0);
+                    let none = b.ins().splat(types::I64X2, zero);
+                    initial.push(none.into());
+                    skipped.push(none.into());
+                    b.append_block_param(done, types::I64X2);
+                    Some(b.append_block_param(pairs, types::I64X2))
+                } else {
+                    None
+                };
+                b.ins().brif(nonempty, pairs, &initial, done, &skipped);
                 b.switch_to_block(pairs);
                 let mut row = Row {
                     nodes: &self.graph.nodes,
                     checks,
-                    values: BTreeMap::new(),
+                    values,
                     loaded: &loaded,
                     rows: &offsets,
                     x,
+                    x_bytes: BTreeMap::new(),
                     n,
                     access: if edge { Access::Seam } else { Access::Interior },
                     bad: None,
                     ops: 0,
                 };
+                if !edge && carry {
+                    for &(i, y, z) in &overlap {
+                        if reads.contains(&(i, [0, y, z])) {
+                            let left = row.values[&(i, [-1, y, z])];
+                            let right = row.eval(b, i, [1, y, z]);
+                            let center = gather(b, left, right, [1, 2]);
+                            row.values.insert((i, [0, y, z]), center);
+                        }
+                    }
+                }
                 let a = row.eval(b, self.root, [0, 0, 0]);
                 let per_plane = row.ops;
                 let c = row.eval(b, self.root, [0, 0, 1]);
-                if let Some(fail) = row.bad {
+                if let Some(fail) = row.bad
+                    && error_mask.is_none()
+                {
                     let fail = b.ins().vany_true(fail);
                     let ok = b.ins().icmp_imm(IntCC::Equal, fail, 0);
                     // Replay from the first map to recover source failure order.
@@ -421,9 +574,29 @@ impl Fusion {
                 } else {
                     let next = b.ins().iadd_imm(x, 2);
                     let more = b.ins().icmp(IntCC::UnsignedLessThan, next, bound);
-                    b.ins().brif(more, pairs, &[next.into()], done, &[]);
+                    let mut args = vec![next.into()];
+                    if carry {
+                        for &(i, y, z) in &overlap {
+                            args.push(row.values[&(i, [1, y, z])].into());
+                        }
+                    }
+                    let mut exit = vec![];
+                    if let Some(mask) = error_mask {
+                        let fail = b
+                            .ins()
+                            .bor(mask, row.bad.expect("required check in complete graph"));
+                        args.push(fail.into());
+                        exit.push(fail.into());
+                    }
+                    b.ins().brif(more, pairs, &args, done, &exit);
                 }
                 b.switch_to_block(done);
+                if error_mask.is_some() {
+                    let bad = b.block_params(done)[0];
+                    let fail = b.ins().vany_true(bad);
+                    let ok = b.ins().icmp_imm(IntCC::Equal, fail, 0);
+                    guard(b, ok, decline, STATUS_ARITHMETIC);
+                }
             }
             end(b, rows, y, 1, n);
             if let Some(w) = &window {
@@ -445,6 +618,7 @@ impl Fusion {
             serde_json::json!({"metal":self.metal,"maps":self.graph.maps,"nodes":self.graph.nodes.len(),
             "checked_nodes":self.graph.nodes.iter().filter(|node|matches!(node,Node::Check(_))).count(),
             "compression_bound": self.compression.as_ref().map(|c|c.exponent),
+            "compression_phase":self.compression.as_ref().and_then(|c|c.transfer.phase()),
             "reuse": self.reuse.filter(|_|self.compression.is_none()).map(|r| serde_json::json!({"planes": if r.window {4} else {0}, "exponent": r.exponent})),
             "required_checks":self.checks.len(), "saved_vector_ops":saved}),
         )

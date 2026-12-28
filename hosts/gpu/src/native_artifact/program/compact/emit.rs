@@ -2534,23 +2534,23 @@ fn define_entry<M: Module>(
                                 region, &retire, after, error,
                             )?;
                         }
+                        let available = |at: usize| {
+                            owns_source(at) && cfg_reachable[at]
+                                && !product_views.contains_key(&at)
+                                && phases.iter().all(|p| !p.destinations().contains(&at) && !p.covers_source(plan, at))
+                                && projections.iter().all(|p| !p.sites.contains(&at)
+                                    && p.preceding.as_ref().is_none_or(|m| !m.sites.contains(&at)))
+                        };
+                        let resume = |at: usize| {
+                            blocks[source_routes[at]].filter(|&dest| {
+                                owns_source(at) && cfg_reachable[at] && !b.is_block_sealed(dest)
+                            })
+                        };
                         let (tail, pipeline, expansion, fusion) = if worker.is_none() && memory && !partitioned && !is_helper
                             && automatic.is_none() && shared_products.is_none()
                             && let Some(region) = collections.linear_region(prepared, site, iteration)
                         {
                             use super::numeric_matrices::range_tail::{Tail, expansion::ExpansionChain, pipeline::Pipeline};
-                            let available = |at: usize| {
-                                owns_source(at) && cfg_reachable[at]
-                                    && !product_views.contains_key(&at)
-                                    && phases.iter().all(|p| !p.destinations().contains(&at) && !p.covers_source(plan, at))
-                                    && projections.iter().all(|p| !p.sites.contains(&at)
-                                        && p.preceding.as_ref().is_none_or(|m| !m.sites.contains(&at)))
-                            };
-                            let resume = |at: usize| {
-                                blocks[source_routes[at]].filter(|&dest| {
-                                    owns_source(at) && cfg_reachable[at] && !b.is_block_sealed(dest)
-                                })
-                            };
                             let tail = Tail::derive(
                                 prepared, region, actions, layout, &owner_flow, &matrix_reuses,
                                 available, resume,
@@ -2591,6 +2591,15 @@ fn define_entry<M: Module>(
                             let input = super::indexed::Input {
                                 plan, layout, flow: &flow, owners: &owner_flow, actions, initial: &initial,
                             };
+                            if automatic.is_none() && shared_products.is_none()
+                                && compiler_inputs.var("MECH_COMPACT_METAL_GRIDS").as_deref() != Ok("1")
+                                && let Some(expanded) = super::numeric_matrices::range_tail::grid_fusion::Expanded::derive(
+                                    prepared,&collections,&input,iteration,available,resume,
+                                )
+                            {
+                                expanded.emit(module,&mut b,&words,arrays.as_ref().unwrap(),&collections,layout,iteration,error)?;
+                                indexed_scans.push(serde_json::json!({"header":site,"kind":"expanded-grid"}));
+                            }
                             if automatic.is_none() && shared_products.is_none()
                                 && let Some(kind) = input.emit_positions(
                                     module, &mut b, &words, arrays.as_ref().unwrap(),

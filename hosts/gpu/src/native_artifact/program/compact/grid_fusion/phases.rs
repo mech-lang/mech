@@ -1,0 +1,152 @@
+//! Evaluate the original graph at both parities of each coordinate.
+//! Each SIMD lane belongs to a different input cell. Zip adjacent output
+//! phases only after their arithmetic has executed in source order.
+use super::*;
+
+struct Projection<'a> {
+    row: Row<'a>,
+    phase: Offset,
+    zero: Value,
+    // None is specifically positive zero. It never means "small".
+    values: BTreeMap<Key, Option<Value>>,
+}
+impl Projection<'_> {
+    fn eval(&mut self, b: &mut FunctionBuilder<'_>, i: usize, mut d: Offset) -> Option<Value> {
+        let key = (i, d);
+        if let Some(&value) = self.values.get(&key) {
+            return value;
+        }
+        let value = match self.row.nodes[i] {
+            Node::Grid(_) => {
+                if d.map(|v| v.rem_euclid(2)) == self.phase {
+                    // floor(-1/2) = -1 also at the periodic seam.
+                    Some(self.row.eval(b, i, d.map(|v| v.div_euclid(2))))
+                } else {
+                    None
+                }
+            }
+            Node::Constant(_) | Node::Weight(..) => Some(self.row.loaded[&i]),
+            Node::Shift(src, axis, delta) => {
+                d[axis] += delta;
+                self.eval(b, src, d)
+            }
+            Node::Check(src) => self.eval(b, src, d),
+            Node::Binary(op, l, r) => {
+                let a = self.eval(b, l, d);
+                let c = self.eval(b, r, d);
+                let nonnegative =
+                    |id: usize| matches!(self.row.nodes[id], Node::Constant(_) | Node::Weight(..));
+                // Only +, - and * are admitted. Their value on two
+                // positive zeros is +0 with round-to-nearest.
+                if (a.is_none() && c.is_none())
+                    || (op == Op::F64Mul
+                        && ((a.is_none() && nonnegative(r)) || (c.is_none() && nonnegative(l))))
+                {
+                    None
+                } else {
+                    // Retain x + 0 and 0 + x even when x could be -0.
+                    let v = f64_arithmetic(b, op, a.unwrap_or(self.zero), c.unwrap_or(self.zero));
+                    b.func.preserve_value_placement(v);
+                    Some(v)
+                }
+            }
+        };
+        self.values.insert(key, value);
+        value
+    }
+}
+
+impl Fusion {
+    pub(in super::super) fn emit_expanded(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        loaded: &BTreeMap<usize, Value>,
+        n: Value,
+        plane: Value,
+        phase: Offset,
+        output: Value,
+    ) {
+        let h = b.ins().ushr_imm(n, 1);
+        let small_plane = b.ins().ushr_imm(plane, 2);
+        let zero = b.ins().iconst(types::I64, 0);
+        let zbits = b.ins().bitcast(types::F64, MemFlags::new(), zero);
+        let zeros = b.ins().splat(types::F64X2, zbits);
+        let (planes, z) = start(b);
+        let (rows, y) = start(b);
+        let offsets = row_offsets(b, h, small_plane, y, z, 1);
+        // Coordinates relative to an even output are -1..2. An odd
+        // residue can only reach the previous input, an even residue
+        // only the next. Split exactly the pair that could wrap.
+        let last = b.ins().iadd_imm(h, -2);
+        let two = b.ins().iconst(types::I64, 2);
+        let (first, end_x, seam) = if phase[0] != 0 {
+            (two, h, zero)
+        } else {
+            (zero, last, last)
+        };
+        let empty = BTreeSet::new();
+        for edge in [false, true] {
+            let body = b.create_block();
+            let done = b.create_block();
+            let x = b.append_block_param(body, types::I64);
+            if edge {
+                b.ins().jump(body, &[seam.into()]);
+            } else {
+                let full = b.ins().icmp(IntCC::UnsignedLessThan, first, end_x);
+                b.ins().brif(full, body, &[first.into()], done, &[]);
+            }
+            b.switch_to_block(body);
+            let mut p = Projection {
+                phase,
+                zero: zeros,
+                values: BTreeMap::new(),
+                row: Row {
+                    nodes: &self.graph.nodes,
+                    checks: &empty,
+                    values: BTreeMap::new(),
+                    loaded,
+                    rows: &offsets,
+                    x,
+                    x_bytes: BTreeMap::new(),
+                    n: h,
+                    access: if edge { Access::Seam } else { Access::Interior },
+                    bad: None,
+                    ops: 0,
+                },
+            };
+            let base_z = b.ins().imul(z, plane);
+            let base_y = b.ins().imul(y, n);
+            let base = b.ins().iadd(base_z, base_y);
+            let base = b.ins().iadd(base, x);
+            let base = b.ins().ishl_imm(base, 4);
+            let base = b.ins().iadd(output, base);
+            for dz in 0..=1 {
+                for dy in 0..=1 {
+                    let [lo, hi] =
+                        [0, 1].map(|dx| p.eval(b, self.root, [dx, dy, dz]).unwrap_or(zeros));
+                    let mut dst = base;
+                    for (use_offset, delta) in [(dz, plane), (dy, n)] {
+                        if use_offset != 0 {
+                            let bytes = b.ins().ishl_imm(delta, 3);
+                            dst = b.ins().iadd(dst, bytes);
+                        }
+                    }
+                    for lane in 0..2 {
+                        let v = gather(b, lo, hi, [lane, lane + 2]);
+                        b.ins().store(MemFlags::new(), v, dst, i32::from(lane) * 16);
+                    }
+                }
+            }
+            if edge {
+                b.ins().jump(done, &[]);
+            } else {
+                let next = b.ins().iadd_imm(x, 2);
+                let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end_x);
+                b.ins().brif(more, body, &[next.into()], done, &[]);
+            }
+            b.switch_to_block(done);
+        }
+        end(b, rows, y, 1, h);
+        end(b, planes, z, 1, h);
+    }
+}

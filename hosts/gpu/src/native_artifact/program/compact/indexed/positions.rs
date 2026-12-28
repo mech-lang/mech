@@ -166,6 +166,64 @@ pub(in crate::native_artifact::program::compact) struct Transfer {
     fill: Option<u64>,
 }
 impl Transfer {
+    // A zero-filled expansion with one selected low bit per coordinate.
+    // Pick a phase from the bit proof, then require the actual mask and
+    // value to match it at run time. Other periods retain normal lowering.
+    pub(in crate::native_artifact::program::compact) fn expansion(
+        input: &Input<'_>,
+        iteration: u32,
+        sites: &mut BTreeSet<usize>,
+    ) -> Option<(Self, Id, u32, [i8; 3])> {
+        let t = Self::derive(input, iteration)?;
+        if t.fill != Some(0) {
+            return None;
+        }
+        let side = t.scale?.get();
+        let source = t.input;
+        let phase = t.phase()?;
+        sites.extend(&t.sites);
+        Some((t, source, side, phase))
+    }
+
+    pub(in crate::native_artifact::program::compact) fn phase(&self) -> Option<[i8; 3]> {
+        self.scale?;
+        (2..=18).find_map(|k| {
+            let m = self.masks[k];
+            let bits = [1u64, 1 << k, 1 << (2 * k)];
+            (m.fixed == bits.iter().sum::<u64>())
+                .then(|| bits.map(|bit| i8::from(m.value & bit != 0)))
+        })
+    }
+
+    pub(in crate::native_artifact::program::compact) fn require_phase<M: Module>(
+        &self,
+        module: &mut M,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        layout: &Layout,
+        n: Value,
+        plane: Value,
+        phase: [i8; 3],
+        miss: Block,
+    ) -> Result<(), NativeCompileError> {
+        // mask() proves that the shared side is a power of two. With n>=4
+        // these are three distinct bits in the complete n^3 domain.
+        let (fixed, value) = self.mask(module, b, words, layout, miss)?;
+        let mut mask = b.ins().iconst(types::I64, 1);
+        let mut required = b.ins().iconst(types::I64, i64::from(phase[0]));
+        for (bit, selected) in [(n, phase[1]), (plane, phase[2])] {
+            mask = b.ins().bor(mask, bit);
+            if selected != 0 {
+                required = b.ins().bor(required, bit);
+            }
+        }
+        let a = b.ins().icmp(I::Equal, mask, fixed);
+        let v = b.ins().icmp(I::Equal, required, value);
+        let ok = b.ins().band(a, v);
+        guard(b, ok, miss, INVALID);
+        Ok(())
+    }
+
     // A fused consumer must read exactly the preceding producer.
     // All non-constant arithmetic must use the same bound as the producer.
     pub(in crate::native_artifact::program::compact) fn compression(

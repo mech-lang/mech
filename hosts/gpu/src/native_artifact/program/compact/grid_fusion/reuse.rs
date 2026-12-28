@@ -120,22 +120,55 @@ pub(super) fn check_bounds(
     let cap = b.ins().splat(types::I64X2, cap);
     let test = |b: &mut FunctionBuilder<'_>, bits| {
         let abs = b.ins().band(bits, mask);
-        let too_big = b.ins().icmp(IntCC::SignedGreaterThan, abs, cap);
+        b.ins().icmp(IntCC::SignedGreaterThan, abs, cap)
+    };
+    let reject = |b: &mut FunctionBuilder<'_>, too_big| {
         let fail = b.ins().vany_true(too_big);
         let ok = b.ins().icmp_imm(IntCC::Equal, fail, 0);
         guard(b, ok, decline, INVALID);
     };
     for (&i, &value) in loaded {
         if matches!(nodes[i], Node::Grid(_)) {
-            let (body, k) = start(b);
+            // An even cube admits full groups of eight words. Accumulate
+            // the largest exponent independently in each half of each
+            // vector. No lane has exponent bits in both halves. Check
+            // once per input array, before any write to a reused input.
+            let e = b.ins().iconst(types::I64, 0x7ff0000000000000);
+            let exponents = b.ins().splat(types::I64X2, e);
+            let zero = b.ins().iconst(types::I64, 0);
+            let none = b.ins().splat(types::I64X2, zero);
+            let lanes = MemFlags::new().with_endianness(cranelift_codegen::ir::Endianness::Little);
+            let none = b.ins().bitcast(types::I32X4, lanes, none);
+            let body = b.create_block();
+            let done = b.create_block();
+            let k = b.append_block_param(body, types::I64);
+            let prior = b.append_block_param(body, types::I32X4);
+            b.ins().jump(body, &[zero.into(), none.into()]);
+            b.switch_to_block(body);
             let bytes = b.ins().ishl_imm(k, 3);
             let ptr = b.ins().iadd(value, bytes);
-            let pair = b.ins().load(types::I64X2, MemFlags::new(), ptr, 0);
-            test(b, pair);
-            end(b, body, k, 2, count);
+            let fields = [0, 16, 32, 48].map(|offset| {
+                let pair = b.ins().load(types::I64X2, MemFlags::new(), ptr, offset);
+                let e = b.ins().band(pair, exponents);
+                b.ins().bitcast(types::I32X4, lanes, e)
+            });
+            let a = b.ins().umax(fields[0], fields[1]);
+            let c = b.ins().umax(fields[2], fields[3]);
+            let largest = b.ins().umax(a, c);
+            let high = b.ins().umax(largest, prior);
+            let next = b.ins().iadd_imm(k, 8);
+            let more = b.ins().icmp(IntCC::UnsignedLessThan, next, count);
+            b.ins()
+                .brif(more, body, &[next.into(), high.into()], done, &[]);
+            b.switch_to_block(done);
+            let high = b.ins().bitcast(types::I64X2, lanes, high);
+            // Ignore the mantissa, so conservatively decline equality.
+            let any = b.ins().icmp(IntCC::SignedGreaterThanOrEqual, high, cap);
+            reject(b, any);
         } else {
             let pair = b.ins().bitcast(types::I64X2, MemFlags::new(), value);
-            test(b, pair);
+            let any = test(b, pair);
+            reject(b, any);
         }
     }
 }

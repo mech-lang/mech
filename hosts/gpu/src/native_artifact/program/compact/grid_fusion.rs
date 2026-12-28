@@ -25,6 +25,70 @@ use crate::native_artifact::program::compact::{
 };
 use coordinates::Index;
 
+#[path = "grid_fusion/expand.rs"]
+mod expand;
+pub(in crate::native_artifact::program::compact) use expand::Expanded;
+
+fn jump(plan: &Plan, at: u32) -> Option<u32> {
+    match plan.blocks()[at as usize].terminator() {
+        Term::Scalar(Branch::Jump(n)) => Some(n),
+        _ => None,
+    }
+}
+
+// Require the same checked, zero-based cube for every bypassed range.
+fn cube_range(
+    plan: &Plan,
+    next: u32,
+    powers: &mut BTreeMap<u32, Index>,
+    literals: &BTreeMap<u32, u64>,
+    sites: &mut BTreeSet<usize>,
+) -> Option<u32> {
+    let jump = |at| jump(plan, at);
+    let mut pos = next;
+    for _ in 0..6 {
+        sites.insert(pos as usize);
+        match plan.blocks()[pos as usize].action() {
+            Action::Scalar(Scalar::None) => (),
+            Action::Scalar(Scalar::Primitive {
+                op: Op::U64Mul,
+                operands,
+                output,
+            }) => {
+                let v = powers
+                    .get(&operands[0].get())?
+                    .apply(Op::U64Mul, *powers.get(&operands[1].get())?)?;
+                powers.insert(output.get(), v);
+            }
+            _ => break,
+        }
+        pos = jump(pos)?;
+    }
+    let Action::PrepareU64Range { iteration } = *plan.blocks()[pos as usize].action() else {
+        return None;
+    };
+    let Loop::Collection(generator) = &plan.iterations()[iteration as usize] else {
+        return None;
+    };
+    let Input::U64Range(range) = generator.source() else {
+        return None;
+    };
+    let [lo, hi] = *range.operands();
+    if range.template().primitive() != Primitive::RangeExclusive
+        || literals.get(&lo.get()) != Some(&0)
+        || powers.get(&hi.get()) != Some(&Index::Power(3))
+    {
+        return None;
+    }
+    let init = jump(pos)?;
+    sites.insert(init as usize);
+    if !matches!(*plan.blocks()[init as usize].action(),Action::Initialize{iteration:i} if i==iteration)
+    {
+        return None;
+    }
+    let header = jump(init)?;
+    (generator.header() == header && generator.initialize() == init).then_some(iteration)
+}
 struct Compression {
     transfer: Transfer,
     exponent: i64,
@@ -183,6 +247,7 @@ pub(in crate::native_artifact::program::compact) struct Fusion {
     root: usize,
     output: usize,
     after: Block,
+    resume_site: usize,
     retire: Vec<usize>,
     reuse: Option<reuse::Reuse>,
     compression: Option<Compression>,
@@ -204,10 +269,7 @@ impl Fusion {
         let plan = prepared.plan();
         let entry = first.header as usize;
         let facts = plan.facts();
-        let jump = |s: u32| match plan.blocks()[s as usize].terminator() {
-            Term::Scalar(Branch::Jump(n)) => Some(n),
-            _ => None,
-        };
+        let jump = |s: u32| jump(plan, s);
         let side = first.steps.iter().find_map(|&site| {
             let Action::Scalar(Scalar::Primitive {
                 op: Op::U64Rem,
@@ -266,51 +328,13 @@ impl Fusion {
                 let next = jump(site)?;
                 let output = match (&actions[at], plan.blocks()[at].action()) {
                     (_, Action::CollectionBegin { collection }) => {
-                        let mut pos = next;
-                        for _ in 0..6 {
-                            graph.sites.insert(pos as usize);
-                            match plan.blocks()[pos as usize].action() {
-                                Action::Scalar(Scalar::None) => (),
-                                Action::Scalar(Scalar::Primitive {
-                                    op: Op::U64Mul,
-                                    operands,
-                                    output,
-                                }) => {
-                                    let v = powers
-                                        .get(&operands[0].get())?
-                                        .apply(Op::U64Mul, *powers.get(&operands[1].get())?)?;
-                                    powers.insert(output.get(), v);
-                                }
-                                _ => break,
-                            }
-                            pos = jump(pos)?;
-                        }
-                        let Action::PrepareU64Range { iteration } =
-                            *plan.blocks()[pos as usize].action()
-                        else {
-                            return None;
-                        };
+                        let iteration =
+                            cube_range(plan, next, &mut powers, &literals, &mut graph.sites)?;
                         let Loop::Collection(generator) = &plan.iterations()[iteration as usize]
                         else {
                             return None;
                         };
-                        let Input::U64Range(range) = generator.source() else {
-                            return None;
-                        };
-                        let [lo, hi] = *range.operands();
-                        if range.template().primitive() != Primitive::RangeExclusive
-                            || literals.get(&lo.get()) != Some(&0)
-                            || powers.get(&hi.get()) != Some(&Index::Power(3))
-                        {
-                            return None;
-                        }
-                        let init = jump(pos)?;
-                        graph.sites.insert(init as usize);
-                        if !matches!(*plan.blocks()[init as usize].action(),Action::Initialize{iteration:i} if i==iteration)
-                        {
-                            return None;
-                        }
-                        let header = jump(init)?;
+                        let header = generator.header();
                         // The same proven range may filter the last grid directly.
                         // Extend the candidate with all filter sites so the normal
                         // escape, owner and activation checks cover both loops.
@@ -335,8 +359,6 @@ impl Fusion {
                             let def = &plan.collections()[*collection as usize];
                             let finish = def.finish();
                             if generator.collection() != *collection
-                                || generator.header() != header
-                                || generator.initialize() != init
                                 || !matches!(
                                     plan.blocks()[generator.exit() as usize].action(),
                                     Action::Scalar(Scalar::None)
@@ -579,6 +601,7 @@ impl Fusion {
                 root,
                 output,
                 after,
+                resume_site: site as usize,
                 retire,
                 reuse,
                 compression: None,
