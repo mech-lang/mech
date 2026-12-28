@@ -487,35 +487,6 @@ impl<'a> Inliner<'a, '_> {
     }
 }
 
-// Hash declaration identities in canonical order with length-delimited names
-// and the reduced exact scale. Equivalent aliases have identical keys.
-pub(super) fn unit_key(kind: &NumericKind) -> [u8; 32] {
-    use sha2::{Digest, Sha256};
-    let unit = &kind.unit;
-    let mut hash = Sha256::new();
-    hash.update(b"mech-state-unit-v1");
-    hash.update((unit.dimensions().len() as u64).to_le_bytes());
-    for (name, exponent) in unit.dimensions() {
-        hash.update((name.len() as u64).to_le_bytes());
-        hash.update(name.as_bytes());
-        hash.update(exponent.to_le_bytes());
-    }
-    for n in [unit.scale().numer(), unit.scale().denom()] {
-        let bytes = n.to_signed_bytes_le();
-        hash.update((bytes.len() as u64).to_le_bytes());
-        hash.update(bytes);
-    }
-    if let Some(bounds) = &kind.interval {
-        hash.update(b"integer-refinement-v1");
-        for endpoint in [&bounds.lo, &bounds.hi] {
-            let bytes = endpoint.to_signed_bytes_le();
-            hash.update((bytes.len() as u64).to_le_bytes());
-            hash.update(bytes);
-        }
-    }
-    hash.finalize().into()
-}
-
 struct Handler<'a> {
     required: &'a [ProviderAccess],
     emitted: Vec<&'a ProviderAccess>,

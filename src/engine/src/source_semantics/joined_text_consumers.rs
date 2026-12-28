@@ -91,55 +91,6 @@ impl SemanticBuilder {
             }
         }
     }
-
-    fn replace_pending_nodes(&mut self, replacements: BTreeMap<u32, Option<PendingValue>>) {
-        let mut next = 0;
-        let remap = (0..self.nodes.len() as u32)
-            .map(|index| {
-                if let Some(replacement) = replacements.get(&index) {
-                    *replacement
-                } else {
-                    let retained = PendingValue::Node(next);
-                    next += 1;
-                    Some(retained)
-                }
-            })
-            .collect::<Vec<_>>();
-        let remapped = |value: PendingValue| match value {
-            PendingValue::Node(index) => remap[index as usize],
-            value => Some(value),
-        };
-        let mut index = 0;
-        self.nodes.retain_mut(|node| {
-            let keep = !replacements.contains_key(&(index as u32));
-            index += 1;
-            if keep {
-                for input in &mut node.inputs {
-                    *input = remapped(*input).expect("remaining input keeps its producer");
-                }
-            }
-            keep
-        });
-        for output in &mut self.outputs {
-            output.source = remapped(output.source).expect("published output keeps its producer");
-        }
-        for constraint in &mut self.constraints {
-            constraint.value = remapped(constraint.value).expect("constraint keeps its producer");
-        }
-        for bindings in [&mut self.bindings, &mut self.document_bindings] {
-            bindings.retain(|_, binding| {
-                let value = match binding {
-                    PendingBinding::Value(value) | PendingBinding::MutableLocal(value) => value,
-                    PendingBinding::MutableState(_) => return true,
-                };
-                let Some(retained) = remapped(*value) else {
-                    return false;
-                };
-                *value = retained;
-                true
-            });
-        }
-    }
 }
 
 fn catalog_primitive(catalog: &FunctionCatalog, node: &PendingNode) -> Option<P> {

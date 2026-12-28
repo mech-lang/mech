@@ -21,11 +21,11 @@ pub(super) fn storage_key(kind: &Kind) -> Option<[u8; 32]> {
             // The physical layout alone is also a valid ordinary pair.
             let mut hash = Sha256::new();
             hash.update(b"mech-complex-rational-v1");
-            hash.update(events::unit_key(k));
+            hash.update(numeric_boundaries::unit_key(k));
             Some(hash.finalize().into())
         }
         Kind::Numeric(k) if !k.unit.is_scalar() || k.interval.is_some() => {
-            Some(events::unit_key(k))
+            Some(numeric_boundaries::unit_key(k))
         }
         Kind::Matrix(element, _) | Kind::Option(element) => storage_key(element),
         Kind::Tuple(fields) => {

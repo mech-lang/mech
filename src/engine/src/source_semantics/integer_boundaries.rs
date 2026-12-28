@@ -30,7 +30,7 @@ fn base(body: &SchemaBody) -> Option<SchemaBody> {
     }
 }
 
-fn repr(body: &SchemaBody) -> Option<Repr> {
+pub(super) fn repr(body: &SchemaBody) -> Option<Repr> {
     Repr::from_builtin(builtin_kind(representation(&base(body)?)?)?)
 }
 
@@ -96,16 +96,23 @@ pub(in super::super) struct Domains {
     right: Bounds,
 }
 impl Domains {
+    pub(super) fn resolve(
+        self,
+        repr: Repr,
+        syntax: &SyntaxNode,
+    ) -> Result<Bounds, SourceSemanticError> {
+        self.left
+            .binary(self.op, &self.right, repr)
+            .map_err(|e| violation(syntax, e))
+    }
+
     pub(in super::super) fn result(
         self,
         mut output: SchemaDraft,
         syntax: &SyntaxNode,
     ) -> Result<SchemaDraft, SourceSemanticError> {
         if let Some(repr) = repr(&output.body) {
-            let bounds = self
-                .left
-                .binary(self.op, &self.right, repr)
-                .map_err(|e| violation(syntax, e))?;
+            let bounds = self.resolve(repr, syntax)?;
             let interval = bounds.as_interval(&output.body).ok_or_else(|| {
                 internal(
                     SourceSemanticAnchor::for_node(syntax),
@@ -124,13 +131,42 @@ impl SemanticBuilder {
             && base(a).is_some_and(|x| Some(x) == base(b))
     }
 
+    fn integer_domain(&self, edge: PendingValue) -> Option<Bounds> {
+        let body = &self.schema_draft(edge).ok()?.body;
+        if let SchemaBody::IntegerInterval(interval) = body {
+            return Some(Bounds::from_interval(*interval));
+        }
+        let repr = repr(body)?;
+        if let PendingValue::Node(index) = edge
+            && let PendingNodeBody::Operation { facts, .. } = &self.nodes[index as usize].body
+            && let Some(range) = &facts.range
+        {
+            return Some((**range).clone());
+        }
+        if let Some(data) = self.numeric_evidence(edge)
+            && let Ok(number) = crate::numeric_storage::number(data)
+        {
+            return number.operand_bounds();
+        }
+        repr.domain()
+    }
+
+    pub(super) fn integer_domains(&self, name: &str, inputs: &[PendingValue]) -> Option<Domains> {
+        let [left, right] = inputs else { return None };
+        Some(Domains {
+            op: symbol(name)?,
+            left: self.integer_domain(*left)?,
+            right: self.integer_domain(*right)?,
+        })
+    }
+
     pub(in super::super) fn arithmetic_inputs(
         &mut self,
         name: &str,
         inputs: &mut [PendingValue],
         syntax: &SyntaxNode,
     ) -> Result<Option<Domains>, SourceSemanticError> {
-        let (Some(op), [left, right]) = (symbol(name), inputs) else {
+        let (Some(_), [left, right]) = (symbol(name), inputs) else {
             return Ok(None);
         };
         let a = &self.schema_draft(*left)?.body;
@@ -140,9 +176,7 @@ impl SemanticBuilder {
         {
             return Ok(None);
         }
-        let domains = domain(a)
-            .zip(domain(b))
-            .map(|(left, right)| Domains { op, left, right });
+        let domains = self.integer_domains(name, &[*left, *right]);
         for value in [left, right] {
             if let SchemaBody::IntegerInterval(interval) = self.schema_draft(*value)?.body {
                 let target = SchemaDraft {
@@ -181,15 +215,156 @@ impl SemanticBuilder {
                 return Ok(self.constant_draft(target.clone(), data.clone()));
             }
         }
+        let source = self.integer_domain(value);
+        let proven = source.as_ref().is_some_and(|s| s.is_subset_of(&bounds));
         let one = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(1));
         let edge = self.checked_integer_edge(value, target.clone(), bounds, [one, one], syntax)?;
         if let PendingValue::Node(index) = edge
-            && let PendingNodeBody::Operation { known_scalar, .. } =
-                &mut self.nodes[index as usize].body
+            && let PendingNodeBody::Operation { facts, .. } = &mut self.nodes[index as usize].body
         {
-            *known_scalar = evidence.map(Box::new);
+            facts.constant = evidence.map(Box::new);
+            if proven {
+                facts.proven_view = true;
+                facts.range = source.map(Box::new);
+            }
         }
         Ok(edge)
+    }
+
+    /// A plain integer receiver intentionally drops an inferred refinement.
+    /// Keep the view separate because an earlier name can still expose
+    /// the narrower kind. Resolution below coalesces unobserved copies.
+    pub(in super::super) fn plain_integer_receiver(
+        &mut self,
+        value: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        if self.control_depth != 0 || self.comprehension_depth != 0 {
+            return Ok(value);
+        }
+        let PendingValue::Node(i) = value else {
+            return Ok(value);
+        };
+        let producer = &self.nodes[i as usize];
+        let PendingNodeBody::Operation { facts, .. } = &producer.body else {
+            return Ok(value);
+        };
+        if facts.range.is_none() || facts.proven_view || producer.state.is_some() {
+            return Ok(value);
+        }
+        let constant = facts.constant.clone();
+        let schema = producer.schema.clone();
+        let copy = self.emit_with_schema_draft(
+            "core/assign",
+            vec![value],
+            schema,
+            syntax,
+            "conversion",
+            None,
+        );
+        if let PendingValue::Node(id) = copy
+            && let PendingNodeBody::Operation { facts, .. } = &mut self.nodes[id as usize].body
+        {
+            facts.proven_view = true;
+            facts.constant = constant;
+        }
+        Ok(copy)
+    }
+
+    /// Keep logical interval schemas during type checking. At the graph
+    /// boundary a proven view can share the producer's physical lane when
+    /// no consumer requires a physical interval. Public outputs carry their
+    /// declared identity independently from the narrower arithmetic proof.
+    pub(in super::super) fn lower_integer_views(
+        &mut self,
+    ) -> Result<BTreeMap<u32, SemanticIdentity>, SourceSemanticError> {
+        let mut keys = BTreeMap::new();
+        let mut published = BTreeSet::new();
+        for (i, output) in self.outputs.iter().enumerate() {
+            let body = &self.schema_draft(output.source)?.body;
+            let range = match (body, output.source) {
+                (SchemaBody::IntegerInterval(interval), _) => {
+                    Some(Bounds::from_interval(*interval))
+                }
+                (_, PendingValue::Node(i)) => match &self.nodes[i as usize].body {
+                    PendingNodeBody::Operation { facts, .. } if !facts.proven_view => {
+                        facts.range.as_deref().cloned()
+                    }
+                    _ => None,
+                },
+                _ => None,
+            };
+            if let Some(range) = range {
+                let mut k = mech_core::type_system::quantity::NumericKind::scalar(
+                    repr(body).ok_or_else(|| {
+                        internal(
+                            output.anchor,
+                            "invalid refinement representation".to_owned(),
+                        )
+                    })?,
+                );
+                k.interval = Some(range);
+                keys.insert(i as u32, SemanticIdentity::Public(unit_key(&k)));
+            }
+            if let PendingValue::Node(index) = output.source {
+                published.insert(index);
+            }
+        }
+        let mut views = BTreeMap::new();
+        for (index, node) in self.nodes.iter().enumerate() {
+            if let PendingNodeBody::Operation { facts, .. } = &node.body
+                && facts.proven_view
+                && node.state.is_none()
+                && let Some(&PendingValue::Node(parent)) = node.inputs.first()
+            {
+                let root = views.get(&parent).copied().unwrap_or(parent);
+                let producer = &self.nodes[root as usize];
+                if producer.state.is_none()
+                    && base(&node.schema.body).as_ref() == Some(&producer.schema.body)
+                {
+                    views.insert(index as u32, root);
+                }
+            }
+        }
+        if views.is_empty() {
+            return Ok(keys);
+        }
+        // A state, aggregate pack or control capture can depend on the
+        // physical schema. Never erase a required input. Two public views
+        // of the same lane may also need distinct semantic identities.
+        let mut keep = BTreeSet::new();
+        let mut protect = |value| {
+            if let PendingValue::Node(index) = value {
+                keep.insert(index);
+            }
+        };
+        for state in &self.states {
+            protect(state.initializer);
+        }
+        for (index, node) in self.nodes.iter().enumerate() {
+            if !views.contains_key(&(index as u32)) {
+                for &input in &node.inputs {
+                    protect(input);
+                }
+            }
+        }
+        let mut replacements = BTreeMap::new();
+        for (&view, &root) in views.iter().rev() {
+            let physical = self.nodes[view as usize].schema == self.nodes[root as usize].schema;
+            if (keep.contains(&view) && !physical)
+                || (published.contains(&view) && !published.insert(root))
+            {
+                if let PendingValue::Node(parent) = self.nodes[view as usize].inputs[0] {
+                    keep.insert(parent);
+                }
+                continue;
+            }
+            replacements.insert(view, Some(PendingValue::Node(root)));
+        }
+        if !replacements.is_empty() {
+            self.replace_pending_nodes(replacements);
+        }
+        Ok(keys)
     }
 
     /// One operation for exact scaling, checked refinement and erasure.

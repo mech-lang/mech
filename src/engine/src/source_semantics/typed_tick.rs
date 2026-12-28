@@ -150,7 +150,11 @@ impl<'a> Inliner<'a, '_> {
             )?;
             observations.insert(
                 name,
-                (Scalar::stored(edge, kind), request, events::unit_key(kind)),
+                (
+                    Scalar::stored(edge, kind),
+                    request,
+                    numeric_boundaries::unit_key(kind),
+                ),
             );
         }
         let trigger = if observations.is_empty() {

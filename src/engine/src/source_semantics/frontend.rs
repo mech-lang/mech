@@ -3122,9 +3122,9 @@ struct PendingInput {
 
 enum PendingNodeBody {
     Operation {
-        // Compile-time evidence belongs to this producer. Propagating it
-        // never removes a graph operation or changes the planning budget.
-        known_scalar: Option<Box<ValueDataDraft>>,
+        // A value proof belongs to this producer and follows it through
+        // scheduling. It must never become a property of a mutable slot.
+        facts: numeric_boundaries::ScalarFacts,
         operation: OperationReference,
         contract: Option<OperationContractDeclaration>,
         requirement: Option<mech_core::ApplicationRequirement>,
@@ -6225,7 +6225,7 @@ impl SemanticBuilder {
                     contract: mech_core::maintained_operation_contract("core/assign", 1, false),
                     operation: operation_reference("core/assign"),
                     requirement: None,
-                    known_scalar: None,
+                    facts: Default::default(),
                 },
                 inferable_projection: false,
                 inputs: vec![PendingValue::State(state)],
@@ -9092,6 +9092,13 @@ impl SemanticBuilder {
         // value. Re-solving it would import the same computed axis twice as
         // independent rigid expressions (for example, a concatenation's sum).
         if actual == expected {
+            #[cfg(feature = "semantic-compiler")]
+            if matches!(
+                expected.body,
+                SchemaBody::UnsignedInteger(_) | SchemaBody::SignedInteger(_)
+            ) {
+                return self.plain_integer_receiver(value, syntax);
+            }
             return Ok(value);
         }
         let specialized;
@@ -9464,7 +9471,7 @@ impl SemanticBuilder {
                 contract,
                 operation: operation_reference(operation),
                 requirement: None,
-                known_scalar: None,
+                facts: Default::default(),
             },
             inferable_projection: false,
             inputs,
@@ -9563,7 +9570,7 @@ impl SemanticBuilder {
                 operation: operation_reference(operation),
                 contract: Some(contract),
                 requirement: Some(mech_core::ApplicationRequirement::Resource(request)),
-                known_scalar: None,
+                facts: Default::default(),
             },
             inferable_projection: false,
             inputs,
@@ -9644,6 +9651,79 @@ impl SemanticBuilder {
         self.publish(&name, Some(lexical_name.to_owned()), source, syntax);
     }
 
+    // Rewrite every external reference in the same index space. Replacement
+    // values name original producers, including when earlier nodes disappear.
+    #[cfg(any(
+        feature = "semantic-compiler",
+        all(feature = "resident-artifact", feature = "pure_text")
+    ))]
+    fn replace_pending_nodes(&mut self, replacements: BTreeMap<u32, Option<PendingValue>>) {
+        let mut next = 0;
+        let mut remap = (0..self.nodes.len() as u32)
+            .map(|index| {
+                if replacements.contains_key(&index) {
+                    None
+                } else {
+                    let retained = PendingValue::Node(next);
+                    next += 1;
+                    Some(retained)
+                }
+            })
+            .collect::<Vec<_>>();
+        for (&index, &replacement) in &replacements {
+            remap[index as usize] = match replacement {
+                Some(PendingValue::Node(old)) => {
+                    Some(remap[old as usize].expect("replacement producer is retained"))
+                }
+                other => other,
+            };
+        }
+        let remapped = |value: PendingValue| match value {
+            PendingValue::Node(index) => remap[index as usize],
+            value => Some(value),
+        };
+        let mut index = 0;
+        self.nodes.retain_mut(|node| {
+            let keep = !replacements.contains_key(&(index as u32));
+            index += 1;
+            if keep {
+                for input in &mut node.inputs {
+                    *input = remapped(*input).expect("remaining input keeps its producer");
+                }
+            }
+            keep
+        });
+        for state in &mut self.states {
+            state.initializer =
+                remapped(state.initializer).expect("initializer keeps its producer");
+            let Some(PendingValue::Node(writer)) =
+                remapped(PendingValue::Node(state.producer_node))
+            else {
+                unreachable!("state writers cannot be removed")
+            };
+            state.producer_node = writer;
+        }
+        for output in &mut self.outputs {
+            output.source = remapped(output.source).expect("published output keeps its producer");
+        }
+        for constraint in &mut self.constraints {
+            constraint.value = remapped(constraint.value).expect("constraint keeps its producer");
+        }
+        for bindings in [&mut self.bindings, &mut self.document_bindings] {
+            bindings.retain(|_, binding| {
+                let value = match binding {
+                    PendingBinding::Value(value) | PendingBinding::MutableLocal(value) => value,
+                    PendingBinding::MutableState(_) => return true,
+                };
+                let Some(retained) = remapped(*value) else {
+                    return false;
+                };
+                *value = retained;
+                true
+            });
+        }
+    }
+
     #[allow(unused_mut)]
     fn finish(mut self) -> Result<CanonicalSourceProgram, SourceSemanticError> {
         #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
@@ -9667,6 +9747,10 @@ impl SemanticBuilder {
         {
             value.resolved()?;
         }
+        #[cfg(feature = "semantic-compiler")]
+        let output_keys = self.lower_integer_views()?;
+        #[cfg(not(feature = "semantic-compiler"))]
+        let output_keys = BTreeMap::new();
         let schemas = SourceSchemas::build(
             self.anchor,
             &self.inputs,
@@ -10043,7 +10127,7 @@ impl SemanticBuilder {
             source_nominal_declarations: schemas.declarations,
             state_units: BTreeMap::new(),
             private_states: BTreeMap::new(),
-            output_keys: BTreeMap::new(),
+            output_keys,
             callback_selectors: BTreeMap::new(),
             observation_units: BTreeMap::new(),
         })

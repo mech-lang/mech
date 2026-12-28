@@ -5,6 +5,45 @@ use super::*;
 #[path = "integer_boundaries.rs"]
 mod integer;
 
+#[cfg(feature = "semantic-compiler")]
+// Hash declaration identities in canonical order with length-delimited names
+// and the reduced exact scale. Equivalent aliases have identical keys.
+pub(super) fn unit_key(kind: &mech_core::type_system::quantity::NumericKind) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let unit = &kind.unit;
+    let mut hash = Sha256::new();
+    hash.update(b"mech-state-unit-v1");
+    hash.update((unit.dimensions().len() as u64).to_le_bytes());
+    for (name, exponent) in unit.dimensions() {
+        hash.update((name.len() as u64).to_le_bytes());
+        hash.update(name.as_bytes());
+        hash.update(exponent.to_le_bytes());
+    }
+    for n in [unit.scale().numer(), unit.scale().denom()] {
+        let bytes = n.to_signed_bytes_le();
+        hash.update((bytes.len() as u64).to_le_bytes());
+        hash.update(bytes);
+    }
+    if let Some(bounds) = &kind.interval {
+        hash.update(b"integer-refinement-v1");
+        for endpoint in [&bounds.lo, &bounds.hi] {
+            let bytes = endpoint.to_signed_bytes_le();
+            hash.update((bytes.len() as u64).to_le_bytes());
+            hash.update(bytes);
+        }
+    }
+    hash.finalize().into()
+}
+
+#[derive(Default)]
+pub(super) struct ScalarFacts {
+    pub(super) constant: Option<Box<ValueDataDraft>>,
+    #[cfg(feature = "semantic-compiler")]
+    pub(super) range: Option<Box<mech_core::type_system::quantity::Bounds>>,
+    #[cfg(feature = "semantic-compiler")]
+    pub(super) proven_view: bool,
+}
+
 /// Only a literal (possibly parenthesized or negated) is still open to
 /// peer typing. A folded constant, a suffix and an expression are fixed.
 fn open_literal(node: &SyntaxNode) -> Option<(mech_syntax::document::NumberSyntax, bool)> {
@@ -191,7 +230,7 @@ impl SemanticBuilder {
                 Some(&self.constants[id].data)
             }
             PendingValue::Node(index) => match &self.nodes.get(index as usize)?.body {
-                PendingNodeBody::Operation { known_scalar, .. } => known_scalar.as_deref(),
+                PendingNodeBody::Operation { facts, .. } => facts.constant.as_deref(),
                 _ => None,
             },
             _ => None,
@@ -268,7 +307,15 @@ impl SemanticBuilder {
                 }
             }
         }
-        self.emit_checked_operation(name, inputs.to_vec(), output, syntax, "operator", None)
+        // Bounds on a checked operation are already resolved in its plan.
+        self.emit_numeric_operation(
+            name,
+            inputs.to_vec(),
+            output.into(),
+            syntax,
+            "operator",
+            None,
+        )
     }
 
     pub(super) fn emit_checked_operation(
@@ -282,16 +329,44 @@ impl SemanticBuilder {
     ) -> Result<PendingValue, SourceSemanticError> {
         let output = output.into();
         #[cfg(feature = "semantic-compiler")]
-        if let SchemaBody::IntegerInterval(range) = output.body
+        if let Some(repr) = integer::repr(&output.body)
             && integer::symbol(name).is_some()
         {
-            // Operate in the promoted representation. The inferred result
-            // range belongs to the new edge, not to either operand.
+            // A refinement from catalog resolution is already the successful
+            // operation domain. Otherwise recover it from the represented
+            // inputs, including literal singletons and prior arithmetic.
             let mut physical = output.clone();
-            physical.body = range.base_body();
-            let result =
-                self.emit_numeric_operation(name, inputs, physical, syntax, role, detail)?;
-            return self.integer_view(result, &output, syntax);
+            let inferred = match output.body {
+                SchemaBody::IntegerInterval(range) => {
+                    physical.body = range.base_body();
+                    Some(mech_core::type_system::quantity::Bounds::from_interval(
+                        range,
+                    ))
+                }
+                _ => None,
+            };
+            let domains = if inferred.is_none() {
+                self.integer_domains(name, &inputs)
+            } else {
+                None
+            };
+            let edge = self.emit_numeric_operation(name, inputs, physical, syntax, role, detail)?;
+            let bounds = match domains {
+                Some(d) => Some(d.resolve(repr, syntax)?),
+                _ => inferred,
+            };
+            if let Some(bounds) = bounds
+                && let PendingValue::Node(index) = edge
+                && let PendingNodeBody::Operation { facts, .. } =
+                    &mut self.nodes[index as usize].body
+            {
+                facts.range = Some(Box::new(bounds));
+            }
+            return if matches!(output.body, SchemaBody::IntegerInterval(_)) {
+                self.integer_view(edge, &output, syntax)
+            } else {
+                Ok(edge)
+            };
         }
         self.emit_numeric_operation(name, inputs, output, syntax, role, detail)
     }
@@ -420,11 +495,10 @@ impl SemanticBuilder {
         let PendingValue::Node(index) = value else {
             unreachable!()
         };
-        let PendingNodeBody::Operation { known_scalar, .. } = &mut self.nodes[index as usize].body
-        else {
+        let PendingNodeBody::Operation { facts, .. } = &mut self.nodes[index as usize].body else {
             unreachable!()
         };
-        *known_scalar = Some(Box::new(number));
+        facts.constant = Some(Box::new(number));
     }
 
     fn emit_numeric_operation(

@@ -306,9 +306,9 @@ impl Number {
         self
     }
 
-    /// A known literal contributes a singleton to arithmetic, without
-    /// creating a permanent singleton constraint on a mutable binding.
-    fn operand_bounds(&self) -> Option<Bounds> {
+    /// A known operand contributes a singleton to arithmetic. This evidence
+    /// belongs to the current version, never to future writes to the binding.
+    pub fn operand_bounds(&self) -> Option<Bounds> {
         let kind = self.kind()?;
         if kind.repr.is_integer()
             && kind.interval.is_none()

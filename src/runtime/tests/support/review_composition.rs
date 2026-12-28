@@ -2004,3 +2004,129 @@ pub fn check_signed_division(ex: &GraphNumericBackend, opt: Optimizations) {
         }
     }
 }
+
+/// A live dividend can change after admission. Prove the receiver with
+/// the operation's domain and keep a genuinely narrower check executable.
+#[test]
+fn proven_integer_receivers_keep_their_declared_range() {
+    cpu(check_proven_ranges);
+}
+
+pub fn check_proven_ranges(ex: &GraphNumericBackend, opt: Optimizations) {
+    for (limit, guards) in [(359, 0), (500, 0), (99, 1)] {
+        let expected = semantic_key(&format!("d<m> := 0\ny<u64:0..={limit}> := 1\ny"), opt);
+        for prefix in ["", "d<m> := 0\n"] {
+            for divisor in ["360", "360u64"] {
+                let source = format!(
+                    "{prefix}heading(x<u64>) => <u64:0..={limit}> := x % {divisor}.\n~x<u64> := 450\n~> tick {{ x = 460u64 }}\nout := heading(x)\nout"
+                );
+                check_range_plan(&source, opt, guards, expected);
+                on_routes(ex, opt, &source, |rt| {
+                    assert_eq!(output(rt), Data::U64(90));
+                    if limit == 99 {
+                        for _ in 0..2 {
+                            let error = rt.step_active_program().expect_err("100 exceeds 99");
+                            assert!(format!("{error:?}").contains("Arithmetic"), "{error:?}");
+                            assert_eq!(output(rt), Data::U64(90));
+                            assert_eq!(rt.resident_staged_effect_count(), Some(0));
+                        }
+                    } else {
+                        rt.step_active_program().unwrap();
+                        assert_eq!(output(rt), Data::U64(100));
+                    }
+                });
+            }
+        }
+    }
+    for prefix in ["", "d<m> := 0\n"] {
+        // The same computation can be published through an inferred binding
+        // and through an explicitly widened view without changing either.
+        let declared = semantic_key("d<m> := 0\ny<u64:0..=359> := 1\ny", opt);
+        for (declaration, key) in [("out", Some(declared)), ("out<u64>", None)] {
+            let source = format!(
+                "{prefix}~x<u64> := 450\n~> tick {{ x = 460u64 }}\n{declaration} := x % 360\nout"
+            );
+            assert_eq!(optional_semantic_key(&source, opt), key, "{source}");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), Data::U64(90));
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), Data::U64(100));
+            });
+        }
+        // Propagate more than one operation. The constants at the leaves
+        // are singletons and the dividend is a live, unrestricted u64.
+        let chain = format!(
+            "{prefix}scale(x<u64>) => <u64:0..=183> := (x % 91) * 2 + 3.\n~x<u64> := 450\n~> tick {{ x = 460u64 }}\ny := scale(x)\ny"
+        );
+        check_range_plan(
+            &chain,
+            opt,
+            0,
+            semantic_key("d<m> := 0\ny<u64:0..=183> := 1\ny", opt),
+        );
+        on_routes(ex, opt, &chain, |rt| {
+            assert_eq!(output(rt), Data::U64(175));
+            rt.step_active_program().unwrap();
+            assert_eq!(output(rt), Data::U64(13));
+        });
+        // An initial divisor of 360 is not evidence for future versions.
+        let live = format!(
+            "{prefix}reduce(x<u64>, by<u64>) => <u64:0..=359> := x % by.\n~den<u64> := 360\n~> tick {{ den = 600u64 }}\ny := reduce(450u64, den)\ny"
+        );
+        check_range_plan(
+            &live,
+            opt,
+            1,
+            semantic_key("d<m> := 0\ny<u64:0..=359> := 1\ny", opt),
+        );
+        on_routes(ex, opt, &live, |rt| {
+            for _ in 0..2 {
+                let error = rt.step_active_program().expect_err("450 exceeds 359");
+                assert!(format!("{error:?}").contains("Arithmetic"), "{error:?}");
+                assert_eq!(output(rt), Data::U64(90));
+            }
+        });
+    }
+    for divisor in ["360", "360u64"] {
+        for (x, answer) in [(0, 0), (359, 359), (360, 0), (450, 90), (u64::MAX, 15)] {
+            let source = format!("x<u64> := {x}\ny := x % {divisor}\ny");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), Data::U64(answer))
+            });
+        }
+    }
+    rejects(
+        opt,
+        "x<u64> := 450\ny := x % 360<f64>\ny",
+        "invalid-modulus-kind",
+    );
+}
+
+fn check_range_plan(source: &str, opt: Optimizations, guards: usize, expected: [u8; 32]) {
+    let product = builder()
+        .build_compiler()
+        .unwrap()
+        .with_graph_optimizations(opt)
+        .compile_source_artifact(source)
+        .unwrap();
+    let artifact = product.artifact();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    for graph in [artifact, &decoded] {
+        let names = graph
+            .nodes()
+            .iter()
+            .filter_map(|n| n.as_operation())
+            .map(|node| node.operation.canonical_name())
+            .collect::<Vec<_>>();
+        let count = |name: &str| names.iter().filter(|n| n.as_str() == name).count();
+        assert_eq!(count("math/mod"), 1, "{source}: {names:?}");
+        assert_eq!(
+            count("core/quantity-integer"),
+            guards,
+            "{source}: {names:?}"
+        );
+        let slot = graph.outputs()[0].source;
+        assert_eq!(graph.slot_unit_key(slot), Some(expected), "{source}");
+    }
+}
