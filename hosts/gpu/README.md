@@ -513,27 +513,50 @@ guards still decide whether a candidate executes.
 
 ## Experimental FP64 Metal qualification
 
-The [binary64 library](src/array_aot/metal/binary64.metal) uses integer
-operations for finite addition, subtraction, multiplication, division and
-square root, rounding to nearest with ties to even. It propagates an
-invalid marker for nonfinite inputs or results. This profile supports
-checked finite expressions. It does not preserve NaN payloads or implement
-general IEEE exception handling.
+The [binary64 library](src/array_aot/metal/binary64.metal) implements
+finite addition, subtraction, multiplication, division and square root,
+rounding to nearest with ties to even. Division and square root use FP32
+estimates to propose significand digits. Integer multiplication verifies
+the full quotient or square and remainder before rounding. If the
+estimate fails this check, the original bitwise algorithm runs. An
+exponent of 2047 marks a failed operation. NaN payloads and general
+IEEE exception handling are outside this finite profile.
 
 * For a counted FP64 stream, pass `metal-f64` in place of `array` and omit
   the worker count. The compiler emits a trusted plan and shader from the
   same reduction and update instructions. Compile
   [MetalStream.swift](src/array_aot/metal/MetalStream.swift) with
   `swiftc -parse-as-library` and pass the path to `plan.json`. The host
-  accepts the input frame on stdin. One device thread reduces a row in
-  source order. Separate dispatches alternate snapshots. Only a complete,
-  successful output frame reaches stdout.
+  accepts the input frame on stdin and an optional second path for a JSON
+  timing report. It measures encoding, execution and synchronization after
+  pipeline compilation and buffer allocation. Only a complete, successful
+  output frame reaches stdout. Rebuild both the driver and the Swift host
+  when changing the plan or the shader argument layout.
 * For compact programs, set `MECH_COMPACT_METAL_GRIDS=1` at compile time and
   link [MetalGrid.swift](src/array_aot/metal/MetalGrid.swift) for the
   `mech_metal_grid64` import. The compiler emits the verified maps as Metal
   kernels. CPU code retains control flow, other operations and ownership.
   This synchronous qualification bridge copies buffers, records dispatches
   and reports device failures. An arithmetic failure requests source replay.
+
+The [stream emitter](src/fused_f64/tile/metal.rs) normally assigns a
+destination to one thread and carries its ordered sum across bounded
+stripes. If the [exchange proof](src/fused_f64/tile/pairs.rs) succeeds,
+the compiler can share one interaction across both destinations. The
+[paired kernels](src/fused_f64/tile/pairs.metal) process block pairs
+`p <= q` in increasing order of `p + q`. Each block participates at
+most once per wave. For fixed `p`, its partners therefore arrive in
+source order. Inside each block the reduction walks the source indices
+in order, negating reverse terms. A finite sum starting at positive zero
+cannot observe a change in the sign of a zero term.
+
+The diagonal checks each row magnitude and bitwise equality of the
+weights on every snapshot. A failed premise discards all unpublished
+work and restarts the ordinary GPU fold on the original frame. Allocation
+failure for the optional term buffer also selects that fold. The plan
+charges at most 128 MiB for this buffer in addition to both snapshots
+and the fault word. The host limits each submission to 512 dispatches
+and 2²⁴ pair visits. It applies the CPU stream's total work limit.
 
 From the repository root, with both qualification examples built, run
 
@@ -542,9 +565,10 @@ driver=target/release/examples/polybench_qualification
 python3 scripts/test-compact-finite.py "$driver"
 python3 scripts/test-compact-grid.py "$driver" --metal
 swift scripts/test-metal-binary64.swift hosts/gpu/src/array_aot/metal/binary64.metal
+python3 scripts/test-metal-stream.py target/release/examples/fused_qualification
 ```
 
-Omit `--metal` and the Swift command for CPU-only checks.
+For CPU-only checks omit `--metal` and the two Metal tests.
 
 ## Experimental FP32 Metal arrays
 

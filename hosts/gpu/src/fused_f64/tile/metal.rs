@@ -1,6 +1,6 @@
 //! Scalarize the checked instruction lists, preserving the order of every
-//! reduction. One thread owns an entire destination row. Separate command
-//! encoders provide the snapshot barrier between consecutive iterations.
+//! reduction. Independent rows may also exchange terms through bounded
+//! scratch when the same proof used by CPU tiles permits it.
 use super::*;
 
 fn operand(x: Operand) -> String {
@@ -14,10 +14,18 @@ fn emit(code: &mut String, f: &FusedProgram, args: &[String]) -> Result<(), Stri
     if args.len() != f.initial.len() {
         return Err("incompatible stream frame".into());
     }
+    instructions(code, &f.instructions, args)?;
+    for &value in f.finite.as_ref().ok_or("missing finite roots")? {
+        writeln!(code, "bad |= invalid64({});", operand(value)).unwrap();
+    }
+    Ok(())
+}
+
+fn instructions(code: &mut String, ops: &[Instruction], args: &[String]) -> Result<(), String> {
     for (i, x) in args.iter().enumerate() {
         writeln!(code, "const ulong r{i} = {x};").unwrap();
     }
-    for (i, node) in f.instructions.iter().enumerate() {
+    for (i, node) in ops.iter().enumerate() {
         let register = args.len() + i;
         let args = node
             .inputs
@@ -37,9 +45,6 @@ fn emit(code: &mut String, f: &FusedProgram, args: &[String]) -> Result<(), Stri
         };
         writeln!(code, "const ulong r{register} = {op}({args});").unwrap();
     }
-    for &value in f.finite.as_ref().ok_or("missing finite roots")? {
-        writeln!(code, "bad |= invalid64({});", operand(value)).unwrap();
-    }
     Ok(())
 }
 
@@ -52,6 +57,7 @@ impl Expressions {
         column: usize,
         scale: usize,
         factor: f64,
+        pair_block: usize,
     ) -> Result<String, String> {
         let mut code = include_str!("../../array_aot/metal/binary64.metal").to_owned();
         writeln!(
@@ -73,11 +79,13 @@ kernel void advance(const device ulong* frame [[buffer(0)]],
                     const device ulong* state [[buffer(1)]],
                     device ulong* nextState [[buffer(2)]],
                     device atomic_uint* failure [[buffer(3)]],
+                    constant uint2& span [[buffer(4)]],
                     uint i [[thread_position_in_grid]]) {{
     if (i >= {n}u) return;
     bool bad = false;
     ulong sums[{width}] = {{0}};
-    for (uint j=0; j<{n}u; ++j) {{",
+    if (span.x) for (uint c=0; c<{width}; ++c) sums[c] = nextState[i*{width}+c];
+    for (uint j=span.x; j<span.y; ++j) {{",
             factor.to_bits()
         )
         .unwrap();
@@ -96,17 +104,52 @@ kernel void advance(const device ulong* frame [[buffer(0)]],
         for (c, &x) in self.fold.updates.iter().enumerate() {
             writeln!(code, "sums[{c}] = {};", operand(x)).unwrap();
         }
-        writeln!(code, "}}").unwrap();
+        writeln!(
+            code,
+            "}}
+    if (span.y < {n}u) {{
+        for (uint c=0; c<{width}; ++c) nextState[i*{width}+c] = sums[c];
+        if (bad) atomic_store_explicit(failure,1u,memory_order_relaxed);
+        return;
+    }}"
+        )
+        .unwrap();
+        let mut update = String::new();
         let mut inputs = row("i");
         inputs.extend((0..width).map(|c| format!("state[{bank}+i*{width}+{c}]")));
         inputs.extend(sums());
         inputs.push(format!("frame[{scale}]"));
-        emit(&mut code, &self.step, &inputs)?;
+        emit(&mut update, &self.step, &inputs)?;
         for (c, &x) in self.step.outputs["result"].values.iter().enumerate() {
             let offset = (c / width) * bank + c % width;
-            writeln!(code, "nextState[i*{width}+{offset}] = {};", operand(x)).unwrap();
+            writeln!(update, "nextState[i*{width}+{offset}] = {};", operand(x)).unwrap();
         }
-        code.push_str("if (bad) atomic_store_explicit(failure,1u,memory_order_relaxed);\n}\n");
+        update.push_str("if (bad) atomic_fetch_or_explicit(failure,1u,memory_order_relaxed);\n}\n");
+        code.push_str(&update);
+        if pair_block != 0 {
+            let pair = self.pairs.as_ref().ok_or("missing exchange proof")?;
+            let mut args = row("j");
+            args.extend(row("i"));
+            args.push(format!("frame[{column}+j]"));
+            let mut terms = String::new();
+            instructions(&mut terms, &pair.code, &args)?;
+            for (c, &reg) in pair.outputs.iter().enumerate() {
+                writeln!(terms, "values[slot(base, {c}, a, b)] = r{reg};").unwrap();
+            }
+            writeln!(
+                code,
+                "constant uint N = {n}u, W = {width}u, B = {pair_block}u, COLUMN = {column}u;
+constant ulong ROW_MAX = {}ul, WEIGHT_MAX = {}ul;",
+                pairs::ROW_LIMIT.to_bits(),
+                pairs::WEIGHT_LIMIT.to_bits()
+            )
+            .unwrap();
+            code.push_str(
+                &include_str!("pairs.metal")
+                    .replace("@TERMS@", &terms)
+                    .replace("@UPDATE@", &update),
+            );
+        }
         Ok(code)
     }
 }

@@ -84,8 +84,8 @@ impl Fact {
 }
 
 pub(crate) struct PairMap {
-    code: Vec<Instruction>,
-    outputs: Vec<usize>,
+    pub(super) code: Vec<Instruction>,
+    pub(super) outputs: Vec<usize>,
 }
 
 impl PairMap {

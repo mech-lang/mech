@@ -174,7 +174,7 @@ pub(crate) fn lower(
     if values.len() != width || !fold.source_dependent.contains(&terms) {
         return Err("reduction must visit all sources and preserve the carrier width".into());
     }
-    let pairs = if lanes_per_row == TILE {
+    let pairs = if lanes_per_row == TILE || lanes_per_row == 1 {
         pairs::PairMap::prove(&fold, &values, matrix, column, n)
     } else {
         None

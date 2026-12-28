@@ -84,6 +84,7 @@ pub struct Binary64Plan {
     source: String,
     count_offset: usize,
     turns_offset: usize,
+    pair_block: usize,
 }
 
 impl crate::ComputeLowerer {
@@ -105,6 +106,19 @@ impl crate::ComputeLowerer {
         layout.scratch_bytes = 4 * layout.output_bytes + 4;
         layout.element = "f64";
         layout.schedule = "metal-ordered-stream";
+        // Up to one block per two block rows on an anti-diagonal.
+        // Cap the temporary term buffer at 128 MiB, even for wide streams.
+        let mut pair_block = 0;
+        if expressions.pairs.is_some() && plan.n >= 64 {
+            for size in [256usize, 128, 64, 32, 16] {
+                let bytes = plan.n.div_ceil(2 * size) * size * size * plan.width * 8;
+                if bytes <= 128 << 20 {
+                    pair_block = size;
+                    layout.scratch_bytes += bytes;
+                    break;
+                }
+            }
+        }
         let source = expressions.metal(
             plan.n,
             plan.width,
@@ -112,12 +126,14 @@ impl crate::ComputeLowerer {
             plan.column / 8,
             plan.scale / 8,
             plan.initial,
+            pair_block,
         )?;
         Ok(Binary64Plan {
             layout,
             source,
             count_offset: plan.count,
             turns_offset: plan.turns,
+            pair_block,
         })
     }
 }
