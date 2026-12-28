@@ -214,6 +214,11 @@ def main(driver):
     check(driver, SELECT, ROWS, [4], [keep, best], scalar=True)
     check(driver, SELECT.replace(">= top", "<= top"), ROWS, [5], [keep, best], scalar=True)
     check(driver, SELECT.replace(">= top", "< top"), ROWS, [2], [keep, best], scalar=True)
+    # Neither a comparison nor a later state update can hide a failed
+    # arithmetic check. All inputs here are finite.
+    huge = [(1., 1.), (1e308, 1e308), (2., 3.)]
+    check(driver, FILTER, huge, [], [keep, keep], invalid=True)
+    check(driver, SELECT, huge, [0], [keep, best], scalar=True, invalid=True)
     # Even a single changed state component must prevent recurrence fusion.
     check(driver, SELECT.replace("false => best", "false => i"), ROWS, [7], [keep], scalar=True)
     check(driver, ORDER, ROWS, [5, 3], ["lexicographic-extrema"])
@@ -257,6 +262,11 @@ def main(driver):
     check(driver, BATCH.replace("cost <= low", "cost < low"), repeated, kept + [wins[0]], combined)
     check(driver, BATCH.replace("4u64))", "256u64))"), repeated, kept + [wins[-1]], combined)
     check(driver, BATCH, repeated, [], combined, excess=1)
+    # Exercise both SIMD lanes and a scalar tail after speculative stores.
+    for index in (4, 5, len(repeated) - 1):
+        broken = repeated.copy()
+        broken[index] = (1e308, 2.)
+        check(driver, BATCH, broken, [], combined, invalid=True)
     # Source error after several speculative appends must still be reported.
     check(driver, BATCH.replace("4u64))", "256u64))"), repeated, [], combined, excess=1)
     # Direct scans can start inside the table. Preserve inclusive ties

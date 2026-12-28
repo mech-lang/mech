@@ -487,9 +487,10 @@ impl Scan {
                 .chunks_exact(lanes)
                 .map(|chunk| {
                     if lanes == 1 {
-                        self.formula.eval_at(b, bound, chunk[0].1)
+                        self.formula.eval_at(b, bound, chunk[0].1, miss)
                     } else {
-                        self.formula.pair(b, &fixed, chunk[0].1, chunk[1].1, little)
+                        self.formula
+                            .pair(b, &fixed, chunk[0].1, chunk[1].1, little, miss)
                     }
                 })
                 .collect();
@@ -602,6 +603,7 @@ impl Formula {
         a: Value,
         c: Value,
         little: bool,
+        miss: Block,
     ) -> Vec<Value> {
         use crate::native_artifact::program::codegen::numeric_transpose::interleave;
         let mut values = Vec::new();
@@ -651,6 +653,7 @@ impl Formula {
                     b.ins().insertlane(xx, y, 1)
                 }
                 Step::Binary(op, l, r) => f64_arithmetic(b, op, values[l], values[r]),
+                Step::Finite(k) => finite(b, values[k], miss),
                 Step::Capture(_) => unreachable!(),
             });
             values.push(v);

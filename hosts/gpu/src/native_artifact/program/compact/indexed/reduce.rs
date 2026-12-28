@@ -221,7 +221,7 @@ impl Visit {
             Recipe::None => match action {
                 Action::Scalar(Scalar::None) => return Some(()),
                 Action::Scalar(Scalar::Primitive {
-                    op: Op::U32ToU64 | Op::U64ToF64,
+                    op: Op::U32ToU64 | Op::U64ToF64 | Op::F64RequireFinite,
                     operands,
                     output,
                 }) if operands.len() == 1

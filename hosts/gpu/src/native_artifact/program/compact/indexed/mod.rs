@@ -158,6 +158,7 @@ enum Step {
     Cell { row: Option<usize>, column: u32 },
     Capture(usize),
     Binary(Op, usize, usize),
+    Finite(usize),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -270,6 +271,16 @@ impl Formula {
                     return Some(());
                 }
                 Action::Scalar(Scalar::Primitive {
+                    op: Op::F64RequireFinite,
+                    operands,
+                    output,
+                }) => {
+                    let &[x] = operands.as_ref() else {
+                        return None;
+                    };
+                    (*output, Step::Finite(self.operand(input, x)?))
+                }
+                Action::Scalar(Scalar::Primitive {
                     op: op @ (Op::F64Add | Op::F64Sub | Op::F64Mul | Op::F64Div),
                     operands,
                     output,
@@ -341,7 +352,7 @@ impl Formula {
         check(b, valid, miss);
         let limit = b.ins().udiv_imm(len, width);
         let rows = b.ins().umin(rows, limit);
-        let mut fixed = Vec::new();
+        let mut fixed: Vec<Option<Value>> = Vec::new();
         let mut addresses = BTreeMap::new();
         for &step in &self.steps {
             let value = match step {
@@ -360,6 +371,7 @@ impl Formula {
                     let bits = words.read(b, slot);
                     Some(b.ins().bitcast(types::F64, MemFlags::new(), bits))
                 }
+                Step::Finite(k) => fixed[k].map(|x| finite(b, x, miss)),
                 Step::Binary(op, l, r) => match (fixed[l], fixed[r]) {
                     (Some(x), Some(y)) => Some(f64_arithmetic(b, op, x, y)),
                     _ => None,
@@ -372,15 +384,22 @@ impl Formula {
 
     fn eval(&self, b: &mut FunctionBuilder, bound: &Bound, item: Value, miss: Block) -> Vec<Value> {
         let addr = row_address(b, bound.ptr, bound.rows, self.stride(), item, miss);
-        self.eval_at(b, bound, addr)
+        self.eval_at(b, bound, addr, miss)
     }
 
-    fn eval_at(&self, b: &mut FunctionBuilder, bound: &Bound, addr: Value) -> Vec<Value> {
+    fn eval_at(
+        &self,
+        b: &mut FunctionBuilder,
+        bound: &Bound,
+        addr: Value,
+        miss: Block,
+    ) -> Vec<Value> {
         let mut values = Vec::new();
         for (&step, &fixed) in self.steps.iter().zip(&bound.fixed) {
             let v = fixed.unwrap_or_else(|| match step {
                 Step::Cell { column, .. } => self.kind.unwrap().load(b, addr, column),
                 Step::Binary(op, l, r) => f64_arithmetic(b, op, values[l], values[r]),
+                Step::Finite(k) => finite(b, values[k], miss),
                 Step::Capture(_) => unreachable!(),
             });
             values.push(v);
@@ -393,6 +412,26 @@ struct Bound {
     ptr: Value,
     rows: Value,
     fixed: Vec<Option<Value>>,
+}
+
+// A speculative row may fail before a subsequent comparison or divide
+// hides the nonfinite value. Replay the original cursor on either lane's
+// failure so the ordinary checked path reports the exact source origin.
+fn finite(b: &mut FunctionBuilder, value: Value, miss: Block) -> Value {
+    let pair = b.func.dfg.value_type(value) == types::F64X2;
+    let mask = b.ins().iconst(types::I64, 0x7ff0_0000_0000_0000);
+    let (ty, mask) = if pair {
+        (types::I64X2, b.ins().splat(types::I64X2, mask))
+    } else {
+        (types::I64, mask)
+    };
+    let bits = b.ins().bitcast(ty, MemFlags::new(), value);
+    let exp = b.ins().band(bits, mask);
+    let bad = b.ins().icmp(I::Equal, exp, mask);
+    let any = if pair { b.ins().vany_true(bad) } else { bad };
+    let ok = b.ins().icmp_imm(I::Equal, any, 0);
+    check(b, ok, miss);
+    value
 }
 
 fn check(b: &mut FunctionBuilder, ok: Value, miss: Block) {

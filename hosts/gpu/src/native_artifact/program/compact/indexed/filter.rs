@@ -172,7 +172,7 @@ impl Filter {
             // rows and initialized storage, including its one-based start.
             let offset = b.ins().imul_imm(i, self.formula.stride());
             let addr = b.ins().iadd(bound.ptr, offset);
-            self.formula.eval_at(b, bound, addr)
+            self.formula.eval_at(b, bound, addr, miss)
         };
         let (op, l, r) = self.predicate;
         (item, f64_comparison(b, op, values[l], values[r]))
