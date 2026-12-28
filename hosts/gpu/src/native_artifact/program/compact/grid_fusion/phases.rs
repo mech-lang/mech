@@ -193,3 +193,70 @@ impl Fusion {
         }
     }
 }
+
+impl Fusion {
+    pub(super) fn emit_selected(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        loaded: &BTreeMap<usize, Value>,
+        n: Value,
+        plane: Value,
+        phase: Option<Offset>,
+        positions: Option<indexed::positions::Positions>,
+        output: Value,
+    ) {
+        let emit_cell = |b: &mut FunctionBuilder<'_>, x, y, z, ordinal| {
+            let offsets = row_offsets(b, n, plane, y, z, 1);
+            let empty = BTreeSet::new();
+            let mut cell = Row {
+                nodes: &self.graph.nodes,
+                checks: &empty,
+                values: BTreeMap::new(),
+                loaded,
+                rows: &offsets,
+                x,
+                x_bytes: BTreeMap::new(),
+                n,
+                repeated: None,
+                access: phase.map_or(Access::Single, |p| Access::EveryOther(p[0])),
+                peak: None,
+                ops: 0,
+            };
+            let v = cell.eval(b, self.root, [0; 3]);
+            let bytes = b.ins().ishl_imm(ordinal, 3);
+            let ptr = b.ins().iadd(output, bytes);
+            b.ins().store(MemFlags::new(), v, ptr, 0);
+        };
+        if let Some(positions) = positions {
+            let digit = b.ins().iadd_imm(n, -1);
+            let width = b.ins().ctz(n);
+            let cursor = positions.start(b);
+            let x = b.ins().band(cursor.pos, digit);
+            let yz = b.ins().ushr(cursor.pos, width);
+            let y = b.ins().band(yz, digit);
+            let z = b.ins().ushr(yz, width);
+            emit_cell(b, x, y, z, cursor.ordinal);
+            cursor.finish(b);
+        } else {
+            // The selected positions enumerate every other column,
+            // row and plane in order. Keep all row bases outside x.
+            let [_, py, pz] = phase.unwrap();
+            let (planes, z0) = start(b);
+            let z = b.ins().iadd_imm(z0, i64::from(pz));
+            let (rows, y0) = start(b);
+            let y = b.ins().iadd_imm(y0, i64::from(py));
+            let level = b.ins().imul(z0, plane);
+            let row = b.ins().imul(y0, n);
+            let i = b.ins().ushr_imm(level, 3);
+            let j = b.ins().ushr_imm(row, 2);
+            let base = b.ins().iadd(i, j);
+            let (columns, x0) = start(b);
+            let col = b.ins().ushr_imm(x0, 1);
+            let ordinal = b.ins().iadd(base, col);
+            emit_cell(b, x0, y, z, ordinal);
+            end(b, columns, x0, 4, n);
+            end(b, rows, y0, 2, n);
+            end(b, planes, z0, 2, n);
+        }
+    }
+}

@@ -3,9 +3,6 @@
 //! commits t-4,t-3. Four slots for each producer keep both neighbours
 //! of both consumers live. Extra rows and planes wrap in the input only.
 use super::*;
-use crate::native_artifact::compiler::{backend, compiled_stack_bytes};
-use cranelift_codegen::ir::AbiParam;
-use cranelift_frontend::FunctionBuilderContext;
 
 struct Tile {
     n: Value,
@@ -207,71 +204,43 @@ pub(in super::super) fn emit<M: cranelift_module::Module>(
             .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, t, 2 * k as i64);
         parent.ins().brif(ok, run, &[], next, &[]);
         parent.switch_to_block(run);
-        let mut args = vec![n, output, scratch, y0, t];
-        for (&i, &v) in inputs {
-            args.push(if matches!(f.graph.nodes[i], Node::Grid(_)) {
-                v
-            } else {
-                let w = parent.ins().extractlane(v, 0);
-                parent.ins().bitcast(types::I64, MemFlags::new(), w)
-            });
-        }
-        let mut sig = module.make_signature();
-        sig.params = vec![AbiParam::new(types::I64); args.len()];
-        let id = module.declare_anonymous_function(&sig).map_err(backend)?;
-        let mut ctx = module.make_context();
-        ctx.func.signature = sig;
-        let mut frontend = FunctionBuilderContext::new();
-        let mut builder = FunctionBuilder::new(&mut ctx.func, &mut frontend);
-        let b = &mut builder;
-        let entry = b.create_block();
-        b.append_block_params_for_function_params(entry);
-        b.switch_to_block(entry);
-        let params = b.block_params(entry).to_vec();
-        let n = params[0];
-        let mut loaded = BTreeMap::new();
-        for (&i, &v) in inputs.keys().zip(&params[5..]) {
-            let word = if matches!(f.graph.nodes[i], Node::Grid(_)) {
-                v
-            } else {
-                let c = b.ins().bitcast(types::F64, MemFlags::new(), v);
-                b.ins().splat(types::F64X2, c)
-            };
-            loaded.insert(i, word);
-        }
-        let tile = Tile {
-            n,
-            output: params[1],
-            scratch: params[2],
-            y0: params[3],
-            t: params[4],
-            pitch: b.ins().imul_imm(n, width + 4),
-            width,
-            mask: b.ins().iadd_imm(n, -1),
-        };
-        if k == 0 {
-            tile.expand(b, f, &loaded, phase);
-        } else {
-            tile.rows(
-                b,
-                f,
-                &loaded,
-                k as i64,
-                stages[k - 1].result,
-                stages[0].result,
-            );
-        }
-        b.ins().return_(&[]);
-        b.seal_all_blocks();
-        builder.finalize();
-        module.define_function(id, &mut ctx).map_err(backend)?;
-        let code = ctx
-            .compiled_code()
-            .ok_or_else(|| backend("stream stage has no code"))?;
-        let stack = compiled_stack_bytes(&code.buffer)?;
-        sizes.push(serde_json::json!({"code_bytes":code.code_info().total_size,"stack_bytes":stack,"zero_terms":k>0 && f.cut.is_some()}));
-        let call = module.declare_func_in_func(id, parent.func);
-        parent.ins().call(call, &args);
+        let leaf = leaf::outline(
+            module,
+            parent,
+            &f.graph,
+            inputs,
+            vec![n, output, scratch, y0, t],
+            None,
+            false,
+            |b, params, loaded| {
+                let n = params[0];
+                let live = b.ins().imul_imm(n, width + 4);
+                let tile = Tile {
+                    n,
+                    output: params[1],
+                    scratch: params[2],
+                    y0: params[3],
+                    t: params[4],
+                    pitch: b.ins().iadd_imm(live, stream::PADDING),
+                    width,
+                    mask: b.ins().iadd_imm(n, -1),
+                };
+                if k == 0 {
+                    tile.expand(b, f, loaded, phase);
+                } else {
+                    tile.rows(
+                        b,
+                        f,
+                        loaded,
+                        k as i64,
+                        stages[k - 1].result,
+                        stages[0].result,
+                    );
+                }
+                None
+            },
+        )?;
+        sizes.push(serde_json::json!({"code_bytes":leaf.code,"stack_bytes":leaf.stack,"zero_terms":k>0 && f.cut.is_some()}));
         parent.ins().jump(next, &[]);
         parent.switch_to_block(next);
     }

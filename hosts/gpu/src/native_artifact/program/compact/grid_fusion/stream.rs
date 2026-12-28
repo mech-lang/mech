@@ -16,6 +16,10 @@ use mech_engine::native_artifact::NativeScalarAggregateAction as Aggregate;
 // a radius-one halo for each of the two consuming maps.
 pub(super) const WIDTH: i64 = 64;
 pub(super) const PLANES: i64 = 16;
+// Offset successive scratch planes by 64 bytes. On power-of-two
+// grids this separates corresponding rows that otherwise compete
+// for the same cache sets. Padding is charged and never read.
+pub(super) const PADDING: i64 = 8;
 
 enum Step {
     Aggregate(Aggregate),
@@ -360,7 +364,9 @@ impl Stream {
         // n >= WIDTH gives whole bands, with fewer scratch cells than
         // a single full result even at the smallest permitted side.
         const _: () = assert!(
-            WIDTH >= 4 && (WIDTH & (WIDTH - 1)) == 0 && PLANES * (WIDTH + 4) < WIDTH * WIDTH
+            WIDTH >= 4
+                && (WIDTH & (WIDTH - 1)) == 0
+                && PLANES * ((WIDTH + 4) * WIDTH + PADDING) < WIDTH * WIDTH * WIDTH
         );
         let large = b
             .ins()
@@ -465,6 +471,7 @@ impl Stream {
         )?;
         let power = b.ins().umax(needed, external);
         let capacity = b.ins().imul_imm(n, PLANES * (WIDTH + 4));
+        let capacity = b.ins().iadd_imm(capacity, PADDING * PLANES);
         let scratch =
             arrays.allocate(b, capacity, layout.ty(source.get()).element()?, false, miss)?;
         let stages = emit::emit_stream(
@@ -486,7 +493,7 @@ impl Stream {
         b.ins().jump(last.after, &[]);
         b.switch_to_block(miss);
         Ok(
-            serde_json::json!({"band_rows":WIDTH,"halo_rows":4,"scratch_planes":PLANES,"stages":stages}),
+            serde_json::json!({"band_rows":WIDTH,"halo_rows":4,"scratch_planes":PLANES,"padding_words":PADDING,"stages":stages}),
         )
     }
 }

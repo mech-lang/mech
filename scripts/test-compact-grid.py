@@ -85,6 +85,9 @@ def build(driver, tmp, source, eligible, metal=False, positions=None, compressed
         plans = [m["grid_fusion"] for m in meta.get("range_run_maps", []) if "grid_fusion" in m]
         if compressed is not None:
             assert any(p.get("compression_bound") is not None for p in plans) == compressed, plans
+            for plan in plans:
+                if plan.get("compression_phase") is not None:
+                    assert plan["selected"]["code_bytes"] > 0 and plan["selected"]["stack_bytes"] >= 0
         elif positions == "stream":
             assert any(s.get("stream") for s in meta.get("indexed_scans", [])) == eligible
         elif positions == "grid-cut":
@@ -398,7 +401,7 @@ result := past + (first - (q * x + y - z))
                 assert actual == reference(data), (n, square)
                 if n >= stream["band_rows"]:
                     rows = stream["band_rows"] + stream["halo_rows"]
-                    assert peak == 8*(n**3 + n*rows*stream["scratch_planes"]), peak
+                    assert peak == 8*(n**3 + (n*rows + stream["padding_words"])*stream["scratch_planes"]), peak
                 if n == 64:
                     assert run(data[:-1], "short")[0] == b""
                     data[:2] = [sys.float_info.max, -sys.float_info.max]

@@ -35,6 +35,8 @@ fn gather(b: &mut FunctionBuilder<'_>, left: Value, right: Value, indices: [u8; 
     b.ins().bitcast(types::F64X2, flags, mixed)
 }
 
+#[path = "leaf.rs"]
+mod leaf;
 #[path = "phases.rs"]
 mod phases;
 #[path = "strips.rs"]
@@ -165,7 +167,16 @@ impl Row<'_> {
                     let lane = delta.rem_euclid(2) as u8;
                     let [left, right] = [start, start + 2].map(|dx| {
                         let bytes = *self.x_bytes.entry(dx).or_insert_with(|| {
-                            let offset = wrap(b, self.x, dx, self.n);
+                            // EveryOther runs only after a power-of-two check.
+                            // x is a multiple of four at most n-4, so both
+                            // in-group pairs fit without masking.
+                            let at = b.ins().iadd_imm(self.x, i64::from(dx));
+                            let offset = if dx == 0 || dx == 2 {
+                                at
+                            } else {
+                                let mask = b.ins().iadd_imm(self.n, -1);
+                                b.ins().band(at, mask)
+                            };
                             let value = b.ins().ishl_imm(offset, 3);
                             b.func.preserve_value_placement(value);
                             value
@@ -175,13 +186,11 @@ impl Row<'_> {
                     });
                     gather(b, left, right, [lane, lane + 2])
                 } else if d[0] == 0 || matches!(self.access, Access::Interior | Access::Rolling) {
-                    let bytes = *self.x_bytes.entry(d[0]).or_insert_with(|| {
-                        let index = b.ins().iadd_imm(self.x, i64::from(d[0]));
-                        let offset = b.ins().ishl_imm(index, 3);
-                        b.func.preserve_value_placement(offset);
-                        offset
-                    });
-                    let ptr = b.ins().iadd(base, bytes);
+                    // Put the fixed displacement on the row, keeping
+                    // one shared column address across all neighbors.
+                    let row = b.ins().iadd_imm(base, i64::from(d[0]) * 8);
+                    let offset = b.ins().ishl_imm(self.x, 3);
+                    let ptr = b.ins().iadd(row, offset);
                     b.ins().load(types::F64X2, MemFlags::new(), ptr, 0)
                 } else {
                     // The first and last pairs can straddle a row boundary.
@@ -422,66 +431,36 @@ impl Fusion {
                 decline,
             );
             let dst = arrays.allocate(b, len, layout.ty(c.result).element()?, false, decline)?;
-            let emit_cell = |b: &mut FunctionBuilder<'_>, x, y, z, ordinal| {
-                let offsets = row_offsets(b, n, plane, y, z, 1);
-                let empty = BTreeSet::new();
-                let mut cell = Row {
-                    nodes: &self.graph.nodes,
-                    checks: &empty,
-                    values: BTreeMap::new(),
-                    loaded: &loaded,
-                    rows: &offsets,
-                    x,
-                    x_bytes: BTreeMap::new(),
-                    n,
-                    repeated: None,
-                    access: phase.map_or(Access::Single, |p| Access::EveryOther(p[0])),
-                    peak: None,
-                    ops: 0,
-                };
-                let v = cell.eval(b, self.root, [0; 3]);
-                let bytes = b.ins().ishl_imm(ordinal, 3);
-                let ptr = b.ins().iadd(dst[0], bytes);
-                b.ins().store(MemFlags::new(), v, ptr, 0);
-            };
-            if let Some(positions) = positions {
-                let width = b.ins().ctz(n);
-                let cursor = positions.start(b);
-                let x = b.ins().band(cursor.pos, digit);
-                let yz = b.ins().ushr(cursor.pos, width);
-                let y = b.ins().band(yz, digit);
-                let z = b.ins().ushr(yz, width);
-                emit_cell(b, x, y, z, cursor.ordinal);
-                cursor.finish(b);
+            // A full even/odd selection has a tight inner loop. Move
+            // its proven inputs out of the large source frame once.
+            let leaf = if phase.is_some() && loaded.len() <= 14 {
+                let code = leaf::outline(
+                    module,
+                    b,
+                    &self.graph,
+                    &loaded,
+                    vec![n, dst[0]],
+                    None,
+                    false,
+                    |b, params, values| {
+                        let side = params[0];
+                        let plane = b.ins().imul(side, side);
+                        self.emit_selected(b, values, side, plane, phase, None, params[1]);
+                        None
+                    },
+                )?;
+                serde_json::json!({"selected":{"code_bytes":code.code,"stack_bytes":code.stack}})
             } else {
-                // The selected positions enumerate every other column,
-                // row and plane in order. Keep all row bases outside x.
-                let [_, py, pz] = phase.unwrap();
-                let (planes, z0) = start(b);
-                let z = b.ins().iadd_imm(z0, i64::from(pz));
-                let (rows, y0) = start(b);
-                let y = b.ins().iadd_imm(y0, i64::from(py));
-                let level = b.ins().imul(z0, plane);
-                let row = b.ins().imul(y0, n);
-                let i = b.ins().ushr_imm(level, 3);
-                let j = b.ins().ushr_imm(row, 2);
-                let base = b.ins().iadd(i, j);
-                let (columns, x0) = start(b);
-                let col = b.ins().ushr_imm(x0, 1);
-                let ordinal = b.ins().iadd(base, col);
-                emit_cell(b, x0, y, z, ordinal);
-                end(b, columns, x0, 4, n);
-                end(b, rows, y0, 2, n);
-                end(b, planes, z0, 2, n);
-            }
-
+                self.emit_selected(b, &loaded, n, plane, phase, positions, dst[0]);
+                serde_json::Value::Null
+            };
             let output = [dst[0], len, dst[2], one, len, dst[5]];
             arrays.retain(b, output[ARRAY_OWNER]);
             arrays::write(words, b, layout.slot(c.result), &output);
             arrays.retire(b, words, &c.retire, error);
             b.ins().jump(c.after, &[]);
             b.switch_to_block(decline);
-            return Ok(serde_json::Value::Null);
+            return Ok(leaf);
         }
         let pruning = self.cut.as_ref().filter(|_| {
             result.is_none() || (self.checks.len() == 1 && self.checks.contains(&self.root))

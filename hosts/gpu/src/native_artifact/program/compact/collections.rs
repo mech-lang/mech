@@ -1257,6 +1257,9 @@ impl Collections {
             if let Some(leaf) = consumed.as_ref().and_then(|p| p.get("strips")).filter(|v| !v.is_null()) {
                 proof["reuse_strips"] = leaf.clone();
             }
+            if let Some(leaf) = consumed.as_ref().and_then(|p| p.get("selected")) {
+                proof["selected"] = leaf.clone();
+            }
             if let Some(map) = range_runs.get_mut(prior) {
                 map["grid_fusion"] = proof;
             } else {
