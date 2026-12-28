@@ -28,6 +28,8 @@ fn compact_scalar_math_preserves_platform_results() {
                 &prepared,
                 false,
                 false,
+                &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
+                None,
             )
             .unwrap();
             let (_, object_metadata) =

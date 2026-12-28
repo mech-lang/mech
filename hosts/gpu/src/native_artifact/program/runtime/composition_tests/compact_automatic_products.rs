@@ -62,14 +62,30 @@ fn test_module() -> JITModule {
         default_libcall_names(),
     )
     .unwrap();
-    builder.symbol(
-        "mech_compact_allocate",
-        runtime::mech_compact_allocate as *const u8,
-    );
-    builder.symbol("mech_compact_free", runtime::mech_compact_free as *const u8);
-    builder.symbol(
-        "mech_compact_writable",
-        runtime::mech_compact_writable as *const u8,
+    // The selected storage plan can call any of the paired, owned or
+    // borrowed product entry points. Register the actual compact runtime
+    // exports, including when the host executable hides its symbols.
+    macro_rules! register {
+        ($($name:ident),+ $(,)?) => {
+            $(builder.symbol(stringify!($name), runtime::$name as *const u8);)+
+        };
+    }
+    register!(
+        mech_compact_allocate,
+        mech_compact_allocate_checked_inline_f64_output,
+        mech_compact_allocate_exact_borrowed_product_output,
+        mech_compact_allocate_f64_output_pair,
+        mech_compact_allocate_inline_f64_output_pair,
+        mech_compact_allocate_owned_dense_product_output,
+        mech_compact_allocate_owned_inline_f64_output,
+        mech_compact_allocate_owned_inline_f64_output_pair,
+        mech_compact_allocate_owned_row_product_output,
+        mech_compact_free,
+        mech_compact_release_nullable,
+        mech_compact_release_owner,
+        mech_compact_requires_source_allocations,
+        mech_compact_writable,
+        mech_compact_writable_inline_f64,
     );
     JITModule::new(builder)
 }
@@ -181,7 +197,14 @@ fn compact_automatic_products_reject_unused_aliases_and_preserve_first_failure()
         let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, plan).unwrap();
         let mut module = test_module();
         let meta =
-            crate::native_artifact::program::compact::define(&mut module, &prepared, false, false)
+            crate::native_artifact::program::compact::define(
+                &mut module,
+                &prepared,
+                false,
+                false,
+                &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
+                None,
+            )
                 .unwrap();
         module.finalize_definitions().unwrap();
         let symbol = |name| {
@@ -269,7 +292,14 @@ fn compact_product_epilogue_checks_shapes_and_matches_dynamic_bits() {
         let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, plan).unwrap();
         let mut module = test_module();
         let meta =
-            crate::native_artifact::program::compact::define(&mut module, &prepared, false, false)
+            crate::native_artifact::program::compact::define(
+                &mut module,
+                &prepared,
+                false,
+                false,
+                &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
+                None,
+            )
                 .unwrap();
         let route = &meta["automatic_matrix_storage"];
         assert_eq!(route["selected"], true);
@@ -517,7 +547,14 @@ fn compact_product_epilogue_trailing_scalar_and_first_unsupported_operation() {
         let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, plan).unwrap();
         let mut module = test_module();
         let meta =
-            crate::native_artifact::program::compact::define(&mut module, &prepared, false, false)
+            crate::native_artifact::program::compact::define(
+                &mut module,
+                &prepared,
+                false,
+                false,
+                &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
+                None,
+            )
                 .unwrap();
         let ports = meta["inputs"].as_array().unwrap();
         let layout = ports
@@ -573,7 +610,14 @@ fn compact_product_chain_keeps_stage_results_live_through_the_next_product() {
         let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, plan).unwrap();
         let mut module = test_module();
         let meta =
-            crate::native_artifact::program::compact::define(&mut module, &prepared, false, false)
+            crate::native_artifact::program::compact::define(
+                &mut module,
+                &prepared,
+                false,
+                false,
+                &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
+                None,
+            )
                 .unwrap();
         let route = &meta["automatic_matrix_storage"];
         assert_eq!(route["selected"], true);
