@@ -184,7 +184,7 @@ impl CanonicalSourceFrontend {
             return Err(inliner.unsupported("more sends than the checked write bound"));
         }
         inliner.retain_writer_view(module)?;
-        inliner.builder.publish("result", None, last, source);
+        let result = inliner.builder.publish_program_result(last, source, true);
         let mut private_states = BTreeMap::new();
         for (name, id) in inliner.retained {
             if matches!(module.storage_kind(&name), Some(Kind::Nominal { .. })) {
@@ -206,14 +206,10 @@ impl CanonicalSourceFrontend {
         graph.state_units = inliner.state_units;
         graph.private_states = private_states;
         if let Some(key) = result_key {
-            graph.output_keys.insert(0, key);
+            graph.output_keys.insert(result.output, key);
         }
         graph.document_owner = Some(document.scope_id());
-        graph.document_outputs = Box::new([SourceDocumentOutput {
-            output: 0,
-            kind: SourceDocumentOutputKind::Program,
-            visible: true,
-        }]);
+        graph.document_outputs = Box::new([result]);
         Ok(graph)
     }
 }

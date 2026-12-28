@@ -676,3 +676,35 @@ take-altitude(a<altitude>) => (v<m>) :=
         }
     });
 }
+
+#[test]
+fn tick_program_result_precedes_interactive_bindings() {
+    cpu(check_tick_result);
+}
+
+pub fn check_tick_result(ex: &GraphNumericBackend, opt: Optimizations) {
+    let explicit = include_str!("../../../../examples/draft16/counter.mec");
+    let implicit = explicit.trim_end().strip_suffix("\nrow").unwrap();
+    let expression = implicit.replace("row := ", "");
+    for body in [explicit, implicit, expression.as_str()] {
+        for prefix in ["", "distance<m> := 1\n"] {
+            let source = format!("{prefix}{body}");
+            on_routes(ex, opt, &source, |rt| {
+                if !prefix.is_empty() {
+                    let named = rt.root_symbol_value("distance").unwrap();
+                    assert_eq!(named.value().canonical_data_draft().unwrap(), bits(1.0));
+                }
+                for n in 0..=2 {
+                    if n > 0 {
+                        rt.step_active_program().unwrap();
+                    }
+                    assert_eq!(
+                        output(rt),
+                        Data::Matrix(vec![Data::U64(n), Data::U64(2 * n)].into()),
+                        "{source}"
+                    );
+                }
+            });
+        }
+    }
+}

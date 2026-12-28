@@ -179,7 +179,9 @@ impl<'a> Inliner<'a, '_> {
         let mut output_keys = BTreeMap::new();
         let mut private_states = BTreeMap::new();
         let mut values = Scope::new();
-        let mut last = None;
+        // Keep declaration order for interactive inspection. As in ordinary
+        // documents, only publish those bindings after the logical result.
+        let mut bindings = Vec::new();
         let mut result_expr = None;
         // Use the checked input boundary. The scratch edges in
         // the handler are private to that activation. Later definitions
@@ -309,15 +311,10 @@ impl<'a> Inliner<'a, '_> {
             if opaque {
                 continue;
             }
-            if let Some(key) = identity {
-                output_keys.insert(self.builder.outputs.len() as u32, key);
-            }
-            self.builder
-                .publish_interactive_binding(name, edge, self.source);
-            last = Some(edge);
+            bindings.push((name.as_str(), edge, identity));
         }
 
-        if let Some((expr, stmt)) = result_expr {
+        let (edge, identity) = if let Some((expr, stmt)) = result_expr {
             let result = stmt
                 .checked
                 .get()
@@ -327,14 +324,26 @@ impl<'a> Inliner<'a, '_> {
                 return Err(self.unsupported("publication of a private representation"));
             }
             let value = self.initial_value(module, &values, &locals, expr, result, &slots)?;
-            if let Some(key) = aggregates::storage_key(kind) {
+            (value, aggregates::storage_key(kind))
+        } else if let Some(&(_, edge, identity)) = bindings.last() {
+            (edge, identity)
+        } else {
+            // A callback binding has no publicly inspectable numeric value.
+            (
+                self.builder.pack_activation_values(vec![], self.source)?,
+                None,
+            )
+        };
+        let result = self.builder.publish_program_result(edge, self.source, true);
+        if let Some(key) = identity {
+            output_keys.insert(result.output, key);
+        }
+        for (name, edge, identity) in bindings {
+            if let Some(key) = identity {
                 output_keys.insert(self.builder.outputs.len() as u32, key);
             }
-            self.builder.publish("result", None, value, self.source);
-        } else if last.is_none() {
-            // A callback binding has no publicly inspectable numeric value.
-            let unit = self.builder.pack_activation_values(vec![], self.source)?;
-            self.builder.publish("result", None, unit, self.source);
+            self.builder
+                .publish_interactive_binding(name, edge, self.source);
         }
         self.builder.order_document_state_writers();
         let mut graph = self.builder.finish()?;
@@ -347,6 +356,7 @@ impl<'a> Inliner<'a, '_> {
         graph.output_keys = output_keys;
         graph.private_states = private_states;
         graph.document_owner = Some(document.scope_id());
+        graph.document_outputs = Box::new([result]);
         Ok(graph)
     }
     // Keep each fallible region in source order relative to provider actions.

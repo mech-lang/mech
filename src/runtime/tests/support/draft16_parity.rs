@@ -648,6 +648,11 @@ fn on_modules(
             }
             .unwrap_or_else(|e| panic!("{route:?} {source}: {e:?}"));
             assert_eq!(loaded.info.program_revision, Some(artifact.revision()));
+            // The load outcome feeds the CLI. Querying the same graph must
+            // not mask an initializer published ahead of its actual result.
+            if let Some(result) = rt.program_output_value().unwrap() {
+                assert_eq!(loaded.initial_value, result, "{route:?}: {source}");
+            }
             check(&mut rt);
         });
     }

@@ -699,16 +699,11 @@ fn compile_collected_document(
             "retained document boundary has no result".to_owned(),
         ));
     }
-    let result_output = builder.outputs.len() as u32;
-    builder.publish("result", None, last.value, &last.syntax);
+    let result = builder.publish_program_result(last.value, &last.syntax, last.program_visible);
     if interactive {
         builder.outputs.extend(constraint_outputs);
     }
-    let mut output_bindings = vec![SourceDocumentOutput {
-        output: result_output,
-        kind: SourceDocumentOutputKind::Program,
-        visible: last.program_visible,
-    }];
+    let mut output_bindings = vec![result];
     let mut document_exports = Vec::new();
     let mut exported_names = BTreeSet::new();
     for export in exports {

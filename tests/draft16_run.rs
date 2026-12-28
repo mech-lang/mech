@@ -359,6 +359,31 @@ fn draft16_closed_calls_use_the_resident_external_graph() {
     );
 }
 
+#[cfg(feature = "pretty_print")]
+#[test]
+fn run_prints_the_program_result_before_named_tick_bindings() {
+    let counter = include_str!("../examples/draft16/counter.mec");
+    let directory = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let path = directory.path().join("counter.mec");
+    for prefix in ["", "distance<m> := 1\n"] {
+        std::fs::write(&path, format!("{prefix}{counter}")).unwrap();
+        for args in [
+            vec![path.to_str().unwrap()],
+            vec!["--no-opt", path.to_str().unwrap()],
+        ] {
+            let printed = success(
+                Command::new(env!("CARGO_BIN_EXE_mech"))
+                    .args(["--no-config", "run"])
+                    .args(args)
+                    .current_dir(env!("CARGO_MANIFEST_DIR"))
+                    .output()
+                    .unwrap(),
+            );
+            assert!(printed.trim_end().ends_with("[0 0]"), "{printed}");
+        }
+    }
+}
+
 #[cfg(feature = "build")]
 #[test]
 fn build_uses_the_same_default_graph_and_bytecode_needs_no_source_flags() {

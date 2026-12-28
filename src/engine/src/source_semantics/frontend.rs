@@ -9515,6 +9515,23 @@ impl SemanticBuilder {
         });
     }
 
+    /// A loader can read the program result before requesting any
+    /// interactive bindings. Record its identity at the point of publication.
+    fn publish_program_result(
+        &mut self,
+        value: PendingValue,
+        syntax: &SyntaxNode,
+        visible: bool,
+    ) -> SourceDocumentOutput {
+        let output = self.outputs.len() as u32;
+        self.publish("result", None, value, syntax);
+        SourceDocumentOutput {
+            output,
+            kind: SourceDocumentOutputKind::Program,
+            visible,
+        }
+    }
+
     fn publish_interactive_binding(
         &mut self,
         lexical_name: &str,
