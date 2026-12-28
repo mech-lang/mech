@@ -9,12 +9,16 @@ use mech_engine::native_artifact::{
 };
 use std::collections::BTreeSet;
 
+#[path = "grid_fusion/checks.rs"]
+mod checks;
 #[path = "grid_fusion/coordinates.rs"]
 mod coordinates;
 #[path = "grid_fusion/emit.rs"]
 mod emit;
 #[path = "grid_fusion/metal.rs"]
 mod metal;
+#[path = "grid_fusion/reuse.rs"]
+mod reuse;
 use coordinates::Index;
 
 #[derive(Clone, Copy, Debug)]
@@ -162,11 +166,13 @@ impl Graph {
 pub(in crate::native_artifact::program::compact) struct Fusion {
     metal: bool,
     graph: Graph,
+    checks: BTreeSet<usize>,
     side: u32,
     root: usize,
     output: usize,
     after: Block,
     retire: Vec<usize>,
+    reuse: Option<reuse::Reuse>,
 }
 impl Fusion {
     pub(in crate::native_artifact::program::compact) fn derive(
@@ -323,6 +329,9 @@ impl Fusion {
                         if k == 0
                             || k > i32::MAX as u64 / 8
                             || graph.bindings.contains_key(&source.get())
+                            || !matches!(&layout.ty(source.get()).kind,
+                                LayoutKind::Array { element } if matches!(element.kind,
+                                    LayoutKind::Scalar { float: true, bytes: 8, .. }))
                             || !matches!(
                                 layout.ty(output.get()).kind,
                                 LayoutKind::Scalar {
@@ -464,17 +473,40 @@ impl Fusion {
             {
                 continue;
             }
+            // Metal reserves four buffer slots for output, fault, side and
+            // constants. The remaining 27 slots hold immutable input grids.
+            if metal
+                && graph
+                    .nodes
+                    .iter()
+                    .filter(|node| matches!(node, Node::Grid(_)))
+                    .count()
+                    > 27
+            {
+                break;
+            }
             if !emit::bounded(&graph, root) {
                 continue;
             }
+            let retire = owners.retire_bypass(entry, site as usize, &[owner]);
+            let reuse = if metal {
+                None
+            } else {
+                reuse::Reuse::derive(&graph, root, |id| {
+                    let slot = layout.slot(id) + ARRAY_OWNER;
+                    retire.contains(&slot) && owners.can_finish_consumed_source(entry, slot)
+                })
+            };
             best = Some(Self {
                 metal,
                 graph: graph.clone(),
+                checks: checks::required(&graph.nodes),
                 side,
                 root,
                 output,
                 after,
-                retire: owners.retire_bypass(entry, site as usize, &[owner]),
+                retire,
+                reuse,
             });
         }
         best

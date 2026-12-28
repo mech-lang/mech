@@ -8,7 +8,7 @@ use crate::native_artifact::compiler::f64_arithmetic;
 type Offset = [i8; 3];
 type Key = (usize, Offset);
 
-fn visit(g: &Graph, key: Key, set: &mut BTreeSet<Key>) -> bool {
+pub(super) fn visit(g: &Graph, key: Key, set: &mut BTreeSet<Key>) -> bool {
     if !set.insert(key) {
         return true;
     }
@@ -50,6 +50,7 @@ fn wrap(b: &mut FunctionBuilder<'_>, x: Value, delta: i8, n: Value) -> Value {
 
 struct Row<'a> {
     nodes: &'a [Node],
+    checks: &'a BTreeSet<usize>,
     values: BTreeMap<Key, Value>,
     loaded: &'a BTreeMap<usize, Value>,
     rows: &'a BTreeMap<[i8; 2], Value>,
@@ -95,6 +96,7 @@ impl Row<'_> {
                 self.ops += 1;
                 f64_arithmetic(b, op, left, right)
             }
+            Node::Check(x) if !self.checks.contains(&i) => self.eval(b, x, d),
             Node::Check(x) => {
                 let value = self.eval(b, x, d);
                 let bits = b.ins().bitcast(types::I64X2, MemFlags::new(), value);
@@ -114,7 +116,7 @@ impl Row<'_> {
     }
 }
 
-fn start(b: &mut FunctionBuilder<'_>) -> (Block, Value) {
+pub(super) fn start(b: &mut FunctionBuilder<'_>) -> (Block, Value) {
     let body = b.create_block();
     let zero = b.ins().iconst(types::I64, 0);
     b.append_block_param(body, types::I64);
@@ -122,7 +124,7 @@ fn start(b: &mut FunctionBuilder<'_>) -> (Block, Value) {
     b.switch_to_block(body);
     (body, b.block_params(body)[0])
 }
-fn end(b: &mut FunctionBuilder<'_>, body: Block, i: Value, step: i64, n: Value) {
+pub(super) fn end(b: &mut FunctionBuilder<'_>, body: Block, i: Value, step: i64, n: Value) {
     let done = b.create_block();
     let next = b.ins().iadd_imm(i, step);
     let more = b.ins().icmp(IntCC::UnsignedLessThan, next, n);
@@ -140,9 +142,14 @@ impl Fusion {
         arrays: &Arrays,
         first: Value,
         count: Value,
-        result: &[Value],
+        result: Option<&[Value]>,
         error: Block,
     ) -> Result<serde_json::Value, NativeCompileError> {
+        // Try exclusive reuse before the caller allocates a full private
+        // destination. Every miss still has the pristine source available.
+        if result.is_none() && self.reuse.is_none() {
+            return Ok(serde_json::Value::Null);
+        }
         let decline = b.create_block();
         b.append_block_param(decline, types::I64);
         b.set_cold_block(decline);
@@ -153,7 +160,11 @@ impl Fusion {
             (IntCC::Equal, first, 0),
             (IntCC::Equal, odd, 0),
             (IntCC::UnsignedGreaterThanOrEqual, n, 4),
-            (IntCC::UnsignedLessThanOrEqual, n, 1 << 18),
+            (
+                IntCC::UnsignedLessThanOrEqual,
+                n,
+                if self.metal { 1024 } else { 1 << 18 },
+            ),
         ] {
             let valid = b.ins().icmp_imm(cc, v, k);
             guard(b, valid, decline, INVALID);
@@ -166,6 +177,7 @@ impl Fusion {
             op.check_shape(b, [one, count], decline);
         }
         let mut loaded = BTreeMap::new();
+        let mut views = BTreeMap::new();
         for (i, node) in self.graph.nodes.iter().enumerate() {
             let lanes = |b: &mut FunctionBuilder<'_>, id| {
                 let base = layout.slot(id);
@@ -179,7 +191,9 @@ impl Fusion {
                     let full = b.ins().icmp(IntCC::Equal, v.columns, count);
                     let ok = b.ins().band(row, full);
                     guard(b, ok, decline, INVALID);
-                    v.data
+                    let data = v.data;
+                    views.insert(id, v);
+                    data
                 }
                 Node::Weight(id, k) => {
                     let v = lanes(b, id);
@@ -192,6 +206,7 @@ impl Fusion {
                     let x = b
                         .ins()
                         .load(types::F64, MemFlags::new(), v.data, ((k - 1) * 8) as i32);
+                    views.insert(id, v);
                     b.ins().splat(types::F64X2, x)
                 }
                 Node::Constant(id) => {
@@ -203,11 +218,37 @@ impl Fusion {
             };
             loaded.insert(i, value);
         }
+        let mut window = None;
+        let target;
+        let no_checks = BTreeSet::new();
+        let (result, checks) = match result {
+            Some(fresh) => (fresh, &self.checks),
+            None => {
+                let reuse = self.reuse.expect("prevalidated last-use candidate");
+                target = reuse.admit(
+                    module,
+                    b,
+                    arrays,
+                    &self.graph.nodes,
+                    &loaded,
+                    &views,
+                    count,
+                    decline,
+                )?;
+                if reuse.window {
+                    window = Some(reuse::Window::new(
+                        b, arrays, layout, reuse.id, target[0], plane, decline,
+                    )?);
+                }
+                (target.as_slice(), &no_checks)
+            }
+        };
         let saved = if self.metal {
             self.offload(module, b, &loaded, n, result[0], decline, error)?;
             0
         } else {
             let (planes, z) = start(b);
+            let destinations = window.as_ref().map(|w| w.destinations(b, z));
             let (rows, y) = start(b);
             let mut offsets = BTreeMap::new();
             for dz in -1..=2 {
@@ -223,6 +264,7 @@ impl Fusion {
             let (pairs, x) = start(b);
             let mut row = Row {
                 nodes: &self.graph.nodes,
+                checks,
                 values: BTreeMap::new(),
                 loaded: &loaded,
                 rows: &offsets,
@@ -242,14 +284,30 @@ impl Fusion {
                 guard(b, ok, decline, STATUS_ARITHMETIC);
             }
             let bytes = b.ins().ishl_imm(x, 3);
-            let dest = b.ins().iadd(result[0], bytes);
-            for (i, v) in [(0, a), (1, c)] {
-                let ptr = b.ins().iadd(dest, offsets[&[0, i]]);
-                b.ins().store(MemFlags::new(), v, ptr, 0);
+            if let Some(targets) = destinations {
+                let start = b.ins().imul(y, n);
+                let start = b.ins().ishl_imm(start, 3);
+                let address = b.ins().iadd(start, bytes);
+                for (dst, v) in targets.into_iter().zip([a, c]) {
+                    let ptr = b.ins().iadd(dst, address);
+                    b.ins().store(MemFlags::new(), v, ptr, 0);
+                }
+            } else {
+                let dest = b.ins().iadd(result[0], bytes);
+                for (i, v) in [(0, a), (1, c)] {
+                    let ptr = b.ins().iadd(dest, offsets[&[0, i]]);
+                    b.ins().store(MemFlags::new(), v, ptr, 0);
+                }
             }
             end(b, pairs, x, 2, n);
             end(b, rows, y, 1, n);
+            if let Some(w) = &window {
+                w.advance(b, z);
+            }
             end(b, planes, z, 2, n);
+            if let Some(w) = window {
+                w.finish(b, arrays, n, error);
+            }
             2 * per_plane - row.ops
         };
         let output = [result[0], count, result[2], one, count, result[5]];
@@ -261,7 +319,8 @@ impl Fusion {
         Ok(
             serde_json::json!({"metal":self.metal,"maps":self.graph.maps,"nodes":self.graph.nodes.len(),
             "checked_nodes":self.graph.nodes.iter().filter(|node|matches!(node,Node::Check(_))).count(),
-            "saved_vector_ops":saved}),
+            "reuse": self.reuse.map(|r| serde_json::json!({"planes": if r.window {4} else {0}, "exponent": r.exponent})),
+            "required_checks":self.checks.len(), "saved_vector_ops":saved}),
         )
     }
 }

@@ -7,7 +7,7 @@ use cranelift_module::{DataDescription, Module};
 use std::fmt::Write;
 
 fn eval(
-    nodes: &[Node],
+    fusion: &Fusion,
     i: usize,
     mut d: [i8; 3],
     code: &mut String,
@@ -17,7 +17,7 @@ fn eval(
     if let Some(&id) = seen.get(&key) {
         return id;
     }
-    let expr = match nodes[i] {
+    let expr = match fusion.graph.nodes[i] {
         Node::Grid(_) => {
             let [x, y, z] = d;
             format!("g{i}[cell64(p,n,{x},{y},{z})]")
@@ -25,11 +25,13 @@ fn eval(
         Node::Constant(_) | Node::Weight(..) => format!("args[{i}]"),
         Node::Shift(x, axis, delta) => {
             d[axis] += delta;
-            return eval(nodes, x, d, code, seen);
+            return eval(fusion, x, d, code, seen);
         }
         Node::Check(x) => {
-            let a = eval(nodes, x, d, code, seen);
-            writeln!(code, "bad |= invalid64(v{a});").unwrap();
+            let a = eval(fusion, x, d, code, seen);
+            if fusion.checks.contains(&i) {
+                writeln!(code, "bad |= invalid64(v{a});").unwrap();
+            }
             format!("v{a}")
         }
         Node::Binary(op, x, y) => {
@@ -39,8 +41,8 @@ fn eval(
                 Op::F64Mul => "mul64",
                 _ => unreachable!(),
             };
-            let a = eval(nodes, x, d, code, seen);
-            let b = eval(nodes, y, d, code, seen);
+            let a = eval(fusion, x, d, code, seen);
+            let b = eval(fusion, y, d, code, seen);
             format!("{op}(v{a},v{b})")
         }
     };
@@ -106,13 +108,7 @@ kernel void grid64(device ulong* dst [[buffer(0)]],device atomic_uint* fault [[b
             b.ins().stack_store(value, slot, offset(len + i)?);
         }
         kernel.push_str("uint3 p [[thread_position_in_grid]]) {\nbool bad = false;\n");
-        let root = eval(
-            &self.graph.nodes,
-            self.root,
-            [0; 3],
-            &mut kernel,
-            &mut BTreeMap::new(),
-        );
+        let root = eval(self, self.root, [0; 3], &mut kernel, &mut BTreeMap::new());
         writeln!(kernel,"if (bad) atomic_store_explicit(fault,1u,memory_order_relaxed);\ndst[cell64(p,n,0,0,0)]=v{root};\n}}").unwrap();
         kernel.push('\0');
         let id = module

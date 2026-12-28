@@ -2578,7 +2578,7 @@ fn define_entry<M: Module>(
                             {
                                 super::numeric_matrices::range_tail::grid_fusion::Fusion::derive(
                                     prepared, &collections, region, actions, layout, &owner_flow,
-                                    &flow, compiler_inputs.var_os("MECH_COMPACT_METAL_GRIDS").is_some(),
+                                    &flow, compiler_inputs.var("MECH_COMPACT_METAL_GRIDS").as_deref() == Ok("1"),
                                     available, resume,
                                 )
                             } else {

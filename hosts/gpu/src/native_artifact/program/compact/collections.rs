@@ -1159,6 +1159,10 @@ impl Collections {
             let first = b.use_var(cursor.start);
             chain.emit(b, plan, layout, words, arrays, first, count, views[0], element, error)?;
         }
+        if let Some(f) = fusion {
+            let first = b.use_var(cursor.start);
+            f.emit(module, b, layout, words, arrays, first, count, None, error)?;
+        }
         let reusable = tail.is_some_and(|tail| tail.reuse.is_some());
         let (combine, mut result) = if let Some(tail) = tail {
             let first = b.use_var(cursor.start);
@@ -1178,7 +1182,7 @@ impl Collections {
         }
         let proof = fusion.map(|f| {
             let first = b.use_var(cursor.start);
-            f.emit(module, b, layout, words, arrays, first, count, &result, error)
+            f.emit(module, b, layout, words, arrays, first, count, Some(&result), error)
         }).transpose()?;
         let prior = range_runs.len();
         linear_map_body::call(

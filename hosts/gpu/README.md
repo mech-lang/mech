@@ -430,6 +430,92 @@ programs or future revisions. Release comparisons must identify the exact
 source, input, execution route and finite policy. The production shell is
 secured-only; legacy trusted-mode environment settings do not change its grants.
 
+## Finite FP64 matrices and periodic grids
+
+The compact compiler reads the selected `MatrixRequireFinite` operation
+from the typed artifact. The [recipe](src/native_artifact/program/compact/recipes.rs)
+requires matching FP64 layouts. An FP64 element type alone allows infinity
+and NaN, and a product of two finite operands can overflow.
+
+The [ordinary lowering](src/native_artifact/program/compact/numeric_matrices.rs)
+validates the span and inspects the exponent of every element before
+publishing the array alias. Exponent 2047 signals an arithmetic error.
+The scan handles a final odd element separately. A later slice or scalar
+read cannot exempt an element that the source requires checking.
+
+For a straight-line sequence of pure maps, the
+[grid planner](src/native_artifact/program/compact/grid_fusion.rs) can
+replace intermediate arrays with values in registers. It establishes that
+only the last array escapes, inputs are available at entry, and the
+coordinate calculations implement periodic translations without unsigned
+overflow. Runtime guards check the range, dimensions and spans. The current
+schedule visits even cubes of side 4 through 2^18 with unit displacements.
+Other shapes can use the ordinary map. A caller observing individual
+allocations or source work retains the ordinary traversal.
+
+The planner keys a reused value by its definition and displacement on
+all three axes. Each sum keeps its original operands and rounding. Two
+adjacent planes can therefore share an identical subexpression. The
+[backward pass](src/native_artifact/program/compact/grid_fusion/checks.rs)
+removes a check only when a later check covers all its cells. A periodic
+translation visits every cell exactly once. Addition, subtraction and
+multiplication propagate a nonfinite operand, including infinity times
+zero, which produces NaN. A finite quotient can hide an infinite
+denominator, so the proof stops at division. On a failed check the
+compiler replays the original operations from the start of the private
+region to recover the source error before any result becomes visible.
+
+A separate [storage proof](src/native_artifact/program/compact/grid_fusion/reuse.rs)
+can reuse a dead input. The runtime verifies that the current heap owns
+the entire array exclusively and that every other input span is disjoint.
+Before writing anything it checks an input magnitude bound derived through
+every arithmetic operation. Bounds grow by one exponent for a sum or
+difference and by the sum of exponents for a product. A bound above 1023
+cannot establish finite FP64 results. If the proof or any guard fails, the
+private-output traversal remains available.
+
+A pointwise input can be overwritten immediately after its last read.
+For shifted reads, four output planes suffice. One holds plane zero across
+the seam, two alternate the pending odd plane, and one holds the current
+even plane. After computing planes z and z+1, planes z-1 and z have no
+remaining readers, except for plane zero. The last and first planes are
+committed after the final pair. Scratch use grows with area.
+
+## Experimental FP64 Metal qualification
+
+The [binary64 library](src/array_aot/metal/binary64.metal) uses integer
+operations for finite addition, subtraction, multiplication, division and
+square root, rounding to nearest with ties to even. It propagates an
+invalid marker for nonfinite inputs or results. This profile supports
+checked finite expressions. It does not preserve NaN payloads or implement
+general IEEE exception handling.
+
+* For a counted FP64 stream, pass `metal-f64` in place of `array` and omit
+  the worker count. The compiler emits a trusted plan and shader from the
+  same reduction and update instructions. Compile
+  [MetalStream.swift](src/array_aot/metal/MetalStream.swift) with
+  `swiftc -parse-as-library` and pass the path to `plan.json`. The host
+  accepts the input frame on stdin. One device thread reduces a row in
+  source order. Separate dispatches alternate snapshots. Only a complete,
+  successful output frame reaches stdout.
+* For compact programs, set `MECH_COMPACT_METAL_GRIDS=1` at compile time and
+  link [MetalGrid.swift](src/array_aot/metal/MetalGrid.swift) for the
+  `mech_metal_grid64` import. The compiler emits the verified maps as Metal
+  kernels. CPU code retains control flow, other operations and ownership.
+  This synchronous qualification bridge copies buffers, records dispatches
+  and reports device failures. An arithmetic failure requests source replay.
+
+From the repository root, with both qualification examples built, run
+
+```sh
+driver=target/release/examples/polybench_qualification
+python3 scripts/test-compact-finite.py "$driver"
+python3 scripts/test-compact-grid.py "$driver" --metal
+swift scripts/test-metal-binary64.swift hosts/gpu/src/array_aot/metal/binary64.metal
+```
+
+Omit `--metal` and the Swift command for CPU-only checks.
+
 ## Experimental FP32 Metal arrays
 
 With the CPU array driver build below, run

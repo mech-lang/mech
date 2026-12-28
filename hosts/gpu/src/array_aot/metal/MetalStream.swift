@@ -18,7 +18,16 @@ enum StreamError: Error { case invalidPlan, invalidFrame, device, arithmetic }
 
 @main
 struct Stream {
-    static func main() throws {
+    static func main() {
+        do {
+            try run()
+        } catch {
+            FileHandle.standardError.write(Data("Mech stream failed \(error)\n".utf8))
+            exit(1)
+        }
+    }
+
+    static func run() throws {
         guard CommandLine.arguments.count == 2 else { throw StreamError.invalidPlan }
         let path = URL(fileURLWithPath: CommandLine.arguments[1])
         let plan = try JSONDecoder().decode(StreamPlan.self, from: Data(contentsOf: path))
