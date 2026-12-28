@@ -261,6 +261,35 @@ impl Kind {
         }
     }
 
+    /// Pair each directly observable matrix with its counterpart in a concrete
+    /// kind. Tuple positions are zero based here, even for a single member.
+    /// Optional and opaque payloads are not unconditional size witnesses.
+    pub fn visit_matrix_pairs<'a>(
+        &'a self,
+        other: &Self,
+        mut visit: impl FnMut(&[usize], &'a [Size], &[Size]),
+    ) {
+        fn walk<'a>(
+            formal: &'a Kind,
+            concrete: &Kind,
+            path: &mut Vec<usize>,
+            visit: &mut impl FnMut(&[usize], &'a [Size], &[Size]),
+        ) {
+            match (formal, concrete) {
+                (Kind::Matrix(_, axes), Kind::Matrix(_, observed)) => visit(path, axes, observed),
+                (Kind::Tuple(fields), Kind::Tuple(values)) => {
+                    for (i, (field, value)) in fields.iter().zip(values).enumerate() {
+                        path.push(i);
+                        walk(field, value, path, visit);
+                        path.pop();
+                    }
+                }
+                _ => {}
+            }
+        }
+        walk(self, other, &mut Vec::new(), &mut visit);
+    }
+
     pub(super) fn visit_sizes(&self, visit: &mut impl FnMut(&str, bool)) {
         self.visit(false, &mut |k| {
             match k {
@@ -442,13 +471,13 @@ impl Signature {
         // A wildcard on a ranked matrix has an observable axis. Keep it
         // live, independently of other actuals with the same spelling.
         for (param, input) in self.inputs.iter().zip(actual) {
-            if let (Kind::Matrix(_, axes), Kind::Matrix(_, extents)) = (&param.kind, input) {
+            param.kind.visit_matrix_pairs(input, |_, axes, extents| {
                 for (axis, extent) in axes.iter().zip(extents) {
                     if let (Size::Bind(name) | Size::Name(name), Size::Any) = (axis, extent) {
                         evidence.sizes.entry(name.clone()).or_insert(Size::Any);
                     }
                 }
-            }
+            });
         }
         size::solve(&equations, &mut evidence.sizes)?;
         let specialized = evidence.signature(self)?;

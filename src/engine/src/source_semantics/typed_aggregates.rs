@@ -2,7 +2,7 @@
 //! addressing and publication. Only the semantic kind of each cell is
 //! needed here to select its numeric conversion.
 use super::*;
-use crate::draft16::{Extent, Number};
+use crate::draft16::{Extent, MatrixAxis, Number};
 use sha2::{Digest, Sha256};
 
 type Result<T> = std::result::Result<T, SourceSemanticError>;
@@ -145,7 +145,10 @@ impl Scalars<'_> {
             {
                 edge = self.ordered_value(|frame| {
                     frame.check_extents(
-                        &[(Extent::InputAxis(0, axis), Extent::Constant(*width))],
+                        &[(
+                            Extent::InputAxis(0, MatrixAxis::new(&[], axis)),
+                            Extent::Constant(*width),
+                        )],
                         &[edge],
                         None,
                     )?;
@@ -313,7 +316,15 @@ impl Scalars<'_> {
 
     /// Read an axis from its producer. A sequence length is an axis only
     /// when every other dimension is one.
-    fn axis_extent(&mut self, row: PendingValue, axis: usize) -> Result<PendingValue> {
+    fn axis_extent(
+        &mut self,
+        mut row: PendingValue,
+        position: &MatrixAxis,
+    ) -> Result<PendingValue> {
+        for &member in &position.members {
+            row = self.tuple_member(row, member)?;
+        }
+        let axis = position.axis;
         let axes = self.matrix_axes(row)?;
         let n = axes
             .get(axis)
@@ -345,10 +356,10 @@ impl Scalars<'_> {
         };
         match extent {
             Extent::Scalar(i) => get(*i),
-            Extent::InputAxis(i, axis) => self.axis_extent(get(*i)?, *axis),
+            Extent::InputAxis(i, axis) => self.axis_extent(get(*i)?, axis),
             Extent::ResultAxis(axis) => self.axis_extent(
                 result.ok_or_else(|| self.error("missing result extent"))?,
-                *axis,
+                axis,
             ),
             Extent::Constant(n) => Ok(self
                 .builder
@@ -415,6 +426,14 @@ impl Scalars<'_> {
         Ok(())
     }
 
+    fn tuple_member(&mut self, tuple: PendingValue, member: usize) -> Result<PendingValue> {
+        let ordinal = self
+            .builder
+            .constant(BuiltinSchema::U64, ValueDataDraft::U64(member as u64 + 1));
+        self.builder
+            .select_values(tuple, vec![Some(ordinal)], self.syntax)
+    }
+
     /// Reuse one producer edge. Its physical schema cannot distinguish
     /// two positions with different units and the same representation.
     fn store_member(&mut self, edge: PendingValue, from: &Kind, to: &Kind) -> Result<PendingValue> {
@@ -436,12 +455,7 @@ impl Scalars<'_> {
                     .ok_or_else(|| self.error("excessive tuple specialization"))?;
                 let mut members = Vec::with_capacity(a.len());
                 for (i, (source, dest)) in a.iter().zip(b).enumerate() {
-                    let ordinal = self
-                        .builder
-                        .constant(BuiltinSchema::U64, ValueDataDraft::U64(i as u64 + 1));
-                    let item =
-                        self.builder
-                            .select_values(edge, vec![Some(ordinal)], self.syntax)?;
+                    let item = self.tuple_member(edge, i)?;
                     members.push(self.store_member(item, source, dest)?);
                 }
                 self.builder.pack_tuple(members, self.syntax)
@@ -971,7 +985,10 @@ impl<'g> Scalars<'g> {
             for (i, (x, y)) in a.iter().zip(&b).enumerate() {
                 if !matches!((x, y), (Size::Fixed(m), Size::Fixed(n)) if m == n) {
                     self.check_extents(
-                        &[(Extent::InputAxis(0, i), Extent::InputAxis(1, i))],
+                        &[(
+                            Extent::InputAxis(0, MatrixAxis::new(&[], i)),
+                            Extent::InputAxis(1, MatrixAxis::new(&[], i)),
+                        )],
                         &[index, right.edge()],
                         None,
                     )?;

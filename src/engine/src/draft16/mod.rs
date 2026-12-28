@@ -35,7 +35,7 @@ pub use effects::{Bound, ProviderAccess, Recovery, Requirement, Summary};
 pub use host::{Capability, Delivery, Host, Operation};
 pub(crate) use instruction::{
     Arm, Body, CheckedBinary, CheckedCall, CheckedIteration, CheckedLambda, CheckedOperation,
-    CheckedValue, Dispatch, Expr, Extent, Form, Function, Statement,
+    CheckedValue, Dispatch, Expr, Extent, Form, Function, MatrixAxis, Statement,
 };
 use mech_core::type_system::kind::identifier;
 pub use mech_core::type_system::kind::{
@@ -523,7 +523,7 @@ struct Frame<'a> {
     selecting: bool,
     recording: bool,
     reads: Option<std::cell::RefCell<BTreeSet<String>>>,
-    size_axes: BTreeMap<String, (String, usize)>,
+    size_axes: BTreeMap<String, (String, MatrixAxis)>,
     #[cfg(test)]
     optimized: bool,
     active: BTreeMap<String, Vec<Kind>>,

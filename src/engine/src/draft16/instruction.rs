@@ -118,14 +118,31 @@ pub(crate) struct CheckedCall {
     pub sizes: CallSizes,
 }
 
+/// The matrix may be nested inside an input or return value. A path refers
+/// to the materialized argument/result edge of this particular invocation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct MatrixAxis {
+    pub members: Box<[usize]>,
+    pub axis: usize,
+}
+
+impl MatrixAxis {
+    pub fn new(path: &[usize], axis: usize) -> Self {
+        Self {
+            members: path.into(),
+            axis,
+        }
+    }
+}
+
 /// Identities belong to one invocation. A result-only binder has no
 /// relationship to an identically spelled binder at another call site.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Extent {
     Constant(u64),
     Scalar(usize),
-    InputAxis(usize, usize),
-    ResultAxis(usize),
+    InputAxis(usize, MatrixAxis),
+    ResultAxis(MatrixAxis),
     Computed(&'static str, Box<[Extent; 2]>),
 }
 
@@ -188,39 +205,38 @@ impl CallSizes {
             .map(|(i, (a, b))| (Some(i), &a.kind, &b.kind));
         let output = (None, declared.result.as_ref(), specialized.result.as_ref());
         for (input, formal, resolved) in inputs.chain([output]) {
-            let (Kind::Matrix(_, axes), Kind::Matrix(_, concrete)) = (formal, resolved) else {
-                continue;
-            };
-            for (axis, (size, extent)) in axes.iter().zip(concrete).enumerate() {
-                // The argument or return store enforces each fixed axis.
-                // It can witness a live scalar without measuring the row.
-                let actual = match (input, extent) {
-                    (_, Size::Fixed(n)) => Extent::Constant(*n),
-                    (Some(i), _) => Extent::InputAxis(i, axis),
-                    (None, _) => Extent::ResultAxis(axis),
-                };
-                let name = match size {
-                    Size::Bind(name) | Size::Name(name) => name,
-                    Size::Any | Size::Fixed(_) => continue,
-                    _ if matches!(extent, Size::Fixed(_)) => continue,
-                    _ => {
-                        computed.push((input, actual, size));
-                        continue;
-                    }
-                };
-                let witness = witnesses.entry(name).or_insert_with(|| actual.clone());
-                if *witness != actual {
-                    let list = if input.is_some() {
-                        &mut checks.inputs
-                    } else {
-                        &mut checks.returns
+            formal.visit_matrix_pairs(resolved, |path, axes, concrete| {
+                for (axis, (size, extent)) in axes.iter().zip(concrete).enumerate() {
+                    // The argument or return store enforces each fixed axis.
+                    // It can witness a live scalar without measuring the row.
+                    let actual = match (input, extent) {
+                        (_, Size::Fixed(n)) => Extent::Constant(*n),
+                        (Some(i), _) => Extent::InputAxis(i, MatrixAxis::new(path, axis)),
+                        (None, _) => Extent::ResultAxis(MatrixAxis::new(path, axis)),
                     };
-                    list.push((witness.clone(), actual.clone()));
-                    if matches!(actual, Extent::Constant(_)) {
-                        *witness = actual;
+                    let name = match size {
+                        Size::Bind(name) | Size::Name(name) => name,
+                        Size::Any | Size::Fixed(_) => continue,
+                        _ if matches!(extent, Size::Fixed(_)) => continue,
+                        _ => {
+                            computed.push((input, actual, size));
+                            continue;
+                        }
+                    };
+                    let witness = witnesses.entry(name).or_insert_with(|| actual.clone());
+                    if *witness != actual {
+                        let list = if input.is_some() {
+                            &mut checks.inputs
+                        } else {
+                            &mut checks.returns
+                        };
+                        list.push((witness.clone(), actual.clone()));
+                        if matches!(actual, Extent::Constant(_)) {
+                            *witness = actual;
+                        }
                     }
                 }
-            }
+            });
         }
         // Resolve after collecting every direct witness, independent of
         // parameter order. Never invert a live computed dimension.

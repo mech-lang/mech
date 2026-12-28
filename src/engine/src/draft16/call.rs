@@ -176,16 +176,19 @@ impl Frame<'_> {
         // Local annotations refer to the declared witnesses. Substitution
         // may have replaced their names with the caller's fresh extents.
         self.size_axes.clear();
-        for param in &template.signature.inputs {
-            if let (Some(input), Kind::Matrix(_, axes)) = (&param.name, &param.kind) {
-                for (axis, size) in axes.iter().enumerate() {
-                    if let Size::Bind(name) = size {
-                        self.size_axes
-                            .entry(name.clone())
-                            .or_insert_with(|| (input.clone(), axis));
+        for (param, resolved) in template.signature.inputs.iter().zip(&sig.inputs) {
+            let Some(input) = &param.name else { continue };
+            param
+                .kind
+                .visit_matrix_pairs(&resolved.kind, |path, axes, _| {
+                    for (axis, size) in axes.iter().enumerate() {
+                        if let Size::Bind(name) = size {
+                            self.size_axes
+                                .entry(name.clone())
+                                .or_insert_with(|| (input.clone(), MatrixAxis::new(path, axis)));
+                        }
                     }
-                }
-            }
+                });
         }
         self.recording = true;
         self.body(&instance, sig)?;

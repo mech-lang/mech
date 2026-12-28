@@ -1683,3 +1683,68 @@ pub fn check_exact_aggregate_stores(ex: &GraphNumericBackend, opt: Optimizations
         });
     }
 }
+
+#[test]
+fn fresh_tuple_extents() {
+    cpu(check_tuple_extents)
+}
+
+pub fn check_tuple_extents(ex: &GraphNumericBackend, opt: Optimizations) {
+    let make = "couple(a<[f64]:1,*n>, b<[bool]:1,*r>) => <tuple(matrix(f64, 1, *k), matrix(bool, 1, k))> := (a, b).";
+    let filter = "flags(x<[bool]:1,3>, mask<[bool]:1,3>) => <[bool]:1,*j> := [x[j] | j <- 1..=x_length, mask[j]].";
+    for (mask, shrink) in [("q", true), ("p", false)] {
+        let src = format!(
+            "{KEEP}\n{filter}\n{make}\n~p<[bool]:1,3> := [true true true]\n{MASK}\na := keep([1 2 3], q)\nb := flags([true false true], {mask})\npair := couple(a,b)\nout := pair.1\nout"
+        );
+        row(ex, opt, &src, shrink);
+    }
+    let values = format!(
+        "{KEEP}\n{filter}\n~p<[bool]:1,3> := [true true true]\n{MASK}\na := keep([1 2 3], q)\nb := flags([true false true], p)"
+    );
+    let project = "first(v<tuple(matrix(f64, 1, *k), matrix(bool, 1, k))>) => <[f64]:1,k> := v.1.";
+    row(
+        ex,
+        opt,
+        &format!("{values}\n{project}\nv := (a,b)\nout := first(v)\nout"),
+        false,
+    );
+    let nested = "nest(a<[f64]:1,*n>, b<[bool]:1,*r>) => <tuple(matrix(f64, 1, *k), tuple(bool, matrix(bool, 1, k)))> := (a,(true,b)).";
+    row(
+        ex,
+        opt,
+        &format!("{values}\n{nested}\nt := nest(a,b)\nout := t.1\nout"),
+        false,
+    );
+    rejects(
+        opt,
+        &format!("{make}\nres := couple([1 2 3], [true false])\nres"),
+        "shape mismatch",
+    );
+    let empty = format!(
+        "{KEEP}\n{filter}\n{make}\n~q<[bool]:1,3> := [true true true]\n~> tick {{ q = [false false false] }}\na := keep([1 2 3], q)\nb := flags([true false true], q)\npair := couple(a,b)\npair.1"
+    );
+    on_routes(ex, opt, &empty, |rt| {
+        assert_row(rt, &[1., 2., 3.]);
+        rt.step_active_program().unwrap();
+        assert_row(rt, &[]);
+    });
+    let module = format!("{make}\n<+ couple");
+    let client = format!("+> rows/{{couple}}\n{values}\npair := couple(a,b)\npair.1[3]");
+    on_modules(
+        ex,
+        opt,
+        &client,
+        Default::default(),
+        &[("rows", &module)],
+        |rt| {
+            assert_eq!(output(rt), bits(3.0));
+            for _ in 0..2 {
+                let e = rt
+                    .step_active_program()
+                    .expect_err("check the pair before indexing");
+                assert!(format!("{e:?}").contains("LexicalIntegrity"), "{e:?}");
+                assert_eq!(output(rt), bits(3.0));
+            }
+        },
+    );
+}

@@ -11,13 +11,24 @@ type Check<T = ()> = std::result::Result<T, Failure>;
 
 impl Extent {
     fn in_scope(&self, inputs: &[Param], output: Option<&Kind>) -> bool {
-        let axis = |k: &Kind, i: usize| matches!(k,Kind::Matrix(_,axes) if i < axes.len());
+        fn axis(mut kind: &Kind, location: &MatrixAxis) -> bool {
+            for &index in &location.members {
+                let Kind::Tuple(fields) = kind else {
+                    return false;
+                };
+                let Some(field) = fields.get(index) else {
+                    return false;
+                };
+                kind = field;
+            }
+            matches!(kind,Kind::Matrix(_,axes) if location.axis < axes.len())
+        }
         match self {
             Self::Scalar(i) => inputs.get(*i).is_some_and(
                 |p| matches!(&p.kind,Kind::Numeric(n) if n.repr==Repr::U64 && n.unit.is_scalar()),
             ),
-            Self::InputAxis(i, a) => inputs.get(*i).is_some_and(|p| axis(&p.kind, *a)),
-            Self::ResultAxis(a) => output.is_some_and(|k| axis(k, *a)),
+            Self::InputAxis(i, a) => inputs.get(*i).is_some_and(|p| axis(&p.kind, a)),
+            Self::ResultAxis(a) => output.is_some_and(|k| axis(k, a)),
             Self::Computed(_, pair) => pair.iter().all(|e| e.in_scope(inputs, output)),
             Self::Constant(_) => true,
         }

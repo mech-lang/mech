@@ -253,7 +253,7 @@ impl<'a> Frame<'a> {
                     Ok(Extent::Scalar(i))
                 } else if let Some((input, axis)) = self.size_axes.get(key) {
                     plan.sources.push(input.clone());
-                    Ok(Extent::InputAxis(i, *axis))
+                    Ok(Extent::InputAxis(i, axis.clone()))
                 } else {
                     Err(format!("missing size witness '{key}'"))
                 }
@@ -261,7 +261,8 @@ impl<'a> Frame<'a> {
             if let Extent::Constant(n) = expected {
                 *size = Size::Fixed(n);
             } else {
-                plan.checks.push((expected, Extent::ResultAxis(axis)));
+                plan.checks
+                    .push((expected, Extent::ResultAxis(MatrixAxis::new(&[], axis))));
             }
         }
         Ok(plan)
