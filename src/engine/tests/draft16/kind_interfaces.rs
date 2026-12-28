@@ -152,3 +152,21 @@ fn transfer_and_nested_bounds_cross_an_interface_without_a_body() {
         assert_eq!(&client.interface().kinds["emit"].kind, kind("single"));
     }
 }
+
+#[test]
+fn duplicate_decoded_interfaces_must_identify_one_producer() {
+    let a = checked("<u8>");
+    let b = checked("<u16>");
+    let user = "+> producer/<specimen>\n<local> := <specimen>\n<+ <local>";
+    let ok = Module::compile("client", user, &[a.clone(), a.clone()]).unwrap();
+    assert_eq!(ok.interface().kinds["local"].kind, a.kinds["specimen"].kind);
+    for imports in [[a.clone(), b.clone()], [b, a]] {
+        let error = Module::compile("client", user, &imports)
+            .err()
+            .expect("conflicting interfaces");
+        assert!(
+            error.contains("conflicting interfaces for producer"),
+            "{error}"
+        );
+    }
+}

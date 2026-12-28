@@ -41,9 +41,15 @@ fn sensor_view_and_projection_use_canonical_nodes() {
     );
     assert!(uses_extensions(&doc));
     let statements = lower_document(&doc).unwrap();
-    assert!(
-        matches!(&statements[0].form, Form::Import{selector,..} if selector=="relay/{<limited>,log}")
-    );
+    let Form::Import(import) = &statements[0].form else {
+        panic!()
+    };
+    assert_eq!(import.module().unwrap().syntax().text().unwrap(), "relay");
+    let items = import.explicit_items().unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0].syntax().text().unwrap(), "<limited>");
+    assert_eq!(items[1].syntax().text().unwrap(), "log");
+    assert_eq!(items[1].syntax().source().revision(), Revision(23));
     assert!(
         matches!(&statements[1].form, Form::Context{view,..} if view=="{:read(row<[u16]>),:write(line<string>)}")
     );
@@ -79,8 +85,17 @@ x := 1_000u64 |> next |3> next
 "#,
     );
     let statements = lower_document(&doc).unwrap();
-    assert!(
-        matches!(&statements[0].form, Form::Import{selector,alias:Some(alias)} if selector=="calendar/<month>" && alias=="<period>")
+    let Form::Import(import) = &statements[0].form else {
+        panic!()
+    };
+    assert_eq!(
+        import.module().unwrap().syntax().text().unwrap(),
+        "calendar"
+    );
+    assert_eq!(import.alias().unwrap().syntax().text().unwrap(), "⟨period⟩");
+    assert_eq!(
+        import.explicit_items().unwrap()[0].syntax().text().unwrap(),
+        "⟨month⟩"
     );
     assert!(
         matches!(&statements[1].form, Form::Kind{name,nominal:true,..} if name=="<strip(*T, n<u64>)>")

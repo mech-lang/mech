@@ -27,10 +27,7 @@ pub enum Form {
         event: String,
         statements: Vec<Statement>,
     },
-    Import {
-        selector: String,
-        alias: Option<String>,
-    },
+    Import(crate::document::CanonicalModuleImportBodySyntax),
     Export(String),
     Kind {
         name: String,

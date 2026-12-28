@@ -173,18 +173,10 @@ pub(crate) fn catalog_module(
     body: &CanonicalModuleImportBodySyntax,
     syntax: &SyntaxNode,
 ) -> Result<Option<String>, SourceSemanticError> {
-    use CanonicalModuleImportBodySyntax as Import;
-    let root = match body {
-        Import::Module(m) => m.module(),
-        Import::Suffix(m) => m.module(),
-        Import::AliasedItem(m) => {
-            if m.alias().is_some_and(|alias| alias.context().is_some()) {
-                return Ok(None);
-            }
-            m.module()
-        }
+    if body.alias().is_some_and(|alias| alias.context().is_some()) {
+        return Ok(None);
     }
-    .ok_or_else(|| {
+    let root = body.module().ok_or_else(|| {
         internal(
             SourceSemanticAnchor::for_node(syntax),
             "missing module name".into(),
@@ -228,34 +220,23 @@ pub(crate) fn catalog_items<'a>(
             .into_iter()
             .map(|(name, export)| (format!("{module}/{name}"), export))
             .collect()),
-        Import::AliasedItem(m) => {
-            let alias = m
-                .alias()
-                .and_then(|a| a.value())
-                .and_then(|a| a.path())
-                .ok_or_else(missing)?;
-            let item = m.item().ok_or_else(missing)?;
-            Ok(vec![select(
-                node_text(item.syntax())?,
-                Some(node_text(alias.syntax())?),
-            )?])
-        }
         Import::Suffix(m) if m.is_glob() => Ok(visible
             .into_iter()
             .map(|(name, export)| (leaf(name), export))
             .collect()),
-        Import::Suffix(m) => {
-            if let Some(group) = m.group() {
-                group
-                    .items()
-                    .map(|item| select(node_text(item.path().ok_or_else(missing)?.syntax())?, None))
-                    .collect()
-            } else {
-                Ok(vec![select(
-                    node_text(m.item().ok_or_else(missing)?.syntax())?,
-                    None,
-                )?])
-            }
+        _ => {
+            let alias = body
+                .alias()
+                .map(|alias| {
+                    let path = alias.value().and_then(|a| a.path()).ok_or_else(missing)?;
+                    node_text(path.syntax())
+                })
+                .transpose()?;
+            body.explicit_items()
+                .ok_or_else(missing)?
+                .into_iter()
+                .map(|item| select(node_text(item.syntax())?, alias.clone()))
+                .collect()
         }
     }
 }
@@ -343,28 +324,22 @@ mod catalog {
 
         pub(crate) fn select(
             &self,
-            node: &SyntaxNode,
+            module: &str,
+            body: &CanonicalModuleImportBodySyntax,
         ) -> Result<Option<Vec<(String, FunctionExport)>>, String> {
-            let body = ModuleImportSyntax::cast(node.clone())
-                .and_then(|m| m.body())
-                .ok_or("missing import body")?;
-            let Some(module) = catalog_module(&body, node).map_err(|e| e.to_string())? else {
-                return Ok(None);
-            };
-            if !has_module(self.distribution.as_deref(), &module) {
+            let node = body.syntax();
+            if !has_module(self.distribution.as_deref(), module) {
                 return Ok(None);
             }
             match self.distribution.as_deref() {
-                Some(catalog) => {
-                    catalog_items(&module, &body, node, catalog.module_exports(&module))
-                }
+                Some(catalog) => catalog_items(module, body, node, catalog.module_exports(module)),
                 None => catalog_items(
-                    &module,
-                    &body,
+                    module,
+                    body,
                     node,
                     LANGUAGE_EXPORTS
                         .iter()
-                        .filter(|e| e.module.as_ref() == Some(&module)),
+                        .filter(|e| e.module.as_deref() == Some(module)),
                 ),
             }
             .map(|items| Some(items.into_iter().map(|(k, v)| (k, v.clone())).collect()))

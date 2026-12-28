@@ -52,6 +52,17 @@ impl Module {
         catalog: crate::source_semantics::CatalogScope,
     ) -> Result<Self> {
         use syntax::Form;
+        // An embedding can supply the same decoded interface more than once.
+        // Reject conflicting contracts before looking up any individual item.
+        let mut interfaces = BTreeMap::new();
+        for interface in imports {
+            let key = interface.module.as_str();
+            if let Some(previous) = interfaces.insert(key, interface)
+                && previous != interface
+            {
+                return Err(format!("conflicting interfaces for {key}"));
+            }
+        }
         let mut m = Self::empty(name, catalog)?;
         let mut kinds = vec![];
         let mut declarations = Declarations::default();
@@ -63,14 +74,8 @@ impl Module {
             let stmt = syntax::retained::statement(&node)?;
             let line = stmt.line;
             match stmt.form {
-                Form::Import { selector, alias } => m
-                    .import(
-                        &stmt.node,
-                        &selector,
-                        alias.as_deref(),
-                        imports,
-                        &mut declarations,
-                    )
+                Form::Import(body) => m
+                    .import(&body, &interfaces, &mut declarations)
                     .map_err(|e| format!("{name}:{line}: {e}"))?,
                 Form::Export(s) => m.selections.push(s),
                 Form::Handler { event, statements } => {
@@ -329,29 +334,40 @@ impl Module {
         Ok(())
     }
 
-    pub(super) fn import(
+    #[cfg(feature = "compiler")]
+    fn import(
         &mut self,
-        node: &mech_syntax::document::SyntaxNode,
-        selector: &str,
-        alias: Option<&str>,
-        imports: &[Interface],
+        body: &mech_syntax::document::CanonicalModuleImportBodySyntax,
+        imports: &BTreeMap<&str, &Interface>,
         declarations: &mut Declarations,
     ) -> Result<()> {
-        if let Some(name) = alias.filter(|a| a.starts_with('@')) {
+        use mech_syntax::document::{AstNode, CanonicalModuleImportBodySyntax as Import};
+        use syntax::retained::{kirby, text};
+        let node = body.syntax();
+        let root = text(body.module().ok_or("missing module name")?.syntax())?;
+        let alias = body.alias().map(|a| kirby(a.syntax())).transpose()?;
+        if let Some(name) = alias.as_deref().filter(|a| a.starts_with('@')) {
             identifier(&name[1..])?;
+            let Import::AliasedItem(item) = body else {
+                return Err("missing provider item".into());
+            };
+            let selector = format!(
+                "{root}/{}",
+                text(item.item().ok_or("missing provider item")?.syntax())?
+            );
             let port = |operation: &str, path: &str| Access {
                 operation: operation.into(),
                 path: path.into(),
                 payload: Some(Kind::String),
             };
-            let view = match selector {
+            let view = match selector.as_str() {
                 "cli/stdout" | "cli/stderr" => vec![port(":write", "line"), port(":write", "text")],
                 "cli/args" | "cli/env" => vec![port(":read", "*")],
                 _ => return Err(format!("unresolved provider {selector}")),
             };
-            return self.bind_view(name, selector, view);
+            return self.bind_view(name, &selector, view);
         }
-        if let Some(items) = self.catalog.select(node)? {
+        if let Some(items) = self.catalog.select(&root, body)? {
             for (local, export) in &items {
                 identifier(local)?;
                 declarations
@@ -367,36 +383,49 @@ impl Module {
             }
             return Ok(());
         }
-        let external = imports
-            .iter()
-            .filter(|i| {
-                selector == i.module
-                    || selector
-                        .strip_prefix(&i.module)
-                        .is_some_and(|s| s.starts_with('/'))
-            })
-            .max_by_key(|i| i.module.len())
-            .ok_or_else(|| format!("missing module for {selector}"))?;
+        let mut qualified = matches!(body, Import::Module(_));
+        let mut items = body
+            .explicit_items()
+            .ok_or("missing import selector")?
+            .into_iter()
+            .map(|i| kirby(i.syntax()))
+            .collect::<Result<Vec<_>>>()?;
+        // A single path may itself name a nested module in the embedding
+        // API. Prefer its longest complete module prefix. A group is always
+        // relative to its explicit root, even if it contains only one item.
+        let mut module = root;
+        if let [item] = &mut items[..]
+            && !matches!(body, Import::Suffix(m) if m.group().is_some())
+        {
+            let path = format!("{module}/{item}");
+            let mut prefix = path.as_str();
+            while prefix.len() > module.len() {
+                if imports.contains_key(prefix) {
+                    module = prefix.to_owned();
+                    qualified = prefix.len() == path.len();
+                    if qualified {
+                        if alias.is_some() {
+                            return Err("rename one selected item at a time".into());
+                        }
+                        items.clear();
+                    } else {
+                        *item = path[prefix.len() + 1..].to_owned();
+                    }
+                    break;
+                }
+                let Some((shorter, _)) = prefix.rsplit_once('/') else {
+                    break;
+                };
+                prefix = shorter;
+            }
+        }
+        let external = *imports
+            .get(module.as_str())
+            .ok_or_else(|| format!("missing module for {module}"))?;
         external.validate()?;
-        self.dependencies
-            .insert(external.module.clone(), external.clone());
-        let suffix = &selector[external.module.len()..];
-        let mut items = vec![];
-        if matches!(suffix, "" | "/*") {
-            if alias.is_some() {
-                return Err("rename one selected item at a time".into());
-            }
-            for k in external.kinds.keys() {
-                items.push(format!("<{k}>"));
-            }
+        if qualified || matches!(body, Import::Suffix(m) if m.is_glob()) {
+            items.extend(external.kinds.keys().map(|k| format!("<{k}>")));
             items.extend(external.values.keys().cloned());
-        } else if let Some(group) = suffix.strip_prefix("/{").and_then(|s| s.strip_suffix('}')) {
-            if alias.is_some() {
-                return Err("rename one selected item at a time".into());
-            }
-            items.extend(group.split(',').map(str::to_owned));
-        } else {
-            items.push(suffix[1..].into());
         }
         // Plan every selector before exposing either namespace to resolution.
         // Repeated imports must agree on both the origin and its interface.
@@ -405,12 +434,12 @@ impl Module {
         for entry in items {
             let kind = bracketed(&entry);
             let key = kind.unwrap_or(&entry);
-            let local = match alias {
+            let local = match alias.as_deref() {
                 Some(text) if kind.is_some() != bracketed(text).is_some() => {
                     return Err(format!("selector role mismatch for {text}"));
                 }
                 Some(text) => bracketed(text).unwrap_or(text).to_owned(),
-                None if suffix.is_empty() => format!("{}/{key}", external.module),
+                None if qualified => format!("{}/{key}", external.module),
                 None => key.to_owned(),
             };
             identifier(&local)?;
@@ -451,6 +480,9 @@ impl Module {
         for (local, kind) in kinds {
             self.kinds.import(&local, kind.clone())?;
         }
+        self.dependencies
+            .entry(module)
+            .or_insert_with(|| external.clone());
         self.symbols.extend(
             values
                 .into_iter()

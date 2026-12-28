@@ -133,41 +133,6 @@ pub fn parameter(n: &Node) -> Result<(String, String)> {
     Ok((name, annotation.ok_or_else(|| unsupported(n))?))
 }
 
-fn import(n: &Node) -> Result<Form> {
-    use d::CanonicalModuleImportBodySyntax as Import;
-    let site = d::ModuleImportSyntax::cast(n.clone())
-        .and_then(|m| m.body())
-        .ok_or_else(|| unsupported(n))?;
-    let (selector, alias) = match site {
-        Import::Module(m) => (text(m.syntax())?, None),
-        Import::AliasedItem(m) => {
-            let root = m.module().ok_or_else(|| unsupported(n))?;
-            let item = m.item().ok_or_else(|| unsupported(n))?;
-            let alias = m.alias().ok_or_else(|| unsupported(n))?;
-            (
-                format!("{}/{}", text(root.syntax())?, kirby(item.syntax())?),
-                Some(kirby(alias.syntax())?),
-            )
-        }
-        Import::Suffix(m) => {
-            let root = m.module().ok_or_else(|| unsupported(n))?;
-            let suffix = if m.is_glob() {
-                "*".into()
-            } else if let Some(items) = m.group() {
-                let names = items
-                    .items()
-                    .map(|i| kirby(i.syntax()))
-                    .collect::<Result<Vec<_>>>()?;
-                format!("{{{}}}", names.join(","))
-            } else {
-                kirby(m.item().ok_or_else(|| unsupported(n))?.syntax())?
-            };
-            (format!("{}/{}", text(root.syntax())?, suffix), None)
-        }
-    };
-    Ok(Form::Import { selector, alias })
-}
-
 pub fn statement(n: &Node) -> Result<Statement> {
     let children = n.children().collect::<Vec<_>>();
     let form = match (n.kind(), children.as_slice()) {
@@ -217,7 +182,11 @@ pub fn statement(n: &Node) -> Result<Statement> {
                 value: rhs.clone(),
             }
         }
-        (K::ModuleImport, _) => import(n)?,
+        (K::ModuleImport, _) => Form::Import(
+            d::ModuleImportSyntax::cast(n.clone())
+                .and_then(|m| m.body())
+                .ok_or_else(|| unsupported(n))?,
+        ),
         (K::ExportDeclaration, [name]) => Form::Export(kirby(name)?),
         (K::KindDefine, [lhs, rhs]) => {
             let name = if lhs.kind() == K::Identifier {
