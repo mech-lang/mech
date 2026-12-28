@@ -2,7 +2,7 @@
 //! frontend supplies concrete matrix shapes. The graph determines all operator,
 //! iteration, storage, and scheduling choices. Unsupported graphs fail closed.
 use graph::{Expr, Graph, Id, Pattern};
-use mech_core::{DimensionExpr, FloatWidth, IntegerWidth, SchemaBody};
+use mech_core::{FloatWidth, IntegerWidth, Schema, SchemaBody, shape_for_resolved_extents};
 use mech_engine::ProgramArtifact;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -11,6 +11,7 @@ mod emit;
 pub(crate) mod graph;
 pub mod metal;
 mod products;
+mod rows;
 mod stream;
 
 type Result<T> = std::result::Result<T, String>;
@@ -61,24 +62,18 @@ impl Layout {
     }
 }
 
-fn matrix_type(body: &SchemaBody, shape: &[usize]) -> Result<&'static str> {
-    let SchemaBody::Matrix {
-        element,
-        dimensions,
-    } = body
-    else {
-        return Err("expected matrix schema".into());
+fn matrix_type(schema: &Schema, shape: &[usize]) -> Result<&'static str> {
+    let SchemaBody::Matrix { element, .. } = schema.body() else {
+        return Err("expected a matrix schema".into());
     };
-    require(
-        shape.len() == 2
-            && dimensions.len() == 2
-            && dimensions.iter().zip(shape).all(|(d, &n)| match d {
-                DimensionExpr::Constant(k) => *k == n as u64,
-                DimensionExpr::Parameter(_) => true,
-                _ => false,
-            }),
-        "incompatible matrix dimensions",
-    )?;
+    let &[m, n] = shape else {
+        return Err("expected two axes".into());
+    };
+    // A symbolic dimension is a constrained variable, not a wildcard. Use
+    // the same witness solver as native product publication. This checks
+    // equal parameters, dependent dimensions, constants and declared bounds.
+    shape_for_resolved_extents(schema, &[m as u64, n as u64])
+        .map_err(|e| format!("invalid axes {m} x {n}: {e:?}"))?;
     match element.as_ref() {
         SchemaBody::FloatingPoint(FloatWidth::W32) => Ok("f32"),
         SchemaBody::FloatingPoint(FloatWidth::W64) => Ok("f64"),
@@ -109,7 +104,7 @@ impl crate::ComputeLowerer {
             _ => Plan::Products(products::plan(&g, root, &mut layout, &mut objects)?),
         };
         require(
-            matrix_type(g.ty(root), &layout.output_shape)? == layout.element,
+            matrix_type(g.schema(root), &layout.output_shape)? == layout.element,
             "wrong publication precision",
         )?;
         require(
@@ -137,15 +132,11 @@ fn input_layout(
     for input in art.inputs() {
         let name = mech_engine::decode_source_input_name(&input.name)
             .unwrap_or_else(|| input.name.clone());
-        let (element, shape) = match art
-            .schemas()
-            .get(input.schema)
-            .ok_or("missing type")?
-            .body()
-        {
+        let schema = art.schemas().get(input.schema).ok_or("missing type")?;
+        let (element, shape) = match schema.body() {
             SchemaBody::FloatingPoint(FloatWidth::W64) => ("f64", vec![]),
             SchemaBody::UnsignedInteger(IntegerWidth::W64) => ("u64", vec![]),
-            body => {
+            _ => {
                 let shape = shapes
                     .get(&name)
                     .ok_or_else(|| format!("missing shape for {name}"))?;
@@ -155,7 +146,7 @@ fn input_layout(
                     "matrix exceeds array profile",
                 )?;
                 matrices += 1;
-                (matrix_type(body, shape)?, shape.to_vec())
+                (matrix_type(schema, shape)?, shape.to_vec())
             }
         };
         let bytes = shape.iter().product::<usize>() * if element == "f32" { 4 } else { 8 };

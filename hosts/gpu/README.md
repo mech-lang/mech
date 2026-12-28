@@ -439,20 +439,28 @@ bindings and launch dimensions. On macOS, run
 `python3 scripts/test-metal-array.py target/release/examples/fused_qualification`
 for independent rectangular tests on a Metal device.
 
-The [Mech lowering](src/array_aot/metal/mod.rs) uses the same pure artifact
-graph and concrete input shapes as the CPU frontend. It lifts each row
-generator to a matrix of independent rows and tracks which tensors carry
-that axis. A shared matrix can be transposed and multiplied on the right.
-Elementwise arithmetic can broadcast a single value per row. Sum, minimum
-and maximum reduce only within a row. A widened selection can reuse the
-original FP32 values only after checking the entire fold.
+The [shared row graph](src/array_aot/rows.rs) follows the generator index
+and validates each logical matrix against its schema before choosing a
+physical layout. It uses `shape_for_resolved_extents` to check constants,
+repeated parameters and bounds. A mapped operation may read a shared
+right-hand matrix, but it cannot transpose or fold across the generator
+axis. In-place updates may consume a reduction only when that reduction
+reads the same register. A comparison that widens a value has to select
+an existing element and preserve the original seed, predicate and exit.
 
-The [streaming schedule](src/array_aot/metal/stream.rs) tiles two matrix
-products with an intervening pointwise map. A common multiplier or divisor
-formed by summing that same map can be applied after the second product.
-When an exponential subtracts the row maximum, raising the maximum from
-`p` to `q` scales every earlier contribution by `exp(p - q)`. Mech rescales
-both the running sum and all output columns. The [kernel](src/array_aot/metal/contract.metal)
+The [streaming schedule](src/array_aot/metal/stream.rs) tracks how each
+operation changes a previous stripe. If a maximum increases from `p` to
+`q`, subtraction adds `p - q` to every old term. Exponentiation turns that
+change into a common nonnegative multiplier `exp(p - q)`. A subsequent
+square root takes the square root of the multiplier. Linear accumulators
+can absorb the same multiplier for every column and for the sum.
+An unresolved additive shift, a cosine applied after rescaling, or a
+denominator without evidence of a positive sum prevents this fusion.
+The maximum contributes a unit term after exponentiation, and square
+roots preserve that evidence. These rules assume the finite fast FP32
+contract below. They do not prove IEEE bitwise equality.
+
+The [kernel](src/array_aot/metal/contract.metal)
 keeps partial products in SIMD matrix fragments. Four SIMD groups share
 a stripe of 32 terms. Register and threadgroup memory budgets determine
 rows per group and whether a second panel is cached. No full intermediate
@@ -488,11 +496,12 @@ the artifact. It accepts two families of row comprehensions.
   Workers reuse their team for the whole call. A barrier separates snapshots.
   The source field, scalar broadcast, initializer and pointwise updates
   come from the graph. The first carrier has at most eight columns.
-* Two FP32 matrix products with a selection fold, elementwise transform,
-  ordered sum and final pointwise map in between. Only eight rows of the
-  intermediate per worker need storage. Products use the existing batched
-  FP32 multiply-add contract. A widened selection may be narrowed only
-  when it selects a member of the original row.
+* Two FP32 matrix products with zero or more maps and broadcasts of
+  ordered row reductions. The graph determines their sequence. Consecutive
+  unary operations share a loop. Each reduction reads the preceding row
+  before the next update writes it. Only eight rows of the intermediate
+  per worker need storage. Products use the existing batched FP32
+  multiply-add contract.
 
 A streamed sum can share a term if swapping its source and destination
 rows negates the term. The [proof](src/fused_f64/tile/pairs.rs) tracks

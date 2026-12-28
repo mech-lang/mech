@@ -111,6 +111,19 @@ def main(driver):
             normalized.append([t / total for t in w])
             alternate.append([t / squares for t in w])
         check(NORMALIZE, tensors, matmul(normalized, c), schedule="stream")
+        # A maximum has to consume the mapped value. Push a change of
+        # reference through exp, then through sqrt. Omitting the sum
+        # keeps an incorrect maximum from cancelling during division.
+        prefix = NORMALIZE.replace("s := a ** b", "s := math/sin(a ** b)")
+        unscaled = prefix.replace("(w / stats/sum/column(w))", "w")
+        roots = unscaled.replace("math/exp(s - t)", "math/sqrt(math/exp(s - t))")
+        terms = [[math.exp(t - max(row)) for t in row] for row in sine]
+        check(roots, tensors, matmul([[math.sqrt(t) for t in row] for row in terms], c),
+              schedule="stream")
+        # cos of a rescaled term cannot be recovered with a common multiplier.
+        cosine = unscaled.replace("math/exp(s - t)", "math/cos(math/exp(s - t))")
+        check(cosine, tensors, matmul([[math.cos(t) for t in row] for row in terms], c),
+              schedule="elementary")
         # The denominator consumes a different tensor. Fusing it as a sum of
         # the numerator would silently change the program.
         different = NORMALIZE.replace("sum/column(w)", "sum/column(w * w)")
@@ -139,6 +152,13 @@ def main(driver):
         check(scaled, dict(tensors, third=smaller),
               matmul([[t * sum(row) for t in row] for row in sine], smaller), schedule="stream")
 
+        # A row sum of arbitrary signs might vanish. A working test
+        # input cannot serve as a static proof that division is valid.
+        positive = dict(first=[[1.] * 16 for _ in range(32)],
+                        second=[[1./16] * 16 for _ in range(64)], third=last)
+        divided = scaled.replace("w * stats", "w / stats")
+        check(divided, positive, [[sum(col)/64 for col in zip(*last)]] * 32,
+              schedule="elementary")
         check(SINGLE.replace("1u64..=", "2u64..="), single)
         check(SINGLE.replace("x[i,:]", "x[1u64,:]"), single)
         check(SINGLE, dict(single, projection=y[:-1]))

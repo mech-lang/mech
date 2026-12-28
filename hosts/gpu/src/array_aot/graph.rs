@@ -54,11 +54,13 @@ impl<'a> Graph<'a> {
         &self.nodes[id]
     }
     pub fn ty(&self, id: Id) -> &SchemaBody {
+        self.schema(id).body()
+    }
+    pub fn schema(&self, id: Id) -> &Schema {
         self.art
             .schemas()
             .get(self.types[id])
             .expect("validated schema")
-            .body()
     }
     pub fn args<const N: usize>(&self, id: Id, name: &str) -> Result<[Id; N]> {
         if let Expr::Call(op, values) = self.get(id)

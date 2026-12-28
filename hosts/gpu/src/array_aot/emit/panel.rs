@@ -4,7 +4,8 @@
 use super::*;
 use crate::batched::jit::{binary_arithmetic, comparison_code};
 use cranelift_codegen::ir::BlockArg;
-use products::{Fold, Products, Step};
+use products::{Products, Step};
+use rows::Fold;
 
 const _: () = assert!(TILE == 8);
 

@@ -62,11 +62,11 @@ kernel void contract(device const float* left [[buffer(0)]],
         EACH(i,M) {
 #if SHIFT
             float2 h = high[i];
-            EACH(j,4) h = max(h, pair(z[i][j]));
+            EACH(j,4) h = max(h, @OBSERVE@);
             float m = max(h.x, h.y);
             m = max(m, simd_shuffle_xor(m, 1));
             m = max(m, simd_shuffle_xor(m, 8));
-            float r = fast::exp(high[i] - m);
+            float r = @RESCALE@;
             high[i] = m;
             EACH(k,D/8) EACH(e,2) y[i][k].thread_elements()[e] *= r;
 #else
