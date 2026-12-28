@@ -217,7 +217,7 @@ impl SemanticBuilder {
     /// The semantic planner supplied the operation and both converted
     /// operands. Preserve the producer axes, never the receiving annotation.
     /// Catalog and runtime shape checks still apply to the emitted node.
-    #[cfg(feature = "semantic-compiler")]
+    #[cfg(all(feature = "compiler", not(feature = "no_std")))]
     pub(super) fn emit_resolved_arithmetic(
         &mut self,
         name: &str,

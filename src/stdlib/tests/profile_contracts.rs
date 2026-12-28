@@ -400,7 +400,8 @@ fn retained_runtime_surface_digest(catalog: &FunctionCatalog) -> String {
         };
         assert_eq!(
             entry.operation_contract(OperationId::from_name(operation)),
-            Some(&expected), "{operation}"
+            Some(&expected),
+            "{operation}"
         );
     }
     assert_bits_factories(catalog);
