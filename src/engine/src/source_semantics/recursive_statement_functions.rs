@@ -108,10 +108,7 @@ impl SemanticBuilder {
 
         let saved_bindings = self.bindings.clone();
         let saved_definitions = self.scope_definitions.clone();
-        let saved_next = self.next_control_block;
-        if self.control_depth == 0 {
-            self.next_control_block = 0;
-        }
+        let saved_next = self.begin_control_tree();
         let binding_start = self.nodes.len();
         let mut bindings = BTreeMap::new();
         let mut fields: Vec<

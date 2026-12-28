@@ -1451,9 +1451,7 @@ impl<'g> Scalars<'g> {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             },
         });
-        if self.builder.control_depth == 0 {
-            self.builder.next_control_block = 0;
-        }
+        self.builder.begin_control_tree();
         let present = self.builder.control_block_with(
             syntax,
             &pattern,

@@ -12229,6 +12229,16 @@ impl SemanticBuilder {
         self.lower_match_expression(scrutinee, &arms, syntax, false, expected_result, false)
     }
 
+    /// Artifact block IDs start at zero per root and follow preorder within
+    /// that root. A nested expression continues its enclosing block sequence.
+    fn begin_control_tree(&mut self) -> u32 {
+        let previous = self.next_control_block;
+        if self.control_depth == 0 {
+            self.next_control_block = 0;
+        }
+        previous
+    }
+
     fn lower_match_expression(
         &mut self,
         scrutinee: PendingValue,
@@ -12239,29 +12249,18 @@ impl SemanticBuilder {
         activation: bool,
     ) -> Result<PendingValue, SourceSemanticError> {
         self.match_depth += 1;
-        let result = if self.control_depth != 0 {
-            self.lower_match_expression_inner(
-                scrutinee,
-                arms,
-                syntax,
-                partial,
-                expected_result,
-                activation,
-            )
-        } else {
-            let saved_next_control_block = self.next_control_block;
-            self.next_control_block = 0;
-            let result = self.lower_match_expression_inner(
-                scrutinee,
-                arms,
-                syntax,
-                partial,
-                expected_result,
-                activation,
-            );
-            self.next_control_block = saved_next_control_block;
-            result
-        };
+        let saved_next = self.begin_control_tree();
+        let result = self.lower_match_expression_inner(
+            scrutinee,
+            arms,
+            syntax,
+            partial,
+            expected_result,
+            activation,
+        );
+        if self.control_depth == 0 {
+            self.next_control_block = saved_next;
+        }
         self.match_depth -= 1;
         result
     }

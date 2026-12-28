@@ -123,7 +123,7 @@ impl SemanticBuilder {
         let mut captures = Vec::new();
         let mut arms = Vec::new();
         let mut output = None;
-        self.next_control_block = 0;
+        self.begin_control_tree();
         for (index, value) in values {
             let pattern = match index {
                 Some(i) => {

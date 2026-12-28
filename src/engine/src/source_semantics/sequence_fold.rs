@@ -197,10 +197,7 @@ impl SemanticBuilder {
         ));
         let mut inputs = vec![initial];
         let mut captures = Vec::new();
-        let saved_next = self.next_control_block;
-        if self.control_depth == 0 {
-            self.next_control_block = 0;
-        }
+        let saved_next = self.begin_control_tree();
         self.match_depth += 1;
         let arms = (|| {
             let (guard, _) = self.control_block_with(

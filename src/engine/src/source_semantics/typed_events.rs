@@ -20,7 +20,7 @@ impl SemanticBuilder {
     ) -> Result<PendingValue> {
         let mut inputs = vec![trigger];
         let mut captures = Vec::new();
-        self.next_control_block = 0;
+        self.begin_control_tree();
         let pattern = crate::MatchPattern::Wildcard;
         let (block, schema) = self.control_block_with(
             syntax,

@@ -474,6 +474,46 @@ pub fn check_result_equations(ex: &GraphNumericBackend, opt: Optimizations) {
 }
 
 #[test]
+fn selected_call_checks_run_only_in_their_own_block() {
+    cpu(check_selected_sizes);
+}
+
+pub fn check_selected_sizes(ex: &GraphNumericBackend, opt: Optimizations) {
+    // Both calls are root matches after an activation. A nested check must
+    // belong to its own arm even when an earlier root also had blocks.
+    let src = r#"pair-up(n<u64>, x<[f64]:1,2 * n>) => <f64> := x[1].
+choose(yes<bool>, n<u64>, xs<[f64]:1,6>) => <f64>
+  ├ (true, *, *) => pair-up(n, xs)
+  └ (*, *, *) => 0.
+~n<u64> := 2
+~yes<bool> := false
+~> tick { yes = true }
+a := choose(false, n, [1 2 3 4 5 6])
+b := choose(yes, n, [1 2 3 4 5 6])
+a + b"#;
+    for (program, succeeds) in [
+        (src.to_string(), false),
+        (src.replace("yes = true", "n = 3u64\nyes = true"), true),
+    ] {
+        on_routes(ex, opt, &program, |rt| {
+            assert_eq!(output(rt), bits(0.));
+            for _ in 0..2 {
+                let result = rt.step_active_program();
+                if succeeds {
+                    result.unwrap();
+                    assert_eq!(output(rt), bits(1.));
+                } else {
+                    let err = result.expect_err("the second match now uses the row");
+                    assert!(format!("{err:?}").contains("LexicalIntegrity"), "{err:?}");
+                    assert_eq!(rt.resident_staged_effect_count(), Some(0));
+                    assert_eq!(output(rt), bits(0.));
+                }
+            }
+        });
+    }
+}
+
+#[test]
 fn exact_scaling() {
     cpu(check_exact_scaling)
 }

@@ -877,7 +877,7 @@ impl Scalars<'_> {
         let mut inputs = vec![trigger];
         let mut captures = Vec::new();
         let syntax = self.syntax;
-        self.builder.next_control_block = 0;
+        self.builder.begin_control_tree();
         let (block, schema) = self.builder.control_block_with(
             syntax,
             &pattern,
@@ -1036,6 +1036,7 @@ impl Scalars<'_> {
             arguments.push(*edge);
         }
         let subject = self.builder.pack_tuple(arguments, self.syntax)?;
+        self.builder.begin_control_tree();
         let mut inputs = vec![subject];
         let mut captures = Vec::new();
         let mut arms = Vec::new();

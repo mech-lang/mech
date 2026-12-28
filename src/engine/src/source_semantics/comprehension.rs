@@ -306,9 +306,7 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             });
         }
-        if self.control_depth == 0 {
-            self.next_control_block = 0;
-        }
+        self.begin_control_tree();
         let id = self.next_control_block;
         self.next_control_block = id
             .checked_add(1)

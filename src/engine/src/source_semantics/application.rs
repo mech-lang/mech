@@ -264,10 +264,7 @@ impl SemanticBuilder {
         {
             return Err(error());
         }
-        let saved_next = self.next_control_block;
-        if self.control_depth == 0 {
-            self.next_control_block = 0;
-        }
+        let saved_next = self.begin_control_tree();
         let id = crate::ControlBlockId(self.next_control_block);
         self.next_control_block = self
             .next_control_block

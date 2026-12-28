@@ -383,7 +383,7 @@ impl<'a> Inliner<'a, '_> {
         let mut captures = Vec::new();
         let mut outputs = BTreeMap::new();
         let syntax = self.source;
-        self.builder.next_control_block = 0;
+        self.builder.begin_control_tree();
         let (block, schema) = self.builder.control_block_with(
             syntax,
             &pattern,
@@ -559,9 +559,7 @@ impl Slot<'_> {
             values.push(graph.convert(raw, k, *site)?);
         }
         let result = graph.numeric(&self.signature.result)?;
-        if graph.builder.control_depth == 0 {
-            graph.builder.next_control_block = 0;
-        }
+        graph.builder.begin_control_tree();
         let mut inputs = vec![self.selected];
         let mut captures = Vec::new();
         let mut arms = Vec::new();

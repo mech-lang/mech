@@ -1142,9 +1142,7 @@ impl SemanticBuilder {
         let mut lowered = Vec::new();
         let mut coverage = vec![false; machine.states.len()];
         let mut zero_guard_partitions = BTreeMap::<(u32, usize), u8>::new();
-        if self.control_depth == 0 {
-            self.next_control_block = 0;
-        }
+        self.begin_control_tree();
         for arm in arms {
             let saved = self.bindings.clone();
             let saved_scope_definitions = self.scope_definitions.clone();

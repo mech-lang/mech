@@ -1931,9 +1931,7 @@ impl SemanticBuilder {
 
         self.claim_activation_states(&states, activation.syntax())?;
 
-        if self.control_depth == 0 {
-            self.next_control_block = 0;
-        }
+        self.begin_control_tree();
         let saved_bindings = self.bindings.clone();
         let saved_definitions = self.scope_definitions.clone();
         let saved_writer_inputs = states
