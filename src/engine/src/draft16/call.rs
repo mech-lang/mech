@@ -540,18 +540,24 @@ impl Frame<'_> {
                 None if matches!(name, "map/keys" | "sequence/length") => {
                     return Err(format!("missing import for {name}"));
                 }
-                Some(op) => return self.intrinsic(op, args, site),
+                Some(op) => return self.intrinsic(Dispatch::Catalog(op), args, site),
                 None => {
-                    // Appendix A retains the set relations in the prelude.
-                    let op = Module::catalog_exports("set")
-                        .iter()
-                        .copied()
-                        .chain(["real", "imag", "conj", "abs2"])
-                        .find(|&op| op == name)
-                        .ok_or_else(|| {
-                            format!("unknown function or inaccessible constructor {name}")
-                        })?;
-                    return self.intrinsic(op, args, site);
+                    let target = if let Some((_, operation)) =
+                        crate::numeric_storage::Component::resolve(name)
+                    {
+                        Dispatch::Component(operation)
+                    } else {
+                        // Appendix A retains the set relations in the prelude.
+                        let op = Module::catalog_exports("set")
+                            .iter()
+                            .copied()
+                            .find(|&op| op == name)
+                            .ok_or_else(|| {
+                                format!("unknown function or inaccessible constructor {name}")
+                            })?;
+                        Dispatch::Catalog(op)
+                    };
+                    return self.intrinsic(target, args, site);
                 }
             }
         } else {
@@ -823,7 +829,7 @@ impl Frame<'_> {
 
     pub(super) fn intrinsic(
         &mut self,
-        name: &'static str,
+        target: Dispatch,
         args: &[Expr],
         site: Option<&std::sync::OnceLock<Box<CheckedCall>>>,
     ) -> Result<Value> {
@@ -834,13 +840,25 @@ impl Frame<'_> {
             .map(|x| self.receive(x, None, Destination::Operand))
             .collect::<Result<Vec<_>>>()?;
         let inputs = values.iter().map(|v| v.kind.clone()).collect::<Vec<_>>();
-        let result = self.apply_intrinsic(name, &values)?;
+        let result = match target {
+            Dispatch::Catalog(name) => self.apply_intrinsic(name, &values)?,
+            Dispatch::Component(op) => {
+                let [value] = values.as_slice() else {
+                    return Err(format!("{} requires one numeric value", op.operation()));
+                };
+                if !matches!(value.kind, Kind::Numeric(_)) {
+                    return Err(format!("{} requires a numeric value", op.operation()));
+                }
+                Value::numeric(op.apply(value.number().ok_or("expected a numeric value")?)?)
+            }
+            _ => return Err("missing resolved intrinsic".into()),
+        };
         if self.recording
             && self.checking()
             && let Some(record) = site
         {
             let call = CheckedCall {
-                target: Dispatch::Catalog(name),
+                target,
                 functions: vec![None; args.len()],
                 summary: Summary::empty(),
                 signature: Signature {
@@ -871,18 +889,6 @@ impl Frame<'_> {
 
     fn apply_intrinsic(&self, name: &str, args: &[Value]) -> Result<Value> {
         match (name, args) {
-            ("abs2" | "real" | "imag" | "conj", [v]) => {
-                if !matches!(v.kind, Kind::Numeric(_)) {
-                    return Err(format!("{name} requires a numeric value"));
-                }
-                let n = v.number().ok_or("expected a complex number")?;
-                Ok(Value::numeric(match name {
-                    "abs2" => n.abs2()?,
-                    "real" => n.real()?,
-                    "imag" => n.imag()?,
-                    _ => n.conj()?,
-                }))
-            }
             ("map/keys", [v]) => {
                 let Kind::Map(k, _) = &v.kind else {
                     return Err("keys expects a map".into());

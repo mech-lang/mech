@@ -3842,6 +3842,14 @@ enum ConversionSite {
     Cast,
 }
 
+/// Keep lexical selection across argument evaluation. Neither lowering
+/// nor a later import can reinterpret a resolved name.
+enum DeclaredSourceCall {
+    Export(String, mech_core::FunctionTypeDeclaration),
+    #[cfg(feature = "semantic-compiler")]
+    Component(crate::numeric_storage::Component),
+}
+
 impl SemanticBuilder {
     fn annotation_schema_draft(
         &self,
@@ -5218,7 +5226,23 @@ impl SemanticBuilder {
                 {
                     None
                 } else {
-                    Some(self.named_call_declaration(&function_name, function.syntax())?)
+                    match self.named_call_declaration(&function_name, function.syntax()) {
+                        Ok((name, decl)) => Some(DeclaredSourceCall::Export(name, decl)),
+                        #[cfg(feature = "semantic-compiler")]
+                        Err(error)
+                            if self
+                                .function_environment
+                                .as_ref()
+                                .and_then(|env| env.resolve_name(&function_name))
+                                .is_none() =>
+                        {
+                            let (_, op) =
+                                crate::numeric_storage::Component::resolve(&function_name)
+                                    .ok_or(error)?;
+                            Some(DeclaredSourceCall::Component(op))
+                        }
+                        Err(error) => return Err(error),
+                    }
                 };
                 self.invoke_source_call(
                     &function_name, declaration, None, Some(&arguments), value.syntax(), expected,
@@ -5236,7 +5260,7 @@ impl SemanticBuilder {
     fn invoke_source_call(
         &mut self,
         function_name: &str,
-        declaration: Option<(String, mech_core::FunctionTypeDeclaration)>,
+        selected: Option<DeclaredSourceCall>,
         receiver: Option<PendingValue>,
         arguments: Option<&ArgumentListSyntax>,
         syntax: &SyntaxNode,
@@ -5274,7 +5298,7 @@ impl SemanticBuilder {
                 }
             }
         }
-        if declaration.is_none() {
+        if selected.is_none() {
             if !self.has_document_callable(function_name) {
                 if self.is_sequence_fold(function_name) {
                     return self.sequence_fold_call(receiver, &values, &names, syntax);
@@ -5297,7 +5321,15 @@ impl SemanticBuilder {
                 );
             }
         }
-        let mut declaration = declaration;
+        #[cfg(feature = "semantic-compiler")]
+        let component = match &selected {
+            Some(DeclaredSourceCall::Component(op)) => Some(*op),
+            _ => None,
+        };
+        let mut declaration = match selected {
+            Some(DeclaredSourceCall::Export(name, decl)) => Some((name, decl)),
+            _ => None,
+        };
         if let Some((_, meta)) = &mut declaration && meta.template == Some(mech_core::SourceSchemeTemplate::SequenceSortIndices) && names.len() == 4 {
             meta.parameter_names = Some(["primary","primary-order","secondary","secondary-order"].into_iter().map(String::from).collect());
         }
@@ -5336,7 +5368,20 @@ impl SemanticBuilder {
                 .map(|value| value.0)
             })
             .collect::<Result<Vec<_>, _>>()?;
-        if let Some(base) = receiver { inputs.insert(0, base); }
+        if let Some(base) = receiver {
+            inputs.insert(0, base);
+        }
+        #[cfg(feature = "semantic-compiler")]
+        if let Some(op) = component {
+            if names.iter().any(|name| !name.is_empty()) {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/component",
+                    message: format!("{function_name} expects one positional argument"),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
+            return self.emit_component(op, inputs, None, syntax);
+        }
         if let Some((function_name, declaration)) = declaration {
             if names.iter().any(|name| !name.is_empty()) {
                 let parameters = declaration.parameter_names.as_ref().ok_or_else(|| {

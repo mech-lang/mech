@@ -791,6 +791,20 @@ pub fn check_complex_quantities(ex: &GraphNumericBackend, opt: Optimizations) {
     };
     let pair = |a, b| Data::Tuple(Box::new([a, b]));
     let impedance = "voltage<V_cr64> := 3<V> + 4i<V>\namperage<A_cr64> := 1<A> + 2i<A>\nimpedance<Ohm_cr64> := voltage / amperage";
+    // The imaginary token has no binary64 rounding point until a concrete
+    // representation is selected. Test both the default and exact receivers.
+    on_routes(ex, opt, "z := 0.1i<V>\nz", |rt| {
+        assert_eq!(
+            output(rt),
+            Data::Complex64(Complex64Bits::new(
+                F64Bits::from_bits(0),
+                F64Bits::from_bits(0x3fb9_9999_9999_999a),
+            ))
+        );
+    });
+    on_routes(ex, opt, "z<V_cr64> := 0.1i<V>\nz", |rt| {
+        assert_eq!(output(rt), pair(ratio(0, 1), ratio(1, 10)));
+    });
     let exact = pair(ratio(11, 5), ratio(-2, 5));
     let rounded = Data::Complex64(Complex64Bits::new(
         F64Bits::from_f64(2.2),
@@ -829,6 +843,8 @@ pub fn check_complex_quantities(ex: &GraphNumericBackend, opt: Optimizations) {
     }
     // Both components of a typed quantity scale together. A scaled equality
     // compares exact inputs, including signs of zero, before receiver rounding.
+    let mv = format!("<mV> ::= 0.001<V>\n{impedance}\nscaled<mV_cr64> := voltage");
+    on_routes(ex, opt, &mv, |rt| assert_eq!(output(rt), whole(3000, 4000)));
     let start = "z<m_cr64> := 3<m> + 4i<m>\nw<cm_cr64> := z";
     on_routes(ex, opt, start, |rt| assert_eq!(output(rt), whole(300, 400)));
     on_routes(ex, opt, &format!("{start}\nz == w"), |rt| {
@@ -856,6 +872,22 @@ pub fn check_complex_quantities(ex: &GraphNumericBackend, opt: Optimizations) {
         let plain = format!("{prelude}z<c64> := 3 + 4i\nw<c64> := 1 + 2i\nq := z / w");
         on_routes(ex, opt, &plain, |rt| {
             assert_eq!(output(rt), rounded, "{plain}")
+        });
+        for (expr, expected) in [
+            ("real(q)", bits(2.2)),
+            ("imag(q)", bits(-0.4)),
+            ("abs2(z)", bits(25.0)),
+            ("real(conj(z))", bits(3.)),
+            ("imag(conj(z))", bits(-4.)),
+        ] {
+            let program = format!("{plain}\n{expr}");
+            on_routes(ex, opt, &program, |rt| {
+                assert_eq!(output(rt), expected, "{program}")
+            });
+        }
+        let shadow = format!("{prelude}real(x<f64>) => <f64> := x + 1.\ny := real(2.0)");
+        on_routes(ex, opt, &shadow, |rt| {
+            assert_eq!(output(rt), bits(3.), "{shadow}")
         });
         let real = format!("{prelude}z<c64> := 2\nx<f64> := z");
         on_routes(ex, opt, &real, |rt| {

@@ -1,6 +1,8 @@
 //! Physical scalar encoding shared by source constants and resident results.
 //! The pair layout for cr64 is selected only by a checked complex operation.
 //! Ordinary tuples do not acquire arithmetic or promotion by structural match.
+#[cfg(all(feature = "no_std", not(feature = "std")))]
+use alloc::{boxed::Box, string::String};
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 use mech_core::SchemaBody;
 use mech_core::{
@@ -59,18 +61,16 @@ pub(crate) fn data(number: &Number) -> Option<Data> {
 pub(crate) fn number(data: &Data) -> Result<Number, String> {
     use mech_core::type_system::quantity::NumericKind;
     let pair = |repr, a, b| Number::complex(&a, &b, &NumericKind::scalar(repr));
-    let float = |x| Number::from_f64(x);
-    let single = |x| Number::from_f32(x);
     match data {
         Data::Complex64(c) => pair(
             Repr::C64,
-            float(c.real().to_f64())?,
-            float(c.imaginary().to_f64())?,
+            Number::from_f64(c.real().to_f64())?,
+            Number::from_f64(c.imaginary().to_f64())?,
         ),
         Data::Complex32(c) => pair(
             Repr::C32,
-            single(c.real().to_f32())?,
-            single(c.imaginary().to_f32())?,
+            Number::from_f32(c.real().to_f32())?,
+            Number::from_f32(c.imaginary().to_f32())?,
         ),
         Data::Tuple(items) => {
             let [a @ Data::Rational64 { .. }, b @ Data::Rational64 { .. }] = items.as_ref() else {
@@ -82,8 +82,8 @@ pub(crate) fn number(data: &Data) -> Result<Number, String> {
             numerator,
             denominator,
         } => Number::from_rational(*numerator, *denominator),
-        Data::F32(f) => single(f.to_f32()),
-        Data::F64(f) => float(f.to_f64()),
+        Data::F32(f) => Number::from_f32(f.to_f32()),
+        Data::F64(f) => Number::from_f64(f.to_f64()),
         Data::I8(x) => Number::from_integer(*x, Repr::I8),
         Data::I16(x) => Number::from_integer(*x, Repr::I16),
         Data::I32(x) => Number::from_integer(*x, Repr::I32),
@@ -95,5 +95,47 @@ pub(crate) fn number(data: &Data) -> Result<Number, String> {
         Data::U64(x) => Number::from_integer(*x, Repr::U64),
         Data::U128(x) => Number::from_integer(*x, Repr::U128),
         _ => Err("expected numeric scalar storage".into()),
+    }
+}
+
+/// Source intrinsics resolve after local declarations and explicit imports.
+/// The checked call names the same operation for both semantic entry points.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Component {
+    Real,
+    Imag,
+    Conj,
+    Abs2,
+}
+impl Component {
+    #[cfg(feature = "semantic-compiler")]
+    pub(crate) fn resolve(name: &str) -> Option<(&'static str, Self)> {
+        [
+            ("real", Self::Real),
+            ("imag", Self::Imag),
+            ("conj", Self::Conj),
+            ("abs2", Self::Abs2),
+        ]
+        .into_iter()
+        .find(|(source, _)| *source == name)
+    }
+
+    #[cfg(feature = "semantic-compiler")]
+    pub(crate) fn operation(self) -> &'static str {
+        match self {
+            Self::Real => "core/complex-real",
+            Self::Imag => "core/complex-imag",
+            Self::Conj => "core/complex-conj",
+            Self::Abs2 => "core/complex-abs2",
+        }
+    }
+
+    pub(crate) fn apply(self, n: &Number) -> Result<Number, String> {
+        match self {
+            Self::Real => n.real(),
+            Self::Imag => n.imag(),
+            Self::Conj => n.conj(),
+            Self::Abs2 => n.abs2(),
+        }
     }
 }

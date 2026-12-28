@@ -846,7 +846,7 @@ impl Frame<'_> {
         let (origin, local) = choices.into_iter().next().unwrap();
         let args = [Expr::Name(name.into())];
         if origin == "sequence/length" {
-            self.intrinsic("sequence/length", &args, Some(site))
+            self.intrinsic(Dispatch::Catalog("sequence/length"), &args, Some(site))
         } else {
             self.checked_call(&local, &args, Some(site))
         }

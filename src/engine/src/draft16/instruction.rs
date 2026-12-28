@@ -102,6 +102,7 @@ pub(crate) enum CheckedOperation {
 pub(crate) enum Dispatch {
     Constructor,
     Catalog(&'static str),
+    Component(crate::numeric_storage::Component),
     Linked(String),
     Slot,
 }

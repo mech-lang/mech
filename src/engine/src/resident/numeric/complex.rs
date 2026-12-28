@@ -2,6 +2,7 @@
 //! representation of each operand, the operation and its remaining scale.
 //! No unit names, syntax or specialization records reach these kernels.
 use super::*;
+use crate::numeric_storage::Component;
 use mech_core::type_system::quantity::{Number, Repr};
 
 fn representation(body: &SchemaBody) -> Option<Repr> {
@@ -38,10 +39,7 @@ enum Primitive {
     Binary(&'static str),
     Convert,
     Equal(bool),
-    Real,
-    Imag,
-    Conj,
-    Abs2,
+    Component(Component),
 }
 
 impl Primitive {
@@ -97,8 +95,8 @@ impl Primitive {
                 })
             }),
             Self::Convert => target.is_some_and(|out| out.is_complex() || first.is_complex()),
-            Self::Conj => target == Some(first),
-            Self::Real | Self::Imag | Self::Abs2 => target == Some(first.component()),
+            Self::Component(Component::Conj) => target == Some(first),
+            Self::Component(_) => target == Some(first.component()),
         };
         if !valid {
             return Err(unsupported);
@@ -149,10 +147,7 @@ impl Primitive {
                 x.represented_binary(op, &read(inputs, 1)?, repr, scale_inputs(inputs, 2)?)
             }
             Self::Convert => x.represented_scale(repr, scale_inputs(inputs, 1)?),
-            Self::Real => x.real(),
-            Self::Imag => x.imag(),
-            Self::Conj => x.conj(),
-            Self::Abs2 => x.abs2(),
+            Self::Component(op) => op.apply(&x),
             Self::Equal(_) => unreachable!(),
         }
         .map_err(|_| ResidentKernelError::Arithmetic)?;
@@ -188,7 +183,7 @@ binder!(ratio, Primitive::Binary("/"));
 binder!(convert, Primitive::Convert);
 binder!(equal, Primitive::Equal(true));
 binder!(not_equal, Primitive::Equal(false));
-binder!(real, Primitive::Real);
-binder!(imag, Primitive::Imag);
-binder!(conj, Primitive::Conj);
-binder!(abs2, Primitive::Abs2);
+binder!(real, Primitive::Component(Component::Real));
+binder!(imag, Primitive::Component(Component::Imag));
+binder!(conj, Primitive::Component(Component::Conj));
+binder!(abs2, Primitive::Component(Component::Abs2));

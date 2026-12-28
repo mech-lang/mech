@@ -287,6 +287,53 @@ impl SemanticBuilder {
         self.emit_numeric_operation(name, inputs, output, syntax, role, detail)
     }
 
+    #[cfg(feature = "semantic-compiler")]
+    pub(super) fn emit_component(
+        &mut self,
+        op: crate::numeric_storage::Component,
+        inputs: Vec<PendingValue>,
+        checked: Option<PendingSchema>,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        use mech_core::type_system::quantity::{Number, NumericKind, Repr};
+        let error = |message| SourceSemanticError {
+            code: "source-semantics/component",
+            message,
+            anchor: SourceSemanticAnchor::for_node(syntax),
+        };
+        let [input] = inputs.as_slice() else {
+            return Err(error("expected one numeric argument".to_string()));
+        };
+        let known = self
+            .numeric_evidence(*input)
+            .and_then(|data| crate::numeric_storage::number(data).ok());
+        let result = match checked {
+            Some(output) => output,
+            None => {
+                let input_kind = self.schema_draft_of(*input)?;
+                let repr = BuiltinScalarKind::from_schema_body(&input_kind.body)
+                    .and_then(Repr::from_builtin)
+                    .ok_or_else(|| error("expected a numeric argument".to_string()))?;
+                let value = op
+                    .apply(&Number::unknown(NumericKind::scalar(repr)))
+                    .map_err(error)?;
+                let scalar = value
+                    .kind()
+                    .and_then(|k| k.repr.builtin())
+                    .and_then(builtin_schema)
+                    .ok_or_else(|| error("invalid component result".to_string()))?;
+                builtin_schema_draft(scalar).into()
+            }
+        };
+        let fact = known.map(|n| op.apply(&n)).transpose().map_err(error)?;
+        let edge =
+            self.emit_with_schema_draft(op.operation(), inputs, result, syntax, "call", None);
+        if let Some(data) = fact.as_ref().and_then(crate::numeric_storage::data) {
+            self.record_numeric_evidence(edge, data);
+        }
+        Ok(edge)
+    }
+
     // Both catalog expressions and unit-aware calls arrive here after
     // promotion. Only the latter can leave a non-identity scale to apply.
     #[cfg(feature = "semantic-compiler")]

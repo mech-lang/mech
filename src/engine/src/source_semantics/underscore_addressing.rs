@@ -103,7 +103,10 @@ impl SemanticBuilder {
         };
         self.invoke_source_call(
             &name,
-            Some((selection.canonical_name, selection.declaration)),
+            Some(DeclaredSourceCall::Export(
+                selection.canonical_name,
+                selection.declaration,
+            )),
             Some(receiver),
             arguments.as_ref(),
             syntax,

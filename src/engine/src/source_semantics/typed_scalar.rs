@@ -768,7 +768,7 @@ impl Scalars<'_> {
             };
             values.push(Operand::Numeric(edge, param));
         }
-        if let Dispatch::Catalog(op) = plan.target {
+        if matches!(plan.target, Dispatch::Catalog(_) | Dispatch::Component(_)) {
             let inputs = values
                 .iter()
                 .map(|value| match value {
@@ -776,28 +776,24 @@ impl Scalars<'_> {
                     _ => Err(self.error("invalid catalog argument")),
                 })
                 .collect::<Result<Vec<_>>>()?;
-            if let ("sequence/length", [row]) = (op, inputs.as_slice()) {
+            if let (Dispatch::Catalog("sequence/length"), [row]) = (&plan.target, inputs.as_slice())
+            {
                 return self.builder.sequence_length(*row, self.syntax);
             }
             let result = self.numeric(&plan.signature.result)?;
             let output = self.scalar_schema(result.repr);
-            let component = match op {
-                "real" => Some("core/complex-real"),
-                "imag" => Some("core/complex-imag"),
-                "conj" => Some("core/complex-conj"),
-                "abs2" => Some("core/complex-abs2"),
-                _ => None,
+            let op = match plan.target {
+                Dispatch::Component(operation) => {
+                    return self.builder.emit_component(
+                        operation,
+                        inputs,
+                        Some(output.into()),
+                        self.syntax,
+                    );
+                }
+                Dispatch::Catalog(op) => op,
+                _ => unreachable!(),
             };
-            if let Some(component) = component {
-                return Ok(self.builder.emit_with_schema_draft(
-                    component,
-                    inputs,
-                    output,
-                    self.syntax,
-                    "call",
-                    None,
-                ));
-            }
             self.verify_catalog(op)?;
             return self.builder.emit_checked_operation(
                 op,
@@ -999,7 +995,7 @@ impl Scalars<'_> {
             }
             if let Some(name) = binding {
                 scope.insert(name, Operand::Numeric(edge, &checked.kind));
-                if let Some(value) = Scalar::declared(edge, &checked.kind) {
+                if let Some(value) = Scalar::binding(edge, checked) {
                     locals.insert(name, value);
                 }
             }
