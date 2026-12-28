@@ -77,3 +77,47 @@ impl crate::ComputeLowerer {
         })
     }
 }
+
+#[derive(Serialize)]
+pub struct Binary64Plan {
+    layout: Layout,
+    source: String,
+    count_offset: usize,
+    turns_offset: usize,
+}
+
+impl crate::ComputeLowerer {
+    /// Ordered FP64 stream, with integer implementations of binary64 on Metal.
+    pub fn metal_array_f64(
+        &self,
+        art: &ProgramArtifact,
+        shapes: &BTreeMap<String, [usize; 2]>,
+    ) -> Result<Binary64Plan> {
+        let (g, root) = Graph::build(art)?;
+        let mut layout = input_layout(art, shapes, 1)?;
+        let (plan, expressions) = super::stream::resolve(&g, root, &layout, 1)?;
+        layout.output_shape = [plan.n, plan.width];
+        require(
+            matrix_type(g.schema(root), &layout.output_shape)? == "f64",
+            "wrong publication precision",
+        )?;
+        layout.output_bytes = 8 * plan.n * plan.width;
+        layout.scratch_bytes = 4 * layout.output_bytes + 4;
+        layout.element = "f64";
+        layout.schedule = "metal-ordered-stream";
+        let source = expressions.metal(
+            plan.n,
+            plan.width,
+            plan.source / 8,
+            plan.column / 8,
+            plan.scale / 8,
+            plan.initial,
+        )?;
+        Ok(Binary64Plan {
+            layout,
+            source,
+            count_offset: plan.count,
+            turns_offset: plan.turns,
+        })
+    }
+}

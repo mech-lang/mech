@@ -125,38 +125,68 @@ impl<'a> Tile<'a> {
     }
 }
 
+mod metal;
+
+/// Both backends consume the same checked, scalar instruction lists. CPU
+/// groups adjacent destinations into lanes. Metal assigns one per thread.
+pub(crate) struct Expressions {
+    fold: FusedProgram,
+    step: FusedProgram,
+    pub pairs: Option<pairs::PairMap>,
+}
+
+impl Expressions {
+    pub(crate) fn objects(&self) -> Result<(Vec<u8>, Vec<u8>), String> {
+        Ok((
+            self.fold.aot_stream_object(&["source", "column"], true)?,
+            self.step.aot_object_with_output("result", true)?,
+        ))
+    }
+}
+
 pub(crate) fn lower(
+    lanes_per_row: usize,
     g: &Graph,
     n: usize,
     width: usize,
     [matrix, column, index, terms]: [Id; 4],
     [p, v, a, dt]: [Id; 4],
     updates: [Id; 2],
-) -> Result<(Vec<u8>, Vec<u8>, Option<pairs::PairMap>), String> {
+) -> Result<Expressions, String> {
     let mut fold = Tile::new(g);
-    let lanes = width * TILE;
+    let lanes = width * lanes_per_row;
     let f = &mut fold.program;
     f.initial.resize(lanes, 0.);
     f.states.push((CellSlotId::new(0), 0, lanes));
     // Pair adjacent destinations in the physical frame. A logical
-    // TILE x width state would instead pair different columns, requiring
+    // lanes_per_row x width state would instead pair different columns, requiring
     // lane permutations on every reduction back edge.
     f.state_shapes.push((lanes, 1));
     fold.values.insert(matrix, inputs(f, "source", width, 1));
     fold.values.insert(column, inputs(f, "column", 1, 1));
-    fold.destination = Some((matrix, index, inputs(f, "destination", width, TILE)));
+    fold.destination = Some((
+        matrix,
+        index,
+        inputs(f, "destination", width, lanes_per_row),
+    ));
     fold.source_dependent.extend([matrix, column]);
     let values = fold.eval(terms)?;
     if values.len() != width || !fold.source_dependent.contains(&terms) {
         return Err("reduction must visit all sources and preserve the carrier width".into());
     }
-    let pairs = pairs::PairMap::prove(&fold, &values, matrix, column, n);
+    let pairs = if lanes_per_row == TILE {
+        pairs::PairMap::prove(&fold, &values, matrix, column, n)
+    } else {
+        None
+    };
     let f = &mut fold.program;
     for (j, x) in values.into_iter().enumerate() {
         let acc = Tensor {
-            rows: TILE,
+            rows: lanes_per_row,
             columns: 1,
-            values: (j * TILE..(j + 1) * TILE).map(Operand::Register).collect(),
+            values: (j * lanes_per_row..(j + 1) * lanes_per_row)
+                .map(Operand::Register)
+                .collect(),
         };
         let next = f.operation("math/add", &[acc, x])?;
         // A finite term cannot restore a nonfinite sum. The ordinary
@@ -165,19 +195,18 @@ pub(crate) fn lower(
         f.finite.as_mut().unwrap().extend_from_slice(&next.values);
         f.updates.extend(next.values);
     }
-    let object = f.aot_stream_object(&["source", "column"], true)?;
 
     let mut step = Tile::new(g);
     for (id, name) in [(p, "first"), (v, "second"), (a, "reduced")] {
         step.values
-            .insert(id, inputs(&mut step.program, name, width, TILE));
+            .insert(id, inputs(&mut step.program, name, width, lanes_per_row));
     }
     step.values
         .insert(dt, inputs(&mut step.program, "scalar", 1, 1));
     let mut values = vec![];
     for id in updates {
         let next = step.eval(id)?;
-        if next.len() != width || next.iter().any(|v| v.rows != TILE) {
+        if next.len() != width || next.iter().any(|v| v.rows != lanes_per_row) {
             return Err("update must preserve the carrier shape".into());
         }
         values.extend(next.into_iter().flat_map(|col| col.values));
@@ -185,14 +214,14 @@ pub(crate) fn lower(
     step.program.outputs.insert(
         "result".into(),
         Tensor {
-            rows: TILE,
+            rows: lanes_per_row,
             columns: 2 * width,
             values,
         },
     );
-    Ok((
-        object,
-        step.program.aot_object_with_output("result", true)?,
+    Ok(Expressions {
+        fold: fold.program,
+        step: step.program,
         pairs,
-    ))
+    })
 }

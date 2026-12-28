@@ -30,6 +30,35 @@ pub(super) fn plan(
     l: &mut Layout,
     objects: &mut BTreeMap<String, Vec<u8>>,
 ) -> Result<Stream> {
+    let (mut plan, expressions) = resolve(g, root, l, TILE)?;
+    let (map, update) = expressions.objects()?;
+    plan.pairs = expressions
+        .pairs
+        .and_then(|map| Pairs::schedule(map, plan.n, l.workers));
+    let (n, width) = (plan.n, plan.width);
+    objects.insert("reduce".into(), map);
+    objects.insert("update".into(), update);
+    l.schedule = "stream-reduce";
+    l.output_shape = [n, width];
+    l.element = "f64";
+    l.output_bytes = n * width * 8;
+    // Ping-pong the streamed operand. The second carrier is private to
+    // the writer of each tile and can be reused across the barrier.
+    l.scratch_bytes = n.next_multiple_of(TILE) * (2 * (width + 1) + width) * 8;
+    if plan.pairs.is_some() {
+        // Adjacent rows in each column share a SIMD vector. Leave
+        // alignment padding for the progress counters in byte scratch.
+        l.scratch_bytes += n * width * 8 + 8 + Pairs::COUNTER_STRIDE * l.workers;
+    }
+    Ok(plan)
+}
+
+pub(super) fn resolve(
+    g: &Graph,
+    root: Id,
+    l: &Layout,
+    lanes: usize,
+) -> Result<(Stream, tile::Expressions)> {
     let (init, [step, stop, done]) = g.cases(root)? else {
         return Err("expected a counted recurrence".into());
     };
@@ -123,7 +152,8 @@ pub(super) fn plan(
         (rows, cols) == (n, 1) && t != bound,
         "incompatible source or loop bounds",
     )?;
-    let (map, update, pairs) = tile::lower(
+    let expressions = tile::lower(
+        lanes,
         g,
         n,
         width,
@@ -140,23 +170,9 @@ pub(super) fn plan(
         count: l.scalar(g, bound, "u64")?,
         turns: l.scalar(g, t, "u64")?,
         initial,
-        pairs: pairs.and_then(|map| Pairs::schedule(map, n, l.workers)),
+        pairs: None,
     };
-    objects.insert("reduce".into(), map);
-    objects.insert("update".into(), update);
-    l.schedule = "stream-reduce";
-    l.output_shape = [n, width];
-    l.element = "f64";
-    l.output_bytes = n * width * 8;
-    // Ping-pong the streamed operand. The second carrier is private to
-    // the writer of each tile and can be reused across the barrier.
-    l.scratch_bytes = n.next_multiple_of(TILE) * (2 * (width + 1) + width) * 8;
-    if plan.pairs.is_some() {
-        // Adjacent rows in each column share a SIMD vector. Leave
-        // alignment padding for the progress counters in byte scratch.
-        l.scratch_bytes += n * width * 8 + 8 + Pairs::COUNTER_STRIDE * l.workers;
-    }
-    Ok(plan)
+    Ok((plan, expressions))
 }
 
 pub(super) struct Pairs {
