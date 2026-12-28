@@ -26,6 +26,36 @@ fn cpu(probe: Probe) {
 }
 
 #[test]
+fn implicit_tick_retains_inputs_and_publishes_candidate_outputs() {
+    cpu(tick_publication)
+}
+
+pub fn tick_publication(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prefix in ["", "tag<m> := 1\n"] {
+        for (equations, first, second) in [
+            ("~> tick { x += 1u32 }\nproduct := x * 2u32", 4, 6),
+            ("product := x * 2u32\n~> tick { x += 1u32 }", 4, 6),
+            // The handler needs product before it can write x.
+            ("product := x * 2u32\n~> tick { x = product }", 2, 4),
+            (
+                "product := x * 2u32\ncopy := product\n~> tick { x = copy }",
+                2,
+                4,
+            ),
+        ] {
+            let source = format!("{prefix}~x<u32> := 1\n{equations}\nproduct");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), Data::U32(2), "{source}");
+                for expected in [first, second] {
+                    rt.step_active_program().unwrap();
+                    assert_eq!(output(rt), Data::U32(expected), "{source}");
+                }
+            });
+        }
+    }
+}
+
+#[test]
 fn refined_operands_use_the_checked_comparison() {
     cpu(check_refined_comparisons);
 }

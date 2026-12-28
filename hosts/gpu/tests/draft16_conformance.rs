@@ -113,6 +113,7 @@ fn checked_call_boundaries() {
     use parity::review_composition::*;
     each_numeric_executor(|name, executor, opt| {
         parity::platform_composition::check(executor, opt);
+        tick_publication(executor, opt);
         catalog_parity::calls(executor, opt);
         catalog_parity::collections(executor, opt);
         catalog_parity::suffixes(executor, opt);

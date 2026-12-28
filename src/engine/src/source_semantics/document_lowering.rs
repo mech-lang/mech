@@ -1390,6 +1390,8 @@ fn compile_document_units_inner(
     expected_bindings: &BTreeMap<String, SchemaDraft>,
 ) -> Result<Option<CompiledDocumentValue>, SourceSemanticError> {
     let mut last = None;
+    let mut units = units;
+    builder.schedule_implicit_ticks(&mut units, local_bindings)?;
     for unit in units {
         match unit {
             DocumentUnit::ResolverDeclaration(_)
@@ -1570,7 +1572,7 @@ fn defer_inline(
     local_bindings: &BTreeSet<String>,
     comment: bool,
 ) -> Result<Option<DeferredInline>, SourceSemanticError> {
-    let references = inline_local_references(builder, inline, local_bindings)?;
+    let references = local_references(builder, inline.syntax(), local_bindings)?;
     if references.contains("ans") && !builder.bindings.contains_key("ans") {
         return Err(SourceSemanticError {
             code: "source-semantics/missing-preceding-answer",
@@ -1725,13 +1727,13 @@ fn compile_inline(
     })
 }
 
-fn inline_local_references(
+fn local_references(
     builder: &SemanticBuilder,
-    inline: &EvalInlineMechCodeSyntax,
+    root: &SyntaxNode,
     local_bindings: &BTreeSet<String>,
 ) -> Result<BTreeSet<String>, SourceSemanticError> {
     let mut references = BTreeSet::new();
-    let mut pending = vec![inline.syntax().clone()];
+    let mut pending = vec![root.clone()];
     while let Some(node) = pending.pop() {
         if let Some(variable) = VariableSyntax::cast(node.clone()) {
             let stem = builder.required(variable.stem(), variable.syntax(), "a variable stem")?;
@@ -1860,10 +1862,69 @@ impl SemanticBuilder {
         Ok(())
     }
 
-    fn document_activation(
-        &mut self,
+    fn schedule_implicit_ticks(
+        &self,
+        units: &mut [DocumentUnit],
+        local_bindings: &BTreeSet<String>,
+    ) -> Result<(), SourceSemanticError> {
+        if local_bindings.contains("tick") {
+            return Ok(());
+        }
+        for position in 0..units.len() {
+            let DocumentUnit::Activation(activation) = &units[position] else {
+                continue;
+            };
+            if !self.activation_trigger(activation)?.1 {
+                continue;
+            }
+            let mut reads = local_references(self, activation.syntax(), local_bindings)?;
+            reads.extend(document_functions::function_calls(activation.syntax())?);
+            let entry =
+                crate::source_semantics::activation_entry(&units[..position], &reads, |unit| {
+                    let DocumentUnit::Statement(node) = unit else {
+                        return None;
+                    };
+                    let definition = VariableDefineSyntax::cast(node.clone())?;
+                    if definition.mutability_marker().is_some() {
+                        return None;
+                    }
+                    let VariableStemSyntax::Identifier(identifier) =
+                        definition.variable()?.stem()?
+                    else {
+                        return None;
+                    };
+                    let name = node_text(identifier.syntax()).ok()?;
+                    if self.external_definitions.contains(&name) {
+                        return None;
+                    }
+                    // Context use, callback construction and provider effects
+                    // retain their lexical position. Calls through a named
+                    // slot also count as reads of that slot above.
+                    let mut todo = vec![definition.value()?.syntax().clone()];
+                    while let Some(expr) = todo.pop() {
+                        if matches!(
+                            expr.kind(),
+                            SyntaxKind::ContextAddressPath
+                                | SyntaxKind::ContextValue
+                                | SyntaxKind::PrefixedContextPath
+                                | SyntaxKind::ContextSend
+                                | SyntaxKind::LambdaExpression
+                        ) {
+                            return None;
+                        }
+                        todo.extend(expr.children());
+                    }
+                    Some(name)
+                });
+            units[entry..=position].rotate_right(1);
+        }
+        Ok(())
+    }
+
+    fn activation_trigger(
+        &self,
         activation: &ActivationScopeSyntax,
-    ) -> Result<PendingValue, SourceSemanticError> {
+    ) -> Result<(ExpressionSyntax, bool, String), SourceSemanticError> {
         let trigger_syntax = self.required(
             activation.trigger(),
             activation.syntax(),
@@ -1894,6 +1955,14 @@ impl SemanticBuilder {
         let implicit_tick = trigger_name == "tick"
             && !self.bindings.contains_key(&trigger_name)
             && !self.input_schema_overrides.contains_key(&trigger_name);
+        Ok((trigger_syntax, implicit_tick, trigger_name))
+    }
+
+    fn document_activation(
+        &mut self,
+        activation: &ActivationScopeSyntax,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let (trigger_syntax, implicit_tick, trigger_name) = self.activation_trigger(activation)?;
         let trigger = if implicit_tick {
             self.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true))
         } else {

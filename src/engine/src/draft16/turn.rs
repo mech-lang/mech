@@ -79,26 +79,23 @@ impl Module {
             // observe the candidate on the same turn, as equations below do.
             // Keep the entire input prefix, including transitive producers.
             let reads = frame.reads.take().unwrap().into_inner();
-            let mut entry = self.handler_positions[event];
-            while entry > 0 {
-                let stmt = &self.globals[entry - 1];
-                let Form::Define {
-                    name,
-                    mutable: false,
-                    ..
-                } = &stmt.form
-                else {
-                    break;
-                };
-                if reads.contains(name)
-                    || !stmt.checked.get().is_some_and(|v| {
-                        !v.kind.affine() && !matches!(v.kind, Kind::Function(_) | Kind::Context(_))
-                    })
-                {
-                    break;
-                }
-                entry -= 1;
-            }
+            let entry = crate::source_semantics::activation_entry(
+                &self.globals[..self.handler_positions[event]],
+                &reads,
+                |stmt| {
+                    let Form::Define {
+                        name,
+                        mutable: false,
+                        ..
+                    } = &stmt.form
+                    else {
+                        return None;
+                    };
+                    let kind = &stmt.checked.get()?.kind;
+                    (!kind.affine() && !matches!(kind, Kind::Function(_) | Kind::Context(_)))
+                        .then(|| name.clone())
+                },
+            );
             contracts.insert(
                 event.clone(),
                 HandlerContract {

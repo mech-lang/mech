@@ -19,3 +19,17 @@ mod frontend;
 
 pub use disposition::*;
 pub use frontend::*;
+
+/// A handler needs the complete input prefix, including the producers
+/// of its last input. Only independent output equations can consume the
+/// candidate state. Preserve their relative order and the source spans.
+pub(crate) fn activation_entry<T>(
+    preceding: &[T],
+    reads: &std::collections::BTreeSet<String>,
+    mut equation: impl FnMut(&T) -> Option<String>,
+) -> usize {
+    preceding
+        .iter()
+        .rposition(|item| equation(item).is_none_or(|name| reads.contains(&name)))
+        .map_or(0, |i| i + 1)
+}
