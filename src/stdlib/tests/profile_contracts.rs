@@ -15,12 +15,12 @@ const EXPECTED_SOURCE_ENABLED_RUNTIME_FACTORIES: usize = 9_731;
 const EXPECTED_SOURCE_ENABLED_RUNTIME_SURFACE_DIGEST: &str =
     "ab6547f38932ef29a675a3aef0e6c11a6db59e7fc712adc2f4a51bb85b961793";
 #[cfg(all(feature = "standard_compiler", not(feature = "full_compiler")))]
-const EXPECTED_STANDARD_COMPILER_RUNTIME_FACTORIES: usize = 1_430;
+const EXPECTED_STANDARD_COMPILER_RUNTIME_FACTORIES: usize = 1_436;
 #[cfg(all(feature = "standard_compiler", not(feature = "full_compiler")))]
-const EXPECTED_STANDARD_SOURCE_SPECIALIZERS: usize = 77;
+const EXPECTED_STANDARD_SOURCE_SPECIALIZERS: usize = 84;
 #[cfg(all(feature = "standard_compiler", not(feature = "full_compiler")))]
 const EXPECTED_STANDARD_COMPILER_RUNTIME_SURFACE_DIGEST: &str =
-    "a5c6a86ad547f744aeb16abb17ccd4a2faa54509d58b69e7fc1715e165a49bde";
+    "8b610427b26103004f1867812925f67a1593decc76c10cb889f91e2a842ed832";
 #[cfg(all(feature = "full_source", not(feature = "full_compiler")))]
 const EXPECTED_FULL_SOURCE_RUNTIME_FACTORIES: usize = 15_708;
 #[cfg(all(feature = "full_source", not(feature = "full_compiler")))]
@@ -390,7 +390,7 @@ fn retained_runtime_surface_digest(catalog: &FunctionCatalog) -> String {
                     },
                 },
                 alias: AliasPolicy::NoAlias,
-                change_detection: if *matrix {
+                change_detection: if *matrix || *operation == "number/parse-u64" {
                     ChangeDetectionPolicy::KernelReported
                 } else {
                     ChangeDetectionPolicy::ExactScalar
@@ -400,7 +400,7 @@ fn retained_runtime_surface_digest(catalog: &FunctionCatalog) -> String {
         };
         assert_eq!(
             entry.operation_contract(OperationId::from_name(operation)),
-            Some(&expected)
+            Some(&expected), "{operation}"
         );
     }
     assert_bits_factories(catalog);
@@ -867,7 +867,7 @@ fn assert_collection_text_source_exports(catalog: &FunctionCatalog) {
             Some(&collection_text_operation_contract(arity, scalar))
         );
     }
-    assert_eq!(catalog.module_exports("text").len(), 2);
+    assert_eq!(catalog.module_exports("text").len(), 6);
     assert_eq!(catalog.module_exports("sequence").len(), 2);
 }
 
@@ -876,6 +876,11 @@ fn assert_pure_text_source_exports(catalog: &FunctionCatalog) {
     let additions = [
         ("number", "format"),
         ("number", "parse-u64"),
+        ("number", "format-radix"),
+        ("text", "split"),
+        ("text", "split-once"),
+        ("text", "byte-length"),
+        ("text", "replace"),
         ("sequence", "length"),
     ];
     for (module, item) in additions {
