@@ -436,6 +436,7 @@ impl Scalars<'_> {
                 .builder
                 .constant(BuiltinSchema::U64, ValueDataDraft::U64(*n))),
             Extent::Computed(operation, terms) => {
+                let operation = operation.name();
                 let left = self.extent_value(&terms[0], inputs, result)?;
                 let right = self.extent_value(&terms[1], inputs, result)?;
                 let (args, schema) = self
@@ -463,8 +464,8 @@ impl Scalars<'_> {
         if checks.is_empty() {
             return Ok(());
         }
-        self.check_arguments(
-            checks,
+        self.emit_extents(
+            checks.iter().map(|(a, b)| (a, b)),
             &inputs
                 .iter()
                 .copied()
@@ -476,7 +477,16 @@ impl Scalars<'_> {
 
     pub(super) fn check_arguments(
         &mut self,
-        checks: &[(Extent, Extent)],
+        checks: &crate::draft16::SizeChecks,
+        inputs: &[Operand<'_>],
+        result: Option<PendingValue>,
+    ) -> Result<()> {
+        self.emit_extents(checks.pairs().map_err(|e| self.error(e))?, inputs, result)
+    }
+
+    fn emit_extents<'a>(
+        &mut self,
+        checks: impl IntoIterator<Item = (&'a Extent, &'a Extent)>,
         inputs: &[Operand<'_>],
         result: Option<PendingValue>,
     ) -> Result<()> {

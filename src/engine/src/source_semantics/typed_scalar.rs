@@ -282,7 +282,7 @@ impl Scalars<'_> {
         let inputs = plan
             .sources
             .iter()
-            .map(|name| {
+            .map(|(name, _)| {
                 if let Some(Operand::Numeric(edge, _)) =
                     self.aggregates.and_then(|scope| scope.get(name.as_str()))
                 {
@@ -293,10 +293,11 @@ impl Scalars<'_> {
                         .map(|v| v.edge())
                         .ok_or_else(|| self.error("missing checked size witness"))
                 }
+                .map(Operand::Value)
             })
             .collect::<Result<Vec<_>>>()?;
         self.ordered_value(|frame| {
-            frame.check_extents(&plan.checks, &inputs, Some(edge))?;
+            frame.check_arguments(&plan.checks, &inputs, Some(edge))?;
             Ok(edge)
         })
     }
@@ -726,7 +727,7 @@ impl Scalars<'_> {
                 &param.kind,
             ));
         }
-        let edge = self.inline_body(module, f, &values, depth, &[], None)?;
+        let edge = self.inline_body(module, f, &values, depth, &Default::default(), None)?;
         Scalar::declared(edge, &f.signature.result)
             .ok_or_else(|| self.error("non-numeric callback result"))
     }
@@ -912,7 +913,7 @@ impl Scalars<'_> {
         f: &crate::draft16::Function,
         args: &[Operand<'_>],
         depth: usize,
-        returns: &[(crate::draft16::Extent, crate::draft16::Extent)],
+        returns: &crate::draft16::SizeChecks,
         captures: Option<&BTreeMap<String, Number>>,
     ) -> Result<PendingValue> {
         if depth > 32 {

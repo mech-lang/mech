@@ -23,8 +23,8 @@ pub(crate) struct CheckedValue {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ReceiverSizes {
-    pub sources: Vec<String>,
-    pub checks: Vec<(Extent, Extent)>,
+    pub sources: Vec<(String, Kind)>,
+    pub checks: SizeChecks,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -135,6 +135,27 @@ impl MatrixAxis {
     }
 }
 
+/// Size terms admit only these checked integer operations. A resolved
+/// witness cannot name an unrelated catalog operation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum SizeOperation {
+    Add,
+    Multiply,
+    Minimum,
+    Maximum,
+}
+
+impl SizeOperation {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Add => "math/add",
+            Self::Multiply => "math/mul",
+            Self::Minimum => "compare/min",
+            Self::Maximum => "compare/max",
+        }
+    }
+}
+
 /// Identities belong to one invocation. A result-only binder has no
 /// relationship to an identically spelled binder at another call site.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -143,7 +164,7 @@ pub(crate) enum Extent {
     Scalar(usize),
     InputAxis(usize, MatrixAxis),
     ResultAxis(MatrixAxis),
-    Computed(&'static str, Box<[Extent; 2]>),
+    Computed(SizeOperation, Box<[Extent; 2]>),
 }
 
 impl Extent {
@@ -160,19 +181,46 @@ impl Extent {
         match term {
             Size::Fixed(n) => Ok(Self::Constant(*n)),
             Size::Bind(name) | Size::Name(name) => lookup(name),
-            Size::Add(a, b) => pair("math/add", a, b),
-            Size::Mul(a, b) => pair("math/mul", a, b),
-            Size::Min(a, b) => pair("compare/min", a, b),
-            Size::Max(a, b) => pair("compare/max", a, b),
+            Size::Add(a, b) => pair(SizeOperation::Add, a, b),
+            Size::Mul(a, b) => pair(SizeOperation::Multiply, a, b),
+            Size::Min(a, b) => pair(SizeOperation::Minimum, a, b),
+            Size::Max(a, b) => pair(SizeOperation::Maximum, a, b),
             _ => Err("invalid live size expression".into()),
         }
     }
 }
 
+/// Each required comparison has a measured axis (or a fixed value)
+/// and a witness selected by the checker. Keep the obligations when
+/// resolving their witnesses, so a lost proof cannot erase its own use.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct SizeChecks {
+    pub(super) targets: Vec<Extent>,
+    pub(super) witnesses: Vec<Extent>,
+}
+
+impl SizeChecks {
+    pub(super) fn require(&mut self, target: Extent, witness: Extent) {
+        self.targets.push(target);
+        self.witnesses.push(witness);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.targets.is_empty() && self.witnesses.is_empty()
+    }
+
+    pub fn pairs(&self) -> Result<impl ExactSizeIterator<Item = (&Extent, &Extent)>> {
+        if self.targets.len() != self.witnesses.len() {
+            return Err("incomplete extent checks".into());
+        }
+        Ok(self.witnesses.iter().zip(&self.targets))
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct CallSizes {
-    pub inputs: Vec<(Extent, Extent)>,
-    pub returns: Vec<(Extent, Extent)>,
+    pub inputs: SizeChecks,
+    pub returns: SizeChecks,
 }
 
 impl CallSizes {
@@ -230,7 +278,7 @@ impl CallSizes {
                         } else {
                             &mut checks.returns
                         };
-                        list.push((witness.clone(), actual.clone()));
+                        list.require(actual.clone(), witness.clone());
                         if matches!(actual, Extent::Constant(_)) {
                             *witness = actual;
                         }
@@ -246,15 +294,15 @@ impl CallSizes {
             } else {
                 &mut checks.returns
             };
-            list.push((
+            list.require(
+                actual,
                 Extent::resolve(term, &mut |name| {
                     witnesses
                         .get(name)
                         .cloned()
                         .ok_or_else(|| format!("missing live size witness for '{name}'"))
                 })?,
-                actual,
-            ));
+            );
         }
         Ok(checks)
     }

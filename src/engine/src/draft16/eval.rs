@@ -279,10 +279,16 @@ impl<'a> Frame<'a> {
                     {
                         return Ok(Extent::Constant(n));
                     }
-                    plan.sources.push(key.clone());
+                    plan.sources.push((key.clone(), binding.value.kind.clone()));
                     Ok(Extent::Scalar(i))
                 } else if let Some((input, axis)) = self.size_axes.get(key) {
-                    plan.sources.push(input.clone());
+                    let source = self
+                        .locals
+                        .bindings
+                        .get(input)
+                        .ok_or_else(|| format!("missing source for size witness '{key}'"))?;
+                    plan.sources
+                        .push((input.clone(), source.value.kind.clone()));
                     Ok(Extent::InputAxis(i, axis.clone()))
                 } else {
                     Err(format!("missing size witness '{key}'"))
@@ -292,7 +298,7 @@ impl<'a> Frame<'a> {
                 *size = Size::Fixed(n);
             } else {
                 plan.checks
-                    .push((expected, Extent::ResultAxis(MatrixAxis::new(path, axis))));
+                    .require(Extent::ResultAxis(MatrixAxis::new(path, axis)), expected);
             }
         }
         Ok(())

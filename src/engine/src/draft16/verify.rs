@@ -10,7 +10,11 @@ struct Failure(Option<SyntaxNode>, String);
 type Check<T = ()> = std::result::Result<T, Failure>;
 
 impl Extent {
-    fn in_scope(&self, inputs: &[Param], output: Option<&Kind>) -> bool {
+    fn in_scope<'a>(
+        &self,
+        input: impl Fn(usize) -> Option<&'a Kind> + Copy,
+        output: Option<&Kind>,
+    ) -> bool {
         fn axis(mut kind: &Kind, location: &MatrixAxis) -> bool {
             for &index in &location.members {
                 let Kind::Tuple(fields) = kind else {
@@ -24,14 +28,30 @@ impl Extent {
             matches!(kind,Kind::Matrix(_,axes) if location.axis < axes.len())
         }
         match self {
-            Self::Scalar(i) => inputs.get(*i).is_some_and(
-                |p| matches!(&p.kind,Kind::Numeric(n) if n.repr==Repr::U64 && n.unit.is_scalar()),
-            ),
-            Self::InputAxis(i, a) => inputs.get(*i).is_some_and(|p| axis(&p.kind, a)),
+            Self::Scalar(i) => {
+                matches!(input(*i), Some(Kind::Numeric(n)) if n.repr == Repr::U64 && n.unit.is_scalar())
+            }
+            Self::InputAxis(i, a) => input(*i).is_some_and(|kind| axis(kind, a)),
             Self::ResultAxis(a) => output.is_some_and(|k| axis(k, a)),
-            Self::Computed(_, pair) => pair.iter().all(|e| e.in_scope(inputs, output)),
+            Self::Computed(_, pair) => pair.iter().all(|e| e.in_scope(input, output)),
             Self::Constant(_) => true,
         }
+    }
+}
+
+impl SizeChecks {
+    fn verify<'a>(
+        &self,
+        input: impl Fn(usize) -> Option<&'a Kind> + Copy,
+        output: Option<&Kind>,
+        missing: &str,
+    ) -> Result<()> {
+        for (witness, target) in self.pairs().map_err(|_| missing)? {
+            if !witness.in_scope(input, output) || !target.in_scope(input, output) {
+                return Err("out-of-scope extent witness".into());
+            }
+        }
+        Ok(())
     }
 }
 
@@ -55,15 +75,15 @@ impl CheckedCall {
         {
             return Err("inconsistent nominal representation".into());
         }
-        for (conditions, result) in [
-            (&self.sizes.inputs, None),
-            (&self.sizes.returns, Some(self.signature.result.as_ref())),
+        for (conditions, result, missing) in [
+            (&self.sizes.inputs, None, "missing input witness"),
+            (
+                &self.sizes.returns,
+                Some(self.signature.result.as_ref()),
+                "missing return obligation",
+            ),
         ] {
-            for (a, b) in conditions {
-                if !a.in_scope(params, result) || !b.in_scope(params, result) {
-                    return Err("out-of-scope extent witness".into());
-                }
-            }
+            conditions.verify(|i| params.get(i).map(|p| &p.kind), result, missing)?;
         }
         for requirement in &self.summary.requires {
             if !matches!(params.get(requirement.input).map(|p|&p.kind),Some(Kind::Context(view)) if view.iter().any(|v|v.covers(&requirement.access)))
@@ -103,7 +123,15 @@ impl Verify<'_> {
             match &s.form {
                 Form::Define { value, .. } | Form::Evaluate(value) => {
                     self.expr(value)?;
-                    self.record(&s.checked, "receiver")?;
+                    let receiver = self.record(&s.checked, "receiver")?;
+                    let plan = &receiver.witnesses;
+                    plan.checks
+                        .verify(
+                            |i| plan.sources.get(i).map(|(_, kind)| kind),
+                            Some(&receiver.kind),
+                            "missing receiver witness",
+                        )
+                        .map_err(|msg| Failure(s.checked.source.clone(), msg))?;
                 }
                 Form::Update {
                     target,
@@ -317,6 +345,114 @@ impl Program {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn incomplete_call(drop: impl FnOnce(&mut CheckedCall), expected: &str) {
+        let mut module = Module::compile(
+            "rows",
+            r#"+> sequence
+keep(x<[f64]:1,3>, mask<[bool]:1,3>) => <[f64]:1,*k> :=
+  [x[j] | j <- 1..=x_length, mask[j]].
+take(n<u64>, xs<[f64]:1,n>, other<[f64]:1,*m>) => <[f64]:1,n> := other.
+~q<[bool]:1,3> := [true true true]
+~n<u64> := 3
+~> tick {
+  n = 2u64
+  q[2] = false
+}
+a := keep([1 2 3],q)
+b := keep([4 5 6],q)
+out := take(n,a,b)"#,
+            &[],
+        )
+        .unwrap();
+        let Form::Define {
+            value: Expr::Call(_, _, site),
+            ..
+        } = &mut module.globals.last_mut().unwrap().form
+        else {
+            panic!()
+        };
+        let source = site.source.clone().unwrap();
+        let mut call = site.get().unwrap().clone();
+        assert!(!call.sizes.inputs.is_empty(), "{:?}", call.sizes);
+        assert!(!call.sizes.returns.is_empty(), "{:?}", call.sizes);
+        call.verify(3).unwrap();
+        drop(&mut call);
+        *site = Site::at(&source);
+        site.set(call).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, message) = program
+            .verify_checked(|node, message| (node.unwrap().range(), message))
+            .err()
+            .expect("a partial call plan must never reach graph emission");
+        assert_eq!(range, source.range());
+        assert!(message.contains(expected), "{message}");
+    }
+
+    #[test]
+    fn missing_argument_conversion() {
+        incomplete_call(
+            |call| {
+                call.conversions.pop().unwrap();
+            },
+            "ordered argument",
+        );
+    }
+
+    #[test]
+    fn missing_input_witness() {
+        incomplete_call(
+            |call| {
+                call.sizes.inputs.witnesses.pop().unwrap();
+            },
+            "missing input witness",
+        );
+    }
+
+    #[test]
+    fn missing_return_obligation() {
+        incomplete_call(
+            |call| {
+                call.sizes.returns.targets.pop().unwrap();
+            },
+            "missing return obligation",
+        );
+    }
+
+    #[test]
+    fn a_return_axis_cannot_prove_an_input() {
+        incomplete_call(
+            |call| {
+                call.sizes.inputs.witnesses[0] = Extent::ResultAxis(MatrixAxis::new(&[], 1));
+            },
+            "out-of-scope extent witness",
+        );
+    }
+
+    #[test]
+    fn receiver_checks_keep_their_source() {
+        let mut module = Module::compile(
+            "receiver",
+            "~n<u64> := 2\n~> tick { n = 1u64 }\nrow<[f64]:1,n> := [1 2]",
+            &[],
+        )
+        .unwrap();
+        let site = &mut module.globals.last_mut().unwrap().checked;
+        let source = site.source.clone().unwrap();
+        let mut value = site.get().unwrap().clone();
+        value.witnesses.sources.pop().unwrap();
+        *site = Site::at(&source);
+        site.set(value).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let (range, reason) = program
+            .verify_checked(|node, msg| (node.unwrap().range(), msg))
+            .err()
+            .expect("absent live receiver witness");
+        assert_eq!(range, source.range());
+        assert_eq!(reason, "out-of-scope extent witness");
+    }
+
     #[test]
     fn specialization_dump_and_missing_operation() {
         let mut m = Module::compile(
