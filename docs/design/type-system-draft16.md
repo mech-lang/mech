@@ -34,8 +34,19 @@ candidate state. An equation the handler reads keeps its input position.
 Numeric rows and scalars share operand conversion and comparison plans.
 Check build diagnostics for invalid constant lanes that used to fail
 during activation. The artifact and interface encodings are unchanged.
-Two live matrix extents still need additional support for operations
-available only on scalars.
+[Live matrices and call boundaries](measurements/draft16-platform.md#live-matrices-and-call-boundaries)
+extend checked conversions, comparisons and arithmetic to two live matrix
+operands. A declaration's initial magnitude cannot prove a later implicit
+argument conversion. Use a guard proving divisibility or convert at an
+explicit checked binding. The operation names and bytecode encoding stay
+the same. A runtime built before these changes can reject the newer matrix
+port layouts. Upgrade the runtime and rebuild producers together.
+
+Host input defaults now come from the same checked document as the live
+program. A zero default is not evidence that a host-provided divisor is zero.
+Mixed coordinator functions must declare their context inputs. Passing a
+sampled value works. Passing a context directly to such a helper still
+fails at compilation, tracked in [#1038](https://github.com/mech-lang/mech/issues/1038).
 
 Recompile modules using [stored generic functions and named arguments](measurements/draft16-platform.md#stored-functions-and-argument-order)
 to pick up the corrected bindings. An immutable alias keeps the concrete

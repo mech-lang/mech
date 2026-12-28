@@ -9,7 +9,7 @@ requirements. This comparison starts at `ce6b77b561` on
 fetched. The specification date is 21 December 2026. MechScript is deferred.
 
 See the [verification percentage](../draft16-implementation-plan.md#work-list-for-pr-1030) and the
-[recursive calls](#recursive-calls-with-changing-widths) for the latest results.
+[live matrix and argument checks](#live-matrices-and-call-boundaries) for the latest results.
 
 ## What changed in the compiler
 
@@ -2076,6 +2076,221 @@ cargo check --locked --offline --target-dir target/graph-tests -p mech-core --no
 cargo check --offline --locked -p mech-engine --no-default-features --features resident-artifact --target-dir target/graph-tests
 python3 -B -m unittest scripts.tests.test_draft16_progress
 python3 -B scripts/draft16_progress.py --check --since 356f13fb2b
+```
+
+</details>
+
+## Live matrices and call boundaries
+
+From `f1c4b45c7d` to `b155bf7951`, five groups in §11.9 gained
+production evidence. The ledger rose from 171 to 176 of 283 groups.
+Separate probes for matrices, the browser and mixed documents add no
+extra credit. The [44 CLI comparisons](draft16-live-matrices.csv) record
+the two actual CLI results, with newlines in the source escaped as `\n`.
+Use `mech --no-config run "$source"` with each compiler. For long rows
+the CSV gives the character count and SHA-256 of the last display line.
+The runtime assertions check the values directly.
+
+### What the new evidence establishes
+
+| Case | Required behavior and observation |
+| --- | --- |
+| C-0481 · Divisibility | An unconstrained live integer centimeter argument needs proof, even with an initial value of 100. The modulo guard admits the proven arm. An explicit checked binding produced 1 m at 100 cm. At 101 cm it failed twice before the instrumented addition, leaving 1 m visible. |
+| C-0482 · Scale overflow | 42,949,672 m reached the function as 4,294,967,200 cm. A wider input domain was refused at the call. The next integer overflowed at an explicit conversion. |
+| C-0483 · Restricted parameter | For an integer parameter in 0 through 3 m, 300 cm returned 3. The compiler refused 301 cm for a fraction and 400 cm for exceeding the interval. |
+| C-0484 · Floating conversion | Conversion worked both ways between feet and meters. The largest finite binary64 meter value overflowed on conversion to feet before function entry. Two failures retained the prior answer. |
+| C-0485 · Arithmetic kind | The scalar and row sums used unsigned 32-bit meters. Overflow in that sum aborted before storage in unsigned 64-bit centimeters. |
+
+On the starting revision the first two independent-filter tests failed
+during compilation with `scalar-only operation on a live matrix extent`.
+The rectangular test reached resident binding and failed at
+`core/rescale-f64`. All seven matrix tests now run. In the rollback test
+the two filters first produce matching widths 4 and then 3. Changing the
+index callback produces widths 2 and 3. Two attempts return
+`InvalidShape`, with the last three flags still visible and zero staged
+actions. Restoring the callback lets the next turn commit. This is a
+pure numeric case. The combined provider cleanup test C-0559 remains
+open in [#1040](https://github.com/mech-lang/mech/issues/1040).
+
+The other fixtures check zero width, changing 2 × 3 to 3 × 2, mixed
+meter and centimeter operands, rational quotients and complex components
+at all three precisions. A 65 × 65 broadcast uses one
+`core/quantity-compare` operation before and after encoding. The tests
+check all 4,225 outputs again after a tick. A failed later lane leaves
+the whole previous matrix visible.
+
+Of the 44 CLI probes, 23 failed before and now run. Eighteen of those
+formerly hit the scalar-only restriction, four could not bind the
+resident operation to the layout and one exceeded the expansion budget.
+The other 15 successful programs retained the same final display line.
+Six probes still fail for the expected reasons. In `live-diff` the
+first evaluation sees widths 3 and 2 and refuses activation. In
+`limits-live481` and `limits-wide482` the checker reports
+`unproved scaling or refinement` at argument 1 before graph emission.
+Three closed inputs still fail with the original overflow, fractional
+store and interval diagnostics.
+
+### What changed and what still differs
+
+| Commit | Lines added / removed | Replacement |
+| --- | ---: | --- |
+| `779b4aa476` | 1,198 / 492 | The builder emits a checked operation with matrix ports. The resident implementation applies the existing scalar rules to current axes. This removes the per-element source expansion and scalar-only restriction for those operations. |
+| `4e0625f52c` | 150 / 6 | Added scaled-argument tests and separated recurring arguments from initial values. The first change discarded too much initializer information. |
+| `76f60033a5` | 414 / 105 | Host and mixed compute loading project defaults from the same checked document. Removed the two recompilations that treated live inputs as their defaults. |
+| `ec6dc2d01b` | 51 / 40 | Retired the separate matrix conversion decision. A proven interval can remove the range test while the result still needs both axes and a physical widening. |
+| `3481109080` | 82 / 8 | The architecture check follows the shared arithmetic planner through both routes and verifies catalog lookup and kernel selection. |
+| `b155bf7951` | 20 / 15 | Restrict evidence at argument entry. Restore rejection of a known fractional store and a known invalid table update, and avoid a redundant copy in a closed graph. |
+
+The net diff through the last implementation commit spans 27 files
+(+1,880/−631 including tests and policy scripts). The two modified
+`typed_*.rs` files account for +9/−12. The retirement audit still
+returns 1, with six such files and 23 sites to inspect. The
+`needs_type_environment` decision remains. Declaration and operand
+collection, handler dispatch and callback binding are still separate
+in parts of the compiler. This work keeps the existing graph, operation
+names and bytecode encoding. A previous runtime can reject these new
+matrix port combinations. Rebuild the producer and consumer together.
+
+The resident operation checks the broadcast dimensions and work budget
+before applying the scalar primitive. It visits lanes in column-major
+order and maps to snapshot storage at the boundary. Device selection
+does not change unit or interval decisions. The ordinary arithmetic
+kernels can dispatch to an accelerator. Checked scale conversion,
+exact arithmetic, verification and publication remain host work.
+
+A zero default no longer makes a live divisor a known zero. The new
+tests check 25 divided by 50, defaults of 5, 5 and 10 in dependency
+order, and compile-time rejection of a closed zero divisor. The
+[prior browser job](https://github.com/mech-lang/mech/actions/runs/52400137008/job/162086528676)
+failed before publication. The mixed resource test also caught implicit
+context captures. They now have negative controls with zero provider
+plans. Passing the sampled value explicitly works. Forwarding a context
+directly in this mixed document still fails during compilation with
+`Variable requires a variable stem` ([#1038](https://github.com/mech-lang/mech/issues/1038)).
+I reran this failing variant separately at `d6d3bf973e`. To reproduce,
+in a copy of `canonical_mixed_binds_only_called_function_resource_reads`
+replace the `let sampled = source(...)` initializer with
+`source(declared, "answer := peek(@compute) + tick(@clock)\nanswer")`,
+then run the mixed resource command below. It must produce the same
+two resource bases and a binary64 answer. The 13 passing mixed tests
+exclude this variant.
+
+### Verification on the Apple M3
+
+The new matrix and argument probes run through `checked_call_boundaries`.
+They passed with source, a compiled artifact and a fresh decode of
+bytecode for the interpreter, resident CPU, native JIT and hardware
+Metal, with optimizations off and on. The final live table division
+recorded one host lane on the interpreter, one dispatched kernel on
+each other executor and one device readback on Metal. This measures
+that division. It does not imply that an entire turn ran on the GPU.
+
+| Local profile | Result |
+| --- | --- |
+| Core and syntax | 482 and 608 passed |
+| Compiler-only and resident engine | 536 and 1,261 passed |
+| Runtime and mixed resource planning | 1,165 and 13 passed. One manual source-admission profiler ignored. |
+| Standard library and CLI/host | 18 and 209 passed |
+| Backend conformance and f64 artifact tests | 113 passed, six ignored. The one filtered hardware physics test passed in its own invocation. |
+| GPS/IMU | 101 passed after removing completed build artifacts to recover disk space. The initial build failed before tests. |
+| Reduced configurations | Core `no_std` and engine `resident-artifact` checks passed |
+| Python | 39 type-system policy tests and ten ledger tests passed |
+
+These are per-command results with shared fixtures. They overlap.
+
+The two browser frames were `[11,24,12,25,13,26]` and
+`[21,44,22,45,23,46]` on both CPU and **software WebGPU**. Browser
+results are separate from the native hardware Metal run. The standalone
+CLI tests cover the compact programs already in the suite. No standalone
+physics AOT qualification is claimed.
+
+The separate `gpu_source_and_bytecode` test began on
+`ec6dc2d01b`, before the final argument evidence correction. It used
+the graph executor on Metal. The new argument and matrix controls
+ran separately with the corrected checker. Across three routes and
+two optimization settings, the EKF four-frame fixture stayed within
+2.23e−16 of its reference. The separation, inversion and variance
+failures reached 4, 12 and 18 divisions respectively. Each six-step
+demo dispatched 1,710 kernels. The array, named gather, annotated
+gather and extracted difference N-body programs all kept 3,420 lanes
+over three steps. Enabling batching reduced dispatches and readbacks
+from 3,420 each to 90 each. The scalar program kept 5,040. The largest
+component error observed across 30 runs was 8.881784197001252e−16.
+The tests ran alongside other builds, so these are work counts only.
+
+The NumPy control verified the fixture digest and 49,152 quantities
+over 4,096 EKF frames. It reported maximum absolute differences of
+2.4869e−14 against the matrix model and 1.42109e−14 at the frozen
+endpoint. The two N-body controls differed by about 8.88e−16.
+These are formula checks. Four full-trace cases, the full deterministic
+hardware replay and the single-filter latency test were ignored.
+
+The type-system policy probes 01, 03 and 25 passed at `2c084ec712`
+and failed at `f1c4b45c7d`. The repaired checker follows actual call
+sites and the installed catalog on both routes. All 39 of its tests
+passed. A rustfmt comparison of the 25 Rust files touched since
+`f1c4b45c7d` found no new formatting hunks. Existing differences remain
+in `document_lowering.rs`, `frontend.rs` and the runtime's `compiler.rs`.
+The [CI run at the starting revision](https://github.com/mech-lang/mech/actions/runs/52400137008)
+had 17 successful jobs, 12 failures and one cancellation.
+The [same-binary job](https://github.com/mech-lang/mech/actions/runs/52400137008/job/162086528881)
+reported 63 passes, ten failures and two ignored. Each failing name
+and leading diagnostic matched its entry in [#1055](https://github.com/mech-lang/mech/issues/1055).
+The causes and fixes remain open.
+
+The subsequent ledger tool change `d6d3bf973e` adds 81 lines and removes
+two in two files. `--audit-references` checks credited rows against Rust
+declarations at the recorded revisions and looks up CLI controls in
+this report. It found all 88 distinct Rust names and both CLI controls
+across 270 credited rows. The 28 cited revisions for these rows make
+this a historical record. The audit cannot check the content of a test
+or certify the latest tree.
+
+For this run, 77 of those names also occur as passing test names in
+the logs. The other 11 are helpers. The backend harness calls
+`callbacks`, `quantities` and `writers`. The quantity suite calls
+`table_sources`, `refined_stores` and `evidence_boundaries`. The call
+and floating boundary suites cover `check_float_edges`,
+`check_host_scaling`, `check_quantity_receivers`, `check_revised_baseline`
+and the `opaque_scan` helper in Platform composition. Test names can
+span multiple requirements. Conversely, a single group can require
+multiple tests. This cross-check of names cannot replace reading the
+assertions or testing all target configurations.
+
+The interval and remainder controls documented above were also rerun
+with both optimization settings and with and without an adjacent
+meter binding. Across 76 CLI invocations the 44 successful values
+and 32 expected refusals agreed. These checks add no new groups.
+
+<details>
+<summary>Commands for live matrices and call boundaries</summary>
+
+The Rust commands use a populated Cargo cache. The Git audit requires
+the credited commits and the physics script needs NumPy.
+
+```sh
+export CARGO_TARGET_DIR="$PWD/target/graph-tests" CARGO_INCREMENTAL=0
+export CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=4
+cargo test --locked --offline -p mech-runtime --lib --test canonical_constant_binding --test canonical_call_visibility --test canonical_declaration_handoff --test source_acceptance --test draft16_graph --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks --no-fail-fast --target-dir target/graph-tests
+cargo test --locked --offline -p mech-runtime --test canonical_mixed_resource_planning --no-default-features --features full_compiler,full_source,resident-routing-source,resident_ekf_benchmarks,compute --no-fail-fast --target-dir target/graph-tests
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test canonical_artifact_f64 --test native_artifact_f64_lowering --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 --skip gpu_source_and_bytecode
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no-default-features --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native,mech-gpu/draft16-native,mech-gpu/draft16-gpu --test canonical_artifact_f64 --test native_artifact_f64_lowering --test draft16_conformance --target-dir target/graph-tests --no-fail-fast -- --nocapture --test-threads=1 --exact gpu_source_and_bytecode
+MECH_REQUIRE_GPU=1 cargo test --offline --locked --target-dir target/graph-tests -p mech --no-default-features --features run,build,cranelift_build,draft16-native,draft16-gpu,pretty_print --lib --test draft16_run --test mech_cli_host --no-fail-fast
+cargo test --offline --locked -p mech-engine --lib --test memory_runtime --test canonical_source_semantics --no-default-features --features full_compiler --target-dir target/graph-tests --no-fail-fast
+cargo test --locked --offline --target-dir target/graph-tests -p mech-engine --features full_compiler,serde,resident-artifact,mech-core/full --lib --test canonical_source_semantics --test canonical_source_structures --test resident_ekf_artifact_closure --test canonical_source_completion --no-fail-fast
+MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu --no-default-features --features gps-imu --bin draft16-gps-imu --target-dir target/graph-tests -- --test-threads=1 --nocapture
+cargo test --locked --offline -p mech-stdlib --test profile_contracts --test managed_functions --no-default-features --features standard_compiler
+cargo test --offline --locked --target-dir target/graph-tests -p mech-core --features full --lib
+cargo test --offline --locked --target-dir target/graph-tests -p mech-syntax --features compiler,serde --lib --test canonical_draft16 --test canonical_parser_isolation --test canonical_function_arrows --test canonical_multiline_comprehensions --test canonical_document_classification --no-fail-fast
+cargo check --locked --offline --target-dir target/graph-tests -p mech-core --no-default-features --features no_std
+cargo check --offline --locked -p mech-engine --no-default-features --features resident-artifact --target-dir target/graph-tests
+python3 -B scripts/check-type-system.py
+python3 -B -m unittest scripts.tests.test_check_type_system scripts.tests.test_draft16_progress
+python3 -B scripts/draft16_progress.py --check --audit-references --since f1c4b45c7d
+python3 -B scripts/check_draft16_physics.py .
+export CARGO_TARGET_DIR="$PWD/target"
+python3 -B scripts/build-wasm.py --profile browser-compute-canary --locked
+python3 -B scripts/smoke-canonical-compute-browser.py --software-adapter
 ```
 
 </details>

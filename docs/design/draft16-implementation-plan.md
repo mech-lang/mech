@@ -3,7 +3,7 @@
 ## Work list for PR #1030
 
 <!-- draft16-progress -->
-**60.4% verified** · 171 of 283 groups complete · 19 partial · 93 unverified
+**62.2% verified** · 176 of 283 groups complete · 19 partial · 88 unverified
 
 Each required group in the [case ledger](measurements/draft16-platform.csv)
 counts once. A group earns credit when its parent and **every** recorded
@@ -47,7 +47,7 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §§11.2–11.3 Interfaces, syntax and inference | 78.8% | 26/33 | 1 | 6 |
 | §11.4 Numeric and dimensional results | 87.5% | 42/48 | 5 | 1 |
 | §§11.5–11.8 Calls, bounds, names and scope | 67.4% | 31/46 | 1 | 14 |
-| §11.9 Combined cases, recovery and write limits | 14.6% | 6/41 | 2 | 33 |
+| §11.9 Combined cases, recovery and write limits | 26.8% | 11/41 | 2 | 28 |
 | §§12–13 and Appendix A Implementation and migration | 0.0% | 0/6 | 1 | 5 |
 <!-- /draft16-sections -->
 
@@ -64,7 +64,7 @@ evidence. Issue closure and CI checks are tracked separately.
 | Issue | Verified | Complete | Partial | Unverified |
 | --- | ---: | ---: | ---: | ---: |
 | [#1042](https://github.com/mech-lang/mech/issues/1042) · 28 left | 15.2% | 5/33 | 1 | 27 |
-| [#1043](https://github.com/mech-lang/mech/issues/1043) · 24 left | 78.6% | 88/112 | 11 | 13 |
+| [#1043](https://github.com/mech-lang/mech/issues/1043) · 19 left | 83.0% | 93/112 | 11 | 8 |
 | [#1039](https://github.com/mech-lang/mech/issues/1039) · 12 left | 14.3% | 2/14 | 0 | 12 |
 | [#1040](https://github.com/mech-lang/mech/issues/1040) · 9 left | 0.0% | 0/9 | 1 | 8 |
 | [#1033](https://github.com/mech-lang/mech/issues/1033) · 7 left | 65.0% | 13/20 | 1 | 6 |
@@ -110,6 +110,13 @@ shows local changes that affect the score or group status. The points
 column uses the original counts before rounding. The comparison with
 `--since` names every group that advanced or regressed.
 
+To check citations, run `python3 scripts/draft16_progress.py --audit-references`
+in a checkout with the cited Git history. At this checkpoint, 176 groups
+draw on 270 rows from 28 revisions. The audit found 88 distinct Rust
+function names at their cited revisions and two CLI control descriptions
+in the migration report. It checks that names can be found. It cannot
+verify the assertions, identify duplicate function names or rerun tests.
+
 The starting ledger had 118 complete groups (41.7%). The counter checks
 recorded evidence and the work list. Rerun the tests to verify the code.
 
@@ -120,19 +127,30 @@ had 15 of 38 required issues closed (39.5%). The open work comprises 14
 language and qualification issues, six CI issues and three stack issues.
 Four follow-ups are outside that count.
 
-**Current checkpoint.** [Matrix operations and tick publication](measurements/draft16-platform.md#matrix-operations-and-tick-publication)
-add eight verified groups. Adding a row of length three to a column
-of length two yields a 2 × 3 result with or without an unrelated unit
-declaration. Adding in centimeters and converting a sum already rounded
-in meters differ by one binary64 step. The tests check both bit patterns.
+**Current checkpoint.** [Live matrices and call boundaries](measurements/draft16-platform.md#live-matrices-and-call-boundaries)
+add five verified groups in §11.9. The compiler can now check two
+independently filtered rows at their actual sizes. A mismatch aborts
+the turn with the last committed row still visible.
 
-In the [54 paired CLI programs](measurements/draft16-promotion-pairs.csv),
-11 used to disagree on whether a program ran. All 54 now agree.
-These additional controls carry no extra credit. Section 11.9 still has
-35 open groups, including combined effects, recovery and write limits.
+**What changed for a caller?** A parameter requiring whole meters can
+accept centimeters when the program proves divisibility by 100. Without
+that proof, the author can request a checked binding. On a live input
+of 100 cm the function runs once and returns 1 m. On each attempt with
+101 cm, the binding fails before entry and the output stays at 1 m.
+All of this evidence counts together as C-0481. The other four groups
+cover range, refinement, floating overflow and addition before storage.
+
+The [44 CLI comparisons](measurements/draft16-live-matrices.csv)
+and extra matrix regressions have no separate weight. §11.9 still has
+30 groups open, including recovery and callback contracts. In particular,
+the combined ownership and delivery example above remains unverified.
 
 ### Verified milestones
 
+- [Matrix operations and tick publication](measurements/draft16-platform.md#matrix-operations-and-tick-publication)
+  added eight groups for broadcasting, promotion, units and rounding.
+  All [54 paired CLI programs](measurements/draft16-promotion-pairs.csv)
+  agreed on acceptance after the change. Eleven had differed.
 - The public checker uses the canonical document collector. Root and
   hidden fences participate in the same scope. Named and disabled fences
   cannot shadow an active unit. Imports keep their declaration identities,
