@@ -159,7 +159,7 @@ impl Frame<'_> {
 
     fn returned(&mut self, e: &Expr, sig: &Signature, stmt: Option<&Statement>) -> Result<Value> {
         let result = self.expr(e, Some(&sig.result), Destination::Return)?;
-        let kind = sig.result_for(&result.kind)?;
+        let kind = sig.result_for(&result.size_evidence(&sig.result))?;
         let converted = self.convert(result, &kind, Destination::Return)?;
         self.transfer(e, &converted, "return")?;
         if let Some(stmt) = stmt {
@@ -841,7 +841,7 @@ impl Frame<'_> {
         }
         frame.parameters(&implementation, Some(&values))?;
         let result = frame.body(body, &implementation)?;
-        let expected = specialized.result_for(&result.kind)?;
+        let expected = specialized.result_for(&result.size_evidence(&specialized.result))?;
         self.convert(result, &expected, Destination::Return)
     }
 
@@ -938,6 +938,43 @@ impl Frame<'_> {
             _ => Err(format!(
                 "unknown function or inaccessible constructor {name}"
             )),
+        }
+    }
+}
+
+impl Value {
+    /// Only inspect the kinds of observable components for result inference.
+    /// An empty option carries the declared kind for storage, but its payload
+    /// cannot supply an axis. The wildcard is local to evidence collection and
+    /// is never used for conversion, storage, access or ownership.
+    fn size_evidence(&self, destination: &Kind) -> std::borrow::Cow<'_, Kind> {
+        use std::borrow::Cow;
+        match (destination, &self.kind, &self.data) {
+            (Kind::Option(_), Kind::Option(_), Data::Items(items)) if items.is_empty() => {
+                Cow::Borrowed(&Kind::Any)
+            }
+            (Kind::Option(payload), Kind::Option(_), Data::Items(items)) if items.len() == 1 => {
+                Cow::Owned(Kind::Option(Box::new(
+                    items[0].size_evidence(payload).into_owned(),
+                )))
+            }
+            (Kind::Option(_), Kind::Option(_), _) => Cow::Borrowed(&self.kind),
+            // Lifting a plain row provides exactly its actual dimensions.
+            (Kind::Option(payload), _, _) => Cow::Owned(Kind::Option(Box::new(
+                self.size_evidence(payload).into_owned(),
+            ))),
+            (Kind::Tuple(fields), Kind::Tuple(_), Data::Items(items))
+                if fields.len() == items.len() =>
+            {
+                Cow::Owned(Kind::Tuple(
+                    items
+                        .iter()
+                        .zip(fields)
+                        .map(|(v, k)| v.size_evidence(k).into_owned())
+                        .collect(),
+                ))
+            }
+            _ => Cow::Borrowed(&self.kind),
         }
     }
 }

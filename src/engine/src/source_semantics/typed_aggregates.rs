@@ -694,19 +694,13 @@ impl Scalars<'_> {
                 if rows.len().max(1) as u64 != *h || rows.iter().any(|row| row.len() as u64 != *w) {
                     return Err(self.error("a matrix shape inconsistent with the checked axes"));
                 }
-                let schema = self.cell_schema(element)?;
                 if *w == 0 {
                     return Ok(self.builder.constant_exact(
-                        SchemaBody::Matrix {
-                            element: Box::new(schema.body),
-                            dimensions: Box::new([
-                                DimensionExpr::Constant(*h),
-                                DimensionExpr::Constant(*w),
-                            ]),
-                        },
+                        self.cell_schema(kind)?.body,
                         ValueDataDraft::Matrix(Box::new([])),
                     ));
                 }
+                let schema = self.cell_schema(element)?;
                 let mut cells = Vec::new();
                 for row in rows {
                     let mut values = Vec::new();
@@ -820,7 +814,7 @@ impl Scalars<'_> {
             [arg, count],
             [param, k],
             [input, _],
-            Kind::Matrix(element, axes),
+            matrix @ Kind::Matrix(..),
         ) = (
             plan.target.clone(),
             args,
@@ -832,19 +826,7 @@ impl Scalars<'_> {
             let value = self.aggregate(module, locals, arg, input, slots)?;
             let value = self.store_matrix(value, input, &param.kind)?;
             let count = self.cell(module, locals, count, &k.kind, Destination::Argument, slots)?;
-            let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice() else {
-                return Err(self.error("missing combination result axes"));
-            };
-            let schema = SchemaDraft {
-                dimension_parameters: Box::new([]),
-                body: SchemaBody::Matrix {
-                    element: Box::new(self.cell_schema(element)?.body),
-                    dimensions: Box::new([
-                        DimensionExpr::Constant(*h),
-                        DimensionExpr::Constant(*w),
-                    ]),
-                },
-            };
+            let schema = self.cell_schema(matrix)?;
             let result = self.builder.emit_checked_operation(
                 op,
                 vec![value, count],
@@ -1342,8 +1324,8 @@ impl<'g> Scalars<'g> {
         if from == to {
             return Ok(edge);
         }
-        let (source, target) = (self.numeric(from)?, self.numeric(to)?);
-        if source.unit == target.unit
+        if let (Kind::Numeric(source), Kind::Numeric(target)) = (from, to)
+            && source.unit == target.unit
             && target.interval.is_none()
             && (!target.repr.is_float() || source.repr.lossless_to(target.repr))
         {
@@ -1353,7 +1335,13 @@ impl<'g> Scalars<'g> {
         let syntax = self.syntax;
         let mut inputs = vec![edge];
         let mut captures = Vec::new();
-        let schema = self.cell_schema(from)?;
+        // A fresh return size may still be symbolic in the signature. The
+        // present-arm binding gets its physical layout from this producer.
+        let mut schema = self.builder.schema_draft_of(edge)?.into_owned();
+        let SchemaBody::Option(inner) = schema.body else {
+            return Err(self.error("missing optional producer schema"));
+        };
+        schema.body = *inner;
         let pattern = crate::MatchPattern::Structural(crate::CollectionPattern::Bind {
             local: 0,
             schema: schema.clone(),
@@ -1395,9 +1383,14 @@ impl<'g> Scalars<'g> {
                     syntax,
                     remaining: self.remaining,
                 };
-                let value = Scalar::stored(PendingValue::Node(binding), source);
-                let converted = graph.convert(value, target, site)?;
-                graph.conform_optional(converted.edge(), to)
+                let payload = PendingValue::Node(binding);
+                let converted = match (from, to) {
+                    (Kind::Numeric(source), Kind::Numeric(target)) => graph
+                        .convert(Scalar::stored(payload, source), target, site)?
+                        .edge(),
+                    _ => graph.store_member(payload, from, to)?,
+                };
+                graph.conform_optional(converted, to)
             },
         );
         self.builder.nodes.truncate(binding as usize);
@@ -1438,6 +1431,25 @@ impl<'g> Scalars<'g> {
 
     fn cell_schema(&self, k: &Kind) -> Result<SchemaDraft> {
         let schema = match k {
+            Kind::Option(payload) => {
+                let mut schema = self.cell_schema(payload)?;
+                schema.body = SchemaBody::Option(Box::new(schema.body));
+                return Ok(schema);
+            }
+            Kind::Matrix(element, axes) => {
+                let [Size::Fixed(h), Size::Fixed(w)] = axes.as_slice() else {
+                    return Err(self.error("a matrix payload without fixed axes"));
+                };
+                let mut schema = self.cell_schema(element)?;
+                schema.body = SchemaBody::Matrix {
+                    element: Box::new(schema.body),
+                    dimensions: Box::new([
+                        DimensionExpr::Constant(*h),
+                        DimensionExpr::Constant(*w),
+                    ]),
+                };
+                return Ok(schema);
+            }
             Kind::String => BuiltinSchema::String,
             Kind::Bool => BuiltinSchema::Bool,
             _ => return Ok(self.scalar_schema(self.numeric(k)?.repr)),
@@ -1458,7 +1470,7 @@ impl<'g> Scalars<'g> {
             (Expr::Text(s), Kind::String) => Ok(self
                 .builder
                 .constant(BuiltinSchema::String, ValueDataDraft::String(s.clone()))),
-            (_, Kind::Bool) => self.boolean(module, locals, expr, self.depth, slots),
+            (_, Kind::Bool | Kind::Option(_)) => self.value(module, locals, expr, k, site, slots),
             _ => {
                 let k = self.numeric(k)?;
                 let raw = self.expression_in(module, locals, expr, self.depth, slots)?;

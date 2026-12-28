@@ -1760,3 +1760,105 @@ pub fn check_nested_receiver(ex: &GraphNumericBackend, opt: Optimizations) {
     );
     row(ex, opt, &source, false);
 }
+
+#[test]
+fn absent_payload_has_no_result_axis() {
+    cpu(check_optional_extents)
+}
+
+pub fn check_optional_extents(ex: &GraphNumericBackend, opt: Optimizations) {
+    use mech_core::snapshot::OptionDraft;
+    for bad in [
+        "none() => <option(matrix(f64,1,*k))> := _.\nnone()",
+        "none() => <tuple(option(matrix(f64,1,*k)),bool)> := (_,true).\nnone()",
+    ] {
+        rejects(opt, bad, "unobservable result size 'k'");
+    }
+    for source in [
+        "none() => <option(matrix(f64,1,3))> := _.\nnone()",
+        "p<[m]:1,3?> := _\np",
+        "sibling() => <tuple(option(matrix(m,1,*k)), matrix(bool,1,k))> := (_, [true false]).\nv := sibling()\nv.1",
+        "r<[cm]:1,2?> := _\np<[m]:1,2?> := r\np",
+    ] {
+        on_routes(ex, opt, source, |rt| {
+            assert_eq!(
+                output(rt),
+                Data::Option(OptionDraft {
+                    present: false,
+                    value: None
+                })
+            );
+        });
+    }
+    for source in [
+        "p<[m]:1,2?> := [1 2]\np",
+        "some() => <option(matrix(m,1,*k))> := [1 2].\nsome()",
+        "r<[cm]:1,2?> := [100 200]\np<[m]:1,2?> := r\np",
+        "a<[m]:1,2> := [1 2]\np<option(matrix(m,1,2))> := a\np",
+        "some() => <option(matrix(m,1,2))> := [1 2].\nsome()",
+    ] {
+        on_routes(ex, opt, source, |rt| {
+            let row = Data::Matrix(Box::new([bits(1.), bits(2.)]));
+            assert_eq!(
+                output(rt),
+                Data::Option(OptionDraft {
+                    present: true,
+                    value: Some(Box::new(row))
+                })
+            );
+        });
+    }
+    on_routes(ex, opt, "p<[m?]:1,2> := [1 _]\np", |rt| {
+        assert_eq!(
+            output(rt),
+            Data::Matrix(Box::new([
+                Data::Option(OptionDraft {
+                    present: true,
+                    value: Some(Box::new(bits(1.)))
+                }),
+                Data::Option(OptionDraft {
+                    present: false,
+                    value: None
+                }),
+            ]))
+        );
+    });
+    rejects(opt, "p<[m]:1,2?> := [1 2 3]\np", "shape mismatch");
+    rejects(opt, "p<[m]:1,2?> := [1 2<s>]\np", "incompatible dimensions");
+
+    let live =
+        "~d<m> := 1.25\n~> tick { d = 0.1<m> }\np<[m]:1,2?> := [2 d]\nq<[cm_u32]:1,2?> := p\nq";
+    on_routes(ex, opt, live, |rt| {
+        let expected = Data::Option(OptionDraft {
+            present: true,
+            value: Some(Box::new(Data::Matrix(Box::new([
+                Data::U32(200),
+                Data::U32(125),
+            ])))),
+        });
+        assert_eq!(output(rt), expected);
+        for _ in 0..2 {
+            let err = rt
+                .step_active_program()
+                .expect_err("fractional second cell");
+            assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
+            assert_eq!(output(rt), expected);
+            assert_eq!(rt.resident_staged_effect_count(), Some(0));
+        }
+    });
+    let absent = "r<[m]:1,2?> := _\np<[cm_u32]:1,2?> := r\np";
+    on_routes(ex, opt, absent, |rt| {
+        assert_eq!(
+            output(rt),
+            Data::Option(OptionDraft {
+                present: false,
+                value: None
+            })
+        )
+    });
+    rejects(
+        opt,
+        "r<[s]:1,2?> := _\np<[m]:1,2?> := r\np",
+        "incompatible dimensions",
+    );
+}

@@ -596,25 +596,20 @@ impl<'a> Frame<'a> {
         if unresolved_storage(target) {
             return Err("unresolved wildcard in a value destination".into());
         }
-        if let Kind::Option(payload) = target
-            && let Kind::Numeric(destination) = payload.as_ref()
-        {
+        if let Kind::Option(payload) = target {
             if v.kind == *target {
                 return Ok(v);
             }
             // Map the destination conversion over the payload. An existing
             // option is never unwrapped for arithmetic or wrapped twice.
             let data = if let Kind::Option(source) = &v.kind {
-                let Kind::Numeric(from) = source.as_ref() else {
-                    return Err(format!("expected {target:?}, got {:?}", v.kind));
-                };
                 match v.data {
                     Data::Items(mut items) if items.len() == 1 => {
                         Data::Items(vec![self.convert(items.remove(0), payload, site)?])
                     }
                     Data::Items(items) if items.is_empty() => {
                         // Even a known absence cannot erase the source unit.
-                        Number::unknown(from.clone()).convert(destination, site)?;
+                        self.convert(Value::unknown(source), payload, site)?;
                         Data::Items(items)
                     }
                     Data::Unknown => {
@@ -836,6 +831,13 @@ impl<'a> Frame<'a> {
                 callback,
             } => self.iterate(initial, count, callback),
             Expr::Project(name, key, site) => self.project(name, key, site),
+            // Only the literal receives payload guidance. A name or call
+            // producing an option keeps its tag until the receiving edge.
+            Expr::Matrix(_) | Expr::Tuple(_) | Expr::Record(_)
+                if let Some(Kind::Option(payload)) = expected =>
+            {
+                self.aggregate(expr, Some(payload), site)
+            }
             _ => self.aggregate(expr, expected, site),
         }
     }

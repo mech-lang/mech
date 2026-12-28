@@ -122,6 +122,7 @@ fn checked_call_boundaries() {
         check_dependent_result(executor, opt);
         check_tuple_extents(executor, opt);
         check_nested_receiver(executor, opt);
+        check_optional_extents(executor, opt);
         check_scalar_witness(executor, opt);
         check_exact_scaling(executor, opt);
         check_callback_in_selector(executor, opt);
