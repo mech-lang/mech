@@ -244,6 +244,11 @@ path = "examples/transactional_runtime.rs"
 required-features = ["runtime_default"]
 
 [[example]]
+name = "compare_bytecode_turns"
+path = "examples/compare_bytecode_turns.rs"
+required-features = ["full_compiler", "full_source", "resident-routing-source"]
+
+[[example]]
 name = "typed_physics"
 path = "examples/typed_physics.rs"
 required-features = ["full_compiler", "full_source", "resident-routing-source"]
