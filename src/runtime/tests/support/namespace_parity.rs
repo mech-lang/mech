@@ -224,3 +224,44 @@ fn ordinary_declarations_share_the_same_conflict_check() {
         }
     });
 }
+
+#[test]
+fn root_code_fences_keep_declarations_and_ignore_inactive_scopes() {
+    cpu(fences)
+}
+
+pub fn fences(ex: &GraphNumericBackend, opt: Optimizations) {
+    for prelude in ["", "unit<m> := 1\n"] {
+        let body = format!(
+            "{prelude}```mech\nfirst := 7u8\n```\n\n```mech:disabled\nfirst<m> := 9\n```\n\n```mech:hidden\nsecond := first + 1u8\n```\n\nsecond"
+        );
+        check(ex, opt, &body, 8);
+    }
+    let source =
+        "```mech\n+> calendar/{month, take}\n```\n\n```mech\nv<month> := month(7)\n```\n\ntake(v)";
+    check(ex, opt, source, 7);
+}
+
+#[test]
+fn imported_modules_resolve_exact_names_without_file_aliases() {
+    cpu(source_names)
+}
+
+pub fn source_names(ex: &GraphNumericBackend, opt: Optimizations) {
+    let source = "+> calendar/six\n+> calendar/take\ntake(six())";
+    for prefix in ["", "unit<m> := 1\n"] {
+        let source = format!("{prefix}{source}");
+        for name in ["calendar", "./calendar.mec"] {
+            // Each host exposes exactly one spelling. No fallback resolver
+            // or source files are installed when loading the artifact.
+            let sources = || {
+                builder().source_resolver(
+                    mech_runtime::InMemorySourceResolver::new().with_string(name, CALENDAR),
+                )
+            };
+            on_resolver(ex, opt, &source, Default::default(), sources, None, |rt| {
+                assert_eq!(output(rt), Data::U8(6))
+            });
+        }
+    }
+}

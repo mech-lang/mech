@@ -466,24 +466,7 @@ impl Module {
         catalog: Option<Arc<mech_core::FunctionCatalog>>,
     ) -> Result<Self> {
         let document = syntax::parse_document(source).map_err(|e| format!("{name}: {e}"))?;
-        let module = crate::CanonicalSourceFrontend::default().lower_typed_module(&document)?;
-        match catalog {
-            Some(catalog) => module.with_function_catalog(catalog),
-            None => module,
-        }
-        .check(name, imports)
-    }
-
-    #[cfg(feature = "compiler")]
-    pub(crate) fn from_statements(
-        name: &str,
-        statements: Vec<syntax::Statement>,
-        imports: &[Interface],
-        catalog: crate::source_semantics::CatalogScope,
-    ) -> Result<Self> {
-        let mut module = Self::collect(name, statements, imports, catalog)?;
-        module.check().map_err(|e| format!("{name}: {e}"))?;
-        Ok(module)
+        crate::CanonicalSourceFrontend.check_module(&document, name, imports, catalog)
     }
 }
 

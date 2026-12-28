@@ -720,6 +720,7 @@ fn bind_canonical_live_reads(
 /// One resolution/planning session. Module versions use the same ModuleBuilder
 /// authority as maintained rooted compilation and never enter a runtime store.
 struct CanonicalGraphCompilation<'a> {
+    resolved: HashMap<SourceRequest, ResolvedSource>,
     options: Option<ModuleBuildOptions<'a>>,
     allow_callable_linking: bool,
     active: Vec<String>,
@@ -735,6 +736,7 @@ impl<'a> CanonicalGraphCompilation<'a> {
         Self {
             options,
             allow_callable_linking: false,
+            resolved: HashMap::new(),
             active: Vec::new(),
             exports: HashMap::new(),
             source_dependencies: BTreeMap::new(),
@@ -1208,7 +1210,9 @@ impl<'a> ProgramCompilerView<'a> {
     ) -> MResult<(CanonicalSourceProgram, usize)> {
         let index = document.index_with_diagnostics()?;
         #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-        if let Some((program, _)) = self.lower_linked_types(document, None)? {
+        if let Some(program) =
+            self.lower_linked_types(document, None, &mut CanonicalGraphCompilation::new(None))?
+        {
             return Ok((program, 0));
         }
         if let Some(import) = index
@@ -1343,12 +1347,13 @@ impl<'a> ProgramCompilerView<'a> {
             );
             return self.compile_canonical_resolved_root_artifact(root, false, Some(options));
         }
-        self.compile_linked_resolved_roots(resolved, Some(options))
+        self.compile_linked_resolved_roots(resolved, HashMap::new(), Some(options))
     }
 
     fn compile_linked_resolved_roots(
         &self,
         mut resolved: Vec<ResolvedSource>,
+        mut cache: HashMap<SourceRequest, ResolvedSource>,
         options: Option<ModuleBuildOptions<'_>>,
     ) -> MResult<(ProgramArtifact, BTreeMap<String, u64>)> {
         use crate::resolver::{CanonicalResolvedImport, SourceScope, canonical_import_values};
@@ -1386,11 +1391,10 @@ impl<'a> ProgramCompilerView<'a> {
                 if !import_may_resolve_source_dependency(&declaration) {
                     continue;
                 }
-                let request = source_request_for_import(&declaration, Some(&uri));
-                let Some(dependency) = self.source_resolver.resolve(&request)? else {
+                let Some(dependency) = self.resolve_import(&declaration, Some(&uri), &mut cache)?
+                else {
                     continue;
                 };
-                let dependency = self.admit_resolved_source(dependency)?;
                 let dependency_id = if let Some(identity) =
                     identities.get(&dependency.canonical_uri).copied()
                 {
@@ -1758,7 +1762,11 @@ impl<'a> ProgramCompilerView<'a> {
             // Callable declarations need the same shared graph used by AOT.
             // Value-only imports keep their detached snapshot semantics.
             Err(error) if error.kind_as::<SourceFunctionLinkRequired>().is_some() => {
-                return self.compile_linked_resolved_roots(vec![resolved], options);
+                return self.compile_linked_resolved_roots(
+                    vec![resolved],
+                    context.resolved,
+                    options,
+                );
             }
             result => result?,
         };
@@ -1787,10 +1795,8 @@ impl<'a> ProgramCompilerView<'a> {
         #[cfg(all(feature = "compiler", not(feature = "no_std")))]
         if purpose == CanonicalGraphPurpose::Artifact
             && context.active.is_empty()
-            && let Some((program, dependencies)) =
-                self.lower_linked_types(document, Some(resolved))?
+            && let Some(program) = self.lower_linked_types(document, Some(resolved), context)?
         {
-            context.source_dependencies.extend(dependencies);
             return Ok((program, 0));
         }
         self.register_nominal_declarations(document, context)?;
@@ -2004,9 +2010,11 @@ impl<'a> ProgramCompilerView<'a> {
             if !import_may_resolve_source_dependency(&declaration) {
                 continue;
             }
-            let request = source_request_for_import(&declaration, Some(uri));
-            let Some(dependency) = self.source_resolver.resolve(&request)? else {
+            let Some(dependency) =
+                self.resolve_import(&declaration, Some(uri), &mut context.resolved)?
+            else {
                 if import_requires_source_dependency(&declaration) {
+                    let request = source_request_for_import(&declaration, Some(uri));
                     return Err(MechError::new(
                         RuntimeModuleDependencyMissingError {
                             module: uri.to_owned(),
@@ -2018,7 +2026,6 @@ impl<'a> ProgramCompilerView<'a> {
                 }
                 continue;
             };
-            let dependency = self.admit_resolved_source(dependency)?;
             let dependency_document = dependency.source_document().ok_or_else(|| {
                 canonical_compilation_error("canonical dependency has no retained document")
             })?;

@@ -1,10 +1,5 @@
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
-#[path = "typed_module.rs"]
-mod typed_module;
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
-pub use typed_module::CanonicalTypedModule;
-#[cfg(all(feature = "compiler", not(feature = "no_std")))]
-pub(crate) use typed_module::CatalogScope;
+pub(crate) use document_lowering::document_imports::CatalogScope;
 #[cfg(all(feature = "compiler", not(feature = "no_std")))]
 #[path = "typed_calls.rs"]
 mod typed_calls;

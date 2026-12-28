@@ -658,11 +658,7 @@ fn closed_quantity_graphs_share_the_f64_operator_only_at_identical_scale() {
     let catalog = Arc::new(FunctionCatalog::empty());
     let compile = |source: &str| {
         let document = mech_syntax::draft16::parse_document(source).unwrap();
-        let module = frontend
-            .lower_typed_module(&document)
-            .unwrap()
-            .check("app", &[])
-            .unwrap();
+        let module = frontend.check_module(&document, "app", &[], None).unwrap();
         let mut program = Program::default();
         program.link(module).unwrap();
         frontend.compile_checked_calls(&document, &program, "app", catalog.clone())

@@ -224,13 +224,7 @@ fn live_scale() -> ProgramArtifact {
     let mut program = Program::default();
     let frontend = CanonicalSourceFrontend;
     program
-        .link(
-            frontend
-                .lower_typed_module(&document)
-                .unwrap()
-                .check("main", &[])
-                .unwrap(),
-        )
+        .link(frontend.check_module(&document, "main", &[], None).unwrap())
         .unwrap();
     let base = frontend
         .compile_checked_calls(&document, &program, "main", mech_stdlib::source_catalog())

@@ -9,9 +9,7 @@ fn checked(annotation: &str) -> Interface {
     let source = format!("<specimen> := {annotation}\n<+ <specimen>");
     let tree = parse_document(&source).unwrap_or_else(|e| panic!("parse {annotation}: {e}"));
     let producer = CanonicalSourceFrontend::default()
-        .lower_typed_module(&tree)
-        .unwrap_or_else(|e| panic!("resolve {annotation}: {e}"))
-        .check("producer", &[])
+        .check_module(&tree, "producer", &[], None)
         .unwrap_or_else(|e| panic!("check {annotation}: {e}"));
     let bytes = producer.interface().encode().unwrap();
     let public = Interface::decode(&bytes).unwrap();

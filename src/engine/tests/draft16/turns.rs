@@ -994,9 +994,7 @@ fn closed_callbacks_compile_to_ordered_send_edges_in_canonical_bytecode() {
         let frontend = CanonicalSourceFrontend::default();
         let provider = relay();
         let client = frontend
-            .lower_typed_module(&doc)
-            .unwrap()
-            .check("client", &[decoded(&provider)])
+            .check_module(&doc, "client", &[decoded(&provider)], None)
             .unwrap();
         let mut linked = Program::default();
         linked.link(provider).unwrap();

@@ -45,9 +45,9 @@ impl Module {
     }
 
     #[cfg(feature = "compiler")]
-    pub(super) fn collect(
+    pub(crate) fn collect(
         name: &str,
-        statements: Vec<syntax::Statement>,
+        members: impl Iterator<Item = mech_syntax::document::SyntaxNode>,
         imports: &[Interface],
         catalog: crate::source_semantics::CatalogScope,
     ) -> Result<Self> {
@@ -59,7 +59,8 @@ impl Module {
         let mut handlers = BTreeMap::new();
         let mut globals = vec![];
         let mut functions = vec![];
-        for stmt in statements {
+        for node in members {
+            let stmt = syntax::retained::statement(&node)?;
             let line = stmt.line;
             match stmt.form {
                 Form::Import { selector, alias } => m
@@ -165,6 +166,7 @@ impl Module {
             let body = m.lower_block(body)?;
             m.handlers.insert(event, body);
         }
+        m.check().map_err(|e| format!("{name}: {e}"))?;
         Ok(m)
     }
 

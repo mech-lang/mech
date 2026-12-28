@@ -29,7 +29,7 @@ mod document_types;
 enum DocumentUnit {
     // Source imports, context binding and authority belong to the canonical
     // resolver. Retain their participation without emitting engine operations.
-    ResolverDeclaration,
+    ResolverDeclaration(SyntaxNode),
     Import(mech_syntax::document::ModuleImportSyntax),
     Kind(mech_syntax::document::KindDefineSyntax),
     Enum(mech_syntax::document::EnumDefineSyntax),
@@ -58,21 +58,105 @@ struct DeferredInline {
     comment: bool,
 }
 
+/// Walk executable root units in written order, including participating
+/// fences. A named or disabled fence owns a different scope.
+fn root_units(units: Vec<DocumentUnit>) -> impl Iterator<Item = DocumentUnit> {
+    let mut pending: Vec<_> = units.into_iter().rev().collect();
+    std::iter::from_fn(move || {
+        loop {
+            match pending.pop()? {
+                DocumentUnit::Fence(_, _, children) => pending.extend(children.into_iter().rev()),
+                unit => return Some(unit),
+            }
+        }
+    })
+}
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+impl CanonicalSourceFrontend {
+    /// Determine which declarations need a linked type environment. A plain
+    /// scalar kirby can name a unit (also inside a matrix or literal suffix).
+    /// Only look up kind positions, never expression names or source text.
+    pub fn needs_type_environment(&self, document: &DocumentSyntax) -> bool {
+        use mech_syntax::document::{AstNode, KindDefineSyntax, KindScalarSyntax};
+        use std::collections::BTreeSet;
+        if mech_syntax::draft16::uses_extensions(document) {
+            return true;
+        }
+        // Collect both sides before resolving a bare name. Local aliases
+        // such as <A> shadow built-in units regardless of declaration order.
+        let mut declared = BTreeSet::new();
+        let mut external_kinds = BTreeSet::new();
+        let mut pending = vec![document.syntax().clone()];
+        while let Some(node) = pending.pop() {
+            if let Some(name) = KindDefineSyntax::cast(node.clone()).and_then(|k| k.name())
+                && let Ok(name) = name.syntax().text()
+            {
+                declared.insert(name);
+            }
+            if let Some(name) = KindScalarSyntax::cast(node.clone()).and_then(|k| k.name())
+                && let Ok(name) = name.syntax().text()
+                // Scalar kind names may denote units or representations
+                // without a legacy BuiltinScalarKind ordinal. In both cases
+                // resolve through the declaration environment, respecting aliases.
+                && (crate::draft16::Unit::builtin(&name).is_some()
+                    || crate::draft16::Repr::parse(&name).is_some_and(|r| r.builtin().is_none()))
+            {
+                external_kinds.insert(name);
+            }
+            pending.extend(node.children());
+        }
+        !external_kinds.is_subset(&declared)
+    }
+
+    /// Check retained syntax against body-free dependencies. The canonical
+    /// collector owns document structure, participation and source ranges.
+    pub fn check_module(
+        &self,
+        document: &DocumentSyntax,
+        name: &str,
+        imports: &[crate::draft16::Interface],
+        catalog: Option<Arc<mech_core::FunctionCatalog>>,
+    ) -> Result<crate::draft16::Module, String> {
+        reject_recovered_syntax(document).map_err(|e| e.to_string())?;
+        let (mut units, mut exports) = (Vec::new(), Vec::new());
+        collect_document_units(document.syntax(), &mut units, &mut exports)
+            .map_err(|e| e.to_string())?;
+        let members = root_units(units).map(|unit| match unit {
+            DocumentUnit::Import(n) => n.syntax().clone(),
+            DocumentUnit::Kind(n) => n.syntax().clone(),
+            DocumentUnit::Function(n)
+            | DocumentUnit::Statement(n)
+            | DocumentUnit::ResolverDeclaration(n) => n,
+            DocumentUnit::ResourceSend(n) => n.syntax().clone(),
+            DocumentUnit::Invariant(n) => n.syntax().clone(),
+            DocumentUnit::Activation(n) => n.syntax().clone(),
+            DocumentUnit::FsmSpecification(n) => n.syntax().clone(),
+            DocumentUnit::FsmImplementation(n) => n.syntax().clone(),
+            DocumentUnit::Enum(n) => n.syntax().clone(),
+            DocumentUnit::Inline(n) | DocumentUnit::Comment(n) => n.syntax().clone(),
+            DocumentUnit::Fence(..) => unreachable!("root units flatten participating fences"),
+        });
+        crate::draft16::Module::collect(
+            name,
+            members.chain(exports.into_iter().map(|e| e.syntax().clone())),
+            imports,
+            CatalogScope::new(catalog)?,
+        )
+    }
+}
+
 pub(super) fn root_statement_nodes(
     document: &DocumentSyntax,
 ) -> Result<Vec<SyntaxNode>, SourceSemanticError> {
     let mut units = Vec::new();
     collect_document_units(document.syntax(), &mut units, &mut Vec::new())?;
-    let mut statements = Vec::new();
-    while let Some(unit) = units.pop() {
-        match unit {
-            DocumentUnit::Fence(_, _, children) => units.extend(children),
-            DocumentUnit::Statement(node) => statements.push(node),
-            _ => {}
-        }
-    }
-    statements.sort_by_key(|node| node.range().start);
-    Ok(statements)
+    Ok(root_units(units)
+        .filter_map(|unit| match unit {
+            DocumentUnit::Statement(node) => Some(node),
+            _ => None,
+        })
+        .collect())
 }
 
 pub(super) fn root_state_mutation_names(
@@ -638,7 +722,7 @@ fn compile_collected_document(
     let mut declaration_preparation = false;
     while let Some(unit) = pending.pop() {
         match unit {
-            DocumentUnit::ResolverDeclaration
+            DocumentUnit::ResolverDeclaration(_)
             | DocumentUnit::Import(_)
             | DocumentUnit::Kind(_)
             | DocumentUnit::Enum(_)
@@ -1029,7 +1113,7 @@ fn collect_document_units(
         node.kind(),
         SyntaxKind::ContextDeclaration | SyntaxKind::ImportDeclaration
     ) {
-        output.push(DocumentUnit::ResolverDeclaration);
+        output.push(DocumentUnit::ResolverDeclaration(node.clone()));
         return Ok(());
     }
     if matches!(
@@ -1172,7 +1256,7 @@ fn declare_document_inputs(
 ) -> Result<(), SourceSemanticError> {
     for unit in units {
         match unit {
-            DocumentUnit::ResolverDeclaration
+            DocumentUnit::ResolverDeclaration(_)
             | DocumentUnit::Kind(_)
             | DocumentUnit::Enum(_)
             | DocumentUnit::FsmSpecification(_)
@@ -1209,7 +1293,7 @@ fn declare_document_inline_inputs(
 ) -> Result<(), SourceSemanticError> {
     for unit in units {
         match unit {
-            DocumentUnit::ResolverDeclaration
+            DocumentUnit::ResolverDeclaration(_)
             | DocumentUnit::Kind(_)
             | DocumentUnit::Enum(_)
             | DocumentUnit::FsmSpecification(_)
@@ -1289,7 +1373,7 @@ fn compile_document_units_inner(
     let mut last = None;
     for unit in units {
         match unit {
-            DocumentUnit::ResolverDeclaration
+            DocumentUnit::ResolverDeclaration(_)
             | DocumentUnit::Kind(_)
             | DocumentUnit::Enum(_)
             | DocumentUnit::FsmSpecification(_)

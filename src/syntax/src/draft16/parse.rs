@@ -177,7 +177,7 @@ fn import(n: &Node) -> Result<Form> {
     Ok(Form::Import { selector, alias })
 }
 
-fn statement(n: &Node) -> Result<Statement> {
+pub fn statement(n: &Node) -> Result<Statement> {
     let children = n.children().collect::<Vec<_>>();
     let form = match (n.kind(), children.as_slice()) {
         (K::Statement, [item]) => return statement(item),

@@ -259,3 +259,118 @@ pub(crate) fn catalog_items<'a>(
         }
     }
 }
+
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+mod catalog {
+    use super::*;
+    use crate::{FunctionBinding, FunctionEnvironment};
+    use mech_core::{FunctionCatalog, FunctionExport, FunctionExposure, OperationId};
+    use std::sync::LazyLock;
+    // The standalone checker has no distribution dependency. Its intrinsic
+    // declarations are only for checking a module without a host. A configured
+    // distribution (including an empty one) supplies the entire visible surface.
+    static LANGUAGE_EXPORTS: LazyLock<Vec<FunctionExport>> = LazyLock::new(|| {
+        use FunctionExposure::{ModuleOnly, Prelude};
+        mech_core::DIMENSIONLESS_MATH_FUNCTIONS
+            .iter()
+            .map(|&op| (op, ModuleOnly))
+            .chain([
+                ("combinatorics/n-choose-k", ModuleOnly),
+                ("map/keys", ModuleOnly),
+                ("sequence/length", Prelude),
+                ("set/proper-subset", Prelude),
+                ("set/not-equals", Prelude),
+            ])
+            .map(|(name, exposure)| {
+                let (module, item) = name.split_once('/').expect("qualified operation");
+                FunctionExport {
+                    operation: OperationId::from_name(name),
+                    canonical_name: name.into(),
+                    module: Some(module.into()),
+                    item: Some(item.into()),
+                    exposure,
+                }
+            })
+            .collect()
+    });
+
+    fn has_module(catalog: Option<&FunctionCatalog>, name: &str) -> bool {
+        match catalog {
+            Some(catalog) => catalog.has_module(name),
+            None => LANGUAGE_EXPORTS
+                .iter()
+                .any(|e| e.module.as_deref() == Some(name)),
+        }
+    }
+
+    #[derive(Clone)]
+    pub(crate) struct CatalogScope {
+        pub distribution: Option<Arc<FunctionCatalog>>,
+        pub names: FunctionEnvironment,
+    }
+
+    impl std::fmt::Debug for CatalogScope {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            self.names.fmt(f)
+        }
+    }
+
+    impl CatalogScope {
+        pub(crate) fn new(catalog: Option<Arc<FunctionCatalog>>) -> Result<Self, String> {
+            let names = match &catalog {
+                Some(catalog) => FunctionEnvironment::from_catalog_defaults(catalog),
+                None => FunctionEnvironment::from_exports(LANGUAGE_EXPORTS.iter()),
+            }
+            .map_err(|e| e.display_message())?;
+            Ok(Self {
+                distribution: catalog,
+                names,
+            })
+        }
+
+        pub(crate) fn prelude(&self, name: &str) -> Option<&FunctionExport> {
+            let FunctionBinding::CatalogOperation(id) = self.names.resolve_name(name)? else {
+                return None;
+            };
+            let entries = match self.distribution.as_deref() {
+                Some(catalog) => catalog.exports_for_operation(id),
+                None => LANGUAGE_EXPORTS.as_slice(),
+            };
+            entries
+                .iter()
+                .find(|e| e.operation == id && e.exposure == FunctionExposure::Prelude)
+        }
+
+        pub(crate) fn select(
+            &self,
+            node: &SyntaxNode,
+        ) -> Result<Option<Vec<(String, FunctionExport)>>, String> {
+            let body = ModuleImportSyntax::cast(node.clone())
+                .and_then(|m| m.body())
+                .ok_or("missing import body")?;
+            let Some(module) = catalog_module(&body, node).map_err(|e| e.to_string())? else {
+                return Ok(None);
+            };
+            if !has_module(self.distribution.as_deref(), &module) {
+                return Ok(None);
+            }
+            match self.distribution.as_deref() {
+                Some(catalog) => {
+                    catalog_items(&module, &body, node, catalog.module_exports(&module))
+                }
+                None => catalog_items(
+                    &module,
+                    &body,
+                    node,
+                    LANGUAGE_EXPORTS
+                        .iter()
+                        .filter(|e| e.module.as_ref() == Some(&module)),
+                ),
+            }
+            .map(|items| Some(items.into_iter().map(|(k, v)| (k, v.clone())).collect()))
+            .map_err(|e| e.to_string())
+        }
+    }
+}
+#[cfg(all(feature = "compiler", not(feature = "no_std")))]
+pub(crate) use catalog::CatalogScope;

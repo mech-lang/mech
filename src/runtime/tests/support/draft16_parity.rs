@@ -635,11 +635,31 @@ fn on_host(
     feed: Option<sample_feed::SampleFeed>,
     check: impl Fn(&mut mech_runtime::MechRuntime),
 ) {
+    on_resolver(
+        executor,
+        options,
+        source,
+        config,
+        || module_builder(modules),
+        feed,
+        check,
+    );
+}
+
+fn on_resolver(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+    source: &str,
+    config: mech_runtime::RuntimeConfig,
+    resolve: impl Fn() -> RuntimeBuilder,
+    feed: Option<sample_feed::SampleFeed>,
+    check: impl Fn(&mut mech_runtime::MechRuntime),
+) {
     let host = |builder| match feed {
         Some(feed) => feed.install(builder),
         None => builder,
     };
-    let sources = || host(module_builder(modules));
+    let sources = || host(resolve());
     let product = sources()
         .config(config.clone())
         .build_compiler()
