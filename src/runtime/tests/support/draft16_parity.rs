@@ -308,6 +308,37 @@ wrong(x<string>) => <string> := x.
 "#;
 
 pub fn callbacks(executor: &GraphNumericBackend, options: Optimizations) {
+    use mech_core::ValueDataDraft as Data;
+    for prefix in ["", "d<m> := 1\n"] {
+        for tail in [
+            "g := double\ng(3)",
+            "g := double\nh := g\nh(3)",
+            "g<f64 => f64> := double\ng(3)",
+        ] {
+            let program = format!("{prefix}double(x<f64>) => <f64> := x * 2.\n{tail}");
+            on_routes(executor, options, &program, |rt| {
+                assert_eq!(
+                    output(rt),
+                    Data::F64(mech_core::snapshot::F64Bits::from_f64(6.0)),
+                    "{program}"
+                );
+            });
+        }
+        let program = format!("{prefix}x<<u8>> := <u8>\nx");
+        on_routes(executor, options, &program, |rt| {
+            assert!(matches!(output(rt), Data::Type(_)), "{program}");
+        });
+        rejects(
+            options,
+            &format!("{prefix}x<<u8>> := <string>\nx"),
+            if prefix.is_empty() {
+                "incompatible-definition-kind"
+            } else {
+                "expected Meta"
+            },
+        );
+    }
+
     #[derive(Clone, Copy, PartialEq)]
     enum Case {
         Unused,

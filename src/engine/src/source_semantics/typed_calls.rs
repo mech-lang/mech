@@ -480,6 +480,28 @@ impl<'a> Inliner<'a, '_> {
             .checked_sub(1)
             .ok_or_else(|| self.unsupported("excessive inline expansion"))?;
         match expr {
+            Expr::Kind(kind) => {
+                let Some(scalar) = (match kind.as_ref() {
+                    Kind::String => Some(BuiltinScalarKind::String),
+                    Kind::Bool => Some(BuiltinScalarKind::Bool),
+                    Kind::Numeric(k) if k.unit.is_scalar() && k.interval.is_none() => {
+                        k.repr.builtin()
+                    }
+                    _ => None,
+                }) else {
+                    return Err(self.unsupported("kind has no closed scalar identity"));
+                };
+                let data = SemanticBuilder::reified_data(
+                    KindExpr::Named(scalar.kind_id()),
+                    Box::new([]),
+                    self.source,
+                )?;
+                let schema = SchemaDraft {
+                    body: SchemaBody::ReifiedType,
+                    dimension_parameters: Box::new([]),
+                };
+                Ok(Operand::Value(self.builder.constant_draft(schema, data)))
+            }
             Expr::Text(text) => Ok(Operand::Value(
                 self.builder
                     .constant(BuiltinSchema::String, ValueDataDraft::String(text.clone())),

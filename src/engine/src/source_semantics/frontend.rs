@@ -6076,7 +6076,8 @@ impl SemanticBuilder {
         let annotation = variable.annotation();
         let has_annotation = annotation.is_some();
         let expected = annotation
-            .map(|annotation| self.annotation_schema_draft(&annotation))
+            .as_ref()
+            .map(|annotation| self.annotation_schema_draft(annotation))
             .transpose()?
             .or_else(|| expected_bindings.get(&name).cloned());
         let initializer_nodes = self.nodes.len();
@@ -6086,6 +6087,24 @@ impl SemanticBuilder {
         let mut value = self
             .expression_with_expected(&expression, expected.as_ref().map(ExpectedSchema::Value))?
             .0;
+        // A reified value has one physical schema for all kinds. Check
+        // the actual represented kind before that schema can erase it.
+        if let Some(annotation) = annotation
+            && expected
+                .as_ref()
+                .is_some_and(|s| s.body == SchemaBody::ReifiedType)
+            && let (KindExpr::TypeOf(inner), dimensions) =
+                annotation_kind_expr(&annotation, &self.declared_kinds)?
+        {
+            let required = Self::reified_data(*inner, dimensions, annotation.syntax())?;
+            if !matches!(value, PendingValue::Constant(i) if self.constants[i].data == required) {
+                return Err(SourceSemanticError {
+                    code: "source-semantics/incompatible-definition-kind",
+                    message: "the represented kind does not match its declaration".to_owned(),
+                    anchor: SourceSemanticAnchor::for_node(expression.syntax()),
+                });
+            }
+        }
         if let Some(expected) = expected {
             #[cfg(all(feature = "resident-artifact", feature = "convert", feature = "pure_text"))]
             let unconverted = value;
@@ -6631,33 +6650,29 @@ impl SemanticBuilder {
         annotation: Option<BuiltinSchema>,
     ) -> Result<PendingValue, SourceSemanticError> {
         let (kind_expr, dimensions) = annotation_kind_expr(kind, &self.declared_kinds)?;
-        if matches!(&kind_expr, KindExpr::IntegerInterval(_)) {
-            return self.exact_literal_constant(
-                annotation,
-                SchemaBody::ReifiedType,
-                ValueDataDraft::Type(ReifiedTypeDraft::Kind {
-                    kind: kind_expr,
-                    dimension_parameters: dimensions,
-                }),
-                kind.syntax(),
-            );
+        let data = Self::reified_data(kind_expr, dimensions, kind.syntax())?;
+        self.exact_literal_constant(annotation, SchemaBody::ReifiedType, data, kind.syntax())
+    }
+
+    fn reified_data(
+        kind: KindExpr,
+        dimensions: Box<[DimensionParameterDeclaration]>,
+        syntax: &SyntaxNode,
+    ) -> Result<ValueDataDraft, SourceSemanticError> {
+        if matches!(&kind, KindExpr::IntegerInterval(_)) {
+            return Ok(ValueDataDraft::Type(ReifiedTypeDraft::Kind {
+                kind,
+                dimension_parameters: dimensions,
+            }));
         }
-        let paths = BuiltinKindPaths::build(SourceSemanticAnchor::for_node(kind.syntax()))?;
-        let reified =
-            ReifiedKind::from_closed_kind(&kind_expr, &dimensions, &paths).map_err(|error| {
-                internal(
-                    SourceSemanticAnchor::for_node(kind.syntax()),
-                    format!("unable to canonicalize kind value: {error:?}"),
-                )
-            })?;
-        self.exact_literal_constant(
-            annotation,
-            SchemaBody::ReifiedType,
-            ValueDataDraft::Type(ReifiedTypeDraft::CanonicalKind(
-                reified.canonical_bytes().to_vec().into_boxed_slice(),
-            )),
-            kind.syntax(),
-        )
+        let anchor = SourceSemanticAnchor::for_node(syntax);
+        let paths = BuiltinKindPaths::build(anchor)?;
+        let reified = ReifiedKind::from_closed_kind(&kind, &dimensions, &paths).map_err(|error| {
+            internal(anchor, format!("unable to canonicalize kind value: {error:?}"))
+        })?;
+        Ok(ValueDataDraft::Type(ReifiedTypeDraft::CanonicalKind(
+            reified.canonical_bytes().to_vec().into_boxed_slice(),
+        )))
     }
 
     fn structure(

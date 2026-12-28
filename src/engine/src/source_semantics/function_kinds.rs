@@ -135,30 +135,68 @@ impl SemanticBuilder {
         self.callable_bindings.get(name)
     }
 
+    /// A named callable is compile-time evidence. Keep its defining scope
+    /// and checked signature instead of allocating a graph input for its name.
+    pub(in super::super::super) fn bind_callable_alias(
+        &mut self,
+        definition: &VariableDefineSyntax,
+    ) -> Result<bool, SourceSemanticError> {
+        let (Some(variable), Some(expression)) = (definition.variable(), definition.value()) else {
+            return Ok(false);
+        };
+        if definition.mutability_marker().is_some() || variable.annotation().is_some() {
+            return Ok(false);
+        }
+        let Some(VariableStemSyntax::Identifier(target)) = variable.stem() else {
+            return Ok(false);
+        };
+        let Some(callable) = self.try_source_callable(&expression)? else {
+            return Ok(false);
+        };
+        let name = node_text(target.syntax())?;
+        if !self.scope_definitions.insert(name.clone()) {
+            return Err(callable_error(
+                variable.syntax(),
+                "source-semantics/variable-already-defined",
+                format!("variable {name:?} is already defined in this scope"),
+            ));
+        }
+        self.callable_bindings.insert(name, callable);
+        Ok(true)
+    }
+
     pub(in super::super::super) fn source_callable_expression(
         &mut self,
         expression: &ExpressionSyntax,
     ) -> Result<SourceCallable, SourceSemanticError> {
-        let rejected = || {
+        self.try_source_callable(expression)?.ok_or_else(|| {
             callable_error(
                 expression.syntax(),
                 "source-semantics/expected-named-function",
                 "a function argument requires a named Mech function".to_owned(),
             )
+        })
+    }
+
+    fn try_source_callable(
+        &mut self,
+        expression: &ExpressionSyntax,
+    ) -> Result<Option<SourceCallable>, SourceSemanticError> {
+        let Some(variable) = standalone_pattern_variable(expression) else {
+            return Ok(None);
         };
-        let variable = standalone_pattern_variable(expression).ok_or_else(rejected)?;
         let Some(VariableStemSyntax::Identifier(name)) = variable.stem() else {
-            return Err(rejected());
+            return Ok(None);
         };
         if variable.annotation().is_some() {
-            return Err(rejected());
+            return Ok(None);
         }
         let name = node_text(name.syntax())?;
         if let Some(function) = self.bound_source_callable(&name) {
-            return Ok(function.clone());
+            return Ok(Some(function.clone()));
         }
         if self.bindings.contains_key(&name) {
-            return Err(rejected());
+            return Ok(None);
         }
         let function = if let Some(function) = self.linked_source_functions.get(&name) {
             function.clone()
@@ -168,7 +206,7 @@ impl SemanticBuilder {
                 scope: Arc::new(LinkedSourceScope::capture_callable(self)),
             }
         } else {
-            return Err(rejected());
+            return Ok(None);
         };
         let kind = function.in_defining_scope(self, |builder, name| {
             let plan = builder.document_function_plan(name)?;
@@ -203,7 +241,7 @@ impl SemanticBuilder {
                 result,
             })
         })?;
-        Ok(SourceCallable { kind, function })
+        Ok(Some(SourceCallable { kind, function }))
     }
 
     pub(in super::super::super) fn invoke_callback(

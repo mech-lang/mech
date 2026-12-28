@@ -1316,10 +1316,13 @@ fn compile_document_units_inner(
             }
             DocumentUnit::Statement(unit) => {
                 let result = match unit.kind() {
-                    SyntaxKind::VariableDefine => builder.definition_with_expected_bindings(
-                        &VariableDefineSyntax::cast(unit).unwrap(),
-                        expected_bindings,
-                    )?,
+                    SyntaxKind::VariableDefine => {
+                        let definition = VariableDefineSyntax::cast(unit).unwrap();
+                        if builder.bind_callable_alias(&definition)? {
+                            continue;
+                        }
+                        builder.definition_with_expected_bindings(&definition, expected_bindings)?
+                    }
                     SyntaxKind::Expression => {
                         builder.expression(&ExpressionSyntax::cast(unit).unwrap())?
                     }
