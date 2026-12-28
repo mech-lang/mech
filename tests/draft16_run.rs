@@ -111,6 +111,55 @@ fn fixed_optional_rows_check_declared_axes_even_when_absent() {
 }
 
 #[test]
+fn recursive_calls_cannot_change_a_kind_or_unit_substitution() {
+    // Keep the width fixed to isolate the substitution check. For mutual
+    // recursion only the edge back to the active declaration changes it.
+    for (kind, input, changed) in [
+        ("*T", "[4 5 6]", "[true false true]"),
+        (
+            "quantity(*L<unit(length)>, f64)",
+            "[4<m> 5<m> 6<m>]",
+            "[1<ft> 2<ft> 3<ft>]",
+        ),
+    ] {
+        let function = |name: &str, arm: &str| {
+            format!(
+                "{name}(v<[{kind}]:1,*n>, done<bool>) => <f64>\n  ├ (*, true) => 7.0\n  └ (*, *) => {arm}.\n"
+            )
+        };
+        let control = format!("{}out := step({input}, true)\nout", function("step", "0.0"));
+        let recur = format!("step({changed}, true)");
+        let direct = function("step", &recur);
+        let mutual = function("step", &format!("back({input}, true)")) + &function("back", &recur);
+        for flags in [&[][..], &["--no-opt"]] {
+            let args = [flags, &[control.as_str()]].concat();
+            assert!(success(check(&args)).is_empty());
+            let result = success(
+                Command::new(env!("CARGO_BIN_EXE_mech"))
+                    .args(["--no-config", "run"])
+                    .args(&args)
+                    .current_dir(env!("CARGO_MANIFEST_DIR"))
+                    .output()
+                    .unwrap(),
+            );
+            assert!(result.lines().any(|line| line == "f64"), "{result}");
+            if cfg!(feature = "pretty_print") {
+                assert_eq!(result.lines().last(), Some("7"));
+            }
+            for (definitions, line) in [(&direct, 4), (&mutual, 7)] {
+                let source = format!("{definitions}out := step({input}, false)\nout");
+                let args = [flags, &[source.as_str()]].concat();
+                let reason = format!(
+                    "line {line}: binding out: changed specialization on recursive entry to step"
+                );
+                rejected(check(&args), &reason);
+                rejected(run(&args), &reason);
+            }
+        }
+    }
+}
+
+#[test]
 fn check_rejects_signed_division_and_remainder_faults() {
     for flags in [&[][..], &["--no-opt"]] {
         for (prefix, zero_error) in [
