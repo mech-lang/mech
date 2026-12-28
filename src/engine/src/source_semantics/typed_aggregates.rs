@@ -17,6 +17,13 @@ pub(super) fn storage_key(kind: &Kind) -> Option<[u8; 32]> {
         return Some(hash.finalize().into());
     }
     match kind {
+        Kind::Numeric(k) if k.repr == Repr::Cr64 => {
+            // The physical layout alone is also a valid ordinary pair.
+            let mut hash = Sha256::new();
+            hash.update(b"mech-complex-rational-v1");
+            hash.update(events::unit_key(k));
+            Some(hash.finalize().into())
+        }
         Kind::Numeric(k) if !k.unit.is_scalar() || k.interval.is_some() => {
             Some(events::unit_key(k))
         }
@@ -141,7 +148,11 @@ impl Scalars<'_> {
         let (Kind::Numeric(a), Kind::Numeric(b)) = (&**a, &**b) else {
             return Err(self.error("a change of matrix element kind"));
         };
-        if a.unit != b.unit || b.interval.is_some() && a.interval != b.interval {
+        if a.repr.is_complex()
+            || b.repr.is_complex()
+            || a.unit != b.unit
+            || b.interval.is_some() && a.interval != b.interval
+        {
             return self.convert_lanes(edge, a, b, Destination::Assignment);
         }
         let k = b
@@ -239,7 +250,7 @@ impl Scalars<'_> {
             .remaining
             .checked_sub(count)
             .ok_or_else(|| self.error("excessive matrix specialization"))?;
-        let schema = builtin_schema_draft(self.schema(repr)?);
+        let schema = self.scalar_schema(repr);
         if count == 0 {
             return Ok(self.builder.constant_draft(
                 SchemaDraft {
@@ -1291,7 +1302,7 @@ impl<'g> Scalars<'g> {
         let schema = match k {
             Kind::String => BuiltinSchema::String,
             Kind::Bool => BuiltinSchema::Bool,
-            _ => self.schema(self.numeric(k)?.repr)?,
+            _ => return Ok(self.scalar_schema(self.numeric(k)?.repr)),
         };
         Ok(builtin_schema_draft(schema))
     }

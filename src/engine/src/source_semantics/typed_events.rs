@@ -195,8 +195,7 @@ impl<'a> Inliner<'a, '_> {
                     .map_err(|e| self.unsupported(&e))?;
                 &resolved
             };
-            let schema = k.repr.builtin().and_then(builtin_schema).ok_or_else(bad)?;
-            numeric_boundaries::magnitude(schema, value).ok_or_else(bad)
+            crate::numeric_storage::data(value).ok_or_else(bad)
         };
         let data = match (kind, expr) {
             (Kind::Matrix(element, _), Expr::Matrix(rows)) => {

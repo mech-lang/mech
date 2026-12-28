@@ -387,7 +387,7 @@ impl<'a> Inliner<'a, '_> {
                     }
                     let operand = Operand::Numeric(edge, kind);
                     if let Some(key) = name {
-                        if let Some(scalar) = Scalar::declared(edge, kind) {
+                        if let Some(scalar) = Scalar::binding(edge, checked) {
                             locals.insert(key.as_str(), scalar);
                         }
                         scope.insert(key, operand);

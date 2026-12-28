@@ -383,6 +383,22 @@ pub fn maintained_operation_contract(
         {
             Some(full(ShapeRule::Declared))
         }
+        "core/complex-real" | "core/complex-imag" | "core/complex-conj" | "core/complex-abs2"
+            if input_count == 1 =>
+        {
+            Some(full(ShapeRule::Declared))
+        }
+        "core/complex-convert" if input_count == 3 => Some(full(ShapeRule::Declared)),
+        "core/complex-add"
+        | "core/complex-subtract"
+        | "core/complex-product"
+        | "core/complex-ratio"
+        | "core/complex-equal"
+        | "core/complex-not-equal"
+            if input_count == 4 =>
+        {
+            Some(full(ShapeRule::Declared))
+        }
         "core/rescale-f64" if input_count == 3 => Some(full(ShapeRule::SameAsInput { input: 0 })),
         "core/quantity-compare" | "core/quantity-integer" if input_count == 5 => {
             Some(full(ShapeRule::Declared))

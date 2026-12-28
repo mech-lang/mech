@@ -775,3 +775,193 @@ pub fn check_opaque_results(ex: &GraphNumericBackend, opt: Optimizations) {
         }
     });
 }
+
+/// The exact pair uses real, imaginary order. Each expected fraction and
+/// each rounded word below is independent of the quantity planner.
+#[test]
+fn complex_quantities_survive_publication_and_component_failures() {
+    cpu(check_complex_quantities);
+}
+
+pub fn check_complex_quantities(ex: &GraphNumericBackend, opt: Optimizations) {
+    use mech_core::snapshot::{Complex32Bits, Complex64Bits, F32Bits};
+    let ratio = |numerator, denominator| Data::Rational64 {
+        numerator,
+        denominator,
+    };
+    let pair = |a, b| Data::Tuple(Box::new([a, b]));
+    let impedance = "voltage<V_cr64> := 3<V> + 4i<V>\namperage<A_cr64> := 1<A> + 2i<A>\nimpedance<Ohm_cr64> := voltage / amperage";
+    let exact = pair(ratio(11, 5), ratio(-2, 5));
+    let rounded = Data::Complex64(Complex64Bits::new(
+        F64Bits::from_f64(2.2),
+        F64Bits::from_f64(-0.4),
+    ));
+    for (tail, expected) in [
+        ("impedance", exact.clone()),
+        ("real(impedance)", ratio(11, 5)),
+        ("imag(impedance)", ratio(-2, 5)),
+        ("conj(impedance)", pair(ratio(11, 5), ratio(2, 5))),
+        ("abs2(voltage)", ratio(25, 1)),
+        ("approx<Ohm_c64> := impedance", rounded.clone()),
+        ("voltage == voltage", Data::Bool(true)),
+        ("voltage != conj(voltage)", Data::Bool(true)),
+    ] {
+        let source = format!("{impedance}\n{tail}");
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), expected, "{source}")
+        });
+    }
+    let zw = "z<cr64> := 3 + 4i\nw<cr64> := 1 + 2i\nq<cr64> := z / w";
+    let whole = |a, b| pair(ratio(a, 1), ratio(b, 1));
+    for (expr, expected) in [
+        ("z + w", whole(4, 6)),
+        ("z - w", whole(2, 2)),
+        ("z * w", whole(-5, 10)),
+        ("q", exact.clone()),
+        ("real(q)", ratio(11, 5)),
+        ("imag(q)", ratio(-2, 5)),
+        ("conj(z)", whole(3, -4)),
+        ("abs2(z)", ratio(25, 1)),
+    ] {
+        on_routes(ex, opt, &format!("{zw}\n{expr}"), |rt| {
+            assert_eq!(output(rt), expected, "{expr}")
+        });
+    }
+    // Both components of a typed quantity scale together. A scaled equality
+    // compares exact inputs, including signs of zero, before receiver rounding.
+    let start = "z<m_cr64> := 3<m> + 4i<m>\nw<cm_cr64> := z";
+    on_routes(ex, opt, start, |rt| assert_eq!(output(rt), whole(300, 400)));
+    on_routes(ex, opt, &format!("{start}\nz == w"), |rt| {
+        assert_eq!(output(rt), Data::Bool(true))
+    });
+    for prelude in ["", "d<m> := 1\n"] {
+        for (expr, value) in [
+            ("1e-3", bits(0.001)),
+            ("1E3", bits(1000.)),
+            (
+                "2e-3i",
+                Data::Complex64(Complex64Bits::new(
+                    F64Bits::from_f64(0.),
+                    F64Bits::from_f64(0.002),
+                )),
+            ),
+        ] {
+            let source = format!("{prelude}x := {expr}");
+            on_routes(ex, opt, &source, |rt| {
+                assert_eq!(output(rt), value, "{source}")
+            });
+        }
+    }
+    for prelude in ["", "d<m> := 1\n"] {
+        let plain = format!("{prelude}z<c64> := 3 + 4i\nw<c64> := 1 + 2i\nq := z / w");
+        on_routes(ex, opt, &plain, |rt| {
+            assert_eq!(output(rt), rounded, "{plain}")
+        });
+        let real = format!("{prelude}z<c64> := 2\nx<f64> := z");
+        on_routes(ex, opt, &real, |rt| {
+            assert_eq!(output(rt), bits(2.), "{real}")
+        });
+        rejects(opt, &format!("{prelude}z<c64> := 1\nx := z / 0i"), "zero");
+        rejects(
+            opt,
+            &format!("{prelude}z<c64> := 2i\nx<f64> := z"),
+            "imaginary",
+        );
+    }
+    let floats = impedance.replace("cr64", "c64");
+    on_routes(ex, opt, &floats, |rt| assert_eq!(output(rt), rounded));
+    let singles = impedance.replace("cr64", "c32");
+    on_routes(ex, opt, &singles, |rt| {
+        assert_eq!(
+            output(rt),
+            Data::Complex32(Complex32Bits::new(
+                F32Bits::from_f32(2.2),
+                F32Bits::from_f32(-0.4)
+            ))
+        )
+    });
+    for (unit, expected) in [("cr64", exact), ("c64", rounded)] {
+        let source = format!(
+            "~{}\n~> tick {{ amperage = 0 }}\nimpedance",
+            impedance
+                .replace("\namperage<", "\n~amperage<")
+                .replace("cr64", unit)
+        );
+        on_routes(ex, opt, &source, |rt| {
+            assert_eq!(output(rt), expected);
+            for _ in 0..2 {
+                let err = rt.step_active_program().err().expect("zero divisor");
+                assert!(format!("{err:?}").contains("Arithmetic"), "{err:?}");
+                assert_eq!(output(rt), expected);
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+            }
+        });
+    }
+    for (source, initial) in [
+        ("~x<cr64> := 1 + 1i\n~> tick { x = x * 2 }\nx", whole(1, 1)),
+        ("~x<cr64> := 1 + 1i\n~> tick { x = x + x }\nx", whole(1, 1)),
+    ] {
+        on_routes(ex, opt, source, |rt| {
+            assert_eq!(output(rt), initial);
+            for value in [2, 4] {
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), whole(value, value));
+            }
+        });
+    }
+    for source in [
+        "~z<cr64> := 9223372036854775807 + 1i\n~> tick { z += 1 }\nz",
+        "~z<cr64> := 1 + 9223372036854775807i\n~> tick { z += 1i }\nz",
+        "~z<V_c32> := 2e38i<V>\n~> tick { z += z }\nz",
+        "~z<V_c64> := 1e308<V>\n~> tick { z += z }\nz",
+    ] {
+        on_routes(ex, opt, source, |rt| {
+            let before = output(rt);
+            for _ in 0..2 {
+                let e = rt.step_active_program().err().expect("component overflow");
+                assert!(format!("{e:?}").contains("Arithmetic"), "{source} {e:?}");
+                assert_eq!(output(rt), before);
+                assert_eq!(rt.resident_staged_effect_count(), Some(0));
+            }
+        });
+    }
+    let exact_live = "voltage<V_cr64> := 3<V> + 4i<V>\n~current<A_cr64> := 1<A> + 2i<A>\n~> tick { current = 1<A> }\nres<Ohm_cr64> := voltage / current";
+    let initial = pair(ratio(11, 5), ratio(-2, 5));
+    on_routes(ex, opt, exact_live, |rt| {
+        assert_eq!(output(rt), initial);
+        rt.step_active_program().unwrap();
+        assert_eq!(output(rt), whole(3, 4));
+    });
+    on_routes(
+        ex,
+        opt,
+        &format!("{exact_live}\napprox<Ohm_c64> := res"),
+        |rt| {
+            assert_eq!(
+                output(rt),
+                Data::Complex64(Complex64Bits::new(
+                    F64Bits::from_f64(2.2),
+                    F64Bits::from_f64(-0.4)
+                ))
+            );
+            rt.step_active_program().unwrap();
+            assert_eq!(
+                output(rt),
+                Data::Complex64(Complex64Bits::new(
+                    F64Bits::from_f64(3.),
+                    F64Bits::from_f64(4.)
+                ))
+            );
+        },
+    );
+    // Reduced components fit although the products in the quotient do not.
+    let large = "z<cr64> := 9223372036854775807 + 9223372036854775807i\nq := z / z";
+    on_routes(ex, opt, large, |rt| assert_eq!(output(rt), whole(1, 0)));
+    let matrix = "a<[V_cr64]:1,2> := [1<V> 2i<V>]\nb := a + a\nb[2]";
+    on_routes(ex, opt, matrix, |rt| assert_eq!(output(rt), whole(0, 4)));
+    rejects(
+        opt,
+        &impedance.replace("1<A> + 2i<A>", "0"),
+        "division by zero",
+    );
+}

@@ -4,7 +4,7 @@ pub mod builtin;
 pub mod context_path;
 pub mod conversion;
 pub mod diagnostic;
-#[cfg(feature = "semantic-compiler")]
+#[cfg(feature = "quantity-arithmetic")]
 pub mod quantity;
 pub mod resolved;
 pub mod resolved_value;

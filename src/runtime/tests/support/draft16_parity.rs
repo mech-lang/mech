@@ -975,6 +975,9 @@ fn retained_kinds(executor: &GraphNumericBackend, options: Optimizations) {
         k
     };
     let meter = key("x<m> := 1");
+    assert_ne!(meter, key("x<m_cr64> := 1"));
+    assert_ne!(key("x<m_cr64> := 1"), key("x<s_cr64> := 1"));
+    assert_eq!(key("x<Ohm_cr64> := 1"), key("x<(V / A)_cr64> := 1"));
     assert_eq!(meter, key("x<m_f64> := 1"));
     for result in ["a - b", "subtract(a, b)"] {
         let program = format!(

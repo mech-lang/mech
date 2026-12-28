@@ -949,6 +949,8 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     linkage_factories::NUMERIC_QUANTITY_PRODUCT.install(builder)?;
     linkage_factories::NUMERIC_QUANTITY_COMPARE.install(builder)?;
     linkage_factories::NUMERIC_QUANTITY_INTEGER.install(builder)?;
+    #[cfg(any(feature = "complex", feature = "r64"))]
+    linkage_factories::install_complex(builder)?;
     linkage_factories::NUMERIC_CORE_ASSIGN.install(builder)?;
     linkage_factories::NUMERIC_CORE_ASSIGN_WHOLE_VALUE.install(builder)?;
     #[cfg(any(

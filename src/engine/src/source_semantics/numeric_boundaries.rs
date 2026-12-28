@@ -56,25 +56,6 @@ pub(super) fn representation(body: &SchemaBody) -> Option<BuiltinSchema> {
     }
 }
 
-#[cfg(feature = "semantic-compiler")]
-pub(super) fn magnitude(
-    schema: BuiltinSchema,
-    n: &mech_core::type_system::quantity::Number,
-) -> Option<ValueDataDraft> {
-    Some(match schema {
-        BuiltinSchema::F64 => ValueDataDraft::F64(F64Bits::from_f64(n.as_f64()?)),
-        BuiltinSchema::F32 => ValueDataDraft::F32(F32Bits::from_f32(n.as_f64()? as f32)),
-        BuiltinSchema::R64 => {
-            let q = n.as_rational()?;
-            ValueDataDraft::Rational64 {
-                numerator: i64::try_from(q.numer()).ok()?,
-                denominator: u64::try_from(q.denom()).ok()?,
-            }
-        }
-        _ => scalar_data(schema, &n.as_integer()?.to_string())?,
-    })
-}
-
 impl SemanticBuilder {
     /// Open literals can inherit an expected base representation together.
     /// Use the same fallback as the checked scalar planner if it cannot
@@ -95,7 +76,7 @@ impl SemanticBuilder {
         let (a, b) = a.scalar_literals(&b, hint).ok()?;
         let pack = |n: &Number| {
             let schema = builtin_schema(n.kind()?.repr.builtin()?)?;
-            Some((schema, magnitude(schema, n)?))
+            Some((schema, crate::numeric_storage::data(n)?))
         };
         let ((a, x), (b, y)) = (pack(&a)?, pack(&b)?);
         Some((self.constant(a, x), self.constant(b, y)))
@@ -196,7 +177,7 @@ impl SemanticBuilder {
         Ok(())
     }
 
-    fn numeric_evidence(&self, source: PendingValue) -> Option<&ValueDataDraft> {
+    pub(super) fn numeric_evidence(&self, source: PendingValue) -> Option<&ValueDataDraft> {
         match source {
             PendingValue::Constant(mut id) => {
                 // An embedded payload is stored by index until the constant
@@ -306,6 +287,90 @@ impl SemanticBuilder {
         self.emit_numeric_operation(name, inputs, output, syntax, role, detail)
     }
 
+    // Both catalog expressions and unit-aware calls arrive here after
+    // promotion. Only the latter can leave a non-identity scale to apply.
+    #[cfg(feature = "semantic-compiler")]
+    pub(super) fn emit_complex_operation(
+        &mut self,
+        name: &str,
+        [left, right]: [PendingValue; 2],
+        scale: Option<[PendingValue; 2]>,
+        output: PendingSchema,
+        syntax: &SyntaxNode,
+        role: &'static str,
+        detail: Option<String>,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        use mech_core::type_system::quantity::Repr;
+        let (op, symbol) = match name {
+            "math/add" => ("core/complex-add", "+"),
+            "math/sub" => ("core/complex-subtract", "-"),
+            "math/mul" => ("core/complex-product", "*"),
+            "math/div" => ("core/complex-ratio", "/"),
+            _ => {
+                return Err(internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    "invalid complex arithmetic plan".to_owned(),
+                ));
+            }
+        };
+        let [n, d] =
+            scale.unwrap_or_else(|| [self.constant(BuiltinSchema::U64, ValueDataDraft::U64(1)); 2]);
+        let known = |edge| {
+            self.numeric_evidence(edge)
+                .and_then(|v| crate::numeric_storage::number(v).ok())
+        };
+        let error = |message| SourceSemanticError {
+            code: "source-semantics/complex-arithmetic",
+            message,
+            anchor: SourceSemanticAnchor::for_node(syntax),
+        };
+        let rhs = known(right);
+        if symbol == "/" && rhs.as_ref().is_some_and(|v| v.is_zero()) {
+            return Err(error("division by zero".to_owned()));
+        }
+        let fact = if let (
+            Some(x),
+            Some(y),
+            Some(ValueDataDraft::U64(n)),
+            Some(ValueDataDraft::U64(d)),
+        ) = (
+            known(left),
+            rhs,
+            self.numeric_evidence(n),
+            self.numeric_evidence(d),
+        ) {
+            let repr = match &output.body {
+                SchemaBody::Complex(FloatWidth::W32) => Repr::C32,
+                SchemaBody::Complex(FloatWidth::W64) => Repr::C64,
+                SchemaBody::Tuple(_) => Repr::Cr64,
+                _ => return Err(error("invalid complex output".to_owned())),
+            };
+            let z = x
+                .represented_binary(symbol, &y, repr, (*n, *d))
+                .map_err(error)?;
+            crate::numeric_storage::data(&z)
+        } else {
+            None
+        };
+        let edge =
+            self.emit_with_schema_draft(op, vec![left, right, n, d], output, syntax, role, detail);
+        if let Some(number) = fact {
+            self.record_numeric_evidence(edge, number);
+        }
+        Ok(edge)
+    }
+
+    fn record_numeric_evidence(&mut self, value: PendingValue, number: ValueDataDraft) {
+        let PendingValue::Node(index) = value else {
+            unreachable!()
+        };
+        let PendingNodeBody::Operation { known_scalar, .. } = &mut self.nodes[index as usize].body
+        else {
+            unreachable!()
+        };
+        *known_scalar = Some(Box::new(number));
+    }
+
     fn emit_numeric_operation(
         &mut self,
         name: &str,
@@ -320,6 +385,21 @@ impl SemanticBuilder {
             name,
             "math/add" | "math/sub" | "math/mul" | "math/div" | "math/mod" | "math/pow"
         );
+        #[cfg(feature = "semantic-compiler")]
+        if matches!(output.body, SchemaBody::Complex(_))
+            && matches!(name, "math/add" | "math/sub" | "math/mul" | "math/div")
+            && let [left, right] = inputs.as_slice()
+        {
+            return self.emit_complex_operation(
+                name,
+                [*left, *right],
+                None,
+                output,
+                syntax,
+                role,
+                detail,
+            );
+        }
         let selected = name.starts_with("core/assign/")
             && matches!(
                 operation,
@@ -414,15 +494,7 @@ impl SemanticBuilder {
                 // Keep the actual operation in the plan. In particular, an
                 // initializer still spends its step even if its result is known.
                 let value = self.emit_with_schema_draft(name, inputs, output, syntax, role, detail);
-                let PendingValue::Node(index) = value else {
-                    unreachable!()
-                };
-                let PendingNodeBody::Operation { known_scalar, .. } =
-                    &mut self.nodes[index as usize].body
-                else {
-                    unreachable!()
-                };
-                *known_scalar = Some(Box::new(number));
+                self.record_numeric_evidence(value, number);
                 return Ok(value);
             }
         }

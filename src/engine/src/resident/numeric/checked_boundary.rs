@@ -398,6 +398,10 @@ pub(super) use integer::bind_integer;
 mod compare;
 pub(super) use compare::bind_compare;
 
+#[cfg(any(feature = "complex", feature = "r64"))]
+#[path = "complex.rs"]
+pub(super) mod complex;
+
 pub(super) fn bind_quantity_ratio(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {

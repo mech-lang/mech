@@ -785,6 +785,31 @@ factory!(
     CanonicalFinalize,
     super::checked_boundary::bind_float_scale
 );
+#[cfg(any(feature = "complex", feature = "r64"))]
+macro_rules! complex_factories {
+    ($($token:ident, $name:literal, $bind:ident;)+) => {
+        $(factory!($token, &["core"], $name, CanonicalFinalize, super::checked_boundary::complex::$bind);)+
+        pub(super) fn install_complex(builder: &mut mech_core::FunctionCatalogBuilder) -> mech_core::MResult<()> {
+            $($token.install(builder)?;)+
+            Ok(())
+        }
+    };
+}
+
+#[cfg(any(feature = "complex", feature = "r64"))]
+complex_factories! {
+    NUMERIC_COMPLEX_ADD, "complex-add", add;
+    NUMERIC_COMPLEX_SUBTRACT, "complex-subtract", subtract;
+    NUMERIC_COMPLEX_PRODUCT, "complex-product", product;
+    NUMERIC_COMPLEX_RATIO, "complex-ratio", ratio;
+    NUMERIC_COMPLEX_CONVERT, "complex-convert", convert;
+    NUMERIC_COMPLEX_EQUAL, "complex-equal", equal;
+    NUMERIC_COMPLEX_NOT_EQUAL, "complex-not-equal", not_equal;
+    NUMERIC_COMPLEX_REAL, "complex-real", real;
+    NUMERIC_COMPLEX_IMAG, "complex-imag", imag;
+    NUMERIC_COMPLEX_CONJ, "complex-conj", conj;
+    NUMERIC_COMPLEX_ABS2, "complex-abs2", abs2;
+}
 factory!(
     NUMERIC_QUANTITY_INTEGER,
     &["core"],

@@ -449,6 +449,50 @@ impl Number {
         Self::checked(result, value)
     }
 
+    /// Execute already resolved operands. The only scale here is the
+    /// residual ratio after unit cancellation, applied before rounding.
+    /// No literal resolution, promotion or call checking occurs at runtime.
+    pub fn represented_binary(
+        &self,
+        op: &str,
+        rhs: &Self,
+        repr: Repr,
+        ratio: (u64, u64),
+    ) -> Result<Self, String> {
+        let a = self.value.as_ref().ok_or("missing left magnitude")?;
+        let b = rhs.value.as_ref().ok_or("missing right magnitude")?;
+        Self::finish_magnitude(a.arithmetic(op, b, repr)?, repr, ratio)
+    }
+
+    pub fn represented_scale(&self, repr: Repr, ratio: (u64, u64)) -> Result<Self, String> {
+        Self::finish_magnitude(self.value.clone().ok_or("missing magnitude")?, repr, ratio)
+    }
+
+    fn finish_magnitude(value: Magnitude, repr: Repr, (n, d): (u64, u64)) -> Result<Self, String> {
+        if n == 0 || d == 0 {
+            return Err("expected a positive unit scale".into());
+        }
+        let scaled = if n == d {
+            value
+        } else {
+            value.scale(&BigRational::new(n.into(), d.into()))
+        };
+        Self::checked(NumericKind::scalar(repr), Some(scaled))
+    }
+
+    /// Compare both represented components without a scaling round trip.
+    pub fn represented_equal(&self, rhs: &Self, (n, d): (u64, u64)) -> Option<bool> {
+        if n == 0 || d == 0 {
+            return None;
+        }
+        let a = self
+            .value
+            .as_ref()?
+            .scale(&BigRational::new(n.into(), d.into()));
+        let b = rhs.value.as_ref()?;
+        Some(a.re.exact == b.re.exact && a.im.exact == b.im.exact)
+    }
+
     pub fn complex(real: &Self, imaginary: &Self, dest: &NumericKind) -> Result<Self, String> {
         if !dest.repr.is_complex() {
             return Err("expected a complex destination".into());

@@ -306,7 +306,7 @@ impl<'a> Inliner<'a, '_> {
                 }
             }
             values.insert(name.as_str(), Operand::Numeric(edge, kind));
-            if let Some(value) = Scalar::declared(edge, kind) {
+            if let Some(value) = Scalar::binding(edge, receiver) {
                 locals.insert(name, value);
             }
             if !kind.affine() {
@@ -483,7 +483,7 @@ impl<'a> Inliner<'a, '_> {
                     if let Some(name) = target {
                         outputs.insert(name, edge);
                         values.insert(name, Operand::Numeric(edge, &binding.kind));
-                        if let Some(scalar) = Scalar::declared(edge, &binding.kind) {
+                        if let Some(scalar) = Scalar::binding(edge, binding) {
                             locals.insert(name, scalar);
                         }
                     }

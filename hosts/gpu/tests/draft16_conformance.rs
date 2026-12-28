@@ -108,6 +108,7 @@ fn checked_call_boundaries() {
         check_revised_baseline(executor, opt);
         check_tick_result(executor, opt);
         check_opaque_results(executor, opt);
+        check_complex_quantities(executor, opt);
         check_fixed_receiver(executor, opt);
         check_wildcard_axis(executor, opt);
         check_dependent_result(executor, opt);

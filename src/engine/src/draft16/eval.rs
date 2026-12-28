@@ -223,6 +223,7 @@ impl<'a> Frame<'a> {
                     kind: kind.clone(),
                     site,
                     witnesses: Default::default(),
+                    constant: None,
                 })
             });
         }
@@ -302,6 +303,8 @@ impl<'a> Frame<'a> {
                     return Err(format!("missing specialization for {name}"));
                 }
                 self.transfer(value, &v, name)?;
+                let constant =
+                    !*mutable && !v.kind.affine() && v.materialized() && value.constant(self);
                 if self.recording && self.checking() {
                     let mut kind = dest.unwrap_or(&v.kind).clone();
                     let mut witnesses = instruction::ReceiverSizes::default();
@@ -328,11 +331,14 @@ impl<'a> Frame<'a> {
                             kind,
                             site,
                             witnesses,
+                            constant: v
+                                .number()
+                                .filter(|_| constant && matches!(v.kind, Kind::Numeric(_)))
+                                .cloned()
+                                .map(Box::new),
                         })
                     });
                 }
-                let constant =
-                    !*mutable && !v.kind.affine() && v.materialized() && value.constant(self);
                 #[cfg(test)]
                 let v = self.snapshot_value(v, *mutable);
                 self.bind(name, v.clone(), *mutable, false)?;

@@ -9065,6 +9065,32 @@ impl SemanticBuilder {
             return Ok(value);
         }
         #[cfg(feature = "semantic-compiler")]
+        if matches!(site, ConversionSite::Destination { .. })
+            && matches!(actual.body, SchemaBody::Complex(_))
+            && !matches!(expected.body, SchemaBody::Complex(_))
+            && let Some(repr) = BuiltinScalarKind::from_schema_body(&expected.body)
+                .and_then(mech_core::type_system::quantity::Repr::from_builtin)
+        {
+            use mech_core::type_system::quantity::{Destination, NumericKind};
+            let result = self
+                .numeric_evidence(value)
+                .and_then(|v| crate::numeric_storage::number(v).ok())
+                .ok_or_else(|| "missing proof of zero imaginary part".to_owned())
+                .and_then(|n| n.convert(&NumericKind::scalar(repr), Destination::Assignment))
+                .map_err(|message| SourceSemanticError {
+                    code: "source-semantics/complex-conversion",
+                    message,
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                })?;
+            let data = crate::numeric_storage::data(&result).ok_or_else(|| {
+                internal(
+                    SourceSemanticAnchor::for_node(syntax),
+                    "unrepresentable real result".to_owned(),
+                )
+            })?;
+            return Ok(self.constant_draft(expected.clone(), data));
+        }
+        #[cfg(feature = "semantic-compiler")]
         if Self::same_integer_storage(&actual.body, &expected.body) {
             return self.integer_view(value, expected, syntax);
         }
@@ -11314,7 +11340,7 @@ fn decode_number(
             .ok()?
             .resolve(Some(&NumericKind::scalar(repr)))
             .ok()?;
-        return wrap_optional_number(option, schema, numeric_boundaries::magnitude(schema, &n)?);
+        return wrap_optional_number(option, schema, crate::numeric_storage::data(&n)?);
     }
     if let Some((numerator, denominator)) = source.split_once('/') {
         let schema = annotation

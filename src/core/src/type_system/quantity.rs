@@ -1,6 +1,6 @@
 //! Draft 16 quantities. The same operations type-check live inputs (unknown
 //! magnitudes) and evaluate known values without erasing a conversion point.
-//! Exact arithmetic here is compiler evidence, not a storage requirement.
+//! Exact intermediates are shared by folding and the checked scalar kernels.
 
 #[cfg(feature = "no_std")]
 use alloc::{
@@ -178,6 +178,19 @@ impl Number {
                 false,
             ))),
         }
+    }
+
+    pub fn from_rational(numerator: i64, denominator: u64) -> Result<Self, String> {
+        if denominator == 0 {
+            return Err("zero rational denominator".into());
+        }
+        Self::checked(
+            NumericKind::scalar(Repr::R64),
+            Some(Magnitude::real(Real::new(
+                BigRational::new(numerator.into(), denominator.into()),
+                false,
+            ))),
+        )
     }
 
     pub fn from_f64(value: f64) -> Result<Self, String> {

@@ -8,7 +8,7 @@ use alloc::sync::Arc;
 #[cfg(not(feature = "no_std"))]
 use std::sync::Arc;
 
-// Keep the compiler-only exact complex representation out of the stable
+// Keep the exact complex representation out of the stable
 // BuiltinScalarKind wire ordinals. All other names come from that registry.
 macro_rules! representations {
     ($($kind:ident),+) => {

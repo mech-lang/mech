@@ -16,6 +16,9 @@ pub(crate) struct CheckedValue {
     pub kind: Kind,
     pub site: Destination,
     pub witnesses: ReceiverSizes,
+    // An immutable, closed initializer may discharge later conversions.
+    // An observed value or the initial contents of a state slot may not.
+    pub constant: Option<Box<Number>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -38,7 +38,7 @@ impl CanonicalSourceFrontend {
         // Collect both sides before resolving a bare name. Local aliases
         // such as <A> shadow built-in units regardless of declaration order.
         let mut declared = BTreeSet::new();
-        let mut units = BTreeSet::new();
+        let mut external_kinds = BTreeSet::new();
         let mut pending = vec![document.syntax().clone()];
         while let Some(node) = pending.pop() {
             if let Some(name) = KindDefineSyntax::cast(node.clone()).and_then(|k| k.name())
@@ -48,13 +48,17 @@ impl CanonicalSourceFrontend {
             }
             if let Some(name) = KindScalarSyntax::cast(node.clone()).and_then(|k| k.name())
                 && let Ok(name) = name.syntax().text()
-                && crate::draft16::Unit::builtin(&name).is_some()
+                // Scalar kind names may denote units or representations
+                // without a legacy BuiltinScalarKind ordinal. In both cases
+                // resolve through the declaration environment, respecting aliases.
+                && (crate::draft16::Unit::builtin(&name).is_some()
+                    || crate::draft16::Repr::parse(&name).is_some_and(|r| r.builtin().is_none()))
             {
-                units.insert(name);
+                external_kinds.insert(name);
             }
             pending.extend(node.children());
         }
-        !units.is_subset(&declared)
+        !external_kinds.is_subset(&declared)
     }
 
     /// Lower an explicitly requested module, including source dependencies.

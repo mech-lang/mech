@@ -71,7 +71,7 @@ pub(super) fn known_result(
     if value.kind().is_none_or(|k| k.repr != repr) {
         return Ok(None);
     }
-    Ok(representation(output).and_then(|s| magnitude(s, &value)))
+    Ok(crate::numeric_storage::data(&value))
 }
 
 /// Preserve the two domains while catalog overload selection works on

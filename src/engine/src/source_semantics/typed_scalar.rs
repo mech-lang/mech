@@ -25,6 +25,17 @@ impl Scalar {
         }
     }
 
+    pub(super) fn binding(
+        edge: PendingValue,
+        checked: &crate::draft16::CheckedValue,
+    ) -> Option<Self> {
+        let mut scalar = Self::declared(edge, &checked.kind)?;
+        if let Some(number) = &checked.constant {
+            scalar.number = *number.clone();
+        }
+        Some(scalar)
+    }
+
     pub(super) fn declared(edge: PendingValue, kind: &Kind) -> Option<Self> {
         match kind {
             Kind::Numeric(k) => Some(Self::stored(edge, k)),
@@ -69,8 +80,8 @@ impl Scalars<'_> {
 
     pub(super) fn numeric<'a>(&self, kind: &'a Kind) -> Result<&'a NumericKind> {
         match kind {
-            Kind::Numeric(k) if !k.repr.is_complex() => Ok(k),
-            _ => Err(self.error("expected a real scalar kind")),
+            Kind::Numeric(k) => Ok(k),
+            _ => Err(self.error("expected a numeric scalar kind")),
         }
     }
 
@@ -80,14 +91,22 @@ impl Scalars<'_> {
             .ok_or_else(|| self.error("unsupported scalar representation"))
     }
 
+    pub(super) fn scalar_schema(&self, repr: Repr) -> SchemaDraft {
+        SchemaDraft {
+            body: crate::numeric_storage::schema(repr),
+            dimension_parameters: Box::new([]),
+        }
+    }
+
     fn constant(&mut self, n: &Number) -> Result<PendingValue> {
         let k = n
             .kind()
             .ok_or_else(|| self.error("undetermined literal representation"))?;
-        let schema = self.schema(k.repr)?;
-        let data = numeric_boundaries::magnitude(schema, n)
+        let data = crate::numeric_storage::data(n)
             .ok_or_else(|| self.error("magnitude outside the scalar representation"))?;
-        Ok(self.builder.constant(schema, data))
+        Ok(self
+            .builder
+            .constant_exact(crate::numeric_storage::schema(k.repr), data))
     }
 
     pub(super) fn scale(&mut self, from: &Unit, to: &Unit) -> Result<[PendingValue; 2]> {
@@ -173,6 +192,21 @@ impl Scalars<'_> {
             .number
             .kind()
             .ok_or_else(|| self.error("untyped scalar edge"))?;
+        if (src.repr.is_complex() || target.repr.is_complex())
+            && (src.repr != target.repr || src.unit != target.unit)
+        {
+            let [n, d] = self.scale(&src.unit, &target.unit)?;
+            let schema = self.scalar_schema(target.repr);
+            edge = self.builder.emit_with_schema_draft(
+                "core/complex-convert",
+                vec![edge, n, d],
+                schema,
+                self.syntax,
+                "conversion",
+                None,
+            );
+            return Ok(Scalar::stored(edge, target));
+        }
         let checked_bounds = target.interval.is_some()
             && !target
                 .bounds()
@@ -409,6 +443,21 @@ impl Scalars<'_> {
             return self.builder.emit_operator(operation, x, y, self.syntax);
         }
         let [n, d] = self.scale(&a.kind().unwrap().unit, &b.kind().unwrap().unit)?;
+        if a.kind().unwrap().repr.is_complex() || b.kind().unwrap().repr.is_complex() {
+            let op = match op.as_str() {
+                "==" | "=" => "core/complex-equal",
+                "!=" | "≠" => "core/complex-not-equal",
+                _ => return Err(self.error("unsupported ordering on complex components")),
+            };
+            return Ok(self.builder.emit(
+                op,
+                vec![x, y, n, d],
+                BuiltinSchema::Bool,
+                self.syntax,
+                "operator",
+                None,
+            ));
+        }
         let mask = match op.as_str() {
             "<" => 1,
             "==" | "=" => 2,
@@ -494,7 +543,8 @@ impl Scalars<'_> {
             .ok_or_else(|| self.error("unresolved arithmetic result"))?;
         let l = self.planned_operand(left, &plan.left, plan.steps[0], k)?;
         let r = self.planned_operand(right, &plan.right, plan.steps[1], k)?;
-        if (operator == CanonicalOperator::Divide && k.repr == Repr::R64)
+        if k.repr.is_complex()
+            || (operator == CanonicalOperator::Divide && k.repr == Repr::R64)
             || !plan.residual.is_scalar()
         {
             for edge in [l, r] {
@@ -519,6 +569,18 @@ impl Scalars<'_> {
                 }
             }
             let [n, d] = self.scale(&plan.residual, &Unit::one())?;
+            if k.repr.is_complex() {
+                let edge = self.builder.emit_complex_operation(
+                    operator_name(operator).0,
+                    [l, r],
+                    Some([n, d]),
+                    self.scalar_schema(k.repr).into(),
+                    self.syntax,
+                    "operator",
+                    None,
+                )?;
+                return Ok(Scalar::stored(edge, k));
+            }
             let operation = if operator == CanonicalOperator::Multiply {
                 "core/quantity-product"
             } else {
@@ -717,9 +779,26 @@ impl Scalars<'_> {
             if let ("sequence/length", [row]) = (op, inputs.as_slice()) {
                 return self.builder.sequence_length(*row, self.syntax);
             }
-            self.verify_catalog(op)?;
             let result = self.numeric(&plan.signature.result)?;
-            let output = builtin_schema_draft(self.schema(result.repr)?);
+            let output = self.scalar_schema(result.repr);
+            let component = match op {
+                "real" => Some("core/complex-real"),
+                "imag" => Some("core/complex-imag"),
+                "conj" => Some("core/complex-conj"),
+                "abs2" => Some("core/complex-abs2"),
+                _ => None,
+            };
+            if let Some(component) = component {
+                return Ok(self.builder.emit_with_schema_draft(
+                    component,
+                    inputs,
+                    output,
+                    self.syntax,
+                    "call",
+                    None,
+                ));
+            }
+            self.verify_catalog(op)?;
             return self.builder.emit_checked_operation(
                 op,
                 inputs,

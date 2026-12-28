@@ -64,7 +64,8 @@ baselib = ["bool", "string",
       "functions", "formulas"
     ]
 
-semantic-compiler = ["program", "dep:num-bigint", "num-rational", "num-traits"]
+quantity-arithmetic = ["dep:num-bigint", "num-rational", "num-traits"]
+semantic-compiler = ["program", "quantity-arithmetic"]
 compiler = ["semantic-compiler", "functions"]
 program = ["crc32fast", "byteorder"]
 native-plan = ["functions"]
