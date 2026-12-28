@@ -1018,6 +1018,44 @@ MECH_REQUIRE_GPU=1 cargo test --offline --locked -p mech-gpu -p mech-stdlib --no
 
 </details>
 
+### Verifier failures before graph emission
+
+At `55f2f7fdaf`, deleting one conversion from a checked live call already
+failed verification. Deleting an input witness or a return obligation let
+a damaged plan through verification. Those two probes changed compiler
+records in a test. They do not show a source program publishing bad data.
+
+`01235b7a21` pairs each ordered size requirement with its witness. The
+verifier checks both lists before iteration. A result axis is unavailable
+while checking arguments. An axis of a tuple component or a reference in
+a computed extent must belong to the appropriate source in this
+specialization. Annotated receivers use the same checks. The five cases
+P-139 through P-143 check the source range at rejection. This does not
+detect erasing both halves of a requirement together. Completing the
+ordinary frontend's checked records remains part of
+[#1034](https://github.com/mech-lang/mech/issues/1034).
+
+The verifier commit added 240 lines and removed 39, including 108 new
+test lines. Of the production changes, +18/−7 were in the seven
+`typed_*.rs` files, bringing them to 4,808 lines. The input, return and
+receiver paths share the checked pairing and scope validation. This
+changes compiler evidence only. The serialized graph format is unchanged.
+
+The six `draft16::verify::tests` passed. The compiler-only engine commands
+above passed 402 library, 88 memory and 29 source cases. The resident
+engine commands passed 1,007 library, 172 semantic, 22 structure and five
+EKF cases. The runtime commands passed 1,079 cases with one manual
+profiler ignored, including all 61 graph cases.
+
+The separate native-only command below failed on `2c084ec712` and
+`01235b7a21` because `VALUE_RUNTIME` was imported without its compiler
+feature. `23e8520ad3` gates the import with the feature of its only user.
+The command passed at `1e5059f57f`. This is a build check only.
+
+```sh
+cargo check --locked --offline -p mech-gpu --lib --no-default-features --features canonical-native-program
+```
+
 ## Test evidence for this series
 
 The counts are per invocation, including overlapping controls. Do not sum
@@ -1221,7 +1259,7 @@ comparisons cover those diagnostics only. Check the current run separately.
 
 ## Review and issue links
 
-The ledger has 581 rows, including 241 marked unverified. It keeps all 307 source locators, including context, examples and
+The ledger has 586 rows, including 241 marked unverified. It keeps all 307 source locators, including context, examples and
 deferred experiments. Suffixes split compound requirements. Rows beginning
 with `P-` record narrower executable probes. Counts of rows cannot be read
 as test counts or a passing percentage. A related test in an unverified row
