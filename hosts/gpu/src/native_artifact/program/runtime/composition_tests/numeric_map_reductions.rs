@@ -58,6 +58,8 @@ fn numeric_map_reductions_preserve_order_bits_empty_inputs_and_native_scalar_com
         let cases = vec![
             vec![],
             vec![1u64 << 63, 1u64 << 63],
+            // Each term is finite. Only the sum crosses the type boundary.
+            vec![f64::MAX.to_bits(), f64::MAX.to_bits()],
             vec![1e16f64.to_bits(), 1.0f64.to_bits(), (-1e16f64).to_bits()],
             vec![
                 0x7ff8_0000_0000_0037,
@@ -102,6 +104,16 @@ fn numeric_map_reductions_preserve_order_bits_empty_inputs_and_native_scalar_com
                         ..Default::default()
                     },
                 );
+                let expected = cells.iter().fold(0., |acc, &x| acc + f64::from_bits(x));
+                if !expected.is_finite() {
+                    assert!(reduction.finite.is_some());
+                    assert!(a.is_err() && b.is_err());
+                    assert_eq!(format!("{a:?}"), format!("{b:?}"));
+                    assert!(output_data(&fast).is_empty() && output_data(&ordinary).is_empty());
+                    assert_eq!(contents(&arguments), before);
+                    assert_eq!(contents(&aliases), before);
+                    continue;
+                }
                 a.unwrap();
                 b.unwrap();
                 assert_eq!(
@@ -560,7 +572,7 @@ fn numeric_map_reductions_reconstruct_source_proofs_and_reject_forged_completion
         .unwrap();
         let original = serde_json::Value::deserialize(&mut reader).unwrap();
         reader.end().unwrap();
-        for change in 0..8 {
+        for change in 0..10 {
             let mut forged = original.clone();
             let region = forged["descriptor"]["numeric_maps"]["regions"]
                 .as_array_mut()
@@ -577,6 +589,8 @@ fn numeric_map_reductions_reconstruct_source_proofs_and_reject_forged_completion
                 4 => reduction["select"] = 999.into(),
                 5 => reduction["scalar"] = 999.into(),
                 6 => reduction["elided_values"][0] = 999.into(),
+                7 => reduction["finite"] = 999.into(),
+                8 => reduction["finite"] = serde_json::Value::Null,
                 _ => region["reduction"] = serde_json::Value::Null,
             }
             let bytes = mech_engine::native_artifact::encode_native_metadata_image(

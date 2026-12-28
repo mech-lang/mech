@@ -1070,8 +1070,9 @@ impl Collections {
         }
         Ok(true)
     }
-    pub(super) fn ordered_fold(
+    pub(super) fn ordered_fold<M: Module>(
         &self,
+        module: &mut M,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
         layout: &Layout,
@@ -1093,6 +1094,11 @@ impl Collections {
             let empty = b.ins().icmp_imm(IntCC::Equal, lane, 0);
             fresh = b.ins().band(fresh, empty);
         }
+        // Folding eliminates the source row and the checked 1x1 sum.
+        // A caller that observes their reservations must keep them.
+        let ordered = self.read_source_order(module, b, arrays)?;
+        let private = b.ins().icmp_imm(IntCC::Equal, ordered, 0);
+        let fresh = b.ins().band(fresh, private);
         let fold = b.create_block();
         let ordinary = b.create_block();
         b.ins().brif(fresh, fold, &[], ordinary, &[]);

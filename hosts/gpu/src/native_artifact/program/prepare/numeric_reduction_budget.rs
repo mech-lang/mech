@@ -31,10 +31,22 @@ pub(in crate::native_artifact) fn bound(
     if !sum.supports_f64_row_sum() || !select.supports_f64_matrix_element() {
         return None;
     }
-    let bytes = sum
+    let mut bytes = sum
         .binding_metadata_bytes()
         .checked_add(select.binding_metadata_bytes())?;
-    let work = sum.binding_work().checked_add(select.binding_work())?;
+    let mut work = sum.binding_work().checked_add(select.binding_work())?;
+    if let Some(site) = reduction.finite {
+        let guard = calls.get(site as usize)?.as_ref()?;
+        if guard.template().primitive()
+            != mech_engine::native_artifact::NativeCollectionPrimitive::MatrixRequireFinite
+            || guard.template().inputs() != std::slice::from_ref(sum.template().output())
+            || guard.template().output() != sum.template().output()
+        {
+            return None;
+        }
+        bytes = bytes.checked_add(guard.binding_metadata_bytes())?;
+        work = work.checked_add(guard.binding_work())?;
+    }
     let cells = count.checked_add(4)?.checked_mul(
         (size_of::<ValueDataDraft>() as u64)
             .checked_mul(16)?

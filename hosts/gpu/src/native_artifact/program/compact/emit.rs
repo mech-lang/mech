@@ -2524,6 +2524,7 @@ fn define_entry<M: Module>(
                         }
                         if let Some(region) = prepared.metadata().numeric_maps.at_header(site)
                             && region.range
+                            && arrays.as_ref().is_some_and(|a| !a.observes_source_work())
                             && let Some(reduction) = &region.reduction
                             && let Term::Scalar(Branch::Jump(next)) =
                                 plan.blocks()[reduction.select as usize].terminator()
@@ -2536,7 +2537,7 @@ fn define_entry<M: Module>(
                         {
                             let retire = owner_flow.retire_bypass(site, next as usize, &[]);
                             collections.ordered_fold(
-                                &mut b, &words, layout, arrays.as_ref().unwrap(), plan,
+                                module, &mut b, &words, layout, arrays.as_ref().unwrap(), plan,
                                 region, &retire, after, error,
                             )?;
                         }

@@ -192,6 +192,14 @@ impl<'a> Builder<'a> {
         self.used.insert(site);
         match action {
             Action::Scalar(Scalar::Copy { source, .. }) => self.product(source.get(), depth + 1),
+            // Every ordered dot emitter tests the final sum before
+            // publication. A nonfinite product stays nonfinite through
+            // every subsequent addition, even for opposite infinities.
+            Action::Scalar(Scalar::Primitive {
+                op: NativeScalarOp::F64RequireFinite,
+                operands,
+                ..
+            }) if operands.len() == 1 => self.product(operands[0].get(), depth + 1),
             Action::Scalar(Scalar::Primitive {
                 op: NativeScalarOp::F64Mul,
                 operands,

@@ -24,7 +24,7 @@ fn run(xs: &[f64], success: bool) {
     let result=unsafe {mech_compact_closed_v2((&mut heap as *mut Heap).cast(),input.as_ptr(),&mut output)};
     if success {
         assert_eq!(result.status,0);
-        assert_eq!(output,4.0f64.to_bits());
+        assert_eq!(output,(if REDUCTION { 4.0f64 * n as f64 } else { 4.0f64 }).to_bits());
     } else {
         assert_eq!(result.status,1);
         assert_eq!(output,u64::MAX);
@@ -33,6 +33,28 @@ fn run(xs: &[f64], success: bool) {
     assert_eq!(heap.counters.live_payload_bytes,0);
 }
 fn main() {
+    if REDUCTION {
+        // Each square fits. Only the final ordered sum overflows.
+        let x = f64::from_bits(0x5fe8_0000_0000_0000);
+        assert!((x*x).is_finite() && !(x*x+x*x).is_finite());
+        run(&[x,x],false);
+        // A bounded caller must still see the source row allocation.
+        use compact_runtime::{Workspace, WorkspaceRequirements, WorkspaceSlot};
+        let data = [2.0f64, 2.0];
+        let input = [data.as_ptr() as u64, 2, 2, 1, 2, 0];
+        let mut output = u64::MAX;
+        let mut storage = [std::mem::MaybeUninit::<u64>::uninit(); 1];
+        let mut slots: [WorkspaceSlot; 8] = std::array::from_fn(|_| Default::default());
+        let plan = WorkspaceRequirements::from_limits(8, 8, 8).unwrap();
+        let mut workspace = Workspace::new(plan, &mut storage, &mut slots).unwrap();
+        let mut heap = Heap::with_workspace(&mut workspace).unwrap();
+        let status = unsafe { mech_compact_closed_v2(
+            (&mut heap as *mut Heap).cast(), input.as_ptr(), &mut output,
+        ) };
+        assert_eq!(status.status, compact_runtime::ALLOCATION);
+        assert_eq!(output, u64::MAX);
+        heap.discard_private();
+    }
     for count in [1,2,3,4,5,16,17] {
         let mut values=vec![2.;count];
         run(&values,true);
@@ -49,14 +71,15 @@ fn main() {
 """
 
 
-def qualify(driver, program):
+def qualify(driver, program, *, reduction=False):
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
         source, spec = tmp / "select.mec", tmp / "frame.json"
-        source.write_text("+> sequence\nx := X<[f64]:1,_>\n" + program)
+        imports = "+> stats\n" if reduction else ""
+        source.write_text(imports + "+> sequence\nx := X<[f64]:1,_>\n" + program)
         spec.write_text(json.dumps(dict(X=dict(shape=[1, 3], values=[2., 3., 4.]))))
         shutil.copytree(API["RUNTIME"], tmp / "compact_runtime")
-        (tmp / "main.rs").write_text(HOST)
+        (tmp / "main.rs").write_text(HOST.replace("REDUCTION", str(reduction).lower()))
         objects = []
         for mode in ("emit-compact", "emit-compact-decoded"):
             obj = tmp / (mode + ".o")
@@ -84,3 +107,5 @@ g := x' ** x
 patched := [[((i == j)? | true => 4.0 | false => g[i,j]) | i <- 1u64..=n]' | j <- 1u64..=n]
 patched[1u64,1u64]
 """)
+    qualify(driver, "stats/sum/column([x[i] * x[i] | i <- 1u64..=sequence/length(x)])[1u64]\n",
+            reduction=True)

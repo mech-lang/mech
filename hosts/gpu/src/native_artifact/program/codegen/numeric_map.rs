@@ -907,6 +907,12 @@ fn emit_selected(
     }
     if let Some(fold) = fold {
         let value = fold.word(b);
+        if region.reduction.as_ref().is_some_and(|r| r.finite.is_some()) {
+            // A failed result leaves the frame unpublished. Replay the
+            // original producer and its checked one-cell sum in order.
+            use mech_engine::native_artifact::NativeScalarOp::F64RequireFinite;
+            primitive(b, F64RequireFinite, &[value], miss);
+        }
         b.ins().store(
             MemFlags::new(),
             value,
