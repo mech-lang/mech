@@ -749,7 +749,7 @@ impl Collections {
         let cursor = self.cursor(iteration)?;
         Ok((b.use_var(cursor.index), b.use_var(cursor.count)))
     }
-    pub(super) fn parallel_result(
+    pub(super) fn install_result(
         &self,
         b: &mut FunctionBuilder<'_>,
         arrays: &Arrays,

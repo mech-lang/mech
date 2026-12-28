@@ -189,6 +189,10 @@ ids := [i | i <- 1u64..=n, value(p[i,3u64]) > value(p[i,1u64])]
 [i | i <- ids, value(p[i,3u64]) > value(p[5u64,1u64])]
 """
     check(driver, selection, rows, [3, 4, 5, 8], ["stable-filter"] * 2, u32=True)
+    # A bounded numerator and denominator do not rule out division by zero.
+    quotient = selection.replace("value(p[i,3u64]) > value(p[i,1u64])",
+                                 "value(p[i,3u64]) / value(p[i,1u64]) > value(p[i,1u64])")
+    check(driver, quotient, rows, [], ["stable-filter"] * 2, u32=True, invalid=True)
     batch = (BATCH.replace("p := P<[f64]>", U32)
              .replace("p[i,1u64] * p[i,2u64]", "value(p[i,3u64]) - value(p[i,1u64])")
              .replace("cost > 1.0", "cost > 0.0").replace("4u64))", "12u64))"))
@@ -204,7 +208,66 @@ n := count<u64>
     check(driver, nested, [(1, 0), (1, 9), (2, 0), (2, 4), (4, 0)], [3, 4, 5], [], u32=True)
 
 
+def filtered_folds(driver):
+    # Select positive and negative responses independently. Both
+    # stable selections and both folds share one indirect read stream.
+    program = """p := P<[f64]>
+#Pick(ids<[u64]:1,_>) => <u64>
+  | :Scan(j<u64>, best<u64>, top<f64>)
+  | :Done(index<u64>).
+#Pick(ids) -> :Scan(1u64, 99u64, 0.0)
+  :Scan(j, best, top)
+    | j <= sequence/length(ids) -> {
+        i := ids[j]
+        d := p[i,1u64] * p[i,2u64]
+        take := d >= top
+      } -> :Scan(j + 1u64, (take? | true => i | false => best), (take? | true => d | false => top))
+    | * -> :Done(best)
+  :Done(index) => index.
+ids := [i | i <- 1u64..=count<u64>]
+x := [i | i <- ids, p[i,1u64] * p[i,2u64] > 0.0]
+[x, [#Pick(x)]]
+"""
+    scans = ["filter-fold", "filtered-extremum"]
+    rows = [(1., 2.), (0., 4.), (-1., 9.), (2., 2.), (-4., -1.), (0., -0.)]
+    check(driver, program, rows, [1, 4, 5, 5], scans)
+    check(driver, program.replace("d >= top", "d > top"), rows, [1, 4, 5, 4], scans)
+    check(driver, program, rows[1:3], [99], scans)
+    check(driver, program, rows, [], scans, excess=1)
+    check(driver, program, rows + [(1e308, 2.)], [], scans, invalid=True)
+    # Opposite directions preserve the first/last winner, even on an odd tail.
+    neg = program.split("ids := [i | i <-")[0].split("#Pick", 1)[1]
+    neg = ("#Pick" + neg).replace("#Pick", "#Low").replace("d >= top", "d < top")
+    both = program.replace("ids := [i | i <-", neg + "ids := [i | i <-").replace(
+        "[x, [#Pick(x)]]", """y := [i | i <- ids, p[i,1u64] * p[i,2u64] < 0.0]
+[[x, y], [#Pick(x), #Low(y)]]""")
+    check(driver, both, rows + [(-1., 9.)], [1, 4, 5, 3, 7, 5, 3], scans * 2)
+    # A different seed must execute the actual consumer, and a different
+    # formula cannot be paired at all.
+    check(driver, program.replace("99u64, 0.0", "99u64, 100.0"), rows, [1, 4, 5, 99], scans)
+    check(driver, program.replace("d := p[i,1u64] *", "d := p[i,1u64] +"),
+          rows, [1, 4, 5, 4], ["stable-filter", "indexed-extremum"])
+    # Store the filtered range in narrower words and widen its elements
+    # before subscripting. The winning index still comes from the range.
+    packed = ("wide(k<u32>) => <u64> := k<u64>.\n"
+              + program.replace("ids := [i | i <- 1u64..=count<u64>]\n", "")
+              .replace("x := [i | i <- ids,", "x := [i<u32> | i <- 1u64..=count<u64>,")
+              .replace("ids<[u64]", "ids<[u32]").replace("i := ids[j]", "i := wide(ids[j])")
+              .replace("[x, [#Pick(x)]]", "[#Pick(x)]"))
+    check(driver, packed, rows, [5], scans)
+    # Adjacent contiguous generators share rows only if
+    # the endpoints and endpoint conventions also agree.
+    contiguous = both.replace("ids := [i | i <- 1u64..=count<u64>]\n", "").replace(
+        "i <- ids,", "i <- 1u64..=count<u64>,")
+    check(driver, contiguous, rows, [1, 4, 5, 3, 5, 3], scans * 2)
+    check(driver, contiguous.replace("y := [i | i <- 1u64", "y := [i | i <- 4u64"),
+          rows, [1, 4, 5, 5, 99], scans + ["stable-filter", "indexed-extremum"])
+    equal = program.replace("d >= top", "d > top").replace("> 0.0]", ">= 0.0]")
+    check(driver, equal, rows[1:3], [1, 99], scans)
+
+
 def main(driver):
+    filtered_folds(driver)
     keep = "stable-filter"
     best = "indexed-extremum"
     check(driver, FILTER, ROWS, [1, 4, 7], [keep, keep])

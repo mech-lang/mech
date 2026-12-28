@@ -372,7 +372,7 @@ impl Worker {
         view[1] = total;
         view[3] = one;
         view[4] = total;
-        collections.parallel_result(
+        collections.install_result(
             b,
             arrays,
             self.collection,

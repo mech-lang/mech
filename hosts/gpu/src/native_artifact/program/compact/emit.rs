@@ -1299,6 +1299,15 @@ fn define_entry<M: Module>(
             let mut collections = Collections::new(
                 &mut b, prepared, &layout, reusable_owners, zero, owns_specialized_map,
             )?;
+            let filtered_folds = if (worker.is_none() || recursive) && memory && !partitioned && !is_helper
+                && !arrays.as_ref().unwrap().observes_source_work() {
+                let input = super::indexed::Input {
+                    plan, layout, flow: &flow, owners: &owner_flow, actions, initial: &initial,
+                };
+                super::indexed::Fusion::derive(&input, &mut b)
+            } else {
+                super::indexed::Fusion::default()
+            };
             #[cfg(feature = "early-region-emission")]
             let region_packets = unit
                 .filter(|u| !u.helper && !share_source_packets)
@@ -2360,7 +2369,9 @@ fn define_entry<M: Module>(
                     let input = super::indexed::Input {
                         plan, layout, flow: &flow, owners: &owner_flow, actions, initial: &initial,
                     };
-                    if let Some(kind) = input.emit_reduction(module, &mut b, &words, iteration)? {
+                    if filtered_folds.reduce(&input, &mut b, &words, iteration) {
+                        indexed_scans.push(serde_json::json!({"header":site, "kind":"filtered-extremum"}));
+                    } else if let Some(kind) = input.emit_reduction(module, &mut b, &words, iteration)? {
                         indexed_scans.push(serde_json::json!({"header": site, "kind": kind}));
                     }
                 }
@@ -2589,6 +2600,16 @@ fn define_entry<M: Module>(
                                 region, &retire, after, error,
                             )?;
                         }
+                        let folded = if (worker.is_none() || recursive) && memory && !partitioned && !is_helper
+                            && !arrays.as_ref().unwrap().observes_source_work()
+                        {
+                            let input = super::indexed::Input {
+                                plan, layout, flow: &flow, owners: &owner_flow, actions, initial: &initial,
+                            };
+                            filtered_folds.filter(
+                                &input, module, &mut b, &words, arrays.as_ref().unwrap(), &collections, iteration, error,
+                            )?
+                        } else { None };
                         let available = |at: usize| {
                             owns_source(at) && cfg_reachable[at]
                                 && !product_views.contains_key(&at)
@@ -2601,7 +2622,7 @@ fn define_entry<M: Module>(
                                 owns_source(at) && cfg_reachable[at] && !b.is_block_sealed(dest)
                             })
                         };
-                        let (tail, pipeline, expansion, fusion) = if worker.is_none() && memory && !partitioned && !is_helper
+                        let (tail, pipeline, expansion, fusion) = if folded.is_none() && worker.is_none() && memory && !partitioned && !is_helper
                             && automatic.is_none() && shared_products.is_none()
                             && let Some(region) = collections.linear_region(prepared, site, iteration)
                         {
@@ -2641,7 +2662,9 @@ fn define_entry<M: Module>(
                             };
                             (tail, pipeline, expansion, fusion)
                         } else { (None, None, None, None) };
-                        if worker.is_none() && memory && !partitioned && !is_helper
+                        if let Some(width) = folded {
+                            indexed_scans.push(serde_json::json!({"header":site, "kind":"filter-fold", "streams":width}));
+                        } else if worker.is_none() && memory && !partitioned && !is_helper
                             && !arrays.as_ref().unwrap().observes_source_work() {
                             let input = super::indexed::Input {
                                 plan, layout, flow: &flow, owners: &owner_flow, actions, initial: &initial,

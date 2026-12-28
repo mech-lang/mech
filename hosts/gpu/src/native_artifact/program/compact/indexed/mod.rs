@@ -28,6 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod filter;
 pub(super) mod positions;
 mod reduce;
+pub(super) use reduce::Fusion;
 
 pub(super) struct Input<'a> {
     pub plan: &'a Plan,
@@ -202,6 +203,8 @@ struct Formula {
     matrix: Option<usize>,
     width: u32,
     steps: Vec<Step>,
+    // Some(e) proves |value| <= 2^e on every row, including both SIMD lanes.
+    powers: Vec<Option<i64>>,
     slots: BTreeMap<u32, usize>,
 }
 
@@ -210,8 +213,29 @@ impl Formula {
         self.kind.unwrap().bytes() * i64::from(self.width)
     }
 
+    fn power(&self, step: Step) -> Option<i64> {
+        use crate::native_artifact::program::prepare::numeric_maps::checks;
+        match step {
+            // An unsigned word widens exactly. The checked formula builder
+            // accepts only the original cell and its widening conversions.
+            Step::Cell { .. } if self.kind == Some(CellKind::U32) => Some(32),
+            Step::Binary(op, l, r) => checks::binary(op, self.powers[l]?, self.powers[r]?),
+            // No magnitude follows from a finite check alone.
+            Step::Cell { .. } | Step::Capture(_) | Step::Finite(_) => None,
+        }
+    }
+
     fn push(&mut self, id: Id, step: Step) -> usize {
+        if let Step::Finite(source) = step
+            && self.powers[source].is_some()
+        {
+            // The checked value is bit-identical. Keep the arithmetic and
+            // its original order, removing only this redundant guard.
+            self.slots.insert(id.get(), source);
+            return source;
+        }
         let at = self.steps.len();
+        self.powers.push(self.power(step));
         self.steps.push(step);
         self.slots.insert(id.get(), at);
         at

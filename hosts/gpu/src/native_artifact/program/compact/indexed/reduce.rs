@@ -162,8 +162,7 @@ impl Visit {
                 self.item = Some(*output);
                 let id = match IndexWidth::of(input.layout.ty(output.get()))? {
                     IndexWidth::U64 => Id,
-                    IndexWidth::U32 if self.batch.is_some() => Id32,
-                    _ => return None,
+                    IndexWidth::U32 => Id32,
                 };
                 (*output, vec![id])
             }
@@ -207,7 +206,7 @@ impl Visit {
                 if self.values.contains_key(&index.get()) && *index != item {
                     // A repeated projection or a widened packed ID can
                     // name the current row. Other locals are not fixed.
-                    if self.batch.is_none() || self.word(input, *index)? != self.row() {
+                    if self.word(input, *index)? != self.row() {
                         return None;
                     }
                     item = *index;
@@ -237,7 +236,7 @@ impl Visit {
                     op: op @ (Op::U32ToU64 | Op::U64ToU32),
                     operands,
                     output,
-                }) if self.batch.is_some() => {
+                }) if self.batch.is_some() || *op == Op::U32ToU64 => {
                     let &[arg] = operands.as_ref() else {
                         return None;
                     };
@@ -467,7 +466,10 @@ impl Input<'_> {
         {
             return None;
         }
-        self.array(update.source?, INDEX)?;
+        let source = self.layout.ty(update.source?.get()).element().ok()?;
+        if IndexWidth::of(source)? != IndexWidth::of(self.layout.ty(update.item?.get()))? {
+            return None;
+        }
         update.sites.extend(keep.sites);
         if !self.closed(&update.sites, tail.latch() as usize, &BTreeSet::new()) {
             return None;
@@ -497,7 +499,10 @@ impl Input<'_> {
             scan.emit(module, b, words, self.layout.slot(tail.carrier().get()))?;
             return Ok(Some("indexed-batch"));
         }
-        let Some(visit) = self.reduction(tail) else {
+        let Some(visit) = self.reduction(tail).filter(|v| {
+            // The standalone kernel reads u64. Batches also support u32.
+            self.array(v.source.unwrap(), INDEX).is_some()
+        }) else {
             return Ok(None);
         };
         let fallback = b.create_block();
@@ -627,3 +632,5 @@ impl Visit {
 }
 
 mod batch;
+
+pub(in crate::native_artifact::program::compact) use batch::Fusion;

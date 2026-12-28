@@ -4,30 +4,38 @@ use super::*;
 
 use mech_engine::ComprehensionKind;
 
-struct Filter {
-    formula: Formula,
-    source: Option<usize>,
-    collection: u32,
-    predicate: (Op, usize, usize),
+pub(super) struct Filter {
+    pub(super) width: IndexWidth,
+    pub(super) formula: Formula,
+    pub(super) source: Option<usize>,
+    pub(super) collection: u32,
+    pub(super) predicate: (Op, usize, usize),
 }
 
 impl Input<'_> {
-    fn filter(&self, iteration: u32) -> Option<Filter> {
+    pub(super) fn filter(&self, iteration: u32) -> Option<Filter> {
         let Loop::Collection(cursor) = &self.plan.iterations()[iteration as usize] else {
             return None;
         };
         let collection = cursor.collection();
         let def = &self.plan.collections()[collection as usize];
         let item = cursor.element()?;
+        let width = IndexWidth::of(self.layout.ty(def.output().get()).element().ok()?)?;
+        let input_width = IndexWidth::of(self.layout.ty(item.get()))?;
+        let narrow = width == IndexWidth::U32 && input_width == IndexWidth::U64;
         if def.kind() != ComprehensionKind::Matrix
             || def.generators() != [iteration]
-            || self.layout.ty(item.get()).kind != INDEX
+            || (width != input_width && !narrow)
         {
             return None;
         }
-        self.array(def.output(), INDEX)?;
         let source = match cursor.source() {
-            Source::Value(id) => Some(self.array(*id, INDEX)?),
+            Source::Value(id) => {
+                if narrow || IndexWidth::of(self.layout.ty(id.get()).element().ok()?)? != width {
+                    return None;
+                }
+                Some(self.layout.slot(id.get()))
+            }
             Source::U64Range(_) => None,
         };
         let mut formula = Formula::default();
@@ -35,6 +43,8 @@ impl Input<'_> {
         let mut site = cursor.body();
         let mut predicate = None;
         let mut pushed = false;
+        let mut row = item;
+        let mut emitted = (!narrow).then_some(item);
         while site != cursor.latch() {
             let at = site as usize;
             let block = self.plan.blocks().get(at)?;
@@ -49,10 +59,17 @@ impl Input<'_> {
             } else if predicate.is_some() {
                 match block.action() {
                     Action::Scalar(Scalar::None) => (),
+                    Action::Scalar(Scalar::Primitive {
+                        op: Op::U64ToU32,
+                        operands,
+                        output,
+                    }) if emitted.is_none() && operands.as_ref() == [item] => {
+                        emitted = Some(*output)
+                    }
                     Action::CollectionPush {
                         collection: c,
                         value,
-                    } if *c == collection && *value == item && !pushed => pushed = true,
+                    } if *c == collection && Some(*value) == emitted && !pushed => pushed = true,
                     _ => return None,
                 }
             } else if let Action::Scalar(Scalar::Primitive {
@@ -73,8 +90,18 @@ impl Input<'_> {
                 predicate = Some((*op, formula.operand(self, l)?, formula.operand(self, r)?));
                 site = yes;
                 continue;
+            } else if let Action::Scalar(Scalar::Primitive {
+                op: Op::U32ToU64,
+                operands,
+                output,
+            }) = block.action()
+                && input_width == IndexWidth::U32
+                && row == item
+                && operands.as_ref() == [item]
+            {
+                row = *output;
             } else {
-                formula.extend(self, at, item)?;
+                formula.extend(self, at, row)?;
             }
             let Term::Scalar(Branch::Jump(next)) = block.terminator() else {
                 return None;
@@ -91,6 +118,7 @@ impl Input<'_> {
             return None;
         }
         Some(Filter {
+            width,
             formula,
             source,
             collection,
@@ -109,6 +137,9 @@ impl Input<'_> {
         let Some(filter) = self.filter(iteration) else {
             return Ok(false);
         };
+        if filter.width != IndexWidth::U64 {
+            return Ok(false);
+        }
         let Some((index, count, start)) =
             collections.scan_cursor(b, iteration, filter.source.is_none())
         else {

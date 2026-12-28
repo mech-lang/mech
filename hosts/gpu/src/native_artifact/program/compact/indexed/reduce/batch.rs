@@ -661,3 +661,6 @@ impl Formula {
         values
     }
 }
+
+mod fusion;
+pub(in crate::native_artifact::program::compact) use fusion::Fusion;
